@@ -196,7 +196,7 @@ Estados: `PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`, `RESOLVED`, `RETURNED
 3. Dominio del correo → empresa (excluye proveedores gratuitos).
 4. Contacto sin empresa, vinculable después.
 
-Modelado (ADR-0032, propuesta): `Company` y `Contact` son globales (no por producto). Un contacto tiene un
+Modelado (ADR-0032): `Company` y `Contact` son globales (no por producto). Un contacto tiene un
 correo normalizado, un nombre y identidades externas `{ productId, externalUserId }`; es único por correo y por
 identidad, y una empresa es única por nombre y por dominio (índices únicos parciales). Solo los claims de un
 token actualizan un contacto, un token no toma el correo de otro contacto y un claim `company` nunca crea una

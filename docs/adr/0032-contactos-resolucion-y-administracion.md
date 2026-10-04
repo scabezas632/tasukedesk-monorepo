@@ -1,13 +1,13 @@
 # ADR-0032: Contactos y empresas: resolución, unicidad, administración y datos personales
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Fecha: 2026-10-04
 
 ## Contexto
 ADR-0023 fija cómo se verifica el token del cliente y que el `ContactResolver` lo convierte en un
 contacto, pero deja abierto cómo se modela el contacto, qué garantiza la unicidad bajo concurrencia,
 quién administra empresas y vínculos (docs/04 no lo dice) y cómo se aíslan los datos personales para
-poder anonimizarlos después (Ley 21.719, Fase 4). La Propuesta recoge decisiones nuevas de la
+poder anonimizarlos después (Ley 21.719, Fase 4). Este ADR recoge decisiones nuevas de la
 slice 6; no cambia ADR-0017 ni ADR-0023.
 
 ## Decisión
