@@ -1,0 +1,42 @@
+# pnpm 12. Settings that shape install behavior live here (see the monorepo skill).
+
+packages:
+  - apps/*
+  - packages/*
+
+# One version per tool for the whole repo. Reference it as "catalog:" in package.json.
+catalog:
+  # Frameworks (user-mandated lines)
+  "@nestjs/common": ~12.1.1
+  "@nestjs/core": ~12.1.1
+  "@nestjs/platform-express": ~12.1.1
+  "@nestjs/testing": ~12.1.1
+  # Language and validation. TypeScript stays on 6.x until tools support the 7.x API.
+  typescript: ~6.0.3
+  zod: ^4.6.5
+  "@types/node": ^24.0.0
+  # Quality
+  vitest: ^5.0.3
+  supertest: ^7.3.1
+  "@types/supertest": ^7.2.1
+  "@types/express": ^5.0.6
+  eslint: ^10.0.0
+  "@eslint/js": ^10.0.1
+  globals: ^17.13.0
+  typescript-eslint: ^8.71.0
+
+# Fail installs on an unsupported Node.js (package.json "engines").
+engineStrict: true
+
+# Supply chain. Dependency lifecycle scripts do not run unless approved here.
+# Add only what `pnpm install` reports as needing a build, and review each addition.
+allowBuilds:
+  esbuild: true
+  "@swc/core": true
+
+# A version must be at least this old (minutes) before it is installed. 1440 is the default;
+# do not lower it, and list any exception in minimumReleaseAgeExclude with a comment.
+minimumReleaseAge: 1440
+
+# Refuse a package whose publishing trust level dropped compared with earlier releases.
+trustPolicy: no-downgrade

@@ -27,3 +27,6 @@ coverage/
 
 # Logs
 *.log
+
+# Turborepo agent guidance lock
+.turborepo-agent-guidance.lock

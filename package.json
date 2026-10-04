@@ -1,10 +1,30 @@
 {
-	"devDependencies": {
-		"@commitlint/cli": "^21.2.3",
-		"@commitlint/config-conventional": "^21.2.3",
-		"husky": "^9.1.7"
-	},
-	"scripts": {
-		"prepare": "husky"
-	}
+  "name": "tasukedesk-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.8.2",
+  "engines": {
+    "node": "^24.11.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "check:boundaries": "node tools/check-boundaries.mjs",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.3",
+    "@commitlint/config-conventional": "^21.2.3",
+    "@eslint/js": "catalog:",
+    "eslint": "catalog:",
+    "globals": "catalog:",
+    "husky": "^9.1.7",
+    "turbo": "2.11.7",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
+  }
 }
