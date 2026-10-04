@@ -1,4 +1,4 @@
-import { identityEventSchemas, productsEventSchemas, productsStatusEventSchemas } from '@tasuke/contracts';
+import { identityEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { isAuditedKey } from '../domain/audit-entry.js';
@@ -15,6 +15,7 @@ const registries: Record<string, { shape: Record<string, z.ZodType> }> = {
   ...identityEventSchemas,
   ...productsEventSchemas,
   ...productsStatusEventSchemas,
+  ...productsWorkflowEventSchemas,
 };
 
 const audited = Object.entries(registries).flatMap(([eventType, schema]) =>
@@ -26,7 +27,7 @@ const audited = Object.entries(registries).flatMap(([eventType, schema]) =>
 describe('audited payload keys are bounded by every event contract that declares them (ADR-0021, golden rule 7)', () => {
   it('finds the audited keys of the event contracts (guards against a broken traversal)', () => {
     expect(audited.length).toBeGreaterThan(20);
-    expect(audited.map(([, key]) => key)).toEqual(expect.arrayContaining(['agentId', 'role', 'level', 'from', 'to', 'prefix', 'provider', 'statusCategory', 'count', 'statusId']));
+    expect(audited.map(([, key]) => key)).toEqual(expect.arrayContaining(['agentId', 'role', 'level', 'from', 'to', 'prefix', 'provider', 'statusCategory', 'count', 'statusId', 'workflowId']));
   });
 
   it.each(audited.map(([eventType, key, field]) => [`${eventType}.${key}`, field] as const))('%s refuses free text', (_, field) => {
