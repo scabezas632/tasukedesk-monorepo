@@ -1,5 +1,15 @@
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import type { DomainError } from '../../kernel/domain-error.js';
+import {
+  AgentNotFoundError,
+  IdentityAlreadyLinkedError,
+  IdentityNotLinkedError,
+  InsufficientRoleError,
+  InvalidAgentDataError,
+  MembershipAlreadyExistsError,
+  MembershipNotFoundError,
+  SelfAdministrationNotAllowedError,
+} from '../../../identity/domain/identity.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -9,6 +19,14 @@ type DomainErrorClass = abstract new (...args: never[]) => DomainError;
  */
 export const DOMAIN_ERROR_PROBLEMS = [
   [ConcurrencyError, 409, 'Concurrent modification'],
+  [AgentNotFoundError, 404, 'Agent not found'],
+  [InvalidAgentDataError, 422, 'Invalid agent data'],
+  [IdentityAlreadyLinkedError, 409, 'Identity already linked'],
+  [IdentityNotLinkedError, 404, 'Identity not linked'],
+  [MembershipAlreadyExistsError, 409, 'Membership already exists'],
+  [MembershipNotFoundError, 404, 'Membership not found'],
+  [InsufficientRoleError, 403, 'Insufficient role'],
+  [SelfAdministrationNotAllowedError, 403, 'Self administration not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

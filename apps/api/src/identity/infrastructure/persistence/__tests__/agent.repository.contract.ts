@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import type { AgentByIdentityQuery } from '../../../application/ports/agent-by-identity.query.js';
+import { Agent } from '../../../domain/agent.js';
+import type { AgentRepository } from '../../../domain/agent.repository.js';
+import { IdentityAlreadyLinkedError } from '../../../domain/identity.errors.js';
+
+export interface AgentRepositoryWorld {
+  readonly repository: AgentRepository;
+  readonly query: AgentByIdentityQuery;
+  reset(): Promise<void>;
+}
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld>): void {
+  let world: AgentRepositoryWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const anAgent = (name = 'Ada', platformAdmin = false): Agent => expectOk(Agent.register({ displayName: name, email: `${name}@example.test`, platformAdmin }, ctx));
+  const stored = async (agent: Agent): Promise<Agent> => (await world.repository.findById(agent.id)).unwrap();
+
+  describe('AgentRepository contract', () => {
+    it('persists and reloads every field with the version', async () => {
+      const agent = anAgent();
+      expectOk(agent.linkIdentity({ provider: 'google', subject: 's-1' }, ctx));
+      expectOk(agent.grantProductRole(PRODUCT, 'SUPERVISOR', ctx));
+      expectOk(await world.repository.save(agent));
+      expect((await stored(agent)).toSnapshot()).toEqual({ ...agent.toSnapshot(), version: 1 });
+    });
+
+    it('answers None for an unknown id', async () => {
+      expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write and keeps the stored state', async () => {
+      const agent = anAgent();
+      await world.repository.save(agent);
+      const [a, b] = [await stored(agent), await stored(agent)];
+      expectOk(a.deactivate(ctx));
+      expectOk(b.grantPlatformAdmin(ctx));
+      expectOk(await world.repository.save(a));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expect((await stored(agent)).toSnapshot()).toMatchObject({ active: false, platformAdmin: false });
+    });
+
+    it('lets agents without identities coexist', async () => {
+      expectOk(await world.repository.save(anAgent('Ada')));
+      expectOk(await world.repository.save(anAgent('Grace')));
+    });
+
+    it('keeps an identity unique across agents, answering Err and storing nothing of the second save', async () => {
+      const first = anAgent('Ada');
+      expectOk(first.linkIdentity({ provider: 'google', subject: 'same' }, ctx));
+      expectOk(await world.repository.save(first));
+      const second = anAgent('Grace');
+      expectOk(second.linkIdentity({ provider: 'google', subject: 'same' }, ctx));
+      expect(expectErr(await world.repository.save(second), IdentityAlreadyLinkedError).provider).toBe('google');
+      expect((await world.repository.findById(second.id)).isNone()).toBe(true);
+    });
+
+    it('allows the same subject at another provider, and another subject at the same one', async () => {
+      const first = anAgent('Ada');
+      expectOk(first.linkIdentity({ provider: 'google', subject: 'a' }, ctx));
+      expectOk(await world.repository.save(first));
+      const second = anAgent('Grace');
+      expectOk(second.linkIdentity({ provider: 'product-bridge', subject: 'a' }, ctx));
+      expectOk(second.linkIdentity({ provider: 'google', subject: 'b' }, ctx));
+      expectOk(await world.repository.save(second));
+    });
+
+    it('frees an identity when it is unlinked', async () => {
+      const first = anAgent('Ada');
+      expectOk(first.linkIdentity({ provider: 'google', subject: 'a' }, ctx));
+      await world.repository.save(first);
+      const loaded = await stored(first);
+      expectOk(loaded.unlinkIdentity({ provider: 'google', subject: 'a' }, ctx));
+      expectOk(await world.repository.save(loaded));
+      const second = anAgent('Grace');
+      expectOk(second.linkIdentity({ provider: 'google', subject: 'a' }, ctx));
+      expectOk(await world.repository.save(second));
+    });
+
+    it('finds only the ACTIVE agent behind an identity, with ids and roles but no personal data', async () => {
+      const agent = anAgent();
+      expectOk(agent.linkIdentity({ provider: 'google', subject: 'a' }, ctx));
+      expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
+      await world.repository.save(agent);
+      const access = (await world.query.findActive('google', 'a')).unwrap();
+      expect(access).toEqual({ agentId: agent.id, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] });
+      expect((await world.query.findActive('google', 'other')).isNone()).toBe(true);
+      expect((await world.query.findActive('product-bridge', 'a')).isNone()).toBe(true);
+
+      const loaded = await stored(agent);
+      expectOk(loaded.deactivate(ctx));
+      await world.repository.save(loaded);
+      expect((await world.query.findActive('google', 'a')).isNone()).toBe(true);
+    });
+
+    it('knows whether a platform admin exists', async () => {
+      expect(await world.repository.hasPlatformAdmin()).toBe(false);
+      await world.repository.save(anAgent('Ada'));
+      expect(await world.repository.hasPlatformAdmin()).toBe(false);
+      await world.repository.save(anAgent('Root', true));
+      expect(await world.repository.hasPlatformAdmin()).toBe(true);
+    });
+  });
+}
+
+export { describe };

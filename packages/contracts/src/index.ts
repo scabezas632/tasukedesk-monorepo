@@ -10,3 +10,4 @@ export type {
 } from './problem-details.js';
 export { healthStatusSchema, readinessStatusSchema } from './health.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';
+export { identityEventSchemas } from './identity-events.js';

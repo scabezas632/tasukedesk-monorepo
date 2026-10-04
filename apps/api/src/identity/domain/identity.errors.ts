@@ -1,0 +1,62 @@
+import { DomainError } from '../../shared/kernel/domain-error.js';
+import type { ProductRole } from '../../shared/kernel/actor-ref.js';
+
+// Messages name fields, ids and roles only: never a subject, an e-mail or a display name (golden rule 7).
+
+export class AgentNotFoundError extends DomainError {
+  readonly code = 'AGENT_NOT_FOUND';
+  constructor(agentId: string) {
+    super(`Agent ${agentId} does not exist`);
+  }
+}
+
+export class InvalidAgentDataError extends DomainError {
+  readonly code = 'INVALID_AGENT_DATA';
+  constructor(readonly field: 'displayName' | 'email' | 'provider' | 'subject') {
+    super(`Invalid agent data: ${field}`);
+  }
+}
+
+/** Raised for the agent itself and, by the repository, when another agent already owns the identity. */
+export class IdentityAlreadyLinkedError extends DomainError {
+  readonly code = 'IDENTITY_ALREADY_LINKED';
+  constructor(readonly provider: string) {
+    super(`An identity of provider ${provider} is already linked`);
+  }
+}
+
+export class IdentityNotLinkedError extends DomainError {
+  readonly code = 'IDENTITY_NOT_LINKED';
+  constructor(readonly provider: string) {
+    super(`No such identity of provider ${provider} is linked`);
+  }
+}
+
+export class MembershipAlreadyExistsError extends DomainError {
+  readonly code = 'MEMBERSHIP_ALREADY_EXISTS';
+  constructor(productId: string) {
+    super(`The agent already has a role in product ${productId}`);
+  }
+}
+
+export class MembershipNotFoundError extends DomainError {
+  readonly code = 'MEMBERSHIP_NOT_FOUND';
+  constructor(productId: string) {
+    super(`The agent has no role in product ${productId}`);
+  }
+}
+
+export class InsufficientRoleError extends DomainError {
+  readonly code = 'INSUFFICIENT_ROLE';
+  constructor(readonly required: ProductRole | 'PLATFORM_ADMIN') {
+    super(`This action requires ${required}`);
+  }
+}
+
+/** Decided rule: nobody grants or revokes roles or platformAdmin to themselves, nor deactivates themselves. */
+export class SelfAdministrationNotAllowedError extends DomainError {
+  readonly code = 'SELF_ADMINISTRATION_NOT_ALLOWED';
+  constructor() {
+    super('An agent cannot change its own roles, platform admin mark or activity');
+  }
+}

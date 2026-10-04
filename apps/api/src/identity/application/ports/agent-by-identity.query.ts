@@ -1,0 +1,14 @@
+import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
+import type { Option } from '../../../shared/kernel/result.js';
+
+/** What authentication needs of an agent: ids, roles and the platform mark. No name, no e-mail. */
+export interface ActiveAgentAccess {
+  readonly agentId: string;
+  readonly platformAdmin: boolean;
+  readonly memberships: readonly ProductMembership[];
+}
+
+/** Read port for the guards of slice 4b: who is the ACTIVE agent behind an external identity? */
+export interface AgentByIdentityQuery {
+  findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>>;
+}

@@ -1,0 +1,41 @@
+import { Agent } from '../../src/identity/domain/agent.js';
+import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
+import type { ActiveAgentAccess, AgentByIdentityQuery } from '../../src/identity/application/ports/agent-by-identity.query.js';
+import { IdentityAlreadyLinkedError } from '../../src/identity/domain/identity.errors.js';
+import type { AgentSnapshot } from '../../src/identity/domain/agent.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+
+/** Same contract as the Mongo repository, including identity uniqueness across agents. */
+export class InMemoryAgentRepository implements AgentRepository, AgentByIdentityQuery {
+  private readonly rows = new Map<string, AgentSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  findById(id: string): Promise<Option<Agent>> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row === undefined ? None : Some(Agent.fromSnapshot(row)));
+  }
+
+  hasPlatformAdmin(): Promise<boolean> {
+    return Promise.resolve([...this.rows.values()].some((row) => row.platformAdmin));
+  }
+
+  save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {
+    const snapshot = agent.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Agent', snapshot.id)));
+    for (const identity of snapshot.identities) {
+      const owner = [...this.rows.values()].find((r) => r.id !== snapshot.id && r.identities.some((i) => i.provider === identity.provider && i.subject === identity.subject));
+      if (owner !== undefined) return Promise.resolve(Err(new IdentityAlreadyLinkedError(identity.provider)));
+    }
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...agent.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
+    const row = [...this.rows.values()].find((r) => r.active && r.identities.some((i) => i.provider === provider && i.subject === subject));
+    return Promise.resolve(row === undefined ? None : Some({ agentId: row.id, platformAdmin: row.platformAdmin, memberships: row.memberships }));
+  }
+}

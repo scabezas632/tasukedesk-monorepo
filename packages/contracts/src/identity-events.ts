@@ -1,0 +1,23 @@
+import { z } from 'zod';
+
+const agentId = z.uuid();
+const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+/** An identity provider name (a slug). The subject at the provider and the e-mail are never in an event. */
+const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+
+/**
+ * Payload contract of the identity events (outbox, ADR-0021). Strict on purpose: a key that is not listed
+ * here, such as an e-mail or a display name, makes the outbox mapper refuse the event (golden rule 7).
+ */
+export const identityEventSchemas = {
+  'identity.agent-registered': z.strictObject({ agentId, platformAdmin: z.boolean() }),
+  'identity.identity-linked': z.strictObject({ agentId, provider }),
+  'identity.identity-unlinked': z.strictObject({ agentId, provider }),
+  'identity.product-role-granted': z.strictObject({ agentId, productId: z.uuid(), role: productRole }),
+  'identity.product-role-changed': z.strictObject({ agentId, productId: z.uuid(), from: productRole, to: productRole }),
+  'identity.product-role-revoked': z.strictObject({ agentId, productId: z.uuid(), role: productRole }),
+  'identity.platform-admin-granted': z.strictObject({ agentId }),
+  'identity.platform-admin-revoked': z.strictObject({ agentId }),
+  'identity.agent-deactivated': z.strictObject({ agentId }),
+  'identity.agent-reactivated': z.strictObject({ agentId }),
+} as const;
