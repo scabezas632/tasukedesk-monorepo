@@ -32,14 +32,15 @@ const remoteKeys = (jwksUri: string): JWTVerifyGetKey =>
 function claimsOf(payload: JWTPayload): CustomerTokenClaims | undefined {
   const { sub, email, name, company, companyScope } = payload as Record<string, unknown>;
   if (typeof sub !== 'string' || sub === '' || sub.length > MAX_SUBJECT_LENGTH) return undefined;
-  if (typeof email !== 'string' || normalizeEmail(email) === undefined) return undefined;
+  const address = typeof email === 'string' ? normalizeEmail(email) : undefined;
+  if (address === undefined) return undefined;
   const displayName = typeof name === 'string' ? cleanDisplayName(name) : undefined;
   if (displayName === undefined) return undefined;
   if (company !== undefined && typeof company !== 'string') return undefined;
   const companyName = company?.trim();
   if (companyName !== undefined && companyName.length > MAX_COMPANY_LENGTH) return undefined;
   if (companyScope !== undefined && typeof companyScope !== 'boolean') return undefined;
-  return { externalUserId: sub, email, displayName, companyScope: companyScope === true, ...(companyName === undefined || companyName === '' ? {} : { companyName }) };
+  return { externalUserId: sub, email: address, displayName, companyScope: companyScope === true, ...(companyName === undefined || companyName === '' ? {} : { companyName }) };
 }
 
 /** What `jose` or the guarded fetch says about why the key set could not be used, or `undefined` when the error is something else (a bug of ours). */
@@ -94,17 +95,25 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
     }
   }
 
-  /** One resolver per URL, so its cache of keys survives between requests; bounded, forgetting the oldest. */
+  /**
+   * One resolver per URL, so its cache of keys survives between requests; bounded, forgetting the one used LEAST recently (a
+   * `Map` iterates in insertion order, so a use moves the entry to the end): a product whose customers keep signing in keeps
+   * its keys while URLs that came and went are the ones forgotten.
+   */
   private keysFor(jwksUri: string): JWTVerifyGetKey {
     const known = this.keySets.get(jwksUri);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      this.keySets.delete(jwksUri);
+      this.keySets.set(jwksUri, known);
+      return known;
+    }
     const created = this.keyResolver(jwksUri);
     this.keySets.set(jwksUri, created);
     const max = this.options.maxKeySets ?? DEFAULT_MAX_KEY_SETS;
     while (this.keySets.size > max) {
-      const oldest = this.keySets.keys().next().value;
-      if (oldest === undefined) break;
-      this.keySets.delete(oldest);
+      const leastRecentlyUsed = this.keySets.keys().next().value;
+      if (leastRecentlyUsed === undefined) break;
+      this.keySets.delete(leastRecentlyUsed);
     }
     return created;
   }

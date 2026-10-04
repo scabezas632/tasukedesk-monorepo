@@ -70,6 +70,13 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
   });
 
   describe('the claims', () => {
+    // The contact is looked up and stored by the normalized address (docs/03, step 2); the claim is handed on in that one form so
+    // nothing downstream has to remember that a token may spell it with blanks or capitals.
+    it('answers the address in its normalized form: blanks trimmed, the host and local part in lower case', async () => {
+      const claims = expectOk(await verifier.verify(await token({ claims: { email: '  Jane.SECRET@ACME.Example.com ' } }), configA()));
+      expect(claims.email).toBe('jane.secret@acme.example.com');
+    });
+
     it('passes on the company the product names, and companyScope only when it is exactly true', async () => {
       const withCompany = expectOk(await verifier.verify(await token({ claims: { company: '  Acme Construcciones ', companyScope: true } }), configA()));
       expect(withCompany).toMatchObject({ companyName: 'Acme Construcciones', companyScope: true });
@@ -237,6 +244,19 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
       }, { maxKeySets: 2 });
       for (const path of ['one', 'two', 'three', 'one']) await bounded.verify(await token(), configA({ jwksUri: `${ISSUER_A}/${path}.json` }));
       expect(uris).toEqual([`${ISSUER_A}/one.json`, `${ISSUER_A}/two.json`, `${ISSUER_A}/three.json`, `${ISSUER_A}/one.json`]); // "one" was forgotten and built again
+    });
+
+    // It forgets the one that was used LEAST recently, not the one that arrived first: a product whose customers keep signing in
+    // must not lose its cached keys (and pay a fetch) because other URLs came and went after it.
+    it('forgets the key set used least recently, not the oldest: a busy product keeps its cached keys', async () => {
+      const uris: string[] = [];
+      const bounded = new JoseCustomerTokenVerifier(clock, (uri) => {
+        uris.push(uri);
+        return createLocalJWKSet({ keys: [es256.jwk] });
+      }, { maxKeySets: 2 });
+      for (const path of ['one', 'two', 'one', 'three', 'one', 'two']) await bounded.verify(await token(), configA({ jwksUri: `${ISSUER_A}/${path}.json` }));
+      // "one" was used again before "three" arrived, so "two" went; "one" is still cached, and "two" is the one built again.
+      expect(uris).toEqual([`${ISSUER_A}/one.json`, `${ISSUER_A}/two.json`, `${ISSUER_A}/three.json`, `${ISSUER_A}/two.json`]);
     });
   });
 });
