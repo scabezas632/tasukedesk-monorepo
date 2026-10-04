@@ -6,6 +6,7 @@ import {
   IdentityNotLinkedError,
   InsufficientRoleError,
   InvalidAgentDataError,
+  LastPlatformAdminError,
   MembershipAlreadyExistsError,
   MembershipNotFoundError,
   SelfAdministrationNotAllowedError,
@@ -27,6 +28,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MembershipNotFoundError, 404, 'Membership not found'],
   [InsufficientRoleError, 403, 'Insufficient role'],
   [SelfAdministrationNotAllowedError, 403, 'Self administration not allowed'],
+  [LastPlatformAdminError, 409, 'Last platform admin'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

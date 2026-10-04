@@ -35,8 +35,8 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     return Some(Agent.fromSnapshot({ id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, platformAdmin: doc.platformAdmin, identities: doc.identities, memberships: memberships(doc) }));
   }
 
-  async hasPlatformAdmin(): Promise<boolean> {
-    return (await this.model.exists({ platformAdmin: true })) !== null;
+  countActivePlatformAdmins(): Promise<number> {
+    return this.model.countDocuments({ platformAdmin: true, active: true }).exec(); // joins the ambient transaction
   }
 
   async findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {

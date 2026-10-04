@@ -60,3 +60,11 @@ export class SelfAdministrationNotAllowedError extends DomainError {
     super('An agent cannot change its own roles, platform admin mark or activity');
   }
 }
+
+/** ADR-0026: the installation keeps at least one active PLATFORM_ADMIN, or nobody could administer agents again. */
+export class LastPlatformAdminError extends DomainError {
+  readonly code = 'LAST_PLATFORM_ADMIN';
+  constructor() {
+    super('The last active platform admin cannot lose the mark or be deactivated');
+  }
+}

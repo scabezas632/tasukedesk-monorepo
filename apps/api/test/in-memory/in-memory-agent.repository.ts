@@ -18,8 +18,8 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
     return Promise.resolve(row === undefined ? None : Some(Agent.fromSnapshot(row)));
   }
 
-  hasPlatformAdmin(): Promise<boolean> {
-    return Promise.resolve([...this.rows.values()].some((row) => row.platformAdmin));
+  countActivePlatformAdmins(): Promise<number> {
+    return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.platformAdmin).length);
   }
 
   save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {

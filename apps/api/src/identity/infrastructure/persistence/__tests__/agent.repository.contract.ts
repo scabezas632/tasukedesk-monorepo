@@ -107,12 +107,24 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await world.query.findActive('google', 'a')).isNone()).toBe(true);
     });
 
-    it('knows whether a platform admin exists', async () => {
-      expect(await world.repository.hasPlatformAdmin()).toBe(false);
+    it('counts the ACTIVE platform admins only', async () => {
+      expect(await world.repository.countActivePlatformAdmins()).toBe(0);
       await world.repository.save(anAgent('Ada'));
-      expect(await world.repository.hasPlatformAdmin()).toBe(false);
-      await world.repository.save(anAgent('Root', true));
-      expect(await world.repository.hasPlatformAdmin()).toBe(true);
+      expect(await world.repository.countActivePlatformAdmins()).toBe(0);
+      const root = anAgent('Root', true);
+      await world.repository.save(root);
+      await world.repository.save(anAgent('Boss', true));
+      expect(await world.repository.countActivePlatformAdmins()).toBe(2);
+
+      const loaded = await stored(root);
+      expectOk(loaded.deactivate(ctx));
+      await world.repository.save(loaded);
+      expect(await world.repository.countActivePlatformAdmins()).toBe(1);
+
+      const inactive = await stored(root);
+      expectOk(inactive.revokePlatformAdmin(ctx));
+      await world.repository.save(inactive);
+      expect(await world.repository.countActivePlatformAdmins()).toBe(1); // already inactive: no change
     });
   });
 }

@@ -17,10 +17,12 @@ const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'RE
 
 describe('AgentAdministrationPolicy (role x action)', () => {
   const policy = new AgentAdministrationPolicy();
+  // The types forbid a missing target; these tests go around them on purpose, as a careless caller could.
+  const check = policy.check.bind(policy) as (actor: ActorRef, action: AdministrationAction, target?: string) => ReturnType<typeof policy.check>;
 
   describe.each(ADMINISTRATION_ACTIONS)('%s', (action) => {
     it('is allowed for a platform admin acting on another agent', () => {
-      expectOk(policy.check(agent('admin', true), action, OTHER));
+      expectOk(check(agent('admin', true), action, OTHER));
     });
 
     it.each<[string, ActorRef]>([
@@ -32,23 +34,34 @@ describe('AgentAdministrationPolicy (role x action)', () => {
       ['a service', { type: 'SERVICE', productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:create'] }],
       ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
     ])('is denied for %s', (_, actor) => {
-      expect(expectErr(policy.check(actor, action, OTHER), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
+      expect(expectErr(check(actor, action, OTHER), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
     });
   });
 
   it.each(SELF_ACTIONS)('bans %s on oneself, even for a platform admin', (action) => {
-    expectErr(policy.check(agent('admin', true), action, 'admin'), SelfAdministrationNotAllowedError);
+    expectErr(check(agent('admin', true), action, 'admin'), SelfAdministrationNotAllowedError);
+  });
+
+  it.each(SELF_ACTIONS)('fails closed on %s when the target is missing: the self check cannot be skipped', (action) => {
+    expectErr(check(agent('admin', true), action), SelfAdministrationNotAllowedError);
+    expectErr(check(agent('admin', true), action, ''), SelfAdministrationNotAllowedError);
+  });
+
+  it.each(SELF_ACTIONS)('bans %s on oneself when the id is spelled in another case or with spaces', (action) => {
+    const self = '0192F4C2-7A10-7C3B-8D4E-5F6A7B8C9D0E';
+    expectErr(check(agent(self.toLowerCase(), true), action, self), SelfAdministrationNotAllowedError);
+    expectErr(check(agent(self, true), action, ` ${self.toLowerCase()} `), SelfAdministrationNotAllowedError);
   });
 
   it('still lets a platform admin link another identity to itself (it adds no privilege)', () => {
-    expectOk(policy.check(agent('admin', true), 'LINK_IDENTITY', 'admin'));
+    expectOk(check(agent('admin', true), 'LINK_IDENTITY', 'admin'));
   });
 
   it('reports a missing platform admin mark before the self check, so a non-admin learns nothing about targets', () => {
-    expectErr(policy.check(agent('a', false), 'SET_PLATFORM_ADMIN', 'a'), InsufficientRoleError);
+    expectErr(check(agent('a', false), 'SET_PLATFORM_ADMIN', 'a'), InsufficientRoleError);
   });
 
   it('registering has no target agent yet', () => {
-    expectOk(policy.check(agent('admin', true), 'REGISTER_AGENT'));
+    expectOk(check(agent('admin', true), 'REGISTER_AGENT'));
   });
 });

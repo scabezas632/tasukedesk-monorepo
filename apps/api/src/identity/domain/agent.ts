@@ -32,7 +32,7 @@ export interface AgentSnapshot {
 
 export interface RegisterAgentInput {
   readonly displayName: string;
-  readonly email?: string;
+  readonly email?: string | undefined;
   /** Only the deployment bootstrap creates a platform admin directly (ADR-0017). */
   readonly platformAdmin?: boolean;
 }

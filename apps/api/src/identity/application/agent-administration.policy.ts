@@ -21,11 +21,24 @@ const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
   'DEACTIVATE_AGENT',
 ]);
 
-/** Pure (ADR-0017): only PLATFORM_ADMIN administers agents, and never its own roles. Roles come from Tasuke, not tokens. */
+type Check = Result<void, InsufficientRoleError | SelfAdministrationNotAllowedError>;
+
+/** Ids are compared as UUIDs are: case-insensitively, so another spelling of one's own id is still one's own. */
+const sameAgent = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Pure (ADR-0017): only PLATFORM_ADMIN administers agents, and never its own roles. Roles come from Tasuke, not tokens.
+ * Every action but REGISTER_AGENT needs its target: the types demand it and, should a caller get around them,
+ * the missing target is treated as oneself (fail closed) instead of skipping the self check.
+ */
 export class AgentAdministrationPolicy {
-  check(actor: ActorRef, action: AdministrationAction, targetAgentId?: string): Result<void, InsufficientRoleError | SelfAdministrationNotAllowedError> {
+  check(actor: ActorRef, action: 'REGISTER_AGENT'): Check;
+  check(actor: ActorRef, action: Exclude<AdministrationAction, 'REGISTER_AGENT'>, targetAgentId: string): Check;
+  check(actor: ActorRef, action: AdministrationAction, targetAgentId?: string): Check {
     if (actor.type !== 'AGENT' || !actor.platformAdmin) return Err(new InsufficientRoleError('PLATFORM_ADMIN'));
-    if (NO_SELF_ACTIONS.has(action) && targetAgentId === actor.agentId) return Err(new SelfAdministrationNotAllowedError());
+    if (NO_SELF_ACTIONS.has(action) && (targetAgentId === undefined || targetAgentId.trim() === '' || sameAgent(targetAgentId, actor.agentId))) {
+      return Err(new SelfAdministrationNotAllowedError());
+    }
     return Ok(undefined);
   }
 }
