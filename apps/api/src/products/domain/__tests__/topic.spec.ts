@@ -29,6 +29,27 @@ describe('Topic (ADR-0020: a flat per-product subject list; not a StatusCategory
     ])('rejects %s', (_, input, field) => {
       expect(expectErr(Topic.create(input, ctx()), InvalidTopicDataError).field).toBe(field);
     });
+
+    // The limit is 100 characters as a person reads them: the Unicode form of an accent (one code point or two) must not change the verdict.
+    it.each([
+      ['exactly 100 characters', 'x'.repeat(100), true],
+      ['101 characters', 'x'.repeat(101), false],
+      ['100 accented letters written with combining accents (200 code units)', 'é'.repeat(100), true],
+      ['101 accented letters written with combining accents', 'é'.repeat(101), false],
+      ['100 characters plus surrounding blanks', `  ${'x'.repeat(100)}  `, true],
+    ])('on create and rename, a name of %s is accepted: %s', (_, name, accepted) => {
+      expect(Topic.create({ productId: PRODUCT, name }, ctx()).isOk()).toBe(accepted);
+      const renamed = aTopic().rename(name, ctx());
+      expect(renamed.isOk()).toBe(accepted);
+      if (!accepted) expect(expectErr(renamed, InvalidTopicDataError).field).toBe('name');
+    });
+
+    it('keeps the name in one Unicode form (composed), whichever way the accent was typed', () => {
+      expect(aTopic('Facturación').toSnapshot().name).toBe('Facturación');
+      const renamed = aTopic();
+      expectOk(renamed.rename('Cobranzá', ctx()));
+      expect(renamed.toSnapshot().name).toBe('Cobranzá');
+    });
   });
 
   describe('rename', () => {

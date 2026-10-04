@@ -62,8 +62,34 @@ export const DEFAULT_STATUSES = [
 export type DefaultStatusKey = (typeof DEFAULT_STATUSES)[number]['key'];
 
 const MAX_NAME = 100;
+/** A name as it is kept and measured: no surrounding blanks, in one Unicode form, so 100 characters are 100 characters however the accents were typed. */
+const cleanName = (name: string): string => name.trim().normalize('NFC');
 /** Names are compared without regard to letter case (and in one Unicode form). */
-const nameKey = (name: string): string => name.normalize('NFC').toLowerCase();
+const nameKey = (name: string): string => cleanName(name).toLowerCase();
+
+/**
+ * What a stored catalog must satisfy to be a catalog (ADR-0027). A document that does not is corruption (a bad write,
+ * a manual edit), never a business outcome, so loading it throws instead of handing a use case an aggregate whose
+ * invariants no longer hold. The message names the rule and nothing of the data (golden rule 7).
+ */
+function assertSnapshotInvariants(snapshot: StatusCatalogSnapshot): void {
+  const broken = (rule: string): never => {
+    throw new Error(`The status catalog snapshot breaks its invariants: ${rule}`);
+  };
+  const { statuses } = snapshot;
+  if (statuses.length === 0) broken('no statuses');
+  if (new Set(statuses.map((s) => s.id)).size !== statuses.length) broken('duplicated status id');
+  if (!statuses.every((s) => isStatusCategory(s.category))) broken('category outside the fixed set');
+  for (const category of Object.values(StatusCategory)) {
+    if (!statuses.some((s) => s.category === category && !s.archived)) broken(`category ${category} without an active status`);
+  }
+  const defaultNew = statuses.find((s) => s.id === snapshot.defaultNewStatusId);
+  if (defaultNew === undefined || defaultNew.archived || defaultNew.category !== StatusCategory.NEW) broken('default NEW status is not an active NEW status');
+  for (const role of Object.values(SyncRole)) {
+    const holders = statuses.filter((s) => s.syncRole === role);
+    if (holders.length !== 1 || holders[0]?.archived === true) broken(`sync role ${role} needs exactly one active holder`);
+  }
+}
 
 /**
  * The statuses of ONE product: a single aggregate, because what makes a catalog valid spans its statuses (a category
@@ -89,6 +115,7 @@ export class StatusCatalog extends AggregateRoot<string> {
   }
 
   static fromSnapshot(snapshot: StatusCatalogSnapshot): StatusCatalog {
+    assertSnapshotInvariants(snapshot);
     return new StatusCatalog({ ...snapshot, statuses: snapshot.statuses.map((s) => ({ ...s })) });
   }
 
@@ -103,7 +130,7 @@ export class StatusCatalog extends AggregateRoot<string> {
   }
 
   addStatus(input: AddStatusInput, ctx: DomainContext): Result<string, InvalidStatusDataError | StatusNameTakenError> {
-    const name = input.name.trim();
+    const name = cleanName(input.name);
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidStatusDataError('name'));
     if (!isStatusCategory(input.category)) return Err(new InvalidStatusDataError('category'));
     if (this.nameTakenBy(name) !== undefined) return Err(new StatusNameTakenError());
@@ -118,7 +145,7 @@ export class StatusCatalog extends AggregateRoot<string> {
     const status = this.find(statusId);
     if (status === undefined) return Err(new StatusNotFoundError());
     if (status.archived) return Err(new StatusArchivedError());
-    const name = newName.trim();
+    const name = cleanName(newName);
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidStatusDataError('name'));
     if (name === status.name) return Ok(undefined);
     const holder = this.nameTakenBy(name);

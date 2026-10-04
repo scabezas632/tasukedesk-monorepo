@@ -7,8 +7,10 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { STATUS_CATEGORIES } from '../../../shared/kernel/status-category.js';
 import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../status.errors.js';
 import { StatusCatalog } from '../status-catalog.js';
+import type { StatusCatalogSnapshot } from '../status-catalog.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
 
@@ -202,6 +204,21 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
   });
 
   describe('what other aggregates may ask', () => {
+    // The limit is 100 characters as a person reads them: the Unicode form of an accent (one code point or two) must not change the verdict.
+    it.each([
+      ['exactly 100 characters', 'x'.repeat(100), true],
+      ['101 characters', 'x'.repeat(101), false],
+      ['100 accented letters written with combining accents (200 code units)', 'é'.repeat(100), true],
+      ['101 accented letters written with combining accents', 'é'.repeat(101), false],
+    ])('on adding and renaming, a name of %s is accepted: %s', (_, name, accepted) => {
+      const added = seeded().catalog.addStatus({ name, category: 'OPEN' }, ctx());
+      expect(added.isOk()).toBe(accepted);
+      const { catalog } = seeded(); // a catalog of its own: the name added above would be taken here
+      const renamed = catalog.renameStatus(byName(catalog, 'Resuelto').id, name, ctx());
+      expect(renamed.isOk()).toBe(accepted);
+      if (!accepted) expect(expectErr(renamed, InvalidStatusDataError).field).toBe('name');
+    });
+
     it('answers the category of an ACTIVE status only: an archived or unknown one has none to offer a workflow', () => {
       const { catalog } = seeded();
       const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
@@ -209,6 +226,24 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       expectOk(catalog.archiveStatus(extra, ctx()));
       expect(catalog.activeCategoryOf(extra)).toBeUndefined();
       expect(catalog.activeCategoryOf('00000000-0000-7000-8000-0000000000ee')).toBeUndefined();
+    });
+
+    // A stored catalog that breaks its own rules is corruption (a bad write, a manual edit), never a business outcome:
+    // loading it throws instead of handing the use cases an aggregate whose invariants no longer hold.
+    it.each([
+      ['no statuses at all', (s: StatusCatalogSnapshot) => ({ ...s, statuses: [] })],
+      ['a default NEW status that does not exist', (s: StatusCatalogSnapshot) => ({ ...s, defaultNewStatusId: GHOST })],
+      ['a default NEW status that is archived', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.id === s.defaultNewStatusId ? { ...x, archived: true } : x)) })],
+      ['a default NEW status of another category', (s: StatusCatalogSnapshot) => ({ ...s, defaultNewStatusId: s.statuses.find((x) => x.category === 'OPEN')!.id })],
+      ['the same status id twice', (s: StatusCatalogSnapshot) => ({ ...s, statuses: [...s.statuses, { ...s.statuses[1]! }] })],
+      ['a category outside the fixed set', (s: StatusCatalogSnapshot) => ({ ...s, statuses: [...s.statuses, { ...s.statuses[1]!, id: GHOST, name: 'X', category: 'DISCARDED' as never }] })],
+      ['a category left without an active status', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.category === 'SOLVED' ? { ...x, archived: true } : x)) })],
+      ['two holders of one sync role', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.name === 'Resuelto' ? { ...x, syncRole: 'INTERNAL_REVIEW' as const } : x)) })],
+      ['a sync role nobody holds', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.syncRole === 'PENDING_COMMUNICATION' ? { ...x, syncRole: null } : x)) })],
+      ['a sync role held by an archived status', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.syncRole === 'INTERNAL_REVIEW' ? { ...x, archived: true } : x)) })],
+    ])('refuses to load a snapshot with %s', (_, corrupt) => {
+      const { catalog } = seeded();
+      expect(() => StatusCatalog.fromSnapshot(corrupt({ ...catalog.toSnapshot(), version: 2 }))).toThrow(/breaks its invariants/);
     });
 
     it('round-trips through a snapshot and does not share state with it', () => {

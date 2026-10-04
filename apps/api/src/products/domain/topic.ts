@@ -28,7 +28,10 @@ export const TOPIC_ARCHIVED = 'products.topic-archived';
 const MAX_NAME = 100;
 
 /** What makes two names "the same topic": letter case, surrounding blanks and the Unicode form of accents do not count. */
-export const topicNameKey = (name: string): string => name.trim().normalize('NFC').toLowerCase();
+export const topicNameKey = (name: string): string => cleanName(name).toLowerCase();
+
+/** A name as it is kept and measured: no surrounding blanks, in one Unicode form, so 100 characters are 100 characters however the accents were typed. */
+const cleanName = (name: string): string => name.trim().normalize('NFC');
 
 /**
  * A subject of a product's tickets (ADR-0020: `Topic`, `topicId`, optional when a ticket is created; the word "category"
@@ -42,7 +45,7 @@ export class Topic extends AggregateRoot<string> {
   }
 
   static create(input: CreateTopicInput, ctx: DomainContext): Result<Topic, InvalidTopicDataError> {
-    const name = input.name.trim();
+    const name = cleanName(input.name);
     if (!isCanonicalUuid(input.productId)) return Err(new InvalidTopicDataError('productId'));
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidTopicDataError('name'));
     const topic = new Topic({ id: ctx.nextId(), version: 0, productId: input.productId, name, archived: false });
@@ -60,7 +63,7 @@ export class Topic extends AggregateRoot<string> {
 
   /** Idempotent: the name it already has changes nothing and records nothing. Whether another active topic has the name is the repository's call. */
   rename(newName: string, ctx: DomainContext): Result<void, InvalidTopicDataError | TopicArchivedError> {
-    const name = newName.trim();
+    const name = cleanName(newName);
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidTopicDataError('name'));
     if (this.state.archived) return Err(new TopicArchivedError());
     if (name === this.state.name) return Ok(undefined);
