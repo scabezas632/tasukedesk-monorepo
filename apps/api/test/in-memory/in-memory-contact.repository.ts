@@ -1,0 +1,50 @@
+import { Contact } from '../../src/contacts/domain/contact.js';
+import type { ContactSnapshot, ExternalIdentity } from '../../src/contacts/domain/contact.js';
+import { ContactAlreadyExistsError } from '../../src/contacts/domain/contact.errors.js';
+import type { ContactRepository } from '../../src/contacts/domain/contact.repository.js';
+import { normalizeEmail } from '../../src/contacts/domain/email.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+
+const sameIdentity = (a: ExternalIdentity, b: ExternalIdentity): boolean => a.productId === b.productId && a.externalUserId === b.externalUserId;
+
+/** Same contract as the Mongo repository, including the unique address and the unique external identities. */
+export class InMemoryContactRepository implements ContactRepository {
+  private readonly rows = new Map<string, ContactSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  findById(id: string): Promise<Option<Contact>> {
+    return Promise.resolve(this.some(this.rows.get(id)));
+  }
+
+  findByEmail(email: string): Promise<Option<Contact>> {
+    const normalized = normalizeEmail(email);
+    return Promise.resolve(this.some(normalized === undefined ? undefined : [...this.rows.values()].find((r) => r.email === normalized)));
+  }
+
+  findByIdentity(identity: ExternalIdentity): Promise<Option<Contact>> {
+    return Promise.resolve(this.some([...this.rows.values()].find((r) => r.identities.some((i) => sameIdentity(i, identity)))));
+  }
+
+  save(contact: Contact): Promise<Result<void, ConcurrencyError | ContactAlreadyExistsError>> {
+    const snapshot = contact.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Contact', snapshot.id)));
+    const others = [...this.rows.values()].filter((r) => r.id !== snapshot.id);
+    if (others.some((r) => r.email === snapshot.email)) return Promise.resolve(Err(new ContactAlreadyExistsError('EMAIL')));
+    if (others.some((r) => r.identities.some((i) => snapshot.identities.some((mine) => sameIdentity(i, mine))))) return Promise.resolve(Err(new ContactAlreadyExistsError('IDENTITY')));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...contact.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  clear(): void {
+    this.rows.clear();
+    this.outbox.length = 0;
+  }
+
+  private some(row: ContactSnapshot | undefined): Option<Contact> {
+    return row === undefined ? None : Some(Contact.fromSnapshot(row));
+  }
+}

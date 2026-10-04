@@ -23,7 +23,7 @@ import {
   FreeEmailDomainNotAllowedError,
   InvalidCompanyDataError,
 } from '../../../contacts/domain/company.errors.js';
-import { ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
+import { ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
 import {
   InvalidStatusDataError,
@@ -99,6 +99,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CompanyNameTakenError, 409, 'Company name taken'],
   [CompanyDomainTakenError, 409, 'Company domain taken'],
   [ContactNotFoundError, 404, 'Contact not found'],
+  [ContactAlreadyExistsError, 409, 'Contact already exists'],
   [InvalidContactDataError, 422, 'Invalid contact data'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 

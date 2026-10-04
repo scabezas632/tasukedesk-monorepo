@@ -9,6 +9,17 @@ export class ContactNotFoundError extends DomainError {
   }
 }
 
+/**
+ * One contact per address and one per external identity (docs/03, ADR-0023). Raised by the repository, whose unique indexes
+ * are the only race-free check; `reason` says which one lost (the message never carries the address or the user id).
+ */
+export class ContactAlreadyExistsError extends DomainError {
+  readonly code = 'CONTACT_ALREADY_EXISTS';
+  constructor(readonly reason: 'EMAIL' | 'IDENTITY') {
+    super(`Another contact already has that ${reason === 'EMAIL' ? 'address' : 'identity'}`);
+  }
+}
+
 export class InvalidContactDataError extends DomainError {
   readonly code = 'INVALID_CONTACT_DATA';
   constructor(readonly field: 'email' | 'displayName' | 'companyId' | 'identity') {

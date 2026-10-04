@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { Contact } from '../../../domain/contact.js';
+import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
+import type { ContactRepository } from '../../../domain/contact.repository.js';
+
+export interface ContactRepositoryWorld {
+  readonly repository: ContactRepository;
+  reset(): Promise<void>;
+}
+
+export const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+export const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+export const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function contactRepositoryContract(make: () => Promise<ContactRepositoryWorld>): void {
+  let world: ContactRepositoryWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const aContact = (email: string, identity?: { productId: string; externalUserId: string }, companyId: string | null = null): Contact =>
+    expectOk(Contact.create({ email, displayName: 'Jane Doe', companyId, ...(identity === undefined ? {} : { identity }) }, ctx));
+  const stored = async (contact: Contact): Promise<Contact> => (await world.repository.findById(contact.id)).unwrap();
+
+  describe('ContactRepository contract', () => {
+    it('persists and reloads every field, identities and company included, with the version', async () => {
+      const contact = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' }, COMPANY);
+      expectOk(contact.linkIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-2' }, ctx));
+      expectOk(await world.repository.save(contact));
+      expect((await stored(contact)).toSnapshot()).toEqual({ ...contact.toSnapshot(), version: 1 });
+    });
+
+    it('answers None for an unknown id, address or identity', async () => {
+      expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
+      expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+      expect((await world.repository.findByEmail('nobody@acme.example.com')).isNone()).toBe(true);
+      expect((await world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-9' })).isNone()).toBe(true);
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write, keeping the stored state', async () => {
+      const contact = aContact('jane@acme.example.com');
+      expectOk(await world.repository.save(contact));
+      const [a, b] = [await stored(contact), await stored(contact)];
+      expectOk(a.changeCompany(COMPANY, ctx));
+      expectOk(b.changeDetails({ displayName: 'Someone Else' }, ctx));
+      expectOk(await world.repository.save(a));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expect((await stored(contact)).toSnapshot()).toMatchObject({ companyId: COMPANY, displayName: 'Jane Doe' });
+    });
+
+    describe('a known contact by e-mail address (docs/03, step 2)', () => {
+      it('finds the contact whatever the case or blanks of the address it is asked with', async () => {
+        const contact = aContact('jane.doe@acme.example.com');
+        expectOk(await world.repository.save(contact));
+        expect((await world.repository.findByEmail('  Jane.DOE@ACME.example.com ')).unwrap().id).toBe(contact.id);
+        expect((await world.repository.findByEmail('not an address')).isNone()).toBe(true);
+      });
+
+      it('refuses a second contact with the same address, writing nothing of it', async () => {
+        expectOk(await world.repository.save(aContact('jane@acme.example.com')));
+        const rival = aContact('JANE@acme.example.com');
+        const error = expectErr(await world.repository.save(rival), ContactAlreadyExistsError);
+        expect(error.reason).toBe('EMAIL');
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+      });
+
+      it('refuses to change the address to one another contact has, keeping the stored contact as it was', async () => {
+        expectOk(await world.repository.save(aContact('jane@acme.example.com')));
+        const other = aContact('john@acme.example.com');
+        expectOk(await world.repository.save(other));
+        const loaded = await stored(other);
+        expectOk(loaded.changeDetails({ email: 'jane@acme.example.com' }, ctx));
+        expect(expectErr(await world.repository.save(loaded), ContactAlreadyExistsError).reason).toBe('EMAIL');
+        expect((await stored(other)).toSnapshot().email).toBe('john@acme.example.com');
+      });
+    });
+
+    describe('a system user identified by the token of a product (docs/03, step 1; ADR-0023)', () => {
+      it('finds the contact by product and external user id, and only when BOTH belong to the same identity', async () => {
+        const jane = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+        expectOk(jane.linkIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-2' }, ctx));
+        expectOk(await world.repository.save(jane));
+        expect((await world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-1' })).unwrap().id).toBe(jane.id);
+        expect((await world.repository.findByIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-2' })).unwrap().id).toBe(jane.id);
+        // The user id of one identity with the product of the other: no such identity, even inside the same document.
+        expect((await world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-2' })).isNone()).toBe(true);
+        expect((await world.repository.findByIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-1' })).isNone()).toBe(true);
+      });
+
+      it('lets the same external user id exist in two products: it is the product\'s own id, unique per product only', async () => {
+        expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
+        expectOk(await world.repository.save(aContact('john@acme.example.com', { productId: OTHER_PRODUCT, externalUserId: 'u-1' })));
+      });
+
+      it('refuses a second contact with the same identity, writing nothing of it', async () => {
+        expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
+        const rival = aContact('john@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+        expect(expectErr(await world.repository.save(rival), ContactAlreadyExistsError).reason).toBe('IDENTITY');
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+      });
+
+      it('refuses to link an identity another contact already has, keeping the stored contact as it was', async () => {
+        expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
+        const other = aContact('john@acme.example.com');
+        expectOk(await world.repository.save(other));
+        const loaded = await stored(other);
+        expectOk(loaded.linkIdentity({ productId: PRODUCT, externalUserId: 'u-1' }, ctx));
+        expect(expectErr(await world.repository.save(loaded), ContactAlreadyExistsError).reason).toBe('IDENTITY');
+        expect((await stored(other)).toSnapshot().identities).toEqual([]);
+      });
+    });
+
+    it('lets many contacts without an identity coexist (the e-mail channel creates most of them)', async () => {
+      for (const name of ['a', 'b', 'c']) expectOk(await world.repository.save(aContact(`${name}@acme.example.com`)));
+    });
+  });
+}
+
+export { describe };
