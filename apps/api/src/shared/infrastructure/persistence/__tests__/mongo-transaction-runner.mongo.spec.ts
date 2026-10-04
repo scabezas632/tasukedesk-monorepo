@@ -130,6 +130,42 @@ describe('MongoTransactionRunner', () => {
     expect(committed).not.toHaveBeenCalled();
   });
 
+  describe('afterCommit', () => {
+    it('runs a callback registered in joined work only after the outermost commit', async () => {
+      const calls: string[] = [];
+      await runner.run(async () => {
+        await runner.run(() => {
+          runner.afterCommit(() => calls.push('hook'));
+          return Promise.resolve(Ok(undefined));
+        });
+        calls.push('outer done');
+        return Ok(undefined);
+      });
+      expect(calls).toEqual(['outer done', 'hook']);
+    });
+
+    it('drops the callbacks when the work returns Err or throws', async () => {
+      const hook = vi.fn();
+      await runner.run(() => {
+        runner.afterCommit(hook);
+        return Promise.resolve(Err(new ConcurrencyError('Probe', 'a')));
+      });
+      await runner
+        .run(() => {
+          runner.afterCommit(hook);
+          return Promise.reject(new Error('boom'));
+        })
+        .catch(() => undefined);
+      expect(hook).not.toHaveBeenCalled();
+    });
+
+    it('runs a callback at once when there is no unit of work', () => {
+      const hook = vi.fn();
+      runner.afterCommit(hook);
+      expect(hook).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('still reports the commit when a notification listener fails', async () => {
     notifier.subscribe(() => {
       throw new Error('listener failed');

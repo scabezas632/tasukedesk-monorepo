@@ -26,7 +26,7 @@ class RollbackSignal<R> extends Error {
  *   with `UnknownTransactionCommitResult`, for up to 120 s. Hence `work` must be repeatable (see UnitOfWork).
  */
 export class MongoTransactionRunner implements UnitOfWork {
-  private readonly active = new AsyncLocalStorage<true>();
+  private readonly active = new AsyncLocalStorage<{ hooks: Array<() => void> }>();
 
   constructor(
     private readonly connection: Connection,
@@ -36,12 +36,14 @@ export class MongoTransactionRunner implements UnitOfWork {
   }
 
   async run<T, E>(work: () => Promise<Result<T, E>>): Promise<Result<T, E>> {
-    if (this.active.getStore() === true) return work(); // join: the outermost caller decides and must propagate the Err
+    if (this.active.getStore() !== undefined) return work(); // join: the outermost caller decides and must propagate the Err
 
     let result: Result<T, E>;
+    let hooks: Array<() => void> = [];
     try {
       result = await this.connection.transaction(async () => {
-        const outcome = await this.active.run(true, work);
+        hooks = []; // a re-run after a transient error starts clean: hooks of the rolled back attempt are dropped
+        const outcome = await this.active.run({ hooks }, work);
         if (outcome.isErr()) throw new RollbackSignal(outcome); // aborts the transaction
         return outcome;
       }, TX_OPTIONS);
@@ -49,7 +51,14 @@ export class MongoTransactionRunner implements UnitOfWork {
       if (error instanceof RollbackSignal) return error.failure as Result<T, E>;
       throw error; // genuine faults propagate as exceptions
     }
+    for (const hook of hooks) hook();
     this.notifier?.notify();
     return result;
+  }
+
+  afterCommit(callback: () => void): void {
+    const store = this.active.getStore();
+    if (store === undefined) callback();
+    else store.hooks.push(callback);
   }
 }

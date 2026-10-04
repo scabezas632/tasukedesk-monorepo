@@ -11,7 +11,7 @@ import { AggregateRoot } from '../../../kernel/aggregate-root.js';
 import { DefaultDomainContextFactory } from '../../../kernel/domain-context.js';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
 import { eventOf } from '../../../kernel/event-factory.js';
-import { Ok } from '../../../kernel/result.js';
+import { Err, Ok } from '../../../kernel/result.js';
 import type { Result } from '../../../kernel/result.js';
 import { AggregateWriter } from '../aggregate-writer.js';
 import type { VersionedDoc } from '../aggregate-writer.js';
@@ -194,6 +194,21 @@ describe('AggregateWriter', () => {
       const stale = recorded('stale'); // loaded at version 0, but the stored one is 1
       expectErr(await writer.saveAggregate(things, stale, slotSpec(stale, 'stale')), ConcurrencyError);
       expect(stale.peekEvents()).toHaveLength(1);
+    });
+
+    it('inside an outer unit of work keeps the events until the OUTER commit, so an outer rollback loses none', async () => {
+      const slot = recorded('one');
+      const rolledBack = await runner.run(async (): Promise<Result<void, ConcurrencyError>> => {
+        expectOk(await writer.saveAggregate(things, slot, slotSpec(slot)));
+        expect(slot.peekEvents()).toHaveLength(1); // the outer transaction has not committed yet
+        return Err(new ConcurrencyError('Thing', 'later step failed'));
+      });
+      expectErr(rolledBack, ConcurrencyError);
+      expect(await outbox.countDocuments()).toBe(0);
+      expect(slot.peekEvents()).toHaveLength(1);
+
+      expectOk(await runner.run(async () => writer.saveAggregate(things, slot, slotSpec(slot)))); // the retry works
+      expect(slot.peekEvents()).toEqual([]);
     });
 
     it('keeps the events on the aggregate when the save throws', async () => {

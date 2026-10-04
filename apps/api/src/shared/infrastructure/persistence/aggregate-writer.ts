@@ -55,7 +55,8 @@ export class AggregateWriter {
 
   /**
    * `save` for an aggregate root: takes its events with `peekEvents` and acknowledges them only after the
-   * commit. On `Err` or a thrown fault they stay recorded, so retrying the same instance loses nothing.
+   * OUTERMOST commit (`afterCommit`): inside a larger unit of work a later rollback must not lose them. On `Err`
+   * or a thrown fault they stay recorded, so retrying the same instance loses nothing.
    */
   async saveAggregate<TDoc extends VersionedDoc>(
     model: Model<TDoc>,
@@ -64,7 +65,7 @@ export class AggregateWriter {
   ): Promise<Result<void, ConcurrencyError>> {
     const events = aggregate.peekEvents();
     const result = await this.save(model, { ...spec, id: aggregate.id, expectedVersion: aggregate.version, events });
-    if (result.isOk()) aggregate.acknowledgeEvents(events);
+    if (result.isOk()) this.tx.afterCommit(() => aggregate.acknowledgeEvents(events));
     return result;
   }
 
