@@ -17,23 +17,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # full history, needed later for `turbo --affected`
 
       # The pnpm version comes from "packageManager" in package.json.
       - run: corepack enable
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
+
+      # Repository and e2e tests run against mongodb-memory-server (ADR-0022). It downloads a mongod binary on
+      # first use; the version is pinned in apps/api/package.json (config.mongodbMemoryServer.version, the 8.2
+      # series of the Compose image) and the binary is cached under that version.
+      - name: Read the mongod version used by the tests
+        run: echo "MONGOMS_VERSION=$(node -p "require('./apps/api/package.json').config.mongodbMemoryServer.version")" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-${{ runner.os }}-${{ env.MONGOMS_VERSION }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -71,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # the base commit must be readable
 
@@ -104,7 +115,7 @@ jobs:
       # `github-token` is cleared so no pull request comment is posted. Findings appear as annotations.
       - name: Fail on breaking changes
         if: steps.base.outputs.found == 'true'
-        uses: oasdiff/oasdiff-action/breaking@v0.1.18 # runs oasdiff v1.33.0
+        uses: oasdiff/oasdiff-action/breaking@b9325c9e0a27ab65b0da3b766522cedec6be81dc # v0.1.18, runs oasdiff v1.33.0
         with:
           base: .oasdiff-base/openapi.json
           revision: apps/api/openapi.json

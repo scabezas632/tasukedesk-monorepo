@@ -5,7 +5,8 @@
  * OpenAPI spec version: 1
  */
 import type {
-  HealthStatus
+  HealthStatus,
+  ReadinessStatus
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
@@ -20,6 +21,27 @@ export const getHealthLiveUrl = () => {
 export const healthLive = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<HealthStatus> => {
 
   return tasukeFetch<HealthStatus>(getHealthLiveUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReadinessReadyUrl = () => {
+
+
+
+
+  return `/v1/health/ready`
+}
+
+export const readinessReady = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ReadinessStatus> => {
+
+  return tasukeFetch<ReadinessStatus>(getReadinessReadyUrl(),
   {
     ...options,
     method: 'GET'

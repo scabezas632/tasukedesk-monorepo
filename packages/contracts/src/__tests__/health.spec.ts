@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { healthStatusSchema } from '../index.js';
+import { healthStatusSchema, readinessStatusSchema } from '../index.js';
 
 describe('healthStatusSchema', () => {
   it('accepts the liveness payload', () => {
@@ -17,5 +17,20 @@ describe('healthStatusSchema', () => {
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(healthStatusSchema)?.id).toBe('HealthStatus');
+  });
+});
+
+describe('readinessStatusSchema', () => {
+  it('accepts the readiness payload and nothing that reports liveness', () => {
+    expect(readinessStatusSchema.parse({ status: 'ready' })).toEqual({ status: 'ready' });
+    expect(readinessStatusSchema.safeParse({ status: 'ok' }).success).toBe(false);
+  });
+
+  it('strips undeclared keys so a dependency detail can never leak', () => {
+    expect(readinessStatusSchema.parse({ status: 'ready', mongo: 'mongodb://user:pass@host' })).toEqual({ status: 'ready' });
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(readinessStatusSchema)?.id).toBe('ReadinessStatus');
   });
 });

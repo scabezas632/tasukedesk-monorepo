@@ -13,6 +13,28 @@ describe('generateOpenApi', () => {
     expect(document.components.schemas).toHaveProperty('HealthStatus');
   });
 
+  it('documents the readiness endpoint with its 503 problem response', async () => {
+    const document = JSON.parse(await generateOpenApi()) as {
+      paths: Record<string, { get: { operationId: string; responses: Record<string, { content: Record<string, { schema: unknown }> }> } }>;
+      components: { schemas: Record<string, unknown> };
+    };
+    const ready = document.paths['/v1/health/ready']?.get;
+    expect(ready?.operationId).toBe('readinessReady');
+    expect(ready?.responses['200']?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/ReadinessStatus' });
+    expect(Object.keys(ready?.responses['503']?.content ?? {})).toEqual(['application/problem+json']);
+    expect(document.components.schemas).toHaveProperty('ReadinessStatus');
+  });
+
+  it('needs neither a database nor MONGODB_URI', async () => {
+    const saved = process.env['MONGODB_URI'];
+    delete process.env['MONGODB_URI'];
+    try {
+      await expect(generateOpenApi()).resolves.toContain('/v1/health/ready');
+    } finally {
+      if (saved !== undefined) process.env['MONGODB_URI'] = saved;
+    }
+  });
+
   it('is deterministic: two runs are byte-identical', async () => {
     expect(await generateOpenApi()).toBe(await generateOpenApi());
   });

@@ -8,5 +8,5 @@ export type {
   ProblemDetails,
   ValidationProblemDetails,
 } from './problem-details.js';
-export { healthStatusSchema } from './health.js';
-export type { HealthStatus } from './health.js';
+export { healthStatusSchema, readinessStatusSchema } from './health.js';
+export type { HealthStatus, ReadinessStatus } from './health.js';

@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { InMemoryAuditEntries } from '../../../../test/in-memory/in-memory-audit-entries.js';
+import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
+import { AuditProjectionHandler } from '../audit-projection.handler.js';
+
+const envelope: EventEnvelope = {
+  id: '00000000-0000-7000-8000-000000000001',
+  type: 'ticketing.ticket-status-changed',
+  schemaVersion: 1,
+  occurredAt: new Date('2026-01-01T00:00:00.000Z'),
+  aggregateType: 'Ticket',
+  aggregateId: '00000000-0000-7000-8000-0000000000aa',
+  aggregateVersion: 4,
+  productId: '00000000-0000-7000-8000-0000000000bb',
+  actor: { type: 'AGENT', id: 'agent-1' },
+  correlationId: 'corr-1',
+  causationId: 'cause-1',
+  payload: { from: 'OPEN', to: 'SOLVED', contactEmail: 'canary@example.test', nested: { x: 1 } },
+};
+
+describe('AuditProjectionHandler', () => {
+  it('listens to every event under the stable consumer name "audit"', () => {
+    const handler = new AuditProjectionHandler(new InMemoryAuditEntries());
+    expect(handler.consumer).toBe('audit');
+    expect(handler.eventTypes).toBe('*');
+  });
+
+  it('appends an entry with the event facts, the actor and the time the event occurred', async () => {
+    const entries = new InMemoryAuditEntries();
+    await new AuditProjectionHandler(entries).handle(envelope);
+    expect(entries.entries).toEqual([
+      {
+        eventId: envelope.id,
+        eventType: 'ticketing.ticket-status-changed',
+        aggregateType: 'Ticket',
+        aggregateId: envelope.aggregateId,
+        aggregateVersion: 4,
+        productId: envelope.productId,
+        actor: { type: 'AGENT', id: 'agent-1' },
+        occurredAt: envelope.occurredAt,
+        correlationId: 'corr-1',
+        facts: { from: 'OPEN', to: 'SOLVED' }, // no personal data, no nested documents
+      },
+    ]);
+  });
+
+  it('is idempotent on its own: handling the same event twice leaves one entry', async () => {
+    const entries = new InMemoryAuditEntries();
+    const handler = new AuditProjectionHandler(entries);
+    await handler.handle(envelope);
+    await handler.handle(envelope);
+    expect(entries.entries).toHaveLength(1);
+  });
+
+  it('lets a storage failure propagate so the dispatcher retries the event', async () => {
+    const entries = new InMemoryAuditEntries();
+    entries.failWith = new Error('mongo down');
+    await expect(new AuditProjectionHandler(entries).handle(envelope)).rejects.toThrow('mongo down');
+  });
+});

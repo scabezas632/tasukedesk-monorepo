@@ -1,16 +1,13 @@
 import { Body, Controller, Get, Post, UnauthorizedException } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import { problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AppModule } from '../src/app.module.js';
-import { configureApp } from '../src/configure-app.js';
 import { ConcurrencyError } from '../src/shared/kernel/domain-error.js';
 import { Err } from '../src/shared/kernel/result.js';
 import { orProblem } from '../src/shared/infrastructure/http/or-problem.js';
-import { PROBLEM_TYPE_BASE_URI } from '../src/shared/infrastructure/http/problem-type-base-uri.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
 
 const PII_CANARY = 'canary-1@example.test';
 const bodySchema = z.strictObject({ profile: z.object({ color: z.enum(['red', 'blue']) }) });
@@ -40,29 +37,19 @@ class ProbeController {
 }
 
 describe('Problem Details over HTTP', () => {
-  let app: INestApplication;
-  const baseUri = 'https://desk.example.com/problems';
+  let testApp: TestApp;
+  const baseUri = 'https://desk.example.com/problems'; // fixed by createTestApp, independent of the process environment
 
   beforeAll(async () => {
-    // Overriding the provider keeps the test independent of (and harmless to) the process environment.
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [ProbeController],
-    })
-      .overrideProvider(PROBLEM_TYPE_BASE_URI)
-      .useValue(baseUri)
-      .compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    configureApp(app);
-    await app.init();
+    testApp = await createTestApp({ controllers: [ProbeController] });
   });
 
   afterAll(async () => {
-    await app.close();
+    await testApp.close();
   });
 
   it('answers an unknown route as an about:blank 404 problem', async () => {
-    const res = await request(app.getHttpServer()).get('/v1/nope?email=' + PII_CANARY).expect(404);
+    const res = await request(testApp.app.getHttpServer()).get('/v1/nope?email=' + PII_CANARY).expect(404);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(problemDetailsSchema.parse(res.body)).toMatchObject({
       type: 'about:blank',
@@ -74,7 +61,7 @@ describe('Problem Details over HTTP', () => {
   });
 
   it('answers a domain Err as a typed problem with its table status', async () => {
-    const res = await request(app.getHttpServer()).get('/v1/probe/domain').expect(409);
+    const res = await request(testApp.app.getHttpServer()).get('/v1/probe/domain').expect(409);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(problemDetailsSchema.parse(res.body)).toMatchObject({
       type: `${baseUri}/concurrent-modification`,
@@ -86,7 +73,7 @@ describe('Problem Details over HTTP', () => {
   });
 
   it('hides the cause of an unexpected fault', async () => {
-    const res = await request(app.getHttpServer()).get('/v1/probe/boom').expect(500);
+    const res = await request(testApp.app.getHttpServer()).get('/v1/probe/boom').expect(500);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.body).toMatchObject({ type: 'about:blank', title: 'Internal Server Error', status: 500 });
     expect(res.body.detail).toBe('An unexpected error occurred');
@@ -95,7 +82,7 @@ describe('Problem Details over HTTP', () => {
   });
 
   it('reports validation failures as 422 with JSON pointers and no echoed input', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(testApp.app.getHttpServer())
       .post('/v1/probe/validated')
       .send({ profile: { color: PII_CANARY } })
       .expect(422);
@@ -107,7 +94,7 @@ describe('Problem Details over HTTP', () => {
   });
 
   it('answers malformed JSON as an about:blank 400 problem', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(testApp.app.getHttpServer())
       .post('/v1/probe/validated')
       .set('Content-Type', 'application/json')
       .send('{"profile": ')
@@ -117,7 +104,7 @@ describe('Problem Details over HTTP', () => {
   });
 
   it('uses the errorCode of a Nest exception as problem code without the framework text', async () => {
-    const res = await request(app.getHttpServer()).get('/v1/probe/guard').expect(401);
+    const res = await request(testApp.app.getHttpServer()).get('/v1/probe/guard').expect(401);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.body).toMatchObject({
       type: `${baseUri}/authentication-required`,
@@ -128,7 +115,7 @@ describe('Problem Details over HTTP', () => {
   });
 
   it('answers a wrong method on an existing path as a problem (Nest answers 404, not 405)', async () => {
-    const res = await request(app.getHttpServer()).delete('/v1/probe/domain').expect(404);
+    const res = await request(testApp.app.getHttpServer()).delete('/v1/probe/domain').expect(404);
     expect(res.headers['content-type']).toContain('application/problem+json');
   });
 });

@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import mongoose from 'mongoose';
+import { inject } from 'vitest';
+import { AppModule } from '../../src/app.module.js';
+import { configureApp } from '../../src/configure-app.js';
+import { mongoConfig } from '../../src/config/mongo.config.js';
+import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
+import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
+import type { Clock } from '../../src/shared/kernel/clock.js';
+import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
+
+export interface TestApp {
+  readonly app: INestApplication;
+  readonly dbName: string;
+  /** Typed lookup of a provider of any module (strict: false). */
+  get<T>(token: symbol | Type<T>): T;
+  /** Closes the app and drops the database of this test file. */
+  close(): Promise<void>;
+}
+
+export interface TestAppOptions {
+  /** Extra modules imported next to the AppModule (test-only contexts). */
+  readonly imports?: Array<Type | DynamicModule>;
+  /** Extra controllers (probes that throw on purpose). */
+  readonly controllers?: Type[];
+  readonly clock?: Clock;
+  readonly ids?: IdGenerator;
+  /** Replaces the URI of the shared in-memory replica set (for unreachable-database tests). */
+  readonly uri?: string;
+  readonly serverSelectionTimeoutMs?: number;
+}
+
+/** The URI of the shared replica set pointing at one database. */
+export const uriFor = (dbName: string): string => inject('mongoUri').replace('/?', `/${dbName}?`);
+
+/**
+ * The real AppModule over its own database of the in-memory replica set. Config is replaced through the
+ * typed provider, so the test never touches the process environment.
+ */
+export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
+  const dbName = `e2e_${randomUUID().replaceAll('-', '')}`;
+  let builder = Test.createTestingModule({ imports: [AppModule, ...(options.imports ?? [])], controllers: options.controllers ?? [] })
+    .overrideProvider(mongoConfig.KEY)
+    .useValue({ uri: options.uri ?? uriFor(dbName), serverSelectionTimeoutMs: options.serverSelectionTimeoutMs ?? 5000 })
+    .overrideProvider(PROBLEM_TYPE_BASE_URI)
+    .useValue('https://desk.example.com/problems');
+  if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
+  if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
+  const moduleRef = await builder.compile();
+  const app = moduleRef.createNestApplication({ logger: false });
+  configureApp(app);
+  await app.init();
+  return {
+    app,
+    dbName,
+    get: <T>(token: symbol | Type<T>): T => app.get<T>(token, { strict: false }),
+    async close() {
+      const cleanup = await mongoose.createConnection(inject('mongoUri'), { dbName }).asPromise();
+      await app.close();
+      await cleanup.dropDatabase();
+      await cleanup.close();
+    },
+  };
+}

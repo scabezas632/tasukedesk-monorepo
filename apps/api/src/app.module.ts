@@ -1,4 +1,5 @@
 import { Module, StandardSchemaSerializerInterceptor, StandardSchemaValidationPipe } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ProblemDetailsFilter } from './shared/infrastructure/http/problem-details.filter.js';
 import { ValidationProblemException } from './shared/infrastructure/http/problem-exceptions.js';
@@ -7,9 +8,22 @@ import {
   readProblemTypeBaseUri,
 } from './shared/infrastructure/http/problem-type-base-uri.js';
 import { HealthController } from './shared/infrastructure/http/health.controller.js';
+import { ReadinessController } from './shared/infrastructure/http/readiness.controller.js';
+import { EventingModule } from './shared/infrastructure/eventing.module.js';
+import { MongoModule } from './shared/infrastructure/persistence/mongo.module.js';
+import { SharedModule } from './shared/shared.module.js';
+import { AuditModule } from './audit/audit.module.js';
 
 @Module({
-  controllers: [HealthController],
+  imports: [
+    // Configuration comes from the process environment (`node --env-file` locally); no .env file is read here.
+    ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+    SharedModule,
+    MongoModule,
+    EventingModule,
+    AuditModule,
+  ],
+  controllers: [HealthController, ReadinessController],
   providers: [
     { provide: PROBLEM_TYPE_BASE_URI, useFactory: () => readProblemTypeBaseUri() },
     // Response allowlist: schemas from @ApiOk strip undeclared keys (golden rules 2 and 7).
