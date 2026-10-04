@@ -17,6 +17,7 @@ import {
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
+import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../../../products/domain/status.errors.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -62,6 +63,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TeamMemberAlreadyExistsError, 409, 'Team member already exists'],
   [TeamMemberNotFoundError, 404, 'Team member not found'],
   [MemberNotInProductError, 422, 'Member not in product'],
+  [StatusNotFoundError, 404, 'Status not found'],
+  [InvalidStatusDataError, 422, 'Invalid status data'],
+  [StatusNameTakenError, 409, 'Status name taken'],
+  [StatusArchivedError, 409, 'Status archived'],
+  [StatusArchiveNotAllowedError, 409, 'Status archive not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

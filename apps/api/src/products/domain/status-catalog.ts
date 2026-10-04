@@ -1,0 +1,178 @@
+import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
+import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from './status.errors.js';
+
+/** The two statuses escalations move tickets through (ADR-0020). They are found by role, never by name, and never archived while they hold it. */
+export const SyncRole = {
+  INTERNAL_REVIEW: 'INTERNAL_REVIEW',
+  PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
+} as const;
+export type SyncRole = (typeof SyncRole)[keyof typeof SyncRole];
+
+export interface StatusSnapshot {
+  id: string;
+  /** Free text chosen by a product admin: never in events or logs. */
+  name: string;
+  /** Fixed for the life of the status (golden rule 5): SLA, analytics and automations read this, not the name. */
+  category: StatusCategory;
+  /** Archived statuses are kept (tickets and workflow versions refer to them) but take no new tickets. */
+  archived: boolean;
+  syncRole: SyncRole | null;
+}
+
+export interface StatusCatalogSnapshot {
+  /** The product id: a product has exactly one catalog. */
+  id: string;
+  version: number;
+  statuses: StatusSnapshot[];
+  /** The `NEW` status that takes new tickets (ADR-0018, ADR-0020). Always an active status of category `NEW`. */
+  defaultNewStatusId: string;
+}
+
+export interface AddStatusInput {
+  readonly name: string;
+  /** A `StatusCategory`; anything else is rejected. */
+  readonly category: string;
+}
+
+export const STATUS_CATALOG_SEEDED = 'products.status-catalog-seeded';
+export const STATUS_ADDED = 'products.status-added';
+export const STATUS_RENAMED = 'products.status-renamed';
+export const STATUS_ARCHIVED = 'products.status-archived';
+export const DEFAULT_NEW_STATUS_CHANGED = 'products.default-new-status-changed';
+
+/**
+ * The statuses a product starts with (ADR-0020). The names are user-facing DATA, seeded in Spanish and editable by the
+ * product admin: they are not UI copy and never go through i18n. The `key` is only how the default workflow refers to
+ * them while it is being built.
+ */
+export const DEFAULT_STATUSES = [
+  { key: 'NEW', name: 'Nuevo', category: StatusCategory.NEW, syncRole: null },
+  { key: 'IN_PROGRESS', name: 'En progreso', category: StatusCategory.OPEN, syncRole: null },
+  { key: 'PENDING_COMMUNICATION', name: 'Pendiente de comunicar', category: StatusCategory.OPEN, syncRole: SyncRole.PENDING_COMMUNICATION },
+  { key: 'WAITING_CUSTOMER', name: 'Esperando cliente', category: StatusCategory.WAITING_CUSTOMER, syncRole: null },
+  { key: 'INTERNAL_REVIEW', name: 'En revisión interna', category: StatusCategory.ON_HOLD, syncRole: SyncRole.INTERNAL_REVIEW },
+  { key: 'SOLVED', name: 'Resuelto', category: StatusCategory.SOLVED, syncRole: null },
+  { key: 'CLOSED', name: 'Cerrado', category: StatusCategory.CLOSED, syncRole: null },
+] as const;
+export type DefaultStatusKey = (typeof DEFAULT_STATUSES)[number]['key'];
+
+const MAX_NAME = 100;
+/** Names are compared without regard to letter case (and in one Unicode form). */
+const nameKey = (name: string): string => name.normalize('NFC').toLowerCase();
+
+/**
+ * The statuses of ONE product: a single aggregate, because what makes a catalog valid spans its statuses (a category
+ * never loses its last active status, exactly one default `NEW`, one holder per sync role) and a single document under
+ * optimistic concurrency is what keeps two admins from each archiving "the other one". Its id is the product's: one
+ * catalog per product, by construction. Statuses are never removed, only archived. Events carry ids and categories only.
+ */
+export class StatusCatalog extends AggregateRoot<string> {
+  private constructor(private state: StatusCatalogSnapshot) {
+    super(state.id, state.version);
+  }
+
+  /** What `CreateProduct` stores (ADR-0020). Cannot fail: the data above satisfies every invariant, and a test says so. */
+  static seed(productId: string, ctx: DomainContext): { catalog: StatusCatalog; ids: Readonly<Record<DefaultStatusKey, string>> } {
+    const ids = {} as Record<DefaultStatusKey, string>;
+    const statuses = DEFAULT_STATUSES.map((seed): StatusSnapshot => {
+      ids[seed.key] = ctx.nextId();
+      return { id: ids[seed.key], name: seed.name, category: seed.category, archived: false, syncRole: seed.syncRole };
+    });
+    const catalog = new StatusCatalog({ id: productId, version: 0, statuses, defaultNewStatusId: ids.NEW });
+    catalog.emit(STATUS_CATALOG_SEEDED, { count: statuses.length }, ctx);
+    return { catalog, ids };
+  }
+
+  static fromSnapshot(snapshot: StatusCatalogSnapshot): StatusCatalog {
+    return new StatusCatalog({ ...snapshot, statuses: snapshot.statuses.map((s) => ({ ...s })) });
+  }
+
+  get productId(): string {
+    return this.id;
+  }
+
+  /** The category of an ACTIVE status; `undefined` for an archived or unknown one. What a workflow asks before it points at a status. */
+  activeCategoryOf(statusId: string): StatusCategory | undefined {
+    const status = this.find(statusId);
+    return status === undefined || status.archived ? undefined : status.category;
+  }
+
+  addStatus(input: AddStatusInput, ctx: DomainContext): Result<string, InvalidStatusDataError | StatusNameTakenError> {
+    const name = input.name.trim();
+    if (name === '' || name.length > MAX_NAME) return Err(new InvalidStatusDataError('name'));
+    if (!isStatusCategory(input.category)) return Err(new InvalidStatusDataError('category'));
+    if (this.nameTakenBy(name) !== undefined) return Err(new StatusNameTakenError());
+    const status: StatusSnapshot = { id: ctx.nextId(), name, category: input.category, archived: false, syncRole: null };
+    this.state = { ...this.state, statuses: [...this.state.statuses, status] };
+    this.emit(STATUS_ADDED, { statusId: status.id, statusCategory: status.category }, ctx);
+    return Ok(status.id);
+  }
+
+  /** Idempotent: the name it already has changes nothing and records nothing. A change of letter case alone is a rename. */
+  renameStatus(statusId: string, newName: string, ctx: DomainContext): Result<void, StatusNotFoundError | StatusArchivedError | InvalidStatusDataError | StatusNameTakenError> {
+    const status = this.find(statusId);
+    if (status === undefined) return Err(new StatusNotFoundError());
+    if (status.archived) return Err(new StatusArchivedError());
+    const name = newName.trim();
+    if (name === '' || name.length > MAX_NAME) return Err(new InvalidStatusDataError('name'));
+    if (name === status.name) return Ok(undefined);
+    const holder = this.nameTakenBy(name);
+    if (holder !== undefined && holder.id !== statusId) return Err(new StatusNameTakenError());
+    this.replace(statusId, { name });
+    this.emit(STATUS_RENAMED, { statusId }, ctx);
+    return Ok(undefined);
+  }
+
+  /** Idempotent. Refuses what would leave the product without a usable default, a sync status or a category's last status. */
+  archiveStatus(statusId: string, ctx: DomainContext): Result<void, StatusNotFoundError | StatusArchiveNotAllowedError> {
+    const status = this.find(statusId);
+    if (status === undefined) return Err(new StatusNotFoundError());
+    if (status.archived) return Ok(undefined);
+    if (statusId === this.state.defaultNewStatusId) return Err(new StatusArchiveNotAllowedError('DEFAULT_NEW'));
+    if (status.syncRole !== null) return Err(new StatusArchiveNotAllowedError('SYNC_ROLE'));
+    const another = this.state.statuses.some((s) => s.id !== statusId && s.category === status.category && !s.archived);
+    if (!another) return Err(new StatusArchiveNotAllowedError('LAST_IN_CATEGORY'));
+    this.replace(statusId, { archived: true });
+    this.emit(STATUS_ARCHIVED, { statusId, statusCategory: status.category }, ctx);
+    return Ok(undefined);
+  }
+
+  /** Idempotent. The default is an active status of category `NEW`; the previous one stops being protected and can be archived. */
+  setDefaultNewStatus(statusId: string, ctx: DomainContext): Result<void, StatusNotFoundError | StatusArchivedError | InvalidStatusDataError> {
+    const status = this.find(statusId);
+    if (status === undefined) return Err(new StatusNotFoundError());
+    if (status.archived) return Err(new StatusArchivedError());
+    if (status.category !== StatusCategory.NEW) return Err(new InvalidStatusDataError('category'));
+    const from = this.state.defaultNewStatusId;
+    if (from === statusId) return Ok(undefined);
+    this.state = { ...this.state, defaultNewStatusId: statusId };
+    this.emit(DEFAULT_NEW_STATUS_CHANGED, { from, to: statusId }, ctx);
+    return Ok(undefined);
+  }
+
+  toSnapshot(): StatusCatalogSnapshot {
+    return { ...this.state, version: this.version, statuses: this.state.statuses.map((s) => ({ ...s })) };
+  }
+
+  private find(statusId: string): StatusSnapshot | undefined {
+    return this.state.statuses.find((s) => s.id === statusId);
+  }
+
+  private nameTakenBy(name: string): StatusSnapshot | undefined {
+    const key = nameKey(name);
+    return this.state.statuses.find((s) => !s.archived && nameKey(s.name) === key);
+  }
+
+  private replace(statusId: string, change: Partial<StatusSnapshot>): void {
+    this.state = { ...this.state, statuses: this.state.statuses.map((s) => (s.id === statusId ? { ...s, ...change } : s)) };
+  }
+
+  private emit(type: string, payload: Record<string, unknown>, ctx: DomainContext): void {
+    this.record(eventOf(type, { type: 'StatusCatalog', id: this.id, productId: this.id }, { productId: this.id, ...payload }, ctx));
+  }
+}

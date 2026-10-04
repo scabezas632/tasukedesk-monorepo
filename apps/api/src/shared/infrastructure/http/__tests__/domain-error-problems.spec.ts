@@ -10,6 +10,7 @@ import {
 } from '../../../../identity/domain/identity.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
+import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../../../../products/domain/status.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -80,6 +81,9 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new MemberNotInProductError('00000000-0000-7000-8000-0000000000aa'), 422, 'Member not in product', 'MEMBER_NOT_IN_PRODUCT'],
     [new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Product administration not allowed', 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'],
+    [new StatusArchiveNotAllowedError('SYNC_ROLE'), 409, 'Status archive not allowed', 'STATUS_ARCHIVE_NOT_ALLOWED'],
+    [new StatusNameTakenError(), 409, 'Status name taken', 'STATUS_NAME_TAKEN'],
+    [new StatusNotFoundError(), 404, 'Status not found', 'STATUS_NOT_FOUND'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
