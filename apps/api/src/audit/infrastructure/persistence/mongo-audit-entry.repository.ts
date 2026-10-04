@@ -1,4 +1,7 @@
 import type { Model } from 'mongoose';
+import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
+import { isPermanentWriteError } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import { safeErrorCode } from '../../../shared/infrastructure/safe-error-code.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -27,7 +30,21 @@ function toDomain(doc: AuditEntryDoc): AuditEntry {
 export class MongoAuditEntryRepository implements AuditEntryAppender, AuditEntryRepository {
   constructor(private readonly entries: Model<AuditEntryDoc>) {}
 
+  /**
+   * A write the server will reject on every attempt becomes a `PermanentHandlerError`, so the dispatcher fails
+   * the event at once instead of retrying a poison event up to its limit. Anything else (network, a concurrent
+   * upsert) propagates and is retried.
+   */
   async append(entry: AuditEntry): Promise<void> {
+    try {
+      await this.upsert(entry);
+    } catch (error) {
+      if (!isPermanentWriteError(error)) throw error;
+      throw new PermanentHandlerError('The audit entry was rejected by storage', safeErrorCode(error), { cause: error });
+    }
+  }
+
+  private async upsert(entry: AuditEntry): Promise<void> {
     // Keyed by the event id: a replay of an event already stored changes nothing (belt and braces next to the inbox).
     await this.entries.updateOne(
       { _id: toBinary(entry.eventId) },

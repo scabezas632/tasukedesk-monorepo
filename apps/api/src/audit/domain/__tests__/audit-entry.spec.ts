@@ -1,30 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { factsOf } from '../audit-entry.js';
 
-describe('factsOf', () => {
-  it('keeps the scalar facts of a payload: ids, states, counts, flags', () => {
-    expect(factsOf({ ticketId: 't-1', from: 'OPEN', to: 'SOLVED', count: 3, escalated: false, closedAt: null })).toEqual({
+describe('factsOf (allowlist: only ids and the known state facts survive)', () => {
+  it('keeps ids, previous and new state, counts and categories', () => {
+    expect(factsOf({ ticketId: 't-1', id: 'x', from: 'OPEN', to: 'SOLVED', status: 'OPEN', statusCategory: 'SOLVED', count: 3 })).toEqual({
       ticketId: 't-1',
+      id: 'x',
       from: 'OPEN',
       to: 'SOLVED',
+      status: 'OPEN',
+      statusCategory: 'SOLVED',
       count: 3,
-      escalated: false,
-      closedAt: null,
     });
   });
 
   it('drops nested values: a summary has facts, not documents', () => {
-    expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2] })).toEqual({ id: 'x' });
+    expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });
 
-  it.each(['email', 'customerEmail', 'phone', 'contactName', 'body', 'subject', 'text', 'messageText', 'accessToken', 'password'])(
-    'drops the personal-looking key %s even if a contract let it through (golden rule 7 backstop)',
+  it.each(['contextId', 'tokenId', 'sampleId', 'externalTicketId'])(
+    'keeps %s: it is an id, whatever words its name contains (no substring over-match)',
     (key) => {
-      expect(factsOf({ ticketId: 't-1', [key]: 'canary@example.test' })).toEqual({ ticketId: 't-1' });
+      expect(factsOf({ [key]: 'a-1' })).toEqual({ [key]: 'a-1' });
     },
   );
 
+  it.each([
+    'email', 'Email', 'customeremail', 'e_mail', 'contact_phone', 'fullname', 'contactName', 'body', 'subject', 'text', 'notes',
+    'accessToken', 'password', 'ticket_id', 'contextid', 'x', 'label', 'escalated', 'closedAt', '__proto__', 'constructor',
+  ])('drops %s: it is not on the allowlist, however it is spelled (no substring under-match)', (key) => {
+    const payload = JSON.parse(`{"ticketId":"t-1","${key}":"canary-value"}`) as Record<string, unknown>;
+    expect(factsOf(payload)).toEqual({ ticketId: 't-1' });
+  });
+
+  it('drops a value that looks like an e-mail address even under an allowed key', () => {
+    expect(factsOf({ ticketId: 't-1', from: 'canary@example.test', to: 'SOLVED' })).toEqual({ ticketId: 't-1', to: 'SOLVED' });
+  });
+
   it('drops non-finite numbers and undefined', () => {
-    expect(factsOf({ a: Number.NaN, b: undefined, c: Infinity, d: 1 })).toEqual({ d: 1 });
+    expect(factsOf({ count: Number.NaN, from: undefined, to: 'X', id: Infinity, ticketId: 1 })).toEqual({ to: 'X', ticketId: 1 });
   });
 });

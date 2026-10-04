@@ -21,15 +21,28 @@ export interface AuditEntry {
   readonly facts: Readonly<Record<string, AuditFact>>;
 }
 
-// Backstop only: payload contracts must not carry these. If one does by mistake, the audit trail still does not.
-const PERSONAL_KEY = /(e-?mail|phone|name|body|subject|text|token|secret|password)/i;
+/**
+ * Allowlist, not denylist (golden rule 7): a key is audited only when it is an id (`id`, or camelCase ending in
+ * `Id`: `ticketId`, `contextId`) or one of the state facts below. Everything else is dropped, however it is
+ * spelled, so a payload that carries personal data by mistake (`customeremail`, `e_mail`, `notes`) does not
+ * reach the audit trail, and a harmless key such as `contextId` is not lost to a substring match.
+ * Adding a key here is a privacy decision: it needs a review, and the contract of the event must never put
+ * personal data under it.
+ */
+const ID_KEY = /^(?:id|[a-z][A-Za-z0-9]*Id)$/;
+const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority']);
+/** Second line of defense on values: nothing that looks like an e-mail address, under any key. */
+const EMAIL_LIKE = /\S@\S/;
 
-/** Reduces an event payload to its scalar, non-personal-looking facts. */
+const isAuditedKey = (key: string): boolean => STATE_KEYS.has(key) || ID_KEY.test(key);
+
+/** Reduces an event payload to the scalar facts whose key is on the allowlist. */
 export function factsOf(payload: Readonly<Record<string, unknown>>): Record<string, AuditFact> {
   const facts: Record<string, AuditFact> = {};
   for (const [key, value] of Object.entries(payload)) {
-    if (PERSONAL_KEY.test(key)) continue;
-    if (value === null || typeof value === 'string' || typeof value === 'boolean') facts[key] = value;
+    if (!isAuditedKey(key)) continue;
+    if (typeof value === 'string' && !EMAIL_LIKE.test(value)) facts[key] = value;
+    else if (value === null || typeof value === 'boolean') facts[key] = value;
     else if (typeof value === 'number' && Number.isFinite(value)) facts[key] = value;
   }
   return facts;
