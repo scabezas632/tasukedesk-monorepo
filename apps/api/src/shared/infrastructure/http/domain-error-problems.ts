@@ -16,6 +16,7 @@ import {
   SelfAdministrationNotAllowedError,
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
+import { CompanyNotFoundError, FreeEmailDomainNotAllowedError, InvalidCompanyDataError } from '../../../contacts/domain/company.errors.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
 import {
   InvalidStatusDataError,
@@ -85,6 +86,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidTopicDataError, 422, 'Invalid topic data'],
   [TopicNameTakenError, 409, 'Topic name taken'],
   [TopicArchivedError, 409, 'Topic archived'],
+  [CompanyNotFoundError, 404, 'Company not found'],
+  [InvalidCompanyDataError, 422, 'Invalid company data'],
+  [FreeEmailDomainNotAllowedError, 422, 'Free email domain not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
