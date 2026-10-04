@@ -1,0 +1,34 @@
+import type { Model } from 'mongoose';
+import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import { ProductPrefixTakenError } from '../../domain/product.errors.js';
+import { Product } from '../../domain/product.js';
+import type { ProductRepository } from '../../domain/product.repository.js';
+import type { ProductDoc } from './product.schema.js';
+
+export class MongoProductRepository implements ProductRepository {
+  constructor(
+    private readonly model: Model<ProductDoc>,
+    private readonly writer: AggregateWriter,
+  ) {}
+
+  async findById(id: string): Promise<Option<Product>> {
+    const doc = await this.model.findById(toBinary(id)).lean<ProductDoc>().exec();
+    return doc === null ? None : Some(Product.fromSnapshot({ id: fromBinary(doc._id), version: doc.version, name: doc.name, prefix: doc.prefix, active: doc.active }));
+  }
+
+  async save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError>> {
+    const s = product.toSnapshot();
+    try {
+      return await this.writer.saveAggregate(this.model, product, { aggregateType: 'Product', document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active } });
+    } catch (error) {
+      // The writer rethrows violations of indexes other than _id: only this repository knows what the prefix index means.
+      if (isDuplicateKeyOn(error, 'prefix')) return Err(new ProductPrefixTakenError(s.prefix));
+      throw error;
+    }
+  }
+}

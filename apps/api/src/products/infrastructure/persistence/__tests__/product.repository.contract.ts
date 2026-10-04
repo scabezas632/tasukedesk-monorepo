@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { ProductPrefixTakenError } from '../../../domain/product.errors.js';
+import { Product } from '../../../domain/product.js';
+import type { ProductRepository } from '../../../domain/product.repository.js';
+
+export interface ProductRepositoryWorld {
+  readonly repository: ProductRepository;
+  reset(): Promise<void>;
+}
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function productRepositoryContract(make: () => Promise<ProductRepositoryWorld>): void {
+  let world: ProductRepositoryWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const aProduct = (prefix = 'IBU', name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, ctx));
+  const stored = async (product: Product): Promise<Product> => (await world.repository.findById(product.id)).unwrap();
+
+  describe('ProductRepository contract', () => {
+    it('persists and reloads every field with the version', async () => {
+      const product = aProduct();
+      expectOk(await world.repository.save(product));
+      expect((await stored(product)).toSnapshot()).toEqual({ ...product.toSnapshot(), version: 1 });
+    });
+
+    it('answers None for an unknown id', async () => {
+      expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write and on a second creation of the same id', async () => {
+      const product = aProduct();
+      expectOk(await world.repository.save(product));
+      const [a, b] = [await stored(product), await stored(product)];
+      expectOk(await world.repository.save(a));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expectErr(await world.repository.save(product), ConcurrencyError); // version 0 again: "created" twice
+    });
+
+    it('keeps the prefix unique across products, answering Err and storing nothing of the second save', async () => {
+      expectOk(await world.repository.save(aProduct('IBU')));
+      const second = aProduct('IBU', 'Another iBuilder');
+      expect(expectErr(await world.repository.save(second), ProductPrefixTakenError).prefix).toBe('IBU');
+      expect((await world.repository.findById(second.id)).isNone()).toBe(true);
+    });
+
+    it('lets products with different prefixes coexist', async () => {
+      expectOk(await world.repository.save(aProduct('IBU')));
+      expectOk(await world.repository.save(aProduct('FIN')));
+    });
+  });
+}
+
+export { describe };
