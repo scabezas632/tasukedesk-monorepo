@@ -38,7 +38,8 @@ export const CONTACT_COMPANY_CHANGED = 'contacts.contact-company-changed';
 const MAX_NAME = 200;
 const MAX_IDENTITIES = 20;
 const MAX_EXTERNAL_USER_ID = 255;
-const CONTROL_CHARACTER = /\p{Cc}/u;
+/** Control characters (Cc) and Unicode's line and paragraph separators (Zl, Zp: U+2028, U+2029): none is a character of a name, all of them break a line. */
+const CONTROL_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 /** A name as it is kept and measured: no surrounding blanks, in one Unicode form. `undefined` when it cannot be a display name. */
 export function cleanDisplayName(raw: string): string | undefined {

@@ -43,6 +43,26 @@ describe('normalizeEmail (the one form an address is stored and matched in)', ()
     expect(normalizeEmail(raw)).toBeUndefined();
   });
 
+  // The limits are RFC 5321's: 64 octets of local part and 254 of address. The domain alone may be 253, so the address limit
+  // is the one that binds for a long local part, and only a test at the edge shows that it is where it should be.
+  describe('the length limits sit exactly at the edge', () => {
+    /** A host name of exactly `length` characters made of valid labels (63 at most), ending in `.com`. */
+    const host = (length: number): string => `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(length - 132)}.com`;
+    const address = (localLength: number, hostLength: number): string => `${'l'.repeat(localLength)}@${host(hostLength)}`;
+
+    it('accepts an address of exactly 254 characters and refuses one of 255', () => {
+      expect(address(64, 189)).toHaveLength(254);
+      expect(normalizeEmail(address(64, 189))).toBe(address(64, 189));
+      expect(address(64, 190)).toHaveLength(255);
+      expect(normalizeEmail(address(64, 190))).toBeUndefined();
+    });
+
+    it('accepts a local part of exactly 64 characters and refuses one of 65, whatever the length of the host', () => {
+      expect(normalizeEmail(address(64, 150))).toBe(address(64, 150));
+      expect(normalizeEmail(address(65, 150))).toBeUndefined();
+    });
+  });
+
   it('answers the domain of an address, normalized', () => {
     expect(emailDomainOf('jane@acme.example.com')).toBe('acme.example.com');
   });
@@ -76,6 +96,11 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       ['a blank name', { displayName: '   ' }, 'displayName'],
       ['a name over 200 characters', { displayName: 'x'.repeat(201) }, 'displayName'],
       ['a name with a line break (it ends up in message headers)', { displayName: 'Jane\r\nBcc: victim@example.test' }, 'displayName'],
+      // Not control characters (category Cc) but line breaks all the same: Unicode's line and paragraph separators.
+      ['a name with a line separator (U+2028)', { displayName: 'Jane Doe' }, 'displayName'],
+      ['a name with a paragraph separator (U+2029)', { displayName: 'Jane Doe' }, 'displayName'],
+      ['a name with a next line (U+0085)', { displayName: 'Jane\u0085Doe' }, 'displayName'],
+      ['an external user id with a line separator', { identity: { productId: PRODUCT, externalUserId: 'u ' } }, 'identity'],
       ['a name over 200 characters written with combining accents', { displayName: 'é'.repeat(201) }, 'displayName'],
       ['a company id that is not a UUID', { companyId: 'acme' }, 'companyId'],
       ['an identity of a product that is not a UUID', { identity: { productId: 'ibu', externalUserId: 'u' } }, 'identity'],
