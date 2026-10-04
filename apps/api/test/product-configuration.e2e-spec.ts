@@ -1,0 +1,102 @@
+import type { Connection } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AUDIT_ENTRY_REPOSITORY } from '../src/audit/audit.tokens.js';
+import type { AuditEntryRepository } from '../src/audit/domain/audit-entry.repository.js';
+import { AddStatus } from '../src/products/application/add-status.js';
+import { AddTopic } from '../src/products/application/add-topic.js';
+import { ArchiveStatus } from '../src/products/application/archive-status.js';
+import { ArchiveTopic } from '../src/products/application/archive-topic.js';
+import { CreateProduct } from '../src/products/application/create-product.js';
+import { PublishWorkflowVersion } from '../src/products/application/publish-workflow-version.js';
+import { RenameStatus } from '../src/products/application/rename-status.js';
+import { RenameTopic } from '../src/products/application/rename-topic.js';
+import { SetDefaultNewStatus } from '../src/products/application/set-default-new-status.js';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import type { WorkflowRepository } from '../src/products/domain/workflow.repository.js';
+import { STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY } from '../src/products/products.tokens.js';
+import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
+import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { FakeClock } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+
+const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+
+/** ADR-0020 through the real AppModule: the seed, the use cases, the event contracts and the audit trail. */
+describe('a product and its configuration through the app', () => {
+  let testApp: TestApp;
+  let dispatcher: InProcessEventDispatcher;
+  let connection: Connection;
+  let audit: AuditEntryRepository;
+  let catalogs: StatusCatalogRepository;
+  let workflows: WorkflowRepository;
+
+  beforeAll(async () => {
+    testApp = await createTestApp({ clock: new FakeClock(), ids: new FakeIdGenerator() });
+    dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
+    await dispatcher.stop(); // driven by hand: deterministic
+    connection = testApp.get<Connection>(MONGO_CONNECTION);
+    audit = testApp.get<AuditEntryRepository>(AUDIT_ENTRY_REPOSITORY);
+    catalogs = testApp.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY);
+    workflows = testApp.get<WorkflowRepository>(WORKFLOW_REPOSITORY);
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    await Promise.all(['products', 'status_catalogs', 'workflows', 'topics', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+  });
+
+  it('creates a usable product: seven statuses, the default workflow and three audited events, none carrying a name', async () => {
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    await dispatcher.drain();
+
+    const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
+    expect(catalog.statuses).toHaveLength(7);
+    const workflow = (await workflows.findCurrent(productId)).unwrap().toSnapshot();
+    expect([workflow.number, workflow.transitions.length]).toEqual([1, 11]);
+
+    const events = [
+      ...(await audit.listByAggregate('Product', productId)),
+      ...(await audit.listByAggregate('StatusCatalog', productId)),
+      ...(await audit.listByAggregate('Workflow', workflow.id)),
+    ];
+    expect(events.map((e) => [e.eventType, e.facts])).toEqual([
+      ['products.product-created', { productId, prefix: 'IBU' }],
+      ['products.status-catalog-seeded', { productId, count: 7 }],
+      ['products.workflow-version-published', { productId, workflowId: workflow.id, from: null, to: 1 }],
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/Nuevo|Resuelto|Cerrado|iBuilder/);
+  });
+
+  it('configures the product through the use cases: a status, the next workflow version on top of it, and topics', async () => {
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    const productAdmin = adminOf(productId);
+    const { statusId } = expectOk(await testApp.get(AddStatus).execute({ actor: productAdmin, productId, name: 'Esperando proveedor', category: 'WAITING_CUSTOMER' }));
+    const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
+    const inProgress = catalog.statuses.find((s) => s.name === 'En progreso')!.id;
+    expectOk(await testApp.get(RenameStatus).execute({ actor: productAdmin, productId, statusId, name: 'Esperando a un tercero' }));
+    expectOk(await testApp.get(PublishWorkflowVersion).execute({ actor: productAdmin, productId, basedOnVersion: 1, transitions: [{ fromStatusId: inProgress, toStatusId: statusId }, { fromStatusId: statusId, toStatusId: inProgress }] }));
+    expectOk(await testApp.get(ArchiveStatus).execute({ actor: productAdmin, productId, statusId }));
+    const recibido = expectOk(await testApp.get(AddStatus).execute({ actor: productAdmin, productId, name: 'Recibido', category: 'NEW' })).statusId;
+    expectOk(await testApp.get(SetDefaultNewStatus).execute({ actor: productAdmin, productId, statusId: recibido }));
+    const { topicId } = expectOk(await testApp.get(AddTopic).execute({ actor: productAdmin, productId, name: 'Facturación' }));
+    expectOk(await testApp.get(RenameTopic).execute({ actor: productAdmin, topicId, name: 'Cobros' }));
+    expectOk(await testApp.get(ArchiveTopic).execute({ actor: productAdmin, topicId }));
+
+    expect((await workflows.findCurrent(productId)).unwrap().number).toBe(2);
+    expect((await workflows.findVersion(productId, 1)).unwrap().toSnapshot().transitions).toHaveLength(11); // version 1 is untouched
+    await dispatcher.drain();
+    const types = (await connection.collection('audit_entries').find({}).sort({ _id: 1 }).toArray()).map((e) => e['eventType'] as string);
+    expect(types).toEqual(expect.arrayContaining([
+      'products.status-added', 'products.status-renamed', 'products.status-archived', 'products.default-new-status-changed',
+      'products.workflow-version-published', 'products.topic-added', 'products.topic-renamed', 'products.topic-archived',
+    ]));
+    expect(JSON.stringify(await connection.collection('audit_entries').find({}).toArray())).not.toMatch(/Esperando a un tercero|Recibido|Facturación|Cobros/);
+  });
+});

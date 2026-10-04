@@ -26,7 +26,9 @@ import { RemoveAgentFromProductTeams } from './application/remove-agent-from-pro
 import { RemoveTeamMember } from './application/remove-team-member.js';
 import { TeamAdministrationPolicy } from './application/team-administration.policy.js';
 import type { ProductRepository } from './domain/product.repository.js';
+import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
+import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
 import { NoTicketsYetOwnershipReader } from './infrastructure/no-tickets-yet-ownership.reader.js';
@@ -43,10 +45,12 @@ import {
   PRODUCT_EXISTENCE_DIRECTORY,
   PRODUCT_MODEL,
   PRODUCT_REPOSITORY,
+  STATUS_CATALOG_REPOSITORY,
   TEAM_MEMBERSHIP_DIRECTORY,
   TEAM_MODEL,
   TEAM_REPOSITORY,
   TEAM_TICKET_OWNERSHIP_READER,
+  WORKFLOW_REPOSITORY,
 } from './products.tokens.js';
 
 /** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
@@ -79,7 +83,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
 /**
  * Products context (ADR-0017, ADR-0019, ADR-0020, ADR-0025): products with their immutable prefix, teams with their level
  * and members, and the product's configuration: statuses on fixed categories, the versioned workflow and topics
- * (`product-configuration.providers.ts`). No HTTP endpoints yet: the use cases are exported
+ * (`product-configuration.providers.ts`), all seeded by `CreateProduct`. No HTTP endpoints yet: the use cases are exported
  * for the admin API of a later slice. It serves two ports of the identity context (`TEAM_MEMBERSHIP_DIRECTORY`,
  * `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and asks one of it (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`);
  * neither context imports the other's domain. Slice 7 replaces `TEAM_TICKET_OWNERSHIP_READER`.
@@ -106,8 +110,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },
     {
       provide: CreateProduct,
-      useFactory: (products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new CreateProduct(products, policy, uow, contexts),
-      inject: [PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (products: ProductRepository, catalogs: StatusCatalogRepository, workflows: WorkflowRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new CreateProduct(products, catalogs, workflows, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: CreateTeam,

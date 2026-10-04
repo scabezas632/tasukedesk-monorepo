@@ -3,8 +3,10 @@ import { FakeAgentProductAccess, FakeTeamTicketOwnership } from '../../../../tes
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory-workflow.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -34,6 +36,8 @@ const GRACE = '00000000-0000-7000-8000-00000000a002';
 
 describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
   let products: InMemoryProductRepository;
+  let catalogs: InMemoryStatusCatalogRepository;
+  let workflows: InMemoryWorkflowRepository;
   let teams: InMemoryTeamRepository;
   let access: FakeAgentProductAccess;
   let ownership: FakeTeamTicketOwnership;
@@ -57,7 +61,9 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const uow = new InMemoryUnitOfWork();
     const teamPolicy = new TeamAdministrationPolicy();
-    createProduct = new CreateProduct(products, new ProductCreationPolicy(), uow, contexts);
+    catalogs = new InMemoryStatusCatalogRepository();
+    workflows = new InMemoryWorkflowRepository();
+    createProduct = new CreateProduct(products, catalogs, workflows, new ProductCreationPolicy(), uow, contexts);
     createTeam = new CreateTeam(products, teams, teamPolicy, uow, contexts);
     changeLevel = new ChangeTeamLevel(teams, ownership, teamPolicy, uow, contexts);
     addMember = new AddTeamMember(teams, access, teamPolicy, uow, contexts);
@@ -66,6 +72,8 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     productId = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'iBuilder', prefix: 'IBU' })).productId;
     productAdmin = adminOf(productId);
     products.outbox.length = 0;
+    catalogs.outbox.length = 0;
+    workflows.outbox.length = 0;
   });
   const aTeam = async (level: number, name = `Team ${level}`) => expectOk(await createTeam.execute({ actor: productAdmin, productId, name, level })).teamId;
 
@@ -76,12 +84,44 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       expect(products.outbox.map((e) => [e.type, e.aggregateId, e.actor])).toEqual([['products.product-created', created.productId, { type: 'AGENT', id: PLATFORM_ADMIN_ID }]]);
     });
 
-    it('rejects a taken prefix and invalid data, writing nothing', async () => {
+    // ADR-0020: a new product is usable at once; configuring it is an adjustment, not a prerequisite.
+    it('seeds the seven statuses with the default NEW one and the default workflow version 1, with their events, stamped with the acting platform admin', async () => {
+      const { productId: id } = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'Finance', prefix: 'FIN' }));
+      const catalog = (await catalogs.findByProduct(id)).unwrap().toSnapshot();
+      expect(catalog.statuses.map((s) => [s.name, s.category, s.syncRole])).toEqual([
+        ['Nuevo', 'NEW', null],
+        ['En progreso', 'OPEN', null],
+        ['Pendiente de comunicar', 'OPEN', 'PENDING_COMMUNICATION'],
+        ['Esperando cliente', 'WAITING_CUSTOMER', null],
+        ['En revisión interna', 'ON_HOLD', 'INTERNAL_REVIEW'],
+        ['Resuelto', 'SOLVED', null],
+        ['Cerrado', 'CLOSED', null],
+      ]);
+      expect(catalog.defaultNewStatusId).toBe(catalog.statuses[0]!.id);
+      const workflow = (await workflows.findCurrent(id)).unwrap().toSnapshot();
+      expect(workflow.number).toBe(1);
+      expect(workflow.transitions).toHaveLength(11);
+      expect([...catalogs.outbox, ...workflows.outbox].map((e) => [e.type, e.actor])).toEqual([
+        ['products.status-catalog-seeded', { type: 'AGENT', id: PLATFORM_ADMIN_ID }],
+        ['products.workflow-version-published', { type: 'AGENT', id: PLATFORM_ADMIN_ID }],
+      ]);
+    });
+
+    it('seeds every product on its own: statuses and workflow are never shared', async () => {
+      const other = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'Finance', prefix: 'FIN' })).productId;
+      const [a, b] = [(await catalogs.findByProduct(productId)).unwrap().toSnapshot(), (await catalogs.findByProduct(other)).unwrap().toSnapshot()];
+      expect(a.statuses.map((s) => s.id).filter((id) => b.statuses.some((s) => s.id === id))).toEqual([]);
+      expect((await workflows.findCurrent(other)).unwrap().productId).toBe(other);
+    });
+
+    it('rejects a taken prefix and invalid data, writing nothing, not even the seeds', async () => {
       products.outbox.length = 0;
+      catalogs.outbox.length = 0;
+      workflows.outbox.length = 0;
       expectErr(await createProduct.execute({ actor: platformAdmin, name: 'Another', prefix: 'IBU' }), ProductPrefixTakenError);
       expectErr(await createProduct.execute({ actor: platformAdmin, name: 'Triage', prefix: 'TRI' }), InvalidProductDataError);
       expectErr(await createProduct.execute({ actor: platformAdmin, name: '', prefix: 'OK' }), InvalidProductDataError);
-      expect(products.outbox).toEqual([]);
+      expect([products.outbox, catalogs.outbox, workflows.outbox]).toEqual([[], [], []]);
     });
 
     it.each([
