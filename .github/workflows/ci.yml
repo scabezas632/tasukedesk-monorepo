@@ -53,7 +53,61 @@ jobs:
             echo "::error::Regenerate with 'pnpm turbo run generate' and commit apps/api/openapi.json and packages/sdk/src/generated"
             exit 1
           fi
-      # TODO: diff apps/api/openapi.json against main and fail on unversioned breaking changes (ADR-0016).
 
       - name: API end-to-end tests
         run: pnpm turbo run test:e2e
+
+  # ADR-0016: inside a major version (/v1) the API only grows. This compares the committed OpenAPI document
+  # with the one of the base commit and fails on ERR-level breaking changes (removed paths or fields, new
+  # required inputs, narrowed types...). The committed document is trustworthy because the `verify` job
+  # fails when it is stale.
+  #
+  # Introducing an incompatible change on purpose: do not edit /v1. Add the new behaviour under new /v2
+  # paths and keep every /v1 operation, marked `deprecated: true` with the `Deprecation` and `Sunset`
+  # headers, for at least 6 months. Adding paths is not breaking, and deprecating with a sunset date is
+  # what oasdiff expects before an operation may disappear. Only after the sunset date can /v1 be
+  # removed without being flagged.
+  openapi-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the base commit must be readable
+
+      - name: Read the OpenAPI document of the base commit
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          # Pull request: its base (the merge commit being tested has it as first parent).
+          # Push to main: the commit that main pointed to before the push.
+          if [ "$EVENT_NAME" = "pull_request" ]; then base_sha="$PR_BASE_SHA"; else base_sha="$PUSH_BEFORE_SHA"; fi
+          file=apps/api/openapi.json
+          out=.oasdiff-base/openapi.json # inside the workspace: the action runs in a container that only sees it
+
+          if [ -z "$base_sha" ] || [ -z "${base_sha//0/}" ]; then
+            echo "::notice::No previous commit (new branch): nothing to compare."
+          elif ! git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
+            echo "::notice::Base commit $base_sha is not available (history rewritten): nothing to compare."
+          elif ! git cat-file -e "$base_sha:$file" 2>/dev/null; then
+            echo "::notice::$file did not exist at $base_sha: nothing to compare."
+          else
+            mkdir -p "$(dirname "$out")"
+            git show "$base_sha:$file" > "$out"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # `review: false` keeps both documents in CI (the default uploads an encrypted copy to oasdiff.com) and
+      # `github-token` is cleared so no pull request comment is posted. Findings appear as annotations.
+      - name: Fail on breaking changes
+        if: steps.base.outputs.found == 'true'
+        uses: oasdiff/oasdiff-action/breaking@v0.1.18 # runs oasdiff v1.33.0
+        with:
+          base: .oasdiff-base/openapi.json
+          revision: apps/api/openapi.json
+          fail-on: ERR
+          review: 'false'
+          github-token: ''
