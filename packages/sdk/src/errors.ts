@@ -45,10 +45,15 @@ export class TasukeApiError extends Error {
   }
 }
 
-/** The request never produced an HTTP answer (offline, DNS, CORS, connection reset). */
+const NO_RESPONSE_MESSAGE = 'The request to Tasuke Desk failed before a response was received';
+
+/**
+ * The request never produced a usable HTTP answer: offline, DNS, CORS, connection reset, a body that
+ * broke mid-stream, or a success body that is not valid JSON. `cause` never carries body content.
+ */
 export class TasukeNetworkError extends Error {
-  constructor(cause: unknown) {
-    super('The request to Tasuke Desk failed before a response was received', { cause });
+  constructor(cause: unknown, message: string = NO_RESPONSE_MESSAGE) {
+    super(message, { cause });
     this.name = 'TasukeNetworkError';
   }
 }
@@ -77,6 +82,9 @@ export async function toApiError(response: Response): Promise<TasukeApiError> {
     } catch {
       body = undefined;
     }
+  } else {
+    // Never leave an unread body behind: in Node the connection is not released until it is consumed.
+    await response.body?.cancel().catch(() => undefined);
   }
   if (!isRecord(body)) return new TasukeApiError({ status: response.status });
   const errors = Array.isArray(body['errors']) ? (body['errors'] as unknown[]).filter(isRecord).map(toFieldProblem) : [];

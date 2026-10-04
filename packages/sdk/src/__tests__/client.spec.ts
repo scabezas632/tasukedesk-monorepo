@@ -48,6 +48,15 @@ describe('createClient', () => {
       await expect(client.healthLive()).resolves.toBeUndefined();
     });
 
+    it('returns undefined for an empty body with a JSON content type', async () => {
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(() => new Response('', { status: 200, headers: { 'content-type': 'application/json' } })),
+      });
+      await expect(client.healthLive()).resolves.toBeUndefined();
+    });
+
     it('forwards per-call options such as an abort signal', async () => {
       const fetchMock = mockFetch();
       const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, fetch: fetchMock });
@@ -153,6 +162,47 @@ describe('createClient', () => {
       const error = await client.healthLive().catch((e: unknown) => e);
       expect(error).toBeInstanceOf(TasukeNetworkError);
       expect((error as TasukeNetworkError).cause).toBe(cause);
+    });
+
+    const failingBody = (error: unknown) =>
+      new Response(new ReadableStream({ pull: (controller) => controller.error(error) }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+
+    it('wraps a body that fails mid-stream in TasukeNetworkError with the cause', async () => {
+      const cause = new TypeError('terminated');
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(() => failingBody(cause)),
+      });
+      const error = await client.healthLive().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TasukeNetworkError);
+      expect((error as TasukeNetworkError).cause).toBe(cause);
+    });
+
+    it('lets an abort during the body read through untouched', async () => {
+      const abort = new DOMException('aborted', 'AbortError');
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(() => failingBody(abort)),
+      });
+      await expect(client.healthLive()).rejects.toBe(abort);
+    });
+
+    it('turns an invalid JSON success body into TasukeNetworkError without echoing the body', async () => {
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(
+          () => new Response('{"email":"canary@example.test"', { status: 200, headers: { 'content-type': 'application/json' } }),
+        ),
+      });
+      const error = await client.healthLive().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TasukeNetworkError);
+      expect(JSON.stringify([(error as Error).message, String((error as Error).cause)])).not.toContain('canary');
     });
 
     it('lets an abort through untouched', async () => {

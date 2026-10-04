@@ -106,6 +106,38 @@ describe('toApiError', () => {
   });
 });
 
+describe('toApiError body handling', () => {
+  /** A response whose body reports whether somebody consumed or cancelled it (connection release in Node). */
+  function trackedResponse(status: number, contentType: string, payload: string) {
+    const state = { cancelled: false };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(payload));
+        controller.close();
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    });
+    return { state, response: new Response(body, { status, headers: { 'content-type': contentType } }) };
+  }
+
+  it.each([
+    ['an HTML 502 from a proxy', 502, 'text/html', '<html>Bad gateway</html>'],
+    ['JSON that is not a problem', 400, 'application/json', '{"message":"x"}'],
+  ])('releases the body of %s', async (_, status, contentType, payload) => {
+    const { response } = trackedResponse(status, contentType, payload);
+    await toApiError(response);
+    expect(response.bodyUsed).toBe(true);
+  });
+
+  it('consumes the body of a problem', async () => {
+    const { response } = trackedResponse(409, 'application/problem+json', '{"code":"X"}');
+    await toApiError(response);
+    expect(response.bodyUsed).toBe(true);
+  });
+});
+
 describe('TasukeNetworkError', () => {
   it('keeps the cause and is not an API error', () => {
     const cause = new TypeError('fetch failed');

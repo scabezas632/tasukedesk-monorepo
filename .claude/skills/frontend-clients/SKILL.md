@@ -16,7 +16,8 @@ clients are thin.
 - Errors are typed and exception-based: the orval mutator parses `application/problem+json`
   (RFC 9457) into `TasukeApiError`, exposing `status`, `code` (the domain error code), `type`,
   `title`, `detail`, `instance`, `traceId` and `errors[]` (`pointer`, `detail`, `code`). A
-  non-problem error body becomes `code: 'UNKNOWN'`. The SDK does not depend on `oxide.ts`. Clients
+  non-problem error body becomes `code: 'UNKNOWN'`. A request that yields no usable answer (offline,
+  a body that breaks mid-stream, an invalid JSON success body) is a `TasukeNetworkError`. The SDK does not depend on `oxide.ts`. Clients
   localize through `code` and i18n, never by parsing `title` or `detail` (see `errors-and-results`).
 - Two auth modes: `bearer` (`getToken` callback; Nuxt BFF, widget, product fronts) and
   `apiKey` (server-to-server only, never bundled for browsers). See `auth-and-identity`.

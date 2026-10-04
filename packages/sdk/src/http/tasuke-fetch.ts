@@ -3,6 +3,8 @@
 import { TasukeNetworkError, toApiError } from '../errors.js';
 import { API_KEY_HEADER, currentClient } from './client-context.js';
 
+const UNREADABLE_BODY_MESSAGE = 'The response from Tasuke Desk could not be read';
+
 const isAbort = (error: unknown): boolean =>
   error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 
@@ -26,9 +28,19 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
 
   if (!response.ok) throw await toApiError(response);
 
-  const text = await response.text();
-  if (text === '') return undefined as T;
-  return (response.headers.get('content-type') ?? '').toLowerCase().includes('json')
-    ? (JSON.parse(text) as T)
-    : (text as T);
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new TasukeNetworkError(error, UNREADABLE_BODY_MESSAGE); // the stream broke before the body was complete
+  }
+  if (text === '') return undefined as T; // 204/205 or an empty body
+  if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('json')) return text as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    // The parser's message echoes part of the body, which may hold personal data: do not keep it as cause.
+    throw new TasukeNetworkError(new Error('Response body is not valid JSON'), UNREADABLE_BODY_MESSAGE);
+  }
 };
