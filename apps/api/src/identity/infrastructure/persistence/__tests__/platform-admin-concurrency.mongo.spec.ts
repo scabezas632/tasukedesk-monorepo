@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { identityEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { Agent } from '../../../domain/agent.js';
+import { LastPlatformAdminError } from '../../../domain/identity.errors.js';
+import { AgentSchema } from '../agent.schema.js';
+import type { AgentDoc } from '../agent.schema.js';
+import { MongoAgentRepository } from '../mongo-agent.repository.js';
+import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
+import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
+import { DeactivateAgent } from '../../../application/deactivate-agent.js';
+
+const admin = (agentId: string): ActorRef => ({ type: 'AGENT', agentId, platformAdmin: true, memberships: [], teamIds: [] });
+
+/** Real transactions on the in-memory replica set: snapshot isolation alone cannot see write skew across documents. */
+describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
+  let db: TestDatabase;
+  let agents: Model<AgentDoc>;
+  let outbox: Model<OutboxDoc>;
+  let repository: MongoAgentRepository;
+  let unitOfWork: MongoTransactionRunner;
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  const system = (): ReturnType<typeof contexts.create> => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    agents = db.connection.model<AgentDoc>('Agent', AgentSchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([agents.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
+    unitOfWork = new MongoTransactionRunner(db.connection);
+    repository = new MongoAgentRepository(agents, new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  beforeEach(async () => {
+    await Promise.all([agents.deleteMany({}), outbox.deleteMany({})]);
+  });
+
+  const seedAdmin = async (name: string): Promise<string> => {
+    const agent = expectOk(Agent.register({ displayName: name, platformAdmin: true }, system()));
+    expectOk(await repository.save(agent));
+    return agent.id;
+  };
+  // Also drops the sentinel, so every round races on its very first (upsert) write too.
+  const reset = (): Promise<unknown> => Promise.all([agents.deleteMany({}), db.connection.collection('platform_admin_guard').deleteMany({})]);
+  const activeAdmins = (): Promise<number> => agents.countDocuments({ active: true, platformAdmin: true }).exec();
+
+  it('two concurrent deactivations of two different admins never leave zero admins', async () => {
+    const deactivate = new DeactivateAgent(repository, new AgentAdministrationPolicy(), unitOfWork, contexts);
+    for (let round = 0; round < 5; round += 1) {
+      await reset();
+      const [a, b] = [await seedAdmin(`A${round}`), await seedAdmin(`B${round}`)];
+      const results = await Promise.all([
+        deactivate.execute({ actor: admin('00000000-0000-7000-8000-0000000000c1'), agentId: a }),
+        deactivate.execute({ actor: admin('00000000-0000-7000-8000-0000000000c2'), agentId: b }),
+      ]);
+      expect(results.filter((r) => r.isOk())).toHaveLength(1);
+      expect(results.find((r) => r.isErr())?.unwrapErr()).toBeInstanceOf(LastPlatformAdminError);
+      expect(await activeAdmins()).toBe(1);
+    }
+  });
+
+  it('two instances bootstrapping at once create exactly one admin', async () => {
+    const bootstrap = new BootstrapPlatformAdmin(repository, unitOfWork, contexts);
+    for (let round = 0; round < 5; round += 1) {
+      await reset();
+      const outcomes = await Promise.all([
+        bootstrap.execute({ provider: 'google', subject: `first-${round}`, displayName: 'Root' }),
+        bootstrap.execute({ provider: 'google', subject: `second-${round}`, displayName: 'Root' }),
+      ]);
+      expect(outcomes.map((o) => expectOk(o).kind).sort()).toEqual(['ALREADY_PRESENT', 'CREATED']);
+      expect(await activeAdmins()).toBe(1);
+    }
+  });
+});

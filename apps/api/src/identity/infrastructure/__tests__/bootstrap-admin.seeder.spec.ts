@@ -43,7 +43,7 @@ describe('BootstrapAdminSeeder', () => {
     expect(bootstrap.calls).toEqual([CONFIG]);
   });
 
-  it.each<BootstrapOutcome>([{ kind: 'CREATED', agentId: 'agent-1' }, { kind: 'ALREADY_PRESENT' }, { kind: 'IDENTITY_TAKEN' }])(
+  it.each<BootstrapOutcome>([{ kind: 'CREATED', agentId: 'agent-1' }, { kind: 'ALREADY_PRESENT' }])(
     'logs the outcome %j without personal data',
     async (outcome) => {
       await new BootstrapAdminSeeder(CONFIG, new FakeBootstrap(Ok(outcome))).onApplicationBootstrap();
@@ -52,6 +52,15 @@ describe('BootstrapAdminSeeder', () => {
       expect(lines.join(' ')).not.toMatch(/subject-secret-1|Root Admin Person|root\.person|example\.test/);
     },
   );
+
+  it('fails the boot when the configured identity belongs to another agent: an operator misconfiguration, no personal data', async () => {
+    const seeder = new BootstrapAdminSeeder(CONFIG, new FakeBootstrap(Ok({ kind: 'IDENTITY_TAKEN' })));
+    const error: unknown = await seeder.onApplicationBootstrap().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('BOOTSTRAP_ADMIN_PROVIDER');
+    expect(`${(error as Error).message} ${lines.join(' ')}`).toMatch(/bootstrap_admin_identity_taken/);
+    expect(`${(error as Error).message} ${lines.join(' ')}`).not.toMatch(/subject-secret-1|Root Admin Person|root\.person/);
+  });
 
   it('fails the boot when the bootstrap fails, logging the error code only', async () => {
     const seeder = new BootstrapAdminSeeder(CONFIG, new FakeBootstrap(Err(new InvalidAgentDataError('email'))));

@@ -68,3 +68,36 @@ export class LastPlatformAdminError extends DomainError {
     super('The last active platform admin cannot lose the mark or be deactivated');
   }
 }
+
+/** Why authentication failed. Safe to log (constants, no token content); never sent to the caller. */
+export type AuthenticationFailureReason =
+  | 'MISSING_CREDENTIALS'
+  | 'MALFORMED_TOKEN'
+  | 'UNKNOWN_ISSUER'
+  | 'ALGORITHM_NOT_ALLOWED'
+  | 'BAD_SIGNATURE'
+  | 'UNKNOWN_KEY'
+  | 'KEY_UNAVAILABLE'
+  | 'TOKEN_EXPIRED'
+  | 'INVALID_CLAIMS'
+  | 'INVALID_TOKEN'
+  | 'AGENT_UNAVAILABLE';
+
+/**
+ * Every authentication failure (token exchange and guard) answers this one error with a constant message: the
+ * caller cannot tell a bad token from an unknown or inactive agent. The `reason` is for the server log only.
+ */
+export class AuthenticationFailedError extends DomainError {
+  readonly code = 'AUTHENTICATION_FAILED';
+  constructor(readonly reason: AuthenticationFailureReason) {
+    super('Authentication failed');
+  }
+}
+
+/** No agent identity provider or signing key is configured: the endpoint does not exist in this deployment. */
+export class TokenExchangeDisabledError extends DomainError {
+  readonly code = 'TOKEN_EXCHANGE_DISABLED';
+  constructor() {
+    super('Token exchange is not enabled');
+  }
+}

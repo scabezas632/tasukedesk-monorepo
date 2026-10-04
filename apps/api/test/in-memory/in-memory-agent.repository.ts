@@ -22,6 +22,11 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
     return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.platformAdmin).length);
   }
 
+  /** No concurrent transactions here: nothing to serialize. */
+  lockPlatformAdminSet(): Promise<void> {
+    return Promise.resolve();
+  }
+
   save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {
     const snapshot = agent.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Agent', snapshot.id)));

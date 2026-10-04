@@ -31,7 +31,8 @@ export type BootstrapPlatformAdminError = InvalidAgentDataError | ConcurrencyErr
 /**
  * ADR-0017: the first PLATFORM_ADMIN comes from deployment configuration, not from the API. It runs on every
  * boot and is idempotent: it creates the admin only while no ACTIVE platform admin exists. Replicas booting at
- * once cannot create two: the identity is unique across agents, so the loser gets `IDENTITY_TAKEN`/`ALREADY_PRESENT`.
+ * once cannot create two: the admin set is locked inside the transaction, so the loser re-runs and gets
+ * `ALREADY_PRESENT` (the unique identity index additionally covers two instances configured with the same identity).
  * It bypasses `AgentAdministrationPolicy` on purpose (there is no admin yet to authorize it): the actor is SYSTEM.
  */
 export class BootstrapPlatformAdmin {
@@ -43,6 +44,7 @@ export class BootstrapPlatformAdmin {
 
   execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> {
     return this.unitOfWork.run(async (): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> => {
+      await this.agents.lockPlatformAdminSet(); // two instances booting at once: the loser re-runs and sees the winner
       if ((await this.agents.countActivePlatformAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
       const ctx = this.contexts.create({ actor: { type: 'SYSTEM', reason: BOOTSTRAP_ACTOR_REASON } });
       const created = Agent.register({ displayName: command.displayName, email: command.email, platformAdmin: true }, ctx);

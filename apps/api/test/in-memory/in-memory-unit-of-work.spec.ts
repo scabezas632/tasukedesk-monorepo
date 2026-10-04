@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 import { Err, Ok } from '../../src/shared/kernel/result.js';
 import { InMemoryUnitOfWork } from './in-memory-unit-of-work.js';
 
@@ -39,5 +40,31 @@ describe('InMemoryUnitOfWork (keeps the afterCommit contract of the real one)', 
     const calls: string[] = [];
     new InMemoryUnitOfWork().afterCommit(() => calls.push('now'));
     expect(calls).toEqual(['now']);
+  });
+
+  it('logs and swallows a throwing callback, like the Mongo runner: the work stays committed and the rest still run', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const uow = new InMemoryUnitOfWork();
+    const calls: string[] = [];
+    const result = await uow.run(() => {
+      uow.afterCommit(() => {
+        throw new Error('hook secret value');
+      });
+      uow.afterCommit(() => calls.push('second'));
+      return Promise.resolve(Ok('committed'));
+    });
+    expect(result.unwrap()).toBe('committed');
+    expect(calls).toEqual(['second']);
+    expect(String(logged.mock.calls[0]?.[0])).toContain('after_commit_callback_failed');
+    expect(String(logged.mock.calls[0]?.[0])).not.toContain('secret');
+    logged.mockRestore();
+
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    expect(() => {
+      uow.afterCommit(() => {
+        throw new Error('outside');
+      });
+    }).not.toThrow(); // also when no unit of work is active
+    vi.restoreAllMocks();
   });
 });

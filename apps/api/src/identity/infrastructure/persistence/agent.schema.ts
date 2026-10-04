@@ -39,3 +39,20 @@ export const AgentSchema = new Schema<AgentDoc>(
 export const IDENTITY_INDEX_KEY = { 'identities.provider': 1, 'identities.subject': 1 } as const;
 AgentSchema.index(IDENTITY_INDEX_KEY, { unique: true, partialFilterExpression: { 'identities.provider': { $exists: true } } });
 AgentSchema.index({ platformAdmin: 1 }, { partialFilterExpression: { platformAdmin: true } });
+
+/**
+ * One sentinel document serializes every change of the platform admin set (`lockPlatformAdminSet`). Its content is
+ * meaningless: only the write matters, because two transactions writing it conflict.
+ */
+export const PLATFORM_ADMIN_GUARD_COLLECTION = 'platform_admin_guard';
+export const PLATFORM_ADMIN_GUARD_ID = 'platform-admins';
+
+export interface PlatformAdminGuardDoc {
+  _id: string;
+  revision: number;
+}
+
+export const PlatformAdminGuardSchema = new Schema<PlatformAdminGuardDoc>(
+  { _id: { type: String, required: true }, revision: { type: Number, required: true } },
+  { collection: PLATFORM_ADMIN_GUARD_COLLECTION, versionKey: false, timestamps: false },
+);

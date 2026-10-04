@@ -10,7 +10,8 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
 import type { AgentRepository } from '../../domain/agent.repository.js';
 import { IdentityAlreadyLinkedError } from '../../domain/identity.errors.js';
-import type { AgentDoc } from './agent.schema.js';
+import { PLATFORM_ADMIN_GUARD_ID, PlatformAdminGuardSchema } from './agent.schema.js';
+import type { AgentDoc, PlatformAdminGuardDoc } from './agent.schema.js';
 
 const memberships = (doc: AgentDoc) => doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole }));
 
@@ -24,10 +25,22 @@ function identityConflict(error: unknown): IdentityAlreadyLinkedError | undefine
 }
 
 export class MongoAgentRepository implements AgentRepository, AgentByIdentityQuery {
+  private readonly guard: Model<PlatformAdminGuardDoc>;
+
   constructor(
     private readonly model: Model<AgentDoc>,
     private readonly writer: AggregateWriter,
-  ) {}
+  ) {
+    // Same connection as the agents; registered once per connection (several repositories may share it).
+    const { db } = model;
+    this.guard = (db.models['PlatformAdminGuard'] as Model<PlatformAdminGuardDoc> | undefined) ?? db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema);
+  }
+
+  async lockPlatformAdminSet(): Promise<void> {
+    // Joins the ambient transaction. Upsert: the first call creates the sentinel; a concurrent first call is a
+    // write conflict like any other, which the driver retries.
+    await this.guard.updateOne({ _id: PLATFORM_ADMIN_GUARD_ID }, { $inc: { revision: 1 } }, { upsert: true }).exec();
+  }
 
   async findById(id: string): Promise<Option<Agent>> {
     const doc = await this.model.findById(toBinary(id)).lean<AgentDoc>().exec();

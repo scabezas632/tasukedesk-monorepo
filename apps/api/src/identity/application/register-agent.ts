@@ -32,11 +32,14 @@ export class RegisterAgent {
     const allowed = this.policy.check(command.actor, 'REGISTER_AGENT');
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    const created = Agent.register({ displayName: command.displayName, email: command.email }, ctx);
-    if (created.isErr()) return created;
-    const agent = created.unwrap();
-    const saved = await this.unitOfWork.run(() => this.agents.save(agent));
-    if (saved.isErr()) return saved;
-    return Ok({ agentId: agent.id });
+    // The driver re-runs the callback after a transient error: the aggregate (id, state, pending events) is built per attempt.
+    return this.unitOfWork.run(async (): Promise<Result<{ agentId: string }, RegisterAgentError>> => {
+      const created = Agent.register({ displayName: command.displayName, email: command.email }, ctx);
+      if (created.isErr()) return created;
+      const agent = created.unwrap();
+      const saved = await this.agents.save(agent);
+      if (saved.isErr()) return saved;
+      return Ok({ agentId: agent.id });
+    });
   }
 }
