@@ -157,13 +157,14 @@ describe('events end to end', () => {
   });
 
   it('delivers right after a commit without waiting for the poll interval (commit notification)', async () => {
-    const drain = vi.spyOn(dispatcher, 'drain');
+    const timers = vi.spyOn(globalThis, 'setTimeout');
     dispatcher.start();
-    await drain.mock.results[0]!.value; // the first (empty) sweep finished: the loop is asleep and its next poll is ten minutes away
+    // Asleep means its ten-minute timer exists: observed, not assumed from the order in which promises settle.
+    await vi.waitFor(() => expect(timers.mock.calls.map((call) => call[1])).toContain(10 * 60_000), ARRIVES);
     const [id] = expectOk(await createSamples.execute(['nudged']));
     await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1), ARRIVES); // only the nudge can wake it, however slow the machine is
     await dispatcher.stop();
-    drain.mockRestore();
+    timers.mockRestore();
   });
 
   it('registers the audit projection before the dispatcher starts, and refuses a handler registered afterwards', () => {

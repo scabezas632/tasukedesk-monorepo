@@ -79,6 +79,9 @@ describe('InProcessEventDispatcher', () => {
     return event.id;
   }
   const row = (id: string) => outbox.findById(toBinary(id)).lean();
+  /** What a promise that must settle did within `ms`: a hang is an answer here, not a test that times out for thirty seconds. */
+  const settlesWithin = (promise: Promise<void>, ms: number): Promise<'stopped' | 'still pending'> =>
+    Promise.race([promise.then(() => 'stopped' as const), new Promise<'still pending'>((resolve) => setTimeout(() => resolve('still pending'), ms))]);
 
   it('delivers a pending event to its handler and marks it published', async () => {
     const handler = new RecordingHandler('audit');
@@ -432,12 +435,55 @@ describe('InProcessEventDispatcher', () => {
     // The e2e suites park the idle poll ten minutes away and rely on `stop()` to cut that sleep short when the app
     // closes. Without this test a lost wake-up would show up as a hook that hangs, not as a failing assertion.
     it('stops at once while idle: the sleep between polls is interrupted, not waited out', async () => {
+      const timers = vi.spyOn(globalThis, 'setTimeout');
       const dispatcher = makeDispatcher('w', { idleMs: 10 * 60_000 });
-      const drain = vi.spyOn(dispatcher, 'drain');
       dispatcher.start();
-      await drain.mock.results[0]!.value; // the first (empty) sweep finished: the loop is asleep and its next poll is ten minutes away
+      // The loop is asleep when its ten-minute timer exists: observed, not assumed from the order in which promises settle.
+      await vi.waitFor(() => expect(timers.mock.calls.map((call) => call[1])).toContain(10 * 60_000));
       const outcome = await Promise.race([dispatcher.stop().then(() => 'stopped'), new Promise<string>((resolve) => setTimeout(() => resolve('still asleep'), 2000))]);
       expect(outcome).toBe('stopped');
+    });
+
+    // `stop()` waits for the batch in flight and the lifecycle may start the dispatcher again right away. A flag that goes
+    // false and true again would let the loop that is still winding down carry on next to the new one: two loops, one
+    // poll at a time per loop, and a single wake-up slot that two sleepers fight over.
+    it('runs ONE loop when start() follows stop() before the old loop has ended', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const timers = vi.spyOn(globalThis, 'setTimeout');
+      const dispatcher = makeDispatcher('w', { idleMs: 60_000 });
+      const realDrain = dispatcher.drain.bind(dispatcher);
+      let inFlight = 0;
+      let mostInFlight = 0;
+      vi.spyOn(dispatcher, 'drain').mockImplementation(async () => {
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        try {
+          return await realDrain();
+        } finally {
+          inFlight -= 1;
+        }
+      });
+      dispatcher.start();
+      await vi.waitFor(() => expect(timers.mock.calls.map((call) => call[1])).toContain(60_000)); // asleep between polls
+      const stopping = dispatcher.stop();
+      dispatcher.start(); // before the old loop has even left its sleep
+      expect(await settlesWithin(stopping, 3000)).toBe('stopped'); // the old loop ends: it never resumes because the flag is true again
+      const id = await commitEvent();
+      dispatcher.nudge();
+      await vi.waitFor(() => expect(handler.ids).toEqual([id]), { timeout: 3000 });
+      await dispatcher.stop();
+      expect(mostInFlight).toBe(1); // two loops would have polled side by side
+      expect(handler.ids).toEqual([id]); // and delivered once
+    });
+
+    it('can be stopped again after a restart: the loop of the second start is the one stop() waits for', async () => {
+      const dispatcher = makeDispatcher('w', { idleMs: 10 * 60_000 });
+      dispatcher.start();
+      const first = dispatcher.stop();
+      dispatcher.start();
+      expect(await settlesWithin(first, 3000)).toBe('stopped');
+      expect(await settlesWithin(dispatcher.stop(), 3000)).toBe('stopped');
     });
 
     it('does not lose a commit notification that arrives while a poll is still in progress', async () => {

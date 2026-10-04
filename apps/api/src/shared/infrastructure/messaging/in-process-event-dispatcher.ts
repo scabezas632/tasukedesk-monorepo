@@ -70,7 +70,12 @@ export interface DispatcherOptions {
 export class InProcessEventDispatcher implements EventDispatcher {
   private readonly logger = new Logger(InProcessEventDispatcher.name);
   private readonly jitter: () => number;
-  private running = false;
+  /**
+   * Identity of the loop that is allowed to run, `undefined` while stopped. A flag could not tell a loop that `stop()` ended
+   * from the one a `start()` right after it began: the old loop, still winding down, would read "running" again and carry on
+   * beside the new one (and `stop()` would wait for it forever). Each loop runs only while it IS the current one.
+   */
+  private current: symbol | undefined;
   /** Level-triggered wake-up: set by a commit notification, cleared when a poll starts. */
   private dirty = false;
   private loop: Promise<void> | undefined;
@@ -93,18 +98,22 @@ export class InProcessEventDispatcher implements EventDispatcher {
    * registered before the first poll, or they would miss the events it delivers.
    */
   start(): void {
-    if (this.running) return;
+    if (this.current !== undefined) return;
     this.handlers.seal();
-    this.running = true;
-    this.loop = this.run();
+    const mine = Symbol('dispatcher-loop');
+    this.current = mine;
+    // A loop that `stop()` is still waiting for ends before this one polls: there is never more than one, and the single
+    // wake-up slot has one sleeper.
+    this.loop = this.run(mine, this.loop);
   }
 
   /** Stops claiming and waits for the batch in flight. */
   async stop(): Promise<void> {
-    this.running = false;
+    this.current = undefined;
     this.wake?.();
-    await this.loop;
-    this.loop = undefined;
+    const loop = this.loop;
+    await loop;
+    if (this.loop === loop) this.loop = undefined; // a `start()` meanwhile has a loop of its own to keep
   }
 
   /**
@@ -130,8 +139,9 @@ export class InProcessEventDispatcher implements EventDispatcher {
     return handled;
   }
 
-  private async run(): Promise<void> {
-    while (this.running) {
+  private async run(mine: symbol, previous: Promise<void> | undefined): Promise<void> {
+    if (previous !== undefined) await previous; // no await otherwise: the startup sweep begins as `start()` is called
+    while (this.current === mine) {
       this.dirty = false;
       let handled = 0;
       try {
@@ -140,7 +150,7 @@ export class InProcessEventDispatcher implements EventDispatcher {
         // Mongo unavailable or similar: log once per tick (name and code only) and keep polling.
         this.logger.error(`outbox_dispatch_tick_failed ${describeError(error)}`);
       }
-      if (handled === 0 && this.running && !this.dirty) await this.sleepUntilWoken(this.config.idleMs);
+      if (handled === 0 && this.current === mine && !this.dirty) await this.sleepUntilWoken(this.config.idleMs);
     }
   }
 
