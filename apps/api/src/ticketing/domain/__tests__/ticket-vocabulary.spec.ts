@@ -1,0 +1,39 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PRIORITY, isMessageVisibility, isTicketPriority, isTicketSource, MESSAGE_VISIBILITIES, TICKET_PRIORITIES, TICKET_SOURCES, TicketPriority } from '../ticket-vocabulary.js';
+
+describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
+  it('has the four fixed priorities, NORMAL by default', () => {
+    expect([...TICKET_PRIORITIES]).toEqual(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+    expect(DEFAULT_PRIORITY).toBe(TicketPriority.NORMAL);
+  });
+
+  it('has the three intake sources of docs/03: Slack is not one (ADR-0033 is only a proposal)', () => {
+    expect([...TICKET_SOURCES]).toEqual(['WEB', 'EMAIL', 'API']);
+    expect(isTicketSource('SLACK')).toBe(false);
+  });
+
+  it('has the two visibilities of a message (golden rule 2)', () => {
+    expect([...MESSAGE_VISIBILITIES]).toEqual(['PUBLIC', 'INTERNAL']);
+  });
+
+  it('freezes the sets: nothing widens them at runtime', () => {
+    for (const set of [TICKET_PRIORITIES, TICKET_SOURCES, MESSAGE_VISIBILITIES]) expect(Object.isFrozen(set)).toBe(true);
+  });
+
+  it.each([
+    [isTicketPriority, ['LOW', 'NORMAL', 'HIGH', 'URGENT'], ['low', 'CRITICAL', '', 'NORMAL ']],
+    [isTicketSource, ['WEB', 'EMAIL', 'API'], ['web', 'SLACK', '', 'API ']],
+    [isMessageVisibility, ['PUBLIC', 'INTERNAL'], ['public', 'PRIVATE', '', 'INTERNAL ']],
+  ] as const)('%o accepts exactly its members, spelled exactly', (guard, accepted, refused) => {
+    for (const value of accepted) expect(guard(value)).toBe(true);
+    for (const value of refused) expect(guard(value)).toBe(false);
+  });
+
+  // The domain owns the sets and the contracts mirror them (zod-4): a value added to one and not to the other fails here.
+  it('is the same set as the event contracts declare', () => {
+    const shape = ticketingEventSchemas['ticketing.ticket-opened'].shape;
+    expect([...shape.priority.options]).toEqual([...TICKET_PRIORITIES]);
+    expect([...shape.source.options]).toEqual([...TICKET_SOURCES]);
+  });
+});

@@ -22,6 +22,7 @@ import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsErr
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
 import { SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
+import { InvalidTicketDataError } from '../../../../ticketing/domain/ticketing.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -112,6 +113,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ContactNotFoundError('00000000-0000-7000-8000-0000000000cc'), 404, 'Contact not found', 'CONTACT_NOT_FOUND'],
     [new InvalidContactDataError('email'), 422, 'Invalid contact data', 'INVALID_CONTACT_DATA'],
     [new ContactAlreadyExistsError('EMAIL'), 409, 'Contact already exists', 'CONTACT_ALREADY_EXISTS'],
+    [new InvalidTicketDataError('number'), 422, 'Invalid ticket data', 'INVALID_TICKET_DATA'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
