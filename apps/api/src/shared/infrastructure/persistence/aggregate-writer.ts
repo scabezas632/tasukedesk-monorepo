@@ -1,10 +1,11 @@
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../../application/unit-of-work.js';
+import type { AggregateRoot } from '../../kernel/aggregate-root.js';
 import type { DomainEvent } from '../../kernel/domain-event.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { Err, Ok } from '../../kernel/result.js';
 import type { Result } from '../../kernel/result.js';
-import { isDuplicateKey } from './mongo-errors.js';
+import { isDuplicateKeyOn } from './mongo-errors.js';
 import type { OutboxMapper } from './outbox.mapper.js';
 import type { OutboxDoc } from './outbox.schema.js';
 import type { Binary } from './uuid-binary.js';
@@ -24,7 +25,7 @@ export interface AggregateSave<TDoc extends VersionedDoc> {
   readonly expectedVersion: number;
   /** Mapper output without the version: this writer owns it. */
   readonly document: Omit<TDoc, 'version'>;
-  /** `aggregate.pullEvents()`, taken before the call. */
+  /** The events to persist with the aggregate (`saveAggregate` takes them from the aggregate). */
   readonly events: readonly DomainEvent[];
 }
 
@@ -36,8 +37,14 @@ export interface AggregateSave<TDoc extends VersionedDoc> {
  * back. Driver faults are not caught. It joins an enclosing unit of work, so a use case can save several
  * aggregates atomically.
  *
- * The events must be pulled before calling `save`: if the driver re-runs the transaction after a transient
- * error, this callback re-runs with the same events and no aggregate state is touched.
+ * Only a duplicate key on the aggregate identity (`_id`) is a concurrency conflict (someone created it first).
+ * A violation of any other unique index (a ticket number, an external id) is a different problem that no reload
+ * can fix: it is rethrown as the driver fault, and the repository that owns that index translates it into the
+ * specific `Err` it means (errors-and-results, rule 9) because only it knows the business meaning.
+ *
+ * The events are read before the transaction opens: if the driver re-runs it after a transient error, the
+ * callback re-runs with the same events and no aggregate state is touched. Prefer `saveAggregate`, which
+ * leaves them on the aggregate until the commit succeeded.
  */
 export class AggregateWriter {
   constructor(
@@ -45,6 +52,21 @@ export class AggregateWriter {
     private readonly outbox: Model<OutboxDoc>,
     private readonly mapper: OutboxMapper,
   ) {}
+
+  /**
+   * `save` for an aggregate root: takes its events with `peekEvents` and acknowledges them only after the
+   * commit. On `Err` or a thrown fault they stay recorded, so retrying the same instance loses nothing.
+   */
+  async saveAggregate<TDoc extends VersionedDoc>(
+    model: Model<TDoc>,
+    aggregate: AggregateRoot<string>,
+    spec: Omit<AggregateSave<TDoc>, 'id' | 'expectedVersion' | 'events'>,
+  ): Promise<Result<void, ConcurrencyError>> {
+    const events = aggregate.peekEvents();
+    const result = await this.save(model, { ...spec, id: aggregate.id, expectedVersion: aggregate.version, events });
+    if (result.isOk()) aggregate.acknowledgeEvents(events);
+    return result;
+  }
 
   async save<TDoc extends VersionedDoc>(model: Model<TDoc>, spec: AggregateSave<TDoc>): Promise<Result<void, ConcurrencyError>> {
     const aggregateVersion = spec.expectedVersion + 1;
@@ -57,7 +79,7 @@ export class AggregateWriter {
         try {
           await model.create([{ ...spec.document, version: aggregateVersion }] as never);
         } catch (error) {
-          if (isDuplicateKey(error)) return stale(); // somebody created it first
+          if (isDuplicateKeyOn(error, '_id')) return stale(); // somebody created it first
           throw error;
         }
       } else {

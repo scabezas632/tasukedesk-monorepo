@@ -32,13 +32,7 @@ export class MongoSampleRepository implements SampleRepository {
 
   save(sample: Sample): Promise<Result<void, ConcurrencyError>> {
     const snapshot = sample.toSnapshot();
-    const events = sample.pullEvents(); // before the transaction: a re-run of the callback must not lose them
-    return this.writer.save(this.model, {
-      aggregateType: 'Sample',
-      id: snapshot.id,
-      expectedVersion: snapshot.version,
-      document: { _id: toBinary(snapshot.id), label: snapshot.label },
-      events,
-    });
+    // The events stay on the aggregate until the commit succeeded.
+    return this.writer.saveAggregate(this.model, sample, { aggregateType: 'Sample', document: { _id: toBinary(snapshot.id), label: snapshot.label } });
   }
 }

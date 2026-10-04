@@ -14,7 +14,22 @@ export abstract class AggregateRoot<TId extends string> {
     this.recorded.push(event);
   }
 
-  /** Hands the recorded events over once. Repositories call it before opening the transaction. */
+  /** The recorded events, still recorded. A repository persists them and then calls `acknowledgeEvents`. */
+  peekEvents(): readonly DomainEvent[] {
+    return [...this.recorded];
+  }
+
+  /** Forgets events that were persisted; anything recorded since stays. A failed save never calls it. */
+  acknowledgeEvents(persisted: readonly DomainEvent[]): void {
+    const done = new Set(persisted);
+    this.recorded = this.recorded.filter((event) => !done.has(event));
+  }
+
+  /**
+   * Hands the recorded events over once, for in-memory adapters. A persistent repository prefers
+   * `peekEvents` + `acknowledgeEvents` (through `AggregateWriter.saveAggregate`): events pulled before a
+   * failed commit would otherwise be lost from the aggregate.
+   */
   pullEvents(): DomainEvent[] {
     const events = this.recorded;
     this.recorded = [];

@@ -92,6 +92,17 @@ describe('AggregateRoot', () => {
     expect(thing.pullEvents()).toEqual([]);
   });
 
+  it('lets a repository read the events without taking them and acknowledge only the persisted ones', () => {
+    const thing = new SampleThing('a-1', 0);
+    thing.touch(ctx);
+    const persisted = thing.peekEvents().slice();
+    expect(thing.peekEvents()).toHaveLength(1); // peeking takes nothing
+    thing.touch(ctx); // recorded while the save was running
+    thing.acknowledgeEvents(persisted);
+    expect(thing.peekEvents().map((e) => e.id)).not.toContain(persisted[0]?.id);
+    expect(thing.peekEvents()).toHaveLength(1);
+  });
+
   it('exposes the version it was loaded with', () => {
     expect(new SampleThing('a-1', 3).version).toBe(3);
   });

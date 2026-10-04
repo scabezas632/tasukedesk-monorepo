@@ -1,12 +1,13 @@
 import { Schema } from 'mongoose';
 import type { Model } from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { AggregateRoot } from '../../../kernel/aggregate-root.js';
 import { DefaultDomainContextFactory } from '../../../kernel/domain-context.js';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
 import { eventOf } from '../../../kernel/event-factory.js';
@@ -26,9 +27,20 @@ interface ThingDoc extends VersionedDoc {
   name: string;
 }
 
+/** An aggregate with a second unique index (like a ticket number): a violation of it is not a stale write. */
+class Slot extends AggregateRoot<string> {
+  constructor(id: string, version: number) {
+    super(id, version);
+  }
+  touch(name: string, ctx: Parameters<typeof eventOf>[3]): void {
+    this.record(eventOf('sample.created', { type: 'Thing', id: this.id, productId: null }, { name }, ctx));
+  }
+}
+
 describe('AggregateWriter', () => {
   let db: TestDatabase;
   let things: Model<ThingDoc>;
+  let slots: Model<ThingDoc>;
   let outbox: Model<OutboxDoc>;
   let writer: AggregateWriter;
   let runner: MongoTransactionRunner;
@@ -41,8 +53,12 @@ describe('AggregateWriter', () => {
       'Thing',
       new Schema<ThingDoc>({ _id: Schema.Types.UUID, version: Number, name: String }, { collection: 'things', versionKey: false }),
     );
+    slots = db.connection.model<ThingDoc>(
+      'Slot',
+      new Schema<ThingDoc>({ _id: Schema.Types.UUID, version: Number, name: { type: String, unique: true } }, { collection: 'slots', versionKey: false }),
+    );
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([things.init(), outbox.init()]);
+    await Promise.all([things.init(), slots.init(), outbox.init()]);
     const registry = new EventSchemaRegistry();
     registry.register('sample.created', z.strictObject({ name: z.string() }));
     runner = new MongoTransactionRunner(db.connection);
@@ -51,8 +67,11 @@ describe('AggregateWriter', () => {
   afterAll(async () => {
     await db.close();
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   beforeEach(async () => {
-    await Promise.all([things.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([things.deleteMany({}), slots.deleteMany({}), outbox.deleteMany({})]);
   });
 
   const thingId = ids.next();
@@ -99,6 +118,17 @@ describe('AggregateWriter', () => {
     expect(await outbox.countDocuments()).toBe(1);
   });
 
+  it('does not mistake a violation of another unique index for a concurrency conflict: it stays a fault', async () => {
+    const first = ids.next();
+    const second = ids.next();
+    const slot = (id: string, name: string) => writer.save(slots, { aggregateType: 'Thing', id, expectedVersion: 0, document: { _id: toBinary(id), name }, events: [] });
+    expectOk(await slot(first, 'taken'));
+    // Different id, same unique name: retrying or reloading cannot fix it, so it is not Err(ConcurrencyError).
+    await expect(slot(second, 'taken')).rejects.toMatchObject({ code: 11000, keyPattern: { name: 1 } });
+    expect(await slots.countDocuments()).toBe(1);
+    expectErr(await slot(first, 'taken'), ConcurrencyError); // the same id still is one
+  });
+
   it('stores neither the aggregate nor events when an event insert fails', async () => {
     const duplicated = created('one');
     await expect(save(0, 'one', [duplicated, duplicated])).rejects.toThrow(); // same event id twice
@@ -142,5 +172,39 @@ describe('AggregateWriter', () => {
     expect((raw?.aggregateId as unknown as Binary).sub_type).toBe(4);
     const rawThing = await db.connection.collection('things').findOne({});
     expect((rawThing?._id as unknown as Binary).sub_type).toBe(4);
+  });
+
+  describe('saveAggregate (events are acknowledged after the commit, not pulled before it)', () => {
+    const slotSpec = (slot: Slot, name = 'one') => ({ aggregateType: 'Thing', document: { _id: toBinary(slot.id), name } });
+    const recorded = (name: string) => {
+      const slot = new Slot(thingId, 0);
+      slot.touch(name, ctx);
+      return slot;
+    };
+
+    it('persists the recorded events and then forgets them', async () => {
+      const slot = recorded('one');
+      expectOk(await writer.saveAggregate(things, slot, slotSpec(slot)));
+      expect(await outbox.countDocuments()).toBe(1);
+      expect(slot.peekEvents()).toEqual([]);
+    });
+
+    it('keeps the events on the aggregate when the save returns Err, so nothing is lost', async () => {
+      expectOk(await save(0, 'one'));
+      const stale = recorded('stale'); // loaded at version 0, but the stored one is 1
+      expectErr(await writer.saveAggregate(things, stale, slotSpec(stale, 'stale')), ConcurrencyError);
+      expect(stale.peekEvents()).toHaveLength(1);
+    });
+
+    it('keeps the events on the aggregate when the save throws', async () => {
+      const slot = recorded('one');
+      const failing = { aggregateType: 'Thing', document: { _id: toBinary(thingId), name: 'one' } };
+      const fault = new Error('mongo down');
+      vi.spyOn(runner, 'run').mockRejectedValueOnce(fault);
+      await expect(writer.saveAggregate(things, slot, failing)).rejects.toBe(fault);
+      expect(slot.peekEvents()).toHaveLength(1);
+      expectOk(await writer.saveAggregate(things, slot, failing)); // the retry still carries the event
+      expect(await outbox.countDocuments()).toBe(1);
+    });
   });
 });
