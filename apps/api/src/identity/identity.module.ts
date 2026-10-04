@@ -24,20 +24,20 @@ import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
-import type { ExternalTokenVerifier } from './application/ports/agent-tokens.js';
+import type { AgentTokenIssuer, ExternalTokenVerifier } from './application/ports/agent-tokens.js';
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
 import { RegisterAgent } from './application/register-agent.js';
 import { RevokeProductRole } from './application/revoke-product-role.js';
 import { SetPlatformAdmin } from './application/set-platform-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
+import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
 import { EmptyTeamMembershipReader } from './infrastructure/empty-team-membership.reader.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
-import { JoseAgentTokens } from './infrastructure/jose-agent-tokens.js';
-import { JoseExternalTokenVerifier } from './infrastructure/jose-external-token.verifier.js';
 import { AgentSchema } from './infrastructure/persistence/agent.schema.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.repository.js';
@@ -57,7 +57,8 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark, plus agent
- * authentication (ADR-0016): `POST /v1/auth/exchange` and `AgentAuthGuard` (`@CurrentActor()`). Modules that use the guard import this one. The
+ * authentication (ADR-0016): `POST /v1/auth/exchange` and `AgentAuthGuard` (`@CurrentActor()`), and service API keys
+ * (`ApiKeyGuard`, `@RequireScopes()`, create/revoke use cases). Modules that use a guard import this one. The
  * use cases are exported for the admin endpoints of the next slices. Slice 5 replaces `TEAM_MEMBERSHIP_READER`.
  */
 @Module({
@@ -95,21 +96,20 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
     },
     {
       provide: AGENT_TOKENS,
-      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock, ids: IdGenerator) =>
-        config.tokenKey === undefined ? undefined : new JoseAgentTokens(config.tokenKey.privateKeyPem, config.tokenKey.keyId, clock, ids),
+      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock, ids: IdGenerator) => createAgentTokens(config, clock, ids),
       inject: [agentAuthConfig.KEY, CLOCK, ID_GENERATOR],
     },
     {
       provide: EXTERNAL_TOKEN_VERIFIER,
-      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock) =>
-        config.providers.length === 0 ? undefined : new JoseExternalTokenVerifier(config.providers, clock),
+      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock) => createExternalTokenVerifier(config, clock),
       inject: [agentAuthConfig.KEY, CLOCK],
     },
     {
       provide: ExchangeAgentToken,
-      useFactory: (verifier: ExternalTokenVerifier | undefined, agents: AgentByIdentityQuery, tokens: JoseAgentTokens | undefined) => new ExchangeAgentToken(verifier, agents, tokens),
+      useFactory: (verifier: ExternalTokenVerifier | undefined, agents: AgentByIdentityQuery, tokens: AgentTokenIssuer | undefined) => new ExchangeAgentToken(verifier, agents, tokens),
       inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS],
     },
+    ...API_KEY_PROVIDERS,
     IdentityEventRegistration,
   ],
   exports: [
@@ -120,6 +120,7 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
     AGENT_BY_IDENTITY_QUERY,
     AGENT_REPOSITORY,
     AgentAdministrationPolicy,
+    ...API_KEY_EXPORTS, // what `ApiKeyGuard` injects in the module that uses it, and the use cases
   ],
 })
 export class IdentityModule {}

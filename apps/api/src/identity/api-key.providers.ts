@@ -1,0 +1,57 @@
+import { Logger } from '@nestjs/common';
+import type { Provider } from '@nestjs/common';
+import type { Connection, Model } from 'mongoose';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { safeErrorCode } from '../shared/infrastructure/safe-error-code.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { ApiKeyAdministrationPolicy } from './application/api-key-administration.policy.js';
+import { AuthenticateApiKey } from './application/authenticate-api-key.js';
+import { CreateApiKey } from './application/create-api-key.js';
+import type { ApiKeySecrets } from './application/ports/api-key-secrets.js';
+import { RevokeApiKey } from './application/revoke-api-key.js';
+import type { ApiKeyRepository } from './domain/api-key.repository.js';
+import { API_KEY_MODEL, API_KEY_REPOSITORY, API_KEY_SECRETS } from './api-key.tokens.js';
+import { CryptoApiKeySecrets } from './infrastructure/crypto-api-key-secrets.js';
+import { ApiKeySchema } from './infrastructure/persistence/api-key.schema.js';
+import type { ApiKeyDoc } from './infrastructure/persistence/api-key.schema.js';
+import { MongoApiKeyRepository } from './infrastructure/persistence/mongo-api-key.repository.js';
+
+/** What the identity module provides for service API keys, kept out of the module to keep it readable. */
+export const API_KEY_PROVIDERS: readonly Provider[] = [
+  { provide: API_KEY_MODEL, useFactory: (connection: Connection) => connection.model<ApiKeyDoc>('ApiKey', ApiKeySchema), inject: [MONGO_CONNECTION] },
+  {
+    provide: API_KEY_REPOSITORY,
+    useFactory: (model: Model<ApiKeyDoc>, writer: AggregateWriter) => new MongoApiKeyRepository(model, writer),
+    inject: [API_KEY_MODEL, AGGREGATE_WRITER],
+  },
+  { provide: API_KEY_SECRETS, useFactory: () => new CryptoApiKeySecrets() },
+  { provide: ApiKeyAdministrationPolicy, useFactory: () => new ApiKeyAdministrationPolicy() },
+  {
+    provide: CreateApiKey,
+    useFactory: (keys: ApiKeyRepository, secrets: ApiKeySecrets, policy: ApiKeyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+      new CreateApiKey(keys, secrets, policy, uow, contexts),
+    inject: [API_KEY_REPOSITORY, API_KEY_SECRETS, ApiKeyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: RevokeApiKey,
+    useFactory: (keys: ApiKeyRepository, policy: ApiKeyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RevokeApiKey(keys, policy, uow, contexts),
+    inject: [API_KEY_REPOSITORY, ApiKeyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: AuthenticateApiKey,
+    useFactory: (keys: ApiKeyRepository, secrets: ApiKeySecrets, clock: Clock) => {
+      const logger = new Logger(AuthenticateApiKey.name);
+      // The error code only: a driver message can echo the query, which holds the key's prefix.
+      return new AuthenticateApiKey(keys, secrets, clock, (error) => logger.warn(`api_key_last_used_failed errorCode=${safeErrorCode(error) ?? 'unknown'}`));
+    },
+    inject: [API_KEY_REPOSITORY, API_KEY_SECRETS, CLOCK],
+  },
+];
+
+/** Exported for the modules whose controllers use `ApiKeyGuard`, and for the admin endpoints of a later slice. */
+export const API_KEY_EXPORTS = [CreateApiKey, RevokeApiKey, AuthenticateApiKey, API_KEY_REPOSITORY];
