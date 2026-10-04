@@ -7,6 +7,8 @@ import { inject } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
+import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
+import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
 import { uriForDatabase } from './mongo-uri.js';
 import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
 import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
@@ -32,6 +34,11 @@ export interface TestAppOptions {
   /** Replaces the URI of the shared in-memory replica set (for unreachable-database tests). */
   readonly uri?: string;
   readonly serverSelectionTimeoutMs?: number;
+  /**
+   * The first-admin bootstrap. Left out: disabled, whatever the process environment holds (tests never depend on
+   * it). `'process-env'` reads the real variables, to test the boot failures.
+   */
+  readonly bootstrapAdmin?: BootstrapPlatformAdminCommand | 'process-env';
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -48,6 +55,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue({ uri: options.uri ?? uriFor(dbName), serverSelectionTimeoutMs: options.serverSelectionTimeoutMs ?? 5000 })
     .overrideProvider(PROBLEM_TYPE_BASE_URI)
     .useValue('https://desk.example.com/problems');
+  if (options.bootstrapAdmin !== 'process-env') builder = builder.overrideProvider(bootstrapAdminConfig.KEY).useValue({ admin: options.bootstrapAdmin });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

@@ -1,0 +1,64 @@
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { Agent } from '../domain/agent.js';
+import type { AgentRepository } from '../domain/agent.repository.js';
+import { IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
+import type { InvalidAgentDataError } from '../domain/identity.errors.js';
+
+/** The `SYSTEM` actor of the events the bootstrap records. */
+export const BOOTSTRAP_ACTOR_REASON = 'bootstrap-admin';
+
+export interface BootstrapPlatformAdminCommand {
+  readonly provider: string;
+  /** Personal data: it only reaches the aggregate, never events or logs. */
+  readonly subject: string;
+  readonly displayName: string;
+  readonly email?: string | undefined;
+}
+
+export type BootstrapOutcome =
+  | { readonly kind: 'CREATED'; readonly agentId: string }
+  /** An active platform admin exists: nothing to do. */
+  | { readonly kind: 'ALREADY_PRESENT' }
+  /** The configured identity belongs to another agent: it is never taken over; an operator has to decide. */
+  | { readonly kind: 'IDENTITY_TAKEN' };
+
+export type BootstrapPlatformAdminError = InvalidAgentDataError | ConcurrencyError;
+
+/**
+ * ADR-0017: the first PLATFORM_ADMIN comes from deployment configuration, not from the API. It runs on every
+ * boot and is idempotent: it creates the admin only while no ACTIVE platform admin exists. Replicas booting at
+ * once cannot create two: the identity is unique across agents, so the loser gets `IDENTITY_TAKEN`/`ALREADY_PRESENT`.
+ * It bypasses `AgentAdministrationPolicy` on purpose (there is no admin yet to authorize it): the actor is SYSTEM.
+ */
+export class BootstrapPlatformAdmin {
+  constructor(
+    private readonly agents: AgentRepository,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly contexts: DomainContextFactory,
+  ) {}
+
+  execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> {
+    return this.unitOfWork.run(async (): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> => {
+      if ((await this.agents.countActivePlatformAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
+      const ctx = this.contexts.create({ actor: { type: 'SYSTEM', reason: BOOTSTRAP_ACTOR_REASON } });
+      const created = Agent.register({ displayName: command.displayName, email: command.email, platformAdmin: true }, ctx);
+      if (created.isErr()) return created;
+      const agent = created.unwrap();
+      const linked = agent.linkIdentity({ provider: command.provider, subject: command.subject }, ctx);
+      if (linked.isErr()) {
+        const error = linked.unwrapErr();
+        return error instanceof IdentityAlreadyLinkedError ? Ok({ kind: 'IDENTITY_TAKEN' }) : Err(error);
+      }
+      const saved = await this.agents.save(agent);
+      if (saved.isErr()) {
+        const error = saved.unwrapErr();
+        return error instanceof IdentityAlreadyLinkedError ? Ok({ kind: 'IDENTITY_TAKEN' }) : Err(error);
+      }
+      return Ok({ kind: 'CREATED', agentId: agent.id });
+    });
+  }
+}

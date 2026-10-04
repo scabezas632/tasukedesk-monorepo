@@ -1,0 +1,62 @@
+import { Logger } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import { InvalidAgentDataError } from '../../domain/identity.errors.js';
+import type { BootstrapOutcome, BootstrapPlatformAdminCommand } from '../../application/bootstrap-platform-admin.js';
+import { BootstrapAdminSeeder } from '../bootstrap-admin.seeder.js';
+
+const CONFIG = { provider: 'google', subject: 'subject-secret-1', displayName: 'Root Admin Person', email: 'root.person@example.test' } as const;
+
+class FakeBootstrap {
+  readonly calls: BootstrapPlatformAdminCommand[] = [];
+  constructor(private readonly result: Result<BootstrapOutcome, InvalidAgentDataError>) {}
+  execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, InvalidAgentDataError>> {
+    this.calls.push(command);
+    return Promise.resolve(this.result);
+  }
+}
+
+describe('BootstrapAdminSeeder', () => {
+  let lines: string[];
+  beforeEach(() => {
+    lines = [];
+    const record = (message: unknown): void => void lines.push(String(message));
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(record);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('does nothing when the bootstrap is not configured', async () => {
+    const bootstrap = new FakeBootstrap(Ok({ kind: 'ALREADY_PRESENT' }));
+    await new BootstrapAdminSeeder(undefined, bootstrap).onApplicationBootstrap();
+    expect(bootstrap.calls).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('runs the bootstrap with the configured values', async () => {
+    const bootstrap = new FakeBootstrap(Ok({ kind: 'CREATED', agentId: 'agent-1' }));
+    await new BootstrapAdminSeeder(CONFIG, bootstrap).onApplicationBootstrap();
+    expect(bootstrap.calls).toEqual([CONFIG]);
+  });
+
+  it.each<BootstrapOutcome>([{ kind: 'CREATED', agentId: 'agent-1' }, { kind: 'ALREADY_PRESENT' }, { kind: 'IDENTITY_TAKEN' }])(
+    'logs the outcome %j without personal data',
+    async (outcome) => {
+      await new BootstrapAdminSeeder(CONFIG, new FakeBootstrap(Ok(outcome))).onApplicationBootstrap();
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(outcome.kind.toLowerCase());
+      expect(lines.join(' ')).not.toMatch(/subject-secret-1|Root Admin Person|root\.person|example\.test/);
+    },
+  );
+
+  it('fails the boot when the bootstrap fails, logging the error code only', async () => {
+    const seeder = new BootstrapAdminSeeder(CONFIG, new FakeBootstrap(Err(new InvalidAgentDataError('email'))));
+    await expect(seeder.onApplicationBootstrap()).rejects.toBeInstanceOf(InvalidAgentDataError);
+    expect(lines.join(' ')).toContain('INVALID_AGENT_DATA');
+    expect(lines.join(' ')).not.toMatch(/subject-secret-1|Root Admin Person|root\.person/);
+  });
+});

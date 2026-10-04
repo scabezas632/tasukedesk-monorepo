@@ -13,6 +13,7 @@ import { EventingModule } from './shared/infrastructure/eventing.module.js';
 import { MongoModule } from './shared/infrastructure/persistence/mongo.module.js';
 import { SharedModule } from './shared/shared.module.js';
 import { AuditModule } from './audit/audit.module.js';
+import { IdentityModule } from './identity/identity.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { AuditModule } from './audit/audit.module.js';
     MongoModule,
     EventingModule,
     AuditModule,
+    IdentityModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [
