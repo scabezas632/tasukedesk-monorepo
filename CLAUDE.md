@@ -112,5 +112,7 @@ pnpm typecheck
 pnpm build
 pnpm check:boundaries                # oxide.ts only in the kernel (also run in CI)
 pnpm --filter api dev                # builds and starts the API on PORT (default 3000)
+pnpm turbo run generate              # api#openapi writes apps/api/openapi.json, then the SDK is regenerated
+pnpm turbo run generate:check        # fails when openapi.json / the SDK differ from the committed ones (CI)
 pnpm --filter admin dev              # once apps/admin exists
 ```

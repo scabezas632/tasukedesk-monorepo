@@ -43,5 +43,17 @@ jobs:
       - name: Lint, typecheck, test and build
         run: pnpm turbo run lint typecheck test build
 
+      # Regenerates openapi.json (api#openapi) and the SDK (orval); fails when either differs from what is committed.
+      - name: OpenAPI document and SDK are up to date
+        run: |
+          pnpm turbo run generate:check
+          changes="$(git status --porcelain -- apps/api/openapi.json packages/sdk/src/generated)"
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::error::Regenerate with 'pnpm turbo run generate' and commit apps/api/openapi.json and packages/sdk/src/generated"
+            exit 1
+          fi
+      # TODO: diff apps/api/openapi.json against main and fail on unversioned breaking changes (ADR-0016).
+
       - name: API end-to-end tests
         run: pnpm turbo run test:e2e
