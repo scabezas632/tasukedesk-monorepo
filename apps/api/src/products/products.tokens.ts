@@ -16,3 +16,5 @@ export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
 export const TEAM_MEMBERSHIP_DIRECTORY = Symbol('TeamMembershipDirectory');
 /** What products offers identity: an implementation of identity's `ProductExistenceQuery`. */
 export const PRODUCT_EXISTENCE_DIRECTORY = Symbol('ProductExistenceDirectory');
+/** What products offers contacts: an implementation of contacts' `CustomerIdentityLookup` (ADR-0023). */
+export const CUSTOMER_IDENTITY_DIRECTORY = Symbol('CustomerIdentityDirectory');

@@ -1,0 +1,27 @@
+import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../contacts/application/ports/customer-identity.lookup.js';
+import { None, Some } from '../../shared/kernel/result.js';
+import type { Option } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ProductRepository } from '../domain/product.repository.js';
+
+/**
+ * Adapter of the contacts context's `CustomerIdentityLookup` over the products repository (ADR-0023).
+ *
+ * The widget names its product with `product-key`. Widget keys belong to the intake sources of a later slice; until then the
+ * key IS the id of the product. An id is not a secret and opens nothing: a request is authenticated by a token signed with
+ * THAT product's keys and carrying THAT product's issuer, which nobody else can produce. When widget keys arrive only this
+ * adapter changes.
+ */
+export class CustomerIdentityDirectory implements CustomerIdentityLookup {
+  constructor(private readonly products: ProductRepository) {}
+
+  async findByProductKey(productKey: string): Promise<Option<ProductCustomerIdentity>> {
+    const id = canonicalUuid(productKey); // any spelling of a valid id finds the product...
+    if (id === undefined) return None; // ...and a value that is not an id never reaches the store, whose BSON conversion would throw on it
+    const found = await this.products.findById(id);
+    if (found.isNone()) return None;
+    const product = found.unwrap();
+    const identity = product.customerIdentity;
+    return Some({ productId: product.id, config: identity === null ? null : { productId: product.id, ...identity } });
+  }
+}

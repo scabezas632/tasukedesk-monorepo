@@ -39,10 +39,12 @@ import { ProductSchema } from './infrastructure/persistence/product.schema.js';
 import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
 import { TeamSchema } from './infrastructure/persistence/team.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
+import { CustomerIdentityDirectory } from './infrastructure/customer-identity.directory.js';
 import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import {
   AGENT_PRODUCT_ACCESS,
+  CUSTOMER_IDENTITY_DIRECTORY,
   PRODUCT_EXISTENCE_DIRECTORY,
   PRODUCT_MODEL,
   PRODUCT_REPOSITORY,
@@ -88,8 +90,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
  * and members, and the product's configuration: statuses on fixed categories, the versioned workflow and topics
  * (`product-configuration.providers.ts`), all seeded by `CreateProduct`. No HTTP endpoints yet: the use cases are exported
  * for the admin API of a later slice. It serves two ports of the identity context (`TEAM_MEMBERSHIP_DIRECTORY`,
- * `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and asks one of it (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`);
- * neither context imports the other's domain. Slice 7 replaces `TEAM_TICKET_OWNERSHIP_READER`.
+ * `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and one of the contacts context (`CUSTOMER_IDENTITY_DIRECTORY`: how a product
+ * verifies its customers) and asks one of identity (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`);
+ * no context imports another's domain. Slice 7 replaces `TEAM_TICKET_OWNERSHIP_READER`.
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule],
@@ -109,6 +112,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TEAM_TICKET_OWNERSHIP_READER, useFactory: () => new NoTicketsYetOwnershipReader() },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
+    { provide: CUSTOMER_IDENTITY_DIRECTORY, useFactory: (products: ProductRepository) => new CustomerIdentityDirectory(products), inject: [PRODUCT_REPOSITORY] },
     { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },
     {
@@ -156,7 +160,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
     ...PRODUCT_CONFIGURATION_EXPORTS,
   ],
 })
