@@ -101,9 +101,55 @@ describe('the key set fetch of ADR-0023 (https only in production; plain http he
     }
   });
 
+  // `transport.request` validates its arguments synchronously (header values, the target) and throws instead of emitting an
+  // 'error': the fetch contract is a rejection in the shapes jose classifies, so that is an outage of the key set (a 503 that
+  // points at the product's configuration), never a raw error that surfaces as a fault of ours.
+  it('turns an error thrown by the transport itself into the "fetch failed" TypeError that the classification knows as an outage', async () => {
+    const throwing = createJwksFetch({
+      transport: {
+        request: () => {
+          throw new TypeError('Invalid character in header content ["accept"]');
+        },
+      },
+      checkAddress: () => true,
+    });
+    const failure = await throwing(`${base}/jwks.json`, init()).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(TypeError);
+    expect((failure as TypeError).message).toBe('fetch failed');
+    expect((failure as TypeError).cause).toBeInstanceOf(TypeError);
+    expect(jwksUnavailableReason(failure)).toBe('JWKS_FETCH_FAILED');
+    expect(hits).toEqual([]);
+  });
+
   // The default is what production uses: only public addresses are ever connected to.
   describe('by default it never connects to a private address', () => {
     const production = createJwksFetch({ transport: http });
+
+    // What `parseJwksUri` cannot know: a name made of public-looking labels that resolves to a private address, or that did
+    // when it was configured and no longer does (DNS rebinding). Only the address the socket is about to use settles it.
+    it.each([
+      ['loopback', '127.0.0.1'],
+      ['a private range', '10.0.0.5'],
+      ['the cloud metadata address', '169.254.169.254'],
+      ['loopback written as an IPv4-mapped IPv6 address', '::ffff:127.0.0.1'],
+    ])('refuses a name that looks public but resolves to %s, and the server sees no request', async (_, address) => {
+      const resolve = (_hostname: string, _options: unknown, callback: (error: Error | null, addresses: Array<{ address: string; family: number }>) => void): void =>
+        callback(null, [{ address, family: address.includes(':') ? 6 : 4 }]);
+      const rebinding = createJwksFetch({ transport: http, resolve });
+      const failure = await rebinding(`http://keys.acme.example.com:${new URL(base).port}/jwks.json`, init()).catch((error: unknown) => error);
+      expect((failure as TypeError).cause).toBeInstanceOf(BlockedAddressError);
+      expect(jwksFetchFailureKind(failure)).toBe('BLOCKED_ADDRESS');
+      expect(hits).toEqual([]);
+    });
+
+    it('refuses a name when ANY of the addresses it resolves to is private: the socket may pick any of them', async () => {
+      const resolve = (_hostname: string, _options: unknown, callback: (error: Error | null, addresses: Array<{ address: string; family: number }>) => void): void =>
+        callback(null, [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }]);
+      const mixed = createJwksFetch({ transport: http, resolve });
+      const failure = await mixed(`http://keys.acme.example.com:${new URL(base).port}/jwks.json`, init()).catch((error: unknown) => error);
+      expect(jwksFetchFailureKind(failure)).toBe('BLOCKED_ADDRESS');
+      expect(hits).toEqual([]);
+    });
 
     it.each([
       ['an IPv4 literal on loopback', () => `${base}/jwks.json`],

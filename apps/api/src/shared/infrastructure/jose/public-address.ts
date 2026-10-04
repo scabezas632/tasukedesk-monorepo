@@ -55,7 +55,7 @@ export class BlockedAddressError extends Error {
 }
 
 export type LookupCallback = (error: Error | null, address?: string | LookupAddress[], family?: number) => void;
-type Resolver = (hostname: string, options: LookupOptions & { all: true }, callback: (error: Error | null, addresses: LookupAddress[]) => void) => void;
+export type Resolver = (hostname: string, options: LookupOptions & { all: true }, callback: (error: Error | null, addresses: LookupAddress[]) => void) => void;
 
 /**
  * A `lookup` for a socket that only ever resolves to public addresses. It runs when the SOCKET resolves the name, so the

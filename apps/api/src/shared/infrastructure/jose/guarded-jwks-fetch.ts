@@ -1,8 +1,10 @@
+import type { IncomingMessage } from 'node:http';
 import https from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
 import type { FetchImplementation } from 'jose';
 import { BlockedAddressError, createPublicOnlyLookup, isPublicAddress } from './public-address.js';
+import type { Resolver } from './public-address.js';
 
 /** A key set is a few kilobytes. Nothing else is worth reading from a server that somebody else chose. */
 export const MAX_JWKS_BYTES = 64 * 1024;
@@ -21,6 +23,8 @@ export interface JwksFetchOptions {
   readonly maxBytes?: number;
   /** Which addresses may be connected to. Production: public ones only. Replaced in tests, whose server is on loopback. */
   readonly checkAddress?: (address: string) => boolean;
+  /** How a name becomes addresses. Production: the system resolver. Replaced in tests to play a name that resolves to a private address, with no network. */
+  readonly resolve?: Resolver;
 }
 
 /** What `fetch` throws for a refused connection, a DNS or a TLS failure: the platform's own `TypeError('fetch failed')`, the cause attached. The key set classification knows it as an outage of the issuer. */
@@ -59,7 +63,7 @@ export function createJwksFetch(options: JwksFetchOptions = {}): FetchImplementa
   const transport = options.transport ?? https;
   const maxBytes = options.maxBytes ?? MAX_JWKS_BYTES;
   const isAllowed = options.checkAddress ?? isPublicAddress;
-  const lookup = createPublicOnlyLookup(undefined, isAllowed) as unknown as LookupFunction;
+  const lookup = createPublicOnlyLookup(options.resolve, isAllowed) as unknown as LookupFunction;
 
   return (url, init) =>
     new Promise<Response>((resolve, reject) => {
@@ -75,7 +79,7 @@ export function createJwksFetch(options: JwksFetchOptions = {}): FetchImplementa
         reject(failure(new BlockedAddressError()));
         return;
       }
-      const request = transport.request(target, { method: 'GET', headers: Object.fromEntries(init.headers.entries()), signal: init.signal, lookup, agent: false }, (response) => {
+      const onResponse = (response: IncomingMessage): void => {
         const declared = Number(response.headers['content-length']);
         if (Number.isFinite(declared) && declared > maxBytes) {
           response.destroy();
@@ -98,8 +102,15 @@ export function createJwksFetch(options: JwksFetchOptions = {}): FetchImplementa
           resolve(new Response(NO_BODY.has(status) ? null : Buffer.concat(chunks), { status }));
         });
         response.on('error', (error) => reject(init.signal.aborted ? abortReason(init.signal) : failure(error)));
-      });
-      request.on('error', (error) => reject(init.signal.aborted ? abortReason(init.signal) : failure(error.cause ?? error)));
-      request.end();
+      };
+      // `request` checks its arguments synchronously and throws instead of emitting 'error'. That is a refused request like
+      // any other, in the shape the classification knows (an outage of the key set), not a raw error that reads as our bug.
+      try {
+        const request = transport.request(target, { method: 'GET', headers: Object.fromEntries(init.headers.entries()), signal: init.signal, lookup, agent: false }, onResponse);
+        request.on('error', (error) => reject(init.signal.aborted ? abortReason(init.signal) : failure(error.cause ?? error)));
+        request.end();
+      } catch (error) {
+        reject(failure(error));
+      }
     });
 }
