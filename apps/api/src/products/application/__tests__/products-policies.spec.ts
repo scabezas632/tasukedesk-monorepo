@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
+import { ProductCreationPolicy } from '../product-creation.policy.js';
+import { TeamAdministrationPolicy } from '../team-administration.policy.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const AGENT_ID = '00000000-0000-7000-8000-00000000a001';
+
+const agent = (overrides: { platformAdmin?: boolean; memberships?: Array<{ productId: string; role: ProductRole }> } = {}): ActorRef => ({
+  type: 'AGENT', agentId: AGENT_ID, platformAdmin: false, memberships: [], teamIds: [], ...overrides,
+});
+const service: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: AGENT_ID, scopes: ['tickets:read'] };
+const contact: ActorRef = { type: 'CONTACT', contactId: AGENT_ID, productId: PRODUCT, companyScope: false };
+const system: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
+
+describe('ProductCreationPolicy (ADR-0017: only PLATFORM_ADMIN creates products)', () => {
+  const policy = new ProductCreationPolicy();
+
+  it.each([
+    ['a platform admin without any membership', agent({ platformAdmin: true }), 'allowed'],
+    ['a platform admin that is also a product admin', agent({ platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['a PRODUCT_ADMIN of some product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
+    ['a SUPERVISOR', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'denied'],
+    ['an AGENT', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
+    ['an agent without roles', agent(), 'denied'],
+    ['a service, whatever its scopes', service, 'denied'],
+    ['a contact', contact, 'denied'],
+    ['the system', system, 'denied'],
+  ])('%s is %s', (_, actor, expected) => {
+    const result = policy.check(actor);
+    if (expected === 'allowed') expectOk(result);
+    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('PLATFORM_ADMIN');
+  });
+});
+
+describe('TeamAdministrationPolicy (ADR-0017: PRODUCT_ADMIN of that product configures its teams and members)', () => {
+  const policy = new TeamAdministrationPolicy();
+
+  it.each([
+    ['a PRODUCT_ADMIN of the product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['a PRODUCT_ADMIN of the product who is also a platform admin', agent({ platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['a PRODUCT_ADMIN of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
+    ['a PRODUCT_ADMIN of another product and an AGENT here', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }, { productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
+    ['a SUPERVISOR of the product', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'denied'],
+    ['an AGENT of the product', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
+    ['a platform admin without a membership (least privilege: it creates products, it does not run them)', agent({ platformAdmin: true }), 'denied'],
+    ['an agent without roles', agent(), 'denied'],
+    ['a service, whatever its scopes', service, 'denied'],
+    ['a contact', contact, 'denied'],
+    ['the system', system, 'denied'],
+  ])('%s is %s', (_, actor, expected) => {
+    const result = policy.check(actor, PRODUCT);
+    if (expected === 'allowed') expectOk(result);
+    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+  });
+
+  it('compares product ids as text, so a prefix or a case variant of the product id is another product', () => {
+    const actor = agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] });
+    expectErr(policy.check(actor, PRODUCT.toUpperCase()), ProductAdministrationNotAllowedError);
+    expectErr(policy.check(actor, PRODUCT.slice(0, -1)), ProductAdministrationNotAllowedError);
+  });
+});

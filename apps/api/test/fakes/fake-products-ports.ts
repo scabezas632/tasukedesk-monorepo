@@ -1,0 +1,32 @@
+import type { AgentProductAccessQuery } from '../../src/products/application/ports/agent-product-access.query.js';
+import type { TeamTicketOwnershipReader } from '../../src/products/application/ports/team-ticket-ownership.reader.js';
+import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
+import { None, Some } from '../../src/shared/kernel/result.js';
+import type { Option } from '../../src/shared/kernel/result.js';
+
+/** Agents and their roles, set by the test. An agent that was never `give`n a role is unknown, inactive or without a role: all `None`. */
+export class FakeAgentProductAccess implements AgentProductAccessQuery {
+  private readonly roles = new Map<string, ProductRole>();
+
+  give(agentId: string, productId: string, role: ProductRole): void {
+    this.roles.set(`${agentId}|${productId}`, role);
+  }
+
+  revoke(agentId: string, productId: string): void {
+    this.roles.delete(`${agentId}|${productId}`);
+  }
+
+  roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> {
+    const role = this.roles.get(`${agentId}|${productId}`);
+    return Promise.resolve(role === undefined ? None : Some(role));
+  }
+}
+
+/** Teams that own tickets, set by the test (ticketing arrives in slice 7). */
+export class FakeTeamTicketOwnership implements TeamTicketOwnershipReader {
+  readonly owners = new Set<string>();
+
+  ownsTickets(teamId: string): Promise<boolean> {
+    return Promise.resolve(this.owners.has(teamId));
+  }
+}
