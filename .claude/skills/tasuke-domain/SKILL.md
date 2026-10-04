@@ -115,6 +115,21 @@ automations). Every move into a `SOLVED` category status carries the "no open es
 validator (golden rule 6). The two sync statuses are identified by role, not by name, and cannot
 be archived while they hold it.
 
+How it is modeled (ADR-0027), all in `products`:
+
+- **`StatusCatalog`**: ONE aggregate per product holding all its statuses (its id is the product's), so the rules
+  that span statuses hold under one version. Statuses are archived, never deleted; the default `NEW`, a sync-role
+  holder and the last active status of a category cannot be archived (`StatusArchiveNotAllowedError.reason`).
+  Use cases: `AddStatus`, `RenameStatus`, `ArchiveStatus`, `SetDefaultNewStatus` (`PRODUCT_ADMIN` of the product,
+  `ProductConfigurationPolicy`). `StatusCategory` lives in the shared kernel.
+- **`Workflow`**: one immutable, insert-only document per published version (`number`, unique per product).
+  `PublishWorkflowVersion` takes the whole graph and `basedOnVersion`; transitions join active statuses only, carry
+  conditions (`minimumRole`, `assigneeOnly`, `teamIds`) and validators as data, and every way into `SOLVED` must carry
+  `NO_OPEN_ESCALATIONS`. Ticketing evaluates them later.
+- **`Topic`**: one aggregate per topic; two active topics of a product never share a name (unique partial index).
+  Use cases: `AddTopic`, `RenameTopic`, `ArchiveTopic`.
+- Events carry ids, categories and version numbers, never names.
+
 - **Priority**: fixed const map `LOW`, `NORMAL` (default), `HIGH`, `URGENT`; not configurable per
   product (SLA targets are per priority, ADR-0019).
 - **Topic** (`Topic`, `topicId`): a flat per-product list of subjects ("Facturación", "Acceso"),

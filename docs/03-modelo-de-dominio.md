@@ -134,6 +134,11 @@ Estados de sincronización que cada producto debe tener configurados: **"En revi
 (categoría `ON_HOLD`, al abrir una derivación) y **"Pendiente de comunicar"** (categoría `OPEN`,
 al resolverse la derivación; el reloj del SLA corre porque la mesa de ayuda debe actuar).
 
+Modelado (ADR-0027): el catálogo de estados de un producto es un solo agregado (`StatusCatalog`); un
+estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización o es el último activo de
+su categoría. Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
+sobre cuál se editó. Los temas son únicos por nombre entre los activos de un producto.
+
 ### Valores iniciales de un producto (ADR-0020)
 
 `CreateProduct` siembra siete estados editables en nombre: Nuevo (`NEW`, por defecto), En

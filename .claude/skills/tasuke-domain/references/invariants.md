@@ -28,6 +28,14 @@ the tests and `docs/` in the same PR.
 - [ ] The sync statuses (internal review, pending communication) exist and cannot be archived
       while they hold that role.
 - [ ] A product without a level-1 team rejects `OpenTicket` and `TriageTicket` with a domain error.
+- [ ] The statuses of a product are one aggregate (`StatusCatalog`, its id is the product's): two admins
+      archiving the last two statuses of a category cannot both succeed (version conflict).
+- [ ] Workflow versions are immutable and insert-only; publishing needs the version it was edited from
+      (`basedOnVersion`) and a version number is published once per product (unique index).
+- [ ] A transition joins two ACTIVE statuses of the product, and every transition into a `SOLVED`
+      category status carries `NO_OPEN_ESCALATIONS` (the workflow refuses to exist without it).
+- [ ] Two active topics (and two active statuses) of a product never share a name, letter case aside;
+      an archived one frees its name. Names never appear in events, logs or the audit trail.
 
 ## One help desk per product (ADR-0025)
 - [ ] A product has at most one level-1 team: `CreateTeam` with level 1 and `ChangeTeamLevel` to 1
@@ -124,7 +132,9 @@ the tests and `docs/` in the same PR.
       requires `PRODUCT_ADMIN` in that product.
 - [ ] Granting/revoking product roles, creating agents, linking identities, identity providers
       and API keys require `PLATFORM_ADMIN`.
-- [ ] A team member always has a membership (at least `AGENT`) in the team's product.
+- [ ] A team member always has a membership (at least `AGENT`) in the team's product: adding one checks
+      the role, and revoking the role (`identity.product-role-revoked`) removes the agent from that
+      product's teams (`RemoveAgentFromProductTeams`, as `SYSTEM`; an agent re-granted in the meantime stays).
 - [ ] Help desk vs specialist is derived from team membership, never from a role.
 - [ ] Role and `platformAdmin` changes produce an audit entry.
 
