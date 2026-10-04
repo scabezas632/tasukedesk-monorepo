@@ -96,6 +96,16 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
         expect((await world.repository.findByIdentity({ productId: OTHER_PRODUCT, externalUserId: 'u-1' })).isNone()).toBe(true);
       });
 
+      // UUID text is case insensitive: another spelling of a product id is the same product, so the same identity (the store
+      // compares the BSON value; a repository that compared text would answer "unknown" and let a contact be created twice).
+      it('finds the contact whatever the letter case of the product id, and finds nobody for a value that is not an id', async () => {
+        const jane = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+        expectOk(await world.repository.save(jane));
+        expect(PRODUCT.toUpperCase()).not.toBe(PRODUCT); // the id has letters: the two spellings differ
+        expect((await world.repository.findByIdentity({ productId: PRODUCT.toUpperCase(), externalUserId: 'u-1' })).unwrap().id).toBe(jane.id);
+        expect((await world.repository.findByIdentity({ productId: 'not-a-uuid', externalUserId: 'u-1' })).isNone()).toBe(true);
+      });
+
       it('lets the same external user id exist in two products: it is the product\'s own id, unique per product only', async () => {
         expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
         expectOk(await world.repository.save(aContact('john@acme.example.com', { productId: OTHER_PRODUCT, externalUserId: 'u-1' })));

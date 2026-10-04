@@ -7,6 +7,7 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 
 const sameIdentity = (a: ExternalIdentity, b: ExternalIdentity): boolean => a.productId === b.productId && a.externalUserId === b.externalUserId;
 
@@ -25,7 +26,9 @@ export class InMemoryContactRepository implements ContactRepository {
   }
 
   findByIdentity(identity: ExternalIdentity): Promise<Option<Contact>> {
-    return Promise.resolve(this.some([...this.rows.values()].find((r) => r.identities.some((i) => sameIdentity(i, identity)))));
+    const productId = canonicalUuid(identity.productId); // as the Mongo repository: any spelling of a valid id is the same product, anything else is nobody's
+    if (productId === undefined) return Promise.resolve(None);
+    return Promise.resolve(this.some([...this.rows.values()].find((r) => r.identities.some((i) => sameIdentity(i, { ...identity, productId })))));
   }
 
   save(contact: Contact): Promise<Result<void, ConcurrencyError | ContactAlreadyExistsError>> {

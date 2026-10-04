@@ -129,6 +129,8 @@ describe('MongoContactRepository', () => {
       expect(results.filter((r) => r.isOk())).toHaveLength(1);
       expect(expectErr(results.find((r) => r.isErr()) as (typeof results)[number], ContactAlreadyExistsError).reason).toBe('IDENTITY');
       expect(await contacts.countDocuments({})).toBe(1);
+      // The loser's aggregate and its events are one transaction: nothing of it survives, as in the address race above.
+      expect(await outbox.countDocuments({})).toBe(2); // created + identity linked, of the winner only
     }
   });
 
