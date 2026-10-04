@@ -11,14 +11,16 @@
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "lint": "eslint .",
-    "openapi": "node dist/openapi.js"
+    "openapi": "tsc -p tsconfig.build.json --outDir .openapi-build && node .openapi-build/openapi.js"
   },
   "dependencies": {
     "@nestjs/common": "catalog:",
+    "@nestjs/config": "~12.0.1",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
     "@tasuke/contracts": "workspace:*",
+    "mongoose": "^9.10.4",
     "oxide.ts": "1.1.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -30,9 +32,15 @@
     "@swc/core": "^1.16.13",
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
+    "mongodb-memory-server": "^11.3.0",
     "supertest": "catalog:",
     "typescript": "catalog:",
     "unplugin-swc": "^2.0.0",
     "vitest": "catalog:"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "version": "8.2.1"
+    }
   }
 }

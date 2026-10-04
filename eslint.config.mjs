@@ -11,7 +11,7 @@ const oxidePatterns = [{ group: ['oxide.ts/*'], message: oxideMessage }];
 
 // Packages the domain (and the shared kernel) must never import (golden rule 8).
 const frameworkPackages = [
-  '@nestjs/*', 'mongoose', 'mongodb', 'amqplib', 'amqp-connection-manager',
+  '@nestjs/*', 'mongoose', 'mongodb', 'bson', 'amqplib', 'amqp-connection-manager',
   '@slack/*', '@linear/*', 'zod', 'pino', 'nestjs-pino', '@opentelemetry/*',
 ];
 // Packages the application layer must reach through ports (Nest itself is only discouraged there).
@@ -43,7 +43,7 @@ const applicationPatterns = [
 ];
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/coverage/**', '**/.turbo/**', '**/node_modules/**', '**/src/generated/**'] },
+  { ignores: ['**/dist/**', '**/.openapi-build/**', '**/coverage/**', '**/.turbo/**', '**/node_modules/**', '**/src/generated/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

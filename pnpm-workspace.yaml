@@ -37,6 +37,9 @@ allowBuilds:
   "@swc/core": true
   # swagger-ui-dist telemetry postinstall; the build is not needed, so it is denied explicitly.
   "@scarf/scarf": false
+  # mongodb-memory-server postinstall pre-downloads a mongod binary. Denied: the binary is fetched lazily on
+  # the first test run (and cached in CI, ADR-0022), so installs stay free of network side effects.
+  mongodb-memory-server: false
 
 # A version must be at least this old (minutes) before it is installed. 1440 is the default;
 # do not lower it, and list any exception in minimumReleaseAgeExclude with a comment.

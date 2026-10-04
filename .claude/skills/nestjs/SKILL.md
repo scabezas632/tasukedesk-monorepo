@@ -142,8 +142,10 @@ middleware (raw body, request id) → guards (authenticate) → interceptors (be
 - Heavy background roles can run as a separate process using
   `NestFactory.createApplicationContext(WorkerModule)` with the same modules; keep the role
   switch in config, not in code paths.
-- Health: `@nestjs/terminus` with `HealthIndicatorService`. `/health/live` is trivial,
-  `/health/ready` checks Mongo and RabbitMQ and reports relay lag (see `outbox-inbox`).
+- Health: `GET /v1/health` is trivial liveness (no dependencies). `GET /v1/health/ready` is a plain
+  controller over the `ReadinessProbe` port (Mongo ping with a deadline; a failure becomes the generic 503
+  Problem Details through the one filter). It will also check RabbitMQ and relay lag (see `outbox-inbox`).
+  `@nestjs/terminus` is not used: its own response format would bypass `application/problem+json`.
   Exclude both from request logging and tracing.
 
 ### Security

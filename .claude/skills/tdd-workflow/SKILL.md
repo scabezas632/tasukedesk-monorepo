@@ -37,8 +37,11 @@ const uri = replSet.getUri();
 await replSet.stop();
 ```
 
-Start it once per worker (global/setup file) and give each test file its own database name.
-Pin the `mongod` binary with `MONGOMS_VERSION` to the same series as the Docker Compose image.
+Start it once per run (vitest `globalSetup`, `apps/api/test/support/mongo-global-setup.ts`) and give each
+test file its own database (`openTestDatabase()` in `test/support/mongo.ts`, `createTestApp()` for e2e).
+Files that need it are named `*.mongo.spec.ts` (the `mongo` vitest project; plain `*.spec.ts` stay Node-only
+and fast). Pin the `mongod` binary in `apps/api/package.json` (`config.mongodbMemoryServer.version`, the
+same series as the Docker Compose image; `MONGOMS_VERSION` also works).
 Testcontainers is allowed only for RabbitMQ topology tests (Phase 2).
 
 Aim for the pyramid: many domain and use case tests, fewer contract/adapter tests, a

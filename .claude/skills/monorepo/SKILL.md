@@ -113,7 +113,7 @@ See the template for details; behavior to remember:
 | `test` | `^build` | yes | Vitest: domain/use case/contract tests; Mongo via `MongoMemoryReplSet` (`mongodb-memory-server`, ADR-0022) |
 | `test:e2e` | `build` | **no** | supertest and Playwright; needs ports/DB |
 | `dev` | `^build` | no, persistent | |
-| `openapi` | `^build` | yes | api writes `openapi.json` without starting a server |
+| `openapi` | `^build` | yes | api writes `openapi.json` without starting a server. Its script compiles into its own `.openapi-build/` first, so the document always reflects the current sources (never a stale `dist/`) and does not race `build`; it needs no database (`MONGODB_URI` is a placeholder) |
 | `generate` | `api#openapi` | yes | sdk generates `src/generated/**` |
 | `generate:check` | `api#openapi` | no | regenerates and fails on `git diff` (stale SDK) |
 
@@ -128,7 +128,7 @@ See the template for details; behavior to remember:
   use `"$TURBO_EXTENDS$"` to append to an array instead of replacing it.
 - CI (GitHub Actions, ADR-0022): `turbo run lint typecheck test --affected` on pull requests (needs
   enough git history), then `generate:check`, the `openapi.json` diff, `build` and `test:e2e`; full
-  run on `main`. Cache the pnpm store, `.turbo` and the `mongodb-memory-server` binary. Remote cache is optional and must not
+  run on `main`. Cache the pnpm store, `.turbo` and the `mongodb-memory-server` binary (`~/.cache/mongodb-binaries`, keyed by `config.mongodbMemoryServer.version` in `apps/api/package.json`). Remote cache is optional and must not
   receive `.env` files or test artifacts with customer-like data.
 - `turbo watch` re-runs tasks on change; mark a persistent task `interruptible` only if it should
   be restarted by it.

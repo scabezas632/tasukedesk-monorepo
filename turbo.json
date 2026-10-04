@@ -32,10 +32,11 @@
     "test:e2e": {
       "dependsOn": ["build"],
       "cache": false,
-      "passThroughEnv": ["BASE_URL", "MONGO_URI", "RABBITMQ_URL"]
+      "passThroughEnv": ["BASE_URL", "RABBITMQ_URL"]
     },
     "openapi": {
-      "dependsOn": ["^build", "build"],
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.spec.ts", "!**/*.test.ts", "!**/__tests__/**", "!test/**"],
       "outputs": ["openapi.json"]
     },
     "generate": {
