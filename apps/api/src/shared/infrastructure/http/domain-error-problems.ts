@@ -19,6 +19,7 @@ import {
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
 import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../../../products/domain/status.errors.js';
 import { InvalidWorkflowDataError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../products/domain/workflow.errors.js';
+import { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, TopicNotFoundError } from '../../../products/domain/topic.errors.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -72,6 +73,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidWorkflowDataError, 422, 'Invalid workflow data'],
   [TransitionStatusNotAvailableError, 422, 'Transition status not available'],
   [SolvedTransitionRequiresValidatorError, 422, 'Solved transition requires validator'],
+  [TopicNotFoundError, 404, 'Topic not found'],
+  [InvalidTopicDataError, 422, 'Invalid topic data'],
+  [TopicNameTakenError, 409, 'Topic name taken'],
+  [TopicArchivedError, 409, 'Topic archived'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

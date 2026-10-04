@@ -14,5 +14,6 @@ export { identityEventSchemas } from './identity-events.js';
 export { productsEventSchemas } from './products-events.js';
 export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
+export { productsTopicEventSchemas } from './products-topic-events.js';
 export { accessTokenSchema, exchangeTokenRequestSchema } from './auth.js';
 export type { AccessToken, ExchangeTokenRequest } from './auth.js';
