@@ -73,7 +73,7 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
     // A product id arrives in any letter case (a path parameter), but memberships, products and topics hold the canonical form.
     it('accepts the id of the product in any letter case, and stores the topic under the canonical one', async () => {
       const lettered = '00000000-0000-7000-8000-0000000000ab';
-      expectOk(await products.save(Product.fromSnapshot({ id: lettered, version: 0, name: 'Other', prefix: 'OTH', active: true })));
+      expectOk(await products.save(Product.fromSnapshot({ id: lettered, version: 0, name: 'Other', prefix: 'OTH', active: true, customerIdentity: null })));
       const { topicId } = expectOk(await add.execute({ actor: adminOf(lettered), productId: lettered.toUpperCase(), name: 'Acceso' }));
       expect((await topics.findById(topicId)).unwrap().toSnapshot().productId).toBe(lettered);
     });

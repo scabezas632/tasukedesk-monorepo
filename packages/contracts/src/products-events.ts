@@ -16,4 +16,6 @@ export const productsEventSchemas = {
   'products.team-level-changed': z.strictObject({ teamId: id, productId: id, from: level, to: level }),
   'products.team-member-added': z.strictObject({ teamId: id, productId: id, agentId: id }),
   'products.team-member-removed': z.strictObject({ teamId: id, productId: id, agentId: id }),
+  /** ADR-0023: the issuer, the key set URL and the algorithms are configuration; the audit trail keeps who changed them and when, not what they are. */
+  'products.customer-identity-configured': z.strictObject({ productId: id }),
 } as const;

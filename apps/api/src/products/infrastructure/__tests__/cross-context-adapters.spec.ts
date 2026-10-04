@@ -60,7 +60,7 @@ describe('what the products context offers the rest of the system', () => {
 
     it('finds the product whatever the case of its id: a valid id is not "missing" because of how it is spelled', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab'; // letters, so that the upper case spelling differs
-      expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true })));
+      expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null })));
       const directory = new ProductExistenceDirectory(products);
       expect(await directory.exists(id)).toBe(true);
       expect(await directory.exists(id.toUpperCase())).toBe(true);

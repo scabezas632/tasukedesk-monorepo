@@ -63,7 +63,8 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'active', 'name', 'prefix', 'version']);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'active', 'customerIdentity', 'name', 'prefix', 'version']); // the configuration of the customer token verification is not personal data
+    expect(raw?.['customerIdentity']).toBeNull();
   });
 
   it('has exactly one unique index besides _id: the prefix', async () => {

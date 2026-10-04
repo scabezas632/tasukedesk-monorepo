@@ -3,7 +3,9 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { InvalidProductDataError } from './product.errors.js';
+import { parseCustomerIdentity } from './customer-identity.js';
+import type { CustomerIdentity, CustomerIdentityInput } from './customer-identity.js';
+import { InvalidCustomerIdentityError, InvalidProductDataError } from './product.errors.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -12,6 +14,8 @@ export interface ProductSnapshot {
   /** Immutable and unique (ADR-0018): the `IBU` of a ticket number `IBU-1042`. */
   prefix: string;
   active: boolean;
+  /** How the product proves who its customers are (ADR-0023). `null` until a PRODUCT_ADMIN configures it: no customer token is accepted before. */
+  customerIdentity: { issuer: string; jwksUri: string; algorithms: string[] } | null;
 }
 
 export interface CreateProductInput {
@@ -20,6 +24,7 @@ export interface CreateProductInput {
 }
 
 export const PRODUCT_CREATED = 'products.product-created';
+export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 
 /** Kept for tickets that have no product yet (triage, ADR-0018): no product may take it. */
 export const RESERVED_PREFIX = 'TRI';
@@ -30,10 +35,11 @@ const MAX_NAME = 100;
 /**
  * A product of the help desk (ADR-0017). Teams are their own aggregate (`Team`, which references the product), so the
  * rule "a product takes tickets once it has its level-1 team" (ADR-0020, ADR-0025) is answered by `canOpenTickets`
- * from what the caller knows about the teams. The prefix never changes: there is no way to edit it.
+ * from what the caller knows about the teams. The prefix never changes: there is no way to edit it. The customer identity
+ * (ADR-0023) is configuration of the product: replacing it is allowed any time and the change is recorded without its content.
  */
 export class Product extends AggregateRoot<string> {
-  private constructor(private readonly state: ProductSnapshot) {
+  private constructor(private state: ProductSnapshot) {
     super(state.id, state.version);
   }
 
@@ -41,13 +47,13 @@ export class Product extends AggregateRoot<string> {
     const name = input.name.trim();
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidProductDataError('name'));
     if (!PREFIX.test(input.prefix) || input.prefix === RESERVED_PREFIX) return Err(new InvalidProductDataError('prefix'));
-    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true });
+    const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
 
   static fromSnapshot(snapshot: ProductSnapshot): Product {
-    return new Product({ ...snapshot });
+    return new Product({ ...snapshot, customerIdentity: snapshot.customerIdentity === null ? null : { ...snapshot.customerIdentity, algorithms: [...snapshot.customerIdentity.algorithms] } });
   }
 
   /** ADR-0020: an inactive product, or one without its level-1 team, rejects `OpenTicket` and `TriageTicket`. */
@@ -55,7 +61,28 @@ export class Product extends AggregateRoot<string> {
     return this.state.active && hasHelpDesk;
   }
 
+  get customerIdentity(): CustomerIdentity | null {
+    const identity = this.state.customerIdentity;
+    return identity === null ? null : { ...identity, algorithms: [...identity.algorithms] };
+  }
+
+  /**
+   * ADR-0023. Idempotent: the same configuration changes nothing and records nothing. The event says that it changed, never
+   * what it is. Whether ANOTHER product already uses the issuer is the repository's call: its unique index decides.
+   */
+  configureCustomerIdentity(input: CustomerIdentityInput, ctx: DomainContext): Result<void, InvalidCustomerIdentityError> {
+    const parsed = parseCustomerIdentity(input);
+    if (parsed.isErr()) return parsed;
+    const next = parsed.unwrap();
+    const current = this.state.customerIdentity;
+    if (current !== null && current.issuer === next.issuer && current.jwksUri === next.jwksUri && current.algorithms.join() === next.algorithms.join()) return Ok(undefined);
+    this.state = { ...this.state, customerIdentity: { issuer: next.issuer, jwksUri: next.jwksUri, algorithms: [...next.algorithms] } };
+    this.record(eventOf(CUSTOMER_IDENTITY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version };
+    const identity = this.state.customerIdentity;
+    return { ...this.state, version: this.version, customerIdentity: identity === null ? null : { ...identity, algorithms: [...identity.algorithms] } };
   }
 }

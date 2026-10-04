@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Product, RESERVED_PREFIX } from '../product.js';
-import { InvalidProductDataError } from '../product.errors.js';
+import { InvalidCustomerIdentityError, InvalidProductDataError } from '../product.errors.js';
 
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
 
@@ -20,7 +20,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   describe('create', () => {
     it('starts active and unversioned, with the trimmed name and the prefix as given', () => {
       const product = expectOk(Product.create({ name: '  iBuilder  ', prefix: 'IBU' }, ctx));
-      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true });
+      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null });
     });
 
     it('records one event with the id and the prefix, and never the name (golden rule 7)', () => {
@@ -70,14 +70,65 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
       [false, true, false],
       [false, false, false],
     ])('active=%s, has a help desk=%s gives %s', (active, hasHelpDesk, expected) => {
-      const product = Product.fromSnapshot({ id: 'p', version: 1, name: 'P', prefix: 'PP', active });
+      const product = Product.fromSnapshot({ id: 'p', version: 1, name: 'P', prefix: 'PP', active, customerIdentity: null });
       expect(product.canOpenTickets(hasHelpDesk)).toBe(expected);
     });
   });
 
+  describe('configureCustomerIdentity (ADR-0023: how the product proves who its customers are)', () => {
+    const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' };
+    const created = () => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      return product;
+    };
+
+    it('stores the issuer, the key set URL and the algorithms, and records only that they were configured', () => {
+      const product = created();
+      expectOk(product.configureCustomerIdentity(identity, ctx));
+      expect(product.toSnapshot().customerIdentity).toEqual({ ...identity, algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(product.customerIdentity).toEqual({ ...identity, algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType])).toEqual([
+        ['products.customer-identity-configured', { productId: product.id }, product.id, 'Product'],
+      ]);
+      expect(JSON.stringify(product.peekEvents())).not.toContain('acme.example.com');
+    });
+
+    it('replaces what was configured, recording each change', () => {
+      const product = created();
+      expectOk(product.configureCustomerIdentity(identity, ctx));
+      expectOk(product.configureCustomerIdentity({ ...identity, jwksUri: 'https://auth.acme.example.com/rotated.json', algorithms: ['ES256'] }, ctx));
+      expect(product.toSnapshot().customerIdentity).toMatchObject({ jwksUri: 'https://auth.acme.example.com/rotated.json', algorithms: ['ES256'] });
+      expect(product.peekEvents()).toHaveLength(2);
+    });
+
+    it('is idempotent: the same configuration changes nothing and records nothing', () => {
+      const product = created();
+      expectOk(product.configureCustomerIdentity(identity, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      expectOk(product.configureCustomerIdentity({ ...identity, issuer: ` ${identity.issuer} `, algorithms: ['RS256', 'ES256', 'EdDSA'] }, ctx));
+      expect(product.peekEvents()).toEqual([]);
+    });
+
+    it('rejects an unusable configuration, keeping the previous one and recording nothing', () => {
+      const product = created();
+      expectOk(product.configureCustomerIdentity(identity, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      expect(expectErr(product.configureCustomerIdentity({ ...identity, jwksUri: 'http://10.0.0.5/jwks.json' }, ctx), InvalidCustomerIdentityError).field).toBe('jwksUri');
+      expect(product.toSnapshot().customerIdentity).toMatchObject(identity);
+      expect(product.peekEvents()).toEqual([]);
+    });
+
+    it('is configured on an inactive product too: it is data, not an operation of the product', () => {
+      const product = Product.fromSnapshot({ ...created().toSnapshot(), active: false });
+      expectOk(product.configureCustomerIdentity(identity, ctx));
+    });
+  });
+
   it('rebuilds from a snapshot without recording events', () => {
-    const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true });
-    expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true });
+    const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256'] };
+    const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
+    expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
     expect(product.peekEvents()).toEqual([]);
   });
 });

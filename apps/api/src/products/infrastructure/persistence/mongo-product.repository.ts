@@ -18,13 +18,23 @@ export class MongoProductRepository implements ProductRepository {
 
   async findById(id: string): Promise<Option<Product>> {
     const doc = await this.model.findById(toBinary(id)).lean<ProductDoc>().exec();
-    return doc === null ? None : Some(Product.fromSnapshot({ id: fromBinary(doc._id), version: doc.version, name: doc.name, prefix: doc.prefix, active: doc.active }));
+    return doc === null ? None : Some(Product.fromSnapshot({
+      id: fromBinary(doc._id),
+      version: doc.version,
+      name: doc.name,
+      prefix: doc.prefix,
+      active: doc.active,
+      customerIdentity: doc.customerIdentity === null || doc.customerIdentity === undefined ? null : { ...doc.customerIdentity, algorithms: [...doc.customerIdentity.algorithms] },
+    }));
   }
 
   async save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError>> {
     const s = product.toSnapshot();
     try {
-      return await this.writer.saveAggregate(this.model, product, { aggregateType: 'Product', document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active } });
+      return await this.writer.saveAggregate(this.model, product, {
+        aggregateType: 'Product',
+        document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity } },
+      });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the prefix index means.
       if (isDuplicateKeyOn(error, 'prefix')) return Err(new ProductPrefixTakenError(s.prefix));

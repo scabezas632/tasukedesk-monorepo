@@ -33,6 +33,24 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(product)).toSnapshot()).toEqual({ ...product.toSnapshot(), version: 1 });
     });
 
+    it('persists and reloads the customer identity of the product, replaces it, and keeps products without one as null', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      expectOk(configured.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256', 'EdDSA'] }, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256', 'EdDSA'] });
+      expect((await stored(plain)).toSnapshot().customerIdentity).toBeNull();
+
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/rotated.json' }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({
+        issuer: 'https://auth.acme.example.com',
+        jwksUri: 'https://auth.acme.example.com/rotated.json',
+        algorithms: ['RS256', 'ES256', 'EdDSA'],
+      });
+    });
+
     it('answers None for an unknown id', async () => {
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
     });
