@@ -4,7 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { HelpDeskAlreadyExistsError } from '../domain/team.errors.js';
+import type { HelpDeskAlreadyExistsError, TeamMemberNotFoundError } from '../domain/team.errors.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { AgentProductAccessQuery } from './ports/agent-product-access.query.js';
 
@@ -18,7 +18,7 @@ export interface RemoveAgentFromProductTeamsCommand {
   readonly causationId?: string;
 }
 
-export type RemoveAgentFromProductTeamsError = ConcurrencyError | HelpDeskAlreadyExistsError;
+export type RemoveAgentFromProductTeamsError = ConcurrencyError | HelpDeskAlreadyExistsError | TeamMemberNotFoundError;
 
 /**
  * Keeps the invariant "a team member holds at least AGENT in the team's product" (ADR-0017) when identity revokes a
@@ -44,7 +44,9 @@ export class RemoveAgentFromProductTeams {
         const found = await this.teams.findById(teamId);
         if (found.isNone() || found.unwrap().productId !== command.productId) continue; // a team of another product keeps its member
         const team = found.unwrap();
-        if (team.removeMember(command.agentId, ctx).isErr()) continue; // already gone: the goal is reached
+        if (!team.hasMember(command.agentId)) continue; // already gone (the index was ahead of the document): the goal is reached
+        const removed = team.removeMember(command.agentId, ctx);
+        if (removed.isErr()) return removed; // any other failure is a fault to surface, never a silent skip
         const saved = await this.teams.save(team);
         if (saved.isErr()) return saved;
         removedFrom += 1;

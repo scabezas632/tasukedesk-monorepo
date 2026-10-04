@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAgentProductAccess } from '../../../../test/fakes/fake-products-ports.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -8,6 +8,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
+import { InvalidTeamDataError } from '../../domain/team.errors.js';
 import { Team } from '../../domain/team.js';
 import { RemoveAgentFromProductTeams } from '../remove-agent-from-product-teams.js';
 
@@ -28,6 +29,9 @@ describe('RemoveAgentFromProductTeams (reaction to identity.product-role-revoked
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const ctx = contexts.create({ actor: SYSTEM });
 
+  afterEach(() => {
+    vi.restoreAllMocks(); // a spy on Team.prototype outlives the test that made it
+  });
   beforeEach(() => {
     teams = new InMemoryTeamRepository();
     access = new FakeAgentProductAccess();
@@ -84,6 +88,21 @@ describe('RemoveAgentFromProductTeams (reaction to identity.product-role-revoked
     expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: ADA, productId: PRODUCT })).removedFrom).toBe(0);
     expect(await membersOf(team)).toEqual([ADA]);
     expect(teams.outbox).toEqual([]);
+  });
+
+  // "Already gone" is the one removal outcome that means the goal is reached. Anything else the aggregate may say is a
+  // fault the event must surface (so it is retried and, if it persists, alerted), never a silent skip.
+  it('skips a team whose member list no longer holds the agent (the index was ahead of the document)', async () => {
+    const team = await aTeam(PRODUCT, 1, [GRACE]);
+    vi.spyOn(teams, 'findIdsByMember').mockResolvedValue([team.id]);
+    expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: ADA, productId: PRODUCT })).removedFrom).toBe(0);
+    expect(teams.outbox).toEqual([]);
+  });
+
+  it('hands back a removal failure that is not "already gone" instead of swallowing it', async () => {
+    await aTeam(PRODUCT, 1, [ADA]);
+    vi.spyOn(Team.prototype, 'removeMember').mockReturnValueOnce(Err(new InvalidTeamDataError('agentId')) as never);
+    expectErr(await useCase.execute({ actor: SYSTEM, agentId: ADA, productId: PRODUCT }), InvalidTeamDataError);
   });
 
   it('hands a concurrency conflict back, so the event is retried instead of lost', async () => {
