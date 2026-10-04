@@ -257,7 +257,7 @@ SCHEDULED ──(window elapses, scheduler claims)──▶ SENDING ──▶ SE
 3. Email domain → company (free providers like gmail/hotmail/outlook are excluded).
 4. Fallback: contact without company, linkable later by an agent.
 
-Implemented in `contacts` (ADR-0032, proposed): `ResolveContact` runs the chain and answers `{ contactId, companyId, created }`.
+Implemented in `contacts` (ADR-0032): `ResolveContact` runs the chain and answers `{ contactId, companyId, created }`.
 `Company` and `Contact` are global (not per product); a contact is unique by normalized e-mail and by `(productId,
 externalUserId)`, a company by name and by domain (partial unique indexes; the loser of a race is re-resolved). Only token
 claims update a contact, a token never takes another contact's address, and a `company` claim only names an existing

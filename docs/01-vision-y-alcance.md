@@ -7,6 +7,8 @@ que permita a cada producto gestionar sus tickets con sus propios equipos, flujo
 canales de ingreso y notificaciones, y que los agentes puedan trabajar principalmente
 desde Slack.
 
+El primer despliegue es el uso interno de la empresa; además, Tasuke Desk se piensa como producto open source autohospedable con un servicio gestionado pagado (ver [12 Modelo de producto](12-modelo-de-producto.md) y [ADR-0028](adr/0028-producto-open-source-servicio-gestionado.md)).
+
 ## Principios
 
 - **Agnóstica al framework.** El núcleo (dominio + API) no depende de ninguna UI. Los

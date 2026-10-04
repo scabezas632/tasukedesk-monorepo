@@ -1,0 +1,295 @@
+# 11 — Oportunidades y paridad
+
+Traduce el [10 Análisis competitivo](10-analisis-competitivo.md) a decisiones para Tasuke
+Desk. Cada punto indica si ya está resuelto en la documentación existente.
+
+| Estado | Significado |
+|---|---|
+| Cubierto | Ya definido en docs o ADRs |
+| Backlog | Ya figura en el backlog de [08 Roadmap](08-roadmap.md) |
+| Parcial | Cubierto en parte; se propone un ajuste |
+| Nuevo | Propuesta que surge del análisis |
+
+**Principio rector.** La mayoría de las quejas del mercado son sobre básicos: correo,
+estados, notificaciones, permisos, reportes y traspaso a ingeniería. Resolverlos bien
+importa más que sumar funciones. El riesgo de una ticketera propia no está en lo
+sofisticado, sino en descuidar esos básicos.
+
+## 1. Paridad: lo que conviene igualar
+
+| Funcionalidad | Inspiración | Estado | Referencia / ajuste |
+|---|---|---|---|
+| Hilado por `Message-ID`, `In-Reply-To` y `References`, con `Reply-To` por ticket | Básico que falla en Zendesk, JSM y Freshdesk | Cubierto | [06](06-integraciones.md). Agregar test: una persona en copia que responde al correo original del cliente (no a la notificación) debe hilarse por `References` |
+| Correo "con cara de correo" para el cliente: sin número en el asunto, remitente "Nombre del agente, Producto X" y firma personal | Help Scout | Parcial | El número `{PREFIJO}-{secuencia}` (ej. `IBU-1042`) se mantiene en el asunto ([ADR-0018](adr/0018-triage-y-numeracion.md), [06](06-integraciones.md)); como máximo, un formato configurable (ver conflicto C10 en §5). El remitente con nombre del agente y la firma personal siguen siendo propuesta |
+| Recorte de la cita del mensaje anterior al recibir respuestas | Help Scout | Nuevo | Evita el "responda sobre esta línea". En Node existe `email-reply-parser`. Guardar siempre el original completo |
+| Presencia y detección de colisión, en panel y Slack | Help Scout, Front, Halp | Backlog | [08](08-roadmap.md) |
+| Notas internas con @menciones que notifican | Front | Parcial | Notas internas en [04](04-casos-de-uso.md); falta la @mención con notificación |
+| Borradores compartidos: el especialista propone, la mesa revisa y envía | Front | Nuevo | Encaja con [ADR-0003](adr/0003-mesa-de-ayuda-duena-del-cliente.md): el especialista nunca envía; la mesa responde con `ReplyToCustomer` |
+| Snooze | Front | Backlog | [08](08-roadmap.md) |
+| Macros como acciones compuestas (texto, campos, estado, etiquetas) acotadas por producto | Zendesk | Backlog | Macros en [08](08-roadmap.md); explicitar el alcance por producto |
+| Triggers por evento y automatizaciones por tiempo, sin tope de reglas | Zendesk, Front | Cubierto | [05](05-flujos.md) (automatizaciones) y Fase 4 de [08](08-roadmap.md); no limitar la cantidad de reglas |
+| Conversaciones laterales con terceros | Zendesk | Backlog | [08](08-roadmap.md); las respuestas no leídas deben verse en las colas |
+| Configuración por producto (equipos, flujo, SLA, reglas, permisos) | JSM | Cubierto | [03](03-modelo-de-dominio.md), [04](04-casos-de-uso.md) (administración), [ADR-0017](adr/0017-roles-y-permisos.md), [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md) y [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md) |
+| Tipos de solicitud con formulario y flujo propios | JSM | Backlog | [08](08-roadmap.md) |
+| Vistas guardadas y colas como carriles (por agente, tipo o estado) | JSM, Zendesk | Parcial | Cola por equipo y bandeja personal en [04](04-casos-de-uso.md) (Consultas); las vistas guardadas siguen en el backlog de [08](08-roadmap.md) |
+| Paleta de comandos (Cmd+K) y atajos de teclado | Intercom | Nuevo | Panel |
+| IA para agentes: resúmenes, borradores y traducción | Intercom | Nuevo | Puerto de IA; en self-hosted con la API key del usuario (ver [12](12-modelo-de-producto.md)). Ver conflicto C15 en §5 |
+| Todo lo que hace la UI se puede hacer por la API | Plain | Cubierto | [ADR-0016](adr/0016-api-first-y-consumidores.md) (API-first); el versionado `/v1` ya está implementado y se comprueba en CI ([ADR-0022](adr/0022-entorno-local-y-ci.md)). Declararlo como principio público del producto |
+| Usuarios máquina para bots e integraciones | Plain | Parcial | Ya existe el actor `SERVICE` con API keys acotadas por producto ([ADR-0016](adr/0016-api-first-y-consumidores.md), [ADR-0011](adr/0011-autenticacion.md), [09](09-autenticacion.md)); `ActorRef` en [ADR-0017](adr/0017-roles-y-permisos.md). Falta un tipo de actor propio para usuarios máquina, distinto de las API keys de servicio |
+| Webhooks salientes firmados con HMAC | Plain | Parcial | Webhooks salientes en el backlog de [08](08-roadmap.md) (la línea incluye firma, reintentos y registro de entregas) |
+| Tarjetas de contexto: Tasuke consulta una URL del sistema del cliente y muestra sus datos en el ticket | Plain | Nuevo | Petición firmada, timeout y caché. Por defecto solo en el panel, para respetar la minimización de [07](07-requisitos-no-funcionales.md). Este modelo (Tasuke llama al producto) choca con [ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md); ver conflicto C11 en §5 |
+| 🎫 en canales donde está el bot y shortcut de mensaje "Crear ticket" que funcione en DMs | Halp | Nuevo | Crear tickets desde Slack revierte la decisión «Slack no es una fuente de ingreso» ([01](01-vision-y-alcance.md), [03](03-modelo-de-dominio.md) `TicketSource`). El comando es `/tasuke` y se propone en [ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md) (Propuesta); no figura en el backlog de [08](08-roadmap.md). Ver conflicto C12 en §5 |
+| Canal de triage, mensajes interactivos y App Home | Halp, ClearFeed | Cubierto | El canal de triage es un ajuste de plataforma, no de producto ([ADR-0018](adr/0018-triage-y-numeracion.md), [06](06-integraciones.md); Fase 2). Mensajes interactivos: [ADR-0005](adr/0005-slack-interfaz-principal.md), [06](06-integraciones.md). App Home: Fase 3 de [08](08-roadmap.md) |
+| CSAT con un clic (pulgar en Slack, enlace en el correo) | Halp | Backlog | Encuesta CSAT en [08](08-roadmap.md) |
+| Emojis configurables que disparan acciones o webhooks | Unthread | Nuevo | Regla por producto: emoji → acción |
+| Importadores desde Zendesk, Freshdesk y Help Scout | Zammad | Nuevo | Bajan el costo de cambio; clave para el modelo abierto |
+| Búsqueda de texto completo | Zammad | Parcial | Búsqueda e historial en [04](04-casos-de-uso.md) (Consultas) y [ADR-0015](adr/0015-panel-exclusivo-de-tasuke.md); búsqueda por número en [ADR-0018](adr/0018-triage-y-numeracion.md). El texto completo detrás de un puerto es propuesta ([ADR-0031](adr/0031-perfiles-de-instalacion.md), Propuesta) |
+| Defaults opinados al crear un producto | Freshdesk, Freshservice | Parcial | [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md): `CreateProduct` siembra siete estados y el flujo v1; las prioridades son fijas y los temas parten vacíos. Siguen siendo nuevos los defaults de SLA y de respuestas rápidas |
+
+## 2. Oportunidades: dolores del mercado que Tasuke puede resolver mejor
+
+| Dolor | Respuesta de Tasuke | Estado | Referencia / ajuste |
+|---|---|---|---|
+| Respuesta a un ticket cerrado que se pierde u obliga a re-explicar | Ticket de seguimiento enlazado al responder a `CLOSED` | Cubierto | `AddCustomerMessage` en [04](04-casos-de-uso.md) |
+| Un "gracias" reabre un ticket `SOLVED` y ensucia las métricas | Los agradecimientos cortos se registran sin reabrir (regla configurable; heurística primero, IA después) | Parcial | En el flujo por defecto, el cliente que vuelve a escribir reabre un ticket `SOLVED` (`Resuelto → En progreso`: [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md), [03](03-modelo-de-dominio.md)), de modo que un "gracias" también lo reabriría; la regla que lo evita es nueva. Se recomienda como automatización configurable, no como estado nuevo (ver conflicto C13 en §5). Flujos en [05](05-flujos.md) |
+| Autocierre que el cliente percibe como descortés | Paso "pendiente de cierre" con aviso y período de gracia antes de `CLOSED` | Parcial | Cierre automático en Fase 4 de [08](08-roadmap.md); ejemplo de reglas por tiempo (`SOLVED` → `CLOSED`) en [05](05-flujos.md) y [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md). El estado nuevo "pendiente de cierre" choca con los siete estados sembrados; ver conflicto C13 en §5 |
+| SLA que no pausa al esperar al cliente | Pausa en `WAITING_CUSTOMER`; horario laboral y feriados por producto | Cubierto | [ADR-0019](adr/0019-sla-por-nivel.md) (el SLA del cliente se pausa en `WAITING_CUSTOMER`, `ON_HOLD` configurable), [03](03-modelo-de-dominio.md) (SLA y metas por nivel; categorías de estado) y Fase 4 de [08](08-roadmap.md) |
+| El cliente no ve estados como "en espera" | Cada estado custom define una etiqueta visible para el cliente en el widget | Nuevo | Requiere un campo nuevo en el catálogo de estados ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md)); ver conflicto C14 en §5 |
+| Agentes que dejan de recibir avisos según su rol en el ticket (JSM) | Notificaciones según tipo de actor y membresía, independientes de la participación (solicitante, seguidor) | Parcial | [ADR-0017](adr/0017-roles-y-permisos.md) y [09](09-autenticacion.md) ya separan los actores de agente y de contacto; falta fijar el principio para las notificaciones |
+| Notificaciones sin contexto | Notificaciones con los últimos mensajes relevantes | Nuevo | |
+| Reportes rígidos y exportaciones incompletas | Proyecciones por eventos, más exportación completa de tickets, mensajes y eventos | Parcial | Proyecciones en [02](02-arquitectura.md); estadísticas en [04](04-casos-de-uso.md); los eventos se conservan y permiten reconstruir proyecciones ([ADR-0021](adr/0021-outbox-y-auditoria-desde-la-fase-1.md)) |
+| Métricas con definiciones opacas | Definición pública y documentada de cada métrica | Nuevo | |
+| Duplicados al escalar a ingeniería | Varios tickets por derivación, más sugerencia de derivaciones abiertas similares al derivar | Parcial | `LinkTicketToEscalation` en [04](04-casos-de-uso.md); una derivación vinculada a varios tickets en [03](03-modelo-de-dominio.md), [ADR-0003](adr/0003-mesa-de-ayuda-duena-del-cliente.md) y Fase 3 de [08](08-roadmap.md) |
+| Cliente que no se entera cuando sale el fix | Cola "pendiente de comunicar" | Cubierto | [04](04-casos-de-uso.md) |
+| Comentarios de ingeniería que llegan al cliente | Linear → notas internas, sin camino al cliente | Cubierto | [06](06-integraciones.md) |
+| Multimarca sin aislamiento de visibilidad ni macros | Producto como dimensión de primera clase en permisos, macros y respuestas rápidas | Cubierto | [03](03-modelo-de-dominio.md) y [ADR-0017](adr/0017-roles-y-permisos.md) (membresías por producto); cubrir la visibilidad por producto con tests. Las respuestas rápidas son por producto; las macros siguen en el backlog de [08](08-roadmap.md) |
+| Slack "pegado" que empuja a los DMs | Hilo interno por defecto, shortcut en DMs y modales mínimos | Parcial | [ADR-0005](adr/0005-slack-interfaz-principal.md) |
+| Respuesta pública accidental desde Slack | Acción explícita para responder al cliente | Cubierto | [ADR-0005](adr/0005-slack-interfaz-principal.md), [06](06-integraciones.md) (lo escrito en el hilo es interno por defecto) y [ADR-0008](adr/0008-envio-diferido.md) (ventana para deshacer) |
+| Precio por asiento y funciones detrás de muros de pago | Núcleo y front libres y completos; se cobra el servicio gestionado | Cubierto | [ADR-0028](adr/0028-producto-open-source-servicio-gestionado.md) |
+| IA que bloquea el acceso a humanos | Si hay IA de cara al cliente: salida a humano siempre visible y contexto traspasado | Nuevo | |
+| Funciones "planned" durante años | Roadmap público con estados honestos, incluido "no lo haremos" | Nuevo | |
+| Administración pesada | Defaults opinados y configuración por producto exportable como archivo versionable | Parcial | Los defaults ya existen en [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md); la configuración exportable como archivo versionable sigue siendo nueva |
+
+## 3. Anti-patrones a evitar
+
+- Topes de reglas o automatizaciones según plan (Front).
+- Cobrar básicos: SLA como función enterprise (Chatwoot) o round-robin como add-on (Zendesk).
+- Exigir el ID del ticket en el asunto para hilar correos.
+- Comentarios públicos por defecto en canales de triage (Halp, antes del cambio).
+- Quitar funciones queridas en una migración (Halp → JSM: el 🎫 en DMs).
+- Métricas cuya definición controla quien cobra (resoluciones automatizadas de Zendesk).
+- Instalación pesada (Zammad con Elasticsearch, Bitwarden oficial frente a Vaultwarden).
+
+## 4. Propuesta de incorporación al roadmap
+
+Sugerencia para integrar en [08 Roadmap](08-roadmap.md):
+
+- **Con el adaptador de correo (Fase 2):** recorte de citas, remitente con nombre del
+  agente y test de CC que responde al correo original. El número fuera del asunto no se
+  incorpora: choca con [ADR-0018](adr/0018-triage-y-numeracion.md) (conflicto C10 en §5).
+- **Fase 3 — Derivaciones:** borradores compartidos especialista → mesa; sugerencia de
+  derivaciones similares al derivar.
+- **Fase 4 — Medición y automatización:** notificaciones con contexto, exportación
+  completa y definiciones públicas de métricas. La pausa del SLA en `WAITING_CUSTOMER` ya
+  está cubierta ([ADR-0019](adr/0019-sla-por-nivel.md)). "Pendiente de cierre", la regla de
+  agradecimientos y las etiquetas de estado para el cliente están pendientes de decisión
+  (conflictos C13 y C14 en §5).
+- **Nueva fase — Producto abierto** (ver [12](12-modelo-de-producto.md)): perfiles de
+  instalación, workspace multi-tenant, importadores, usuarios máquina, tarjetas de
+  contexto, Cmd+K, emojis configurables e IA con API key propia. Los webhooks firmados
+  ya figuran en el backlog de [08](08-roadmap.md) y se extendió esa línea en lugar de
+  duplicarlos.
+
+Esta propuesta se incorporó a [08 Roadmap](08-roadmap.md) (opción A) el 2026-10-04.
+
+## 5. Conflictos con decisiones vigentes (pendientes de decisión)
+
+Esta sección lista los puntos en que el análisis, los documentos [10](10-analisis-competitivo.md)
+a [12](12-modelo-de-producto.md) o los ADR en estado Propuesta chocan con decisiones vigentes
+(ADR Aceptada, reglas de oro, documentación funcional). **No resuelve ninguno**: cada entrada
+indica qué choca, con enlaces a ambos lados, y una recomendación que queda pendiente de la
+decisión del usuario. Mientras no se decida, rigen las decisiones vigentes. La numeración
+conserva la del análisis que originó esta sección.
+
+### C2 — ADR-0030 (workspace) frente al modelo por producto
+
+- **Qué choca:** [ADR-0030](adr/0030-workspace-multi-tenant.md) (Propuesta) agrega `workspaceId`
+  a todo agregado y documento, y lo pone por encima de `Producto`. Hoy el producto es el
+  límite de configuración y varias decisiones aceptadas son globales:
+  - [ADR-0015](adr/0015-panel-exclusivo-de-tasuke.md) y [ADR-0016](adr/0016-api-first-y-consumidores.md):
+    describen una instalación de una sola empresa (el backoffice de iBuilder como primer
+    consumidor) y no prevén un nivel por encima del producto.
+  - [ADR-0017](adr/0017-roles-y-permisos.md): `PLATFORM_ADMIN` es una marca global del agente
+    (crea productos, agentes, proveedores de identidad y API keys) y `ActorRef` no lleva
+    workspace.
+  - [ADR-0018](adr/0018-triage-y-numeracion.md): el prefijo de producto es único en toda la
+    plataforma, el índice único de número es global y `triageTeamId` es un ajuste de
+    plataforma. ADR-0030 propone correlativos legibles por workspace (con el ejemplo «TCK»),
+    mientras ADR-0018 numera por prefijo de producto (`{PREFIJO}-{secuencia}`, ej. `IBU-1042`).
+  - [ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md) y
+    [ADR-0032](adr/0032-contactos-resolucion-y-administracion.md): un emisor pertenece a un
+    solo producto en toda la plataforma, y `Contact` y `Company` son globales, no por producto.
+  - [ADR-0026](adr/0026-sin-autoadministracion-de-roles.md): exige al menos dos
+    `PLATFORM_ADMIN` activos; con workspaces habría que definir si se exige por workspace.
+  - [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md): aún no existen datos de
+    producción ni hay relleno retroactivo, dato relevante para el argumento de ADR-0030 sobre
+    el costo de migrar después.
+  - Plazo: este documento ubica el producto abierto después de la Fase 5, mientras ADR-0030
+    sostiene que la multi-tenancy es "más barato ahora que migrar después".
+- **Recomendación (pendiente de decisión):** iniciar el servicio gestionado con una instancia
+  por cliente (aislamiento fuerte y sin cambios retroactivos al modelo), mantener ADR-0030
+  como Propuesta agregando esa alternativa, y fijar un punto de decisión antes de la Fase 2.
+
+### C3 — «Workspace» tiene varios significados
+
+- **Qué choca:** además del `Workspace` de [ADR-0030](adr/0030-workspace-multi-tenant.md),
+  el término designa a Google Workspace ([09](09-autenticacion.md),
+  [ADR-0011](adr/0011-autenticacion.md)), al workspace de Slack donde se instala la app
+  ([06](06-integraciones.md), [ADR-0005](adr/0005-slack-interfaz-principal.md)) y a los pnpm
+  workspaces ([ADR-0022](adr/0022-entorno-local-y-ci.md)). Además, "organización cliente" se
+  solapa con `Company`, la empresa del solicitante
+  ([ADR-0032](adr/0032-contactos-resolucion-y-administracion.md)).
+- **Recomendación (pendiente de decisión):** si se adopta la multi-tenancy, llamar `Tenant`
+  al concepto en el código y "organización" en la documentación.
+
+### C4 — Perfil liviano frente a ADR-0021 y ADR-0007
+
+- **Qué choca:** [ADR-0031](adr/0031-perfiles-de-instalacion.md) (Propuesta) propone un
+  adaptador en proceso del puerto de mensajería como perfil soportado. [ADR-0021](adr/0021-outbox-y-auditoria-desde-la-fase-1.md)
+  y [02](02-arquitectura.md) tratan el despachador en proceso como transitorio (se reemplaza
+  por el relay a RabbitMQ en la Fase 2), y [ADR-0007](adr/0007-rabbitmq.md) fija RabbitMQ como
+  broker.
+- **Recomendación (pendiente de decisión):** mantener el despachador en proceso como el
+  adaptador soportado del perfil liviano y RabbitMQ para el perfil estándar; anotar ADR-0007
+  y ADR-0021 cuando se acepte ADR-0031.
+
+### C5 — Instalación de referencia frente a ADR-0022
+
+- **Qué choca:** [ADR-0031](adr/0031-perfiles-de-instalacion.md) y [12](12-modelo-de-producto.md)
+  proponen `docker compose up` como instalación de referencia, con perfiles y una sola imagen
+  con roles. [ADR-0022](adr/0022-entorno-local-y-ci.md) define el Compose solo para
+  desarrollo (Mongo; la API corre en el host), no prevé imagen de la aplicación ni roles, y
+  el CI no tiene una matriz por perfil.
+- **Recomendación (pendiente de decisión):** al aceptar ADR-0031, un Compose de producción
+  separado y una sola imagen con roles (`api`, `worker`, `scheduler`), decididos en un ADR
+  propio.
+
+### C6 — SDK, widget y contratos públicos frente a ADR-0016
+
+- **Qué choca:** [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta) propone licencia
+  permisiva para `@tasuke/sdk`, `@tasuke/widget` y `@tasuke/contracts`.
+  [ADR-0016](adr/0016-api-first-y-consumidores.md) publica el SDK en un registro privado, y hoy
+  los paquetes existentes (`@tasuke/sdk` y `@tasuke/contracts`) son `private: true`. Además, [ADR-0015](adr/0015-panel-exclusivo-de-tasuke.md)
+  y ADR-0016 nombran internos de iBuilder (su backoffice, `api-auth`), y la documentación está
+  en español.
+- **Recomendación (pendiente de decisión):** al aceptar ADR-0029, hacer públicos esos paquetes
+  con la licencia permisiva y precisar ADR-0016; retirar las referencias internas de iBuilder
+  antes de publicar; documentación pública en inglés en el hito de publicación.
+
+### C7 — Duplicación entre 12 y los ADR
+
+- **Qué choca:** [12](12-modelo-de-producto.md) repite decisiones que ya viven en ADR: el
+  versionado y el principio API-first ([ADR-0016](adr/0016-api-first-y-consumidores.md)), el
+  outbox y el replica set ([ADR-0021](adr/0021-outbox-y-auditoria-desde-la-fase-1.md),
+  [ADR-0022](adr/0022-entorno-local-y-ci.md)), y los perfiles y la imagen con roles
+  ([ADR-0031](adr/0031-perfiles-de-instalacion.md)). Además, 12 cita
+  [ADR-0009](adr/0009-panel-en-monorepo.md) y [ADR-0010](adr/0010-sdk-generado.md) para el
+  principio API-first, cuya referencia vigente es ADR-0016.
+- **Recomendación (pendiente de decisión):** reemplazar la repetición por enlaces a los ADR.
+  No se aplicó: implica reescribir texto del documento 12, más que cambiar enlaces.
+
+### C8 — Funciones con licencia aparte frente a ADR-0028
+
+- **Qué choca:** [ADR-0028](adr/0028-producto-open-source-servicio-gestionado.md) (Aceptada)
+  decide que el núcleo y el front son libres y completos y que solo se cobra el servicio. [12](12-modelo-de-producto.md)
+  deja "por definir" funciones empresariales (SAML/SCIM, auditoría avanzada) "bajo una licencia
+  aparte", y [ADR-0029](adr/0029-licencia-del-nucleo.md) deja prevista la opción de un
+  directorio propietario. La
+  auditoría, además, es parte del núcleo ([ADR-0021](adr/0021-outbox-y-auditoria-desde-la-fase-1.md),
+  [07](07-requisitos-no-funcionales.md)).
+- **Recomendación (pendiente de decisión):** alinear 12 con ADR-0028 (se vende hosting y
+  soporte), o cambiar ADR-0028 si se quiere un modelo open core. Es una decisión del usuario.
+
+### C9 — Brechas del modo autohospedado frente a decisiones vigentes
+
+- **Qué choca:** cuatro requisitos de [12](12-modelo-de-producto.md) no encajan con lo decidido:
+  - Socket Mode de Slack: [06](06-integraciones.md) y [07](07-requisitos-no-funcionales.md)
+    asumen webhooks HTTP con verificación de firma.
+  - Buzón IMAP/SMTP: [ADR-0024](adr/0024-descarte-de-tickets.md) toma el
+    veredicto de spam del proveedor de correo entrante, que un buzón IMAP no entrega, y 07
+    exige firma en el correo entrante.
+  - Migraciones automáticas al iniciar: [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md)
+    dice que no hay relleno retroactivo ni datos de producción, y la migración de tickets de
+    un estado archivado sigue sin definir.
+  - Interfaz en español e inglés: [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md) y
+    ADR-0027 siembran nombres de estado en español.
+- **Recomendación (pendiente de decisión):** Socket Mode e IMAP como adaptadores alternativos,
+  un ejecutor de migraciones antes del primer despliegue en producción y nombres sembrados
+  según el idioma.
+
+### C10 — Número fuera del asunto frente a ADR-0018
+
+- **Qué choca:** la paridad con Help Scout (correo sin número en el asunto) frente a
+  [ADR-0018](adr/0018-triage-y-numeracion.md), que fija el número como el identificador
+  humano que se usa en el asunto del correo, y [06](06-integraciones.md), que lo incluye en
+  el asunto de las respuestas.
+- **Recomendación (pendiente de decisión):** mantener el número en el asunto; a lo sumo, un
+  formato configurable.
+
+### C11 — Tarjetas de contexto frente a ADR-0023
+
+- **Qué choca:** la tarjeta de contexto de la tabla de paridad (§1) hace que Tasuke llame a una URL del
+  producto. [ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md)
+  eliminó las llamadas de vuelta al producto y trata cualquier URL configurable como un vector
+  de SSRF ([ADR-0032](adr/0032-contactos-resolucion-y-administracion.md) describe las
+  mitigaciones). También toca la minimización de [07](07-requisitos-no-funcionales.md).
+- **Recomendación (pendiente de decisión):** invertir el sentido (push): el producto envía el
+  contexto a Tasuke, por un endpoint con API key o con claims en el token del widget.
+
+### C12 — Creación de tickets desde Slack
+
+- **Qué choca:** [01](01-vision-y-alcance.md) (requisito 2) y [03](03-modelo-de-dominio.md)
+  (`TicketSource`: `WEB`, `EMAIL`, `API`) dicen que Slack no es una fuente de ingreso;
+  [ADR-0005](adr/0005-slack-interfaz-principal.md) llama a Slack "adaptador de entrada completo"
+  sin precisar si puede crear tickets.
+- **Estado:** el usuario quiere crear tickets desde Slack con el comando `/tasuke`. Se
+  documenta como [ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md) (Propuesta), con
+  preguntas abiertas. 01, 03 y las skills no se modifican hasta que se acepte.
+
+### C13 — "Pendiente de cierre" y regla de agradecimientos frente a ADR-0020
+
+- **Qué choca:** un estado "pendiente de cierre" no existe entre los siete estados sembrados
+  por [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md), que además define el cierre
+  automático como una automatización por tiempo ([05](05-flujos.md)) y la reapertura de un
+  `SOLVED` cuando el cliente vuelve a escribir. Un estado nuevo debe pertenecer a una
+  categoría fija (regla de oro 5).
+- **Recomendación (pendiente de decisión):** modelarlo como un paso de automatización (aviso,
+  período de gracia y cierre) y como automatización configurable en la Fase 4, sin estado
+  nuevo.
+
+### C14 — Etiqueta de estado visible para el cliente
+
+- **Qué choca:** [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md) define el catálogo
+  de estados sin un campo para el texto que ve el cliente.
+- **Recomendación (pendiente de decisión):** un campo opcional y aditivo `customerLabel`,
+  junto con el widget (slice 8).
+
+### C15 — IA frente a la minimización de datos
+
+- **Qué choca:** la IA para agentes y la IA gestionada ([12](12-modelo-de-producto.md))
+  enviarían contenido de tickets a un tercero. Choca con la regla de oro 7, con el registro de
+  terceros que procesan datos de [07](07-requisitos-no-funcionales.md) y con
+  [ADR-0021](adr/0021-outbox-y-auditoria-desde-la-fase-1.md), cuyos eventos y auditoría llevan
+  solo ids y hechos.
+- **Recomendación (pendiente de decisión):** puerto de IA desactivado por defecto, activación
+  por producto, procesador registrado, nunca notas internas, y un ADR propio.
+
+### C16 — Los ADR 0028 a 0031 no declaran qué ADR aceptados precisan
+
+- **Qué choca:** [ADR-0028](adr/0028-producto-open-source-servicio-gestionado.md),
+  [ADR-0029](adr/0029-licencia-del-nucleo.md), [ADR-0030](adr/0030-workspace-multi-tenant.md) y
+  [ADR-0031](adr/0031-perfiles-de-instalacion.md) tocan decisiones aceptadas sin dejarlo
+  escrito en el encabezado, a diferencia de ADR-0025 o ADR-0027.
+- **Recomendación (aplicada):** se agregó una línea "Relacionada con" bajo el estado de cada
+  uno, sin cambiar sus decisiones ni su estado. Las anotaciones inversas en los ADR aceptados
+  se harán solo cuando se acepte cada propuesta.

@@ -95,6 +95,11 @@ stop and ask.
   - `monorepo` — pnpm/Turborepo setup, allowed dependencies, admin-only-imports-the-SDK lint
 - Architectural decisions live in `docs/adr/`. If you make a decision that changes one,
   write a new ADR instead of silently diverging.
+- Product-direction documents (Spanish, in `docs/`) are context, not a spec; none of them overrides an ADR or a golden rule:
+  - `docs/10-analisis-competitivo.md` — competitor research. Read it when prioritising features or judging a UX proposal.
+  - `docs/11-oportunidades-y-paridad.md` — parity gaps, market pain points, anti-patterns and pending conflicts, each marked Cubierto / Backlog / Parcial / Nuevo. Read it before proposing a feature or editing `docs/08-roadmap.md`.
+  - `docs/12-modelo-de-producto.md` — open-source, self-hosted and managed-service model, install requirements, public API contract. Read it before touching licensing, packaging, deployment, tenancy or the public SDK/API surface.
+- An ADR whose status is `Propuesta` is a proposal, not a decision. Do not implement it, or code that depends on it, without the user's explicit confirmation. Only `Aceptada` ADRs are binding.
 
 ## Commands
 

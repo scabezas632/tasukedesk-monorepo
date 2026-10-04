@@ -15,4 +15,7 @@ La documentación está en español; el código, comentarios, commits y PRs van 
 | [07 Requisitos no funcionales](07-requisitos-no-funcionales.md) | Seguridad, privacidad, auditoría, calidad, observabilidad |
 | [08 Roadmap](08-roadmap.md) | Fases e ideas de backlog |
 | [09 Autenticación](09-autenticacion.md) | Actores, proveedores de identidad, tokens, API keys |
+| [10 Análisis competitivo](10-analisis-competitivo.md) | Qué gusta y qué duele de las principales mesas de ayuda y de los helpdesks open source |
+| [11 Oportunidades y paridad](11-oportunidades-y-paridad.md) | Qué igualar, qué resolver mejor, anti-patrones, conflictos pendientes y propuesta para el roadmap |
+| [12 Modelo de producto](12-modelo-de-producto.md) | Producto open source autohospedable y servicio gestionado, licencia, requisitos de instalación, contrato de API |
 | [ADRs](adr/) | Decisiones de arquitectura |
