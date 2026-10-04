@@ -10,8 +10,9 @@ import { createOpenApiDocument, serializeOpenApi } from './shared/infrastructure
 export async function generateOpenApi(): Promise<string> {
   // The typed Mongo config validates the environment when the app is created. The document needs no database,
   // so a placeholder satisfies it; it is never connected to because the app is not initialised. A real value
-  // is left alone and a placeholder is removed again afterwards.
-  const needsPlaceholder = process.env['MONGODB_URI'] === undefined;
+  // is left alone and the original (missing, empty or blank) value is put back afterwards.
+  const original = process.env['MONGODB_URI'];
+  const needsPlaceholder = original === undefined || original.trim() === '';
   if (needsPlaceholder) process.env['MONGODB_URI'] = 'mongodb://127.0.0.1:27017/openapi-placeholder';
   try {
     const app = await NestFactory.create(AppModule, { logger: false });
@@ -22,6 +23,9 @@ export async function generateOpenApi(): Promise<string> {
       await app.close();
     }
   } finally {
-    if (needsPlaceholder) delete process.env['MONGODB_URI'];
+    if (needsPlaceholder) {
+      if (original === undefined) delete process.env['MONGODB_URI'];
+      else process.env['MONGODB_URI'] = original;
+    }
   }
 }

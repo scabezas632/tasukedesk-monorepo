@@ -35,6 +35,31 @@ describe('generateOpenApi', () => {
     }
   });
 
+  it.each([['an empty'], ['a blank']])('treats %s MONGODB_URI like a missing one and restores it afterwards', async (kind) => {
+    const saved = process.env['MONGODB_URI'];
+    const value = kind === 'an empty' ? '' : '   ';
+    process.env['MONGODB_URI'] = value;
+    try {
+      await expect(generateOpenApi()).resolves.toContain('/v1/health/ready');
+      expect(process.env['MONGODB_URI']).toBe(value);
+    } finally {
+      if (saved === undefined) delete process.env['MONGODB_URI'];
+      else process.env['MONGODB_URI'] = saved;
+    }
+  });
+
+  it('keeps a real MONGODB_URI untouched', async () => {
+    const saved = process.env['MONGODB_URI'];
+    process.env['MONGODB_URI'] = 'mongodb://127.0.0.1:1/real';
+    try {
+      await generateOpenApi();
+      expect(process.env['MONGODB_URI']).toBe('mongodb://127.0.0.1:1/real');
+    } finally {
+      if (saved === undefined) delete process.env['MONGODB_URI'];
+      else process.env['MONGODB_URI'] = saved;
+    }
+  });
+
   it('is deterministic: two runs are byte-identical', async () => {
     expect(await generateOpenApi()).toBe(await generateOpenApi());
   });
