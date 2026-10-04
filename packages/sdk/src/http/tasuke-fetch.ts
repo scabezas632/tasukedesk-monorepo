@@ -33,7 +33,7 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
     text = await response.text();
   } catch (error) {
     if (isAbort(error)) throw error;
-    throw new TasukeNetworkError(error, UNREADABLE_BODY_MESSAGE); // the stream broke before the body was complete
+    throw new TasukeNetworkError(error, UNREADABLE_BODY_MESSAGE, response.status); // the stream broke before the body was complete
   }
   if (text === '') return undefined as T; // 204/205 or an empty body
   if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('json')) return text as T;
@@ -41,6 +41,6 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
     return JSON.parse(text) as T;
   } catch {
     // The parser's message echoes part of the body, which may hold personal data: do not keep it as cause.
-    throw new TasukeNetworkError(new Error('Response body is not valid JSON'), UNREADABLE_BODY_MESSAGE);
+    throw new TasukeNetworkError(new Error('Response body is not valid JSON'), UNREADABLE_BODY_MESSAGE, response.status);
   }
 };

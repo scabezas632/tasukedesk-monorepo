@@ -2,6 +2,7 @@ import { Catch, HttpException, Inject, Logger, Optional } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { DomainError } from '../../kernel/domain-error.js';
+import { safeErrorCode } from '../safe-error-code.js';
 import { buildProblem } from './build-problem.js';
 import type { ProblemSource } from './build-problem.js';
 import { DomainProblemException, ValidationProblemException } from './problem-exceptions.js';
@@ -80,7 +81,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     // Log once, here. Constant message, status and code only; the stack is for 5xx and never in the response.
     const fields = `status=${problem.status}${logCode === undefined ? '' : ` code=${logCode}`}`;
     if (level === 'error') {
-      this.logger.error(`request_failed ${fields} error=${errorName(exception)}`, stackFrames(exception));
+      const errorCode = safeErrorCode(exception);
+      const classification = `error=${errorName(exception)}${errorCode === undefined ? '' : ` errorCode=${errorCode}`}`;
+      this.logger.error(`request_failed ${fields} ${classification}`, stackFrames(exception));
     } else {
       this.logger.warn(`request_failed ${fields}`);
     }

@@ -56,3 +56,22 @@ export function roleIn(
   const membership = actor.memberships.find((m) => m.productId === productId);
   return membership ? Some(membership.role) : None;
 }
+
+/** What events and audit entries keep of an actor: its kind and an id, never a name or an e-mail. */
+export interface ActorSummary {
+  readonly type: ActorRef['type'];
+  readonly id: string;
+}
+
+export function actorSummary(actor: ActorRef): ActorSummary {
+  switch (actor.type) {
+    case 'AGENT':
+      return { type: 'AGENT', id: actor.agentId };
+    case 'CONTACT':
+      return { type: 'CONTACT', id: actor.contactId };
+    case 'SERVICE':
+      return { type: 'SERVICE', id: actor.apiKeyId };
+    case 'SYSTEM':
+      return { type: 'SYSTEM', id: actor.reason };
+  }
+}

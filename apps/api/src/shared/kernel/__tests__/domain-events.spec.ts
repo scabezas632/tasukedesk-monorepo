@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import type { ActorRef } from '../actor-ref.js';
+import { actorSummary } from '../actor-ref.js';
+import { AggregateRoot } from '../aggregate-root.js';
+import { DefaultDomainContextFactory } from '../domain-context.js';
+import type { DomainContext } from '../domain-context.js';
+import { eventOf } from '../event-factory.js';
+
+const agent: ActorRef = { type: 'AGENT', agentId: 'agent-1', platformAdmin: false, memberships: [], teamIds: [] };
+
+describe('actorSummary', () => {
+  it.each<[string, ActorRef, { type: string; id: string }]>([
+    ['an agent', agent, { type: 'AGENT', id: 'agent-1' }],
+    ['a contact', { type: 'CONTACT', contactId: 'c-1', productId: 'p-1', companyScope: false }, { type: 'CONTACT', id: 'c-1' }],
+    ['a service', { type: 'SERVICE', productId: 'p-1', apiKeyId: 'key-1', scopes: [] }, { type: 'SERVICE', id: 'key-1' }],
+    ['the system', { type: 'SYSTEM', reason: 'scheduler' }, { type: 'SYSTEM', id: 'scheduler' }],
+  ])('reduces %s to a type and an id and nothing else', (_, actor, expected) => {
+    expect(actorSummary(actor)).toEqual(expected);
+  });
+});
+
+describe('DefaultDomainContextFactory', () => {
+  const make = () => {
+    const clock = new FakeClock();
+    return { clock, factory: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
+  };
+
+  it('reads the clock once and exposes it as now', () => {
+    const { clock, factory } = make();
+    const ctx = factory.create({ actor: agent });
+    clock.advance({ seconds: 5 });
+    expect(ctx.now).toEqual(new Date('2026-01-01T00:00:00.000Z'));
+  });
+
+  it('generates ids from the id generator and keeps the supplied correlation and causation ids', () => {
+    const { factory } = make();
+    const ctx = factory.create({ actor: agent, correlationId: 'corr-1', causationId: 'cause-1' });
+    expect(ctx).toMatchObject({ actor: agent, correlationId: 'corr-1', causationId: 'cause-1' });
+    expect(ctx.nextId()).toBe('00000000-0000-7000-8000-000000000001');
+    expect(ctx.nextId()).toBe('00000000-0000-7000-8000-000000000002');
+  });
+
+  it('defaults correlation and causation to fresh ids', () => {
+    const { factory } = make();
+    const ctx = factory.create({ actor: agent });
+    expect(ctx.correlationId).toBe('00000000-0000-7000-8000-000000000001');
+    expect(ctx.causationId).toBe('00000000-0000-7000-8000-000000000002');
+  });
+});
+
+class SampleThing extends AggregateRoot<string> {
+  constructor(id: string, version: number) {
+    super(id, version);
+  }
+  touch(ctx: DomainContext): void {
+    this.record(eventOf('sample.touched', { type: 'SampleThing', id: this.id, productId: null }, { n: 1 }, ctx));
+  }
+}
+
+describe('eventOf', () => {
+  it('stamps id, time, actor and correlation from the context', () => {
+    const factory = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const ctx = factory.create({ actor: agent, correlationId: 'corr-1', causationId: 'cause-1' });
+    const event = eventOf('sample.touched', { type: 'SampleThing', id: 'a-1', productId: 'p-1' }, { n: 1 }, ctx);
+    expect(event).toEqual({
+      id: '00000000-0000-7000-8000-000000000001',
+      type: 'sample.touched',
+      occurredAt: new Date('2026-01-01T00:00:00.000Z'),
+      aggregateType: 'SampleThing',
+      aggregateId: 'a-1',
+      productId: 'p-1',
+      schemaVersion: 1,
+      actor: { type: 'AGENT', id: 'agent-1' },
+      correlationId: 'corr-1',
+      causationId: 'cause-1',
+      payload: { n: 1 },
+    });
+  });
+});
+
+describe('AggregateRoot', () => {
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: agent });
+
+  it('records events in order and hands them over once', () => {
+    const thing = new SampleThing('a-1', 3);
+    thing.touch(ctx);
+    thing.touch(ctx);
+    const events = thing.pullEvents();
+    expect(events.map((e) => e.id)).toEqual(['00000000-0000-7000-8000-000000000003', '00000000-0000-7000-8000-000000000004']);
+    expect(thing.pullEvents()).toEqual([]);
+  });
+
+  it('exposes the version it was loaded with', () => {
+    expect(new SampleThing('a-1', 3).version).toBe(3);
+  });
+});

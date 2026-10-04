@@ -107,11 +107,15 @@ describe('toApiError', () => {
 });
 
 describe('toApiError body handling', () => {
-  /** A response whose body reports whether somebody consumed or cancelled it (connection release in Node). */
+  /**
+   * A response whose body reports what happened to it. `cancelled` means somebody released the stream
+   * without reading it (what frees the connection in Node); `pulled` means a reader took the chunk.
+   */
   function trackedResponse(status: number, contentType: string, payload: string) {
-    const state = { cancelled: false };
+    const state = { cancelled: false, pulled: false };
     const body = new ReadableStream<Uint8Array>({
-      start(controller) {
+      pull(controller) {
+        state.pulled = true;
         controller.enqueue(new TextEncoder().encode(payload));
         controller.close();
       },
@@ -125,16 +129,28 @@ describe('toApiError body handling', () => {
   it.each([
     ['an HTML 502 from a proxy', 502, 'text/html', '<html>Bad gateway</html>'],
     ['JSON that is not a problem', 400, 'application/json', '{"message":"x"}'],
-  ])('releases the body of %s', async (_, status, contentType, payload) => {
-    const { response } = trackedResponse(status, contentType, payload);
+  ])('cancels the body of %s without reading it', async (_, status, contentType, payload) => {
+    const { response, state } = trackedResponse(status, contentType, payload);
     await toApiError(response);
+    // Cancelling is what releases the connection; reading it would buffer an arbitrary proxy page.
+    expect(state.cancelled).toBe(true);
+    expect(state.pulled).toBe(false);
     expect(response.bodyUsed).toBe(true);
   });
 
-  it('consumes the body of a problem', async () => {
-    const { response } = trackedResponse(409, 'application/problem+json', '{"code":"X"}');
-    await toApiError(response);
+  it('reads a problem body to the end instead of cancelling it', async () => {
+    const { response, state } = trackedResponse(409, 'application/problem+json', '{"code":"X"}');
+    const error = await toApiError(response);
+    expect(error.code).toBe('X');
+    expect(state.pulled).toBe(true);
+    expect(state.cancelled).toBe(false);
     expect(response.bodyUsed).toBe(true);
+  });
+
+  it('does not fail when cancelling an already errored body', async () => {
+    const body = new ReadableStream<Uint8Array>({ pull: (controller) => controller.error(new TypeError('terminated')) });
+    const error = await toApiError(new Response(body, { status: 502, headers: { 'content-type': 'text/html' } }));
+    expect(error).toMatchObject({ status: 502, code: 'UNKNOWN' });
   });
 });
 

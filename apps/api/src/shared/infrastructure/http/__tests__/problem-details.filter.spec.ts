@@ -56,7 +56,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('never logs the message of an unexpected error, only its stack frames', () => {
-        const { filter, args } = harness();
+    const { filter, args } = harness();
     filter.catch(new Error('E11000 duplicate key { email: "canary@example.test" }'), args);
     expect(errorLog).toHaveBeenCalledTimes(1);
     const logged = JSON.stringify(errorLog.mock.calls);
@@ -65,6 +65,29 @@ describe('ProblemDetailsFilter', () => {
     expect(logged).toContain('request_failed status=500');
     expect(logged).toContain('error=Error');
     expect(logged).toMatch(/\bat /); // the frames are still there for debugging
+  });
+
+  it.each([
+    ['a numeric driver code', Object.assign(new Error('E11000 dup key { email: "canary@example.test" }'), { code: 11000 }), 'errorCode=11000'],
+    ['a Node system code', Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:27017'), { code: 'ECONNREFUSED' }), 'errorCode=ECONNREFUSED'],
+  ])('logs only the safe code of %s so a 5xx stays diagnosable', (_, error, expected) => {
+    const { filter, args } = harness();
+    filter.catch(error, args);
+    const logged = JSON.stringify(errorLog.mock.calls);
+    expect(logged).toContain(expected);
+    expect(logged).not.toContain('canary@example.test');
+    expect(logged).not.toContain('10.0.0.1');
+  });
+
+  it.each([
+    ['a free-text code', Object.assign(new Error('x'), { code: 'user canary@example.test not found' })],
+    ['an object code', Object.assign(new Error('x'), { code: { email: 'canary@example.test' } })],
+  ])('drops %s instead of logging it', (_, error) => {
+    const { filter, args } = harness();
+    filter.catch(error, args);
+    const logged = JSON.stringify(errorLog.mock.calls);
+    expect(logged).not.toContain('canary');
+    expect(logged).not.toContain('errorCode');
   });
 
   it('does not write a second response when the headers were already sent', () => {

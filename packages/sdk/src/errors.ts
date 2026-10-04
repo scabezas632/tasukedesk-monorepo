@@ -48,13 +48,21 @@ export class TasukeApiError extends Error {
 const NO_RESPONSE_MESSAGE = 'The request to Tasuke Desk failed before a response was received';
 
 /**
- * The request never produced a usable HTTP answer: offline, DNS, CORS, connection reset, a body that
- * broke mid-stream, or a success body that is not valid JSON. `cause` never carries body content.
+ * The request did not produce a usable answer: offline, DNS, CORS, connection reset, a body that broke
+ * mid-stream, or a success body that is not valid JSON. `cause` never carries body content.
+ *
+ * `status` tells the two families apart. It is `undefined` when no response arrived (the request may not
+ * have reached the server). It is the HTTP status when the server did answer but the body could not be
+ * read: after a 2xx the operation was very likely applied, so a caller must not blindly retry a
+ * non-idempotent write.
  */
 export class TasukeNetworkError extends Error {
-  constructor(cause: unknown, message: string = NO_RESPONSE_MESSAGE) {
+  readonly status: number | undefined;
+
+  constructor(cause: unknown, message: string = NO_RESPONSE_MESSAGE, status?: number) {
     super(message, { cause });
     this.name = 'TasukeNetworkError';
+    this.status = status;
   }
 }
 

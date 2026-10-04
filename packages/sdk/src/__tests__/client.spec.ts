@@ -162,6 +162,8 @@ describe('createClient', () => {
       const error = await client.healthLive().catch((e: unknown) => e);
       expect(error).toBeInstanceOf(TasukeNetworkError);
       expect((error as TasukeNetworkError).cause).toBe(cause);
+      // No response arrived: the request may not have reached the server at all.
+      expect((error as TasukeNetworkError).status).toBeUndefined();
     });
 
     const failingBody = (error: unknown) =>
@@ -180,6 +182,19 @@ describe('createClient', () => {
       const error = await client.healthLive().catch((e: unknown) => e);
       expect(error).toBeInstanceOf(TasukeNetworkError);
       expect((error as TasukeNetworkError).cause).toBe(cause);
+    });
+
+    it('keeps the status of a success whose body could not be read, because the server did answer', async () => {
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(() => failingBody(new TypeError('terminated'))),
+      });
+      const error = (await client.healthLive().catch((e: unknown) => e)) as TasukeNetworkError;
+      expect(error).toBeInstanceOf(TasukeNetworkError);
+      // A 2xx means the operation was very likely applied: callers must not blindly retry a non-idempotent write.
+      expect(error.status).toBe(200);
+      expect(error.message).toContain('could not be read');
     });
 
     it('lets an abort during the body read through untouched', async () => {
@@ -202,6 +217,7 @@ describe('createClient', () => {
       });
       const error = await client.healthLive().catch((e: unknown) => e);
       expect(error).toBeInstanceOf(TasukeNetworkError);
+      expect((error as TasukeNetworkError).status).toBe(200);
       expect(JSON.stringify([(error as Error).message, String((error as Error).cause)])).not.toContain('canary');
     });
 
