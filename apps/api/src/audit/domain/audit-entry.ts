@@ -34,7 +34,7 @@ const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'status
 /** Second line of defense on values: nothing that looks like an e-mail address, under any key. */
 const EMAIL_LIKE = /\S@\S/;
 
-const isAuditedKey = (key: string): boolean => STATE_KEYS.has(key) || ID_KEY.test(key);
+export const isAuditedKey = (key: string): boolean => STATE_KEYS.has(key) || ID_KEY.test(key);
 
 /** Reduces an event payload to the scalar facts whose key is on the allowlist. */
 export function factsOf(payload: Readonly<Record<string, unknown>>): Record<string, AuditFact> {
