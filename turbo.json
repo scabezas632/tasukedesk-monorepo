@@ -35,11 +35,12 @@
       "passThroughEnv": ["BASE_URL", "MONGO_URI", "RABBITMQ_URL"]
     },
     "openapi": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "build"],
       "outputs": ["openapi.json"]
     },
     "generate": {
       "dependsOn": ["api#openapi"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/openapi.json", "$TURBO_ROOT$/tsconfig.base.json"],
       "outputs": ["src/generated/**"]
     },
     "generate:check": {

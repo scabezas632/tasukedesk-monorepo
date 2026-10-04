@@ -3,6 +3,7 @@
 packages:
   - apps/*
   - packages/*
+  - tools
 
 # One version per tool for the whole repo. Reference it as "catalog:" in package.json.
 catalog:
@@ -11,6 +12,7 @@ catalog:
   "@nestjs/core": ~12.1.1
   "@nestjs/platform-express": ~12.1.1
   "@nestjs/testing": ~12.1.1
+  "@nestjs/swagger": ~12.0.2
   # Language and validation. TypeScript stays on 6.x until tools support the 7.x API.
   typescript: ~6.0.3
   zod: ^4.6.5
@@ -33,6 +35,8 @@ engineStrict: true
 allowBuilds:
   esbuild: true
   "@swc/core": true
+  # swagger-ui-dist telemetry postinstall; the build is not needed, so it is denied explicitly.
+  "@scarf/scarf": false
 
 # A version must be at least this old (minutes) before it is installed. 1440 is the default;
 # do not lower it, and list any exception in minimumReleaseAgeExclude with a comment.

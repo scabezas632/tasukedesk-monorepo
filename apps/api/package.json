@@ -10,16 +10,20 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "openapi": "tsc -p tsconfig.build.json && node dist/openapi.js"
   },
   "dependencies": {
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
+    "@nestjs/swagger": "catalog:",
+    "@tasuke/contracts": "workspace:*",
     "oxide.ts": "1.1.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "uuid": "^14.0.2"
+    "uuid": "^14.0.2",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",
