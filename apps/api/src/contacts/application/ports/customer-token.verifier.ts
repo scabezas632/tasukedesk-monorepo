@@ -1,0 +1,31 @@
+import type { Result } from '../../../shared/kernel/result.js';
+import type { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
+
+/** How a product proves who its customers are (ADR-0023), as the contacts context needs it. The products context owns where it comes from. */
+export interface CustomerIdentityConfig {
+  readonly productId: string;
+  readonly issuer: string;
+  readonly jwksUri: string;
+  readonly algorithms: readonly string[];
+}
+
+/** What a verified customer token says. Personal data: it goes to the contact and nowhere else, never to a log or a span. */
+export interface CustomerTokenClaims {
+  /** The `sub`: the product's own id for its user. */
+  readonly externalUserId: string;
+  readonly email: string;
+  readonly displayName: string;
+  /** The optional `company` claim: the NAME of a company, matched against the registry; never creates one. */
+  readonly companyName?: string;
+  /** True only when the product sent `companyScope: true`: the customer may see their company's tickets too. */
+  readonly companyScope: boolean;
+}
+
+/**
+ * Verifies a customer token with the keys and issuer of THE PRODUCT it was presented for (ADR-0023, golden rule 10): the
+ * signature, the issuer, the audience `tasuke-contact`, the expiry and a short lifetime, and the claims a contact is made of.
+ * A bad credential is `CustomerAuthenticationFailedError`; a product whose key set cannot be used is `CustomerIdentityUnavailableError`.
+ */
+export interface CustomerTokenVerifier {
+  verify(token: string, config: CustomerIdentityConfig): Promise<Result<CustomerTokenClaims, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>>;
+}

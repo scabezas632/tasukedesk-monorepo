@@ -16,6 +16,7 @@ import {
   FreeEmailDomainNotAllowedError,
   InvalidCompanyDataError,
 } from '../../../../contacts/domain/company.errors.js';
+import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../../../contacts/domain/customer-authentication.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
@@ -77,6 +78,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TokenExchangeDisabledError(), 404, 'Token exchange disabled', 'Token exchange is not enabled'],
     [new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT'), 503, 'Identity provider unavailable', 'An unexpected error occurred'],
     [new AuthenticationNotConfiguredError('AGENT_TOKEN_SIGNING_KEY'), 500, 'Authentication not configured', 'An unexpected error occurred'],
+    [new CustomerAuthenticationFailedError('BAD_SIGNATURE'), 401, 'Customer authentication failed', 'Authentication failed'],
+    [new CustomerIdentityUnavailableError('00000000-0000-7000-8000-0000000000aa', 'JWKS_BLOCKED'), 503, 'Customer identity unavailable', 'An unexpected error occurred'],
   ])('maps %j to %i with a constant, detail-free body', (error, status, title, detail) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });

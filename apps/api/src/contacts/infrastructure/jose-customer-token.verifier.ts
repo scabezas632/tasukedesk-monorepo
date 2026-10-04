@@ -1,0 +1,111 @@
+import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
+import type { JWTPayload, JWTVerifyGetKey } from 'jose';
+import { createJwksFetch, jwksFetchFailureKind } from '../../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, jwksUnavailableReason } from '../../shared/infrastructure/jose/jose-errors.js';
+import type { Clock } from '../../shared/kernel/clock.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { CustomerIdentityConfig, CustomerTokenClaims, CustomerTokenVerifier } from '../application/ports/customer-token.verifier.js';
+import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../domain/customer-authentication.errors.js';
+import type { CustomerIdentityUnavailableReason } from '../domain/customer-authentication.errors.js';
+import { cleanDisplayName } from '../domain/contact.js';
+import { normalizeEmail } from '../domain/email.js';
+
+/** Golden rule 10: customer tokens (`tasuke-contact`), agent tokens (`tasuke-api`) and staff provider tokens (`tasuke-agent`) are never interchangeable. */
+export const CUSTOMER_AUDIENCE = 'tasuke-contact';
+/** ADR-0023: "vigencia corta (minutos)". A token that lives longer is refused: a stolen one serves until it expires. */
+export const MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS = 15 * 60;
+const MAX_SUBJECT_LENGTH = 255;
+const MAX_COMPANY_LENGTH = 200;
+const DEFAULT_MAX_KEY_SETS = 100;
+
+/**
+ * The key set of a product's URL, fetched on demand through the guarded fetch (public addresses only, no redirects, size cap):
+ * keys are cached for 10 minutes, a `kid` the cache does not know refetches at most once every 30 seconds and a fetch gives up
+ * after 3 seconds. `jose` caches per resolver, so one is kept per URL, never created per request.
+ */
+const guardedFetch = createJwksFetch();
+const remoteKeys = (jwksUri: string): JWTVerifyGetKey =>
+  createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: 3000, cooldownDuration: 30_000, cacheMaxAge: 600_000, [customFetch]: guardedFetch });
+
+/** The claims a contact is made of, or `undefined` when one is missing or unusable. Nothing of a claim is ever echoed. */
+function claimsOf(payload: JWTPayload): CustomerTokenClaims | undefined {
+  const { sub, email, name, company, companyScope } = payload as Record<string, unknown>;
+  if (typeof sub !== 'string' || sub === '' || sub.length > MAX_SUBJECT_LENGTH) return undefined;
+  if (typeof email !== 'string' || normalizeEmail(email) === undefined) return undefined;
+  const displayName = typeof name === 'string' ? cleanDisplayName(name) : undefined;
+  if (displayName === undefined) return undefined;
+  if (company !== undefined && typeof company !== 'string') return undefined;
+  const companyName = company?.trim();
+  if (companyName !== undefined && companyName.length > MAX_COMPANY_LENGTH) return undefined;
+  if (companyScope !== undefined && typeof companyScope !== 'boolean') return undefined;
+  return { externalUserId: sub, email, displayName, companyScope: companyScope === true, ...(companyName === undefined || companyName === '' ? {} : { companyName }) };
+}
+
+/** What `jose` or the guarded fetch says about why the key set could not be used, or `undefined` when the error is something else (a bug of ours). */
+function unavailableReason(error: unknown): CustomerIdentityUnavailableReason | undefined {
+  const kind = jwksFetchFailureKind(error);
+  if (kind === 'BLOCKED_ADDRESS') return 'JWKS_BLOCKED';
+  if (kind === 'TOO_LARGE') return 'JWKS_TOO_LARGE';
+  return jwksUnavailableReason(error);
+}
+
+/**
+ * `CustomerTokenVerifier` over `jose` (ADR-0023). The token is verified ONLY with the key set and issuer of the product it was
+ * presented for, with the algorithms that product allowed (asymmetric only, `none` and HMAC never), the audience
+ * `tasuke-contact`, a lifetime of at most 15 minutes, `sub`, `email` and `name` required and `company`, `companyScope` optional.
+ * A rejection carries a reason for the log; the caller only ever sees the generic error, or a 503 when the product's key set is the problem.
+ */
+export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
+  private readonly keySets = new Map<string, JWTVerifyGetKey>();
+
+  constructor(
+    private readonly clock: Clock,
+    /** Replaced in tests with a local key set: no network. */
+    private readonly keyResolver: (jwksUri: string) => JWTVerifyGetKey = remoteKeys,
+    private readonly options: { readonly maxKeySets?: number } = {},
+  ) {}
+
+  async verify(token: string, config: CustomerIdentityConfig): Promise<Result<CustomerTokenClaims, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>> {
+    const invalid = (reason: ConstructorParameters<typeof CustomerAuthenticationFailedError>[0]) => Err(new CustomerAuthenticationFailedError(reason));
+    try {
+      const { payload } = await jwtVerify(token, this.keysFor(config.jwksUri), {
+        issuer: config.issuer,
+        audience: CUSTOMER_AUDIENCE,
+        algorithms: [...config.algorithms],
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
+        requiredClaims: ['iss', 'aud', 'sub', 'exp', 'iat'],
+        currentDate: this.clock.now(),
+      });
+      const [issuedAt, expiresAt] = [payload.iat ?? 0, payload.exp ?? 0];
+      const nowSeconds = Math.floor(this.clock.now().getTime() / 1000);
+      if (expiresAt - issuedAt > MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS || issuedAt > nowSeconds + CLOCK_TOLERANCE_SECONDS) return invalid('INVALID_CLAIMS');
+      const claims = claimsOf(payload);
+      return claims === undefined ? invalid('INVALID_CLAIMS') : Ok(claims);
+    } catch (error) {
+      // Order matters: what is wrong with the credential (401), then what is wrong with the product's key set (503); an error
+      // that is neither is a fault of ours and surfaces as a 500 instead of being blamed on the caller or on the product.
+      const reason = credentialFailureReason(error);
+      if (reason !== undefined) return invalid(reason);
+      if (error instanceof errors.JWKSNoMatchingKey) return invalid('UNKNOWN_KEY');
+      const unavailable = unavailableReason(error);
+      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError(config.productId, unavailable));
+      throw error;
+    }
+  }
+
+  /** One resolver per URL, so its cache of keys survives between requests; bounded, forgetting the oldest. */
+  private keysFor(jwksUri: string): JWTVerifyGetKey {
+    const known = this.keySets.get(jwksUri);
+    if (known !== undefined) return known;
+    const created = this.keyResolver(jwksUri);
+    this.keySets.set(jwksUri, created);
+    const max = this.options.maxKeySets ?? DEFAULT_MAX_KEY_SETS;
+    while (this.keySets.size > max) {
+      const oldest = this.keySets.keys().next().value;
+      if (oldest === undefined) break;
+      this.keySets.delete(oldest);
+    }
+    return created;
+  }
+}
