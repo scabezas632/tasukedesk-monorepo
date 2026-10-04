@@ -31,6 +31,9 @@ describe('isDuplicateKeyOn with a compound index (every field named, and no othe
     ['a compound index missing one of the fields', duplicate({ productId: 1 }), ['productId', 'number'], false],
     ['another compound index', duplicate({ productId: 1, nameKey: 1 }), ['productId', 'number'], false],
     ['no keyPattern: cannot tell, so it is not claimed', duplicate(), ['productId', 'number'], false],
+    // Naming one field twice is not naming two: the caller's list must describe the index, field for field.
+    ['a repeated field standing in for a second one of a two-field index', duplicate({ productId: 1, number: 1 }), ['productId', 'productId'], false],
+    ['a repeated field of a one-field index', duplicate({ productId: 1 }), ['productId', 'productId'], true],
   ] as Array<[string, Error, [string, ...string[]], boolean]>)('%s', (_, error, fields, expected) => {
     expect(isDuplicateKeyOn(error, ...fields)).toBe(expected);
   });

@@ -13,8 +13,10 @@ export const isDuplicateKeyOn = (error: unknown, ...indexFields: [string, ...str
   if (!isDuplicateKey(error)) return false;
   const { keyPattern } = error as { keyPattern?: unknown };
   if (typeof keyPattern !== 'object' || keyPattern === null) return false;
+  // Sets, not lists: a field named twice is still one field, so a repeated name cannot stand in for a second one.
+  const wanted = new Set<string>(indexFields);
   const fields = Object.keys(keyPattern);
-  return fields.length === indexFields.length && indexFields.every((field) => fields.includes(field));
+  return fields.length === wanted.size && fields.every((field) => wanted.has(field));
 };
 
 /** BadValue, TypeMismatch, DocumentValidationFailure, BSONObjectTooLarge. */
