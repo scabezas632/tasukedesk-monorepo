@@ -76,9 +76,9 @@ describe('AuthenticateApiKey (golden rules 3, 7, 10: a key becomes a SERVICE Act
       wrongSecret: `tsk_${prefix}_${'z'.repeat(43)}`,
       revoked: revoked.key,
     };
-    const failures = await Promise.all(Object.values(attempts).map(async (presented) => expectErr(await authenticate.execute(presented), AuthenticationFailedError)));
-    expect(failures.map((e) => e.reason)).toEqual(['MALFORMED_TOKEN', 'UNKNOWN_KEY', 'BAD_SIGNATURE', 'KEY_REVOKED']); // four different reasons, for the log only
-    expect(new Set(failures.map((e) => `${e.code}|${e.message}`)).size).toBe(1); // ...and one indistinguishable answer for the caller
+    const errors = await Promise.all(Object.values(attempts).map(async (presented) => expectErr(await authenticate.execute(presented), AuthenticationFailedError)));
+    expect(errors.map((e) => e.reason)).toEqual(['MALFORMED_TOKEN', 'UNKNOWN_KEY', 'BAD_SIGNATURE', 'KEY_REVOKED']); // four different reasons, for the log only
+    expect(new Set(errors.map((e) => `${e.code}|${e.message}`)).size).toBe(1); // ...and one indistinguishable answer for the caller
   });
 
   describe('lastUsedAt, written at most once per minute per key and never on the request path', () => {

@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { Server, ServerResponse } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
@@ -201,12 +202,19 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expect(await reasonFor(remote(jwksUri))).toBe('JWKS_INVALID');
     });
 
-    it('reports a refused connection as JWKS_FETCH_FAILED', async () => {
-      const closed = createServer();
-      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
-      const { port } = closed.address() as AddressInfo;
-      await new Promise<void>((resolve) => closed.close(() => resolve()));
-      expect(await reasonFor(remote(`http://127.0.0.1:${port}/jwks`))).toBe('JWKS_FETCH_FAILED');
+    // A refused connection and a reset one both surface as the same `TypeError('fetch failed')`. The test drops the
+    // connection instead of refusing it: "close a server, then connect to its port" races with every other test file
+    // that listens on port 0 in parallel (the port can be taken in between), while this server keeps its port for the
+    // whole test, so nobody else can answer.
+    it('reports a connection the provider drops before answering as JWKS_FETCH_FAILED', async () => {
+      const dropping = createNetServer((socket) => socket.destroy());
+      await new Promise<void>((resolve) => dropping.listen(0, '127.0.0.1', resolve));
+      try {
+        const { port } = dropping.address() as AddressInfo;
+        expect(await reasonFor(remote(`http://127.0.0.1:${port}/jwks`))).toBe('JWKS_FETCH_FAILED');
+      } finally {
+        await new Promise<void>((resolve) => dropping.close(() => resolve()));
+      }
     });
   });
 });
