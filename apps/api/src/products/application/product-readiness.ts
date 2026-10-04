@@ -1,3 +1,4 @@
+import { None } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
@@ -20,8 +21,14 @@ export class ProductReadiness {
     return product.unwrap().canOpenTickets((await this.teams.findHelpDesk(productId)).isSome());
   }
 
-  /** The id of the product's level-1 team: the `ownerTeamId` of its tickets. */
+  /**
+   * The id of the product's level-1 team: the `ownerTeamId` of its tickets. `None` whenever `canOpenTickets` is false
+   * (no such product, inactive, no help desk): the two answers never disagree, so no ticket gets an owner from a product
+   * that would have refused it.
+   */
   async helpDeskTeamId(productId: string): Promise<Option<string>> {
+    const product = await this.products.findById(productId);
+    if (product.isNone() || !product.unwrap().canOpenTickets(true)) return None; // `true`: the team is looked up next
     return (await this.teams.findHelpDesk(productId)).map((team) => team.id);
   }
 }

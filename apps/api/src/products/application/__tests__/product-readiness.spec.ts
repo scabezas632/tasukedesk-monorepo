@@ -62,4 +62,17 @@ describe('ProductReadiness (ADR-0020, ADR-0025: a product takes tickets once it 
   it('has no help desk to resolve for a product without one', async () => {
     expect((await readiness.helpDeskTeamId(await aProduct())).isNone()).toBe(true);
   });
+
+  // `canOpenTickets` and `helpDeskTeamId` must never disagree: a ticket's ownerTeamId comes from the second.
+  it('has no help desk to resolve for an inactive product, even though its level-1 team still exists', async () => {
+    const inactive = await aProduct(false);
+    await aTeam(inactive, 1);
+    expect((await readiness.helpDeskTeamId(inactive)).isNone()).toBe(true);
+  });
+
+  it('has no help desk to resolve for a product that does not exist, even if a stray team points at it', async () => {
+    const ghost = '00000000-0000-7000-8000-0000000000ee';
+    await aTeam(ghost, 1);
+    expect((await readiness.helpDeskTeamId(ghost)).isNone()).toBe(true);
+  });
 });
