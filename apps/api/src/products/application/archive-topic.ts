@@ -34,7 +34,8 @@ export class ArchiveTopic {
       const topic = loaded.unwrap();
       const allowed = this.policy.check(command.actor, topic.productId);
       if (allowed.isErr()) return allowed;
-      topic.archive(ctx);
+      const archived = topic.archive(ctx);
+      if (archived.isErr()) return archived;
       return this.topics.save(topic);
     });
   }

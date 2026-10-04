@@ -4,6 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
@@ -35,13 +36,16 @@ export class AddTopic {
   ) {}
 
   async execute(command: AddTopicCommand): Promise<Result<{ topicId: string }, AddTopicError>> {
-    const allowed = this.policy.check(command.actor, command.productId);
+    // Ids are canonical (lower case) text everywhere inside: another spelling of the same id is the same product, and a
+    // value that is not an id never reaches the policy's comparison or the store (which would throw on it).
+    const productId = canonicalUuid(command.productId) ?? command.productId;
+    const allowed = this.policy.check(command.actor, productId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     // The driver re-runs the callback after a transient error: the aggregate (id, state, pending events) is built per attempt.
     return this.unitOfWork.run(async (): Promise<Result<{ topicId: string }, AddTopicError>> => {
-      if ((await this.products.findById(command.productId)).isNone()) return Err(new ProductNotFoundError(command.productId));
-      const created = Topic.create({ productId: command.productId, name: command.name }, ctx);
+      if (!isCanonicalUuid(productId) || (await this.products.findById(productId)).isNone()) return Err(new ProductNotFoundError(productId));
+      const created = Topic.create({ productId, name: command.name }, ctx);
       if (created.isErr()) return created;
       const topic = created.unwrap();
       const saved = await this.topics.save(topic);

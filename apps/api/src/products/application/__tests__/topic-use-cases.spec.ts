@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
@@ -7,6 +7,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, TopicNotFoundError } from '../../domain/topic.errors.js';
@@ -33,6 +34,9 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
   let admin: ActorRef;
   const events = () => topics.outbox.map((e) => e.type);
 
+  afterEach(() => {
+    vi.restoreAllMocks(); // a spy on Topic.prototype outlives the test that made it
+  });
   beforeEach(async () => {
     products = new InMemoryProductRepository();
     topics = new InMemoryTopicRepository();
@@ -64,6 +68,19 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
 
     it('rejects a product that does not exist', async () => {
       expectErr(await add.execute({ actor: adminOf(GHOST), productId: GHOST, name: 'Acceso' }), ProductNotFoundError);
+    });
+
+    // A product id arrives in any letter case (a path parameter), but memberships, products and topics hold the canonical form.
+    it('accepts the id of the product in any letter case, and stores the topic under the canonical one', async () => {
+      const lettered = '00000000-0000-7000-8000-0000000000ab';
+      expectOk(await products.save(Product.fromSnapshot({ id: lettered, version: 0, name: 'Other', prefix: 'OTH', active: true })));
+      const { topicId } = expectOk(await add.execute({ actor: adminOf(lettered), productId: lettered.toUpperCase(), name: 'Acceso' }));
+      expect((await topics.findById(topicId)).unwrap().toSnapshot().productId).toBe(lettered);
+    });
+
+    it('answers "no such product", without asking the store, for a value that is not an id (the Mongo repository would throw on it)', async () => {
+      products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expectErr(await add.execute({ actor: adminOf('not-a-uuid'), productId: 'not-a-uuid', name: 'Acceso' }), ProductNotFoundError);
     });
   });
 
@@ -109,6 +126,16 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
       expectOk(await archive.execute({ actor: admin, topicId }));
       expect((await topics.findById(topicId)).unwrap().toSnapshot()).toMatchObject({ archived: true, name: 'Acceso' });
       expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' }));
+    });
+
+    // The aggregate's answer is part of the outcome: if archiving ever refuses, the use case must not save and must say so.
+    it('hands back a refusal of the aggregate instead of ignoring it', async () => {
+      const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' }));
+      topics.outbox.length = 0;
+      vi.spyOn(Topic.prototype, 'archive').mockReturnValueOnce(Err(new TopicArchivedError()) as never);
+      expectErr(await archive.execute({ actor: admin, topicId }), TopicArchivedError);
+      expect((await topics.findById(topicId)).unwrap().toSnapshot().archived).toBe(false);
+      expect(events()).toEqual([]);
     });
 
     it('is idempotent and rejects an unknown topic', async () => {
