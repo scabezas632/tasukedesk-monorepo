@@ -7,6 +7,7 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { isDuplicateKeyOn } from '../../../../shared/infrastructure/persistence/mongo-errors.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
@@ -74,8 +75,12 @@ describe('MongoApiKeyRepository', () => {
   it('has a unique index on the lookup prefix', async () => {
     await apiKeys.deleteMany({});
     expectOk(await repository.save(issued('3333333333333333')));
-    await expect(repository.save(issued('3333333333333333'))).rejects.toThrow(); // another key, same prefix: a driver fault, never a silent overwrite
-    const index = (await apiKeys.collection.indexes()).find((i) => i.unique === true && 'prefix' in i.key);
-    expect(index).toBeDefined();
+    // Another key with the same prefix is a driver fault (never a silent overwrite) and it is the PREFIX index that says
+    // so: any other error (a validation failure, a violation of some other unique index) would not prove the lookup is unambiguous.
+    const failure = await repository.save(issued('3333333333333333')).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeDefined();
+    expect(isDuplicateKeyOn(failure, 'prefix')).toBe(true);
+    const unique = (await apiKeys.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
+    expect(unique.map((i) => i.key)).toEqual([{ prefix: 1 }]);
   });
 });

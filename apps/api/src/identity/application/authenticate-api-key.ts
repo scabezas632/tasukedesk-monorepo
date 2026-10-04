@@ -56,6 +56,9 @@ export class AuthenticateApiKey {
     const last = Math.max(this.lastTouch.get(apiKeyId) ?? 0, storedLastUsedAt?.getTime() ?? 0);
     if (last !== 0 && now - last < LAST_USED_INTERVAL_MS) return;
     this.lastTouch.set(apiKeyId, now); // also on failure: a database that is down must not be hammered per request
-    this.keys.touchLastUsed(apiKeyId, new Date(now), new Date(now - LAST_USED_INTERVAL_MS)).catch(this.onTouchFailed);
+    // `new Promise` turns a synchronous throw of the port into a rejection too: neither may reach the request.
+    new Promise<void>((resolve) => {
+      resolve(this.keys.touchLastUsed(apiKeyId, new Date(now), new Date(now - LAST_USED_INTERVAL_MS)));
+    }).catch(this.onTouchFailed);
   }
 }

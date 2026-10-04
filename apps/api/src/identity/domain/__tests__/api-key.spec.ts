@@ -59,6 +59,8 @@ describe('ApiKey', () => {
       ['no scopes', { scopes: [] }, 'scopes'],
       ['a scope outside the closed set', { scopes: ['tickets:read', 'tickets:delete'] }, 'scopes'],
       ['a product id that is not a UUID', { productId: 'product-1' }, 'productId'],
+      ['a creator that is not a UUID', { createdBy: 'admin' }, 'createdBy'],
+      ['no creator (what the use case passes for a non-agent actor)', { createdBy: '' }, 'createdBy'],
       ['a prefix that is not 16 hex characters', { prefix: 'abc' }, 'prefix'],
       ['a secret hash that is not a SHA-256 hex digest', { secretHash: 'plaintext-secret' }, 'secretHash'],
     ] as const)('rejects %s', (_, overrides, field) => {

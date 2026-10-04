@@ -3,6 +3,7 @@ import type { ApiKeySecrets, GeneratedApiKey, ParsedApiKey } from '../applicatio
 
 /** Fixed shapes make the format unambiguous even though base64url itself contains `_`: the prefix is always 16 hex characters. */
 const KEY_FORMAT = /^tsk_([0-9a-f]{16})_([A-Za-z0-9_-]{43})$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 const PREFIX_BYTES = 8;
 const SECRET_BYTES = 32; // 256 bits, 43 base64url characters
 
@@ -30,7 +31,9 @@ export class CryptoApiKeySecrets implements ApiKeySecrets {
   }
 
   matches(presentedHash: string, storedHash: string): boolean {
-    const [a, b] = [Buffer.from(presentedHash, 'hex'), Buffer.from(storedHash, 'hex')];
-    return a.length === b.length && timingSafeEqual(a, b); // `timingSafeEqual` throws on different lengths
+    // Only full digests: `Buffer.from(garbage, 'hex')` drops what it cannot decode, so two garbage values would both
+    // become an empty buffer and compare equal.
+    if (!SHA256_HEX.test(presentedHash) || !SHA256_HEX.test(storedHash)) return false;
+    return timingSafeEqual(Buffer.from(presentedHash, 'hex'), Buffer.from(storedHash, 'hex')); // both 32 bytes: it throws on different lengths
   }
 }

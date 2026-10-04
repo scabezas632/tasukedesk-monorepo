@@ -52,4 +52,17 @@ describe('CryptoApiKeySecrets (tsk_<prefix>_<secret>)', () => {
     expect(secrets.matches(a, a.slice(0, 62))).toBe(false);
     expect(secrets.matches(a, '')).toBe(false);
   });
+
+  // `Buffer.from(value, 'hex')` silently drops what it cannot decode, so two garbage values would both become an empty
+  // buffer and compare equal: only a full SHA-256 hex digest is ever "equal" to anything.
+  it.each([
+    ['two empty values', '', ''],
+    ['two identical non-hex values', 'zz', 'zz'],
+    ['two different non-hex values', 'not hex', 'also not hex'],
+    ['a digest and the same text in upper case', 'a'.repeat(64), 'A'.repeat(64)],
+    ['two identical values of the wrong length', 'ab'.repeat(31), 'ab'.repeat(31)],
+    ['a digest with a non-hex tail', `${'a'.repeat(63)}z`, `${'a'.repeat(63)}z`],
+  ])('never matches %s', (_, a, b) => {
+    expect(secrets.matches(a, b)).toBe(false);
+  });
 });

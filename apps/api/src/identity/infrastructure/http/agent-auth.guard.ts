@@ -37,6 +37,7 @@ const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
 @Injectable() // Nest builds a guard named in `@UseGuards` itself, in the module of the controller: the module imports IdentityModule
 export class AgentAuthGuard implements CanActivate {
   private readonly logger = new Logger(AgentAuthGuard.name);
+  private notConfiguredLogged = false;
 
   constructor(
     /** `undefined`: no signing key is configured, so no token can be valid. */
@@ -48,7 +49,11 @@ export class AgentAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (this.tokens === undefined) {
-      this.logger.error(`agent_auth_not_configured variable=${AGENT_TOKEN_SIGNING_KEY_VARIABLE}`);
+      // Once per process: the problem is the deployment's, not the request's, and the 500 filter already logs each request.
+      if (!this.notConfiguredLogged) {
+        this.notConfiguredLogged = true;
+        this.logger.error(`agent_auth_not_configured variable=${AGENT_TOKEN_SIGNING_KEY_VARIABLE}`);
+      }
       throw new DomainProblemException(new AuthenticationNotConfiguredError(AGENT_TOKEN_SIGNING_KEY_VARIABLE));
     }
     const header = request.headers['authorization'];

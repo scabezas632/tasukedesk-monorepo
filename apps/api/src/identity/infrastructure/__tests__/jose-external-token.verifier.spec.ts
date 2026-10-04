@@ -1,6 +1,9 @@
+import { createServer } from 'node:http';
+import type { Server, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
@@ -135,13 +138,15 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
 
   describe('when the key set of the provider cannot be used (the provider is unavailable, not the credential bad)', () => {
     const failing = (error: Error) => new JoseExternalTokenVerifier(PROVIDERS, clock, () => () => Promise.reject(error));
-    const fetchError = new TypeError('fetch failed'); // what a refused connection or a DNS failure throws
+    const fetchError = new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 127.0.0.1:1') }); // what a refused connection or a DNS failure throws
     const notOk = new errors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response'); // a 5xx of the JWKS endpoint
+    const notJson = new errors.JOSEError('Failed to parse the JSON Web Key Set HTTP response as JSON');
 
     it.each([
       ['a timeout', new errors.JWKSTimeout(), 'JWKS_TIMEOUT'],
       ['a network failure', fetchError, 'JWKS_FETCH_FAILED'],
       ['a non-200 answer', notOk, 'JWKS_FETCH_FAILED'],
+      ['an answer that is not JSON', notJson, 'JWKS_FETCH_FAILED'],
       ['a document that is not a key set', new errors.JWKSInvalid('JSON Web Key Set malformed'), 'JWKS_INVALID'],
     ] as const)('answers IdentityProviderUnavailableError, naming the provider and a reason code, for %s', async (_, failure, reason) => {
       const error = expectErr(await failing(failure).verify(await token()), IdentityProviderUnavailableError);
@@ -150,8 +155,58 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expect(error.message).not.toMatch(/google|ECONN|fetch/);
     });
 
-    it('does not turn an unexpected fault into either answer: it surfaces as a server error', async () => {
-      await expect(failing(new RangeError('bug')).verify(await token())).rejects.toBeInstanceOf(RangeError);
+    // A TypeError or a bare JOSEError is only an outage when it says so. Anything else is OUR bug: it must surface as a
+    // generic 500, never as a "provider unavailable" 503 that sends operators to look at the provider.
+    it.each([
+      ['a RangeError', new RangeError('bug')],
+      ['a programming TypeError (undefined access)', new TypeError("Cannot read properties of undefined (reading 'kty')")],
+      ['a TypeError about a key that cannot be used', new TypeError('Key for the ES256 algorithm must be of type CryptoKey')],
+      ['a bare JOSEError that is not about the key set', new errors.JOSEError('something else went wrong')],
+    ])('does not turn %s into either answer: it surfaces as a server error', async (_, fault) => {
+      await expect(failing(fault).verify(await token())).rejects.toBe(fault);
+    });
+  });
+
+  // The real `jose` remote key set against a local server: the three outages that exist in practice, with the errors
+  // jose really throws (so a jose upgrade that changes a message fails here, not in production).
+  describe('against a real HTTP key set endpoint', () => {
+    let server: Server;
+    let respond: (res: ServerResponse) => void = () => undefined;
+    let jwksUri = '';
+
+    beforeAll(async () => {
+      server = createServer((_, res) => respond(res));
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      jwksUri = `http://127.0.0.1:${(server.address() as AddressInfo).port}/jwks`;
+    });
+    afterAll(async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    const remote = (uri: string) => new JoseExternalTokenVerifier([{ ...PROVIDERS[0], jwksUri: uri }], clock); // default key resolver: createRemoteJWKSet
+    const reasonFor = async (verifier: JoseExternalTokenVerifier) => expectErr(await verifier.verify(await token()), IdentityProviderUnavailableError).reason;
+
+    it('reports a 5xx answer as JWKS_FETCH_FAILED', async () => {
+      respond = (res) => res.writeHead(503).end('down');
+      expect(await reasonFor(remote(jwksUri))).toBe('JWKS_FETCH_FAILED');
+    });
+
+    it('reports an answer that is not JSON as JWKS_FETCH_FAILED', async () => {
+      respond = (res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end('<html>not json</html>');
+      expect(await reasonFor(remote(jwksUri))).toBe('JWKS_FETCH_FAILED');
+    });
+
+    it('reports a JSON document that is not a key set as JWKS_INVALID', async () => {
+      respond = (res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"keys":"nope"}');
+      expect(await reasonFor(remote(jwksUri))).toBe('JWKS_INVALID');
+    });
+
+    it('reports a refused connection as JWKS_FETCH_FAILED', async () => {
+      const closed = createServer();
+      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+      const { port } = closed.address() as AddressInfo;
+      await new Promise<void>((resolve) => closed.close(() => resolve()));
+      expect(await reasonFor(remote(`http://127.0.0.1:${port}/jwks`))).toBe('JWKS_FETCH_FAILED');
     });
   });
 });

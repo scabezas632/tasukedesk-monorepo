@@ -17,7 +17,8 @@ const REQUIRED_SCOPES = 'tasuke:required-scopes';
 const API_KEY_CHALLENGE = { 'WWW-Authenticate': 'ApiKey' } as const;
 
 interface ServiceRequest {
-  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  /** Node joins repeated request headers with ", " (only `set-cookie` is ever an array), so a value is a string. */
+  readonly headers: Readonly<Record<string, string | undefined>>;
   [SERVICE_KEY]?: ServiceActorRef;
 }
 
@@ -43,8 +44,7 @@ export class ApiKeyGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<ServiceRequest>();
     if (request.headers['origin'] !== undefined) return this.reject('BROWSER_ORIGIN');
     const presented = request.headers[API_KEY_HEADER.toLowerCase()];
-    if (presented === undefined) return this.reject('MISSING_CREDENTIALS');
-    if (typeof presented !== 'string') return this.reject('MALFORMED_TOKEN'); // the header was sent twice
+    if (presented === undefined) return this.reject('MISSING_CREDENTIALS'); // a repeated header arrives merged ("a, b"): not shaped like a key, so MALFORMED_TOKEN below
 
     const authenticated = await this.authenticate.execute(presented);
     if (authenticated.isErr()) return this.reject(authenticated.unwrapErr().reason);

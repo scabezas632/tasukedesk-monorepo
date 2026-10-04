@@ -3,8 +3,9 @@ import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
+import { IdentityProviderUnavailableError } from '../../../../identity/domain/identity.errors.js';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
-import { classifyException, ProblemDetailsFilter } from '../problem-details.filter.js';
+import { classifyException, ProblemDetailsFilter, RETRY_AFTER_SECONDS } from '../problem-details.filter.js';
 import { DomainProblemException, ValidationProblemException } from '../problem-exceptions.js';
 
 function harness(traceId?: () => string | undefined, headersSent = false) {
@@ -57,6 +58,22 @@ describe('ProblemDetailsFilter', () => {
     const plain = harness();
     plain.filter.catch(new DomainProblemException(new ConcurrencyError('Ticket', 't-1')), plain.args);
     expect(plain.setHeader).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the client when to retry a 503 (RFC 9110 Retry-After, a small fixed number of seconds), and only a 503', () => {
+    const unavailable = harness();
+    unavailable.filter.catch(new DomainProblemException(new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT')), unavailable.args);
+    expect(unavailable.setHeader).toHaveBeenCalledWith(expect.anything(), 'Retry-After', RETRY_AFTER_SECONDS);
+    expect(RETRY_AFTER_SECONDS).toMatch(/^[1-9]\d?$/); // delta-seconds, small
+    const conflict = harness();
+    conflict.filter.catch(new DomainProblemException(new ConcurrencyError('Ticket', 't-1')), conflict.args);
+    expect(conflict.setHeader).not.toHaveBeenCalledWith(expect.anything(), 'Retry-After', expect.anything());
+  });
+
+  it('does not overwrite a Retry-After the problem already carries', () => {
+    const { filter, args, setHeader } = harness();
+    filter.catch(new DomainProblemException(new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT'), { 'Retry-After': '5' }), args);
+    expect(setHeader.mock.calls.filter(([, name]) => name === 'Retry-After')).toEqual([[expect.anything(), 'Retry-After', '5']]);
   });
 
   it('adds the trace id when a source provides one', () => {

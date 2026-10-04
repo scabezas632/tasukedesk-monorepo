@@ -11,6 +11,10 @@ import { PROBLEM_TYPE_BASE_URI } from './problem-type-base-uri.js';
 import { TRACE_ID_SOURCE } from './trace-id.js';
 import type { TraceIdSource } from './trace-id.js';
 
+/** Seconds a client should wait before retrying a 503 (`Retry-After`). Fixed and small: the outages are transient and per-request retries are cheap. */
+export const RETRY_AFTER_SECONDS = '30';
+
+const SERVICE_UNAVAILABLE = 503;
 const MIN_ERROR_STATUS = 400;
 const MAX_ERROR_STATUS = 599;
 
@@ -95,8 +99,11 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       return;
     }
     httpAdapter.setHeader(response, 'Content-Type', PROBLEM_MEDIA_TYPE);
-    if (exception instanceof DomainProblemException) {
-      for (const [name, value] of Object.entries(exception.headers)) httpAdapter.setHeader(response, name, value);
+    const headers = exception instanceof DomainProblemException ? exception.headers : {};
+    for (const [name, value] of Object.entries(headers)) httpAdapter.setHeader(response, name, value);
+    // A 503 means "try again": say when (RFC 9110 delta-seconds) unless the problem already chose a value.
+    if (problem.status === SERVICE_UNAVAILABLE && !Object.keys(headers).some((name) => name.toLowerCase() === 'retry-after')) {
+      httpAdapter.setHeader(response, 'Retry-After', RETRY_AFTER_SECONDS);
     }
     httpAdapter.reply(response, problem, problem.status);
   }
