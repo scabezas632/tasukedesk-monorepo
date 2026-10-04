@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { Contact } from '../contact.js';
+import { InvalidContactDataError } from '../contact.errors.js';
+import { emailDomainOf, normalizeEmail } from '../email.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000de';
+const JANE = 'jane.doe@acme.example.com';
+const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const aContact = (input: Partial<Parameters<typeof Contact.create>[0]> = {}): Contact => expectOk(Contact.create({ email: JANE, displayName: 'Jane Doe', ...input }, ctx()));
+const eventsOf = (contact: Contact) => contact.peekEvents().map((e) => [e.type, e.payload]);
+
+describe('normalizeEmail (the one form an address is stored and matched in)', () => {
+  it.each([
+    ['jane.doe@acme.example.com', 'jane.doe@acme.example.com'],
+    ['  Jane.DOE@Acme.Example.COM ', 'jane.doe@acme.example.com'],
+    ['jane+billing@acme.example.com', 'jane+billing@acme.example.com'], // a plus tag is part of the address: it is not folded away
+    ['jane@bücher.example', 'jane@xn--bcher-kva.example'],
+  ])('turns %j into %j', (raw, expected) => {
+    expect(normalizeEmail(raw)).toBe(expected);
+  });
+
+  it.each([
+    ['an empty string', ''],
+    ['no at sign', 'jane.acme.example.com'],
+    ['two at signs', 'jane@@acme.example.com'],
+    ['an empty local part', '@acme.example.com'],
+    ['a host that is not a domain', 'jane@localhost'],
+    ['an IP address host', 'jane@203.0.113.7'],
+    ['a space inside', 'jane doe@acme.example.com'],
+    ['a display name around it', 'Jane <jane@acme.example.com>'],
+    ['a local part over 64 characters', `${'a'.repeat(65)}@acme.example.com`],
+    ['an address over 254 characters', `a@${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.${'e'.repeat(60)}.example.com`],
+  ])('refuses %s', (_, raw) => {
+    expect(normalizeEmail(raw)).toBeUndefined();
+  });
+
+  it('answers the domain of an address, normalized', () => {
+    expect(emailDomainOf('jane@acme.example.com')).toBe('acme.example.com');
+  });
+});
+
+describe('Contact (docs/03: the requester, identified by a product token, an e-mail address or both)', () => {
+  describe('create', () => {
+    it('keeps the normalized address and the trimmed name, and records ids only', () => {
+      const contact = aContact({ email: '  Jane.Doe@ACME.example.com ', displayName: '  Jane Doe ', companyId: COMPANY });
+      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [] });
+      expect(eventsOf(contact)).toEqual([['contacts.contact-created', { contactId: contact.id, companyId: COMPANY }]]);
+      expect(contact.peekEvents()[0]).toMatchObject({ aggregateType: 'Contact', aggregateId: contact.id, productId: null });
+      expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane|Jane|acme/i);
+    });
+
+    it('can start without a company: step 4 of the chain, linkable later', () => {
+      expect(aContact().toSnapshot().companyId).toBeNull();
+      expect(eventsOf(aContact())[0]).toEqual(['contacts.contact-created', expect.objectContaining({ companyId: null })]);
+    });
+
+    it('starts with the external identity of a product token, and records that it was linked without the external user id', () => {
+      const contact = aContact({ identity: { productId: PRODUCT, externalUserId: 'user-4711' } });
+      expect(contact.toSnapshot().identities).toEqual([{ productId: PRODUCT, externalUserId: 'user-4711' }]);
+      expect(eventsOf(contact).map(([type]) => type)).toEqual(['contacts.contact-created', 'contacts.contact-identity-linked']);
+      expect(contact.peekEvents()[1]?.payload).toEqual({ contactId: contact.id, productId: PRODUCT });
+      expect(JSON.stringify(contact.peekEvents())).not.toContain('user-4711');
+    });
+
+    it.each([
+      ['an address that is not one', { email: 'jane' }, 'email'],
+      ['a blank name', { displayName: '   ' }, 'displayName'],
+      ['a name over 200 characters', { displayName: 'x'.repeat(201) }, 'displayName'],
+      ['a name with a line break (it ends up in message headers)', { displayName: 'Jane\r\nBcc: victim@example.test' }, 'displayName'],
+      ['a name over 200 characters written with combining accents', { displayName: 'é'.repeat(201) }, 'displayName'],
+      ['a company id that is not a UUID', { companyId: 'acme' }, 'companyId'],
+      ['an identity of a product that is not a UUID', { identity: { productId: 'ibu', externalUserId: 'u' } }, 'identity'],
+      ['an identity without an external user id', { identity: { productId: PRODUCT, externalUserId: '' } }, 'identity'],
+      ['an external user id over 255 characters', { identity: { productId: PRODUCT, externalUserId: 'u'.repeat(256) } }, 'identity'],
+      ['an external user id with a control character', { identity: { productId: PRODUCT, externalUserId: 'u\u0000' } }, 'identity'],
+    ])('rejects %s', (_, override, field) => {
+      expect(expectErr(Contact.create({ email: JANE, displayName: 'Jane Doe', ...override }, ctx()), InvalidContactDataError).field).toBe(field);
+    });
+  });
+
+  describe('linkIdentity', () => {
+    it('adds the identity and records it', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: 'u-1' }, ctx()));
+      expect(contact.hasIdentity({ productId: PRODUCT, externalUserId: 'u-1' })).toBe(true);
+      expect(contact.isKnownIn(PRODUCT)).toBe(true);
+      expect(contact.isKnownIn(OTHER_PRODUCT)).toBe(false);
+      expect(eventsOf(contact)).toEqual([['contacts.contact-identity-linked', { contactId: contact.id, productId: PRODUCT }]]);
+    });
+
+    it('is idempotent, and one person can hold several accounts of a product', () => {
+      const contact = aContact({ identity: { productId: PRODUCT, externalUserId: 'u-1' } });
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: 'u-1' }, ctx()));
+      expect(contact.peekEvents()).toEqual([]);
+      expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: 'u-2' }, ctx()));
+      expect(contact.toSnapshot().identities).toHaveLength(2);
+    });
+
+    it('holds at most 20 identities', () => {
+      const contact = aContact();
+      for (let i = 0; i < 20; i += 1) expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: `u-${i}` }, ctx()));
+      expect(expectErr(contact.linkIdentity({ productId: PRODUCT, externalUserId: 'u-20' }, ctx()), InvalidContactDataError).field).toBe('identity');
+    });
+  });
+
+  describe('changeDetails', () => {
+    it('changes the address and the name, recording only that the details changed', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expect(expectOk(contact.changeDetails({ email: 'JANE@new.example.org', displayName: 'Jane D.' }, ctx()))).toEqual({ changed: true });
+      expect(contact.toSnapshot()).toMatchObject({ email: 'jane@new.example.org', displayName: 'Jane D.' });
+      expect(eventsOf(contact)).toEqual([['contacts.contact-details-changed', { contactId: contact.id }]]);
+      expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane|new\.example/i);
+    });
+
+    it('changes nothing and records nothing when the details are the same, however they are typed', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expect(expectOk(contact.changeDetails({ email: ` ${JANE.toUpperCase()} `, displayName: ' Jane Doe ' }, ctx()))).toEqual({ changed: false });
+      expect(expectOk(contact.changeDetails({}, ctx()))).toEqual({ changed: false });
+      expect(contact.peekEvents()).toEqual([]);
+    });
+
+    it('rejects an invalid address or name, changing neither', () => {
+      const contact = aContact();
+      expect(expectErr(contact.changeDetails({ email: 'nope', displayName: 'New' }, ctx()), InvalidContactDataError).field).toBe('email');
+      expect(expectErr(contact.changeDetails({ displayName: ' ' }, ctx()), InvalidContactDataError).field).toBe('displayName');
+      expect(contact.toSnapshot()).toMatchObject({ email: JANE, displayName: 'Jane Doe' });
+    });
+  });
+
+  describe('changeCompany', () => {
+    it('links the contact to a company and records the change of company by id', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.changeCompany(COMPANY, ctx()));
+      expectOk(contact.changeCompany(OTHER_COMPANY, ctx()));
+      expect(contact.companyId).toBe(OTHER_COMPANY);
+      expect(eventsOf(contact)).toEqual([
+        ['contacts.contact-company-changed', { contactId: contact.id, from: null, to: COMPANY }],
+        ['contacts.contact-company-changed', { contactId: contact.id, from: COMPANY, to: OTHER_COMPANY }],
+      ]);
+    });
+
+    it('is idempotent, and rejects an id that is not a UUID', () => {
+      const contact = aContact({ companyId: COMPANY });
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.changeCompany(COMPANY, ctx()));
+      expect(contact.peekEvents()).toEqual([]);
+      expect(expectErr(contact.changeCompany('acme', ctx()), InvalidContactDataError).field).toBe('companyId');
+    });
+  });
+
+  it('round-trips through a snapshot without sharing state', () => {
+    const contact = aContact({ identity: { productId: PRODUCT, externalUserId: 'u-1' } });
+    const snapshot = { ...contact.toSnapshot(), version: 3 };
+    const copy = Contact.fromSnapshot(snapshot);
+    expect(copy.toSnapshot()).toEqual(snapshot);
+    snapshot.identities.push({ productId: OTHER_PRODUCT, externalUserId: 'tampered' });
+    expect(copy.toSnapshot().identities).toHaveLength(1);
+    expect(copy.peekEvents()).toEqual([]);
+  });
+});

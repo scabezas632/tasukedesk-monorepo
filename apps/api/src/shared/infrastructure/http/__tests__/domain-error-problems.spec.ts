@@ -9,6 +9,7 @@ import {
   TokenExchangeDisabledError,
 } from '../../../../identity/domain/identity.errors.js';
 import { CompanyNotFoundError, FreeEmailDomainNotAllowedError, InvalidCompanyDataError } from '../../../../contacts/domain/company.errors.js';
+import { ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
@@ -92,6 +93,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CompanyNotFoundError('00000000-0000-7000-8000-0000000000dd'), 404, 'Company not found', 'COMPANY_NOT_FOUND'],
     [new InvalidCompanyDataError('domain'), 422, 'Invalid company data', 'INVALID_COMPANY_DATA'],
     [new FreeEmailDomainNotAllowedError(), 422, 'Free email domain not allowed', 'FREE_EMAIL_DOMAIN_NOT_ALLOWED'],
+    [new ContactNotFoundError('00000000-0000-7000-8000-0000000000cc'), 404, 'Contact not found', 'CONTACT_NOT_FOUND'],
+    [new InvalidContactDataError('email'), 422, 'Invalid contact data', 'INVALID_CONTACT_DATA'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
