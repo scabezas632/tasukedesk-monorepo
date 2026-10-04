@@ -1,6 +1,6 @@
 import { Product } from '../../src/products/domain/product.js';
 import type { ProductSnapshot } from '../../src/products/domain/product.js';
-import { ProductPrefixTakenError } from '../../src/products/domain/product.errors.js';
+import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../src/products/domain/product.errors.js';
 import type { ProductRepository } from '../../src/products/domain/product.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
@@ -17,10 +17,12 @@ export class InMemoryProductRepository implements ProductRepository {
     return Promise.resolve(row === undefined ? None : Some(Product.fromSnapshot(row)));
   }
 
-  save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError>> {
+  save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError>> {
     const snapshot = product.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Product', snapshot.id)));
-    if ([...this.rows.values()].some((row) => row.id !== snapshot.id && row.prefix === snapshot.prefix)) return Promise.resolve(Err(new ProductPrefixTakenError(snapshot.prefix)));
+    const others = [...this.rows.values()].filter((row) => row.id !== snapshot.id);
+    if (others.some((row) => row.prefix === snapshot.prefix)) return Promise.resolve(Err(new ProductPrefixTakenError(snapshot.prefix)));
+    if (snapshot.customerIdentity !== null && others.some((row) => row.customerIdentity?.issuer === snapshot.customerIdentity?.issuer)) return Promise.resolve(Err(new CustomerIssuerTakenError()));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...product.pullEvents());
     return Promise.resolve(Ok(undefined));

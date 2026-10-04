@@ -38,6 +38,18 @@ export class InvalidCustomerIdentityError extends DomainError {
   }
 }
 
+/**
+ * ADR-0023: one issuer belongs to ONE product. A token is verified with the keys of the product its widget names and must
+ * carry that product's issuer, so two products sharing one would let a token of the first open tickets of the second. Raised
+ * by the repository, whose unique index is the only race-free check. The message never carries the issuer.
+ */
+export class CustomerIssuerTakenError extends DomainError {
+  readonly code = 'CUSTOMER_ISSUER_TAKEN';
+  constructor() {
+    super('Another product already uses that customer token issuer');
+  }
+}
+
 /** Prefixes are unique across products (ADR-0018). Raised by the repository, whose unique index is the only race-free check. */
 export class ProductPrefixTakenError extends DomainError {
   readonly code = 'PRODUCT_PREFIX_TAKEN';

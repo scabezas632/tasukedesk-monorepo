@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
-import { ProductPrefixTakenError } from '../../../domain/product.errors.js';
+import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
 
@@ -69,6 +69,47 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       const second = aProduct('IBU', 'Another iBuilder');
       expect(expectErr(await world.repository.save(second), ProductPrefixTakenError).prefix).toBe('IBU');
       expect((await world.repository.findById(second.id)).isNone()).toBe(true);
+    });
+
+    // ADR-0023: a token is verified with the keys of the product its widget names and must carry that product's issuer; if two
+    // products shared an issuer, a token of one would open tickets of the other.
+    describe('one issuer per product (ADR-0023)', () => {
+      const withIssuer = (prefix: string, issuer: string): Product => {
+        const product = aProduct(prefix, `Product ${prefix}`);
+        expectOk(product.configureCustomerIdentity({ issuer, jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
+        return product;
+      };
+
+      it('refuses a second product with the same issuer, storing nothing of it', async () => {
+        expectOk(await world.repository.save(withIssuer('IBU', 'https://auth.acme.example.com')));
+        const rival = withIssuer('FIN', 'https://auth.acme.example.com');
+        expectErr(await world.repository.save(rival), CustomerIssuerTakenError);
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+      });
+
+      it('refuses to configure an issuer another product already has, keeping the stored product as it was', async () => {
+        expectOk(await world.repository.save(withIssuer('IBU', 'https://auth.acme.example.com')));
+        const other = aProduct('FIN');
+        expectOk(await world.repository.save(other));
+        const loaded = await stored(other);
+        expectOk(loaded.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://keys.example.org/jwks.json' }, ctx));
+        expectErr(await world.repository.save(loaded), CustomerIssuerTakenError);
+        expect((await stored(other)).toSnapshot().customerIdentity).toBeNull();
+      });
+
+      it('lets products with different issuers, and any number of products without one, coexist', async () => {
+        expectOk(await world.repository.save(withIssuer('IBU', 'https://auth.acme.example.com')));
+        expectOk(await world.repository.save(withIssuer('FIN', 'https://auth.other.example.org')));
+        for (const prefix of ['AAA', 'BBB', 'CCC']) expectOk(await world.repository.save(aProduct(prefix)));
+      });
+
+      it('lets a product keep, and save again, its own issuer', async () => {
+        const product = withIssuer('IBU', 'https://auth.acme.example.com');
+        expectOk(await world.repository.save(product));
+        const loaded = await stored(product);
+        expectOk(loaded.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/rotated.json' }, ctx));
+        expectOk(await world.repository.save(loaded));
+      });
     });
 
     it('lets products with different prefixes coexist', async () => {

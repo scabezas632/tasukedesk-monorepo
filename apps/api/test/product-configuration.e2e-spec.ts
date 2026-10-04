@@ -6,11 +6,13 @@ import { AddStatus } from '../src/products/application/add-status.js';
 import { AddTopic } from '../src/products/application/add-topic.js';
 import { ArchiveStatus } from '../src/products/application/archive-status.js';
 import { ArchiveTopic } from '../src/products/application/archive-topic.js';
+import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
 import { PublishWorkflowVersion } from '../src/products/application/publish-workflow-version.js';
 import { RenameStatus } from '../src/products/application/rename-status.js';
 import { RenameTopic } from '../src/products/application/rename-topic.js';
 import { SetDefaultNewStatus } from '../src/products/application/set-default-new-status.js';
+import { CustomerIssuerTakenError, InvalidCustomerIdentityError } from '../src/products/domain/product.errors.js';
 import { StatusReferencedByWorkflowError } from '../src/products/domain/status.errors.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import type { WorkflowRepository } from '../src/products/domain/workflow.repository.js';
@@ -73,6 +75,22 @@ describe('a product and its configuration through the app', () => {
       ['products.workflow-version-published', { productId, workflowId: workflow.id, from: null, to: 1 }],
     ]);
     expect(JSON.stringify(events)).not.toMatch(/Nuevo|Resuelto|Cerrado|iBuilder/);
+  });
+
+  it('configures how the product verifies its customers (ADR-0023): audited without the issuer or the URL, and one issuer per product', async () => {
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    const other = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'Finance', prefix: 'FIN' })).productId;
+    const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/.well-known/jwks.json' };
+
+    expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, ...identity, algorithms: ['ES256'] }));
+    expectErr(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(other), productId: other, ...identity }), CustomerIssuerTakenError);
+    expectErr(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer: identity.issuer, jwksUri: 'http://10.0.0.5/jwks.json' }), InvalidCustomerIdentityError);
+    await dispatcher.drain();
+
+    const entries = (await audit.listByAggregate('Product', productId)).filter((e) => e.eventType === 'products.customer-identity-configured');
+    expect(entries.map((e) => [e.actor, e.facts])).toEqual([[{ type: 'AGENT', id: '00000000-0000-7000-8000-00000000ad02' }, { productId }]]);
+    expect(JSON.stringify(await connection.collection('audit_entries').find({}).toArray())).not.toMatch(/auth\.acme\.example\.com|jwks/);
+    expect(await connection.collection('outbox').countDocuments({ type: 'products.customer-identity-configured' })).toBe(1); // the refused attempts left nothing
   });
 
   it('configures the product through the use cases: a status, the next workflow version on top of it, and topics', async () => {

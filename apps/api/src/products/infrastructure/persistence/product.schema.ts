@@ -41,3 +41,7 @@ export const ProductSchema = new Schema<ProductDoc>(
 // Ticket numbers are `{prefix}-{sequence}` (ADR-0018): two products with one prefix would mint the same numbers. The unique
 // index, not a read before the write, is what makes two concurrent creations of one prefix impossible.
 ProductSchema.index({ prefix: 1 }, { unique: true });
+// ADR-0023: one customer token issuer belongs to one product, so a token of a product never opens tickets of another. Partial:
+// only products that configured one are indexed (the others hold `null`), and the loser of two concurrent writers fails with a duplicate key.
+export const CUSTOMER_ISSUER_INDEX_KEY = { 'customerIdentity.issuer': 1 } as const;
+ProductSchema.index(CUSTOMER_ISSUER_INDEX_KEY, { unique: true, partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });

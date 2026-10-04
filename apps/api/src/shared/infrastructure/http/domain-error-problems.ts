@@ -26,6 +26,7 @@ import {
 } from '../../../contacts/domain/company.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
 import {
+  CustomerIssuerTakenError,
   InvalidCustomerIdentityError,
   InvalidProductDataError,
   ProductAdministrationNotAllowedError,
@@ -80,6 +81,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ProductNotFoundError, 404, 'Product not found'],
   [InvalidProductDataError, 422, 'Invalid product data'],
   [InvalidCustomerIdentityError, 422, 'Invalid customer identity'],
+  [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],
   [TeamNotFoundError, 404, 'Team not found'],
   [InvalidTeamDataError, 422, 'Invalid team data'],

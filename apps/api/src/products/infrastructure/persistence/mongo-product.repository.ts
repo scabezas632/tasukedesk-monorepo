@@ -5,7 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
-import { ProductPrefixTakenError } from '../../domain/product.errors.js';
+import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import type { ProductDoc } from './product.schema.js';
@@ -28,7 +28,7 @@ export class MongoProductRepository implements ProductRepository {
     }));
   }
 
-  async save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError>> {
+  async save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError>> {
     const s = product.toSnapshot();
     try {
       return await this.writer.saveAggregate(this.model, product, {
@@ -36,8 +36,9 @@ export class MongoProductRepository implements ProductRepository {
         document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity } },
       });
     } catch (error) {
-      // The writer rethrows violations of indexes other than _id: only this repository knows what the prefix index means.
+      // The writer rethrows violations of indexes other than _id: only this repository knows what the prefix and issuer indexes mean.
       if (isDuplicateKeyOn(error, 'prefix')) return Err(new ProductPrefixTakenError(s.prefix));
+      if (isDuplicateKeyOn(error, 'customerIdentity.issuer')) return Err(new CustomerIssuerTakenError());
       throw error;
     }
   }

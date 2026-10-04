@@ -10,6 +10,7 @@ import { AddStatus } from './application/add-status.js';
 import { AddTopic } from './application/add-topic.js';
 import { ArchiveStatus } from './application/archive-status.js';
 import { ArchiveTopic } from './application/archive-topic.js';
+import { ConfigureCustomerIdentity } from './application/configure-customer-identity.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
 import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
 import { RenameStatus } from './application/rename-status.js';
@@ -43,7 +44,7 @@ import {
 type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
 const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
 
-/** What the products module provides for the product's configuration (ADR-0020: statuses, workflow, topics), kept out of the module to keep it readable. */
+/** What the products module provides for the product's configuration (ADR-0020: statuses, workflow, topics; ADR-0023: the customer identity), kept out of the module to keep it readable. */
 export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   { provide: STATUS_CATALOG_MODEL, useFactory: (connection: Connection) => connection.model<StatusCatalogDoc>('StatusCatalog', StatusCatalogSchema), inject: [MONGO_CONNECTION] },
   { provide: WORKFLOW_MODEL, useFactory: (connection: Connection) => connection.model<WorkflowDoc>('Workflow', WorkflowSchema), inject: [MONGO_CONNECTION] },
@@ -86,6 +87,11 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (products: ProductRepository, topics: TopicRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new AddTopic(products, topics, policy, uow, contexts),
     inject: [PRODUCT_REPOSITORY, TOPIC_REPOSITORY, ...COMMON],
   },
+  {
+    provide: ConfigureCustomerIdentity,
+    useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureCustomerIdentity(products, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ...COMMON],
+  },
   ...[RenameTopic, ArchiveTopic].map((useCase) => ({
     provide: useCase,
     useFactory: (topics: TopicRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(topics, policy, uow, contexts),
@@ -95,6 +101,6 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, ConfigureCustomerIdentity,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_REPOSITORY,
 ];

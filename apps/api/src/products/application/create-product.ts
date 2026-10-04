@@ -4,7 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../domain/product.errors.js';
+import type { CustomerIssuerTakenError, InvalidProductDataError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../domain/product.errors.js';
 import { Product } from '../domain/product.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { StatusCatalog } from '../domain/status-catalog.js';
@@ -21,7 +21,8 @@ export interface CreateProductCommand {
   readonly correlationId?: string;
 }
 
-export type CreateProductError = ProductAdministrationNotAllowedError | InvalidProductDataError | ProductPrefixTakenError | ConcurrencyError;
+// `CustomerIssuerTakenError` is in the repository's contract but cannot happen here: a new product has no customer identity yet.
+export type CreateProductError = ProductAdministrationNotAllowedError | InvalidProductDataError | ProductPrefixTakenError | CustomerIssuerTakenError | ConcurrencyError;
 
 /**
  * ADR-0017: PLATFORM_ADMIN only. ADR-0020: the same transaction seeds the product's seven statuses (with the default

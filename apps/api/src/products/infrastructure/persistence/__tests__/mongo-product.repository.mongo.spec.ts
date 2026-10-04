@@ -14,7 +14,7 @@ import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-b
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
-import { ProductPrefixTakenError } from '../../../domain/product.errors.js';
+import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
 import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
@@ -46,7 +46,8 @@ describe('MongoProductRepository', () => {
   productRepositoryContract(() => Promise.resolve({ repository, reset }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two products never share an id
-  const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, system()));
 
   it('writes the event with the aggregate, validated against the products contracts, without the name', async () => {
     await reset();
@@ -67,9 +68,27 @@ describe('MongoProductRepository', () => {
     expect(raw?.['customerIdentity']).toBeNull();
   });
 
-  it('has exactly one unique index besides _id: the prefix', async () => {
+  it('has exactly two unique indexes besides _id: the prefix and, partial, the customer token issuer (ADR-0023)', async () => {
     const unique = (await products.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ prefix: 1 }]);
+    expect(unique.map((i) => i.key)).toEqual([{ prefix: 1 }, { 'customerIdentity.issuer': 1 }]);
+    expect(unique.find((i) => 'customerIdentity.issuer' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });
+  });
+
+  // Two admins that both found the issuer free and both take it: only the unique index can stop that.
+  it('lets exactly one of two concurrent products take the same issuer, leaving the loser without its event', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await reset();
+      const [a, b] = [aProduct('AAA'), aProduct('BBB')];
+      expectOk(await repository.save(a));
+      expectOk(await repository.save(b));
+      const [la, lb] = [(await repository.findById(a.id)).unwrap(), (await repository.findById(b.id)).unwrap()];
+      for (const product of [la, lb]) expectOk(product.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, system()));
+      const results = await Promise.all([repository.save(la), repository.save(lb)]);
+      expect(results.filter((r) => r.isOk())).toHaveLength(1);
+      expectErr(results.find((r) => r.isErr()) as (typeof results)[number], CustomerIssuerTakenError);
+      expect(await products.countDocuments({ 'customerIdentity.issuer': 'https://auth.acme.example.com' })).toBe(1);
+      expect(await outbox.countDocuments({ type: 'products.customer-identity-configured' })).toBe(1); // the loser's transaction rolled its event back
+    }
   });
 
   it('refuses a taken prefix without leaving an outbox row, and only the second of two concurrent creations loses', async () => {
