@@ -1,0 +1,94 @@
+import type { Provider } from '@nestjs/common';
+import type { Connection, Model } from 'mongoose';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { AddStatus } from './application/add-status.js';
+import { AddTopic } from './application/add-topic.js';
+import { ArchiveStatus } from './application/archive-status.js';
+import { ArchiveTopic } from './application/archive-topic.js';
+import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
+import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
+import { RenameStatus } from './application/rename-status.js';
+import { RenameTopic } from './application/rename-topic.js';
+import { SetDefaultNewStatus } from './application/set-default-new-status.js';
+import type { ProductRepository } from './domain/product.repository.js';
+import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
+import type { TeamRepository } from './domain/team.repository.js';
+import type { TopicRepository } from './domain/topic.repository.js';
+import type { WorkflowRepository } from './domain/workflow.repository.js';
+import { MongoStatusCatalogRepository } from './infrastructure/persistence/mongo-status-catalog.repository.js';
+import { MongoTopicRepository } from './infrastructure/persistence/mongo-topic.repository.js';
+import { MongoWorkflowRepository } from './infrastructure/persistence/mongo-workflow.repository.js';
+import { StatusCatalogSchema } from './infrastructure/persistence/status-catalog.schema.js';
+import type { StatusCatalogDoc } from './infrastructure/persistence/status-catalog.schema.js';
+import { TopicSchema } from './infrastructure/persistence/topic.schema.js';
+import type { TopicDoc } from './infrastructure/persistence/topic.schema.js';
+import { WorkflowSchema } from './infrastructure/persistence/workflow.schema.js';
+import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
+import {
+  PRODUCT_REPOSITORY,
+  STATUS_CATALOG_MODEL,
+  STATUS_CATALOG_REPOSITORY,
+  TEAM_REPOSITORY,
+  TOPIC_MODEL,
+  TOPIC_REPOSITORY,
+  WORKFLOW_MODEL,
+  WORKFLOW_REPOSITORY,
+} from './products.tokens.js';
+
+type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
+const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
+
+/** What the products module provides for the product's configuration (ADR-0020: statuses, workflow, topics), kept out of the module to keep it readable. */
+export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
+  { provide: STATUS_CATALOG_MODEL, useFactory: (connection: Connection) => connection.model<StatusCatalogDoc>('StatusCatalog', StatusCatalogSchema), inject: [MONGO_CONNECTION] },
+  { provide: WORKFLOW_MODEL, useFactory: (connection: Connection) => connection.model<WorkflowDoc>('Workflow', WorkflowSchema), inject: [MONGO_CONNECTION] },
+  { provide: TOPIC_MODEL, useFactory: (connection: Connection) => connection.model<TopicDoc>('Topic', TopicSchema), inject: [MONGO_CONNECTION] },
+  {
+    provide: STATUS_CATALOG_REPOSITORY,
+    useFactory: (model: Model<StatusCatalogDoc>, writer: AggregateWriter) => new MongoStatusCatalogRepository(model, writer),
+    inject: [STATUS_CATALOG_MODEL, AGGREGATE_WRITER],
+  },
+  {
+    provide: WORKFLOW_REPOSITORY,
+    useFactory: (model: Model<WorkflowDoc>, writer: AggregateWriter) => new MongoWorkflowRepository(model, writer),
+    inject: [WORKFLOW_MODEL, AGGREGATE_WRITER],
+  },
+  {
+    provide: TOPIC_REPOSITORY,
+    useFactory: (model: Model<TopicDoc>, writer: AggregateWriter) => new MongoTopicRepository(model, writer),
+    inject: [TOPIC_MODEL, AGGREGATE_WRITER],
+  },
+  { provide: ProductConfigurationPolicy, useFactory: () => new ProductConfigurationPolicy() },
+  ...[AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus].map((useCase) => ({
+    provide: useCase,
+    useFactory: (catalogs: StatusCatalogRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(catalogs, policy, uow, contexts),
+    inject: [STATUS_CATALOG_REPOSITORY, ...COMMON],
+  })),
+  {
+    provide: PublishWorkflowVersion,
+    useFactory: (workflows: WorkflowRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new PublishWorkflowVersion(workflows, catalogs, teams, policy, uow, contexts),
+    inject: [WORKFLOW_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, ...COMMON],
+  },
+  {
+    provide: AddTopic,
+    useFactory: (products: ProductRepository, topics: TopicRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new AddTopic(products, topics, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, TOPIC_REPOSITORY, ...COMMON],
+  },
+  ...[RenameTopic, ArchiveTopic].map((useCase) => ({
+    provide: useCase,
+    useFactory: (topics: TopicRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(topics, policy, uow, contexts),
+    inject: [TOPIC_REPOSITORY, ...COMMON],
+  })),
+];
+
+/** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
+export const PRODUCT_CONFIGURATION_EXPORTS = [
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic,
+  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_REPOSITORY,
+];

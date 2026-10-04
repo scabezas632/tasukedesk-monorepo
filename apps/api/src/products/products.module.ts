@@ -1,6 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
-import { productsEventSchemas } from '@tasuke/contracts';
+import { productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { Connection, Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
@@ -27,6 +27,7 @@ import { RemoveTeamMember } from './application/remove-team-member.js';
 import { TeamAdministrationPolicy } from './application/team-administration.policy.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
+import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
 import { NoTicketsYetOwnershipReader } from './infrastructure/no-tickets-yet-ownership.reader.js';
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
@@ -54,7 +55,8 @@ class ProductsEventRegistration implements OnModuleInit {
   constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
 
   onModuleInit(): void {
-    for (const [type, schema] of Object.entries(productsEventSchemas)) this.schemas.register(type, schema);
+    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas };
+    for (const [type, schema] of Object.entries(all)) this.schemas.register(type, schema);
   }
 }
 
@@ -75,11 +77,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
 }
 
 /**
- * Products context (ADR-0017, ADR-0019, ADR-0025): products with their immutable prefix, and teams with their level and
- * members. No HTTP endpoints yet: the use cases are exported for the admin API of a later slice. It serves two ports of
- * the identity context (`TEAM_MEMBERSHIP_DIRECTORY`, `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and asks one of it
- * (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`); neither context imports the other's domain. Slice 7 replaces
- * `TEAM_TICKET_OWNERSHIP_READER`; the workflow, statuses and topics seeded by ADR-0020 arrive with their own slice.
+ * Products context (ADR-0017, ADR-0019, ADR-0020, ADR-0025): products with their immutable prefix, teams with their level
+ * and members, and the product's configuration: statuses on fixed categories, the versioned workflow and topics
+ * (`product-configuration.providers.ts`). No HTTP endpoints yet: the use cases are exported
+ * for the admin API of a later slice. It serves two ports of the identity context (`TEAM_MEMBERSHIP_DIRECTORY`,
+ * `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and asks one of it (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`);
+ * neither context imports the other's domain. Slice 7 replaces `TEAM_TICKET_OWNERSHIP_READER`.
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule],
@@ -139,9 +142,14 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (products: ProductRepository, teams: TeamRepository) => new ProductReadiness(products, teams),
       inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
     },
+    ...PRODUCT_CONFIGURATION_PROVIDERS,
     ProductsEventRegistration,
     ProductsHandlerRegistration,
   ],
-  exports: [CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY],
+  exports: [
+    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
+    ...PRODUCT_CONFIGURATION_EXPORTS,
+  ],
 })
 export class ProductsModule {}

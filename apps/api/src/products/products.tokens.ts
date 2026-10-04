@@ -2,6 +2,12 @@ export const PRODUCT_MODEL = Symbol('ProductModel');
 export const TEAM_MODEL = Symbol('TeamModel');
 export const PRODUCT_REPOSITORY = Symbol('ProductRepository');
 export const TEAM_REPOSITORY = Symbol('TeamRepository');
+export const STATUS_CATALOG_MODEL = Symbol('StatusCatalogModel');
+export const STATUS_CATALOG_REPOSITORY = Symbol('StatusCatalogRepository');
+export const WORKFLOW_MODEL = Symbol('WorkflowModel');
+export const WORKFLOW_REPOSITORY = Symbol('WorkflowRepository');
+export const TOPIC_MODEL = Symbol('TopicModel');
+export const TOPIC_REPOSITORY = Symbol('TopicRepository');
 /** `AgentProductAccessQuery`: implemented by the identity context (its `AgentStoreModule` provides it). */
 export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
 /** `TeamTicketOwnershipReader`: `NoTicketsYetOwnershipReader` until slice 7 (ticketing) replaces it. */
