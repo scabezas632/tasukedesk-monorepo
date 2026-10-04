@@ -13,7 +13,7 @@ coverage/
 # Environment and secrets
 .env
 .env.*
-!.env.example
+!.env.template
 
 # Local tooling state
 .atl/

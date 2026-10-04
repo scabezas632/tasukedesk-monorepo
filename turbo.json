@@ -17,7 +17,7 @@
     },
     "lint": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "eslint.config.*", "$TURBO_ROOT$/eslint.config.mjs", "$TURBO_ROOT$/tsconfig.base.json"],
+      "inputs": ["$TURBO_DEFAULT$", "eslint.config.*", "$TURBO_ROOT$/eslint.config.*", "$TURBO_ROOT$/tsconfig.base.json"],
       "outputs": []
     },
     "typecheck": {

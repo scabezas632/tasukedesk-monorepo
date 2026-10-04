@@ -99,7 +99,7 @@ stop and ask.
 ## Commands
 
 One-time setup per developer machine: `corepack enable` (the pnpm version comes from
-`packageManager` in `package.json`) and `cp .env.example .env`.
+`packageManager` in `package.json`) and `cp .env.template .env`.
 
 ```bash
 corepack enable                      # once; then plain `pnpm` works
