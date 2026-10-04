@@ -5,7 +5,8 @@ import type { Connection, Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
-import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -21,10 +22,12 @@ import { ProductCreationPolicy } from './application/product-creation.policy.js'
 import { ProductReadiness } from './application/product-readiness.js';
 import type { AgentProductAccessQuery } from './application/ports/agent-product-access.query.js';
 import type { TeamTicketOwnershipReader } from './application/ports/team-ticket-ownership.reader.js';
+import { RemoveAgentFromProductTeams } from './application/remove-agent-from-product-teams.js';
 import { RemoveTeamMember } from './application/remove-team-member.js';
 import { TeamAdministrationPolicy } from './application/team-administration.policy.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
+import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
 import { NoTicketsYetOwnershipReader } from './infrastructure/no-tickets-yet-ownership.reader.js';
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
 import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.repository.js';
@@ -52,6 +55,22 @@ class ProductsEventRegistration implements OnModuleInit {
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(productsEventSchemas)) this.schemas.register(type, schema);
+  }
+}
+
+/**
+ * Registers the products consumers of other contexts' events before the dispatcher starts (a late registration fails
+ * the boot, see `EventHandlerRegistry`): revoking a product role in identity removes the agent from that product's teams.
+ */
+@Injectable()
+class ProductsHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
+    @Inject(RemoveAgentFromProductTeams) private readonly removeAgent: RemoveAgentFromProductTeams,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(new ProductRoleRevokedHandler(this.removeAgent));
   }
 }
 
@@ -111,11 +130,17 @@ class ProductsEventRegistration implements OnModuleInit {
       inject: [TEAM_REPOSITORY, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: RemoveAgentFromProductTeams,
+      useFactory: (teams: TeamRepository, agents: AgentProductAccessQuery, uow: UnitOfWork, contexts: DomainContextFactory) => new RemoveAgentFromProductTeams(teams, agents, uow, contexts),
+      inject: [TEAM_REPOSITORY, AGENT_PRODUCT_ACCESS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: ProductReadiness,
       useFactory: (products: ProductRepository, teams: TeamRepository) => new ProductReadiness(products, teams),
       inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
     },
     ProductsEventRegistration,
+    ProductsHandlerRegistration,
   ],
   exports: [CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY],
 })
