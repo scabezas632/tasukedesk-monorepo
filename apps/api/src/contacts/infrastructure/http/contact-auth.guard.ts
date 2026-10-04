@@ -92,7 +92,9 @@ export class ContactAuthGuard implements CanActivate {
     if (resolved.isErr()) {
       const error = resolved.unwrapErr();
       if (error instanceof InvalidContactDataError) return this.reject('INVALID_CLAIMS'); // claims a contact cannot be made of
-      throw new DomainProblemException(error); // a conflict that persisted: the caller may retry
+      // Only a lost race that kept losing is left (a duplicate address or identity, a stale write; ADR-0032). It is not the caller's
+      // credential, so it is neither a 401 nor an authentication failure in the log: it goes back as the 409 it is, and a retry may succeed.
+      throw new DomainProblemException(error);
     }
     const { contactId, companyId } = resolved.unwrap();
     // The scope is the product's word AND a company to scope to: a company-wide view of nothing is no view at all.

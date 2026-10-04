@@ -19,6 +19,7 @@ import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/htt
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
+import { RETRY_AFTER_SECONDS } from '../src/shared/infrastructure/http/problem-details.filter.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
@@ -251,6 +252,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
     const res = await whoAmI(await customerToken({ claims: { iss: 'https://auth.down.example.net' } }), productDown).expect(503);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.headers['www-authenticate']).toBeUndefined();
+    expect(res.headers['retry-after']).toBe(RETRY_AFTER_SECONDS); // the same hint the agent token exchange gives: the outage is the product's key set, a retry may succeed
     expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 503, code: 'CUSTOMER_IDENTITY_UNAVAILABLE', detail: 'An unexpected error occurred' });
     expect(JSON.stringify(res.body)).not.toMatch(/keys\.down|jwks|timeout/i);
     expect(lines.join('\n')).toContain(`contact_auth_identity_unavailable product=${productDown} reason=JWKS_TIMEOUT`);

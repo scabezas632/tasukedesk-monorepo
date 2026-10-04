@@ -1,0 +1,76 @@
+import { Logger } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, Ok, Some } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import type { ResolveContact, ResolveContactError, ResolvedContact } from '../../application/resolve-contact.js';
+import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
+import type { CustomerTokenClaims, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
+import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain/contact.errors.js';
+import { CustomerAuthenticationFailedError } from '../../domain/customer-authentication.errors.js';
+import { ContactAuthGuard } from '../http/contact-auth.guard.js';
+import type { ContactActor } from '../http/contact-auth.guard.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const SECRET_EMAIL = 'canary-guard@example.test';
+const SECRET_NAME = 'Canary Guard';
+const SECRET_USER = 'canary-guard-user';
+
+const claims: CustomerTokenClaims = { externalUserId: SECRET_USER, email: SECRET_EMAIL, displayName: SECRET_NAME, companyScope: false };
+
+describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after the token is verified', () => {
+  let outcome: Result<ResolvedContact, ResolveContactError>;
+  let lines: string[];
+  const request: { headers: Record<string, string>; tasukeContact?: ContactActor } = { headers: {} };
+  const lookup: CustomerIdentityLookup = {
+    findByProductKey: () => Promise.resolve(Some({ productId: PRODUCT, config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256'] } })),
+  };
+  const verifier: CustomerTokenVerifier = { verify: () => Promise.resolve(Ok(claims)) };
+  const resolve = { execute: () => Promise.resolve(outcome) } as unknown as ResolveContact;
+  const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+  const guard = new ContactAuthGuard(lookup, verifier, resolve);
+  const failure = async (): Promise<unknown> => guard.canActivate(context).then(() => undefined, (error: unknown) => error);
+
+  beforeEach(() => {
+    request.headers = { 'product-key': PRODUCT, authorization: 'Bearer a.b.c' };
+    delete request.tasukeContact;
+    lines = [];
+    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation((message: unknown) => void lines.push(String(message)));
+    outcome = Ok({ contactId: CONTACT, companyId: null, created: false });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('leaves the CONTACT actor of the resolved contact on the request', async () => {
+    expect(await guard.canActivate(context)).toBe(true);
+    expect(request.tasukeContact).toEqual({ type: 'CONTACT', contactId: CONTACT, productId: PRODUCT, companyScope: false });
+  });
+
+  // R3-guard-conflict-path-untested: a resolution that lost a race and kept losing is handed back (ADR-0032) as the conflict
+  // it is, not as a bad credential (401) and not as a success with a half-resolved contact.
+  it.each([
+    ['a duplicate address that persisted', new ContactAlreadyExistsError('EMAIL')],
+    ['a duplicate identity that persisted', new ContactAlreadyExistsError('IDENTITY')],
+    ['a stale write that persisted', new ConcurrencyError('Contact', CONTACT)],
+  ])('hands %s back as that domain error for the 409 problem, with no actor and no personal data in the log', async (_, error) => {
+    outcome = Err(error);
+    const thrown = await failure();
+    expect(thrown).toBeInstanceOf(DomainProblemException);
+    expect((thrown as DomainProblemException).domainError).toBe(error);
+    expect((thrown as DomainProblemException).headers).toEqual({}); // a conflict is not a challenge: no WWW-Authenticate
+    expect(request.tasukeContact).toBeUndefined();
+    expect(lines.join('\n')).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_NAME}|${SECRET_USER}`));
+  });
+
+  it('answers the same generic 401 challenge as any bad credential for claims a contact cannot be made of', async () => {
+    outcome = Err(new InvalidContactDataError('displayName'));
+    const thrown = (await failure()) as DomainProblemException;
+    expect(thrown.domainError).toBeInstanceOf(CustomerAuthenticationFailedError);
+    expect(thrown.headers).toEqual({ 'WWW-Authenticate': 'Bearer' });
+    expect(request.tasukeContact).toBeUndefined();
+  });
+});

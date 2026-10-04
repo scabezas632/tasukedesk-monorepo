@@ -6,5 +6,5 @@ export const CONTACT_REPOSITORY = Symbol('ContactRepository');
 export const FREE_EMAIL_PROVIDERS = Symbol('FreeEmailProviders');
 /** `CustomerIdentityLookup`: which product a widget key names and how it verifies its customers. Implemented by the products context. */
 export const CUSTOMER_IDENTITY_LOOKUP = Symbol('CustomerIdentityLookup');
-/** `JoseCustomerTokenVerifier`: verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
+/** `CustomerTokenVerifier` (implemented over jose by `JoseCustomerTokenVerifier`): verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
 export const CUSTOMER_TOKEN_VERIFIER = Symbol('CustomerTokenVerifier');
