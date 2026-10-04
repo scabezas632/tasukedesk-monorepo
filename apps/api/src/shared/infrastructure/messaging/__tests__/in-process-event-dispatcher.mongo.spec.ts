@@ -309,6 +309,48 @@ describe('InProcessEventDispatcher', () => {
       expect(await dispatcher.drain()).toBe(0);
     });
 
+    it('lets a slow but live worker publish the row that a sweeper already failed for an expired last-attempt lease', async () => {
+      const id = await commitEvent(); // maxAttempts is 3
+      await outbox.updateOne({ _id: toBinary(id) }, { $set: { attempts: 2 } });
+      const sweeper = makeDispatcher('sweeper');
+      const slow = new RecordingHandler('audit');
+      registry.register({
+        consumer: 'audit',
+        eventTypes: '*',
+        handle: async (event) => {
+          clock.advance({ seconds: 31 }); // the lease expires while this handler still runs
+          await sweeper.drain(); // another replica fails the row: attempts are used up
+          expect(await row(id)).toMatchObject({ status: 'failed' });
+          await slow.handle(event);
+        },
+      });
+      await makeDispatcher('slow-worker').drain();
+      expect(slow.ids).toEqual([id]);
+      expect(await row(id)).toMatchObject({ status: 'published', claimedBy: 'slow-worker', attempts: 3, lastError: null });
+    });
+
+    it('does not let a worker that lost its claim to a newer attempt overwrite the row', async () => {
+      const id = await commitEvent();
+      const first = makeDispatcher('first');
+      const second = makeDispatcher('second');
+      const handler = new RecordingHandler('audit');
+      let reclaimed = false;
+      registry.register({
+        consumer: 'audit',
+        eventTypes: '*',
+        handle: async (event) => {
+          if (!reclaimed) {
+            reclaimed = true;
+            clock.advance({ seconds: 31 });
+            await second.drain(); // reclaims (attempt 2) and publishes
+          }
+          await handler.handle(event);
+        },
+      });
+      await first.drain();
+      expect(await row(id)).toMatchObject({ status: 'published', claimedBy: 'second', attempts: 2 });
+    });
+
     it('still reclaims an expired lease on the last allowed attempt', async () => {
       const handler = new RecordingHandler('audit');
       registry.register(handler);

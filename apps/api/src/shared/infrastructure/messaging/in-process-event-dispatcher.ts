@@ -208,8 +208,15 @@ export class InProcessEventDispatcher implements EventDispatcher {
         await this.inbox.runOnce(handler.consumer, envelope, () => handler.handle(envelope));
       }
       // A crash right here redelivers the event on the next claim: the inbox absorbs it.
+      // Only this claim (worker AND attempt) may publish. A slow but live worker also wins over a sweeper that
+      // failed the row for an expired last-attempt lease: its handler did finish, so `published` is the truth.
       await this.outbox.updateOne(
-        { _id: doc._id, status: OutboxStatus.CLAIMED, claimedBy: this.options.workerId },
+        {
+          _id: doc._id,
+          claimedBy: this.options.workerId,
+          attempts: doc.attempts,
+          $or: [{ status: OutboxStatus.CLAIMED }, { status: OutboxStatus.FAILED, 'lastError.code': LEASE_EXHAUSTED_CODE }],
+        },
         { $set: { status: OutboxStatus.PUBLISHED, publishedAt: this.clock.now(), leaseExpiresAt: null, lastError: null } },
       );
     } catch (error) {
@@ -242,13 +249,14 @@ export class InProcessEventDispatcher implements EventDispatcher {
     this.logger.warn(`outbox_dispatch_retry_scheduled eventId=${eventIdOf(doc)} type=${typeOf(doc)} attempts=${doc.attempts} ${describeError(error)}`);
   }
 
-  /** Filter that only matches while this worker still holds the claim. */
+  /** Filter that only matches while this worker still holds this very claim (worker and attempt number). */
   private mine(doc: OutboxDoc) {
-    return { _id: doc._id, status: OutboxStatus.CLAIMED, claimedBy: this.options.workerId };
+    return { _id: doc._id, status: OutboxStatus.CLAIMED, claimedBy: this.options.workerId, attempts: doc.attempts };
   }
 }
 
-const LEASE_EXHAUSTED: OutboxLastError = { name: 'LeaseExpired', code: 'MAX_ATTEMPTS_EXHAUSTED' };
+const LEASE_EXHAUSTED_CODE = 'MAX_ATTEMPTS_EXHAUSTED';
+const LEASE_EXHAUSTED: OutboxLastError = { name: 'LeaseExpired', code: LEASE_EXHAUSTED_CODE };
 
 const eventIdOf = (doc: OutboxDoc): string => fromBinary(doc._id);
 
