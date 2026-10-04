@@ -41,12 +41,12 @@ const MAX_EXTERNAL_USER_ID = 255;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
 /** A name as it is kept and measured: no surrounding blanks, in one Unicode form. `undefined` when it cannot be a display name. */
-function cleanDisplayName(raw: string): string | undefined {
+export function cleanDisplayName(raw: string): string | undefined {
   const name = raw.trim().normalize('NFC');
   return name === '' || name.length > MAX_NAME || CONTROL_CHARACTER.test(name) ? undefined : name; // a line break would travel into message headers
 }
 
-function isValidIdentity(identity: ExternalIdentity): boolean {
+export function isValidExternalIdentity(identity: ExternalIdentity): boolean {
   const { productId, externalUserId } = identity;
   return isCanonicalUuid(productId) && externalUserId !== '' && externalUserId.length <= MAX_EXTERNAL_USER_ID && !CONTROL_CHARACTER.test(externalUserId);
 }
@@ -71,7 +71,7 @@ export class Contact extends AggregateRoot<string> {
     if (displayName === undefined) return Err(new InvalidContactDataError('displayName'));
     const companyId = input.companyId ?? null;
     if (companyId !== null && !isCanonicalUuid(companyId)) return Err(new InvalidContactDataError('companyId'));
-    if (input.identity !== undefined && !isValidIdentity(input.identity)) return Err(new InvalidContactDataError('identity'));
+    if (input.identity !== undefined && !isValidExternalIdentity(input.identity)) return Err(new InvalidContactDataError('identity'));
     const identities = input.identity === undefined ? [] : [{ productId: input.identity.productId, externalUserId: input.identity.externalUserId }];
     const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities });
     contact.emit(CONTACT_CREATED, { companyId }, ctx);
@@ -105,7 +105,7 @@ export class Contact extends AggregateRoot<string> {
    * can hold several accounts of a product, so a second identity of a product is allowed.
    */
   linkIdentity(identity: ExternalIdentity, ctx: DomainContext): Result<void, InvalidContactDataError> {
-    if (!isValidIdentity(identity)) return Err(new InvalidContactDataError('identity'));
+    if (!isValidExternalIdentity(identity)) return Err(new InvalidContactDataError('identity'));
     if (this.hasIdentity(identity)) return Ok(undefined);
     if (this.state.identities.length >= MAX_IDENTITIES) return Err(new InvalidContactDataError('identity'));
     this.state = { ...this.state, identities: [...this.state.identities, { productId: identity.productId, externalUserId: identity.externalUserId }] };

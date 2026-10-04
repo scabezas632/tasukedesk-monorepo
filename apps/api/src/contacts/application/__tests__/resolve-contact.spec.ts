@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-company.repository.js';
+import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-contact.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
+import { Company } from '../../domain/company.js';
+import { Contact } from '../../domain/contact.js';
+import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain/contact.errors.js';
+import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
+import { ResolveContact } from '../resolve-contact.js';
+import type { ResolveContactCommand } from '../resolve-contact.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'contact-authentication' };
+const JANE = 'jane.doe@acme.example.com';
+
+describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
+  let contacts: InMemoryContactRepository;
+  let companies: InMemoryCompanyRepository;
+  let resolve: ResolveContact;
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  const seed = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+  const providers = new StaticFreeEmailProviders();
+
+  beforeEach(() => {
+    contacts = new InMemoryContactRepository();
+    companies = new InMemoryCompanyRepository();
+    resolve = new ResolveContact(contacts, companies, providers, new InMemoryUnitOfWork(), contexts);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const aCompany = async (name: string, ...domains: string[]): Promise<string> => {
+    const company = expectOk(Company.create({ name }, seed));
+    for (const domain of domains) expectOk(company.addDomain(domain, providers, seed));
+    expectOk(await companies.save(company));
+    return company.id;
+  };
+  const claims = (override: Partial<NonNullable<ResolveContactCommand['systemUser']>> = {}) => ({
+    productId: PRODUCT,
+    externalUserId: 'user-4711',
+    email: JANE,
+    displayName: 'Jane Doe',
+    ...override,
+  });
+  const fromToken = (override: Partial<NonNullable<ResolveContactCommand['systemUser']>> = {}, extra: Partial<ResolveContactCommand> = {}) =>
+    resolve.execute({ actor: SYSTEM, systemUser: claims(override), ...extra });
+  const fromEmail = (email: string, displayName?: string) => resolve.execute({ actor: SYSTEM, email, ...(displayName === undefined ? {} : { displayName }) });
+  const snapshotOf = async (id: string) => (await contacts.findById(id)).unwrap().toSnapshot();
+  const eventTypes = () => contacts.outbox.map((e) => e.type);
+
+  describe('step 1: the system user identified by the signed token of a product (ADR-0023)', () => {
+    it('creates the contact from the claims on the first sight, with the identity linked, and answers its id', async () => {
+      const result = expectOk(await fromToken({}, { correlationId: 'corr-1' }));
+      expect(result).toEqual({ contactId: expect.any(String), companyId: null, created: true });
+      expect(await snapshotOf(result.contactId)).toMatchObject({ email: JANE, displayName: 'Jane Doe', companyId: null, identities: [{ productId: PRODUCT, externalUserId: 'user-4711' }] });
+      expect(contacts.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([
+        ['contacts.contact-created', { type: 'SYSTEM', id: 'contact-authentication' }, 'corr-1'],
+        ['contacts.contact-identity-linked', { type: 'SYSTEM', id: 'contact-authentication' }, 'corr-1'],
+      ]);
+    });
+
+    it('finds the same contact every other time and writes nothing when the claims did not change', async () => {
+      const first = expectOk(await fromToken());
+      contacts.outbox.length = 0;
+      const again = expectOk(await fromToken());
+      expect(again).toEqual({ contactId: first.contactId, companyId: null, created: false });
+      expect(contacts.outbox).toEqual([]);
+      expect((await snapshotOf(first.contactId)).version).toBe(1); // not saved again
+    });
+
+    it('updates the address and the name when the product says they changed, recording only that', async () => {
+      const first = expectOk(await fromToken());
+      contacts.outbox.length = 0;
+      expectOk(await fromToken({ email: 'jane.new@acme.example.com', displayName: 'Jane D.' }));
+      expect(await snapshotOf(first.contactId)).toMatchObject({ email: 'jane.new@acme.example.com', displayName: 'Jane D.' });
+      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-details-changed', { contactId: first.contactId }]]);
+    });
+
+    it('keeps the old address, and does not merge, when the new one already belongs to another contact', async () => {
+      const mine = expectOk(await fromToken());
+      const other = expectOk(await fromEmail('taken@acme.example.com'));
+      expectOk(await fromToken({ email: 'taken@acme.example.com', displayName: 'Jane D.' }));
+      expect(await snapshotOf(mine.contactId)).toMatchObject({ email: JANE, displayName: 'Jane D.' }); // the name still follows the claims
+      expect((await snapshotOf(other.contactId)).identities).toEqual([]); // and the other contact was not touched
+    });
+
+    it('adopts the contact already known by that address and links the identity to it (step 2 follows step 1)', async () => {
+      const byEmail = expectOk(await fromEmail('JANE.DOE@acme.example.com', 'Jane from a signature'));
+      const byToken = expectOk(await fromToken());
+      expect(byToken).toEqual({ contactId: byEmail.contactId, companyId: null, created: false });
+      expect(await snapshotOf(byEmail.contactId)).toMatchObject({ displayName: 'Jane Doe', identities: [{ productId: PRODUCT, externalUserId: 'user-4711' }] });
+      expect(eventTypes()).toEqual(['contacts.contact-created', 'contacts.contact-identity-linked', 'contacts.contact-details-changed']);
+    });
+
+    it('trusts the identity over the address: the contact of the identity wins and the one of the address stays as it is', async () => {
+      const first = expectOk(await fromToken({ externalUserId: 'u-1', email: 'one@acme.example.com' }));
+      const second = expectOk(await fromEmail('two@acme.example.com'));
+      const result = expectOk(await fromToken({ externalUserId: 'u-1', email: 'two@acme.example.com' }));
+      expect(result.contactId).toBe(first.contactId);
+      expect((await snapshotOf(second.contactId)).identities).toEqual([]);
+    });
+
+    it('keeps the contacts of two products apart when their users have the same external id', async () => {
+      const a = expectOk(await fromToken({ productId: PRODUCT, externalUserId: 'u-1', email: 'a@acme.example.com' }));
+      const b = expectOk(await fromToken({ productId: OTHER_PRODUCT, externalUserId: 'u-1', email: 'b@acme.example.com' }));
+      expect(a.contactId).not.toBe(b.contactId);
+    });
+
+    it('links the company named in the claims when it exists, and never creates one from a claim', async () => {
+      const acme = await aCompany('Acme Construcciones');
+      const known = expectOk(await fromToken({ companyName: ' ACME construcciones ' }));
+      expect(known.companyId).toBe(acme);
+      const unknown = expectOk(await fromToken({ externalUserId: 'u-2', email: 'x@other.example.com', companyName: 'Nobody S.A.' }));
+      expect(unknown.companyId).toBeNull();
+      expect((await companies.findByName('Nobody S.A.')).isNone()).toBe(true);
+    });
+
+    it('lets the company of the claims win over the one of the domain, and moves a linked contact when the product says so', async () => {
+      const byDomain = await aCompany('By Domain', 'acme.example.com');
+      const byName = await aCompany('By Name');
+      const first = expectOk(await fromToken());
+      expect(first.companyId).toBe(byDomain);
+      contacts.outbox.length = 0;
+      const moved = expectOk(await fromToken({ companyName: 'By Name' }));
+      expect(moved.companyId).toBe(byName);
+      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: byDomain, to: byName }]]);
+    });
+  });
+
+  describe('steps 2 to 4: the e-mail channel and the API', () => {
+    it('creates the contact on the first sight, with the local part of the address as name when the sender gave none', async () => {
+      const result = expectOk(await fromEmail('  Jane.Doe@ACME.example.com '));
+      expect(result.created).toBe(true);
+      expect(await snapshotOf(result.contactId)).toMatchObject({ email: JANE, displayName: 'jane.doe', identities: [] });
+    });
+
+    it('takes the sender name for a new contact and finds the same contact again, however the address is typed', async () => {
+      const first = expectOk(await fromEmail('jane@acme.example.com', 'Jane Doe'));
+      const again = expectOk(await fromEmail('JANE@Acme.Example.com', 'Somebody else entirely'));
+      expect(again).toEqual({ contactId: first.contactId, companyId: null, created: false });
+      expect((await snapshotOf(first.contactId)).displayName).toBe('Jane Doe'); // a name in a mail header is not a claim to trust
+      expect(contacts.outbox.map((e) => e.type)).toEqual(['contacts.contact-created']);
+    });
+
+    it('step 3: links the company that owns the domain of the address', async () => {
+      const acme = await aCompany('Acme', 'acme.example.com');
+      const result = expectOk(await fromEmail('jane@acme.example.com'));
+      expect(result.companyId).toBe(acme);
+      expect((await snapshotOf(result.contactId)).companyId).toBe(acme);
+    });
+
+    it('step 3 excludes free providers: a company can never be found through gmail.com, even if one holds it in its data', async () => {
+      expectOk(await companies.save(Company.fromSnapshot({ id: '00000000-0000-7000-8000-0000000000e1', version: 0, name: 'Corrupt', domains: ['gmail.com'] })));
+      expect(expectOk(await fromEmail('someone@gmail.com')).companyId).toBeNull();
+      expect(expectOk(await fromEmail('someone@GMAIL.com')).companyId).toBeNull();
+    });
+
+    it('matches the whole domain: a subdomain, or a name that only ends like the domain, is not the company', async () => {
+      await aCompany('Acme', 'acme.example.com');
+      expect(expectOk(await fromEmail('a@mail.acme.example.com')).companyId).toBeNull();
+      expect(expectOk(await fromEmail('b@notacme.example.com')).companyId).toBeNull();
+    });
+
+    it('step 4: a contact without a company is created, and the company is picked up once it exists', async () => {
+      const first = expectOk(await fromEmail('jane@acme.example.com'));
+      expect(first.companyId).toBeNull();
+      const acme = await aCompany('Acme', 'acme.example.com');
+      contacts.outbox.length = 0;
+      const later = expectOk(await fromEmail('jane@acme.example.com'));
+      expect(later).toEqual({ contactId: first.contactId, companyId: acme, created: false });
+      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: null, to: acme }]]);
+    });
+
+    it('never takes a contact away from the company it is linked to because of its domain', async () => {
+      const chosen = await aCompany('Chosen');
+      await aCompany('Acme', 'acme.example.com');
+      const created = expectOk(await fromEmail('jane@elsewhere.example.org'));
+      const loaded = (await contacts.findById(created.contactId)).unwrap();
+      expectOk(loaded.changeCompany(chosen, seed));
+      expectOk(await contacts.save(loaded));
+      expect(expectOk(await fromEmail('jane@elsewhere.example.org')).companyId).toBe(chosen);
+    });
+  });
+
+  describe('rejections', () => {
+    it.each([
+      ['no system user and no address', {}, 'email'],
+      ['an address that is not one', { email: 'jane' }, 'email'],
+      ['claims with an address that is not one', { systemUser: claims({ email: 'jane' }) }, 'email'],
+      ['claims with a product that is not a UUID', { systemUser: claims({ productId: 'ibu' }) }, 'identity'],
+      ['claims with a blank external user id', { systemUser: claims({ externalUserId: '' }) }, 'identity'],
+      ['claims with a blank name', { systemUser: claims({ displayName: '  ' }) }, 'displayName'],
+    ])('rejects %s, writing nothing', async (_, partial, field) => {
+      expect(expectErr(await resolve.execute({ actor: SYSTEM, ...partial }), InvalidContactDataError).field).toBe(field);
+      expect(contacts.outbox).toEqual([]);
+    });
+  });
+
+  // Two requests that both found nobody and both create the contact: the unique indexes let one win. The loser's
+  // transaction is rolled back (MongoDB aborts it on the duplicate), so it resolves again in a fresh one and finds the winner.
+  describe('under concurrency', () => {
+    const winnerWins = (reason: 'IDENTITY' | 'EMAIL') => {
+      const realSave = contacts.save.bind(contacts);
+      let lost = false;
+      vi.spyOn(contacts, 'save').mockImplementation(async (contact) => {
+        if (lost || contact.toSnapshot().version !== 0) return realSave(contact);
+        lost = true;
+        const winner = expectOk(Contact.create({ email: JANE, displayName: 'Jane Doe', identity: { productId: PRODUCT, externalUserId: 'user-4711' } }, seed));
+        expectOk(await realSave(winner)); // the other request committed first
+        return Err(new ContactAlreadyExistsError(reason));
+      });
+    };
+
+    it.each(['IDENTITY', 'EMAIL'] as const)('resolves to the contact that won the race after a duplicate on the %s', async (reason) => {
+      winnerWins(reason);
+      const result = expectOk(await fromToken());
+      expect(result.created).toBe(false);
+      expect(await contacts.findByIdentity({ productId: PRODUCT, externalUserId: 'user-4711' }).then((o) => o.unwrap().id)).toBe(result.contactId);
+      expect([...new Set(contacts.outbox.map((e) => e.aggregateId))]).toHaveLength(1); // one contact exists
+    });
+
+    it('also resolves again after a concurrent modification of the contact it was updating', async () => {
+      const first = expectOk(await fromToken());
+      const realSave = contacts.save.bind(contacts);
+      vi.spyOn(contacts, 'save').mockImplementationOnce(() => Promise.resolve(Err(new ConcurrencyError('Contact', first.contactId))));
+      vi.spyOn(contacts, 'save').mockImplementation(realSave);
+      expectOk(await fromToken({ displayName: 'Jane D.' }));
+      expect((await snapshotOf(first.contactId)).displayName).toBe('Jane D.');
+    });
+
+    it('gives up after one more attempt and hands the conflict back, so the caller can retry', async () => {
+      const save = vi.spyOn(contacts, 'save').mockResolvedValue(Err(new ContactAlreadyExistsError('IDENTITY')));
+      expectErr(await fromToken(), ContactAlreadyExistsError);
+      expect(save).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('never puts the address, the name or the external user id in an event', async () => {
+    await aCompany('Secret Company', 'acme.example.com');
+    expectOk(await fromToken({ companyName: 'Secret Company', displayName: 'Secret Person', externalUserId: 'secret-user-id' }));
+    expectOk(await fromToken({ displayName: 'Another Secret', email: 'secret.new@acme.example.com', externalUserId: 'secret-user-id' }));
+    const text = JSON.stringify(contacts.outbox);
+    for (const secret of ['jane', 'Secret Person', 'Another Secret', 'secret-user-id', 'secret.new', 'Secret Company']) expect(text).not.toContain(secret);
+  });
+});

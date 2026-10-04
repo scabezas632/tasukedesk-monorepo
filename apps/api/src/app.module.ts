@@ -13,6 +13,7 @@ import { EventingModule } from './shared/infrastructure/eventing.module.js';
 import { MongoModule } from './shared/infrastructure/persistence/mongo.module.js';
 import { SharedModule } from './shared/shared.module.js';
 import { AuditModule } from './audit/audit.module.js';
+import { ContactsModule } from './contacts/contacts.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { ProductsModule } from './products/products.module.js';
 
@@ -26,6 +27,7 @@ import { ProductsModule } from './products/products.module.js';
     AuditModule,
     IdentityModule,
     ProductsModule,
+    ContactsModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [
