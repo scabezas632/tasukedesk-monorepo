@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
+import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductCreationPolicy } from '../product-creation.policy.js';
 import { TeamAdministrationPolicy } from '../team-administration.policy.js';
 
@@ -36,8 +37,11 @@ describe('ProductCreationPolicy (ADR-0017: only PLATFORM_ADMIN creates products)
   });
 });
 
-describe('TeamAdministrationPolicy (ADR-0017: PRODUCT_ADMIN of that product configures its teams and members)', () => {
-  const policy = new TeamAdministrationPolicy();
+// Teams, statuses, the workflow and topics are all "configuring a product" (ADR-0017): one rule, two names.
+describe.each([
+  ['TeamAdministrationPolicy', new TeamAdministrationPolicy()],
+  ['ProductConfigurationPolicy', new ProductConfigurationPolicy()],
+])('%s (ADR-0017: PRODUCT_ADMIN of that product configures it)', (_, policy) => {
 
   it.each([
     ['a PRODUCT_ADMIN of the product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
