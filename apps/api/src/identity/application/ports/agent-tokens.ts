@@ -1,0 +1,31 @@
+import type { Result } from '../../../shared/kernel/result.js';
+import type { AuthenticationFailedError } from '../../domain/identity.errors.js';
+
+/** Who a token of an agent identity provider says the caller is. Verified, but not yet linked to an `Agent`. */
+export interface ExternalIdentity {
+  /** The configured provider name (the one stored in `Agent.identities`), never the raw issuer URL. */
+  readonly provider: string;
+  /** Opaque, possibly personal: never logged. */
+  readonly subject: string;
+}
+
+/** Verifies a token of a configured agent identity provider (ADR-0016): signature, issuer, audience, expiry. */
+export interface ExternalTokenVerifier {
+  verify(token: string): Promise<Result<ExternalIdentity, AuthenticationFailedError>>;
+}
+
+export interface IssuedAgentToken {
+  readonly accessToken: string;
+  /** Seconds until it expires. */
+  readonly expiresIn: number;
+}
+
+/** Issues the Tasuke agent access token. It identifies the agent only: roles are loaded per request (rule 9). */
+export interface AgentTokenIssuer {
+  issue(agentId: string): Promise<IssuedAgentToken>;
+}
+
+/** Verifies a Tasuke agent access token and answers the agent id it was issued for. */
+export interface AgentTokenVerifier {
+  verify(token: string): Promise<Result<string, AuthenticationFailedError>>;
+}

@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { InvalidEnvironmentError } from '../../../../config/env.js';
+import { parseAgentAuthEnv } from '../agent-auth.config.js';
+
+const PROVIDER = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
+const PEM = '-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIPlaceholderPlaceholderPlaceholder12345=\n-----END PRIVATE KEY-----';
+const KEY = { AGENT_TOKEN_SIGNING_KEY: PEM.replaceAll('\n', '\\n'), AGENT_TOKEN_KEY_ID: 'tasuke-agent-2026-01' };
+const providers = (...list: unknown[]): NodeJS.ProcessEnv => ({ AGENT_IDENTITY_PROVIDERS: JSON.stringify(list) });
+
+function failure(env: NodeJS.ProcessEnv): InvalidEnvironmentError {
+  try {
+    parseAgentAuthEnv(env);
+  } catch (error) {
+    if (error instanceof InvalidEnvironmentError) return error;
+    throw error;
+  }
+  throw new Error('expected parseAgentAuthEnv to throw');
+}
+
+describe('parseAgentAuthEnv', () => {
+  it('is disabled (no providers, no key) when nothing, or only blanks, is set', () => {
+    expect(parseAgentAuthEnv({})).toEqual({ providers: [] });
+    expect(parseAgentAuthEnv({ AGENT_IDENTITY_PROVIDERS: ' ', AGENT_TOKEN_SIGNING_KEY: '', AGENT_TOKEN_KEY_ID: '' })).toEqual({ providers: [] });
+    expect(parseAgentAuthEnv({ AGENT_IDENTITY_PROVIDERS: '[]' })).toEqual({ providers: [] });
+  });
+
+  it('reads providers and the signing key, turning escaped newlines of a one-line PEM into real ones', () => {
+    expect(parseAgentAuthEnv({ ...providers(PROVIDER), ...KEY })).toEqual({ providers: [PROVIDER], tokenKey: { privateKeyPem: PEM, keyId: 'tasuke-agent-2026-01' } });
+  });
+
+  it('accepts only the key, without providers (the guard works, the exchange is disabled)', () => {
+    expect(parseAgentAuthEnv(KEY).providers).toEqual([]);
+    expect(parseAgentAuthEnv(KEY).tokenKey?.keyId).toBe('tasuke-agent-2026-01');
+  });
+
+  it('requires the key when providers are configured, and both key variables together', () => {
+    expect(failure(providers(PROVIDER)).variables).toEqual(['AGENT_TOKEN_SIGNING_KEY', 'AGENT_TOKEN_KEY_ID']);
+    expect(failure({ AGENT_TOKEN_SIGNING_KEY: KEY.AGENT_TOKEN_SIGNING_KEY }).variables).toEqual(['AGENT_TOKEN_KEY_ID']);
+    expect(failure({ AGENT_TOKEN_KEY_ID: 'kid-1' }).variables).toEqual(['AGENT_TOKEN_SIGNING_KEY']);
+  });
+
+  it.each([
+    ['invalid JSON', { AGENT_IDENTITY_PROVIDERS: '{not json' }],
+    ['not an array', { AGENT_IDENTITY_PROVIDERS: JSON.stringify(PROVIDER) }],
+    ['a customer audience', providers({ ...PROVIDER, audience: 'tasuke-contact' })],
+    ['an unknown extra field', providers({ ...PROVIDER, secret: 'x' })],
+    ['a bad name', providers({ ...PROVIDER, name: 'Not A Slug' })],
+    ['an insecure issuer', providers({ ...PROVIDER, issuer: 'http://idp.example.test' })],
+    ['an insecure JWKS URI', providers({ ...PROVIDER, jwksUri: 'http://idp.example.test/jwks' })],
+    ['a duplicated name', providers(PROVIDER, { ...PROVIDER, issuer: 'https://other.example.test' })],
+    ['a duplicated issuer', providers(PROVIDER, { ...PROVIDER, name: 'other' })],
+  ])('fails the boot naming only the variable for %s, never a value', (_, env) => {
+    const error = failure({ ...env, ...KEY });
+    expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    expect(error.message).not.toMatch(/example\.test|tasuke-contact|Not A Slug|not json/);
+  });
+
+  it('allows http for a local provider only', () => {
+    const local = { ...PROVIDER, issuer: 'http://localhost:9000', jwksUri: 'http://localhost:9000/jwks' };
+    expect(parseAgentAuthEnv({ ...providers(local), ...KEY }).providers).toEqual([local]);
+  });
+
+  it('rejects a signing key that is not a PKCS8 PEM or a key id that is not a token, never echoing them', () => {
+    const badKey = failure({ ...providers(PROVIDER), AGENT_TOKEN_SIGNING_KEY: 'super-secret-not-a-pem', AGENT_TOKEN_KEY_ID: 'kid-1' });
+    expect(badKey.variables).toEqual(['AGENT_TOKEN_SIGNING_KEY']);
+    expect(badKey.message).not.toContain('super-secret');
+    expect(failure({ ...KEY, AGENT_TOKEN_KEY_ID: 'has spaces' }).variables).toEqual(['AGENT_TOKEN_KEY_ID']);
+  });
+});
