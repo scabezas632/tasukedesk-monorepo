@@ -11,7 +11,7 @@ import { isAuditedKey } from '../domain/audit-entry.js';
  */
 const FREE_TEXT = 'Jane Doe <jane@example.test> wrote: please call me';
 
-const registries: Record<string, { shape: Record<string, z.ZodType> }> = {
+const registries: Record<string, z.ZodType> = {
   ...identityEventSchemas,
   ...productsEventSchemas,
   ...productsStatusEventSchemas,
@@ -19,11 +19,35 @@ const registries: Record<string, { shape: Record<string, z.ZodType> }> = {
   ...productsTopicEventSchemas,
 };
 
+interface ObjectSchema {
+  readonly shape?: Record<string, z.ZodType>;
+  readonly def?: { readonly type?: string; readonly catchall?: { readonly def?: { readonly type?: string } } };
+}
+
+/**
+ * The traversal below reads `.shape`, which only an object schema has. A contract that is a union, a pipe or anything else
+ * would be skipped by a lenient read (and its keys never gated) or crash the file with an unrelated TypeError, so the
+ * assumption is checked and named instead.
+ */
+function shapeOf(eventType: string, schema: z.ZodType): Record<string, z.ZodType> {
+  const { shape, def } = schema as unknown as ObjectSchema;
+  if (def?.type !== 'object' || shape === undefined) throw new Error(`${eventType}: an event contract must be a z.strictObject, the audit gate reads its shape`);
+  return shape;
+}
+
 const audited = Object.entries(registries).flatMap(([eventType, schema]) =>
-  Object.entries(schema.shape)
+  Object.entries(shapeOf(eventType, schema))
     .filter(([key]) => isAuditedKey(key))
     .map(([key, field]) => [eventType, key, field] as const),
 );
+
+describe('every event contract is a strict object (the shape the audit gate below reads)', () => {
+  it.each(Object.entries(registries))('%s', (eventType, schema) => {
+    expect(() => shapeOf(eventType, schema)).not.toThrow();
+    // Strict: a key the contract does not declare is refused, so a stray `email` can never ride along in a payload.
+    expect((schema as unknown as ObjectSchema).def?.catchall?.def?.type).toBe('never');
+  });
+});
 
 describe('audited payload keys are bounded by every event contract that declares them (ADR-0021, golden rule 7)', () => {
   it('finds the audited keys of the event contracts (guards against a broken traversal)', () => {
