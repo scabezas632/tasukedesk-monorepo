@@ -1,0 +1,61 @@
+import type { EventEnvelope } from '../../application/event-envelope.js';
+import type { ActorSummary } from '../../kernel/actor-ref.js';
+import type { DomainEvent } from '../../kernel/domain-event.js';
+import type { EventSchemaRegistry } from './event-schema-registry.js';
+import { OutboxStatus } from './outbox.schema.js';
+import type { OutboxDoc } from './outbox.schema.js';
+import { fromBinary, toBinary } from './uuid-binary.js';
+
+export const DEFAULT_MAX_ATTEMPTS = 8;
+
+/** Domain event <-> outbox document <-> consumer envelope. The only place that knows the document shape. */
+export class OutboxMapper {
+  constructor(
+    private readonly schemas: EventSchemaRegistry,
+    private readonly maxAttempts: number = DEFAULT_MAX_ATTEMPTS,
+  ) {}
+
+  /** Validates the payload with its contract first: it throws before anything reaches the database. */
+  toDocument(event: DomainEvent, meta: { readonly aggregateVersion: number }): OutboxDoc {
+    const payload = this.schemas.parse(event.type, event.payload);
+    return {
+      _id: toBinary(event.id),
+      type: event.type,
+      aggregateType: event.aggregateType,
+      aggregateId: toBinary(event.aggregateId),
+      aggregateVersion: meta.aggregateVersion,
+      productId: event.productId === null ? null : toBinary(event.productId),
+      payload,
+      schemaVersion: event.schemaVersion,
+      correlationId: event.correlationId,
+      causationId: event.causationId,
+      actor: { type: event.actor.type, id: event.actor.id },
+      occurredAt: event.occurredAt,
+      status: OutboxStatus.PENDING,
+      attempts: 0,
+      maxAttempts: this.maxAttempts,
+      nextAttemptAt: event.occurredAt,
+      claimedBy: null,
+      leaseExpiresAt: null,
+      publishedAt: null,
+      lastError: null,
+    };
+  }
+
+  toEnvelope(doc: OutboxDoc): EventEnvelope {
+    return {
+      id: fromBinary(doc._id),
+      type: doc.type,
+      schemaVersion: doc.schemaVersion,
+      occurredAt: doc.occurredAt,
+      aggregateType: doc.aggregateType,
+      aggregateId: fromBinary(doc.aggregateId),
+      aggregateVersion: doc.aggregateVersion,
+      productId: doc.productId === null ? null : fromBinary(doc.productId),
+      actor: doc.actor as ActorSummary, // written by toDocument from an ActorSummary
+      correlationId: doc.correlationId,
+      causationId: doc.causationId,
+      payload: doc.payload,
+    };
+  }
+}

@@ -1,0 +1,84 @@
+import { Schema } from 'mongoose';
+import type { Binary } from './uuid-binary.js';
+
+export const OUTBOX_COLLECTION = 'outbox';
+
+/** Dispatch state machine: pending -> claimed -> published, or back to pending with backoff, or failed. */
+export const OutboxStatus = {
+  PENDING: 'pending',
+  CLAIMED: 'claimed',
+  PUBLISHED: 'published',
+  FAILED: 'failed',
+} as const;
+export type OutboxStatus = (typeof OutboxStatus)[keyof typeof OutboxStatus];
+
+/** Sanitized: the name and code of an error, never its message (messages can echo values). */
+export interface OutboxLastError {
+  name: string;
+  code?: string | number;
+}
+
+/** One document per domain event (outbox-inbox, data model). Ids are BSON UUID (ADR-0018). */
+export interface OutboxDoc {
+  _id: Binary; // event id (UUIDv7)
+  type: string;
+  aggregateType: string;
+  aggregateId: Binary;
+  /** Aggregate version after the change; an ordering hint, never a gap detector. */
+  aggregateVersion: number;
+  productId: Binary | null;
+  payload: Record<string, unknown>;
+  schemaVersion: number;
+  correlationId: string;
+  causationId: string;
+  actor: { type: string; id: string };
+  occurredAt: Date;
+  status: OutboxStatus;
+  attempts: number;
+  maxAttempts: number;
+  /** Retry backoff for delivery failures only; initially `occurredAt`. */
+  nextAttemptAt: Date;
+  claimedBy: string | null;
+  leaseExpiresAt: Date | null;
+  /** When it was delivered. In Phase 1 that means "handled by every local handler". */
+  publishedAt: Date | null;
+  lastError: OutboxLastError | null;
+}
+
+const ActorSchema = new Schema(
+  { type: { type: String, required: true }, id: { type: String, required: true } },
+  { _id: false },
+);
+
+export const OutboxSchema = new Schema<OutboxDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    type: { type: String, required: true },
+    aggregateType: { type: String, required: true },
+    aggregateId: { type: Schema.Types.UUID, required: true },
+    aggregateVersion: { type: Number, required: true },
+    productId: { type: Schema.Types.UUID, default: null },
+    payload: { type: Schema.Types.Mixed, required: true },
+    schemaVersion: { type: Number, required: true },
+    correlationId: { type: String, required: true },
+    causationId: { type: String, required: true },
+    actor: { type: ActorSchema, required: true },
+    occurredAt: { type: Date, required: true },
+    status: { type: String, enum: Object.values(OutboxStatus), required: true },
+    attempts: { type: Number, required: true },
+    maxAttempts: { type: Number, required: true },
+    nextAttemptAt: { type: Date, required: true },
+    claimedBy: { type: String, default: null },
+    leaseExpiresAt: { type: Date, default: null },
+    publishedAt: { type: Date, default: null },
+    lastError: { type: Schema.Types.Mixed, default: null },
+  },
+  { collection: OUTBOX_COLLECTION, versionKey: false, timestamps: false, minimize: false },
+);
+
+// Claim of pending work, lease reclaim, replay/debugging and alerting on failures.
+OutboxSchema.index({ status: 1, nextAttemptAt: 1 });
+OutboxSchema.index({ status: 1, leaseExpiresAt: 1 });
+OutboxSchema.index({ aggregateType: 1, aggregateId: 1, aggregateVersion: 1 });
+OutboxSchema.index({ occurredAt: -1 }, { partialFilterExpression: { status: OutboxStatus.FAILED } });
+// No TTL and no purge: events are kept after delivery (ADR-0021). Retention is pending a Phase 4 ADR.
