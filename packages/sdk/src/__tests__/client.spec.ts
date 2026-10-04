@@ -1,0 +1,203 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createClient, TasukeApiError, TasukeNetworkError } from '../index.js';
+
+type FetchMock = ReturnType<typeof vi.fn<typeof fetch>>;
+
+const json = (body: unknown, init: ResponseInit = {}) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' }, ...init });
+
+function mockFetch(respond: () => Response | Promise<Response> = () => json({ status: 'ok' })): FetchMock {
+  return vi.fn<typeof fetch>(() => Promise.resolve(respond()));
+}
+
+const urlOf = (input: Parameters<typeof fetch>[0]): string =>
+  typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+
+function lastCall(fetchMock: FetchMock): { url: string; init: RequestInit; headers: Headers } {
+  const [input, init] = fetchMock.mock.calls.at(-1) ?? [];
+  expect(input).toBeDefined();
+  return { url: urlOf(input as Parameters<typeof fetch>[0]), init: init ?? {}, headers: new Headers(init?.headers) };
+}
+
+describe('createClient', () => {
+  describe('requests', () => {
+    it('calls baseUrl + path and returns the parsed body', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, fetch: fetchMock });
+
+      await expect(client.healthLive()).resolves.toEqual({ status: 'ok' });
+
+      const { url, init } = lastCall(fetchMock);
+      expect(url).toBe('https://desk.example.com/v1/health');
+      expect(init.method).toBe('GET');
+    });
+
+    it('tolerates trailing slashes in baseUrl', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com/api//', auth: { type: 'apiKey', key: 'k' }, fetch: fetchMock });
+      await client.healthLive();
+      expect(lastCall(fetchMock).url).toBe('https://desk.example.com/api/v1/health');
+    });
+
+    it('returns undefined for an empty success body', async () => {
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(() => new Response(null, { status: 204 })),
+      });
+      await expect(client.healthLive()).resolves.toBeUndefined();
+    });
+
+    it('forwards per-call options such as an abort signal', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, fetch: fetchMock });
+      const controller = new AbortController();
+      await client.healthLive({ signal: controller.signal });
+      expect(lastCall(fetchMock).init.signal).toBe(controller.signal);
+    });
+  });
+
+  describe('bearer auth', () => {
+    it('sends the token from a synchronous getToken', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 'tok-1' }, fetch: fetchMock });
+      await client.healthLive();
+      expect(lastCall(fetchMock).headers.get('authorization')).toBe('Bearer tok-1');
+    });
+
+    it('awaits an asynchronous getToken on every request', async () => {
+      const fetchMock = mockFetch();
+      let n = 0;
+      const getToken = vi.fn(() => Promise.resolve(`tok-${++n}`));
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken }, fetch: fetchMock });
+      await client.healthLive();
+      expect(lastCall(fetchMock).headers.get('authorization')).toBe('Bearer tok-1');
+      await client.healthLive();
+      expect(lastCall(fetchMock).headers.get('authorization')).toBe('Bearer tok-2');
+      expect(getToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not send the API key header', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch: fetchMock });
+      await client.healthLive();
+      expect(lastCall(fetchMock).headers.has('x-api-key')).toBe(false);
+    });
+
+    it('propagates a failing getToken without calling the network', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'bearer', getToken: () => Promise.reject(new Error('session expired')) },
+        fetch: fetchMock,
+      });
+      await expect(client.healthLive()).rejects.toThrow('session expired');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('apiKey auth', () => {
+    it('sends the key in the X-API-Key header and no Authorization header', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'sk_live_abc' }, fetch: fetchMock });
+      await client.healthLive();
+      const { headers } = lastCall(fetchMock);
+      expect(headers.get('x-api-key')).toBe('sk_live_abc');
+      expect(headers.has('authorization')).toBe(false);
+    });
+  });
+
+  describe('errors', () => {
+    it('turns an application/problem+json answer into a TasukeApiError', async () => {
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(
+          () =>
+            new Response(
+              JSON.stringify({
+                type: 'https://desk.example.com/problems/concurrent-modification',
+                title: 'Concurrent modification',
+                status: 409,
+                detail: 'Ticket t-1 was modified concurrently',
+                instance: '/v1/health',
+                code: 'CONCURRENT_MODIFICATION',
+              }),
+              { status: 409, headers: { 'content-type': 'application/problem+json' } },
+            ),
+        ),
+      });
+      const error = await client.healthLive().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TasukeApiError);
+      expect(error).toMatchObject({ status: 409, code: 'CONCURRENT_MODIFICATION', instance: '/v1/health' });
+    });
+
+    it('turns a non-problem error into code UNKNOWN', async () => {
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: mockFetch(() => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } })),
+      });
+      const error = await client.healthLive().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TasukeApiError);
+      expect(error).toMatchObject({ status: 502, code: 'UNKNOWN' });
+    });
+
+    it('wraps a network failure in TasukeNetworkError with the cause', async () => {
+      const cause = new TypeError('fetch failed');
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: vi.fn<typeof fetch>(() => Promise.reject(cause)),
+      });
+      const error = await client.healthLive().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TasukeNetworkError);
+      expect((error as TasukeNetworkError).cause).toBe(cause);
+    });
+
+    it('lets an abort through untouched', async () => {
+      const abort = new DOMException('aborted', 'AbortError');
+      const client = createClient({
+        baseUrl: 'https://desk.example.com',
+        auth: { type: 'apiKey', key: 'k' },
+        fetch: vi.fn<typeof fetch>(() => Promise.reject(abort)),
+      });
+      await expect(client.healthLive()).rejects.toBe(abort);
+    });
+  });
+
+  describe('isolation', () => {
+    it('keeps the configuration of concurrent clients apart', async () => {
+      const calls: Array<{ url: string; auth: string | null }> = [];
+      const slow = (label: string, delayMs: number) =>
+        vi.fn<typeof fetch>(async (input, init) => {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          calls.push({ url: urlOf(input), auth: new Headers(init?.headers).get('authorization') });
+          return json({ status: 'ok', label });
+        });
+      const a = createClient({
+        baseUrl: 'https://a.example.com',
+        auth: { type: 'bearer', getToken: async () => { await new Promise((r) => setTimeout(r, 5)); return 'token-a'; } },
+        fetch: slow('a', 1),
+      });
+      const b = createClient({ baseUrl: 'https://b.example.com', auth: { type: 'bearer', getToken: () => 'token-b' }, fetch: slow('b', 1) });
+
+      await Promise.all([a.healthLive(), b.healthLive(), a.healthLive(), b.healthLive()]);
+
+      expect(calls.filter((c) => c.url.startsWith('https://a.example.com')).map((c) => c.auth)).toEqual(['Bearer token-a', 'Bearer token-a']);
+      expect(calls.filter((c) => c.url.startsWith('https://b.example.com')).map((c) => c.auth)).toEqual(['Bearer token-b', 'Bearer token-b']);
+    });
+
+    it('uses the global fetch when none is injected', async () => {
+      const original = globalThis.fetch;
+      const fetchMock = mockFetch();
+      globalThis.fetch = fetchMock;
+      try {
+        await createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' } }).healthLive();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      } finally {
+        globalThis.fetch = original;
+      }
+    });
+  });
+});

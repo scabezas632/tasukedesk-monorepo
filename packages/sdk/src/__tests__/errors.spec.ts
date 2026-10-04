@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { TasukeApiError, TasukeNetworkError, toApiError } from '../errors.js';
+
+const problemResponse = (body: unknown, status: number, contentType = 'application/problem+json') =>
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': contentType },
+  });
+
+describe('toApiError', () => {
+  it('parses a full problem with extension members', async () => {
+    const error = await toApiError(
+      problemResponse(
+        {
+          type: 'https://desk.example.com/problems/reply-not-allowed',
+          title: 'Reply not allowed',
+          status: 403,
+          detail: 'The actor cannot reply to this ticket',
+          instance: '/v1/tickets/t-1/replies',
+          code: 'REPLY_NOT_ALLOWED',
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        },
+        403,
+      ),
+    );
+    expect(error).toBeInstanceOf(TasukeApiError);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('TasukeApiError');
+    expect(error).toMatchObject({
+      status: 403,
+      code: 'REPLY_NOT_ALLOWED',
+      type: 'https://desk.example.com/problems/reply-not-allowed',
+      title: 'Reply not allowed',
+      detail: 'The actor cannot reply to this ticket',
+      instance: '/v1/tickets/t-1/replies',
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      errors: [],
+      message: 'The actor cannot reply to this ticket',
+    });
+  });
+
+  it('parses validation problems with field errors', async () => {
+    const error = await toApiError(
+      problemResponse(
+        {
+          type: 'https://desk.example.com/problems/validation-failed',
+          title: 'Validation failed',
+          status: 422,
+          detail: 'The request is not valid',
+          instance: '/v1/tickets',
+          code: 'VALIDATION_FAILED',
+          errors: [
+            { pointer: '#/profile/color', detail: 'validation.required', code: 'invalid_type' },
+            { pointer: '#', detail: 'validation.root' },
+            { nonsense: true },
+            'not-an-object',
+          ],
+        },
+        422,
+      ),
+    );
+    expect(error.code).toBe('VALIDATION_FAILED');
+    expect(error.errors).toEqual([
+      { pointer: '#/profile/color', detail: 'validation.required', code: 'invalid_type' },
+      { pointer: '#', detail: 'validation.root' },
+      { pointer: '#', detail: '' },
+    ]);
+  });
+
+  it('defaults the members of a problem without extensions', async () => {
+    const error = await toApiError(
+      problemResponse({ type: 'about:blank', title: 'Not Found', status: 404, detail: 'Not Found.' }, 404),
+    );
+    expect(error).toMatchObject({
+      status: 404,
+      code: 'UNKNOWN',
+      type: 'about:blank',
+      title: 'Not Found',
+      instance: undefined,
+      traceId: undefined,
+      errors: [],
+    });
+  });
+
+  it.each([
+    ['an HTML 502 from a proxy', new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }), 502],
+    ['JSON that is not a problem', new Response('{"message":"x"}', { status: 400, headers: { 'content-type': 'application/json' } }), 400],
+    ['invalid JSON with the problem media type', problemResponse('{not json', 500), 500],
+    ['a problem media type with a non-object body', problemResponse('[1,2]', 500), 500],
+    ['an empty body', new Response(null, { status: 503 }), 503],
+  ])('answers code UNKNOWN for %s', async (_, response, status) => {
+    const error = await toApiError(response);
+    expect(error).toBeInstanceOf(TasukeApiError);
+    expect(error.status).toBe(status);
+    expect(error.code).toBe('UNKNOWN');
+    expect(error.type).toBe('about:blank');
+    expect(error.errors).toEqual([]);
+    expect(error.message).toBe(`HTTP ${status}`);
+  });
+
+  it('accepts a media type with parameters and different case', async () => {
+    const error = await toApiError(
+      problemResponse({ title: 'T', code: 'X_Y' }, 409, 'Application/Problem+JSON; charset=utf-8'),
+    );
+    expect(error.code).toBe('X_Y');
+  });
+});
+
+describe('TasukeNetworkError', () => {
+  it('keeps the cause and is not an API error', () => {
+    const cause = new TypeError('fetch failed');
+    const error = new TasukeNetworkError(cause);
+    expect(error.name).toBe('TasukeNetworkError');
+    expect(error.cause).toBe(cause);
+    expect(error).not.toBeInstanceOf(TasukeApiError);
+  });
+});

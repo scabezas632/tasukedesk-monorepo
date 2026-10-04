@@ -1,0 +1,27 @@
+{
+  "name": "@tasuke/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "generate": "orval --config orval.config.ts",
+    "generate:check": "pnpm run generate && git diff --exit-code -- src/generated && node scripts/assert-no-untracked.mjs src/generated",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "orval": "8.39.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
