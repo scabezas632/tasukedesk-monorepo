@@ -12,3 +12,15 @@ export class InvalidTicketDataError extends DomainError {
     super(`Invalid ticket data: ${field}`);
   }
 }
+
+/**
+ * The state the ticket is in does not allow the change: a CLOSED ticket is immutable (docs/03; a customer who writes to one
+ * will get a follow-up ticket, which is not built yet), a DISCARDED one takes no replies, transitions or escalations
+ * (ADR-0024) and a ticket in triage has no owner team to assign anybody from.
+ */
+export class TicketNotModifiableError extends DomainError {
+  readonly code = 'TICKET_NOT_MODIFIABLE';
+  constructor(readonly reason: 'CLOSED' | 'DISCARDED' | 'PENDING_TRIAGE') {
+    super(`The ticket cannot be changed: ${reason}`);
+  }
+}

@@ -54,7 +54,7 @@ import {
   TeamOwnsTicketsError,
 } from '../../../products/domain/team.errors.js';
 
-import { InvalidTicketDataError } from '../../../ticketing/domain/ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotModifiableError } from '../../../ticketing/domain/ticketing.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -119,6 +119,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ContactAlreadyExistsError, 409, 'Contact already exists'],
   [InvalidContactDataError, 422, 'Invalid contact data'],
   [InvalidTicketDataError, 422, 'Invalid ticket data'],
+  [TicketNotModifiableError, 409, 'Ticket not modifiable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

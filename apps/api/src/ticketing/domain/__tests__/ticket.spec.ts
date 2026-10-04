@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Ticket } from '../ticket.js';
+import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
+import { TicketNumber } from '../ticket-number.js';
+import { InvalidTicketDataError, TicketNotModifiableError } from '../ticketing.errors.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+const AGENT = '00000000-0000-7000-8000-0000000000e1';
+const OTHER_AGENT = '00000000-0000-7000-8000-0000000000e2';
+const SECRET_EMAIL = 'canary.person@acme.example.com';
+const SECRET_NAME = 'Canary Person';
+const SECRET_EXTERNAL = 'ext-canary-7';
+
+const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }, correlationId: 'corr-1' });
+const number = (sequence = 1042) => expectOk(TicketNumber.of('IBU', sequence));
+const input = (override: Partial<OpenTicketInput> = {}): OpenTicketInput => ({
+  number: number(),
+  productId: PRODUCT,
+  ownerTeamId: TEAM,
+  statusId: STATUS,
+  workflowVersion: 1,
+  source: 'API',
+  contactId: CONTACT,
+  contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: COMPANY },
+  firstMessageId: MESSAGE,
+  ...override,
+});
+const aTicket = (override: Partial<OpenTicketInput> = {}): Ticket => expectOk(Ticket.open(input(override), ctx()));
+const eventsOf = (ticket: Ticket) => ticket.peekEvents().map((e) => [e.type, e.payload]);
+/** A ticket as the store hands it back (no events recorded). */
+const loaded = (override: Partial<TicketSnapshot> = {}): Ticket => {
+  const ticket = aTicket();
+  const snapshot = ticket.toSnapshot();
+  return Ticket.fromSnapshot({ ...snapshot, version: 1, ...override });
+};
+
+describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
+  describe('open', () => {
+    it('is a product ticket in the default NEW status of the product, owned by its help desk, with the first message counted', () => {
+      const ticket = aTicket({ topicId: TOPIC, externalId: ` ${SECRET_EXTERNAL} ` });
+      expect(ticket.toSnapshot()).toEqual({
+        id: ticket.id,
+        version: 0,
+        number: 'IBU-1042',
+        productId: PRODUCT,
+        ownerTeamId: TEAM,
+        assigneeId: null,
+        state: { type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 },
+        priority: 'NORMAL',
+        topicId: TOPIC,
+        source: 'API',
+        externalId: SECRET_EXTERNAL,
+        contactId: CONTACT,
+        contact: { companyId: COMPANY, displayName: SECRET_NAME, email: SECRET_EMAIL },
+        createdAt: clock.now(),
+        firstResponseAt: null,
+        lastMessageAt: clock.now(),
+        messageCount: 1,
+      });
+    });
+
+    it('takes the priority it is given, NORMAL otherwise, and no topic or external id by default', () => {
+      expect(aTicket({ priority: 'URGENT' }).toSnapshot().priority).toBe('URGENT');
+      expect(aTicket().toSnapshot()).toMatchObject({ priority: 'NORMAL', topicId: null, externalId: null });
+    });
+
+    it('records one event of ids and closed sets, stamped with the actor and the correlation', () => {
+      const ticket = aTicket({ topicId: TOPIC });
+      expect(eventsOf(ticket)).toEqual([
+        ['ticketing.ticket-opened', { ticketId: ticket.id, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE }],
+      ]);
+      expect(ticket.peekEvents()[0]).toMatchObject({ aggregateType: 'Ticket', aggregateId: ticket.id, productId: PRODUCT, actor: { type: 'SERVICE' }, correlationId: 'corr-1' });
+    });
+
+    // Golden rule 7: the event is ids and facts. The snapshot of the contact is personal data and lives in the ticket only.
+    it('never puts a name, an address, the external id or the number in an event', () => {
+      const text = JSON.stringify(aTicket({ externalId: SECRET_EXTERNAL }).peekEvents());
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_EXTERNAL, 'IBU-1042', 'canary']) expect(text).not.toContain(secret);
+    });
+
+    it('is a ticket without a company when the contact has none', () => {
+      expect(aTicket({ contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: null } }).toSnapshot().contact.companyId).toBeNull();
+    });
+
+    it.each([
+      ['a product id that is not a UUID', { productId: 'ibu' }, 'productId'],
+      ['an owner team that is not a UUID', { ownerTeamId: 'help-desk' }, 'ownerTeamId'],
+      ['a status that is not a UUID', { statusId: 'nuevo' }, 'statusId'],
+      ['a contact that is not a UUID', { contactId: 'jane' }, 'contactId'],
+      ['a first message that is not a UUID', { firstMessageId: 'm1' }, 'messageId'],
+      ['a topic that is not a UUID', { topicId: 'billing' }, 'topicId'],
+      ['a workflow version of zero', { workflowVersion: 0 }, 'workflowVersion'],
+      ['a workflow version that is not an integer', { workflowVersion: 1.5 }, 'workflowVersion'],
+      ['a priority outside the fixed set', { priority: 'CRITICAL' }, 'priority'],
+      ['a priority in lower case', { priority: 'normal' }, 'priority'],
+      ['a source that is not an intake source', { source: 'SLACK' }, 'source'],
+      ['a blank external id', { externalId: '   ' }, 'externalId'],
+      ['an external id over 200 characters', { externalId: 'x'.repeat(201) }, 'externalId'],
+      ['an external id with a line break', { externalId: 'a\nb' }, 'externalId'],
+      ['an external id with a line separator', { externalId: 'a b' }, 'externalId'],
+      ['the triage prefix on a product ticket (TRI is reserved for tickets without a product, ADR-0018)', { number: expectOk(TicketNumber.of('TRI', 5)) }, 'number'],
+      ['a company that is not a UUID', { contact: { displayName: 'J', email: 'j@acme.example.com', companyId: 'acme' } }, 'contact'],
+      ['a contact without a name', { contact: { displayName: '  ', email: 'j@acme.example.com', companyId: null } }, 'contact'],
+      ['a contact without an address', { contact: { displayName: 'J', email: '', companyId: null } }, 'contact'],
+    ])('refuses %s, recording nothing', (_, override, field) => {
+      expect(expectErr(Ticket.open(input(override as Partial<OpenTicketInput>), ctx()), InvalidTicketDataError).field).toBe(field);
+    });
+
+    it('accepts an external id of exactly 200 characters', () => {
+      expect(aTicket({ externalId: 'x'.repeat(200) }).toSnapshot().externalId).toHaveLength(200);
+    });
+  });
+
+  describe('acceptMessage (every message of a ticket counts; CLOSED tickets are immutable)', () => {
+    it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD, StatusCategory.SOLVED])(
+      'counts a message in a ticket of category %s, moving lastMessageAt to now and nothing else',
+      (category) => {
+        const ticket = loaded();
+        clock.advance({ minutes: 5 });
+        const before = ticket.toSnapshot();
+        expectOk(ticket.acceptMessage(category, ctx()));
+        expect(ticket.toSnapshot()).toEqual({ ...before, messageCount: 2, lastMessageAt: clock.now() });
+        expect(ticket.peekEvents()).toEqual([]); // the message announces itself
+      },
+    );
+
+    it('refuses a message in a CLOSED ticket, changing nothing (a follow-up ticket is not built yet)', () => {
+      const ticket = loaded();
+      const before = ticket.toSnapshot();
+      expect(expectErr(ticket.acceptMessage(StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      expect(ticket.toSnapshot()).toEqual(before);
+    });
+
+    it('refuses a message in a DISCARDED ticket', () => {
+      const ticket = loaded({ state: { type: 'DISCARDED' } });
+      expect(expectErr(ticket.acceptMessage(undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+    });
+
+    it('takes a message in a ticket that is in triage: it has no status, so no category', () => {
+      const ticket = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expectOk(ticket.acceptMessage(undefined, ctx()));
+      expect(ticket.toSnapshot().messageCount).toBe(2);
+    });
+
+    // A product ticket is always in a status of its product: a missing category is a bug of the caller, not a business outcome.
+    it('throws when a product ticket is asked without the category of its status', () => {
+      expect(() => loaded().acceptMessage(undefined, ctx())).toThrow(/category/);
+    });
+  });
+
+  describe('assign (the assignee belongs to the owner team: the use case checks it, the team is another aggregate)', () => {
+    it('puts an assignee on an unassigned ticket and records who it was and who it is now', () => {
+      const ticket = loaded();
+      expectOk(ticket.assign(AGENT, StatusCategory.NEW, ctx()));
+      expect(ticket.toSnapshot().assigneeId).toBe(AGENT);
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-assigned', { ticketId: ticket.id, productId: PRODUCT, from: null, to: AGENT }]]);
+    });
+
+    it('replaces the assignee, naming the previous one', () => {
+      const ticket = loaded({ assigneeId: AGENT });
+      expectOk(ticket.assign(OTHER_AGENT, StatusCategory.OPEN, ctx()));
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-assigned', { ticketId: ticket.id, productId: PRODUCT, from: AGENT, to: OTHER_AGENT }]]);
+    });
+
+    it('is idempotent: the assignee it already has changes nothing and records nothing', () => {
+      const ticket = loaded({ assigneeId: AGENT });
+      expectOk(ticket.assign(AGENT, StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses an assignee that is not an id', () => {
+      expect(expectErr(loaded().assign('ada', StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('assigneeId');
+    });
+
+    it('refuses a CLOSED ticket, a DISCARDED one and one that has no owner team yet (triage), changing nothing', () => {
+      const closed = loaded();
+      expect(expectErr(closed.assign(AGENT, StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const discarded = loaded({ state: { type: 'DISCARDED' } });
+      expect(expectErr(discarded.assign(AGENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect(expectErr(triage.assign(AGENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('PENDING_TRIAGE');
+      for (const ticket of [closed, discarded, triage]) {
+        expect(ticket.toSnapshot().assigneeId).toBeNull();
+        expect(ticket.peekEvents()).toEqual([]);
+      }
+    });
+  });
+
+  describe('snapshots', () => {
+    it('reloads exactly what was stored, with the version it was stored with and no events recorded', () => {
+      const original = aTicket({ topicId: TOPIC, externalId: SECRET_EXTERNAL });
+      const reloaded = Ticket.fromSnapshot({ ...original.toSnapshot(), version: 3 });
+      expect(reloaded.toSnapshot()).toEqual({ ...original.toSnapshot(), version: 3 });
+      expect(reloaded.version).toBe(3);
+      expect(reloaded.peekEvents()).toEqual([]);
+    });
+
+    it('hands out copies: changing a snapshot changes no ticket', () => {
+      const ticket = aTicket();
+      const snapshot = ticket.toSnapshot();
+      snapshot.contact.displayName = 'Somebody Else';
+      snapshot.createdAt.setFullYear(1999);
+      expect(ticket.toSnapshot().contact.displayName).toBe(SECRET_NAME);
+      expect(ticket.toSnapshot().createdAt.getFullYear()).toBe(2026);
+    });
+
+    it('exposes what the policies read: product, owner team, contact, assignee, state', () => {
+      const ticket = loaded({ assigneeId: AGENT });
+      expect([ticket.productId, ticket.ownerTeamId, ticket.contactId, ticket.assigneeId, ticket.ticketState]).toEqual([PRODUCT, TEAM, CONTACT, AGENT, { type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 }]);
+    });
+  });
+});
