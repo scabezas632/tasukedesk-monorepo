@@ -24,6 +24,18 @@ describe('isDuplicateKeyOn', () => {
   });
 });
 
+describe('isDuplicateKeyOn with a compound index (every field named, and no other)', () => {
+  it.each([
+    ['exactly the fields of the index, in any order', duplicate({ productId: 1, number: 1 }), ['number', 'productId'], true],
+    ['a compound index with an extra field', duplicate({ productId: 1, number: 1, version: 1 }), ['productId', 'number'], false],
+    ['a compound index missing one of the fields', duplicate({ productId: 1 }), ['productId', 'number'], false],
+    ['another compound index', duplicate({ productId: 1, nameKey: 1 }), ['productId', 'number'], false],
+    ['no keyPattern: cannot tell, so it is not claimed', duplicate(), ['productId', 'number'], false],
+  ] as Array<[string, Error, [string, ...string[]], boolean]>)('%s', (_, error, fields, expected) => {
+    expect(isDuplicateKeyOn(error, ...fields)).toBe(expected);
+  });
+});
+
 describe('isPermanentWriteError', () => {
   it.each([
     ['BadValue', Object.assign(new Error('x'), { code: 2 })],

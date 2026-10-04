@@ -5,15 +5,16 @@ export const isDuplicateKey = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === DUPLICATE_KEY;
 
 /**
- * A duplicate key on exactly one unique index, named by its single field (`_id` for the aggregate identity).
+ * A duplicate key on exactly one unique index, named by ALL its fields and no other (`_id` for the aggregate identity;
+ * `'productId', 'number'` for a compound index, in any order).
  * Without `keyPattern` the index cannot be told, so the answer is no: callers then treat it as a fault.
  */
-export const isDuplicateKeyOn = (error: unknown, field: string): boolean => {
+export const isDuplicateKeyOn = (error: unknown, ...indexFields: [string, ...string[]]): boolean => {
   if (!isDuplicateKey(error)) return false;
   const { keyPattern } = error as { keyPattern?: unknown };
   if (typeof keyPattern !== 'object' || keyPattern === null) return false;
   const fields = Object.keys(keyPattern);
-  return fields.length === 1 && fields[0] === field;
+  return fields.length === indexFields.length && indexFields.every((field) => fields.includes(field));
 };
 
 /** BadValue, TypeMismatch, DocumentValidationFailure, BSONObjectTooLarge. */
