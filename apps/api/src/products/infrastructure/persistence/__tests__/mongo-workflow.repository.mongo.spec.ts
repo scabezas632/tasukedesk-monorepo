@@ -52,7 +52,7 @@ describe('MongoWorkflowRepository', () => {
   const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   const seeded = StatusCatalog.seed(PRODUCT, ctx);
   const aVersion = (number: number): Workflow =>
-    expectOk(Workflow.publish({ productId: PRODUCT, number, transitions: [{ fromStatusId: seeded.ids.NEW, toStatusId: seeded.ids.IN_PROGRESS, conditions: { teamIds: [TEAM] } }] }, seeded.catalog, ctx));
+    expectOk(Workflow.publish({ productId: PRODUCT, basedOn: number === 1 ? null : number - 1, transitions: [{ fromStatusId: seeded.ids.NEW, toStatusId: seeded.ids.IN_PROGRESS, conditions: { teamIds: [TEAM] } }] }, seeded.catalog, ctx));
 
   it('writes the event with the aggregate, validated against the workflow contract', async () => {
     await reset();

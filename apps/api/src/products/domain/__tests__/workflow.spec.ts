@@ -19,14 +19,15 @@ const world = () => {
   const { catalog, ids } = StatusCatalog.seed(PRODUCT, ctx());
   return { catalog, ids };
 };
-const publish = (transitions: Array<Record<string, unknown>>, catalog: StatusCatalog, number = 1, productId = PRODUCT) =>
-  Workflow.publish({ productId, number, transitions: transitions as never }, catalog, ctx());
+/** `basedOn`: the version the admin edited (`null` for the first one). The version it publishes is the next number. */
+const publish = (transitions: unknown, catalog: StatusCatalog, basedOn: number | null = null, productId = PRODUCT) =>
+  Workflow.publish({ productId, basedOn, transitions: transitions as never }, catalog, ctx());
 
 describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling and invariants only, ticketing evaluates it)', () => {
   describe('publish', () => {
     it('stores the version with its transitions, filling in what the admin left out, and records it without any name', () => {
       const { catalog, ids } = world();
-      const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, 2));
+      const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, 1));
       expect(workflow.toSnapshot()).toMatchObject({
         productId: PRODUCT,
         number: 2,
@@ -40,8 +41,17 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
 
     it('records the first version as coming from nothing', () => {
       const { catalog, ids } = world();
-      const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, 1));
+      const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, null));
       expect(workflow.peekEvents()[0]?.payload).toMatchObject({ from: null, to: 1 });
+    });
+
+    // The event names the version the admin edited, as the caller states it: the aggregate cannot know a previous
+    // version by itself, so it never derives one from the number it is given.
+    it('records the version it was edited from, and publishes the next number after it', () => {
+      const { catalog, ids } = world();
+      const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, 7));
+      expect(workflow.number).toBe(8);
+      expect(workflow.peekEvents()[0]?.payload).toMatchObject({ from: 7, to: 8 });
     });
 
     it('keeps the conditions as data: who may run it by role, as assignee only, or as member of given teams', () => {
@@ -68,12 +78,31 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
     });
 
     it.each([
-      ['a version number of zero', 0, PRODUCT, 'number'],
-      ['a fractional version number', 1.5, PRODUCT, 'number'],
+      ['a basis version of zero', 0, PRODUCT, 'basedOn'],
+      ['a negative basis version', -1, PRODUCT, 'basedOn'],
+      ['a fractional basis version', 1.5, PRODUCT, 'basedOn'],
+      ['a basis version past the safe integers (its successor would not exist)', Number.MAX_SAFE_INTEGER, PRODUCT, 'basedOn'],
       ['a product id that is not a UUID', 1, 'ibu', 'productId'],
-    ])('rejects %s', (_, number, productId, field) => {
+    ])('rejects %s', (_, basedOn, productId, field) => {
       const { catalog, ids } = world();
-      expect(expectErr(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, number, productId), InvalidWorkflowDataError).field).toBe(field);
+      expect(expectErr(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog, basedOn, productId), InvalidWorkflowDataError).field).toBe(field);
+    });
+
+    // The aggregate is total over what it is handed: a shape that is not a list or an object is an invalid workflow, never a TypeError.
+    it.each([
+      ['transitions that are not a list', 5, 'transitions'],
+      ['a transition that is not an object', [null], 'transitions'],
+      ['conditions that are not an object', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: 5 }], 'conditions'],
+      ['team ids that are not a list', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: { teamIds: 5 } }], 'conditions'],
+      ['team ids that are an object', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: { teamIds: {} } }], 'conditions'],
+      ['validators that are not a list', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', validators: 5 }], 'validators'],
+      ['validators given as a bare string', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', validators: 'NO_OPEN_ESCALATIONS' }], 'validators'],
+    ])('rejects %s without throwing', (_, transitions, field) => {
+      const { catalog, ids } = world();
+      const resolved = Array.isArray(transitions)
+        ? transitions.map((t: Record<string, unknown> | null) => (t === null ? t : { ...t, fromStatusId: ids[t.fromStatusId as keyof typeof ids], toStatusId: ids[t.toStatusId as keyof typeof ids] }))
+        : transitions;
+      expect(expectErr(publish(resolved, catalog), InvalidWorkflowDataError).field).toBe(field);
     });
 
     it('rejects a transition that points at a status that does not exist or is archived, from or to', () => {

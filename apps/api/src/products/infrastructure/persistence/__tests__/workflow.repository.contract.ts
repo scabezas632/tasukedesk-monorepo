@@ -31,7 +31,7 @@ export function workflowRepositoryContract(make: () => Promise<WorkflowRepositor
     ({ catalog, ids } = StatusCatalog.seed(PRODUCT, ctx));
   });
   const version = (number: number, productId = PRODUCT, conditions = {}): Workflow =>
-    expectOk(Workflow.publish({ productId, number, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS, conditions }] }, catalog, ctx));
+    expectOk(Workflow.publish({ productId, basedOn: number === 1 ? null : number - 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS, conditions }] }, catalog, ctx));
 
   describe('WorkflowRepository contract', () => {
     it('persists and reloads a version with every transition, its conditions and validators, and when it was published', async () => {
@@ -39,7 +39,7 @@ export function workflowRepositoryContract(make: () => Promise<WorkflowRepositor
         Workflow.publish(
           {
             productId: PRODUCT,
-            number: 1,
+            basedOn: null,
             transitions: [
               { fromStatusId: ids.IN_PROGRESS, toStatusId: ids.SOLVED, validators: ['NO_OPEN_ESCALATIONS'], conditions: { minimumRole: 'SUPERVISOR', assigneeOnly: true, teamIds: [TEAM] } },
               { fromStatusId: ids.SOLVED, toStatusId: ids.CLOSED },

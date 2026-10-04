@@ -57,7 +57,7 @@ export class PublishWorkflowVersion {
       if (current.isNone()) return Err(new ProductNotFoundError(command.productId)); // every product is born with version 1
       if (current.unwrap().number !== command.basedOnVersion) return Err(new ConcurrencyError('Workflow', command.productId));
 
-      const published = Workflow.publish({ productId: command.productId, number: command.basedOnVersion + 1, transitions: command.transitions }, catalog.unwrap(), ctx);
+      const published = Workflow.publish({ productId: command.productId, basedOn: command.basedOnVersion, transitions: command.transitions }, catalog.unwrap(), ctx);
       if (published.isErr()) return published;
       const workflow = published.unwrap();
       // Conditions name teams by id: a team of another product (or none) would make a transition that nobody can run, or that the wrong people can.

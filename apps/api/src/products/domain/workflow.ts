@@ -53,7 +53,11 @@ export interface WorkflowSnapshot {
 
 export interface PublishWorkflowInput {
   readonly productId: string;
-  readonly number: number;
+  /**
+   * The version the admin edited, `null` for the first one. The aggregate cannot know the previous version by itself,
+   * so the caller states it (the use case checks it against the current one) and the new number is the next after it.
+   */
+  readonly basedOn: number | null;
   readonly transitions: readonly TransitionInput[];
 }
 
@@ -104,10 +108,14 @@ export class Workflow extends AggregateRoot<string> {
     ctx: DomainContext,
   ): Result<Workflow, InvalidWorkflowDataError | TransitionStatusNotAvailableError | SolvedTransitionRequiresValidatorError> {
     if (!isCanonicalUuid(input.productId)) return Err(new InvalidWorkflowDataError('productId'));
-    if (!Number.isSafeInteger(input.number) || input.number < 1) return Err(new InvalidWorkflowDataError('number'));
-    if (input.transitions.length === 0 || input.transitions.length > MAX_TRANSITIONS) return Err(new InvalidWorkflowDataError('transitions'));
+    const basedOn = input.basedOn;
+    if (basedOn !== null && (!Number.isSafeInteger(basedOn + 1) || basedOn < 1)) return Err(new InvalidWorkflowDataError('basedOn'));
+    const number = (basedOn ?? 0) + 1;
+    // The aggregate is total over what it is handed (a wire shape reaches it unchecked): a wrong shape is an invalid workflow, never a TypeError.
+    const raws: unknown = input.transitions;
+    if (!Array.isArray(raws) || raws.length === 0 || raws.length > MAX_TRANSITIONS) return Err(new InvalidWorkflowDataError('transitions'));
     const transitions: TransitionSnapshot[] = [];
-    for (const raw of input.transitions) {
+    for (const raw of raws as unknown[]) {
       const transition = normalize(raw);
       if (transition.isErr()) return transition;
       transitions.push(transition.unwrap());
@@ -121,12 +129,12 @@ export class Workflow extends AggregateRoot<string> {
         return Err(new SolvedTransitionRequiresValidatorError());
       }
     }
-    const workflow = new Workflow({ id: ctx.nextId(), version: 0, productId: input.productId, number: input.number, transitions, publishedAt: ctx.now });
+    const workflow = new Workflow({ id: ctx.nextId(), version: 0, productId: input.productId, number, transitions, publishedAt: ctx.now });
     workflow.record(
       eventOf(
         WORKFLOW_VERSION_PUBLISHED,
         { type: 'Workflow', id: workflow.id, productId: input.productId },
-        { productId: input.productId, workflowId: workflow.id, from: input.number > 1 ? input.number - 1 : null, to: input.number },
+        { productId: input.productId, workflowId: workflow.id, from: basedOn, to: number },
         ctx,
       ),
     );
@@ -140,7 +148,7 @@ export class Workflow extends AggregateRoot<string> {
       toStatusId: ids[to],
       validators: statuses.activeCategoryOf(ids[to]) === StatusCategory.SOLVED ? [TransitionValidator.NO_OPEN_ESCALATIONS] : [],
     }));
-    const published = Workflow.publish({ productId, number: 1, transitions }, statuses, ctx);
+    const published = Workflow.publish({ productId, basedOn: null, transitions }, statuses, ctx);
     if (published.isErr()) throw new Error(`The default workflow breaks its own invariants: ${published.unwrapErr().code}`);
     return published.unwrap();
   }
@@ -162,15 +170,25 @@ export class Workflow extends AggregateRoot<string> {
   }
 }
 
-function normalize(raw: TransitionInput): Result<TransitionSnapshot, InvalidWorkflowDataError> {
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function normalize(raw: unknown): Result<TransitionSnapshot, InvalidWorkflowDataError> {
+  if (!isObject(raw)) return Err(new InvalidWorkflowDataError('transitions'));
+  if (typeof raw.fromStatusId !== 'string' || typeof raw.toStatusId !== 'string') return Err(new InvalidWorkflowDataError('transitions'));
   if (!isCanonicalUuid(raw.fromStatusId) || !isCanonicalUuid(raw.toStatusId) || raw.fromStatusId === raw.toStatusId) return Err(new InvalidWorkflowDataError('transitions'));
-  const minimumRole = raw.conditions?.minimumRole ?? null;
-  const assigneeOnly = raw.conditions?.assigneeOnly ?? false;
-  const teamIds = [...(raw.conditions?.teamIds ?? [])];
+  const conditions: unknown = raw.conditions ?? {};
+  if (!isObject(conditions)) return Err(new InvalidWorkflowDataError('conditions'));
+  const minimumRole = (conditions.minimumRole ?? null) as ProductRole | null;
+  const assigneeOnly = conditions.assigneeOnly ?? false;
+  const rawTeamIds = conditions.teamIds ?? [];
+  if (!Array.isArray(rawTeamIds)) return Err(new InvalidWorkflowDataError('conditions'));
+  const teamIds = [...(rawTeamIds as unknown[])] as string[];
   if (minimumRole !== null && !ROLES.includes(minimumRole)) return Err(new InvalidWorkflowDataError('conditions'));
-  if (typeof assigneeOnly !== 'boolean' || !teamIds.every((id) => isCanonicalUuid(id)) || !unique(teamIds)) return Err(new InvalidWorkflowDataError('conditions'));
-  const validators = [...(raw.validators ?? [])];
-  if (!validators.every((v) => VALIDATORS.includes(v)) || !unique(validators)) return Err(new InvalidWorkflowDataError('validators'));
+  if (typeof assigneeOnly !== 'boolean' || !teamIds.every((id) => typeof id === 'string' && isCanonicalUuid(id)) || !unique(teamIds)) return Err(new InvalidWorkflowDataError('conditions'));
+  const rawValidators: unknown = raw.validators ?? [];
+  if (!Array.isArray(rawValidators)) return Err(new InvalidWorkflowDataError('validators'));
+  const validators = [...(rawValidators as unknown[])] as string[];
+  if (!validators.every((v) => typeof v === 'string' && VALIDATORS.includes(v)) || !unique(validators)) return Err(new InvalidWorkflowDataError('validators'));
   return Ok({ fromStatusId: raw.fromStatusId, toStatusId: raw.toStatusId, conditions: { minimumRole, assigneeOnly, teamIds }, validators: validators as TransitionValidator[] });
 }
 
