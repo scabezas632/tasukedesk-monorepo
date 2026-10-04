@@ -1,0 +1,36 @@
+import { DomainError } from '../../shared/kernel/domain-error.js';
+
+// Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
+
+/**
+ * ADR-0017: the actor lacks the role the action needs (PLATFORM_ADMIN creates products, PRODUCT_ADMIN of that product
+ * runs its teams). The products context has its own error so that it never imports the identity domain.
+ */
+export class ProductAdministrationNotAllowedError extends DomainError {
+  readonly code = 'PRODUCT_ADMINISTRATION_NOT_ALLOWED';
+  constructor(readonly required: 'PLATFORM_ADMIN' | 'PRODUCT_ADMIN') {
+    super(`This action requires ${required}`);
+  }
+}
+
+export class ProductNotFoundError extends DomainError {
+  readonly code = 'PRODUCT_NOT_FOUND';
+  constructor(productId: string) {
+    super(`Product ${productId} does not exist`);
+  }
+}
+
+export class InvalidProductDataError extends DomainError {
+  readonly code = 'INVALID_PRODUCT_DATA';
+  constructor(readonly field: 'name' | 'prefix') {
+    super(`Invalid product data: ${field}`);
+  }
+}
+
+/** Prefixes are unique across products (ADR-0018). Raised by the repository, whose unique index is the only race-free check. */
+export class ProductPrefixTakenError extends DomainError {
+  readonly code = 'PRODUCT_PREFIX_TAKEN';
+  constructor(readonly prefix: string) {
+    super(`The prefix ${prefix} is already used by another product`);
+  }
+}

@@ -20,6 +20,12 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  it('keeps the products facts: a team level, its change and a product prefix (never a name)', () => {
+    expect(factsOf({ teamId: 't-1', productId: 'p-1', level: 1, from: 2, to: 1, prefix: 'IBU', name: 'iBuilder', members: ['a-1'] })).toEqual({
+      teamId: 't-1', productId: 'p-1', level: 1, from: 2, to: 1, prefix: 'IBU',
+    });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });

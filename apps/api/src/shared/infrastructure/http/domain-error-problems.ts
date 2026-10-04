@@ -16,6 +16,16 @@ import {
   SelfAdministrationNotAllowedError,
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
+import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
+import {
+  HelpDeskAlreadyExistsError,
+  InvalidTeamDataError,
+  MemberNotInProductError,
+  TeamMemberAlreadyExistsError,
+  TeamMemberNotFoundError,
+  TeamNotFoundError,
+  TeamOwnsTicketsError,
+} from '../../../products/domain/team.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -41,6 +51,17 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ApiKeyNotFoundError, 404, 'API key not found'],
   [InvalidApiKeyDataError, 422, 'Invalid API key data'],
   [InsufficientScopeError, 403, 'Insufficient scope'],
+  [ProductAdministrationNotAllowedError, 403, 'Product administration not allowed'],
+  [ProductNotFoundError, 404, 'Product not found'],
+  [InvalidProductDataError, 422, 'Invalid product data'],
+  [ProductPrefixTakenError, 409, 'Product prefix taken'],
+  [TeamNotFoundError, 404, 'Team not found'],
+  [InvalidTeamDataError, 422, 'Invalid team data'],
+  [HelpDeskAlreadyExistsError, 409, 'Help desk already exists'],
+  [TeamOwnsTicketsError, 409, 'Team owns tickets'],
+  [TeamMemberAlreadyExistsError, 409, 'Team member already exists'],
+  [TeamMemberNotFoundError, 404, 'Team member not found'],
+  [MemberNotInProductError, 422, 'Member not in product'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

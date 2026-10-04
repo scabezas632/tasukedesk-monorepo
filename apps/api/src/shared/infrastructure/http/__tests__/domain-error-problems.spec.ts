@@ -8,6 +8,8 @@ import {
   IdentityProviderUnavailableError,
   TokenExchangeDisabledError,
 } from '../../../../identity/domain/identity.errors.js';
+import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
+import { ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -69,5 +71,18 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
     expect(problem).toMatchObject({ status, title, detail, code: error.code });
     expect(JSON.stringify(problem)).not.toMatch(/google|JWKS|AGENT_TOKEN_SIGNING_KEY|BAD_SIGNATURE/);
+  });
+
+  // The ADR-0025 and ADR-0017 rules clients act on: each status is pinned by an explicit expectation, not only by presence.
+  it.each([
+    [new HelpDeskAlreadyExistsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Help desk already exists', 'HELP_DESK_ALREADY_EXISTS'],
+    [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
+    [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
+    [new MemberNotInProductError('00000000-0000-7000-8000-0000000000aa'), 422, 'Member not in product', 'MEMBER_NOT_IN_PRODUCT'],
+    [new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Product administration not allowed', 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'],
+  ])('maps %j to %i with its stable code', (error, status, title, code) => {
+    expect(problemRowFor(error)).toEqual({ status, title });
+    const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
+    expect(problem).toMatchObject({ status, title, code });
   });
 });

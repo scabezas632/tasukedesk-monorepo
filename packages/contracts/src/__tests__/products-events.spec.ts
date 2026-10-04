@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { productsEventSchemas } from '../index.js';
+
+const ID = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000bb';
+const AGENT = '00000000-0000-7000-8000-00000000a001';
+
+const valid = {
+  'products.product-created': { productId: ID, prefix: 'IBU' },
+  'products.team-created': { teamId: TEAM, productId: ID, level: 1 },
+  'products.team-level-changed': { teamId: TEAM, productId: ID, from: 2, to: 1 },
+  'products.team-member-added': { teamId: TEAM, productId: ID, agentId: AGENT },
+  'products.team-member-removed': { teamId: TEAM, productId: ID, agentId: AGENT },
+} as const;
+
+describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
+  it('declares exactly the events the products context records', () => {
+    expect(Object.keys(productsEventSchemas).sort()).toEqual(Object.keys(valid).sort());
+  });
+
+  it.each(Object.entries(valid))('accepts a well-formed %s', (type, payload) => {
+    expect(productsEventSchemas[type as keyof typeof productsEventSchemas].safeParse(payload).success).toBe(true);
+  });
+
+  // Strict on purpose (golden rule 7): a name or any other key refuses the event instead of leaking.
+  it.each(Object.entries(valid))('refuses a %s that carries a key it does not declare, such as a name', (type, payload) => {
+    expect(productsEventSchemas[type as keyof typeof productsEventSchemas].safeParse({ ...payload, name: 'iBuilder' }).success).toBe(false);
+  });
+
+  it.each(Object.entries(valid))('refuses a %s with a missing key', (type, payload) => {
+    const rest = Object.fromEntries(Object.entries(payload).slice(1)); // the first key is gone
+    expect(productsEventSchemas[type as keyof typeof productsEventSchemas].safeParse(rest).success).toBe(false);
+  });
+
+  it.each([
+    ['a lower case prefix', 'products.product-created', { productId: ID, prefix: 'ibu' }],
+    ['a six letter prefix', 'products.product-created', { productId: ID, prefix: 'ABCDEF' }],
+    ['the reserved prefix', 'products.product-created', { productId: ID, prefix: 'TRI' }],
+    ['level 0', 'products.team-created', { teamId: TEAM, productId: ID, level: 0 }],
+    ['a fractional level', 'products.team-created', { teamId: TEAM, productId: ID, level: 1.5 }],
+    ['an id that is not a UUID', 'products.team-member-added', { teamId: TEAM, productId: ID, agentId: 'ada' }],
+    ['a level change with a bad target', 'products.team-level-changed', { teamId: TEAM, productId: ID, from: 1, to: 0 }],
+  ] as const)('refuses %s', (_, type, payload) => {
+    expect(productsEventSchemas[type].safeParse(payload).success).toBe(false);
+  });
+});

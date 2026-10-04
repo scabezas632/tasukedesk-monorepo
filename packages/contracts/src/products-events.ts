@@ -1,0 +1,19 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+/** 2 to 5 uppercase letters, `TRI` reserved for triage tickets (ADR-0018). */
+const prefix = z.string().regex(/^[A-Z]{2,5}$/).refine((value) => value !== 'TRI');
+/** The rung of the support chain (ADR-0019): an integer from 1, where 1 is the help desk. */
+const level = z.number().int().min(1);
+
+/**
+ * Payload contract of the products events (outbox, ADR-0021). Strict on purpose: a key that is not listed here, such
+ * as a product or team name (free text chosen by an admin), makes the outbox mapper refuse the event (golden rule 7).
+ */
+export const productsEventSchemas = {
+  'products.product-created': z.strictObject({ productId: id, prefix }),
+  'products.team-created': z.strictObject({ teamId: id, productId: id, level }),
+  'products.team-level-changed': z.strictObject({ teamId: id, productId: id, from: level, to: level }),
+  'products.team-member-added': z.strictObject({ teamId: id, productId: id, agentId: id }),
+  'products.team-member-removed': z.strictObject({ teamId: id, productId: id, agentId: id }),
+} as const;
