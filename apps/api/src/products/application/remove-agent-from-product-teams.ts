@@ -12,7 +12,11 @@ export interface RemoveAgentFromProductTeamsCommand {
   /** A reaction to a fact, never an administrator's action: only the system runs it (golden rule 3). */
   readonly actor: Extract<ActorRef, { type: 'SYSTEM' }>;
   readonly agentId: string;
-  readonly productId: string;
+  /**
+   * The product whose teams are examined (a role revoked in it). Left out, the agent's teams in EVERY product are
+   * examined: the agent was deactivated, which takes every role away at once.
+   */
+  readonly productId?: string;
   readonly correlationId?: string;
   /** The event that caused it. */
   readonly causationId?: string;
@@ -21,11 +25,12 @@ export interface RemoveAgentFromProductTeamsCommand {
 export type RemoveAgentFromProductTeamsError = ConcurrencyError | HelpDeskAlreadyExistsError | TeamMemberNotFoundError;
 
 /**
- * Keeps the invariant "a team member holds at least AGENT in the team's product" (ADR-0017) when identity revokes a
- * product role: the agent leaves every team of that product. It runs from `identity.product-role-revoked`, which is
- * delivered at least once and not in order, so it decides from the CURRENT state: an agent that holds a role in the
- * product again (re-granted before the event was processed) stays. Removing is idempotent: nothing to remove, nothing
- * recorded. A conflict is returned, so the consumer retries instead of losing the event.
+ * Keeps the invariant "a team member holds at least AGENT in the team's product" (ADR-0017) when identity takes access
+ * away: it revokes a product role (`identity.product-role-revoked`, the teams of that product) or deactivates the agent
+ * (`identity.agent-deactivated`, every team). Both events are delivered at least once and not in order, so it decides
+ * from the CURRENT state, team by team: an agent that holds a role in a team's product (re-granted or reactivated
+ * before the event was processed) stays there. Removing is idempotent: nothing to remove, nothing recorded. A conflict is
+ * returned, so the consumer retries instead of losing the event.
  */
 export class RemoveAgentFromProductTeams {
   constructor(
@@ -38,12 +43,13 @@ export class RemoveAgentFromProductTeams {
   async execute(command: RemoveAgentFromProductTeamsCommand): Promise<Result<{ removedFrom: number }, RemoveAgentFromProductTeamsError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId, causationId: command.causationId });
     return this.unitOfWork.run(async (): Promise<Result<{ removedFrom: number }, RemoveAgentFromProductTeamsError>> => {
-      if ((await this.agents.roleIn(command.agentId, command.productId)).isSome()) return Ok({ removedFrom: 0 });
       let removedFrom = 0;
       for (const teamId of await this.teams.findIdsByMember(command.agentId)) {
         const found = await this.teams.findById(teamId);
-        if (found.isNone() || found.unwrap().productId !== command.productId) continue; // a team of another product keeps its member
+        if (found.isNone()) continue;
         const team = found.unwrap();
+        if (command.productId !== undefined && team.productId !== command.productId) continue; // a team of another product keeps its member
+        if ((await this.agents.roleIn(command.agentId, team.productId)).isSome()) continue; // still entitled to be there
         if (!team.hasMember(command.agentId)) continue; // already gone (the index was ahead of the document): the goal is reached
         const removed = team.removeMember(command.agentId, ctx);
         if (removed.isErr()) return removed; // any other failure is a fault to surface, never a silent skip

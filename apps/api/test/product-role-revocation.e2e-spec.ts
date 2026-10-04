@@ -2,6 +2,7 @@ import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AUDIT_ENTRY_REPOSITORY } from '../src/audit/audit.tokens.js';
 import type { AuditEntryRepository } from '../src/audit/domain/audit-entry.repository.js';
+import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { RevokeProductRole } from '../src/identity/application/revoke-product-role.js';
@@ -87,6 +88,23 @@ describe('revoking a product role through the app', () => {
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'SUPERVISOR' }));
     await dispatcher.drain();
     expect(await membersOf(teamId)).toEqual([agentId]);
+  });
+
+  // The same invariant when the agent is deactivated: it holds no role anywhere, so it leaves every team of every product.
+  it('removes a deactivated agent from the teams of every product, as the system, and audits it', async () => {
+    const first = await aMember('IBU');
+    const second = await aMember('FIN');
+    expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId: first.agentId, productId: second.productId, role: 'AGENT' }));
+    expectOk(await testApp.get(AddTeamMember).execute({ actor: adminOf(second.productId), teamId: second.teamId, agentId: first.agentId }));
+    expectOk(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId: first.agentId }));
+    expect(await membersOf(first.teamId)).toEqual([first.agentId]); // eventual consistency: nothing happens until the event is delivered
+
+    await dispatcher.drain();
+
+    expect(await membersOf(first.teamId)).toEqual([]);
+    expect(await membersOf(second.teamId)).toEqual([second.agentId]); // another agent of the second product stays
+    const removed = (await audit.listByAggregate('Team', second.teamId)).find((e) => e.eventType === 'products.team-member-removed');
+    expect(removed).toMatchObject({ actor: { type: 'SYSTEM', id: 'agent-deactivated' }, facts: { teamId: second.teamId, productId: second.productId, agentId: first.agentId } });
   });
 
   it('does not touch the teams of another product', async () => {

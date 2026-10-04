@@ -15,6 +15,7 @@ import { RemoveAgentFromProductTeams } from '../remove-agent-from-product-teams.
 const SYSTEM = { type: 'SYSTEM', reason: 'product-role-revoked' } as const;
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const THIRD_PRODUCT = '00000000-0000-7000-8000-0000000000cc';
 const ADA = '00000000-0000-7000-8000-00000000a001';
 const GRACE = '00000000-0000-7000-8000-00000000a002';
 
@@ -88,6 +89,26 @@ describe('RemoveAgentFromProductTeams (reaction to identity.product-role-revoked
     expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: ADA, productId: PRODUCT })).removedFrom).toBe(0);
     expect(await membersOf(team)).toEqual([ADA]);
     expect(teams.outbox).toEqual([]);
+  });
+
+  // A deactivated agent holds no role anywhere (the access query answers None for it), so it leaves every team. The role
+  // is still read per team: an agent that holds one in some product stays in that product's teams.
+  describe('without a product (the agent was deactivated)', () => {
+    it('removes the agent from the teams of every product where it holds no role, and keeps the others', async () => {
+      const [first, second, kept] = [await aTeam(PRODUCT, 1, [ADA]), await aTeam(OTHER_PRODUCT, 2, [ADA, GRACE]), await aTeam(THIRD_PRODUCT, 1, [ADA])];
+      access.give(ADA, THIRD_PRODUCT, 'AGENT');
+      expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: ADA })).removedFrom).toBe(2);
+      expect(await membersOf(first)).toEqual([]);
+      expect(await membersOf(second)).toEqual([GRACE]);
+      expect(await membersOf(kept)).toEqual([ADA]);
+    });
+
+    it('keeps an agent that was reactivated before the event was processed', async () => {
+      const team = await aTeam(PRODUCT, 1, [ADA]);
+      access.give(ADA, PRODUCT, 'AGENT');
+      expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: ADA })).removedFrom).toBe(0);
+      expect(await membersOf(team)).toEqual([ADA]);
+    });
   });
 
   // "Already gone" is the one removal outcome that means the goal is reached. Anything else the aggregate may say is a

@@ -30,6 +30,7 @@ import type { StatusCatalogRepository } from './domain/status-catalog.repository
 import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
+import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
 import { NoTicketsYetOwnershipReader } from './infrastructure/no-tickets-yet-ownership.reader.js';
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
@@ -66,7 +67,8 @@ class ProductsEventRegistration implements OnModuleInit {
 
 /**
  * Registers the products consumers of other contexts' events before the dispatcher starts (a late registration fails
- * the boot, see `EventHandlerRegistry`): revoking a product role in identity removes the agent from that product's teams.
+ * the boot, see `EventHandlerRegistry`): revoking a product role in identity removes the agent from that product's teams,
+ * and deactivating an agent removes it from all of them.
  */
 @Injectable()
 class ProductsHandlerRegistration implements OnModuleInit {
@@ -77,6 +79,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
 
   onModuleInit(): void {
     this.registry.register(new ProductRoleRevokedHandler(this.removeAgent));
+    this.registry.register(new AgentDeactivatedHandler(this.removeAgent));
   }
 }
 
