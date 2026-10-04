@@ -2,9 +2,8 @@ import type { AgentProductAccessQuery } from '../../products/application/ports/a
 import type { ProductRole } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Adapter of the products context's `AgentProductAccessQuery` over the agents (ADR-0017: a team member holds at least
@@ -15,11 +14,13 @@ export class AgentProductAccess implements AgentProductAccessQuery {
   constructor(private readonly agents: AgentRepository) {}
 
   async roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> {
-    if (!UUID.test(agentId)) return None; // the repository converts ids to BSON UUIDs and would throw on this one
-    const found = await this.agents.findById(agentId);
+    const id = canonicalUuid(agentId);
+    if (id === undefined) return None; // the repository converts ids to BSON UUIDs and would throw on this one
+    const product = canonicalUuid(productId) ?? productId; // memberships hold canonical ids; anything else matches none
+    const found = await this.agents.findById(id);
     if (found.isNone()) return None;
     const { active, memberships } = found.unwrap().toSnapshot();
-    const role = active ? memberships.find((m) => m.productId === productId)?.role : undefined;
+    const role = active ? memberships.find((m) => m.productId === product)?.role : undefined;
     return role === undefined ? None : Some(role);
   }
 }

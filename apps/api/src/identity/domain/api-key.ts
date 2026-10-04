@@ -5,6 +5,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidApiKeyDataError } from './api-key.errors.js';
 
 export interface ApiKeySnapshot {
@@ -38,7 +39,6 @@ export interface IssueApiKeyInput {
 export const API_KEY_CREATED = 'identity.api-key-created';
 export const API_KEY_REVOKED = 'identity.api-key-revoked';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PREFIX = /^[0-9a-f]{16}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const MAX_LABEL = 100;
@@ -56,8 +56,8 @@ export class ApiKey extends AggregateRoot<string> {
   static issue(input: IssueApiKeyInput, ctx: DomainContext): Result<ApiKey, InvalidApiKeyDataError> {
     const label = input.label.trim();
     if (label === '' || label.length > MAX_LABEL) return Err(new InvalidApiKeyDataError('label'));
-    if (!UUID.test(input.productId)) return Err(new InvalidApiKeyDataError('productId'));
-    if (!UUID.test(input.createdBy)) return Err(new InvalidApiKeyDataError('createdBy'));
+    if (!isCanonicalUuid(input.productId)) return Err(new InvalidApiKeyDataError('productId'));
+    if (!isCanonicalUuid(input.createdBy)) return Err(new InvalidApiKeyDataError('createdBy'));
     const scopes = [...new Set(input.scopes)];
     if (scopes.length === 0 || !scopes.every(isScope)) return Err(new InvalidApiKeyDataError('scopes'));
     if (!PREFIX.test(input.prefix)) return Err(new InvalidApiKeyDataError('prefix'));

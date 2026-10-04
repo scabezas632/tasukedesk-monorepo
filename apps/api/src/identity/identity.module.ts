@@ -66,6 +66,9 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
+    // `TEAM_MEMBERSHIP_READER` costs one indexed read (`teams.members`) per authenticated request, on purpose: a cache
+    // would keep a removed member's reply power alive until it expired (golden rules 1 and 9). Accepted until
+    // measurements say otherwise; any cache must then be invalidated by `products.team-member-removed`, never by a TTL alone.
     { provide: TEAM_MEMBERSHIP_READER, useExisting: TEAM_MEMBERSHIP_DIRECTORY },
     { provide: PRODUCT_EXISTENCE_QUERY, useExisting: PRODUCT_EXISTENCE_DIRECTORY },
     { provide: AgentAdministrationPolicy, useFactory: () => new AgentAdministrationPolicy() },

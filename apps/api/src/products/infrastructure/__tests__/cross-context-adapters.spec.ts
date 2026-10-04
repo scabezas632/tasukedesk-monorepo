@@ -35,6 +35,18 @@ describe('what the products context offers the rest of the system', () => {
       expect([...(await directory.teamIdsOf(ADA))].sort()).toEqual([helpDesk.id, onboarding.id].sort());
       expect(await directory.teamIdsOf('00000000-0000-7000-8000-00000000a002')).toEqual([]);
     });
+
+    it('finds the same teams whatever the case of the agent id (UUID text is case insensitive)', async () => {
+      const team = expectOk(Team.create({ productId: '00000000-0000-7000-8000-0000000000aa', name: 'Help desk', level: 1 }, ctx));
+      expectOk(team.addMember(ADA, ctx));
+      expectOk(await teams.save(team));
+      expect(await new TeamMembershipDirectory(teams).teamIdsOf(ADA.toUpperCase())).toEqual([team.id]);
+    });
+
+    it('answers no teams, and never asks the store, for a value that is not an id (the Mongo repository would throw on it)', async () => {
+      teams.findIdsByMember = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await new TeamMembershipDirectory(teams).teamIdsOf('not-a-uuid')).toEqual([]);
+    });
   });
 
   describe('ProductExistenceDirectory (identity validates the product of an API key with it)', () => {
@@ -44,6 +56,14 @@ describe('what the products context offers the rest of the system', () => {
       const directory = new ProductExistenceDirectory(products);
       expect(await directory.exists(product.id)).toBe(true);
       expect(await directory.exists('00000000-0000-7000-8000-0000000000ee')).toBe(false);
+    });
+
+    it('finds the product whatever the case of its id: a valid id is not "missing" because of how it is spelled', async () => {
+      const id = '00000000-0000-7000-8000-0000000000ab'; // letters, so that the upper case spelling differs
+      expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true })));
+      const directory = new ProductExistenceDirectory(products);
+      expect(await directory.exists(id)).toBe(true);
+      expect(await directory.exists(id.toUpperCase())).toBe(true);
     });
 
     it('answers false, and never asks the store, for a value that is not an id (the Mongo repository would throw on it)', async () => {

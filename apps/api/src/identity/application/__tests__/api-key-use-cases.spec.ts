@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryApiKeyRepository } from '../../../../test/in-memory/in-memory-api-key.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -67,9 +67,17 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
     });
 
     it('rejects a product that does not exist, before storing anything or minting a secret', async () => {
+      const mint = vi.spyOn(secrets, 'generate');
       const error = expectErr(await create.execute(command({ productId: '00000000-0000-7000-8000-0000000000ee' })), InvalidApiKeyDataError);
       expect(error.field).toBe('productId');
       expect(keys.outbox).toEqual([]);
+      expect(mint).not.toHaveBeenCalled(); // the title promises it: no secret ever existed for a key that cannot be created
+      mint.mockRestore();
+    });
+
+    it('takes the product id in any letter case and keeps the canonical one: UUID text is case insensitive', async () => {
+      const created = expectOk(await create.execute(command({ productId: PRODUCT.toUpperCase() })));
+      expect((await keys.findById(created.apiKeyId)).unwrap().toSnapshot().productId).toBe(PRODUCT);
     });
 
     it('asks about the product only after the policy: a non-admin learns nothing about which products exist', async () => {

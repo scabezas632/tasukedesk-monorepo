@@ -4,6 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ApiKey } from '../domain/api-key.js';
 import { InvalidApiKeyDataError } from '../domain/api-key.errors.js';
 import type { ApiKeyRepository } from '../domain/api-key.repository.js';
@@ -45,8 +46,10 @@ export class CreateApiKey {
   async execute(command: CreateApiKeyCommand): Promise<Result<CreatedApiKey, CreateApiKeyError>> {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
+    // Ids are canonical lowercase text; UUID text is case insensitive, so another spelling of an existing product is that product.
+    const productId = canonicalUuid(command.productId) ?? command.productId; // anything else fails the product check, as before
     // After the policy: only a platform admin can find out which products exist. Before minting any secret.
-    if (!(await this.products.exists(command.productId))) return Err(new InvalidApiKeyDataError('productId'));
+    if (!(await this.products.exists(productId))) return Err(new InvalidApiKeyDataError('productId'));
     const { actor } = command;
     const createdBy = actor.type === 'AGENT' ? actor.agentId : ''; // the policy guarantees an agent; '' fails the aggregate's own check
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });
@@ -54,7 +57,7 @@ export class CreateApiKey {
     // the attempt that commits reaches the caller.
     return this.unitOfWork.run(async (): Promise<Result<CreatedApiKey, CreateApiKeyError>> => {
       const generated = this.secrets.generate();
-      const issued = ApiKey.issue({ productId: command.productId, label: command.label, scopes: command.scopes, prefix: generated.prefix, secretHash: generated.secretHash, createdBy }, ctx);
+      const issued = ApiKey.issue({ productId, label: command.label, scopes: command.scopes, prefix: generated.prefix, secretHash: generated.secretHash, createdBy }, ctx);
       if (issued.isErr()) return issued;
       const key = issued.unwrap();
       const saved = await this.keys.save(key);

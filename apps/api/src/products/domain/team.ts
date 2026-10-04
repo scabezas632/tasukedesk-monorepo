@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidTeamDataError, TeamMemberAlreadyExistsError, TeamMemberNotFoundError } from './team.errors.js';
 
 export interface TeamSnapshot {
@@ -30,7 +31,6 @@ export const TEAM_LEVEL_CHANGED = 'products.team-level-changed';
 export const TEAM_MEMBER_ADDED = 'products.team-member-added';
 export const TEAM_MEMBER_REMOVED = 'products.team-member-removed';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_NAME = 100;
 const isLevel = (level: number): boolean => Number.isSafeInteger(level) && level >= 1;
 
@@ -47,7 +47,7 @@ export class Team extends AggregateRoot<string> {
 
   static create(input: CreateTeamInput, ctx: DomainContext): Result<Team, InvalidTeamDataError> {
     const name = input.name.trim();
-    if (!UUID.test(input.productId)) return Err(new InvalidTeamDataError('productId'));
+    if (!isCanonicalUuid(input.productId)) return Err(new InvalidTeamDataError('productId'));
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidTeamDataError('name'));
     if (!isLevel(input.level)) return Err(new InvalidTeamDataError('level'));
     const team = new Team({ id: ctx.nextId(), version: 0, productId: input.productId, name, level: input.level, members: [] });
@@ -82,7 +82,7 @@ export class Team extends AggregateRoot<string> {
   }
 
   addMember(agentId: string, ctx: DomainContext): Result<void, InvalidTeamDataError | TeamMemberAlreadyExistsError> {
-    if (!UUID.test(agentId)) return Err(new InvalidTeamDataError('agentId'));
+    if (!isCanonicalUuid(agentId)) return Err(new InvalidTeamDataError('agentId'));
     if (this.hasMember(agentId)) return Err(new TeamMemberAlreadyExistsError(this.id));
     this.state = { ...this.state, members: [...this.state.members, agentId] };
     this.emit(TEAM_MEMBER_ADDED, { agentId }, ctx);
