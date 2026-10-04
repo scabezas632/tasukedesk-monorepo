@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryApiKeyRepository } from '../../../../test/in-memory/in-memory-api-key.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeApiKeySecrets } from '../../../../test/fakes/fake-api-key-secrets.js';
+import { FakeProductExistence } from '../../../../test/fakes/fake-product-existence.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -22,6 +23,7 @@ describe('AuthenticateApiKey (golden rules 3, 7, 10: a key becomes a SERVICE Act
   let failures: unknown[];
   let authenticate: AuthenticateApiKey;
   let revoke: RevokeApiKey;
+  let create: CreateApiKey;
   let key: string;
   let apiKeyId: string;
   const secrets = new FakeApiKeySecrets();
@@ -35,7 +37,8 @@ describe('AuthenticateApiKey (golden rules 3, 7, 10: a key becomes a SERVICE Act
     const policy = new ApiKeyAdministrationPolicy();
     authenticate = new AuthenticateApiKey(keys, secrets, clock, (error) => failures.push(error));
     revoke = new RevokeApiKey(keys, policy, uow, contexts);
-    const created = expectOk(await new CreateApiKey(keys, secrets, policy, uow, contexts).execute({ actor: admin, productId: PRODUCT, label: 'Backoffice', scopes: ['tickets:read', 'analytics:read'] }));
+    create = new CreateApiKey(keys, secrets, new FakeProductExistence([PRODUCT]), policy, uow, contexts); // one id sequence for every key of a test
+    const created = expectOk(await create.execute({ actor: admin, productId: PRODUCT, label: 'Backoffice', scopes: ['tickets:read', 'analytics:read'] }));
     ({ key, apiKeyId } = created);
   });
   const reasonOf = async (presented: string): Promise<AuthenticationFailureReason> => expectErr(await authenticate.execute(presented), AuthenticationFailedError).reason;
@@ -64,8 +67,18 @@ describe('AuthenticateApiKey (golden rules 3, 7, 10: a key becomes a SERVICE Act
   });
 
   it('answers the same constant error whatever went wrong: nothing tells a revoked key from an unknown one', async () => {
-    const errors = [await authenticate.execute('x'), await authenticate.execute(secrets.generate().plaintext), await authenticate.execute(`tsk_0000000000000001_${'z'.repeat(43)}`)].map((r) => r.unwrapErr());
-    expect(new Set(errors.map((e) => `${e.code}|${e.message}`)).size).toBe(1);
+    const [, prefix] = /^tsk_([0-9a-f]{16})_/.exec(key) as RegExpExecArray;
+    const revoked = expectOk(await create.execute({ actor: admin, productId: PRODUCT, label: 'Old', scopes: ['tickets:read'] }));
+    expectOk(await revoke.execute({ actor: admin, apiKeyId: revoked.apiKeyId }));
+    const attempts = {
+      malformed: 'x',
+      unknownPrefix: secrets.generate().plaintext,
+      wrongSecret: `tsk_${prefix}_${'z'.repeat(43)}`,
+      revoked: revoked.key,
+    };
+    const failures = await Promise.all(Object.values(attempts).map(async (presented) => expectErr(await authenticate.execute(presented), AuthenticationFailedError)));
+    expect(failures.map((e) => e.reason)).toEqual(['MALFORMED_TOKEN', 'UNKNOWN_KEY', 'BAD_SIGNATURE', 'KEY_REVOKED']); // four different reasons, for the log only
+    expect(new Set(failures.map((e) => `${e.code}|${e.message}`)).size).toBe(1); // ...and one indistinguishable answer for the caller
   });
 
   describe('lastUsedAt, written at most once per minute per key and never on the request path', () => {
@@ -101,9 +114,21 @@ describe('AuthenticateApiKey (golden rules 3, 7, 10: a key becomes a SERVICE Act
     it('does not make the request wait for the write, and a failing write never fails the request', async () => {
       const slowAndBroken = new InMemoryApiKeyRepository();
       slowAndBroken.touchLastUsed = () => Promise.reject(new Error('mongo down'));
-      const created = expectOk(await new CreateApiKey(slowAndBroken, secrets, new ApiKeyAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator())).execute({ actor: admin, productId: PRODUCT, label: 'B', scopes: ['tickets:read'] }));
+      const created = expectOk(await new CreateApiKey(slowAndBroken, secrets, new FakeProductExistence([PRODUCT]), new ApiKeyAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator())).execute({ actor: admin, productId: PRODUCT, label: 'B', scopes: ['tickets:read'] }));
       const useCase = new AuthenticateApiKey(slowAndBroken, secrets, clock, (error) => failures.push(error));
       expectOk(await useCase.execute(created.key));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(failures).toHaveLength(1);
+    });
+
+    it('also survives a write that throws synchronously instead of returning a rejected promise', async () => {
+      const throwing = new InMemoryApiKeyRepository();
+      throwing.touchLastUsed = () => {
+        throw new Error('driver misuse');
+      };
+      const created = expectOk(await new CreateApiKey(throwing, secrets, new FakeProductExistence([PRODUCT]), new ApiKeyAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator())).execute({ actor: admin, productId: PRODUCT, label: 'B', scopes: ['tickets:read'] }));
+      const useCase = new AuthenticateApiKey(throwing, secrets, clock, (error) => failures.push(error));
+      expect(expectOk(await useCase.execute(created.key)).apiKeyId).toBe(created.apiKeyId);
       await new Promise((resolve) => setImmediate(resolve));
       expect(failures).toHaveLength(1);
     });

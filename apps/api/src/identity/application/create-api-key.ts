@@ -2,14 +2,15 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { ApiKey } from '../domain/api-key.js';
-import type { InvalidApiKeyDataError } from '../domain/api-key.errors.js';
+import { InvalidApiKeyDataError } from '../domain/api-key.errors.js';
 import type { ApiKeyRepository } from '../domain/api-key.repository.js';
 import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { ApiKeyAdministrationPolicy } from './api-key-administration.policy.js';
 import type { ApiKeySecrets } from './ports/api-key-secrets.js';
+import type { ProductExistenceQuery } from './ports/product-existence.query.js';
 
 export interface CreateApiKeyCommand {
   readonly actor: ActorRef;
@@ -27,11 +28,15 @@ export interface CreatedApiKey {
 
 export type CreateApiKeyError = InsufficientRoleError | InvalidApiKeyDataError | ConcurrencyError;
 
-/** ADR-0017: PLATFORM_ADMIN only. The creation is audited by its event, which carries no secret nor hash. */
+/**
+ * ADR-0017: PLATFORM_ADMIN only, for a product that exists (asked through a port: products are another context). The
+ * creation is audited by its event, which carries no secret nor hash.
+ */
 export class CreateApiKey {
   constructor(
     private readonly keys: ApiKeyRepository,
     private readonly secrets: ApiKeySecrets,
+    private readonly products: ProductExistenceQuery,
     private readonly policy: ApiKeyAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -40,6 +45,8 @@ export class CreateApiKey {
   async execute(command: CreateApiKeyCommand): Promise<Result<CreatedApiKey, CreateApiKeyError>> {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
+    // After the policy: only a platform admin can find out which products exist. Before minting any secret.
+    if (!(await this.products.exists(command.productId))) return Err(new InvalidApiKeyDataError('productId'));
     const { actor } = command;
     const createdBy = actor.type === 'AGENT' ? actor.agentId : ''; // the policy guarantees an agent; '' fails the aggregate's own check
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });

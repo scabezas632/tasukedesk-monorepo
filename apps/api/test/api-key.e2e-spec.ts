@@ -8,7 +8,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { LAST_USED_INTERVAL_MS } from '../src/identity/application/authenticate-api-key.js';
 import { CreateApiKey } from '../src/identity/application/create-api-key.js';
 import { RevokeApiKey } from '../src/identity/application/revoke-api-key.js';
+import { API_KEY_REPOSITORY } from '../src/identity/api-key.tokens.js';
+import type { ApiKeyRepository } from '../src/identity/domain/api-key.repository.js';
 import { IdentityModule } from '../src/identity/identity.module.js';
+import { CreateProduct } from '../src/products/application/create-product.js';
 import { API_KEY_HEADER } from '../src/identity/infrastructure/http/api-key.header.js';
 import { ApiKeyGuard, CurrentService, RequireScopes } from '../src/identity/infrastructure/http/api-key.guard.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
@@ -20,8 +23,9 @@ import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
 
-const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const START = new Date('2026-06-01T12:00:00.000Z');
+/** The secret part of `tsk_<16 hex>_<secret>`. Never `split('_')`: base64url secrets contain `_` themselves. */
+const secretOf = (key: string): string => /^tsk_[0-9a-f]{16}_(.+)$/.exec(key)?.[1] as string;
 const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** Test-only routes: they prove the guard, `@RequireScopes` and `@CurrentService()`; they are not part of the production app. */
@@ -50,6 +54,7 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
   let testApp: TestApp;
   let clock: FakeClock;
   let http: ReturnType<typeof request>;
+  let product: string; // a real product: a key is only issued for one that exists
   let readKey: { apiKeyId: string; key: string };
   let analyticsKey: { apiKeyId: string; key: string };
   const lines: string[] = [];
@@ -73,10 +78,11 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['api_keys', 'outbox', 'inbox', 'audit_entries'].map((name) => testApp.get<Connection>(MONGO_CONNECTION).collection(name).deleteMany({})));
+    await Promise.all(['api_keys', 'products', 'outbox', 'inbox', 'audit_entries'].map((name) => testApp.get<Connection>(MONGO_CONNECTION).collection(name).deleteMany({})));
+    product = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).productId;
     const create = testApp.get(CreateApiKey);
-    readKey = expectOk(await create.execute({ actor: admin, productId: PRODUCT, label: 'Tickets reader', scopes: ['tickets:read'] }));
-    analyticsKey = expectOk(await create.execute({ actor: admin, productId: PRODUCT, label: 'KPIs', scopes: ['analytics:read'] }));
+    readKey = expectOk(await create.execute({ actor: admin, productId: product, label: 'Tickets reader', scopes: ['tickets:read'] }));
+    analyticsKey = expectOk(await create.execute({ actor: admin, productId: product, label: 'KPIs', scopes: ['analytics:read'] }));
     lines.length = 0;
     const record = (message: unknown): void => void lines.push(String(message));
     for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
@@ -93,8 +99,8 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
 
   it('authenticates a valid key and hands the use cases a SERVICE actor with the product and the scopes of the key', async () => {
     const res = await get('tickets', readKey.key).expect(200);
-    expect(res.body).toEqual({ type: 'SERVICE', productId: PRODUCT, apiKeyId: readKey.apiKeyId, scopes: ['tickets:read'] });
-    expect(JSON.stringify(res.body)).not.toContain(readKey.key.split('_')[2]);
+    expect(res.body).toEqual({ type: 'SERVICE', productId: product, apiKeyId: readKey.apiKeyId, scopes: ['tickets:read'] });
+    expect(JSON.stringify(res.body)).not.toContain(secretOf(readKey.key));
   });
 
   describe('rejects with one opaque 401 problem and a challenge', () => {
@@ -106,7 +112,7 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
     };
 
     it('for a missing, malformed, unknown, wrong-secret or revoked key: the same body every time', async () => {
-      const revoked = expectOk(await testApp.get(CreateApiKey).execute({ actor: admin, productId: PRODUCT, label: 'Old', scopes: ['tickets:read'] }));
+      const revoked = expectOk(await testApp.get(CreateApiKey).execute({ actor: admin, productId: product, label: 'Old', scopes: ['tickets:read'] }));
       expectOk(await testApp.get(RevokeApiKey).execute({ actor: admin, apiKeyId: revoked.apiKeyId }));
       const [, prefix] = /^tsk_([0-9a-f]{16})_/.exec(readKey.key) as RegExpExecArray;
       const attempts: Array<string | undefined> = [undefined, 'garbage', `tsk_0000000000000000_${'A'.repeat(43)}`, `tsk_${prefix}_${'A'.repeat(43)}`, revoked.key];
@@ -120,6 +126,12 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
       const body = expectOpaque(await get('open', readKey.key, { Origin: 'https://evil.example.test' }).expect(401));
       expect(body).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
       expect(lines.join('\n')).toContain('reason=BROWSER_ORIGIN');
+    });
+
+    it('for a key sent twice: Node merges repeated headers into one string, which is not shaped like a key', async () => {
+      const body = expectOpaque(await http.get('/v1/probe/service/open').set(API_KEY_HEADER, [readKey.key, readKey.key] as unknown as string).expect(401));
+      expect(body).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
+      expect(lines.join('\n')).toContain('reason=MALFORMED_TOKEN');
     });
 
     it('for a key sent as a Bearer token, and for a Tasuke agent token sent as a key', async () => {
@@ -148,21 +160,25 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
 
   describe('lastUsedAt', () => {
     it('is written after the response, once, and not again within the interval', async () => {
+      const touch = vi.spyOn(testApp.get<ApiKeyRepository>(API_KEY_REPOSITORY), 'touchLastUsed');
       expect(await lastUsedAt(readKey.apiKeyId)).toBeNull();
       await get('tickets', readKey.key).expect(200);
       await vi.waitFor(async () => expect(await lastUsedAt(readKey.apiKeyId)).toEqual(START));
       clock.advance({ milliseconds: LAST_USED_INTERVAL_MS / 2 });
       for (let i = 0; i < 5; i += 1) await get('tickets', readKey.key).expect(200);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The write is attempted synchronously while the request is handled, so this count is final once the responses
+      // arrived: no sleeping to "prove" that nothing happens.
+      expect(touch).toHaveBeenCalledTimes(1);
       expect(await lastUsedAt(readKey.apiKeyId)).toEqual(START);
       clock.advance({ milliseconds: LAST_USED_INTERVAL_MS });
       await get('tickets', readKey.key).expect(200);
+      expect(touch).toHaveBeenCalledTimes(2);
       await vi.waitFor(async () => expect(await lastUsedAt(readKey.apiKeyId)).toEqual(clock.now()));
     });
   });
 
   it('never logs the key, its secret, its hash or the header, only constant reason codes', async () => {
-    const secret = readKey.key.split('_')[2] as string;
+    const secret = secretOf(readKey.key);
     const hash = createHash('sha256').update(secret).digest('hex');
     await get('tickets', readKey.key).expect(200);
     await get('tickets', analyticsKey.key).expect(403);

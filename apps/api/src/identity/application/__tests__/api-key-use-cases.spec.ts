@@ -3,6 +3,7 @@ import { InMemoryApiKeyRepository } from '../../../../test/in-memory/in-memory-a
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeApiKeySecrets } from '../../../../test/fakes/fake-api-key-secrets.js';
+import { FakeProductExistence } from '../../../../test/fakes/fake-product-existence.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -27,7 +28,7 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
     keys = new InMemoryApiKeyRepository();
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const uow = new InMemoryUnitOfWork();
-    create = new CreateApiKey(keys, secrets, new ApiKeyAdministrationPolicy(), uow, contexts);
+    create = new CreateApiKey(keys, secrets, new FakeProductExistence([PRODUCT]), new ApiKeyAdministrationPolicy(), uow, contexts);
     revoke = new RevokeApiKey(keys, new ApiKeyAdministrationPolicy(), uow, contexts);
     admin = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
   });
@@ -63,6 +64,17 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
     ])('refuses %s and writes nothing', async (_, overrides) => {
       expectErr(await create.execute(command(overrides)), InsufficientRoleError);
       expect(keys.outbox).toEqual([]);
+    });
+
+    it('rejects a product that does not exist, before storing anything or minting a secret', async () => {
+      const error = expectErr(await create.execute(command({ productId: '00000000-0000-7000-8000-0000000000ee' })), InvalidApiKeyDataError);
+      expect(error.field).toBe('productId');
+      expect(keys.outbox).toEqual([]);
+    });
+
+    it('asks about the product only after the policy: a non-admin learns nothing about which products exist', async () => {
+      const productAdmin = { type: 'AGENT', agentId: 'a-2', platformAdmin: false, memberships: [], teamIds: [] } as const;
+      expectErr(await create.execute(command({ actor: productAdmin, productId: '00000000-0000-7000-8000-0000000000ee' })), InsufficientRoleError);
     });
 
     it('rejects invalid data before storing anything', async () => {

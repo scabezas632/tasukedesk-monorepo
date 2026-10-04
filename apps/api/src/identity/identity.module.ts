@@ -3,14 +3,12 @@ import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { identityEventSchemas } from '@tasuke/contracts';
-import type { Connection, Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
-import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
-import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import { EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { IdGenerator } from '../shared/kernel/id-generator.js';
@@ -30,17 +28,16 @@ import { RegisterAgent } from './application/register-agent.js';
 import { RevokeProductRole } from './application/revoke-product-role.js';
 import { SetPlatformAdmin } from './application/set-platform-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { PRODUCT_EXISTENCE_DIRECTORY, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
+import { ProductsModule } from '../products/products.module.js';
+import { AgentStoreModule } from './agent-store.module.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
-import { EmptyTeamMembershipReader } from './infrastructure/empty-team-membership.reader.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
-import { AgentSchema } from './infrastructure/persistence/agent.schema.js';
-import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
-import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.repository.js';
 
 /** Registers the payload contract of every identity event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -59,20 +56,18 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
  * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark, plus agent
  * authentication (ADR-0016): `POST /v1/auth/exchange` and `AgentAuthGuard` (`@CurrentActor()`), and service API keys
  * (`ApiKeyGuard`, `@RequireScopes()`, create/revoke use cases). Modules that use a guard import this one. The
- * use cases are exported for the admin endpoints of the next slices. Slice 5 replaces `TEAM_MEMBERSHIP_READER`.
+ * use cases are exported for the admin endpoints of the next slices. Teams and products belong to the products context:
+ * `TEAM_MEMBERSHIP_READER` and `PRODUCT_EXISTENCE_QUERY` are bound to its adapters, and the agents store lives in
+ * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
   controllers: [AuthController],
   providers: [
-    { provide: AGENT_MODEL, useFactory: (connection: Connection) => connection.model<AgentDoc>('Agent', AgentSchema), inject: [MONGO_CONNECTION] },
-    {
-      provide: AGENT_REPOSITORY,
-      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter) => new MongoAgentRepository(model, writer),
-      inject: [AGENT_MODEL, AGGREGATE_WRITER],
-    },
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
-    { provide: TEAM_MEMBERSHIP_READER, useFactory: () => new EmptyTeamMembershipReader() },
+    // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
+    { provide: TEAM_MEMBERSHIP_READER, useExisting: TEAM_MEMBERSHIP_DIRECTORY },
+    { provide: PRODUCT_EXISTENCE_QUERY, useExisting: PRODUCT_EXISTENCE_DIRECTORY },
     { provide: AgentAdministrationPolicy, useFactory: () => new AgentAdministrationPolicy() },
     ...ADMINISTRATION_USE_CASES.map((useCase) => ({
       provide: useCase,
@@ -118,7 +113,7 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
     AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
     BootstrapPlatformAdmin,
     AGENT_BY_IDENTITY_QUERY,
-    AGENT_REPOSITORY,
+    AgentStoreModule, // re-exports AGENT_REPOSITORY (the guards inject it) and the agents model
     AgentAdministrationPolicy,
     ...API_KEY_EXPORTS, // what `ApiKeyGuard` injects in the module that uses it, and the use cases
   ],

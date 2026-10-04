@@ -1,0 +1,122 @@
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import { productsEventSchemas } from '@tasuke/contracts';
+import type { Connection, Model } from 'mongoose';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { AgentStoreModule } from '../identity/agent-store.module.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { AddTeamMember } from './application/add-team-member.js';
+import { ChangeTeamLevel } from './application/change-team-level.js';
+import { CreateProduct } from './application/create-product.js';
+import { CreateTeam } from './application/create-team.js';
+import { ProductCreationPolicy } from './application/product-creation.policy.js';
+import { ProductReadiness } from './application/product-readiness.js';
+import type { AgentProductAccessQuery } from './application/ports/agent-product-access.query.js';
+import type { TeamTicketOwnershipReader } from './application/ports/team-ticket-ownership.reader.js';
+import { RemoveTeamMember } from './application/remove-team-member.js';
+import { TeamAdministrationPolicy } from './application/team-administration.policy.js';
+import type { ProductRepository } from './domain/product.repository.js';
+import type { TeamRepository } from './domain/team.repository.js';
+import { NoTicketsYetOwnershipReader } from './infrastructure/no-tickets-yet-ownership.reader.js';
+import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
+import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.repository.js';
+import { ProductSchema } from './infrastructure/persistence/product.schema.js';
+import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
+import { TeamSchema } from './infrastructure/persistence/team.schema.js';
+import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
+import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
+import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
+import {
+  AGENT_PRODUCT_ACCESS,
+  PRODUCT_EXISTENCE_DIRECTORY,
+  PRODUCT_MODEL,
+  PRODUCT_REPOSITORY,
+  TEAM_MEMBERSHIP_DIRECTORY,
+  TEAM_MODEL,
+  TEAM_REPOSITORY,
+  TEAM_TICKET_OWNERSHIP_READER,
+} from './products.tokens.js';
+
+/** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
+@Injectable()
+class ProductsEventRegistration implements OnModuleInit {
+  constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
+
+  onModuleInit(): void {
+    for (const [type, schema] of Object.entries(productsEventSchemas)) this.schemas.register(type, schema);
+  }
+}
+
+/**
+ * Products context (ADR-0017, ADR-0019, ADR-0025): products with their immutable prefix, and teams with their level and
+ * members. No HTTP endpoints yet: the use cases are exported for the admin API of a later slice. It serves two ports of
+ * the identity context (`TEAM_MEMBERSHIP_DIRECTORY`, `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and asks one of it
+ * (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`); neither context imports the other's domain. Slice 7 replaces
+ * `TEAM_TICKET_OWNERSHIP_READER`; the workflow, statuses and topics seeded by ADR-0020 arrive with their own slice.
+ */
+@Module({
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule],
+  providers: [
+    { provide: PRODUCT_MODEL, useFactory: (connection: Connection) => connection.model<ProductDoc>('Product', ProductSchema), inject: [MONGO_CONNECTION] },
+    { provide: TEAM_MODEL, useFactory: (connection: Connection) => connection.model<TeamDoc>('Team', TeamSchema), inject: [MONGO_CONNECTION] },
+    {
+      provide: PRODUCT_REPOSITORY,
+      useFactory: (model: Model<ProductDoc>, writer: AggregateWriter) => new MongoProductRepository(model, writer),
+      inject: [PRODUCT_MODEL, AGGREGATE_WRITER],
+    },
+    {
+      provide: TEAM_REPOSITORY,
+      useFactory: (model: Model<TeamDoc>, writer: AggregateWriter) => new MongoTeamRepository(model, writer),
+      inject: [TEAM_MODEL, AGGREGATE_WRITER],
+    },
+    { provide: TEAM_TICKET_OWNERSHIP_READER, useFactory: () => new NoTicketsYetOwnershipReader() },
+    { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
+    { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
+    { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
+    { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },
+    {
+      provide: CreateProduct,
+      useFactory: (products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new CreateProduct(products, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: CreateTeam,
+      useFactory: (products: ProductRepository, teams: TeamRepository, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new CreateTeam(products, teams, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ChangeTeamLevel,
+      useFactory: (teams: TeamRepository, ownership: TeamTicketOwnershipReader, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new ChangeTeamLevel(teams, ownership, policy, uow, contexts),
+      inject: [TEAM_REPOSITORY, TEAM_TICKET_OWNERSHIP_READER, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: AddTeamMember,
+      useFactory: (teams: TeamRepository, agents: AgentProductAccessQuery, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new AddTeamMember(teams, agents, policy, uow, contexts),
+      inject: [TEAM_REPOSITORY, AGENT_PRODUCT_ACCESS, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RemoveTeamMember,
+      useFactory: (teams: TeamRepository, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RemoveTeamMember(teams, policy, uow, contexts),
+      inject: [TEAM_REPOSITORY, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ProductReadiness,
+      useFactory: (products: ProductRepository, teams: TeamRepository) => new ProductReadiness(products, teams),
+      inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
+    },
+    ProductsEventRegistration,
+  ],
+  exports: [CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY],
+})
+export class ProductsModule {}

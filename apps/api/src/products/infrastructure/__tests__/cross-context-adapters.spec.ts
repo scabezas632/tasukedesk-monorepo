@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { TeamTicketOwnershipReader } from '../../application/ports/team-ticket-ownership.reader.js';
+import { Product } from '../../domain/product.js';
+import { Team } from '../../domain/team.js';
+import { NoTicketsYetOwnershipReader } from '../no-tickets-yet-ownership.reader.js';
+import { ProductExistenceDirectory } from '../product-existence.directory.js';
+import { TeamMembershipDirectory } from '../team-membership.directory.js';
+
+const ADA = '00000000-0000-7000-8000-00000000a001';
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+
+describe('what the products context offers the rest of the system', () => {
+  let products: InMemoryProductRepository;
+  let teams: InMemoryTeamRepository;
+  beforeEach(() => {
+    products = new InMemoryProductRepository();
+    teams = new InMemoryTeamRepository();
+  });
+
+  describe('TeamMembershipDirectory (identity builds the ActorRef.teamIds with it)', () => {
+    it('answers the ids of the teams the agent belongs to, and none for an agent in no team', async () => {
+      const aTeam = (level: number): Team => expectOk(Team.create({ productId: '00000000-0000-7000-8000-0000000000aa', name: `T${level}`, level }, ctx));
+      const [helpDesk, onboarding] = [aTeam(1), aTeam(2)];
+      for (const team of [helpDesk, onboarding]) {
+        expectOk(team.addMember(ADA, ctx));
+        expectOk(await teams.save(team));
+      }
+      const directory = new TeamMembershipDirectory(teams);
+      expect([...(await directory.teamIdsOf(ADA))].sort()).toEqual([helpDesk.id, onboarding.id].sort());
+      expect(await directory.teamIdsOf('00000000-0000-7000-8000-00000000a002')).toEqual([]);
+    });
+  });
+
+  describe('ProductExistenceDirectory (identity validates the product of an API key with it)', () => {
+    it('answers whether the product exists', async () => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      expectOk(await products.save(product));
+      const directory = new ProductExistenceDirectory(products);
+      expect(await directory.exists(product.id)).toBe(true);
+      expect(await directory.exists('00000000-0000-7000-8000-0000000000ee')).toBe(false);
+    });
+
+    it('answers false, and never asks the store, for a value that is not an id (the Mongo repository would throw on it)', async () => {
+      products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await new ProductExistenceDirectory(products).exists('not-a-uuid')).toBe(false);
+    });
+  });
+
+  describe('NoTicketsYetOwnershipReader (placeholder until slice 7 brings tickets)', () => {
+    it('answers that no team owns tickets', async () => {
+      const reader: TeamTicketOwnershipReader = new NoTicketsYetOwnershipReader();
+      expect(await reader.ownsTickets('00000000-0000-7000-8000-0000000000aa')).toBe(false);
+    });
+  });
+});

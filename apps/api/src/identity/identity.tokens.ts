@@ -2,6 +2,7 @@ export const AGENT_MODEL = Symbol('AgentModel');
 export const AGENT_REPOSITORY = Symbol('AgentRepository');
 export const AGENT_BY_IDENTITY_QUERY = Symbol('AgentByIdentityQuery');
 export const TEAM_MEMBERSHIP_READER = Symbol('TeamMembershipReader');
+export const PRODUCT_EXISTENCE_QUERY = Symbol('ProductExistenceQuery');
 /** `JoseAgentTokens`, or `undefined` when no signing key is configured. */
 export const AGENT_TOKENS = Symbol('AgentTokens');
 /** `JoseExternalTokenVerifier`, or `undefined` when no agent identity provider is configured. */

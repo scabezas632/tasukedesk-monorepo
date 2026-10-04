@@ -10,6 +10,10 @@ import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { IdentityModule } from '../src/identity/identity.module.js';
+import { AddTeamMember } from '../src/products/application/add-team-member.js';
+import { CreateProduct } from '../src/products/application/create-product.js';
+import { CreateTeam } from '../src/products/application/create-team.js';
+import { RemoveTeamMember } from '../src/products/application/remove-team-member.js';
 import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
@@ -76,7 +80,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
   });
   beforeEach(async () => {
     const connection = testApp.get<Connection>(MONGO_CONNECTION);
-    await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await Promise.all(['agents', 'products', 'teams', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
     lines.length = 0;
@@ -97,6 +101,19 @@ describe('agent authentication through the app (ADR-0016)', () => {
   it('authenticates with the issued token and hands the use cases an ActorRef loaded from Tasuke', async () => {
     const res = await whoAmI(await accessTokenOf()).expect(200);
     expect(res.body).toEqual({ type: 'AGENT', agentId, platformAdmin: false, memberships: [], teamIds: [] });
+  });
+
+  it('puts the teams of the agent in its ActorRef, read from the products context at every request, with the same token', async () => {
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).productId;
+    expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'AGENT' }));
+    const productAdmin: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    const { teamId } = expectOk(await testApp.get(CreateTeam).execute({ actor: productAdmin, productId, name: 'Help desk', level: 1 }));
+    const token = await accessTokenOf();
+    expect((await whoAmI(token).expect(200)).body).toMatchObject({ teamIds: [] });
+    expectOk(await testApp.get(AddTeamMember).execute({ actor: productAdmin, teamId, agentId }));
+    expect((await whoAmI(token).expect(200)).body).toMatchObject({ teamIds: [teamId] });
+    expectOk(await testApp.get(RemoveTeamMember).execute({ actor: productAdmin, teamId, agentId }));
+    expect((await whoAmI(token).expect(200)).body).toMatchObject({ teamIds: [] });
   });
 
   it('applies role changes at once with the same token: roles are never in it (golden rule 9)', async () => {

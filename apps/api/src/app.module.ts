@@ -14,6 +14,7 @@ import { MongoModule } from './shared/infrastructure/persistence/mongo.module.js
 import { SharedModule } from './shared/shared.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { IdentityModule } from './identity/identity.module.js';
+import { ProductsModule } from './products/products.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { IdentityModule } from './identity/identity.module.js';
     EventingModule,
     AuditModule,
     IdentityModule,
+    ProductsModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [
