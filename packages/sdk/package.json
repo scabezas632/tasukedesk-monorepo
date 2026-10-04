@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "generate": "orval --config orval.config.ts",
-    "generate:check": "pnpm run generate && git diff --exit-code -- src/generated && node scripts/assert-no-untracked.mjs src/generated",
+    "generate:check": "pnpm run generate && node scripts/check-generated.mjs src/generated",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint ."
