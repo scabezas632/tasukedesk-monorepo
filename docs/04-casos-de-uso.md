@@ -55,7 +55,13 @@ rápidas de equipo; reglas de automatización; límite de redirecciones.
 Administración de plataforma (`PLATFORM_ADMIN`): crear productos, crear y desactivar
 agentes y vincular sus identidades, otorgar y revocar roles de producto, gestionar
 proveedores de identidad y API keys, y configurar el equipo de triage (`triageTeamId`). No da
-acceso a los tickets.
+acceso a los tickets. También lleva el registro de empresas (`CreateCompany`, `AddCompanyDomain`), que
+es compartido por todos los productos (ADR-0032, propuesta).
+
+Contactos (ADR-0032, propuesta): `ResolveContact` (interno, la cadena de resolución de docs/03) y
+`LinkContactToCompany`, que vincula o desvincula un contacto de una empresa y exige `PRODUCT_ADMIN` de un
+producto que conoce al contacto. `PRODUCT_ADMIN` también configura cómo el producto verifica a sus
+clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-0023).
 
 ## Consultas
 

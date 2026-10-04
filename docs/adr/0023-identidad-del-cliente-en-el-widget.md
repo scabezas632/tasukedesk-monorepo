@@ -56,7 +56,8 @@ tokens de cliente y los de cliente rechazan tokens de agente.
 - El producto es responsable de autenticar a su usuario; Tasuke Desk confía en `email` y
   `company` que firma ese producto.
 - Una URL de JWKS configurable es un vector de SSRF: se limita a `PRODUCT_ADMIN`, solo HTTPS,
-  con timeout y tope de tamaño, y se audita.
+  con timeout y tope de tamaño, y se audita. La implementación (nombre público, solo direcciones públicas
+  al conectar, sin redirecciones, un emisor por producto) está descrita en ADR-0032.
 - La rotación de claves del producto no requiere cambios en Tasuke Desk si usa JWKS.
 - Un token robado sirve hasta que expire; la vigencia corta es la mitigación.
 

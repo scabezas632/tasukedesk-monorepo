@@ -1,0 +1,112 @@
+# ADR-0032: Contactos y empresas: resolución, unicidad, administración y datos personales
+
+- Estado: Propuesta
+- Fecha: 2026-10-04
+
+## Contexto
+ADR-0023 fija cómo se verifica el token del cliente y que el `ContactResolver` lo convierte en un
+contacto, pero deja abierto cómo se modela el contacto, qué garantiza la unicidad bajo concurrencia,
+quién administra empresas y vínculos (docs/04 no lo dice) y cómo se aíslan los datos personales para
+poder anonimizarlos después (Ley 21.719, Fase 4). La Propuesta recoge decisiones nuevas de la
+slice 6; no cambia ADR-0017 ni ADR-0023.
+
+## Decisión
+
+### Modelo
+- `Company` y `Contact` son globales, no por producto: la misma persona o empresa puede escribir a
+  varios productos. Cada agregado va en su propio documento; los eventos llevan solo ids (más el
+  dominio de una empresa, acotado por un patrón de nombre de host). Nunca llevan correo, nombre,
+  id externo ni nombre de empresa (regla de oro 7); los contratos de eventos son estrictos y la
+  auditoría los filtra por lista de claves.
+- El correo se guarda normalizado (minúsculas, dominio en punycode; una etiqueta `+tag` forma parte de
+  la dirección). Los nombres se miden y guardan en NFC. Un nombre con caracteres de control se rechaza:
+  termina en cabeceras de mensajes.
+- Un contacto tiene identidades externas `{ productId, externalUserId }` (el `sub` del token del producto),
+  a lo sumo 20; una persona puede tener varias cuentas de un mismo producto.
+
+### Cadena de resolución (`ResolveContact`)
+1. Identidad externa del token firmado del producto.
+2. Contacto conocido por correo; un token con un correo que ya tiene un contacto le vincula la identidad.
+3. Empresa por el dominio del correo, excluidos los proveedores gratuitos (lista estática ampliable;
+   dominio completo, no sufijo). Una empresa nunca puede registrar un proveedor gratuito.
+4. Contacto sin empresa, vinculable después. Mientras no tenga empresa, cada resolución reintenta el
+   paso 3; el dominio nunca reemplaza una empresa ya vinculada.
+
+Reglas de seguridad: solo los claims de un token actualizan un contacto (el nombre de una cabecera de
+correo no es confiable); un token no toma un correo que tiene otro contacto (no se fusionan dos
+personas por un claim); un claim `company` solo nombra una empresa existente (nunca la crea) y gana
+sobre el dominio. Una resolución sin cambios no escribe: ocurre en cada petición autenticada.
+
+### Unicidad y concurrencia
+Un contacto por correo y uno por identidad externa, y una empresa por nombre y por dominio: índices
+únicos **parciales** (un arreglo vacío se indexaría como un valor `undefined` y dos contactos sin
+identidades colisionarían). Cada consulta repite el filtro de su índice parcial o el planificador
+recorre la colección. MongoDB aborta la transacción ante una clave duplicada, así que no se puede
+releer dentro de ella: el perdedor suele ser reintentado por el driver tras un conflicto de escritura
+transitorio y, si el duplicado llega como error, `ResolveContact` repite la resolución una vez en una
+unidad de trabajo nueva, que encuentra al ganador. Esa segunda pasada exige ser la unidad de trabajo
+más externa; dentro de una transacción del llamador, el reintento es el del driver sobre todo el
+callback. Un conflicto persistente se devuelve como error (409).
+
+### Administración
+- Crear empresas y agregarles dominios (`CreateCompany`, `AddCompanyDomain`): `PLATFORM_ADMIN`. El
+  registro es compartido por todos los productos, por lo que ningún rol de producto lo representa;
+  nombres y dominios no son contenido de tickets.
+- Vincular un contacto a una empresa o desvincularlo (`LinkContactToCompany`): `PRODUCT_ADMIN` de un
+  producto que **conoce** al contacto, es decir, cuyo token lo identificó. El caso de uso devuelve «no
+  encontrado» para un contacto que el producto no conoce. Un contacto conocido solo por correo será
+  vinculable cuando `ticketing` registre en qué productos escribió (slice 7).
+- No hay endpoints HTTP en esta slice; el panel y el SDK llegarán con la API de administración.
+
+### Datos personales y retención
+Todo lo que identifica a una persona vive aparte: el subdocumento `pii` del contacto (correo y nombre) y los
+ids externos dentro de `identities`. Anonimizar un contacto será una actualización que vacía `pii` y
+`identities`; el vínculo a la empresa es un id y se conserva. Una prueba fija esa forma del documento.
+El anonimizador no existe todavía (Fase 4).
+
+### Clave del widget y emisor por producto
+- Hasta que existan las claves de widget (fuentes de ingreso), `product-key` es el id del producto. Un
+  id no es secreto ni abre nada sin un token firmado con las claves de ese producto. Cuando lleguen las
+  claves solo cambia el adaptador.
+- Un emisor pertenece a **un** producto (índice único parcial): si dos productos compartieran emisor, un
+  token del primero abriría tickets del segundo. `tasuke` no puede ser emisor de clientes.
+- La configuración (emisor, URL de JWKS, algoritmos asimétricos permitidos) es de `PRODUCT_ADMIN` y su
+  cambio se audita sin el contenido. Todavía no hay clave pública estática (ADR-0023 la prevé solo para
+  productos sin JWKS).
+
+### `ContactAuthGuard` y la URL de JWKS (SSRF)
+- Verifica el token solo con las claves y el emisor del producto del `product-key`, con audiencia
+  `tasuke-contact`, algoritmos del producto, vigencia máxima de 15 minutos y `sub`, `email`, `name`
+  obligatorios (`company` y `companyScope` opcionales; `companyScope` solo vale con una empresa). Todo
+  fallo es un 401 genérico con `WWW-Authenticate: Bearer`; si el JWKS del producto no responde, 503.
+- Al configurar la URL: solo HTTPS, sin credenciales ni fragmento, puerto por defecto, nombre DNS
+  público (sin direcciones IP en ninguna notación, sin etiquetas únicas, sin sufijos internos).
+- Al leerla: el `lookup` del socket solo acepta direcciones públicas (cubre el rebinding de DNS; todas
+  las direcciones a las que resuelve el nombre deben serlo), no se sigue ninguna redirección, el cuerpo
+  se lee hasta 64 KiB, el timeout lo pone `jose` y no se mantiene la conexión.
+- Límite conocido: un servidor público puede mentir; el tope de tamaño y el parser de JWKS lo acotan
+  y conviene además un filtro de salida de red.
+
+## Consecuencias
+- Una persona escribiendo por correo y por el widget es un solo contacto; una empresa registrada después
+  recoge a los contactos sin empresa en su siguiente resolución.
+- Cada petición autenticada de un cliente hace lecturas (producto, contacto, empresa) pero ninguna
+  escritura si nada cambió; si resulta caro, se cachea la configuración del producto invalidándola con
+  `products.customer-identity-configured`, nunca por TTL solamente.
+- Un producto sin identidad de cliente configurada no autentica clientes.
+- El claim `company` casa por nombre: una empresa renombrada deja de casar hasta que el producto lo actualice.
+- El vínculo hecho a mano puede ser reemplazado por el claim `company` en el siguiente inicio de sesión.
+- Quitar un dominio y una API de lectura quedan fuera de esta slice.
+
+## Alternativas consideradas
+- **Empresa o contacto por producto:** aísla, pero duplica a quien escribe a varios productos y rompe la
+  resolución por correo y por dominio.
+- **Crear la empresa desde el claim `company`:** cualquier producto crearía empresas basura.
+- **Fusionar contactos cuando un token trae un correo ajeno:** una afirmación de un producto no debe
+  decidir quién es otra persona.
+- **Resolver dentro de la transacción del ticket y releer tras un duplicado:** MongoDB no permite
+  continuar una transacción abortada por una clave duplicada.
+- **Fijar solo la validación de la URL, sin comprobar la dirección al conectar:** un nombre público que
+  después resuelve a una dirección privada (rebinding) pasaría.
+- **Que `PRODUCT_ADMIN` administre empresas:** no tiene un producto al que atarse; permitiría a cualquiera
+  de ellos editar el registro de todos.

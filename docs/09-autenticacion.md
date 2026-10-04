@@ -48,6 +48,13 @@ JWKS), exige que `iss` coincida con el emisor configurado del producto que ident
 si el producto lo indica explícitamente. Los tokens de cliente y de agente nunca son
 intercambiables (audiencia y configuración de emisores distintas). Ver ADR-0023.
 
+`ContactAuthGuard` (ADR-0023, detalles en ADR-0032): el `product-key` del widget (por ahora, el id del
+producto) elige el producto; el token se verifica solo con sus claves y su emisor, con audiencia
+`tasuke-contact`, vigencia máxima de 15 minutos y los claims `sub`, `email` y `name`. Un emisor pertenece a
+un solo producto. Todo fallo es el mismo 401 genérico; si el JWKS del producto no responde, 503. La URL de
+JWKS se acota al configurarla y al leerla: HTTPS, nombre público, solo direcciones públicas al conectar,
+sin redirecciones y con un tope de 64 KiB.
+
 ## Servicios
 
 API keys por producto con permisos acotados, guardadas hasheadas, rotables y revocables.

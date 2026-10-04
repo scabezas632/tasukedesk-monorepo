@@ -189,6 +189,14 @@ Decision record: ADR-0023.
 - The widget's `product-key` selects the product. Verify the token **only** with that product's
   keys and require `iss` to equal its configured issuer, so a token of product A never works for
   product B.
+- Implemented (ADR-0032): the widget's `product-key` (for now the product id) picks the product; `JoseCustomerTokenVerifier`
+  checks signature (the product's allowed algorithms), issuer, audience `tasuke-contact`, a lifetime of at most 15 minutes and
+  `sub`/`email`/`name`; one issuer belongs to ONE product (unique partial index). Every failure is the same 401
+  (`CUSTOMER_AUTHENTICATION_FAILED`, `Bearer` challenge, reason only in the log); a key set that cannot be used is a 503
+  (`CUSTOMER_IDENTITY_UNAVAILABLE`). The key set URL is narrowed at configuration (`parseJwksUri`) and at fetch time
+  (`createJwksFetch`: public addresses only at connect, no redirects, 64 KiB cap). `@CurrentContact()` returns the actor;
+  `companyScope` is true only when the product sent it AND the contact has a company. The guard resolves the contact on
+  every request and writes nothing when nothing changed. Static public keys are not built yet.
 - `ContactAuthGuard` verifies and builds the `CONTACT` `ActorRef`; the `ContactResolver`
   system-user step maps the claims: find the contact by `(productId, sub)`, create it from
   `email`/`name`/`company` if missing, update it if they changed. There is no
