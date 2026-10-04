@@ -56,6 +56,11 @@ export class Product extends AggregateRoot<string> {
     return new Product({ ...snapshot, customerIdentity: snapshot.customerIdentity === null ? null : { ...snapshot.customerIdentity, algorithms: [...snapshot.customerIdentity.algorithms] } });
   }
 
+  /** An inactive product takes no tickets and authenticates no customers. */
+  get active(): boolean {
+    return this.state.active;
+  }
+
   /** ADR-0020: an inactive product, or one without its level-1 team, rejects `OpenTicket` and `TriageTicket`. */
   canOpenTickets(hasHelpDesk: boolean): boolean {
     return this.state.active && hasHelpDesk;

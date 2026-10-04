@@ -11,6 +11,9 @@ import type { ProductRepository } from '../domain/product.repository.js';
  * key IS the id of the product. An id is not a secret and opens nothing: a request is authenticated by a token signed with
  * THAT product's keys and carrying THAT product's issuer, which nobody else can produce. When widget keys arrive only this
  * adapter changes.
+ *
+ * An inactive product is `None`, like one that does not exist: it takes no tickets (ADR-0020), so the guard must not go on
+ * creating and updating contacts for it, and its customers learn nothing from the difference (the guard answers the same 401).
  */
 export class CustomerIdentityDirectory implements CustomerIdentityLookup {
   constructor(private readonly products: ProductRepository) {}
@@ -19,7 +22,7 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     const id = canonicalUuid(productKey); // any spelling of a valid id finds the product...
     if (id === undefined) return None; // ...and a value that is not an id never reaches the store, whose BSON conversion would throw on it
     const found = await this.products.findById(id);
-    if (found.isNone()) return None;
+    if (found.isNone() || !found.unwrap().active) return None;
     const product = found.unwrap();
     const identity = product.customerIdentity;
     return Some({ productId: product.id, config: identity === null ? null : { productId: product.id, ...identity } });

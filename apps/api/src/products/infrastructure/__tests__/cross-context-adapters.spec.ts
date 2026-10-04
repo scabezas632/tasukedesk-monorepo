@@ -98,6 +98,14 @@ describe('what the products context offers the rest of the system', () => {
       expect((await new CustomerIdentityDirectory(products).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
     });
 
+    // R1-001: an inactive product takes no tickets (ADR-0020); its customers must not be authenticated either, or the guard
+    // would keep creating and updating contacts on behalf of a product that was switched off.
+    it('answers None for an inactive product, whatever its configuration: it identifies no customer', async () => {
+      const id = '00000000-0000-7000-8000-0000000000ac';
+      expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: false, customerIdentity: { ...identity } })));
+      expect((await new CustomerIdentityDirectory(products).findByProductKey(id)).isNone()).toBe(true);
+    });
+
     it('answers None for a product that does not exist and, without asking the store, for a key that is not an id', async () => {
       const directory = new CustomerIdentityDirectory(products);
       expect((await directory.findByProductKey('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
