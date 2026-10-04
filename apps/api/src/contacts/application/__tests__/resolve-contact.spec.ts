@@ -136,6 +136,35 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
     });
   });
 
+  describe('what a resolution that finds nothing to change does, and what it does not let block a sign in', () => {
+    // Runs on every authenticated request of a customer: it must settle, not write the same link again.
+    it('writes nothing when the company the claims name is the one the contact already has, however the name is spelled', async () => {
+      const acme = await aCompany('Acme Construcciones');
+      const first = expectOk(await fromToken({ companyName: 'Acme Construcciones' }));
+      expect(first.companyId).toBe(acme);
+      contacts.outbox.length = 0;
+      const again = expectOk(await fromToken({ companyName: ' ACME construcciones ' }));
+      expect(again).toEqual({ contactId: first.contactId, companyId: acme, created: false });
+      expect(contacts.outbox).toEqual([]);
+      expect((await snapshotOf(first.contactId)).version).toBe(1); // not saved again
+    });
+
+    // A contact holds at most 20 external identities. The 21st account of a person is not a reason to refuse them: the address
+    // already identifies the contact (step 2), the identity just is not remembered.
+    it('adopts the contact by address even when it cannot take one more identity: the sign in is not blocked', async () => {
+      const crowded = expectOk(Contact.create({ email: JANE, displayName: 'Jane Doe', identity: { productId: PRODUCT, externalUserId: 'old-0' } }, seed));
+      for (let i = 1; i < 20; i += 1) expectOk(crowded.linkIdentity({ productId: PRODUCT, externalUserId: `old-${i}` }, seed));
+      expectOk(await contacts.save(crowded));
+      contacts.outbox.length = 0;
+      const result = expectOk(await fromToken({ externalUserId: 'the-21st-account' }));
+      expect(result).toEqual({ contactId: crowded.id, companyId: null, created: false });
+      const stored = await snapshotOf(crowded.id);
+      expect(stored.identities).toHaveLength(20); // the limit holds
+      expect(stored.identities.map((i) => i.externalUserId)).not.toContain('the-21st-account');
+      expect(contacts.outbox).toEqual([]); // and nothing about it was recorded
+    });
+  });
+
   describe('steps 2 to 4: the e-mail channel and the API', () => {
     it('creates the contact on the first sight, with the local part of the address as name when the sender gave none', async () => {
       const result = expectOk(await fromEmail('  Jane.Doe@ACME.example.com '));

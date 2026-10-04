@@ -104,8 +104,10 @@ export class ResolveContact {
     if (contact === undefined) {
       contact = orUndefined(await this.contacts.findByEmail(email)); // step 2
       if (contact !== undefined && identity !== undefined) {
-        const linked = contact.linkIdentity(identity, ctx);
-        if (linked.isErr()) return linked;
+        // Remembering the identity is a convenience: the address finds this contact the same way next time. The only way to fail
+        // is a contact that already holds the most identities it may (the identity itself was validated above), and that is no
+        // reason to refuse a person the address identifies, so the failure is dropped and nothing is recorded for it.
+        contact.linkIdentity(identity, ctx).unwrapOr(undefined);
       }
     }
     const claimedCompany = claims?.companyName === undefined ? undefined : await this.companyNamed(claims.companyName);
