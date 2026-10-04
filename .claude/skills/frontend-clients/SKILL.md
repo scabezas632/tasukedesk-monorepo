@@ -1,0 +1,71 @@
+---
+name: frontend-clients
+description: Conventions for Tasuke Desk's client side — the framework-agnostic TypeScript SDK (@tasuke/sdk), the Lit Web Components widget (@tasuke/widget) embedded in company products, and the Nuxt admin panel. Use this skill whenever you work in packages/sdk, packages/widget or apps/admin, add an API endpoint that clients consume, or build any screen or component.
+---
+
+# Client side
+
+The ticketing core must not depend on any UI framework. Business logic lives in the API;
+clients are thin.
+
+## @tasuke/sdk
+- Generated from the API's OpenAPI spec with orval (`client: 'fetch'`, ADR-0013), plus a thin
+  hand-written fetch function (orval `mutator`) for auth and errors. No runtime package, no
+  framework dependencies, works in browser and Node; never edit `src/generated/` by hand.
+- Regenerate it in the same PR that changes an endpoint; CI fails if it is stale.
+- Errors are typed and exception-based: the orval mutator parses `application/problem+json`
+  (RFC 9457) into `TasukeApiError`, exposing `status`, `code` (the domain error code), `type`,
+  `title`, `detail`, `instance`, `traceId` and `errors[]` (`pointer`, `detail`, `code`). A
+  non-problem error body becomes `code: 'UNKNOWN'`. The SDK does not depend on `oxide.ts`. Clients
+  localize through `code` and i18n, never by parsing `title` or `detail` (see `errors-and-results`).
+- Two auth modes: `bearer` (`getToken` callback; Nuxt BFF, widget, product fronts) and
+  `apiKey` (server-to-server only, never bundled for browsers). See `auth-and-identity`.
+- Consumers include product backends in Node, not only frontends (e.g. the iBuilder
+  backoffice, ADR-0016). Published to a private package registry with semver; its major
+  version follows breaking API changes. The API is versioned in the path (`/v1`), only
+  additive changes within a major; clients must tolerate unknown fields and enum values.
+
+## @tasuke/widget (Lit Web Components)
+- Customer-facing: create ticket, list my tickets, view thread (PUBLIC + SENT only, enforced
+  by the API anyway), reply, attach files.
+- Embedded in any product (Vue, React, Angular, plain HTML) as custom elements:
+  `<tasuke-new-ticket product-key="...">`.
+- Configured by `product-key` and a JWT supplied by the host app, signed by its product with
+  audience `tasuke-contact` (ADR-0023); the widget asks the host for a fresh one when it expires
+  (SDK `getToken`). The API maps the claims to a contact; there is no user directory lookup.
+- Styling via CSS custom properties and `::part`; no global CSS leakage (Shadow DOM).
+- i18n: Spanish default, English available; strings via keys.
+- Emits DOM events (`tasuke:ticket-created`) so hosts can react without coupling.
+
+## apps/admin (Nuxt)
+- Lives in the monorepo for now but is an **external consumer**: it may only import
+  `@tasuke/sdk` (lint rule), so it can be extracted to its own repo later.
+- Acts as a **BFF**: the Nuxt server handles login and an encrypted `httpOnly` session;
+  pages call Nuxt server routes, which call the API through the SDK. No tokens in the browser.
+- Runs as an SPA (`ssr: false`, ADR-0012): Nitro stays only as the BFF (server routes,
+  session, auth middleware); no server-side rendering.
+- Scope: product configuration (teams, workflow editor, statuses, topics, SLA,
+  business hours, notification rules, delayed-send window, intake sources), canned
+  responses, ticket search and history, analytics dashboards, complex cases.
+- Tasuke-only (ADR-0015): no company backoffice features (maintenance scripts, sales or
+  success KPIs, product data). Those live in a separate app that consumes `@tasuke/sdk` like
+  any other client; Tasuke roles and permissions never model them.
+- Agents' daily work happens mostly in Slack; keep panel flows consistent with Slack
+  actions (same use cases, same wording).
+- Permissions come from the API (the user's products/teams/roles); the UI hides what is
+  not allowed, but the API is the authority.
+- Delayed send in the panel: toast with countdown, Undo and Send now.
+- Code (components, composables, comments) in English; UI copy through i18n keys,
+  Spanish first.
+- Target **Nuxt ~4.5.1** (`app/` source dir, `server/` for the BFF, `shared/`). Feature
+  folder layout, BFF route and session patterns, data-fetching rules, container/presentational
+  components, i18n and tests are in
+  [references/nuxt-admin.md](references/nuxt-admin.md). The frontend has no business "domain"
+  layer: types come from `@tasuke/sdk` and rules stay in the API.
+- Tooling and the `@tasuke/sdk`-only import boundary: `monorepo`. Browser flows: `playwright`.
+
+## Testing
+- SDK: unit tests against a mocked HTTP layer + a contract check against the OpenAPI spec.
+- Widget: component tests and Playwright for the create/reply flow (Shadow DOM, events and
+  `::part` details in the `playwright` skill).
+- Admin: Playwright for critical flows (workflow editor, escalation from panel, reply with undo).

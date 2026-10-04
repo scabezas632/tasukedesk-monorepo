@@ -1,0 +1,111 @@
+# Tasuke Desk — Claude Code guide
+
+**Tasuke Desk** (助け, "help") is the product name; `tasuke` is the code name used for
+packages (`@tasuke/*`), Web Components (`<tasuke-*>`), exchanges and token audiences.
+
+Internal, multi-product support ticketing system. The help desk owns all customer
+communication; other teams (Technology, Onboarding, ...) work on internal escalations.
+Agents work mainly from Slack; the Nuxt admin panel is for configuration, analytics,
+history search and complex cases. The ticketing core is framework-agnostic: any UI
+consumes it through the TypeScript SDK or the Web Components widget.
+
+## Language rules (non-negotiable)
+
+- **Everything in the codebase is in English**: identifiers, comments, log messages,
+  error messages, test names, commit messages, branch names and PR descriptions.
+- Functional documentation in `/docs` is written in Spanish. Use the glossary in
+  `docs/03-modelo-de-dominio.md` to translate domain terms (e.g. "derivación" →
+  `Escalation`, "mesa de ayuda" → help desk).
+- User-facing UI copy goes through i18n keys, never hardcoded strings.
+
+## Stack
+
+| Layer | Technology |
+|---|---|
+| Monorepo | pnpm workspaces + Turborepo |
+| Backend | NestJS 12, hexagonal architecture, DDD, TDD |
+| Database | MongoDB as a replica set from day one (transactions); Mongoose only inside infrastructure adapters |
+| Tests | Vitest only; `mongodb-memory-server` replica set, supertest, Playwright (ADR-0022) |
+| Messaging | Outbox in MongoDB from Phase 1; RabbitMQ relay from Phase 2 (quorum queues, publisher confirms) |
+| Scheduling | Mongo-backed scheduler (`scheduled_tasks` collection), NOT broker delays |
+| Admin panel | Nuxt 4.5 |
+| Client libraries | `@tasuke/sdk` (framework-agnostic TS), `@tasuke/widget` (Lit Web Components) |
+| Integrations | Slack (primary agent UI), inbound/outbound email, Linear, public API |
+| Auth | Agents: pluggable identity providers (Google Workspace OIDC; product users bridge initially). Customers: product-signed JWT. Services: product API keys |
+
+## Repository layout
+
+```
+apps/
+  api/          NestJS backend (bounded contexts under src/)
+  admin/        Nuxt admin panel (BFF). Treated as an external consumer: it may only
+                import @tasuke/sdk (enforced by lint); extractable to its own repo later
+packages/
+  sdk/          Typed API client generated from OpenAPI, no framework deps
+  widget/       Lit Web Components for embedding in any product
+  contracts/    Shared schemas (zod) and DTO types
+docs/           Functional and architecture documentation (Spanish) + ADRs
+.claude/skills/ Skills for working on this repository
+```
+
+## Golden rules
+
+These are domain invariants. Never weaken them, and if a task seems to require it,
+stop and ask.
+
+1. Only the `ReplyToCustomer` use case can reach the customer-facing outbound port.
+   Authorization is enforced in the use case (actor must belong to the help desk team
+   that owns the ticket), never only in a UI or adapter.
+2. Messages have `visibility: PUBLIC | INTERNAL`. Internal content never leaves through
+   a customer channel or an `external` Slack channel.
+3. Every adapter (Slack, email, Linear, API) only translates input into use-case
+   commands with an identified actor. Unmapped actors are rejected.
+4. Customer replies are scheduled with an undo window. All side effects (status change,
+   SLA first response, notifications) happen on `ReplyDelivered`, never on scheduling.
+5. Custom statuses always belong to a fixed `StatusCategory`; SLA, analytics and
+   automations work on categories, not status names.
+6. A ticket cannot move to a `SOLVED` category status while it has open escalations.
+7. Integrations receive minimal personal data: no customer email or phone in Slack
+   messages, Linear issues or internal notifications.
+8. The domain layer imports nothing from NestJS, Mongoose, RabbitMQ or Slack SDKs.
+9. Guards only authenticate and produce an `ActorRef`; authorization lives in use-case
+   policies. Roles and team memberships always come from Tasuke Desk, never from claims
+   in an external token.
+10. API keys are server-only and stored hashed. Customer and agent tokens are never
+    interchangeable (distinct audience and issuer configuration).
+
+## How to work here
+
+- Follow TDD: write the failing test first. See `.claude/skills/tdd-workflow`.
+- Before adding a feature, read the relevant skill:
+  - `tasuke-architecture` — layers, folders, naming, Nest wiring, persistence, events
+  - `tasuke-domain` — aggregates, invariants, state machines, glossary
+  - `tdd-workflow` — test levels and patterns
+  - `errors-and-results` — Result/Option, domain errors, Problem Details (RFC 9457)
+  - `integration-adapters` — Slack, email, Linear, RabbitMQ, idempotency
+  - `frontend-clients` — Nuxt admin, SDK, widget
+  - `auth-and-identity` — identity providers, roles and permissions, guards, tokens, API keys, ActorRef
+  - `commit-and-pr` — commit format and PR description
+  - `nestjs` — NestJS 12 usage in `apps/api`: modules, guards, pipes, filters, config, tests
+  - `typescript` — strict TS baseline, branded ids, discriminated unions, TS 6/7 version policy
+  - `zod-4` — Zod 4 schemas in `packages/contracts` and at the HTTP/message/env boundaries
+  - `playwright` — browser tests for the Shadow DOM widget and critical admin flows
+  - `observability-logging` — Pino + OpenTelemetry for the API, with the no-PII logging rules
+  - `outbox-inbox` — transactional outbox, relay, idempotent RabbitMQ consumers, DLQ
+  - `monorepo` — pnpm/Turborepo setup, allowed dependencies, admin-only-imports-the-SDK lint
+- Architectural decisions live in `docs/adr/`. If you make a decision that changes one,
+  write a new ADR instead of silently diverging.
+
+## Commands
+
+> Update this section once the monorepo is scaffolded.
+
+```bash
+pnpm install
+docker compose up -d mongo   # local MongoDB single-node replica set (ADR-0022)
+pnpm test            # all unit + integration tests
+pnpm test:e2e        # API end-to-end tests
+pnpm lint
+pnpm --filter api dev
+pnpm --filter admin dev
+```

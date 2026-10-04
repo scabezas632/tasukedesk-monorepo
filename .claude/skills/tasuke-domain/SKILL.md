@@ -1,0 +1,276 @@
+---
+name: tasuke-domain
+description: Domain model, invariants and state machines of Tasuke Desk (tickets, messages, escalations, statuses, workflows, delayed replies, contacts, products and teams). Use this skill whenever you touch domain or application code in apps/api, write tests for business rules, name a new concept, or need to know what a term like escalation, status category, delivery status or help desk means — consult it before changing any business rule.
+---
+
+# Tasuke Desk domain
+
+Read `references/invariants.md` before changing any rule; it is the checklist of
+things that must stay true. Functional detail (in Spanish) is in `docs/`.
+
+## Core concepts
+
+- **Product**: a company product with its own teams, workflow, topics, SLA
+  policies (customer SLA plus per-level internal targets), canned responses, intake sources and Slack notification rules.
+- **Team**: a concrete group of people; belongs to a product and has a `level` (ADR-0019).
+  Level 1 = help desk (`isHelpDesk` is `level === 1`); level 2+ = specialist teams
+  (Onboarding, Billing, Technical support at N2; Development at N3). Several teams can share a
+  level, except level 1: **each product has exactly one level-1 team** (ADR-0025, see below).
+- **Agent**: a person who works tickets. Lives in the `identity` context with linked
+  identities, product memberships and the `platformAdmin` flag. Team membership lives on `Team`.
+- **Ticket**: the customer-facing case. Owned by the help desk. Has `id`, `number`, `productId`,
+  `ownerTeamId`, `assigneeId`, `statusId`, `priority`, `topicId` (optional), `source`,
+  a contact snapshot and a workflow version. A ticket in triage has no `productId`/`ownerTeamId`.
+  `ownerTeamId` is the level-1 team that owns the customer relationship (ADR-0025); `assigneeId`
+  belongs to it. Specialists are not a team of the ticket: they work on escalations.
+- **Message**: belongs to a ticket. `visibility: PUBLIC | INTERNAL`.
+  Public agent replies have a `deliveryStatus`.
+- **Escalation** ("derivación"): an internal request from the help desk to a specialist
+  team. Separate aggregate, linked to one or more tickets. Specialists never talk to
+  the customer.
+- **Contact / Company**: resolved by the `ContactResolver` chain. The ticket stores a
+  snapshot so history does not change when the contact changes.
+- **Workflow**: per product (later per ticket type), versioned; a graph of
+  **Statuses** and **Transitions**.
+- **ScheduledTask**: time-based work claimed by the scheduler.
+
+## Roles and permissions (ADR-0017)
+
+Tasuke roles cover ticketing only; backoffice roles are never modeled here (ADR-0015).
+
+- **Membership** `{ productId, role }` per agent and product. `ProductRole` is hierarchical:
+  `AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`.
+  - `AGENT`: see and operate the tickets of their teams, internal notes, transitions allowed
+    by workflow conditions, take escalations of their team.
+  - `SUPERVISOR`: `AGENT` + see all teams of the product, reassign, receive escalations,
+    product analytics.
+  - `PRODUCT_ADMIN`: `SUPERVISOR` + configure the product (teams and members, workflow,
+    statuses, SLA, canned responses, notification rules).
+- **`PLATFORM_ADMIN`**: a flag on the agent, not a product role. Creates products, creates and
+  deactivates agents, links identities, grants/revokes product roles, manages identity
+  providers and API keys; sets `triageTeamId` (ADR-0018). Without a product membership it cannot read tickets.
+- **Replying to the customer** requires membership of the ticket's `ownerTeamId` help desk team
+  (golden rule 1), whatever the role. Help desk agent vs specialist is decided by team
+  membership, never by a role.
+- A team member must have a membership (at least `AGENT`) in the team's product.
+- Role grants/revokes and `platformAdmin` changes are audited.
+
+Policies, helpers (`roleIn`, `hasAtLeast`) and the role x action test table are in
+`auth-and-identity`.
+
+## Ticket identifiers (ADR-0018)
+
+- `id`: UUIDv7 from `IdGenerator`, stored as BSON UUID; used in API paths, references between
+  aggregates and events. Never shown to people.
+- `number`: `{PREFIX}-{sequence}` (e.g. `IBU-1042`, value object `TicketNumber`), immutable once
+  assigned; used by people (search, email subject, Slack thread). The API can look a ticket up by
+  number. Never use it as a reference between aggregates.
+- Product prefix: 2-5 uppercase letters, set at product creation, unique, immutable. `TRI` is
+  reserved for triage and cannot be a product prefix.
+- Sequence gaps are expected (the counter is not rolled back when the ticket transaction aborts).
+  They are not a bug: never add compensation logic or tests that assert gapless numbers.
+
+## Triage (ADR-0018)
+
+Normal intake always resolves the product (widget `product-key`, API key, one mailbox per
+product). Triage only catches edge cases: email to an address mapped to no product, or addressed
+to several product mailboxes (ambiguous). Widget/API requests without a resolvable product are
+**rejected**, never triaged.
+
+- A triage ticket has no product, workflow or product status. It uses the fixed system state
+  `PENDING_TRIAGE` (category `NEW`, outside any workflow). Its number uses the reserved prefix
+  `TRI` (`TRI-57`) and **keeps it forever** after classification.
+- `TriageTicket` receives the product and sets `ownerTeamId` to its level-1 team (ADR-0025). The ticket then gets the
+  product's default `NEW` status and its current workflow version, and emits `TicketTriaged`.
+- The product SLA runs from the ticket's creation time; time in triage counts.
+- Who triages: members of the team in the platform setting `triageTeamId` (at least `AGENT` in that
+  team's product). `PLATFORM_ADMIN` sets it but cannot read content without being a member
+  (ADR-0017). Agents of other products do not see the queue.
+- No public reply while in triage (`ReplyToCustomer` needs the ticket's `ownerTeamId`, which a
+  triage ticket does not have yet; golden rule 1). Internal notes are allowed for the triage team.
+- Phase 2: triage channel in Slack (platform setting) and email acknowledgement with the `TRI-`
+  number.
+
+## Product bootstrap, priority and topics (ADR-0020)
+
+`CreateProduct` (`PLATFORM_ADMIN`) takes a unique, immutable prefix (2-5 uppercase letters, `TRI`
+reserved) and seeds, in one transaction, seven statuses (names are editable, categories are not)
+and workflow version 1:
+
+| Category | Seeded status | Role |
+|---|---|---|
+| `NEW` | Nuevo | Default `NEW` status |
+| `OPEN` | En progreso | |
+| `OPEN` | Pendiente de comunicar | Sync status when an escalation is resolved (help desk must act, SLA runs) |
+| `WAITING_CUSTOMER` | Esperando cliente | |
+| `ON_HOLD` | En revisión interna | Sync status when an escalation opens |
+| `SOLVED` | Resuelto | |
+| `CLOSED` | Cerrado | |
+
+Default transitions: Nuevo → En progreso; En progreso ⇄ Esperando cliente; En progreso ⇄ En
+revisión interna; En revisión interna → Pendiente de comunicar; Pendiente de comunicar → En
+progreso | Resuelto; En progreso → Resuelto; Resuelto → En progreso (customer writes again or
+manual reopen); Resuelto → Cerrado (manual in Phase 1; automatic close needs the scheduler and
+automations). Every move into a `SOLVED` category status carries the "no open escalations"
+validator (golden rule 6). The two sync statuses are identified by role, not by name, and cannot
+be archived while they hold it.
+
+- **Priority**: fixed const map `LOW`, `NORMAL` (default), `HIGH`, `URGENT`; not configurable per
+  product (SLA targets are per priority, ADR-0019).
+- **Topic** (`Topic`, `topicId`): a flat per-product list of subjects ("Facturación", "Acceso"),
+  optional on ticket creation, managed by `PRODUCT_ADMIN`, archived (not deleted) when in use.
+  It is **not** a `StatusCategory`; the word "category" is reserved for `StatusCategory`.
+- A product accepts tickets only once it has its level-1 team. Until then `OpenTicket` and
+  `TriageTicket` into it return a domain error.
+
+## One help desk per product (ADR-0025)
+
+- Each product has **exactly one** level-1 team. `products` enforces it in `CreateTeam` and
+  `ChangeTeamLevel`: a second level-1 team returns `Err(HelpDeskAlreadyExistsError)`
+  (`HELP_DESK_ALREADY_EXISTS`, 409); a level-1 team that owns tickets cannot change level
+  (`TeamOwnsTicketsError`, `TEAM_OWNS_TICKETS`, 409). Both are typed `DomainError`s in a `Result`.
+- Every product ticket stores `ownerTeamId` explicitly. `OpenTicket` and `TriageTicket` set it from
+  the product's level-1 team through a single application port (`HelpDeskResolver`); it never
+  changes afterwards (transferring between help desks is a future use case).
+- Policies (`CanReplyToCustomerPolicy`, discard/restore, ticket reads) check membership of the
+  ticket's `ownerTeamId`. They never look up "the product's help desk".
+- Future, **not implemented**: several level-1 teams per product (country, language, segment).
+  It would only mean relaxing the `products` invariant and routing per intake source (widget key,
+  API key, mailbox could carry a target level-1 team). Do not build any of it now.
+- `triageTeamId` (ADR-0018) points to a level-1 team; unchanged.
+
+## Discarding tickets (ADR-0024)
+
+`DiscardTicket` (any channel) needs a reason `SPAM | AUTOMATED | NOT_SUPPORT` and is allowed only
+for (a) a `PENDING_TRIAGE` ticket, by triage team members (`CanTriagePolicy`), or (b) a product
+ticket whose status category is `NEW` and that never had a public agent reply in any delivery state
+(cancelled ones count), by members of the ticket's `ownerTeamId` with at least `AGENT` in the product.
+
+- The ticket moves to the terminal system state `DISCARDED` (outside workflows, like
+  `PENDING_TRIAGE`; it has no `StatusCategory`, so SLA, analytics and automations skip it
+  explicitly). No replies, transitions or escalations while discarded.
+- Never deleted; the customer is **not** notified; excluded from SLA and support metrics (counted
+  separately by reason); emits `TicketDiscarded` (actor, reason, previous state), which is audited.
+- `RestoreDiscardedTicket`: same roles, within 30 days (from the `Clock`), back to the previous
+  state (`PENDING_TRIAGE`, or the `NEW` status it had; the product default if that was archived).
+  Emits `TicketRestored`. The SLA still counts from creation.
+- Content purge of discarded tickets follows the Phase 4 retention policy (pending). Sender
+  blocklists are out of scope. Open: how an inbound message threaded to a `DISCARDED` ticket behaves.
+
+## Status categories
+
+Custom statuses always map to one fixed category:
+
+| Category | Meaning | SLA clock |
+|---|---|---|
+| `NEW` | Created, untouched | Running |
+| `OPEN` | Being worked on | Running |
+| `WAITING_CUSTOMER` | Waiting for the customer | Paused |
+| `ON_HOLD` | Waiting for third parties / internal | Paused (configurable) |
+| `SOLVED` | Solved, can be reopened | Stopped |
+| `CLOSED` | Terminal, immutable | Stopped |
+
+Transitions have **conditions** (who may run them), **validators** (what must be true)
+and **post-actions** (what happens after). Implement conditions and validators as
+composable Specifications. The ticket stores the workflow version it runs on.
+
+## Escalation state machine
+
+```
+PENDING ──take──▶ IN_PROGRESS ──resolve(note)──▶ RESOLVED
+   │                 │    ▲
+   │                 │    └──information provided──┐
+   │                 └──request information──▶ AWAITING_INFORMATION
+   ├──redirect(team, reason)──▶ PENDING (new team; same level: level clock restarts,
+   │                              other level: that level's targets apply; total time kept)
+   └──return(reason)──▶ RETURNED (back to help desk, destination unknown)
+```
+
+Redirect and return are also allowed from `IN_PROGRESS`.
+
+- Redirect is a change **within the same escalation**; history is preserved.
+- After the configured max redirects (default 2), a further redirect is refused and the
+  escalation must be returned to the help desk or escalated to a supervisor.
+- Resolving requires a resolution note (validator).
+- Escalations (create and redirect) can only target teams of level >= 2; the escalation
+  snapshots the level it is at.
+
+## SLA targets by level (ADR-0019, implemented in Phase 4)
+
+- **N1**: the ticket's customer SLA (first response, resolution), counted from ticket creation
+  (ADR-0018), paused by status category (`WAITING_CUSTOMER`; `ON_HOLD` configurable).
+- **N2+**: per product x level x priority, two internal `LevelTarget`s on the escalation: time to
+  take (`PENDING -> IN_PROGRESS`) and time to resolve (-> `RESOLVED`). They run from the moment the
+  escalation reaches that level; the clock is paused in `AWAITING_INFORMATION`.
+- Redirect to a team of the same level restarts that level's clock; redirect to another level
+  applies the new level's targets from then on. Total elapsed time is always kept for reporting.
+- All clocks use the product's business hours and holidays. Reports show compliance per level and
+  the customer SLA.
+- No per-team targets. Possible future: optional per-team override on top of the level target.
+  Do not add it until a team really needs it.
+- `PRODUCT_ADMIN` sets team levels and level targets.
+
+Ticket synchronization (via events, eventual consistency):
+
+| Escalation event | Effect on linked tickets |
+|---|---|
+| `EscalationOpened` | Move to the product's "internal review" status |
+| `InformationRequested` | Alert the help desk owner |
+| `EscalationResolved` | Move to "pending communication" status |
+| `EscalationReturned` | Back to the help desk queue, with reason |
+
+## Customer reply delivery
+
+```
+SCHEDULED ──(window elapses, scheduler claims)──▶ SENDING ──▶ SENT
+    │                                                 └─────▶ FAILED
+    └──(author cancels)──▶ CANCELLED
+```
+
+- `ReplyToCustomer` creates the message as `SCHEDULED` with `sendAt = now + window`
+  (window per product, `0` disables it).
+- Only the author can cancel, only while `SCHEDULED`.
+- Cancel and send race on the same atomic conditional update; the loser does nothing.
+- All side effects run on `ReplyDelivered`. Customer views show only `SENT` messages.
+
+## Contact resolution chain
+
+1. System user identified by the product-signed customer token (`iss` + `sub` mapped from the
+   claims, ADR-0023). There is no user directory lookup.
+2. Known contact by email.
+3. Email domain → company (free providers like gmail/hotmail/outlook are excluded).
+4. Fallback: contact without company, linkable later by an agent.
+
+## Glossary (ES → code)
+
+| Spanish (docs) | Code |
+|---|---|
+| Ticket | `Ticket` |
+| Mensaje / respuesta / nota interna | `Message` (`PUBLIC` / `INTERNAL`) |
+| Mesa de ayuda | help desk (`Team.level === 1`, `Team.isHelpDesk`; one per product, ADR-0025) |
+| Equipo dueño del ticket | `Ticket.ownerTeamId` (level-1 team, ADR-0025) |
+| Equipo especialista | specialist team (`Team.level >= 2`) |
+| Nivel (de equipo) | `Team.level` |
+| Meta interna por nivel (antes "SLA interno de equipo", OLA) | `LevelTarget` |
+| Rol de producto | `ProductRole` (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) |
+| Membresía (de producto) | `Membership` (`{ productId, role }`) |
+| Administrador de plataforma | `PLATFORM_ADMIN` (`Agent.platformAdmin`) |
+| Derivación | `Escalation` |
+| Derivar | `EscalateTicket` |
+| Redirigir derivación | `RedirectEscalation` |
+| Devolver a mesa de ayuda | `ReturnEscalation` |
+| Solicitar información | `RequestInformation` |
+| Respuesta rápida | `CannedResponse` |
+| Estado / categoría de estado | `Status` / `StatusCategory` |
+| Categoría (tema) de ticket | `Topic` (`topicId`) |
+| Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |
+| Transición | `Transition` |
+| Fuente de ingreso | `TicketSource` (`WEB`, `EMAIL`, `API`) |
+| Envío diferido | delayed delivery (`DeliveryStatus`) |
+| Tarea programada | `ScheduledTask` |
+| Cola de triage | `PENDING_TRIAGE` (system state, ticket without product) |
+| Clasificar ticket de triage | `TriageTicket` (event `TicketTriaged`) |
+| Descartar ticket / restaurar | `DiscardTicket` (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`; event `TicketDiscarded`) / `RestoreDiscardedTicket` (`TicketRestored`) |
+| Ticket descartado | `DISCARDED` (terminal system state) |
+| Equipo de triage | `triageTeamId` (platform setting) |
+| Número de ticket | `TicketNumber` (`{PREFIX}-{sequence}`, `TRI` reserved) |

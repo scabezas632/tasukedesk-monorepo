@@ -1,0 +1,256 @@
+---
+name: auth-and-identity
+description: Authentication and identity in Tasuke Desk — agent identity providers (Google Workspace OIDC and the product-users bridge), Nuxt BFF sessions, customer tokens signed by products, Slack identity mapping, service API keys, NestJS guards and the ActorRef. Use this skill whenever you touch login, sessions, tokens, guards, API keys, JWKS, user/agent/contact identity, or any endpoint's authentication — even when the task only mentions "login", "permissions" or "who is calling".
+---
+
+# Authentication and identity
+
+**Guards authenticate; use cases authorize.** Every authentication path ends in the same
+`ActorRef`, and business permissions are decided only by domain policies.
+
+```ts
+type ProductRole = 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN';
+type ActorRef =
+  | { type: 'AGENT'; agentId: string; platformAdmin: boolean;
+      memberships: ReadonlyArray<{ productId: string; role: ProductRole }>; teamIds: readonly string[] }
+  | { type: 'CONTACT'; contactId: string; productId: string; companyScope: boolean }
+  | { type: 'SERVICE'; productId: string; apiKeyId: string; scopes: Scope[] }
+  | { type: 'SYSTEM'; reason: string }; // scheduler, automations
+```
+
+Agent roles, memberships and teams are **loaded from Tasuke Desk**, never trusted from
+token claims. An external identity only proves *who* someone is. The guard builds the agent
+`ActorRef` through an assembler that reads the `Agent` (identity context: product
+memberships, `platformAdmin`) and the teams the agent belongs to (products context).
+
+## Roles and permissions (ADR-0017)
+
+Tasuke roles cover ticketing only; backoffice roles are never modeled here (ADR-0015).
+Systems are linked by the person's identity (issuer + subject), never by syncing roles.
+
+| Role | Scope | Can |
+|---|---|---|
+| `AGENT` | per product | See and operate the tickets of their teams; internal notes; transitions allowed by workflow conditions; take escalations of their team |
+| `SUPERVISOR` | per product | `AGENT` + see all teams of the product, reassign, receive escalations, product analytics |
+| `PRODUCT_ADMIN` | per product | `SUPERVISOR` + configure the product (teams, team levels and members, workflow, statuses, SLA and level targets, canned responses, notification rules, intake sources) |
+| `PLATFORM_ADMIN` | global flag (`platformAdmin`), not a product role | Create products; create/deactivate agents and link identities; grant/revoke product roles; manage identity providers and API keys; set `triageTeamId` (ADR-0018). **Does not see ticket content** without a product membership |
+
+- Roles are hierarchical; a membership is `{ productId, role }`, one per product.
+- Replying to the customer additionally requires membership of the help desk team that owns
+  the ticket, i.e. the ticket's `ownerTeamId` (golden rule 1, ADR-0025). No role grants it alone.
+- Help desk agent vs specialist is decided by **team membership** (`Team.level`: level 1 = help desk, ADR-0019), never by a role.
+- A team member must hold a membership (at least `AGENT`) in the team's product.
+- Every grant/revoke of a role or of `platformAdmin` writes an audit entry.
+- The first `PLATFORM_ADMIN` comes from deployment seed config, not from the API.
+
+Pure helpers in `shared/kernel/actor-ref.ts` (which also exports `ActorRef` and `ProductRole`; no framework imports) keep policies short:
+
+```ts
+const ROLE_RANK = { AGENT: 1, SUPERVISOR: 2, PRODUCT_ADMIN: 3 } as const satisfies Record<ProductRole, number>;
+
+export function hasAtLeast(role: ProductRole, required: ProductRole): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[required];
+}
+
+export function roleIn(actor: Extract<ActorRef, { type: 'AGENT' }>, productId: string): Option<ProductRole> {
+  const membership = actor.memberships.find((m) => m.productId === productId);
+  return membership ? Some(membership.role) : None;
+}
+```
+
+Policies return `Result` with a typed `DomainError` (see `errors-and-results`):
+
+```ts
+// products/domain/can-configure-product.policy.ts
+export class CanConfigureProductPolicy {
+  check(actor: ActorRef, productId: ProductId): Result<void, InsufficientRoleError> {
+    if (actor.type !== 'AGENT') return Err(new InsufficientRoleError('PRODUCT_ADMIN'));
+    const allowed = roleIn(actor, productId).map((r) => hasAtLeast(r, 'PRODUCT_ADMIN')).unwrapOr(false);
+    return allowed ? Ok(undefined) : Err(new InsufficientRoleError('PRODUCT_ADMIN'));
+  }
+}
+
+// ticketing/domain/can-reply-to-customer.policy.ts: membership is necessary, role is irrelevant
+export class CanReplyToCustomerPolicy {
+  // Always the ticket's own ownerTeamId (ADR-0025), never a lookup of "the product's help desk".
+  check(actor: ActorRef, ticket: { ownerTeamId: TeamId }): Result<void, ReplyNotAllowedError> {
+    const inOwningHelpDesk = actor.type === 'AGENT' && actor.teamIds.includes(ticket.ownerTeamId);
+    return inOwningHelpDesk ? Ok(undefined) : Err(new ReplyNotAllowedError());
+  }
+}
+```
+
+`InsufficientRoleError` has `code = 'INSUFFICIENT_ROLE'` (403) and a static message; it names
+the required role, never user data. Reading a ticket needs `roleIn(...)` of at least `AGENT` in
+the ticket's product **and** (below `SUPERVISOR`) membership of the ticket's `ownerTeamId`; having
+`platformAdmin` adds nothing.
+
+### Triage policy (ADR-0018)
+
+A ticket in triage has no product, so the product rules above do not apply. Whoever may see,
+annotate and classify it is the membership of the team in the platform setting `triageTeamId`.
+The use case loads that setting (`Option`, it may be unset) and passes it to the policy; the
+policy never reads settings itself.
+
+```ts
+// ticketing/domain/can-triage.policy.ts
+export class CanTriagePolicy {
+  check(
+    actor: ActorRef,
+    triageTeam: Option<{ id: TeamId; productId: ProductId }>,
+  ): Result<void, TriageNotAllowedError> {
+    if (actor.type !== 'AGENT' || triageTeam.isNone()) return Err(new TriageNotAllowedError());
+    const team = triageTeam.unwrap();
+    const isMember = actor.teamIds.includes(team.id);
+    const hasRole = roleIn(actor, team.productId).map((r) => hasAtLeast(r, 'AGENT')).unwrapOr(false);
+    return isMember && hasRole ? Ok(undefined) : Err(new TriageNotAllowedError());
+  }
+}
+```
+
+`TriageNotAllowedError` has `code = 'TRIAGE_NOT_ALLOWED'` (403) and a static message; an unset
+`triageTeamId` returns the same error, so it reveals nothing. The same policy guards reading the
+triage queue, internal notes on triage tickets and `TriageTicket`. `platformAdmin` adds nothing
+(it only configures `triageTeamId`), agents of other products are denied, and
+`ReplyToCustomer` stays denied for every actor while the ticket is in triage (no owning help
+desk team yet, so no `ownerTeamId`). After classification the ticket follows the product rules; triage members who are
+not in the product's teams lose access.
+
+## Actors and mechanisms
+
+| Actor | Channel | Mechanism | Guard |
+|---|---|---|---|
+| Agent | Admin panel | Pluggable identity provider → Nuxt BFF session → bearer | `AgentAuthGuard` |
+| Agent | Slack | Slack signature + Slack user → agent by verified email | Slack adapter |
+| Customer | Widget / product front | Product-signed JWT | `ContactAuthGuard` |
+| Service | Product backend | Hashed, scoped API key | `ApiKeyGuard` |
+| Webhooks | Slack, Linear, email | Provider signature | per-adapter verifier |
+
+## Agents: pluggable identity providers
+
+Port `AgentIdentityProvider` in the `identity` context; each adapter turns an external
+login into a verified `ExternalIdentity { provider, subject, email }`.
+
+- `GoogleWorkspaceOidcProvider` — target provider. OIDC authorization code + PKCE,
+  restrict to the company domain (`hd` claim and verified email).
+- `ProductUserBridgeProvider` — initial provider: agents log in with their account in the
+  company's own product. If the product exposes OIDC, configure it as a second generic
+  OIDC provider instead of writing custom code. Otherwise use the signed handoff:
+  1. Panel redirects to the product's `/tasuke/sso?state=...`.
+  2. The logged-in product backend signs a JWT (`iss` = product, `aud` = `tasuke-agent`,
+     `sub`, `email`, `jti`, `exp` ≤ 60 s) and redirects to the panel callback.
+  3. Nuxt server sends it to the API, which verifies signature (product JWKS), audience,
+     expiry, `state`, and that the `jti` was not used before.
+
+Rules:
+- An `Agent` must exist, be active and have the identity linked
+  (`identities: [{ provider, subject }]`) before any login or token exchange succeeds. No
+  auto-provisioning of agents or roles; `PLATFORM_ADMIN` creates them and links identities.
+- Offboarding: disabling the identity at the provider cuts panel/exchange access within the
+  15-minute token TTL; Slack access (mapped by verified email) is cut only by deactivating the
+  `Agent`, which must always be done (it also unassigns tickets).
+- One agent may have several linked identities, which allows migrating from the bridge to
+  Workspace without losing history. Providers are enabled per environment via config.
+- Only issuers explicitly configured as agent providers are accepted for agent login.
+
+## Admin panel session (Nuxt as BFF)
+
+- The Nuxt server performs the login and stores tokens in an encrypted, `httpOnly`,
+  `Secure`, `SameSite=Lax` session cookie. The browser never holds a bearer token.
+- Panel requests go through Nuxt server routes, which call the API with `@tasuke/sdk`
+  in bearer mode. CSRF protection on mutating routes.
+- Short-lived access token issued by Tasuke Desk after login; refresh handled server-side.
+
+## Token exchange (ADR-0016)
+
+`POST /auth/exchange` turns a token from a configured agent identity provider into a Tasuke
+agent access token. Used by the panel BFF and by external backoffices acting on behalf of a
+person. Rules:
+- Accept only issuers configured as agent providers, verified by JWKS (asymmetric only).
+- Require the staff-only audience `tasuke-agent`; a customer token (`tasuke-contact`) or a
+  generic product token is rejected.
+- The identity must be linked to an active `Agent`; roles come from Tasuke, never from claims.
+- Issued token: 15 min, no refresh token; callers exchange again. Audit records the agent.
+- Callers are servers only (BFF, backoffice backend); never call it from a browser.
+
+## Customers: product-signed tokens
+
+Decision record: ADR-0023.
+
+- The product backend signs a short-lived JWT for its logged-in user:
+  `iss` = product, `aud` = `tasuke-contact`, `sub` (external user id), `email`, `name`,
+  `company`, optional `companyScope`, `exp` (minutes). Asymmetric algorithms from an allow-list
+  only (never `none` or HMAC). Reusable until it expires: no `jti` store (that is for the agent
+  bridge token only); the widget gets a fresh token through the SDK's async `getToken`.
+- Each product configures its issuer and **one** key source: a **JWKS URL** (default; HTTPS only,
+  timeout and size cap, cached, refreshed on an unknown `kid` with a rate limit) or, only when the
+  product has no JWKS, one or more configured public keys (several to allow rotation). Only
+  `PRODUCT_ADMIN` configures it and every change is audited.
+- The widget's `product-key` selects the product. Verify the token **only** with that product's
+  keys and require `iss` to equal its configured issuer, so a token of product A never works for
+  product B.
+- `ContactAuthGuard` verifies and builds the `CONTACT` `ActorRef`; the `ContactResolver`
+  system-user step maps the claims: find the contact by `(productId, sub)`, create it from
+  `email`/`name`/`company` if missing, update it if they changed. There is no
+  `UserDirectoryPort` and no call back to the product.
+- Golden rule 10: audience `tasuke-contact` vs `tasuke-agent` and separate issuer configuration. An
+  issuer configured for agents is not accepted for customers and vice versa.
+- Never log or trace the `email` or `name` claims (golden rule 7).
+- Customers see their own tickets; company-wide visibility only with `companyScope`.
+
+## Services: API keys
+
+- Per product, scoped (`tickets:create`, `tickets:read`, `analytics:read`), stored as a hash,
+  shown once, rotatable and revocable, with last-used tracking. A backoffice reading support
+  KPIs uses `analytics:read` only (aggregates, no ticket content); actions on behalf of a
+  person use the token exchange instead, never an API key.
+- Server-to-server only. Reject requests carrying an `Origin` header from browsers.
+
+## SDK auth modes
+
+```ts
+createClient({ baseUrl, auth: { type: 'bearer', getToken } }); // Nuxt BFF, widget, product fronts
+createClient({ baseUrl, auth: { type: 'apiKey', key } });      // servers only
+```
+
+## Testing
+
+- Guard tests: valid, expired, wrong audience, wrong issuer, replayed `jti`, unknown agent,
+  inactive agent, customer token on agent endpoint, agent token on customer endpoint, customer
+  token of product A with the `product-key` of product B, disallowed algorithm (`none`, HMAC),
+  unknown `kid` refresh.
+- Policy tests remain independent from how the actor authenticated. Table-driven role x action:
+
+  | Actor | read own-team ticket | read other-team ticket | reassign | configure product | reply to customer |
+  |---|---|---|---|---|---|
+  | `AGENT`, help desk team | allowed | denied | denied | denied | allowed |
+  | `AGENT`, specialist team | allowed | denied | denied | denied | `ReplyNotAllowedError` |
+  | `SUPERVISOR`, not in help desk | allowed | allowed | allowed | denied | `ReplyNotAllowedError` |
+  | `SUPERVISOR`, in help desk | allowed | allowed | allowed | denied | allowed |
+  | `PRODUCT_ADMIN`, not in help desk | allowed | allowed | allowed | allowed | `ReplyNotAllowedError` |
+  | `platformAdmin`, no membership | denied | denied | denied | denied | `ReplyNotAllowedError` |
+  | `AGENT` of another product | denied | denied | denied | denied | `ReplyNotAllowedError` |
+  | `CONTACT` / `SERVICE` | denied | denied | denied | denied | `ReplyNotAllowedError` |
+
+  Discarding (ADR-0024), `DiscardTicket` / `RestoreDiscardedTicket`:
+
+  | Actor | triage ticket | product ticket in category `NEW`, no public reply | any other product ticket |
+  |---|---|---|---|
+  | `AGENT` in the `triageTeamId` team | allowed | denied | denied |
+  | `AGENT` or above in the ticket's `ownerTeamId` | denied | allowed | denied |
+  | `AGENT` in a specialist team, or of another product | denied | denied | denied |
+  | `PRODUCT_ADMIN` / `SUPERVISOR` not in the ticket's `ownerTeamId` | denied | denied | denied |
+  | `platformAdmin`, no membership | denied | denied | denied |
+
+  A product ticket that ever had a public agent reply, or is outside category `NEW`, is denied
+  to everyone (`TicketNotDiscardableError`).
+
+  Triage tickets (`CanTriagePolicy`, no product, no public reply):
+
+  | Actor | see / note on triage ticket | `TriageTicket` | reply to customer |
+  |---|---|---|---|
+  | `AGENT` in the `triageTeamId` team (product role at least `AGENT`) | allowed | allowed | `ReplyNotAllowedError` |
+  | `SUPERVISOR` / `PRODUCT_ADMIN` not in the triage team | denied | denied | `ReplyNotAllowedError` |
+  | `AGENT` of another product | denied | denied | `ReplyNotAllowedError` |
+  | `platformAdmin`, no membership | denied | denied | `ReplyNotAllowedError` |
+  | any agent while `triageTeamId` is unset | denied | denied | `ReplyNotAllowedError` |

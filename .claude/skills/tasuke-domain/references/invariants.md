@@ -1,0 +1,136 @@
+# Invariants checklist
+
+Each invariant must have at least one test. When changing a rule, update this file,
+the tests and `docs/` in the same PR.
+
+## Customer communication
+- [ ] Only `ReplyToCustomer` can use the outbound customer port.
+- [ ] `ReplyToCustomer` requires the actor to belong to the ticket's `ownerTeamId` (the help desk
+      team that owns it), never to "the product's help desk" looked up at call time. Specialists get
+      `ReplyNotAllowedError` from every channel.
+- [ ] `INTERNAL` messages are never sent to customers nor shown in customer-facing queries.
+- [ ] Customer-facing queries return only `PUBLIC` messages with `deliveryStatus = SENT`
+      (or customer-authored messages).
+- [ ] Nothing is posted to Slack channels flagged `external` except public-safe summaries.
+
+## Delayed delivery
+- [ ] Replies are created as `SCHEDULED` unless the product window is 0.
+- [ ] Only the author may cancel; only while `SCHEDULED`.
+- [ ] Cancel and send use the same conditional update; exactly one wins.
+- [ ] Status change, SLA first response and notifications happen only on `ReplyDelivered`.
+- [ ] Edits/deletes of the source Slack message after sending do not change the sent message.
+
+## Product bootstrap (ADR-0020)
+- [ ] `CreateProduct` seeds seven statuses (one per category plus "Pendiente de comunicar" in `OPEN`),
+      the default `NEW` status and workflow version 1, in one transaction.
+- [ ] The default workflow has exactly the transitions listed in `tasuke-domain`; every move into
+      `SOLVED` carries the open-escalations validator.
+- [ ] The sync statuses (internal review, pending communication) exist and cannot be archived
+      while they hold that role.
+- [ ] A product without a level-1 team rejects `OpenTicket` and `TriageTicket` with a domain error.
+
+## One help desk per product (ADR-0025)
+- [ ] A product has at most one level-1 team: `CreateTeam` with level 1 and `ChangeTeamLevel` to 1
+      return `Err(HelpDeskAlreadyExistsError)` when the product already has one.
+- [ ] A level-1 team that owns tickets cannot change level (`TeamOwnsTicketsError`).
+- [ ] Every product ticket has `ownerTeamId`, set by `OpenTicket` or `TriageTicket` to a level-1
+      team of the ticket's product, and it never changes afterwards; triage tickets have none.
+- [ ] `assigneeId` always belongs to `ownerTeamId`.
+- [ ] Reply, discard/restore and ticket-read policies check membership of the ticket's `ownerTeamId`;
+      none of them queries the product's teams.
+- [ ] Priority is one of `LOW`, `NORMAL` (default), `HIGH`, `URGENT`; anything else is rejected.
+- [ ] `topicId` is optional, belongs to the ticket's product, and a topic in use is archived, not deleted.
+
+## Tickets and workflow
+- [ ] Every status belongs to exactly one `StatusCategory`.
+- [ ] Each product has at least one status per category and a default `NEW` status.
+- [ ] Statuses in use cannot be deleted, only archived (migration required).
+- [ ] Transitions not present in the ticket's workflow version are rejected.
+- [ ] A ticket with open escalations cannot move to a `SOLVED` category status.
+- [ ] `CLOSED` tickets are immutable (a new customer message opens a follow-up ticket).
+- [ ] Only email without a resolvable product (unmapped or multi-product recipients) goes to
+      `PENDING_TRIAGE`; widget and API requests without a resolvable product are rejected.
+
+## Numbering and triage (ADR-0018)
+- [ ] A ticket number is `{PREFIX}-{sequence}` and never changes once assigned, including after triage.
+- [ ] Product prefixes are 2-5 uppercase letters, unique and immutable; `TRI` cannot be a product prefix.
+- [ ] Number gaps are allowed: an aborted ticket transaction does not roll back the counter.
+- [ ] A triage ticket has no product, workflow or product status, and uses `PENDING_TRIAGE` (category `NEW`).
+- [ ] Triage tickets cannot receive a public reply; internal notes are allowed for the triage team.
+- [ ] `TriageTicket` is allowed only to members of `triageTeamId` (at least `AGENT` in that team's
+      product); `PLATFORM_ADMIN` without membership is denied and other products' agents do not see the queue.
+- [ ] Classifying a ticket assigns the product and `ownerTeamId` (its level-1 team), sets the product's default
+      `NEW` status and current workflow version, and emits `TicketTriaged`.
+- [ ] The product SLA clock runs from the ticket's creation time, including time in triage.
+- [ ] A ticket already classified cannot be triaged again.
+
+## Discarding (ADR-0024)
+- [ ] `DiscardTicket` requires a reason (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`).
+- [ ] Allowed only for `PENDING_TRIAGE` (triage team members) or a product ticket in category `NEW`
+      that never had a public agent reply in any delivery state (members of `ownerTeamId`, at least `AGENT`).
+- [ ] A ticket with any public agent reply, or outside category `NEW`, cannot be discarded.
+- [ ] `PLATFORM_ADMIN` without membership, other teams and other products' agents are denied.
+- [ ] A discarded ticket is never deleted, is `DISCARDED` (outside workflows), accepts no reply,
+      transition or escalation, and the customer is not notified.
+- [ ] Discarded tickets are excluded from SLA and support metrics and counted separately; `TicketDiscarded` is audited.
+- [ ] `RestoreDiscardedTicket` works only for the same roles, within 30 days, returning the previous state.
+- [ ] The inbound email filter ignores `Auto-Submitted` other than `no`, `Precedence: bulk|list|junk`,
+      delivery-status reports and spam verdicts, including replies to an existing thread; ignored mail is
+      not stored and its log and metric carry no PII.
+
+## Escalations
+- [ ] Created only by help desk members, with target team, reason and summary.
+- [ ] Target team belongs to the same product and has level >= 2 (level 1 = help desk).
+- [ ] Redirect keeps the same escalation id and full history; its target team also has level >= 2.
+- [ ] Redirect to a team of the same level restarts that level's clock; redirect to a team of a
+      different level applies the new level's targets from then on.
+- [ ] Total elapsed time of the escalation is preserved across redirects, whatever the level.
+- [ ] The level clock is paused while the escalation is `AWAITING_INFORMATION`.
+- [ ] The escalation snapshots the level it is at; changing a team's level does not alter
+      escalations in progress.
+- [ ] Internal targets are per product x level x priority, never per team (ADR-0019).
+- [ ] Redirects beyond the configured maximum are refused.
+- [ ] Resolve requires a resolution note.
+
+## Intake and integrations
+- [ ] Every inbound event maps to an identified actor or is rejected.
+- [ ] Inbound processing is idempotent by `{ source, externalId }`.
+- [ ] Email replies are threaded via `In-Reply-To` / `References`.
+- [ ] Internal senders writing into a customer email thread are stored as internal notes.
+- [ ] Slack, Linear and internal notifications contain no customer email or phone.
+
+## Authentication
+- [ ] Every guard produces an `ActorRef`; no use case runs without one.
+- [ ] Agent tokens require a pre-registered, active `Agent` linked to that identity.
+- [ ] Roles, memberships and teams come from Tasuke Desk data, never from external token claims.
+- [ ] Customer tokens are rejected on agent endpoints and vice versa (audience check, separate issuer
+      configuration; golden rule 10).
+- [ ] A customer token is verified only with the keys of the product identified by `product-key`, and
+      its `iss` must equal that product's configured issuer (ADR-0023).
+- [ ] Customer tokens use an asymmetric algorithm from an allow-list (never `none` or HMAC) and are
+      short-lived; the contact is resolved from claims, with no user directory lookup.
+- [ ] Bridge tokens are short-lived and single-use (`jti` stored until expiry).
+- [ ] API keys are stored hashed, scoped, revocable and rejected from browser contexts.
+
+## Authorization (ADR-0017)
+- [ ] Product roles are hierarchical (`AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`) and scoped by
+      product; a role in product A grants nothing in product B.
+- [ ] `PLATFORM_ADMIN` without a product membership cannot read tickets, messages or escalations.
+- [ ] `ReplyToCustomer` requires membership of the ticket's `ownerTeamId`; no role (not even
+      `PRODUCT_ADMIN` or `PLATFORM_ADMIN`) replaces it.
+- [ ] `AGENT` sees only tickets of their teams; `SUPERVISOR` and above see every team of the product.
+- [ ] Configuring a product (teams and team levels, workflow, statuses, SLA and level targets,
+      canned responses, notification rules)
+      requires `PRODUCT_ADMIN` in that product.
+- [ ] Granting/revoking product roles, creating agents, linking identities, identity providers
+      and API keys require `PLATFORM_ADMIN`.
+- [ ] A team member always has a membership (at least `AGENT`) in the team's product.
+- [ ] Help desk vs specialist is derived from team membership, never from a role.
+- [ ] Role and `platformAdmin` changes produce an audit entry.
+
+## Auditing and events (ADR-0021)
+- [ ] Every status, assignment, team, priority and visibility-relevant change produces an
+      immutable audit entry with actor and timestamp.
+- [ ] Audit entries are derived from persisted outbox events (append-only) and hold ids and facts,
+      never message bodies or customer email/phone.
+- [ ] Every aggregate save writes its events to `outbox` in the same transaction, from Phase 1.

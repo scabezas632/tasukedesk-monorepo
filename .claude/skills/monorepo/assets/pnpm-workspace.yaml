@@ -1,0 +1,41 @@
+# pnpm-workspace.yaml (pnpm 12). Settings that shape install behavior live here.
+
+packages:
+  - apps/*
+  - packages/*
+
+# One version per tool for the whole repo. Reference it as "catalog:" in package.json.
+# Keep these in sync with the policy in the typescript, nestjs and frontend skills.
+catalog:
+  # Frameworks (user-mandated lines)
+  "@nestjs/common": ~12.1.1
+  "@nestjs/core": ~12.1.1
+  "@nestjs/platform-express": ~12.1.1
+  "@nestjs/testing": ~12.1.1
+  nuxt: ~4.5.1
+  # Language and validation. TypeScript stays on 6.x until tools support the 7.x API.
+  typescript: ~6.0.3
+  zod: ^4.6.5
+  "@types/node": ^24.0.0
+  # Quality
+  vitest: ^5.0.3
+  mongodb-memory-server: ^11.3.0   # MongoMemoryReplSet for Mongo-backed tests (ADR-0022)
+  "@playwright/test": ^1.63.0
+  eslint: ^10.0.0
+  typescript-eslint: ^8.71.0
+
+# Fail installs on an unsupported Node.js (package.json "engines").
+engineStrict: true
+
+# Supply chain. Dependency lifecycle scripts do not run unless approved here.
+# Add only what `pnpm install` reports as needing a build, and review each addition.
+allowBuilds:
+  esbuild: true
+  "@swc/core": true
+
+# A version must be at least this old (minutes) before it is installed. 1440 is the default;
+# do not lower it, and list any exception in minimumReleaseAgeExclude with a comment.
+minimumReleaseAge: 1440
+
+# Refuse a package whose publishing trust level dropped compared with earlier releases.
+trustPolicy: no-downgrade
