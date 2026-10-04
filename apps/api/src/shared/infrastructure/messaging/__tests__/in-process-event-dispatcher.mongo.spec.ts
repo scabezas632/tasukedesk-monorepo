@@ -429,6 +429,17 @@ describe('InProcessEventDispatcher', () => {
       expect(handler.ids).toEqual([id, after]);
     });
 
+    // The e2e suites park the idle poll ten minutes away and rely on `stop()` to cut that sleep short when the app
+    // closes. Without this test a lost wake-up would show up as a hook that hangs, not as a failing assertion.
+    it('stops at once while idle: the sleep between polls is interrupted, not waited out', async () => {
+      const dispatcher = makeDispatcher('w', { idleMs: 10 * 60_000 });
+      const drain = vi.spyOn(dispatcher, 'drain');
+      dispatcher.start();
+      await drain.mock.results[0]!.value; // the first (empty) sweep finished: the loop is asleep and its next poll is ten minutes away
+      const outcome = await Promise.race([dispatcher.stop().then(() => 'stopped'), new Promise<string>((resolve) => setTimeout(() => resolve('still asleep'), 2000))]);
+      expect(outcome).toBe('stopped');
+    });
+
     it('does not lose a commit notification that arrives while a poll is still in progress', async () => {
       const handler = new RecordingHandler('audit');
       registry.register(handler);
