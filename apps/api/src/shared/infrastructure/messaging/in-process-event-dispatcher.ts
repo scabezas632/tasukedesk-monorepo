@@ -1,13 +1,15 @@
 import { Logger } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import type { EventDispatcher } from '../../application/event-dispatcher.js';
+import type { EventEnvelope } from '../../application/event-envelope.js';
 import type { Inbox } from '../../application/inbox.js';
+import { PermanentHandlerError } from '../../application/permanent-handler-error.js';
 import type { Clock } from '../../kernel/clock.js';
 import { OutboxStatus } from '../persistence/outbox.schema.js';
 import type { OutboxDoc, OutboxLastError } from '../persistence/outbox.schema.js';
 import type { OutboxMapper } from '../persistence/outbox.mapper.js';
 import { fromBinary } from '../persistence/uuid-binary.js';
-import { safeErrorCode } from '../safe-error-code.js';
+import { classifyError, describeError } from '../safe-error-code.js';
 import type { EventHandlerRegistry } from './event-handler-registry.js';
 
 export interface DispatcherConfig {
@@ -50,9 +52,14 @@ export interface DispatcherOptions {
  *                         v
  *                       failed   (alert; never retried automatically, never deleted)
  *
- * A `claimed` row whose lease expired is claimable again (its worker died). That claim path plus the
- * poll loop is the sweeper: events committed before a crash (still `pending`) and events abandoned mid-way
- * (`claimed` with an expired lease) are picked up on startup and then every `idleMs`.
+ * A `claimed` row whose lease expired is claimable again (its worker died), but only while it has attempts left:
+ * every claim counts, so a handler that kills its worker cannot loop forever. A reclaim that finds the attempts
+ * used up fails the row instead. That claim path plus the poll loop is the sweeper: events committed before a
+ * crash (still `pending`) and events abandoned mid-way (`claimed` with an expired lease) are picked up on
+ * startup and then every `idleMs`.
+ *
+ * Failures that retrying cannot fix go to `failed` at once: a row that cannot become a valid envelope (unknown
+ * type, payload that breaks its contract, bad ids) and a handler that throws `PermanentHandlerError`.
  *
  * Guarantees: at-least-once; the inbox makes every handler effect happen once. Order is by event id
  * (UUIDv7, creation time) but NOT guaranteed across retries; handlers tolerate reordering with
@@ -64,6 +71,8 @@ export class InProcessEventDispatcher implements EventDispatcher {
   private readonly logger = new Logger(InProcessEventDispatcher.name);
   private readonly jitter: () => number;
   private running = false;
+  /** Level-triggered wake-up: set by a commit notification, cleared when a poll starts. */
+  private dirty = false;
   private loop: Promise<void> | undefined;
   private wake: (() => void) | undefined;
 
@@ -79,9 +88,13 @@ export class InProcessEventDispatcher implements EventDispatcher {
     this.jitter = options.jitter ?? (() => Math.random() * 500);
   }
 
-  /** Starts the loop. Its first iteration is the startup sweep. */
+  /**
+   * Starts the loop. Its first iteration is the startup sweep. It seals the handler registry: handlers must be
+   * registered before the first poll, or they would miss the events it delivers.
+   */
   start(): void {
     if (this.running) return;
+    this.handlers.seal();
     this.running = true;
     this.loop = this.run();
   }
@@ -94,12 +107,19 @@ export class InProcessEventDispatcher implements EventDispatcher {
     this.loop = undefined;
   }
 
+  /**
+   * A commit happened. Level-triggered: if a poll is in progress (the loop is not asleep) the flag makes the
+   * loop poll again instead of sleeping, so a commit that lands after the poll's last claim is not left waiting
+   * for `idleMs`.
+   */
   nudge(): void {
+    this.dirty = true;
     this.wake?.();
   }
 
   /** Handles up to `batchSize` due events. Returns how many it claimed. Also callable without `start()`. */
   async drain(): Promise<number> {
+    await this.failExhaustedLeases();
     let handled = 0;
     while (handled < this.config.batchSize) {
       const doc = await this.claimNext();
@@ -112,14 +132,15 @@ export class InProcessEventDispatcher implements EventDispatcher {
 
   private async run(): Promise<void> {
     while (this.running) {
+      this.dirty = false;
       let handled = 0;
       try {
         handled = await this.drain();
       } catch (error) {
         // Mongo unavailable or similar: log once per tick (name and code only) and keep polling.
-        this.logger.error(`outbox_dispatch_tick_failed ${describe(error)}`);
+        this.logger.error(`outbox_dispatch_tick_failed ${describeError(error)}`);
       }
-      if (handled === 0 && this.running) await this.sleepUntilWoken(this.config.idleMs);
+      if (handled === 0 && this.running && !this.dirty) await this.sleepUntilWoken(this.config.idleMs);
     }
   }
 
@@ -135,7 +156,22 @@ export class InProcessEventDispatcher implements EventDispatcher {
     });
   }
 
-  /** Atomic claim with a lease; it also reclaims rows whose previous worker died. */
+  /** Rows whose worker died on their last allowed attempt: reclaiming them would run the handler once more. */
+  private async failExhaustedLeases(): Promise<void> {
+    for (let failed = 0; failed < this.config.batchSize; failed += 1) {
+      const doc = await this.outbox
+        .findOneAndUpdate(
+          { status: OutboxStatus.CLAIMED, leaseExpiresAt: { $lte: this.clock.now() }, $expr: { $gte: ['$attempts', '$maxAttempts'] } },
+          { $set: { status: OutboxStatus.FAILED, leaseExpiresAt: null, lastError: LEASE_EXHAUSTED } },
+          { sort: { _id: 1 }, returnDocument: 'after', lean: true },
+        )
+        .exec();
+      if (doc === null) return;
+      this.logger.error(`outbox_event_failed eventId=${eventIdOf(doc)} type=${typeOf(doc)} attempts=${doc.attempts} error=${LEASE_EXHAUSTED.name} errorCode=${LEASE_EXHAUSTED.code}`);
+    }
+  }
+
+  /** Atomic claim with a lease; it also reclaims rows whose previous worker died, while they have attempts left. */
   private claimNext(): Promise<OutboxDoc | null> {
     const now = this.clock.now();
     return this.outbox
@@ -143,7 +179,7 @@ export class InProcessEventDispatcher implements EventDispatcher {
         {
           $or: [
             { status: OutboxStatus.PENDING, nextAttemptAt: { $lte: now } },
-            { status: OutboxStatus.CLAIMED, leaseExpiresAt: { $lte: now } },
+            { status: OutboxStatus.CLAIMED, leaseExpiresAt: { $lte: now }, $expr: { $lt: ['$attempts', '$maxAttempts'] } },
           ],
         },
         {
@@ -160,7 +196,13 @@ export class InProcessEventDispatcher implements EventDispatcher {
   }
 
   private async dispatchOne(doc: OutboxDoc): Promise<void> {
-    const envelope = this.mapper.toEnvelope(doc);
+    let envelope: EventEnvelope;
+    try {
+      envelope = this.mapper.toEnvelope(doc);
+    } catch (error) {
+      await this.failForGood(doc, error); // poison: no retry can repair the row
+      return;
+    }
     try {
       for (const handler of this.handlers.handlersFor(envelope.type)) {
         await this.inbox.runOnce(handler.consumer, envelope, () => handler.handle(envelope));
@@ -171,41 +213,46 @@ export class InProcessEventDispatcher implements EventDispatcher {
         { $set: { status: OutboxStatus.PUBLISHED, publishedAt: this.clock.now(), leaseExpiresAt: null, lastError: null } },
       );
     } catch (error) {
-      await this.recordFailure(doc, envelope.type, error);
+      if (error instanceof PermanentHandlerError) await this.failForGood(doc, error);
+      else await this.recordFailure(doc, error);
     }
   }
 
-  private async recordFailure(doc: OutboxDoc, type: string, error: unknown): Promise<void> {
-    const lastError = sanitize(error);
-    const eventId = fromBinary(doc._id);
-    const mine = { _id: doc._id, status: OutboxStatus.CLAIMED, claimedBy: this.options.workerId };
+  /** `failed` is terminal: alert on failed > 0. Only ids and the classification are logged and stored. */
+  private async failForGood(doc: OutboxDoc, error: unknown): Promise<void> {
+    await this.outbox.updateOne(this.mine(doc), { $set: { status: OutboxStatus.FAILED, lastError: classifyError(error), leaseExpiresAt: null } });
+    this.logger.error(`outbox_event_failed eventId=${eventIdOf(doc)} type=${typeOf(doc)} attempts=${doc.attempts} ${describeError(error)}`);
+  }
 
+  private async recordFailure(doc: OutboxDoc, error: unknown): Promise<void> {
     if (doc.attempts >= doc.maxAttempts) {
-      await this.outbox.updateOne(mine, { $set: { status: OutboxStatus.FAILED, lastError, leaseExpiresAt: null } });
-      // Alert on failed > 0. Only ids and the classification: the message of a third-party error can echo values.
-      this.logger.error(`outbox_event_failed eventId=${eventId} type=${type} attempts=${doc.attempts} ${describe(error)}`);
+      await this.failForGood(doc, error);
       return;
     }
     const delay = Math.min(this.config.backoffCapMs, this.config.backoffBaseMs * 2 ** (doc.attempts - 1)) + this.jitter();
-    await this.outbox.updateOne(mine, {
+    await this.outbox.updateOne(this.mine(doc), {
       $set: {
         status: OutboxStatus.PENDING,
         nextAttemptAt: new Date(this.clock.now().getTime() + delay),
-        lastError,
+        lastError: classifyError(error),
         claimedBy: null,
         leaseExpiresAt: null,
       },
     });
-    this.logger.warn(`outbox_dispatch_retry_scheduled eventId=${eventId} type=${type} attempts=${doc.attempts} ${describe(error)}`);
+    this.logger.warn(`outbox_dispatch_retry_scheduled eventId=${eventIdOf(doc)} type=${typeOf(doc)} attempts=${doc.attempts} ${describeError(error)}`);
+  }
+
+  /** Filter that only matches while this worker still holds the claim. */
+  private mine(doc: OutboxDoc) {
+    return { _id: doc._id, status: OutboxStatus.CLAIMED, claimedBy: this.options.workerId };
   }
 }
 
-function sanitize(error: unknown): OutboxLastError {
-  const code = safeErrorCode(error);
-  return { name: error instanceof Error ? error.name : 'NonError', ...(code !== undefined && { code }) };
-}
+const LEASE_EXHAUSTED: OutboxLastError = { name: 'LeaseExpired', code: 'MAX_ATTEMPTS_EXHAUSTED' };
 
-function describe(error: unknown): string {
-  const { name, code } = sanitize(error);
-  return `error=${name}${code === undefined ? '' : ` errorCode=${code}`}`;
+const eventIdOf = (doc: OutboxDoc): string => fromBinary(doc._id);
+
+// A poison row is untrusted input: its type is logged only when it has the shape of an event type.
+function typeOf(doc: OutboxDoc): string {
+  return typeof doc.type === 'string' && /^[a-z0-9][a-z0-9.-]{0,99}$/.test(doc.type) ? doc.type : 'unknown';
 }

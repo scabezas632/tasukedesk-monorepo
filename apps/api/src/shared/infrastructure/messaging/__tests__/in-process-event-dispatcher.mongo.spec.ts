@@ -7,6 +7,7 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { RecordingHandler } from '../../../../../test/support/recording-handler.js';
+import { PermanentHandlerError } from '../../../application/permanent-handler-error.js';
 import { DefaultDomainContextFactory } from '../../../kernel/domain-context.js';
 import { eventOf } from '../../../kernel/event-factory.js';
 import { EventSchemaRegistry } from '../../persistence/event-schema-registry.js';
@@ -18,7 +19,7 @@ import { OutboxMapper } from '../../persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../persistence/outbox.schema.js';
 import { toBinary } from '../../persistence/uuid-binary.js';
-import { EventHandlerRegistry } from '../event-handler-registry.js';
+import { EventHandlerRegistry, RegistrySealedError } from '../event-handler-registry.js';
 import { InProcessEventDispatcher } from '../in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../in-process-event-dispatcher.js';
 
@@ -190,6 +191,18 @@ describe('InProcessEventDispatcher', () => {
       expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('outbox_event_failed'));
     });
 
+    it('fails at once an event whose handler says the failure is permanent, without burning the retries', async () => {
+      const handler = new RecordingHandler('audit');
+      handler.failWith = new PermanentHandlerError('rejected by storage', 121);
+      registry.register(handler);
+      const id = await commitEvent();
+      const dispatcher = makeDispatcher();
+      await dispatcher.drain();
+      expect(await row(id)).toMatchObject({ status: 'failed', attempts: 1, lastError: { name: 'PermanentHandlerError', code: 121 }, leaseExpiresAt: null });
+      expect(await dispatcher.drain()).toBe(0);
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('outbox_event_failed'));
+    });
+
     it('does not repeat the effect of a handler that already succeeded when another handler fails', async () => {
       const audit = new RecordingHandler('audit');
       const flaky = new RecordingHandler('flaky');
@@ -205,6 +218,36 @@ describe('InProcessEventDispatcher', () => {
       expect(audit.ids).toEqual([id]); // delivered once: the inbox ignored the redelivery
       expect(flaky.ids).toEqual([id]);
       expect((await row(id))?.status).toBe('published');
+    });
+  });
+
+  describe('poison rows', () => {
+    /** A row written behind the application's back: it can no longer become an envelope. */
+    async function insertRaw(patch: Record<string, unknown>): Promise<string> {
+      const event = eventOf('sample.created', { type: 'Sample', id: ids.next(), productId: null }, { n: 1 }, ctx);
+      await db.connection.collection('outbox').insertOne({ ...mapper.toDocument(event, { aggregateVersion: 1 }), ...patch } as never);
+      return event.id;
+    }
+
+    it.each([
+      ['an aggregate id that is not a UUID', { aggregateId: 'canary@example.test' }, 'TypeError'],
+      ['an event type without a payload contract', { type: 'sample.unknown' }, 'UnregisteredEventTypeError'],
+      ['an event type that is not a plain identifier', { type: 'canary@example.test' }, 'UnregisteredEventTypeError'],
+      ['a payload that breaks its contract', { payload: { n: 'canary@example.test' } }, 'InvalidEventPayloadError'],
+    ])('marks a row with %s failed at once, safely, and keeps dispatching the others', async (_, patch, errorName) => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const before = await commitEvent();
+      const poison = await insertRaw(patch);
+      const after = await commitEvent();
+
+      expect(await makeDispatcher().drain()).toBe(3);
+
+      expect(handler.ids).toEqual([before, after]);
+      expect(await row(poison)).toMatchObject({ status: 'failed', attempts: 1, lastError: { name: errorName }, leaseExpiresAt: null });
+      expect(JSON.stringify(await row(poison))).not.toContain('"message"');
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('canary');
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('outbox_event_failed'));
     });
   });
 
@@ -245,6 +288,39 @@ describe('InProcessEventDispatcher', () => {
       expect(await row(id)).toMatchObject({ status: 'published', claimedBy: 'survivor', attempts: 2 });
     });
 
+    it('fails a reclaimed event that already used all its attempts instead of running its handler again (crash loop)', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const id = await commitEvent(); // maxAttempts is 3
+      await outbox.updateOne(
+        { _id: toBinary(id) },
+        { $set: { status: 'claimed', claimedBy: 'crashing-worker', attempts: 3, leaseExpiresAt: new Date(clock.now().getTime() - 1) } },
+      );
+      const dispatcher = makeDispatcher('survivor');
+      expect(await dispatcher.drain()).toBe(0);
+      expect(handler.ids).toEqual([]);
+      expect(await row(id)).toMatchObject({
+        status: 'failed',
+        attempts: 3,
+        leaseExpiresAt: null,
+        lastError: { name: 'LeaseExpired', code: 'MAX_ATTEMPTS_EXHAUSTED' },
+      });
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('outbox_event_failed'));
+      expect(await dispatcher.drain()).toBe(0);
+    });
+
+    it('still reclaims an expired lease on the last allowed attempt', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const id = await commitEvent();
+      await outbox.updateOne(
+        { _id: toBinary(id) },
+        { $set: { status: 'claimed', claimedBy: 'dead-worker', attempts: 2, leaseExpiresAt: new Date(clock.now().getTime() - 1) } },
+      );
+      expect(await makeDispatcher('survivor').drain()).toBe(1);
+      expect(await row(id)).toMatchObject({ status: 'published', attempts: 3 });
+    });
+
     it('never delivers twice when two dispatchers drain concurrently', async () => {
       const handler = new RecordingHandler('audit');
       registry.register(handler);
@@ -269,6 +345,34 @@ describe('InProcessEventDispatcher', () => {
       dispatcher.nudge();
       await dispatcher.drain(); // a stopped loop does nothing by itself; draining by hand still works
       expect(handler.ids).toEqual([id, after]);
+    });
+
+    it('does not lose a commit notification that arrives while a poll is still in progress', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const dispatcher = makeDispatcher('w', { idleMs: 60_000 }); // only a notification can wake the loop in time
+      const realDrain = dispatcher.drain.bind(dispatcher);
+      let late = '';
+      // The commit lands after the poll found nothing and before the loop went to sleep.
+      vi.spyOn(dispatcher, 'drain').mockImplementationOnce(async () => {
+        const handled = await realDrain();
+        late = await commitEvent();
+        dispatcher.nudge();
+        return handled;
+      });
+      dispatcher.start();
+      await vi.waitFor(() => expect(handler.ids).toEqual([late]), { timeout: 3000 });
+      await dispatcher.stop();
+    });
+
+    it('seals the handler registry on start: a handler registered afterwards would miss events and is refused', async () => {
+      const dispatcher = makeDispatcher();
+      dispatcher.start();
+      try {
+        expect(() => registry.register(new RecordingHandler('late'))).toThrow(RegistrySealedError);
+      } finally {
+        await dispatcher.stop();
+      }
     });
 
     it('sweeps on start without any nudge', async () => {

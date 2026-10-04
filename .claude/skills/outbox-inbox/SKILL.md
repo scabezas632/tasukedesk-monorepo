@@ -136,7 +136,12 @@ TTL on `processedAt` longer than the longest realistic redelivery/replay horizon
 - Failure: increment `attempts`; below `maxAttempts` return to `pending` with
   `nextAttemptAt = now + min(cap, base * 2^attempts) + jitter` (computed from the injected
   `Clock`); at the limit set `failed`, log `error` and raise the alert. A crash between confirm
-  and marking republishes the event: that is expected and absorbed by the inbox.
+  and marking republishes the event: that is expected and absorbed by the inbox. Every claim counts
+  as an attempt, so a lease reclaim is allowed only while `attempts < maxAttempts` (checked in the
+  claim query itself); a row that crashed its worker on the last attempt becomes `failed`, never
+  loops. Failures that a retry cannot fix go to `failed` at once: a row that cannot become a valid
+  envelope (unknown type, payload outside its contract) and a handler that throws
+  `PermanentHandlerError`.
 - Expose lag metrics (oldest pending age, pending count, failed count) and a readiness check
   (see `observability-logging`, `nestjs`). Alert: lag > 30 s, failed > 0, publish rate 0 for 1 min
   while pending > 0.

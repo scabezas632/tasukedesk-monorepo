@@ -72,6 +72,12 @@ describe('OutboxMapper', () => {
     });
   });
 
+  it('refuses to build an envelope from a stored row whose type or payload no longer satisfies a contract', () => {
+    const doc = mapper.toDocument(event, { aggregateVersion: 4 });
+    expect(() => mapper.toEnvelope({ ...doc, type: 'sample.unknown' })).toThrow(UnregisteredEventTypeError);
+    expect(() => mapper.toEnvelope({ ...doc, payload: { from: 1, to: 'b' } })).toThrow(InvalidEventPayloadError);
+  });
+
   it('refuses an event type nobody registered a payload contract for', () => {
     expect(() => mapper.toDocument({ ...event, type: 'sample.unknown' }, { aggregateVersion: 1 })).toThrow(UnregisteredEventTypeError);
   });

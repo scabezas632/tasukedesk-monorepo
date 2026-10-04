@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventHandler } from '../../../application/event-handler.js';
-import { DuplicateConsumerError, EventHandlerRegistry } from '../event-handler-registry.js';
+import { DuplicateConsumerError, EventHandlerRegistry, RegistrySealedError } from '../event-handler-registry.js';
 
 const handler = (consumer: string, eventTypes: EventHandler['eventTypes']): EventHandler => ({
   consumer,
@@ -26,5 +26,15 @@ describe('EventHandlerRegistry', () => {
     const registry = new EventHandlerRegistry();
     registry.register(handler('audit', '*'));
     expect(() => registry.register(handler('audit', ['x']))).toThrow(DuplicateConsumerError);
+  });
+
+  it('refuses a handler registered after the registry was sealed, and keeps serving the registered ones', () => {
+    const registry = new EventHandlerRegistry();
+    const audit = handler('audit', '*');
+    registry.register(audit);
+    registry.seal();
+    expect(() => registry.register(handler('late', '*'))).toThrow(RegistrySealedError);
+    expect(registry.handlersFor('any.type')).toEqual([audit]);
+    registry.seal(); // sealing twice is harmless: a dispatcher may be restarted
   });
 });

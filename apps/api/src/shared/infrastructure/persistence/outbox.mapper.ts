@@ -42,7 +42,12 @@ export class OutboxMapper {
     };
   }
 
+  /**
+   * Throws when the row cannot become a valid envelope (unknown type, payload that breaks its contract, ids that
+   * are not UUIDs): such a row is poison and the dispatcher fails it instead of handing consumers bad input.
+   */
   toEnvelope(doc: OutboxDoc): EventEnvelope {
+    const payload = this.schemas.parse(doc.type, doc.payload);
     return {
       id: fromBinary(doc._id),
       type: doc.type,
@@ -55,7 +60,7 @@ export class OutboxMapper {
       actor: doc.actor as ActorSummary, // written by toDocument from an ActorSummary
       correlationId: doc.correlationId,
       causationId: doc.causationId,
-      payload: doc.payload,
+      payload,
     };
   }
 }

@@ -3,7 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AUDIT_ENTRY_REPOSITORY } from '../src/audit/audit.tokens.js';
 import type { AuditEntryRepository } from '../src/audit/domain/audit-entry.repository.js';
 import type { UnitOfWork } from '../src/shared/application/unit-of-work.js';
-import { EVENT_DISPATCHER, INBOX_MODEL, OUTBOX_MODEL } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { EVENT_DISPATCHER, EVENT_HANDLER_REGISTRY, INBOX_MODEL, OUTBOX_MODEL } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { RegistrySealedError } from '../src/shared/infrastructure/messaging/event-handler-registry.js';
+import type { EventHandlerRegistry } from '../src/shared/infrastructure/messaging/event-handler-registry.js';
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import type { InboxDoc } from '../src/shared/infrastructure/persistence/inbox.schema.js';
 import type { OutboxDoc } from '../src/shared/infrastructure/persistence/outbox.schema.js';
@@ -14,6 +16,7 @@ import type { DomainContextFactory } from '../src/shared/kernel/domain-context.j
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
+import { RecordingHandler } from './support/recording-handler.js';
 import type { TestApp } from './support/app.js';
 import { expectErr, expectOk } from './support/result.js';
 import { COUNTER_MODEL, SAMPLE_REPOSITORY, SampleTestModule } from './support/sample/sample.module.js';
@@ -91,7 +94,7 @@ describe('events end to end', () => {
         aggregateVersion: 1,
         actor: { type: 'SYSTEM', id: 'sample-tests' },
         occurredAt: clock.now(),
-        facts: { sampleId: id, label: 'first' },
+        facts: { sampleId: id }, // `label` is free text: not on the audit allowlist
       }),
     ]);
     expect(await counted()).toBe(1);
@@ -147,11 +150,19 @@ describe('events end to end', () => {
   });
 
   it('delivers right after a commit without waiting for the poll interval (commit notification)', async () => {
+    const drain = vi.spyOn(dispatcher, 'drain');
     dispatcher.start();
-    await new Promise((resolve) => setTimeout(resolve, 150)); // let the first (empty) sweep finish: the loop is now idle
+    await drain.mock.results[0]!.value; // the first (empty) sweep finished: the loop is idle, next poll in 1.5 s
     const [id] = expectOk(await createSamples.execute(['nudged']));
-    await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1), { timeout: 1000 }); // idle poll is 1.5 s
+    await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1), { timeout: 1000 }); // only the nudge can be that fast
     await dispatcher.stop();
+    drain.mockRestore();
+  });
+
+  it('registers the audit projection before the dispatcher starts, and refuses a handler registered afterwards', () => {
+    const registry = testApp.get<EventHandlerRegistry>(EVENT_HANDLER_REGISTRY);
+    expect(registry.handlersFor('sample.created').map((handler) => handler.consumer)).toContain('audit');
+    expect(() => registry.register(new RecordingHandler('too-late'))).toThrow(RegistrySealedError); // the app booted, so the dispatcher started
   });
 
   it('ignores a duplicate delivery: no second audit entry and no second effect', async () => {

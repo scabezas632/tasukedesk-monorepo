@@ -11,3 +11,20 @@ export function safeErrorCode(error: unknown): string | number | undefined {
   if (typeof code === 'number' && Number.isSafeInteger(code)) return code;
   return typeof code === 'string' && SAFE_CODE.test(code) ? code : undefined;
 }
+
+/** Name and safe code of a fault: what may be stored (`lastError`) or logged. Never the message. */
+export interface ErrorClassification {
+  readonly name: string;
+  readonly code?: string | number;
+}
+
+export function classifyError(error: unknown): ErrorClassification {
+  const code = safeErrorCode(error);
+  return { name: error instanceof Error ? error.name : 'NonError', ...(code !== undefined && { code }) };
+}
+
+/** `error=Name errorCode=CODE`, the constant-message log suffix for a fault (observability-logging). */
+export function describeError(error: unknown): string {
+  const { name, code } = classifyError(error);
+  return `error=${name}${code === undefined ? '' : ` errorCode=${code}`}`;
+}
