@@ -5,11 +5,27 @@ import { DomainError } from '../../kernel/domain-error.js';
 import { buildProblem } from './build-problem.js';
 import type { ProblemSource } from './build-problem.js';
 import { DomainProblemException, ValidationProblemException } from './problem-exceptions.js';
+import { PROBLEM_MEDIA_TYPE } from './problem-media-type.js';
 import { PROBLEM_TYPE_BASE_URI } from './problem-type-base-uri.js';
 import { TRACE_ID_SOURCE } from './trace-id.js';
 import type { TraceIdSource } from './trace-id.js';
 
-const PROBLEM_CONTENT_TYPE = 'application/problem+json';
+const MIN_ERROR_STATUS = 400;
+const MAX_ERROR_STATUS = 599;
+
+/**
+ * `Error.stack` starts with `name: message`, and messages of third-party errors can echo values (a Mongo
+ * duplicate key carries the offending e-mail). Only the frames are safe to log (observability-logging).
+ */
+function stackFrames(exception: unknown): string | undefined {
+  if (!(exception instanceof Error) || exception.stack === undefined) return undefined;
+  return exception.stack
+    .split('\n')
+    .filter((line) => /^\s+at /.test(line))
+    .join('\n');
+}
+
+const errorName = (exception: unknown): string => (exception instanceof Error ? exception.name : typeof exception);
 
 /** Errors raised by Express middleware (body-parser) carry a 4xx `status` but are not HttpExceptions. */
 function clientErrorStatus(exception: unknown): number | undefined {
@@ -25,8 +41,12 @@ export function classifyException(exception: unknown): ProblemSource {
   if (exception instanceof DomainError) return { kind: 'domain', error: exception };
   if (exception instanceof ValidationProblemException) return { kind: 'validation', issues: exception.issues };
   if (exception instanceof HttpException) {
+    const status = exception.getStatus();
+    // A redirect or out-of-range status is a programming mistake: answering it as a problem would break
+    // the contract (`status` is 400-599), so it is an unexpected fault.
+    if (status < MIN_ERROR_STATUS || status > MAX_ERROR_STATUS) return { kind: 'unknown' };
     const errorCode = exception.errorCode;
-    return { kind: 'http', status: exception.getStatus(), ...(errorCode !== undefined && { errorCode }) };
+    return { kind: 'http', status, ...(errorCode !== undefined && { errorCode }) };
   }
   const status = clientErrorStatus(exception);
   return status === undefined ? { kind: 'unknown' } : { kind: 'http', status };
@@ -60,13 +80,18 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     // Log once, here. Constant message, status and code only; the stack is for 5xx and never in the response.
     const fields = `status=${problem.status}${logCode === undefined ? '' : ` code=${logCode}`}`;
     if (level === 'error') {
-      this.logger.error(`request_failed ${fields}`, exception instanceof Error ? exception.stack : undefined);
+      this.logger.error(`request_failed ${fields} error=${errorName(exception)}`, stackFrames(exception));
     } else {
       this.logger.warn(`request_failed ${fields}`);
     }
 
     const response: unknown = http.getResponse();
-    httpAdapter.setHeader(response, 'Content-Type', PROBLEM_CONTENT_TYPE);
+    if (httpAdapter.isHeadersSent(response)) {
+      // Part of a response is already on the wire: a second write would throw. Close it like Nest's own filter.
+      httpAdapter.end(response);
+      return;
+    }
+    httpAdapter.setHeader(response, 'Content-Type', PROBLEM_MEDIA_TYPE);
     httpAdapter.reply(response, problem, problem.status);
   }
 }

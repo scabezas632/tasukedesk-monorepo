@@ -1,23 +1,42 @@
 import type { ArgumentsHost } from '@nestjs/common';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
 import { classifyException, ProblemDetailsFilter } from '../problem-details.filter.js';
 import { DomainProblemException, ValidationProblemException } from '../problem-exceptions.js';
 
-function harness(traceId?: () => string | undefined) {
+function harness(traceId?: () => string | undefined, headersSent = false) {
   const reply = vi.fn();
   const setHeader = vi.fn();
+  const end = vi.fn();
   const host = {
-    httpAdapter: { getRequestUrl: () => '/v1/tickets/t-1?email=canary@example.test', reply, setHeader },
+    httpAdapter: {
+      getRequestUrl: () => '/v1/tickets/t-1?email=canary@example.test',
+      isHeadersSent: () => headersSent,
+      reply,
+      setHeader,
+      end,
+    },
   } as unknown as HttpAdapterHost;
   const filter = new ProblemDetailsFilter(host, 'https://desk.example.com/problems', traceId);
   const args = {
     switchToHttp: () => ({ getRequest: () => ({}), getResponse: () => ({}) }),
   } as unknown as ArgumentsHost;
-  return { filter, args, reply, setHeader };
+  return { filter, args, reply, setHeader, end };
 }
+
+let errorLog: MockInstance<Logger['error']>;
+
+beforeEach(() => {
+  errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('ProblemDetailsFilter', () => {
   it('writes the problem with its content type, status and a query-free instance', () => {
@@ -35,6 +54,26 @@ describe('ProblemDetailsFilter', () => {
     filter.catch(new Error('boom'), args);
     expect((reply.mock.calls[0] as [unknown, { traceId: string }])[1].traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
   });
+
+  it('never logs the message of an unexpected error, only its stack frames', () => {
+        const { filter, args } = harness();
+    filter.catch(new Error('E11000 duplicate key { email: "canary@example.test" }'), args);
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(errorLog.mock.calls);
+    expect(logged).not.toContain('canary@example.test');
+    expect(logged).not.toContain('E11000');
+    expect(logged).toContain('request_failed status=500');
+    expect(logged).toContain('error=Error');
+    expect(logged).toMatch(/\bat /); // the frames are still there for debugging
+  });
+
+  it('does not write a second response when the headers were already sent', () => {
+    const { filter, args, reply, setHeader, end } = harness(undefined, true);
+    filter.catch(new Error('late failure'), args);
+    expect(setHeader).not.toHaveBeenCalled();
+    expect(reply).not.toHaveBeenCalled();
+    expect(end).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('classifyException', () => {
@@ -45,6 +84,8 @@ describe('classifyException', () => {
     ['a Nest HttpException', new BadRequestException(), 'http'],
     ['an http-errors style 4xx', Object.assign(new Error('x'), { status: 413 }), 'http'],
     ['an http-errors style 5xx', Object.assign(new Error('x'), { status: 502 }), 'unknown'],
+    ['an HttpException with a non-error status', new HttpException('moved', 302), 'unknown'],
+    ['an HttpException with an out-of-range status', new HttpException('odd', 700), 'unknown'],
     ['a plain Error', new Error('x'), 'unknown'],
     ['a thrown string', 'boom', 'unknown'],
     ['null', null, 'unknown'],
