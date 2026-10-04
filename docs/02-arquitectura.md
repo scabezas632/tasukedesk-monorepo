@@ -1,0 +1,119 @@
+# 02 — Arquitectura
+
+## Vista general
+
+```
+                ┌────────────┐   ┌────────────┐   ┌──────────┐   ┌──────────┐
+ Entradas       │  Widget    │   │  Correo    │   │  Slack   │   │  API     │
+                │ (Lit / WC) │   │ (inbound)  │   │ (agentes)│   │ externa  │
+                └─────┬──────┘   └─────┬──────┘   └────┬─────┘   └────┬─────┘
+                      │                │               │              │
+                ┌─────▼────────────────▼───────────────▼──────────────▼─────┐
+                │            Adaptadores de entrada (infrastructure)        │
+                ├────────────────────────────────────────────────────────────┤
+                │             Casos de uso (application)                     │
+                ├────────────────────────────────────────────────────────────┤
+                │             Dominio (agregados, políticas, eventos)       │
+                └─────┬──────────────────────┬───────────────────────┬──────┘
+                      │                      │                       │
+                 MongoDB              Outbox → RabbitMQ        Scheduler (Mongo)
+                                             │
+                     ┌───────────────┬───────┴──────┬────────────────┐
+                     ▼               ▼              ▼                ▼
+                Slack notifier   Correo saliente   Linear     Proyecciones (analytics)
+```
+
+## Monorepo
+
+pnpm workspaces + Turborepo (ADR-0022):
+
+```
+apps/api        NestJS
+apps/admin      Nuxt (panel administrativo)
+packages/sdk    Cliente TS tipado (generado desde OpenAPI)
+packages/widget Web Components (Lit) para embeber en cualquier producto
+packages/contracts  Esquemas compartidos (zod)
+```
+
+Tasuke Desk es agnóstica al framework porque toda la lógica vive en la API y los
+clientes la consumen mediante el SDK o el widget.
+
+El panel vive por ahora dentro del monorepo para iterar más rápido, pero se trata como un
+consumidor externo: una regla de lint solo le permite importar `@tasuke/sdk`. Se podrá
+extraer a su propio repositorio cuando la API se estabilice (ver ADR-0009).
+
+El SDK se genera desde el OpenAPI de la API, con una capa delgada para autenticación
+(token o API key) y errores tipados (`TasukeApiError`, construido a partir de la respuesta
+`application/problem+json`; ver «Manejo de errores»). Lo usan frontends y backends en Node que
+consumen Tasuke Desk; servicios en otros lenguajes usan la API REST (ver ADR-0010).
+
+## Backend: hexagonal + DDD
+
+Bounded contexts: `ticketing`, `escalations`, `products`, `contacts`, `identity`,
+`canned-responses`, `automations`, `analytics`, `audit`, `scheduling`, `shared`.
+
+`identity` agrupa al agente (identidades vinculadas, membresías por producto y marca de
+administrador de plataforma), las API keys, el almacén de `jti` usados y el intercambio de
+tokens. La pertenencia a equipos vive en `Team`, en `products` (ver ADR-0017).
+
+Cada contexto se divide en `domain` (agregados, políticas, eventos, puertos),
+`application` (un caso de uso por clase) e `infrastructure` (Mongo, HTTP, RabbitMQ,
+Slack, correo, Linear). La regla de dependencia es `infrastructure → application → domain`;
+el dominio no importa NestJS, Mongoose ni SDKs externos.
+
+Detalle operativo para el desarrollo: `.claude/skills/tasuke-architecture/SKILL.md`.
+
+## Manejo de errores
+
+Los fallos esperados del negocio (regla de dominio violada, acceso denegado, recurso no
+encontrado, conflicto de concurrencia) no se lanzan como excepciones: los métodos de los
+agregados y los casos de uso devuelven un `Result<T, E>` con una unión de errores específicos,
+y los valores que pueden no existir se modelan con `Option<T>`. `throw` queda para fallos
+inesperados (errores de programación, infraestructura caída). La implementación de `Result` y
+`Option` vive en un único archivo del núcleo compartido, respaldada hoy por `oxide.ts`
+(ver ADR-0014).
+
+Toda respuesta de error de la API (4xx y 5xx) es `application/problem+json` según RFC 9457,
+con `type`, `title`, `status`, `detail`, `instance` y los miembros de extensión `code` (código
+estable del error de dominio), `traceId` y, en fallos de validación, `errors` con un puntero
+JSON por campo. Los clientes traducen a partir de `code`, nunca analizando `title` ni `detail`,
+que no contienen datos personales (regla de oro 7). Detalle en
+`.claude/skills/errors-and-results/SKILL.md`.
+
+## Persistencia (MongoDB)
+
+- Colecciones separadas para `tickets` y `messages`; el ticket mantiene contadores
+  desnormalizados.
+- Concurrencia optimista con campo `version`.
+- Id interno UUIDv7 como `_id` en BSON UUID (binario, subtipo 4); número legible por producto
+  (ej. `IBU-1042`) mediante colección `counters` (`$inc` por prefijo; admite saltos, ADR-0018).
+- Los tickets en triage no tienen `productId`; la cola de triage tiene su propio índice.
+- Índices compuestos que comienzan por `productId`.
+- Idempotencia de ingreso con índice único `{ source, externalId }`.
+- Eventos de dominio persistidos en `outbox` en la misma transacción que el agregado, desde la
+  Fase 1; por eso Mongo corre siempre como réplica set (desarrollo, CI y producción; ADR-0021,
+  ADR-0022). Los eventos no se borran al publicarse.
+
+## Mensajería (RabbitMQ)
+
+RabbitMQ es el broker estándar de la empresa. Llega en la Fase 2: hasta entonces un despachador
+en proceso entrega los eventos del outbox a manejadores locales (ADR-0021). Se usa para distribuir eventos de dominio
+(relay del outbox), envío de correos, notificaciones a Slack y sincronización con Linear.
+Quorum queues, publisher confirms, consumidores idempotentes (entrega al menos una vez).
+
+## Trabajo programado
+
+Todo lo temporal (envío diferido, timers de SLA, recordatorios, cierre automático) se
+modela como documentos en `scheduled_tasks` con `runAt`. Un scheduler consulta cada pocos
+segundos y reclama las tareas con una actualización condicional atómica, lo que permite
+varias réplicas sin duplicados. No se usan delays del broker (ver ADR-0006).
+
+## Auditoría
+
+El timeline de auditoría es una proyección (`audit_entries`, contexto `audit`) alimentada por los
+eventos del outbox, solo de escritura incremental. Detalle y retención pendiente en ADR-0021.
+
+## Lectura y estadísticas
+
+Las estadísticas se calculan sobre proyecciones (CQRS liviano) alimentadas por eventos
+de dominio, no con agregaciones sobre los tickets en cada request.
