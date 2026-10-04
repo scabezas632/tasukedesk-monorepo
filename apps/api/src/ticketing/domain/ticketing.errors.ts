@@ -13,6 +13,14 @@ export class InvalidTicketDataError extends DomainError {
   }
 }
 
+export class InvalidMessageDataError extends DomainError {
+  readonly code = 'INVALID_MESSAGE_DATA';
+  /** Only the name of the field: the body is whatever a person typed. */
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId') {
+    super(`Invalid message data: ${field}`);
+  }
+}
+
 /**
  * The state the ticket is in does not allow the change: a CLOSED ticket is immutable (docs/03; a customer who writes to one
  * will get a follow-up ticket, which is not built yet), a DISCARDED one takes no replies, transitions or escalations
