@@ -17,12 +17,12 @@
     },
     "lint": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "eslint.config.*", "../../eslint.config.*", "../../tsconfig.base.json"],
+      "inputs": ["$TURBO_DEFAULT$", "eslint.config.*", "$TURBO_ROOT$/eslint.config.mjs", "$TURBO_ROOT$/tsconfig.base.json"],
       "outputs": []
     },
     "typecheck": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "tsconfig*.json", "../../tsconfig.base.json"],
+      "inputs": ["$TURBO_DEFAULT$", "tsconfig*.json", "$TURBO_ROOT$/tsconfig.base.json"],
       "outputs": []
     },
     "test": {
