@@ -4,6 +4,31 @@
  * Tasuke Desk API
  * OpenAPI spec version: 1
  */
+export type AccessTokenTokenType = typeof AccessTokenTokenType[keyof typeof AccessTokenTokenType];
+
+
+export const AccessTokenTokenType = {
+  Bearer: 'Bearer',
+} as const;
+
+export interface AccessToken {
+  accessToken: string;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  expiresIn: number;
+  tokenType: AccessTokenTokenType;
+}
+
+export interface ExchangeTokenRequest {
+  /**
+     * @minLength 1
+     * @maxLength 8192
+     */
+  subjectToken: string;
+}
+
 export type HealthStatusStatus = typeof HealthStatusStatus[keyof typeof HealthStatusStatus];
 
 
@@ -38,5 +63,35 @@ export const ReadinessStatusStatus = {
 
 export interface ReadinessStatus {
   status: ReadinessStatusStatus;
+}
+
+export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];
+
+
+export const ValidationProblemDetailsCode = {
+  VALIDATION_FAILED: 'VALIDATION_FAILED',
+} as const;
+
+export type ValidationProblemDetailsErrorsItem = {
+  code?: string;
+  detail: string;
+  /** @pattern ^#(\/.*)?$ */
+  pointer: string;
+};
+
+export interface ValidationProblemDetails {
+  code: ValidationProblemDetailsCode;
+  detail: string;
+  /** @minItems 1 */
+  errors: ValidationProblemDetailsErrorsItem[];
+  instance: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
 }
 

@@ -12,23 +12,32 @@ import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/e
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { ActorRefAssembler } from './application/actor-ref.assembler.js';
 import { AgentAdministrationPolicy } from './application/agent-administration.policy.js';
 import { BootstrapPlatformAdmin } from './application/bootstrap-platform-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
+import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
+import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
+import type { ExternalTokenVerifier } from './application/ports/agent-tokens.js';
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
 import { RegisterAgent } from './application/register-agent.js';
 import { RevokeProductRole } from './application/revoke-product-role.js';
 import { SetPlatformAdmin } from './application/set-platform-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_REPOSITORY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
+import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
 import { EmptyTeamMembershipReader } from './infrastructure/empty-team-membership.reader.js';
+import { AuthController } from './infrastructure/http/auth.controller.js';
+import { JoseAgentTokens } from './infrastructure/jose-agent-tokens.js';
+import { JoseExternalTokenVerifier } from './infrastructure/jose-external-token.verifier.js';
 import { AgentSchema } from './infrastructure/persistence/agent.schema.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.repository.js';
@@ -47,12 +56,13 @@ type AdministrationUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | t
 const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgent, LinkAgentIdentity, GrantProductRole, RevokeProductRole, SetPlatformAdmin, DeactivateAgent];
 
 /**
- * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark. No HTTP endpoints yet:
- * the use cases are exported for the admin endpoints and the guards of the next slices, which also take
- * `AGENT_BY_IDENTITY_QUERY` and `ActorRefAssembler`. Slice 5 replaces `TEAM_MEMBERSHIP_READER`.
+ * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark, plus agent
+ * authentication (ADR-0016): `POST /v1/auth/exchange` and `AgentAuthGuard` (`@CurrentActor()`). Modules that use the guard import this one. The
+ * use cases are exported for the admin endpoints of the next slices. Slice 5 replaces `TEAM_MEMBERSHIP_READER`.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ConfigModule.forFeature(bootstrapAdminConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
+  controllers: [AuthController],
   providers: [
     { provide: AGENT_MODEL, useFactory: (connection: Connection) => connection.model<AgentDoc>('Agent', AgentSchema), inject: [MONGO_CONNECTION] },
     {
@@ -83,11 +93,29 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
       useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapPlatformAdmin) => new BootstrapAdminSeeder(config.admin, bootstrap),
       inject: [bootstrapAdminConfig.KEY, BootstrapPlatformAdmin],
     },
+    {
+      provide: AGENT_TOKENS,
+      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock, ids: IdGenerator) =>
+        config.tokenKey === undefined ? undefined : new JoseAgentTokens(config.tokenKey.privateKeyPem, config.tokenKey.keyId, clock, ids),
+      inject: [agentAuthConfig.KEY, CLOCK, ID_GENERATOR],
+    },
+    {
+      provide: EXTERNAL_TOKEN_VERIFIER,
+      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock) =>
+        config.providers.length === 0 ? undefined : new JoseExternalTokenVerifier(config.providers, clock),
+      inject: [agentAuthConfig.KEY, CLOCK],
+    },
+    {
+      provide: ExchangeAgentToken,
+      useFactory: (verifier: ExternalTokenVerifier | undefined, agents: AgentByIdentityQuery, tokens: JoseAgentTokens | undefined) => new ExchangeAgentToken(verifier, agents, tokens),
+      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS],
+    },
     IdentityEventRegistration,
   ],
   exports: [
     ...ADMINISTRATION_USE_CASES,
     ActorRefAssembler,
+    AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
     BootstrapPlatformAdmin,
     AGENT_BY_IDENTITY_QUERY,
     AGENT_REPOSITORY,

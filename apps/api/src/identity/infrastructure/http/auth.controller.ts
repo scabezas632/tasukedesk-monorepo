@@ -1,0 +1,36 @@
+import { Body, Controller, Header, HttpCode, Logger, Post } from '@nestjs/common';
+import { accessTokenSchema, exchangeTokenRequestSchema } from '@tasuke/contracts';
+import type { AccessToken, ExchangeTokenRequest } from '@tasuke/contracts';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { ExchangeAgentToken } from '../../application/exchange-agent-token.js';
+import { AuthenticationFailedError } from '../../domain/identity.errors.js';
+
+/**
+ * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Not rate limited yet
+ * (a later slice, with the other edge protections). Answers 404 when the deployment configured no agent
+ * identity provider or signing key: the feature does not exist there, and 503 would read as a transient outage.
+ */
+@Controller({ path: 'auth', version: '1' })
+export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
+  constructor(private readonly exchangeAgentToken: ExchangeAgentToken) {}
+
+  @Post('exchange')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store') // RFC 6749 5.1: a token response is never cached
+  @ApiOk(accessTokenSchema, { description: 'A Tasuke agent access token, valid for 15 minutes' })
+  @ApiProblems(401, 404, 422, 500)
+  async exchange(@Body({ schema: exchangeTokenRequestSchema }) body: ExchangeTokenRequest): Promise<AccessToken> {
+    const result = await this.exchangeAgentToken.execute({ subjectToken: body.subjectToken });
+    if (result.isErr()) {
+      const error = result.unwrapErr();
+      // The caller learns nothing; operators get a constant reason code (never the token or the subject).
+      if (error instanceof AuthenticationFailedError) this.logger.warn(`token_exchange_failed reason=${error.reason}`);
+    }
+    const issued = orProblem(result);
+    return { accessToken: issued.accessToken, tokenType: 'Bearer', expiresIn: issued.expiresIn };
+  }
+}

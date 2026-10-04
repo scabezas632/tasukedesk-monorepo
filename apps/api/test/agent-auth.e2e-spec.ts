@@ -1,0 +1,207 @@
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
+import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
+import { problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { CryptoKey } from 'jose';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { IdentityModule } from '../src/identity/identity.module.js';
+import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
+import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { Connection } from 'mongoose';
+import { FakeClock } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+
+const ISSUER = 'https://accounts.example.test';
+const SUBJECT = 'external-subject-must-never-leak';
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+const KEY_ID = 'tasuke-agent-test';
+
+/** Test-only protected route: proves the guard and `@CurrentActor()`; it is not part of the production app. */
+@Controller({ path: 'probe/agent', version: '1' })
+@UseGuards(AgentAuthGuard)
+class AgentProbeController {
+  @Get()
+  whoAmI(@CurrentActor() actor: ActorRef): ActorRef {
+    return actor;
+  }
+}
+
+describe('agent authentication through the app (ADR-0016)', () => {
+  let testApp: TestApp;
+  let clock: FakeClock;
+  let idpKey: CryptoKey;
+  let http: ReturnType<typeof request>;
+  let agentId: string;
+  const lines: string[] = [];
+
+  const externalToken = (claims: Record<string, unknown> = {}, key: CryptoKey = idpKey): Promise<string> => {
+    const now = Math.floor(clock.now().getTime() / 1000);
+    return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
+  };
+  const exchange = (subjectToken: string) => http.post('/v1/auth/exchange').send({ subjectToken });
+  const accessTokenOf = async (): Promise<string> => ((await exchange(await externalToken())).body as { accessToken: string }).accessToken;
+  const whoAmI = (token: string) => http.get('/v1/probe/agent').set('Authorization', `Bearer ${token}`);
+
+  beforeAll(async () => {
+    clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+    const pair = await generateKeyPair('ES256');
+    idpKey = pair.privateKey;
+    const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] });
+    const provider = { name: 'google', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
+    testApp = await createTestApp({
+      clock,
+      ids: new FakeIdGenerator(),
+      imports: [IdentityModule],
+      controllers: [AgentProbeController],
+      agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
+      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, () => jwks),
+    });
+    http = request(testApp.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    const connection = testApp.get<Connection>(MONGO_CONNECTION);
+    await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
+    expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
+    lines.length = 0;
+    const record = (message: unknown): void => void lines.push(String(message));
+    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('exchanges a provider token for a 15 minute Bearer token that is never cached', async () => {
+    const res = await exchange(await externalToken()).expect(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body).toEqual({ accessToken: expect.any(String), tokenType: 'Bearer', expiresIn: 900 });
+  });
+
+  it('authenticates with the issued token and hands the use cases an ActorRef loaded from Tasuke', async () => {
+    const res = await whoAmI(await accessTokenOf()).expect(200);
+    expect(res.body).toEqual({ type: 'AGENT', agentId, platformAdmin: false, memberships: [], teamIds: [] });
+  });
+
+  it('applies role changes at once with the same token: roles are never in it (golden rule 9)', async () => {
+    const token = await accessTokenOf();
+    expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId: PRODUCT, role: 'SUPERVISOR' }));
+    expect((await whoAmI(token).expect(200)).body).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] });
+  });
+
+  it('stops honouring a token, and refuses a new exchange, once the agent is deactivated', async () => {
+    const token = await accessTokenOf();
+    expectOk(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }));
+    const [guarded, exchanged] = [await whoAmI(token).expect(401), await exchange(await externalToken()).expect(401)];
+    expect(guarded.body).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    expect(exchanged.body).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+  });
+
+  it('answers the exact same 401 for every exchange failure, so nothing reveals whether the agent exists', async () => {
+    const wrongKey = (await generateKeyPair('ES256')).privateKey;
+    const attempts = [
+      await externalToken({ sub: 'nobody-linked' }),
+      await externalToken({ exp: Math.floor(clock.now().getTime() / 1000) - 600 }),
+      await externalToken({ aud: 'tasuke-contact' }),
+      await externalToken({ iss: 'https://evil.example.test' }),
+      await externalToken({}, wrongKey),
+      'garbage',
+    ];
+    const bodies = [];
+    for (const attempt of attempts) {
+      const res = await exchange(attempt).expect(401);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      const { status, title, detail, code, type } = problemDetailsSchema.parse(res.body);
+      bodies.push({ status, title, detail, code, type });
+      expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${SUBJECT}|nobody-linked|expired|audience|signature`, 'i'));
+    }
+    expect(new Set(bodies.map((b) => JSON.stringify(b))).size).toBe(1);
+    expect(bodies[0]).toMatchObject({ status: 401, code: 'AUTHENTICATION_FAILED' });
+  });
+
+  it('validates the exchange body', async () => {
+    const res = await http.post('/v1/auth/exchange').send({}).expect(422);
+    expect(validationProblemDetailsSchema.parse(res.body).code).toBe('VALIDATION_FAILED');
+  });
+
+  describe('AgentAuthGuard rejects, always with the same generic 401', () => {
+    const expectGeneric = async (header: string | undefined) => {
+      const req = http.get('/v1/probe/agent');
+      const res = await (header === undefined ? req : req.set('Authorization', header)).expect(401);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(res.body).toMatchObject({ status: 401, code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    };
+
+    it('without credentials, with another scheme or with garbage', async () => {
+      await expectGeneric(undefined);
+      await expectGeneric('Basic dXNlcjpwYXNz');
+      await expectGeneric('Bearer');
+      await expectGeneric('Bearer not-a-jwt');
+    });
+
+    it('with an external provider token, even a valid one (it is not a Tasuke token)', async () => {
+      await expectGeneric(`Bearer ${await externalToken()}`);
+    });
+
+    it('with a customer token (audience tasuke-contact) signed with the Tasuke key', async () => {
+      const now = Math.floor(clock.now().getTime() / 1000);
+      const customer = await new SignJWT({ iss: 'tasuke', aud: 'tasuke-contact', sub: agentId, iat: now, exp: now + 60 })
+        .setProtectedHeader({ alg: 'EdDSA', kid: KEY_ID })
+        .sign(createPrivateKey(tasukePem));
+      await expectGeneric(`Bearer ${customer}`);
+    });
+
+    it('with an expired Tasuke token', async () => {
+      const token = await accessTokenOf();
+      clock.advance({ minutes: 16 });
+      await expectGeneric(`Bearer ${token}`);
+      clock.advance({ minutes: -16 });
+    });
+  });
+
+  it('never logs tokens, the Authorization header or the subject', async () => {
+    const token = await accessTokenOf();
+    const external = await externalToken();
+    await whoAmI(token).expect(200);
+    await exchange(external).expect(200);
+    await exchange(await externalToken({ aud: 'tasuke-contact' })).expect(401);
+    await http.get('/v1/probe/agent').set('Authorization', 'Bearer leaky-token-value').expect(401);
+    const everything = lines.join('\n');
+    expect(everything).toContain('reason='); // the safe reason codes are logged...
+    expect(everything).not.toMatch(new RegExp(`${token}|${external}|leaky-token-value|Bearer|authorization|${SUBJECT}|ada@example`, 'i')); // ...and nothing else
+  });
+});
+
+describe('agent authentication when nothing is configured', () => {
+  let testApp: TestApp;
+  beforeAll(async () => {
+    testApp = await createTestApp({ imports: [IdentityModule], controllers: [AgentProbeController] });
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  it('answers the token exchange with a 404 problem: the feature does not exist in this deployment', async () => {
+    const res = await request(testApp.app.getHttpServer()).post('/v1/auth/exchange').send({ subjectToken: 'x.y.z' }).expect(404);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.body).toMatchObject({ code: 'TOKEN_EXCHANGE_DISABLED', status: 404 });
+  });
+
+  it('rejects every bearer token on guarded routes: there is no key that could have signed one', async () => {
+    await request(testApp.app.getHttpServer()).get('/v1/probe/agent').set('Authorization', 'Bearer a.b.c').expect(401);
+  });
+});

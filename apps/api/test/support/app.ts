@@ -8,6 +8,10 @@ import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
+import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
+import { EXTERNAL_TOKEN_VERIFIER } from '../../src/identity/identity.tokens.js';
+import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
+import type { AgentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
 import { uriForDatabase } from './mongo-uri.js';
 import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
@@ -39,6 +43,10 @@ export interface TestAppOptions {
    * it). `'process-env'` reads the real variables, to test the boot failures.
    */
   readonly bootstrapAdmin?: BootstrapPlatformAdminCommand | 'process-env';
+  /** Agent identity providers and signing key. Left out: token exchange disabled, whatever the process environment holds. */
+  readonly agentAuth?: AgentAuthConfig;
+  /** Replaces the verifier built from `agentAuth.providers` (tests verify against local keys: no network). */
+  readonly externalTokenVerifier?: ExternalTokenVerifier;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -56,6 +64,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .overrideProvider(PROBLEM_TYPE_BASE_URI)
     .useValue('https://desk.example.com/problems');
   if (options.bootstrapAdmin !== 'process-env') builder = builder.overrideProvider(bootstrapAdminConfig.KEY).useValue({ admin: options.bootstrapAdmin });
+  builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
+  if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();
