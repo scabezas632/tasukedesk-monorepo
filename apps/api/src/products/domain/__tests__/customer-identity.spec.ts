@@ -26,6 +26,12 @@ describe('parseCustomerIdentity (ADR-0023: how a product proves who its customer
     ['an issuer over 255 characters', { issuer: 'x'.repeat(256) }, 'issuer'],
     ['an issuer with a space', { issuer: 'acme auth' }, 'issuer'],
     ['an issuer with a line break', { issuer: 'acme\nauth' }, 'issuer'],
+    // The use case hands over what the HTTP layer parsed, but the domain is also reached from adapters that parse nothing:
+    // a value of another type is a rejection, never a TypeError out of `.trim()` (a 500 for what is a bad request).
+    ['an issuer that is not text', { issuer: 42 }, 'issuer'],
+    ['a missing issuer', { issuer: undefined }, 'issuer'],
+    ['a key set URL that is not text', { jwksUri: 42 }, 'jwksUri'],
+    ['a missing key set URL', { jwksUri: null }, 'jwksUri'],
     ['the issuer of Tasuke\'s own tokens (agents and customers must never be interchangeable, golden rule 10)', { issuer: RESERVED_CUSTOMER_ISSUER }, 'issuer'],
     ['no algorithm at all', { algorithms: [] }, 'algorithms'],
     ['HMAC', { algorithms: ['HS256'] }, 'algorithms'],

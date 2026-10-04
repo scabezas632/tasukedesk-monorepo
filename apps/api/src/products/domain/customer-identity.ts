@@ -41,6 +41,7 @@ const PUBLIC_TLD = /\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
  * resolves to a private address is stopped when the keys are fetched, which checks the resolved addresses.
  */
 export function parseJwksUri(raw: string): string | undefined {
+  if (typeof raw !== 'string') return undefined; // the type says text; a caller that parsed nothing may hand over anything
   const typed = raw.trim();
   if (typed === '' || typed.length > MAX_URL) return undefined;
   let url: URL;
@@ -59,6 +60,7 @@ export function parseJwksUri(raw: string): string | undefined {
 
 /** Validates what a PRODUCT_ADMIN configures. Nothing is echoed on failure: only the name of the field. */
 export function parseCustomerIdentity(input: CustomerIdentityInput): Result<CustomerIdentity, InvalidCustomerIdentityError> {
+  if (typeof input.issuer !== 'string') return Err(new InvalidCustomerIdentityError('issuer'));
   const issuer = input.issuer.trim();
   if (issuer === '' || issuer.length > MAX_ISSUER || !ISSUER.test(issuer) || issuer === RESERVED_CUSTOMER_ISSUER) return Err(new InvalidCustomerIdentityError('issuer'));
   const jwksUri = parseJwksUri(input.jwksUri);
