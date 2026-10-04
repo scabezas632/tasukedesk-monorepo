@@ -1,0 +1,112 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { Company } from '../../../domain/company.js';
+import { CompanyDomainTakenError, CompanyNameTakenError } from '../../../domain/company.errors.js';
+import type { CompanyRepository } from '../../../domain/company.repository.js';
+import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
+
+export interface CompanyRepositoryWorld {
+  readonly repository: CompanyRepository;
+  reset(): Promise<void>;
+}
+
+const providers = new StaticFreeEmailProviders();
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function companyRepositoryContract(make: () => Promise<CompanyRepositoryWorld>): void {
+  let world: CompanyRepositoryWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const aCompany = (name: string, ...domains: string[]): Company => {
+    const company = expectOk(Company.create({ name }, ctx));
+    for (const domain of domains) expectOk(company.addDomain(domain, providers, ctx));
+    return company;
+  };
+  const stored = async (company: Company): Promise<Company> => (await world.repository.findById(company.id)).unwrap();
+
+  describe('CompanyRepository contract', () => {
+    it('persists and reloads every field, domains included, with the version', async () => {
+      const company = aCompany('Acme Construcciones', 'acme.example.com', 'acme-group.example.org');
+      expectOk(await world.repository.save(company));
+      expect((await stored(company)).toSnapshot()).toEqual({ ...company.toSnapshot(), version: 1 });
+    });
+
+    it('answers None for an unknown id', async () => {
+      expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write, keeping the stored state', async () => {
+      const company = aCompany('Acme');
+      expectOk(await world.repository.save(company));
+      const [a, b] = [await stored(company), await stored(company)];
+      expectOk(a.addDomain('a.example.com', providers, ctx));
+      expectOk(b.addDomain('b.example.com', providers, ctx));
+      expectOk(await world.repository.save(a));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expect((await stored(company)).toSnapshot().domains).toEqual(['a.example.com']);
+    });
+
+    describe('the domain of an e-mail address finds its company (docs/03, step 3)', () => {
+      it('finds the company that owns the domain, and nobody for another domain', async () => {
+        const acme = aCompany('Acme', 'acme.example.com', 'acme-group.example.org');
+        expectOk(await world.repository.save(acme));
+        expectOk(await world.repository.save(aCompany('Globex', 'globex.example.com')));
+        expect((await world.repository.findByDomain('acme-group.example.org')).unwrap().id).toBe(acme.id);
+        expect((await world.repository.findByDomain('mail.acme.example.com')).isNone()).toBe(true); // the whole domain, never a suffix
+        expect((await world.repository.findByDomain('other.example.com')).isNone()).toBe(true);
+      });
+
+      it('lets many companies without a domain coexist', async () => {
+        expectOk(await world.repository.save(aCompany('One')));
+        expectOk(await world.repository.save(aCompany('Two')));
+        expectOk(await world.repository.save(aCompany('Three')));
+      });
+
+      it('refuses a second company with the same domain, writing nothing of it', async () => {
+        expectOk(await world.repository.save(aCompany('Acme', 'acme.example.com')));
+        const rival = aCompany('Rival', 'acme.example.com');
+        expectErr(await world.repository.save(rival), CompanyDomainTakenError);
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+      });
+
+      it('refuses to add a domain that another company already owns, keeping the stored company as it was', async () => {
+        expectOk(await world.repository.save(aCompany('Acme', 'acme.example.com')));
+        const other = aCompany('Other');
+        expectOk(await world.repository.save(other));
+        const loaded = await stored(other);
+        expectOk(loaded.addDomain('acme.example.com', providers, ctx));
+        expectErr(await world.repository.save(loaded), CompanyDomainTakenError);
+        expect((await stored(other)).toSnapshot().domains).toEqual([]);
+      });
+    });
+
+    describe('the name of a company finds it, and is unique', () => {
+      it('finds a company by its name however it is typed', async () => {
+        const company = aCompany('Construcción Sur');
+        expectOk(await world.repository.save(company));
+        expect((await world.repository.findByName('  CONSTRUCCIÓN sur ')).unwrap().id).toBe(company.id);
+        expect((await world.repository.findByName('Construccion Sur')).isNone()).toBe(true); // an accent is a real difference
+      });
+
+      it('refuses a second company with the same name, whatever the case, blanks or form of the accents', async () => {
+        expectOk(await world.repository.save(aCompany('Construcción Sur')));
+        for (const name of ['construcción sur', ' CONSTRUCCIÓN SUR ', 'Construcción Sur']) {
+          const rival = aCompany(name);
+          expectErr(await world.repository.save(rival), CompanyNameTakenError);
+          expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+        }
+      });
+    });
+  });
+}
+
+export { describe };

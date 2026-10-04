@@ -16,7 +16,13 @@ import {
   SelfAdministrationNotAllowedError,
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
-import { CompanyNotFoundError, FreeEmailDomainNotAllowedError, InvalidCompanyDataError } from '../../../contacts/domain/company.errors.js';
+import {
+  CompanyDomainTakenError,
+  CompanyNameTakenError,
+  CompanyNotFoundError,
+  FreeEmailDomainNotAllowedError,
+  InvalidCompanyDataError,
+} from '../../../contacts/domain/company.errors.js';
 import { ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
 import {
@@ -90,6 +96,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CompanyNotFoundError, 404, 'Company not found'],
   [InvalidCompanyDataError, 422, 'Invalid company data'],
   [FreeEmailDomainNotAllowedError, 422, 'Free email domain not allowed'],
+  [CompanyNameTakenError, 409, 'Company name taken'],
+  [CompanyDomainTakenError, 409, 'Company domain taken'],
   [ContactNotFoundError, 404, 'Contact not found'],
   [InvalidContactDataError, 422, 'Invalid contact data'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
