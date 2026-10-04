@@ -1,6 +1,6 @@
-import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { createPublicKey } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
-import { errors, jwtVerify, SignJWT } from 'jose';
+import { jwtVerify, SignJWT } from 'jose';
 import { InvalidEnvironmentError } from '../../config/env.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { IdGenerator } from '../../shared/kernel/id-generator.js';
@@ -8,23 +8,14 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { AgentTokenIssuer, AgentTokenVerifier, IssuedAgentToken } from '../application/ports/agent-tokens.js';
 import { AuthenticationFailedError } from '../domain/identity.errors.js';
-import type { AuthenticationFailureReason } from '../domain/identity.errors.js';
+import { AGENT_TOKEN_SIGNING_KEY_VARIABLE } from './config/agent-auth.config.js';
+import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, ed25519PrivateKeyOf } from './jose-shared.js';
 
 /** Golden rule 10: agent tokens (`tasuke-api`) and customer tokens (`tasuke-contact`) are never interchangeable. */
 export const TASUKE_ISSUER = 'tasuke';
 export const TASUKE_API_AUDIENCE = 'tasuke-api';
 export const AGENT_TOKEN_TTL_SECONDS = 15 * 60;
 const ALGORITHM = 'EdDSA';
-const CLOCK_TOLERANCE_SECONDS = 5;
-
-function reasonOf(error: unknown): AuthenticationFailureReason {
-  if (error instanceof errors.JWTExpired) return 'TOKEN_EXPIRED';
-  if (error instanceof errors.JWTClaimValidationFailed) return 'INVALID_CLAIMS';
-  if (error instanceof errors.JOSEAlgNotAllowed) return 'ALGORITHM_NOT_ALLOWED';
-  if (error instanceof errors.JWSSignatureVerificationFailed) return 'BAD_SIGNATURE';
-  if (error instanceof errors.JWSInvalid || error instanceof errors.JWTInvalid) return 'MALFORMED_TOKEN';
-  return 'INVALID_TOKEN';
-}
 
 /**
  * Issues and verifies the Tasuke agent access token with one Ed25519 key. The token names the agent and nothing
@@ -41,13 +32,10 @@ export class JoseAgentTokens implements AgentTokenIssuer, AgentTokenVerifier {
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
   ) {
-    try {
-      this.privateKey = createPrivateKey(privateKeyPem);
-      this.publicKey = createPublicKey(this.privateKey);
-    } catch {
-      throw new InvalidEnvironmentError(['AGENT_TOKEN_SIGNING_KEY']); // never the key, nor the parser's message
-    }
-    if (this.privateKey.asymmetricKeyType !== 'ed25519') throw new InvalidEnvironmentError(['AGENT_TOKEN_SIGNING_KEY']);
+    const privateKey = ed25519PrivateKeyOf(privateKeyPem);
+    if (privateKey === undefined) throw new InvalidEnvironmentError([AGENT_TOKEN_SIGNING_KEY_VARIABLE]); // never the key, nor the parser's message
+    this.privateKey = privateKey;
+    this.publicKey = createPublicKey(privateKey);
   }
 
   async issue(agentId: string): Promise<IssuedAgentToken> {
@@ -78,7 +66,8 @@ export class JoseAgentTokens implements AgentTokenIssuer, AgentTokenVerifier {
       if (protectedHeader.kid !== this.keyId) return Err(new AuthenticationFailedError('UNKNOWN_KEY'));
       return payload.sub === undefined || payload.sub === '' ? Err(new AuthenticationFailedError('INVALID_CLAIMS')) : Ok(payload.sub);
     } catch (error) {
-      return Err(new AuthenticationFailedError(reasonOf(error)));
+      // Local key, no network: whatever is not a credential problem is an invalid token as far as the caller can tell.
+      return Err(new AuthenticationFailedError(credentialFailureReason(error) ?? 'INVALID_TOKEN'));
     }
   }
 }

@@ -1,11 +1,11 @@
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { AuthenticationFailedError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
-import { JoseExternalTokenVerifier } from '../jose-external-token.verifier.js';
+import { EXTERNAL_TOKEN_ALGORITHMS, JoseExternalTokenVerifier } from '../jose-external-token.verifier.js';
 
 const ISSUER = 'https://accounts.example.test';
 const OTHER_ISSUER = 'https://other.example.test';
@@ -113,8 +113,18 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     expect(await reasonOf(hmac)).toBe('ALGORITHM_NOT_ALLOWED');
   });
 
-  it.each(['', 'not-a-jwt', 'a.b.c', 'e30.e30.e30'])('rejects the malformed token %j', async (jwt) => {
-    expect((await rejection(jwt)).reason).toMatch(/^(MALFORMED_TOKEN|UNKNOWN_ISSUER)$/);
+  it.each([
+    ['an empty string', '', 'MALFORMED_TOKEN'],
+    ['text that is not a JWT', 'not-a-jwt', 'MALFORMED_TOKEN'],
+    ['three segments that are not base64url JSON', 'a.b.c', 'MALFORMED_TOKEN'],
+    ['well-formed segments without an issuer', 'e30.e30.e30', 'UNKNOWN_ISSUER'],
+  ] as const)('rejects %s as %s', async (_, jwt, reason) => {
+    expect(await reasonOf(jwt)).toBe(reason);
+  });
+
+  it('keeps the algorithm allowlist frozen: it cannot be widened at runtime', () => {
+    expect(Object.isFrozen(EXTERNAL_TOKEN_ALGORITHMS)).toBe(true);
+    expect([...EXTERNAL_TOKEN_ALGORITHMS]).toEqual(['RS256', 'ES256', 'EdDSA']);
   });
 
   it('answers a generic, constant message that never echoes the token or the subject', async () => {
@@ -123,8 +133,25 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     expect(JSON.stringify([error.message, error.reason])).not.toContain(SECRET_SUBJECT);
   });
 
-  it('reports an unreachable key set as KEY_UNAVAILABLE', async () => {
-    const down = new JoseExternalTokenVerifier(PROVIDERS, clock, () => () => Promise.reject(new Error('connect ECONNREFUSED')));
-    expect(expectErr(await down.verify(await token()), AuthenticationFailedError).reason).toBe('KEY_UNAVAILABLE');
+  describe('when the key set of the provider cannot be used (the provider is unavailable, not the credential bad)', () => {
+    const failing = (error: Error) => new JoseExternalTokenVerifier(PROVIDERS, clock, () => () => Promise.reject(error));
+    const fetchError = new TypeError('fetch failed'); // what a refused connection or a DNS failure throws
+    const notOk = new errors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response'); // a 5xx of the JWKS endpoint
+
+    it.each([
+      ['a timeout', new errors.JWKSTimeout(), 'JWKS_TIMEOUT'],
+      ['a network failure', fetchError, 'JWKS_FETCH_FAILED'],
+      ['a non-200 answer', notOk, 'JWKS_FETCH_FAILED'],
+      ['a document that is not a key set', new errors.JWKSInvalid('JSON Web Key Set malformed'), 'JWKS_INVALID'],
+    ] as const)('answers IdentityProviderUnavailableError, naming the provider and a reason code, for %s', async (_, failure, reason) => {
+      const error = expectErr(await failing(failure).verify(await token()), IdentityProviderUnavailableError);
+      expect(error.provider).toBe('google');
+      expect(error.reason).toBe(reason);
+      expect(error.message).not.toMatch(/google|ECONN|fetch/);
+    });
+
+    it('does not turn an unexpected fault into either answer: it surfaces as a server error', async () => {
+      await expect(failing(new RangeError('bug')).verify(await token())).rejects.toBeInstanceOf(RangeError);
+    });
   });
 });

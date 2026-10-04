@@ -5,9 +5,10 @@ import { ActorRefAssembler } from '../../application/actor-ref.assembler.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import type { AgentTokenVerifier } from '../../application/ports/agent-tokens.js';
 import type { AgentRepository } from '../../domain/agent.repository.js';
-import { AuthenticationFailedError } from '../../domain/identity.errors.js';
-import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../identity.tokens.js';
+import { AuthenticationFailedError, AuthenticationNotConfiguredError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
+import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../identity.tokens.js';
+import { AGENT_TOKEN_SIGNING_KEY_VARIABLE } from '../config/agent-auth.config.js';
 
 /** Where the guard leaves the `ActorRef` on the request (the framework request object is not typed here). */
 const ACTOR_KEY = 'tasukeActor';
@@ -16,6 +17,9 @@ interface AuthenticatedRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
   [ACTOR_KEY]?: AgentActorRef;
 }
+
+/** RFC 9110 requires every 401 to challenge; RFC 6750: a request without credentials gets the bare scheme. */
+const BEARER_CHALLENGE = { 'WWW-Authenticate': 'Bearer' } as const;
 
 /** RFC 6750 `b64token`: a JWT is base64url segments joined by dots. */
 const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
@@ -26,8 +30,9 @@ const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
  * request: roles, memberships and activity come from Tasuke, never from the token, so a deactivation or a role
  * change applies at once. It only authenticates: authorization stays in the use case policies.
  *
- * Every failure is the same 401 problem; the reason goes to the log as a constant code, never the token or the
- * `Authorization` header.
+ * Every authentication failure is the same 401 problem (with a `Bearer` challenge); the reason goes to the log as a
+ * constant code, never the token or the `Authorization` header. A deployment without the signing key is not the
+ * caller's failure: it answers a generic 500 and logs the missing variable, so nobody hunts for a bad credential.
  */
 @Injectable() // Nest builds a guard named in `@UseGuards` itself, in the module of the controller: the module imports IdentityModule
 export class AgentAuthGuard implements CanActivate {
@@ -42,10 +47,13 @@ export class AgentAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (this.tokens === undefined) {
+      this.logger.error(`agent_auth_not_configured variable=${AGENT_TOKEN_SIGNING_KEY_VARIABLE}`);
+      throw new DomainProblemException(new AuthenticationNotConfiguredError(AGENT_TOKEN_SIGNING_KEY_VARIABLE));
+    }
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
-    if (this.tokens === undefined) return this.reject('INVALID_TOKEN');
 
     const verified = await this.tokens.verify(token);
     if (verified.isErr()) return this.reject(verified.unwrapErr().reason);
@@ -58,7 +66,7 @@ export class AgentAuthGuard implements CanActivate {
 
   private reject(reason: AuthenticationFailureReason): never {
     this.logger.warn(`agent_auth_failed reason=${reason}`);
-    throw new DomainProblemException(new AuthenticationFailedError(reason));
+    throw new DomainProblemException(new AuthenticationFailedError(reason), BEARER_CHALLENGE);
   }
 }
 

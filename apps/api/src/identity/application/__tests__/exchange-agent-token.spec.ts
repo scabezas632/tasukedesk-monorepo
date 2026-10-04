@@ -7,13 +7,13 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
-import { AuthenticationFailedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { ExchangeAgentToken } from '../exchange-agent-token.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
 
 class StubVerifier implements ExternalTokenVerifier {
-  constructor(private readonly outcome: Result<ExternalIdentity, AuthenticationFailedError>) {}
-  verify(): Promise<Result<ExternalIdentity, AuthenticationFailedError>> {
+  constructor(private readonly outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
+  verify(): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>> {
     return Promise.resolve(this.outcome);
   }
 }
@@ -44,6 +44,13 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     const rejection = new AuthenticationFailedError('TOKEN_EXPIRED');
     const error = expectErr(await new ExchangeAgentToken(new StubVerifier(Err(rejection)), agents, issuer).execute({ subjectToken: 't' }), AuthenticationFailedError);
     expect(error.reason).toBe('TOKEN_EXPIRED');
+  });
+
+  it('passes on a provider outage as its own error, so the caller can retry instead of re-authenticating', async () => {
+    const { agents } = await agentsWith(true);
+    const outage = new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT');
+    const error = expectErr(await new ExchangeAgentToken(new StubVerifier(Err(outage)), agents, issuer).execute({ subjectToken: 't' }), IdentityProviderUnavailableError);
+    expect(error).toBe(outage);
   });
 
   it.each([

@@ -15,6 +15,7 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Agent } from '../../../domain/agent.js';
+import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { LastPlatformAdminError } from '../../../domain/identity.errors.js';
 import { AgentSchema } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
@@ -22,6 +23,42 @@ import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
 import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
+
+/**
+ * Holds every caller until `parties` have arrived, once. It makes two transactions overlap for certain instead of
+ * hoping the scheduler interleaves them; a retry after a write conflict finds it open and passes straight through.
+ */
+class Rendezvous {
+  private arrived = 0;
+  private release: () => void = () => undefined;
+  private readonly open = new Promise<void>((resolve) => {
+    this.release = resolve;
+  });
+  constructor(private readonly parties: number) {}
+  async wait(): Promise<void> {
+    this.arrived += 1;
+    if (this.arrived >= this.parties) this.release();
+    await this.open;
+  }
+}
+
+/** The real repository, except that the first `parties` callers meet at `point` before it proceeds. */
+function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockPlatformAdminSet', parties: number): AgentRepository {
+  const rendezvous = new Rendezvous(parties);
+  return {
+    findById: async (id) => {
+      const found = await repository.findById(id);
+      if (point === 'findById') await rendezvous.wait(); // both transactions already read: their snapshots overlap
+      return found;
+    },
+    countActivePlatformAdmins: () => repository.countActivePlatformAdmins(),
+    lockPlatformAdminSet: async () => {
+      if (point === 'lockPlatformAdminSet') await rendezvous.wait(); // both are about to write the sentinel at the same moment
+      await repository.lockPlatformAdminSet();
+    },
+    save: (agent) => repository.save(agent),
+  };
+}
 
 const admin = (agentId: string): ActorRef => ({ type: 'AGENT', agentId, platformAdmin: true, memberships: [], teamIds: [] });
 
@@ -62,8 +99,8 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
   const activeAdmins = (): Promise<number> => agents.countDocuments({ active: true, platformAdmin: true }).exec();
 
   it('two concurrent deactivations of two different admins never leave zero admins', async () => {
-    const deactivate = new DeactivateAgent(repository, new AgentAdministrationPolicy(), unitOfWork, contexts);
     for (let round = 0; round < 5; round += 1) {
+      const deactivate = new DeactivateAgent(meetingAt(repository, 'findById', 2), new AgentAdministrationPolicy(), unitOfWork, contexts); // a fresh rendezvous per round
       await reset();
       const [a, b] = [await seedAdmin(`A${round}`), await seedAdmin(`B${round}`)];
       const results = await Promise.all([
@@ -77,8 +114,8 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
   });
 
   it('two instances bootstrapping at once create exactly one admin', async () => {
-    const bootstrap = new BootstrapPlatformAdmin(repository, unitOfWork, contexts);
     for (let round = 0; round < 5; round += 1) {
+      const bootstrap = new BootstrapPlatformAdmin(meetingAt(repository, 'lockPlatformAdminSet', 2), unitOfWork, contexts);
       await reset();
       const outcomes = await Promise.all([
         bootstrap.execute({ provider: 'google', subject: `first-${round}`, displayName: 'Root' }),

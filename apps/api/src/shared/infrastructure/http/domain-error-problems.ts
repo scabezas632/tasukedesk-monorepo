@@ -1,10 +1,13 @@
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import type { DomainError } from '../../kernel/domain-error.js';
+import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
 import {
   AgentNotFoundError,
   AuthenticationFailedError,
+  AuthenticationNotConfiguredError,
   IdentityAlreadyLinkedError,
   IdentityNotLinkedError,
+  IdentityProviderUnavailableError,
   InsufficientRoleError,
   InvalidAgentDataError,
   LastPlatformAdminError,
@@ -33,6 +36,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LastPlatformAdminError, 409, 'Last platform admin'],
   [AuthenticationFailedError, 401, 'Authentication failed'],
   [TokenExchangeDisabledError, 404, 'Token exchange disabled'],
+  [IdentityProviderUnavailableError, 503, 'Identity provider unavailable'],
+  [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],
+  [ApiKeyNotFoundError, 404, 'API key not found'],
+  [InvalidApiKeyDataError, 422, 'Invalid API key data'],
+  [InsufficientScopeError, 403, 'Insufficient scope'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

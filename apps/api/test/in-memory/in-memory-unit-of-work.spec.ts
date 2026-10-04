@@ -1,9 +1,13 @@
 import { Logger } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Err, Ok } from '../../src/shared/kernel/result.js';
 import { InMemoryUnitOfWork } from './in-memory-unit-of-work.js';
 
 describe('InMemoryUnitOfWork (keeps the afterCommit contract of the real one)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks(); // a failing assertion must not leave the Logger spy installed for the next test
+  });
+
   it('runs callbacks after the outermost Ok, in order, nested ones included', async () => {
     const uow = new InMemoryUnitOfWork();
     const calls: string[] = [];
@@ -57,14 +61,11 @@ describe('InMemoryUnitOfWork (keeps the afterCommit contract of the real one)', 
     expect(calls).toEqual(['second']);
     expect(String(logged.mock.calls[0]?.[0])).toContain('after_commit_callback_failed');
     expect(String(logged.mock.calls[0]?.[0])).not.toContain('secret');
-    logged.mockRestore();
 
-    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     expect(() => {
       uow.afterCommit(() => {
         throw new Error('outside');
       });
     }).not.toThrow(); // also when no unit of work is active
-    vi.restoreAllMocks();
   });
 });

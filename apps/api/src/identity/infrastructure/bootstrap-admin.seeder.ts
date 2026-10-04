@@ -37,10 +37,11 @@ export class BootstrapAdminSeeder implements OnApplicationBootstrap {
         this.logger.log('bootstrap_admin_already_present');
         break;
       case 'IDENTITY_TAKEN':
-        // Operator misconfiguration (the identity is linked to a non-admin agent and no admin exists): booting on
+        // Operator misconfiguration (the identity is linked to an agent that is not an active platform admin: a regular
+        // agent, or an admin that was deactivated, and no active admin exists): booting on
         // would leave the installation without anybody able to administer it. Names variables, never values.
         this.logger.error('bootstrap_admin_identity_taken');
-        throw new Error('bootstrap_admin_identity_taken: the identity set in BOOTSTRAP_ADMIN_PROVIDER and BOOTSTRAP_ADMIN_SUBJECT already belongs to a non-admin agent; configure another identity or grant the admin mark by other means');
+        throw new Error('bootstrap_admin_identity_taken: the identity set in BOOTSTRAP_ADMIN_PROVIDER and BOOTSTRAP_ADMIN_SUBJECT already belongs to an agent that is not an active platform admin (a regular agent or a deactivated admin); configure another identity or restore an admin by other means');
     }
   }
 }

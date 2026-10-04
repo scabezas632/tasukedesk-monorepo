@@ -1,5 +1,5 @@
 import type { Result } from '../../../shared/kernel/result.js';
-import type { AuthenticationFailedError } from '../../domain/identity.errors.js';
+import type { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 
 /** Who a token of an agent identity provider says the caller is. Verified, but not yet linked to an `Agent`. */
 export interface ExternalIdentity {
@@ -9,9 +9,12 @@ export interface ExternalIdentity {
   readonly subject: string;
 }
 
-/** Verifies a token of a configured agent identity provider (ADR-0016): signature, issuer, audience, expiry. */
+/**
+ * Verifies a token of a configured agent identity provider (ADR-0016): signature, issuer, audience, expiry.
+ * A bad credential is `AuthenticationFailedError`; a provider that cannot answer is `IdentityProviderUnavailableError`.
+ */
 export interface ExternalTokenVerifier {
-  verify(token: string): Promise<Result<ExternalIdentity, AuthenticationFailedError>>;
+  verify(token: string): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>>;
 }
 
 export interface IssuedAgentToken {

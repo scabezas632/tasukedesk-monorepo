@@ -1,13 +1,17 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { ed25519PrivateKeyOf } from '../jose-shared.js';
 
 /** The staff-only audience of external agent tokens (ADR-0016, golden rule 10). */
 export const AGENT_AUDIENCE = 'tasuke-agent';
 
+/** Named in errors and logs (never its value). */
+export const AGENT_TOKEN_SIGNING_KEY_VARIABLE = 'AGENT_TOKEN_SIGNING_KEY';
+
 const VARIABLE = {
   providers: 'AGENT_IDENTITY_PROVIDERS',
-  signingKey: 'AGENT_TOKEN_SIGNING_KEY',
+  signingKey: AGENT_TOKEN_SIGNING_KEY_VARIABLE,
   keyId: 'AGENT_TOKEN_KEY_ID',
 } as const;
 
@@ -68,7 +72,7 @@ function parseProviders(raw: string | undefined): readonly AgentIdentityProvider
 
 /**
  * Providers: JSON array (`AGENT_IDENTITY_PROVIDERS`), empty or unset = exchange disabled. Key: `AGENT_TOKEN_SIGNING_KEY`
- * (PKCS8 PEM, newlines may be written as `\n`) and `AGENT_TOKEN_KEY_ID` go together, and are required when a provider
+ * (an Ed25519 PKCS8 PEM that must import as such, newlines may be written as `\n`) and `AGENT_TOKEN_KEY_ID` go together, and are required when a provider
  * is configured. Errors name variables only: a value can be a key.
  */
 export function parseAgentAuthEnv(env: NodeJS.ProcessEnv): AgentAuthConfig {
@@ -79,7 +83,7 @@ export function parseAgentAuthEnv(env: NodeJS.ProcessEnv): AgentAuthConfig {
   if (missing.length === 2 && providers.length === 0) return { providers };
   if (missing.length > 0) throw new InvalidEnvironmentError(missing);
   if (pem === undefined || keyId === undefined) throw new InvalidEnvironmentError(missing); // narrows for the compiler
-  const invalid = named([!PKCS8_PEM.test(pem), VARIABLE.signingKey], [!keyIdSchema.safeParse(keyId).success, VARIABLE.keyId]);
+  const invalid = named([!PKCS8_PEM.test(pem) || ed25519PrivateKeyOf(pem) === undefined, VARIABLE.signingKey], [!keyIdSchema.safeParse(keyId).success, VARIABLE.keyId]);
   if (invalid.length > 0) throw new InvalidEnvironmentError(invalid);
   return { providers, tokenKey: { privateKeyPem: pem, keyId } };
 }

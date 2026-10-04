@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import { decodeJwt, decodeProtectedHeader, generateKeyPair, SignJWT } from 'jose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -28,8 +28,7 @@ describe('JoseAgentTokens (Tasuke agent access tokens, EdDSA)', () => {
 
   /** Same key, arbitrary claims/header: what a mistake or an attacker with another token type would present. */
   const forged = async (claims: Record<string, unknown>, alg = 'EdDSA', kid = KEY_ID): Promise<string> => {
-    const { privateKey } = await import('node:crypto').then((c) => ({ privateKey: c.createPrivateKey(pem) }));
-    return new SignJWT(claims).setProtectedHeader({ alg, kid }).sign(privateKey);
+    return new SignJWT(claims).setProtectedHeader({ alg, kid }).sign(createPrivateKey(pem));
   };
   const now = (): number => Math.floor(clock.now().getTime() / 1000);
   const good = (): Record<string, unknown> => ({ iss: 'tasuke', aud: 'tasuke-api', sub: AGENT_ID, iat: now(), exp: now() + 900, jti: 'j' });

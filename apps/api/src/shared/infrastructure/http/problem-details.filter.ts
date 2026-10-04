@@ -95,6 +95,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       return;
     }
     httpAdapter.setHeader(response, 'Content-Type', PROBLEM_MEDIA_TYPE);
+    if (exception instanceof DomainProblemException) {
+      for (const [name, value] of Object.entries(exception.headers)) httpAdapter.setHeader(response, name, value);
+    }
     httpAdapter.reply(response, problem, problem.status);
   }
 }

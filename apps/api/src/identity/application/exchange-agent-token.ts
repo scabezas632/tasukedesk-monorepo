@@ -1,6 +1,7 @@
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import type { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier, IssuedAgentToken } from './ports/agent-tokens.js';
 
@@ -9,7 +10,7 @@ export interface ExchangeAgentTokenCommand {
   readonly subjectToken: string;
 }
 
-export type ExchangeAgentTokenError = AuthenticationFailedError | TokenExchangeDisabledError;
+export type ExchangeAgentTokenError = AuthenticationFailedError | IdentityProviderUnavailableError | TokenExchangeDisabledError;
 
 /**
  * ADR-0016: turns a verified external identity into a Tasuke agent token. The identity must be linked to an

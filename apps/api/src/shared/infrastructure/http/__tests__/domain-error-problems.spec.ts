@@ -2,7 +2,14 @@ import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DomainError } from '../../../kernel/domain-error.js';
-import { DOMAIN_ERROR_PROBLEMS } from '../domain-error-problems.js';
+import {
+  AuthenticationFailedError,
+  AuthenticationNotConfiguredError,
+  IdentityProviderUnavailableError,
+  TokenExchangeDisabledError,
+} from '../../../../identity/domain/identity.errors.js';
+import { buildProblem } from '../build-problem.js';
+import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
 // Every module that declares DomainError subclasses: the kernel and, per context, `domain/**/errors.ts`
 // or `domain/**/*.errors.ts`. A new context needs no edit here: the glob picks its errors up.
@@ -49,5 +56,18 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     expect(new Set(classes).size).toBe(classes.length);
     const titles = DOMAIN_ERROR_PROBLEMS.map(([, , title]) => title);
     expect(new Set(titles).size).toBe(titles.length);
+  });
+
+  // The authentication rows are security relevant: each status is pinned by an explicit expectation, not only by presence.
+  it.each([
+    [new AuthenticationFailedError('BAD_SIGNATURE'), 401, 'Authentication failed', 'Authentication failed'],
+    [new TokenExchangeDisabledError(), 404, 'Token exchange disabled', 'Token exchange is not enabled'],
+    [new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT'), 503, 'Identity provider unavailable', 'An unexpected error occurred'],
+    [new AuthenticationNotConfiguredError('AGENT_TOKEN_SIGNING_KEY'), 500, 'Authentication not configured', 'An unexpected error occurred'],
+  ])('maps %j to %i with a constant, detail-free body', (error, status, title, detail) => {
+    expect(problemRowFor(error)).toEqual({ status, title });
+    const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
+    expect(problem).toMatchObject({ status, title, detail, code: error.code });
+    expect(JSON.stringify(problem)).not.toMatch(/google|JWKS|AGENT_TOKEN_SIGNING_KEY|BAD_SIGNATURE/);
   });
 });

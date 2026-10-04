@@ -27,6 +27,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const KEY_ID = 'tasuke-agent-test';
+const START = new Date('2026-06-01T12:00:00.000Z');
 
 /** Test-only protected route: proves the guard and `@CurrentActor()`; it is not part of the production app. */
 @Controller({ path: 'probe/agent', version: '1' })
@@ -55,7 +56,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
   const whoAmI = (token: string) => http.get('/v1/probe/agent').set('Authorization', `Bearer ${token}`);
 
   beforeAll(async () => {
-    clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+    clock = new FakeClock(START);
     const pair = await generateKeyPair('ES256');
     idpKey = pair.privateKey;
     const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] });
@@ -84,6 +85,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // whatever a test did to the shared clock, the next starts at START
   });
 
   it('exchanges a provider token for a 15 minute Bearer token that is never cached', async () => {
@@ -169,7 +171,13 @@ describe('agent authentication through the app (ADR-0016)', () => {
       const token = await accessTokenOf();
       clock.advance({ minutes: 16 });
       await expectGeneric(`Bearer ${token}`);
-      clock.advance({ minutes: -16 });
+    });
+
+    it('challenging every 401 with the Bearer scheme (RFC 6750), and never a successful answer', async () => {
+      const rejected = await http.get('/v1/probe/agent').expect(401);
+      expect(rejected.headers['www-authenticate']).toBe('Bearer');
+      const accepted = await whoAmI(await accessTokenOf()).expect(200);
+      expect(accepted.headers['www-authenticate']).toBeUndefined();
     });
   });
 
@@ -186,6 +194,45 @@ describe('agent authentication through the app (ADR-0016)', () => {
   });
 });
 
+describe('agent authentication when the identity provider is unreachable', () => {
+  let testApp: TestApp;
+  const lines: string[] = [];
+  const provider = { name: 'google', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
+
+  beforeAll(async () => {
+    const clock = new FakeClock(START);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
+      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, () => () => Promise.reject(new TypeError('fetch failed'))),
+    });
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('answers a retryable 503 problem, not the 401 of a bad credential, and logs only the provider name and a reason code', async () => {
+    lines.length = 0;
+    const record = (message: unknown): void => void lines.push(String(message));
+    for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
+    const now = Math.floor(START.getTime() / 1000);
+    const { privateKey } = await generateKeyPair('ES256');
+    const external = await new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60 }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(privateKey);
+
+    const res = await request(testApp.app.getHttpServer()).post('/v1/auth/exchange').send({ subjectToken: external }).expect(503);
+
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.body).toMatchObject({ status: 503, code: 'IDENTITY_PROVIDER_UNAVAILABLE', detail: 'An unexpected error occurred' });
+    expect(JSON.stringify(res.body)).not.toMatch(/google|fetch|jwks/i);
+    const everything = lines.join('\n');
+    expect(everything).toContain('token_exchange_provider_unavailable provider=google reason=JWKS_FETCH_FAILED');
+    expect(everything).not.toMatch(new RegExp(`${external}|${SUBJECT}|fetch failed`));
+  });
+});
+
 describe('agent authentication when nothing is configured', () => {
   let testApp: TestApp;
   beforeAll(async () => {
@@ -194,6 +241,9 @@ describe('agent authentication when nothing is configured', () => {
   afterAll(async () => {
     await testApp.close();
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('answers the token exchange with a 404 problem: the feature does not exist in this deployment', async () => {
     const res = await request(testApp.app.getHttpServer()).post('/v1/auth/exchange').send({ subjectToken: 'x.y.z' }).expect(404);
@@ -201,7 +251,16 @@ describe('agent authentication when nothing is configured', () => {
     expect(res.body).toMatchObject({ code: 'TOKEN_EXCHANGE_DISABLED', status: 404 });
   });
 
-  it('rejects every bearer token on guarded routes: there is no key that could have signed one', async () => {
-    await request(testApp.app.getHttpServer()).get('/v1/probe/agent').set('Authorization', 'Bearer a.b.c').expect(401);
+  it('answers a generic 500 problem on guarded routes, whatever the request carries, and logs the missing variable', async () => {
+    const lines: string[] = [];
+    vi.spyOn(Logger.prototype, 'error').mockImplementation((message: unknown) => void lines.push(String(message)));
+    const server = request(testApp.app.getHttpServer());
+    for (const res of [await server.get('/v1/probe/agent').expect(500), await server.get('/v1/probe/agent').set('Authorization', 'Bearer a.b.c').expect(500)]) {
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(res.headers['www-authenticate']).toBeUndefined(); // not an authentication failure of the caller
+      expect(res.body).toMatchObject({ status: 500, code: 'AUTHENTICATION_NOT_CONFIGURED', detail: 'An unexpected error occurred' });
+      expect(JSON.stringify(res.body)).not.toContain('AGENT_TOKEN_SIGNING_KEY');
+    }
+    expect(lines.join('\n')).toContain('agent_auth_not_configured variable=AGENT_TOKEN_SIGNING_KEY');
   });
 });

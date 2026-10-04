@@ -49,6 +49,16 @@ describe('ProblemDetailsFilter', () => {
     expect(body).not.toHaveProperty('traceId');
   });
 
+  it('sets the response headers a domain problem asks for (a 401 challenge), and only those', () => {
+    const { filter, args, setHeader } = harness();
+    filter.catch(new DomainProblemException(new ConcurrencyError('Ticket', 't-1'), { 'WWW-Authenticate': 'Bearer' }), args);
+    expect(setHeader).toHaveBeenCalledWith(expect.anything(), 'WWW-Authenticate', 'Bearer');
+    expect(setHeader).toHaveBeenCalledTimes(2); // Content-Type and the challenge
+    const plain = harness();
+    plain.filter.catch(new DomainProblemException(new ConcurrencyError('Ticket', 't-1')), plain.args);
+    expect(plain.setHeader).toHaveBeenCalledTimes(1);
+  });
+
   it('adds the trace id when a source provides one', () => {
     const { filter, args, reply } = harness(() => '4bf92f3577b34da6a3ce929d0e0e4736');
     filter.catch(new Error('boom'), args);

@@ -77,11 +77,12 @@ export type AuthenticationFailureReason =
   | 'ALGORITHM_NOT_ALLOWED'
   | 'BAD_SIGNATURE'
   | 'UNKNOWN_KEY'
-  | 'KEY_UNAVAILABLE'
   | 'TOKEN_EXPIRED'
   | 'INVALID_CLAIMS'
   | 'INVALID_TOKEN'
-  | 'AGENT_UNAVAILABLE';
+  | 'AGENT_UNAVAILABLE'
+  | 'KEY_REVOKED'
+  | 'BROWSER_ORIGIN';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the
@@ -99,5 +100,35 @@ export class TokenExchangeDisabledError extends DomainError {
   readonly code = 'TOKEN_EXCHANGE_DISABLED';
   constructor() {
     super('Token exchange is not enabled');
+  }
+}
+
+/** Why a provider's key set could not be used. Constants for the log: they say what failed, never what was fetched. */
+export type ProviderUnavailableReason = 'JWKS_TIMEOUT' | 'JWKS_FETCH_FAILED' | 'JWKS_INVALID';
+
+/**
+ * The provider that issued a token could not be reached or answered something unusable (timeout, network, 5xx, a
+ * document that is not a key set). Nothing is wrong with the credential: the caller may retry, so this is a 503, not
+ * the opaque 401. The `provider` is the configured slug (safe to log); the message is constant and names nobody.
+ */
+export class IdentityProviderUnavailableError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_UNAVAILABLE';
+  constructor(
+    readonly provider: string,
+    readonly reason: ProviderUnavailableReason,
+  ) {
+    super('The identity provider is temporarily unavailable');
+  }
+}
+
+/**
+ * A route that needs agent authentication was reached in a deployment without the signing key: an operator problem,
+ * not a caller problem, so it is a 500 and never the 401 that would send the caller looking for a bad credential.
+ * `variable` names the missing environment variable for the log; it never reaches the response.
+ */
+export class AuthenticationNotConfiguredError extends DomainError {
+  readonly code = 'AUTHENTICATION_NOT_CONFIGURED';
+  constructor(readonly variable: string) {
+    super('Authentication is not configured');
   }
 }

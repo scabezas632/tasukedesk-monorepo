@@ -1,9 +1,12 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { InvalidEnvironmentError } from '../../../../config/env.js';
 import { parseAgentAuthEnv } from '../agent-auth.config.js';
 
 const PROVIDER = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
-const PEM = '-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIPlaceholderPlaceholderPlaceholder12345=\n-----END PRIVATE KEY-----';
+const pemOf = (type: 'ed25519' | 'rsa'): string =>
+  (type === 'rsa' ? generateKeyPairSync('rsa', { modulusLength: 2048 }) : generateKeyPairSync('ed25519')).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+const PEM = pemOf('ed25519');
 const KEY = { AGENT_TOKEN_SIGNING_KEY: PEM.replaceAll('\n', '\\n'), AGENT_TOKEN_KEY_ID: 'tasuke-agent-2026-01' };
 const providers = (...list: unknown[]): NodeJS.ProcessEnv => ({ AGENT_IDENTITY_PROVIDERS: JSON.stringify(list) });
 
@@ -65,5 +68,14 @@ describe('parseAgentAuthEnv', () => {
     expect(badKey.variables).toEqual(['AGENT_TOKEN_SIGNING_KEY']);
     expect(badKey.message).not.toContain('super-secret');
     expect(failure({ ...KEY, AGENT_TOKEN_KEY_ID: 'has spaces' }).variables).toEqual(['AGENT_TOKEN_KEY_ID']);
+  });
+
+  it('fails the boot when the signing key has the PEM shape but is not an Ed25519 private key, naming the variable only', () => {
+    const shapeOnly = '-----BEGIN PRIVATE KEY-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END PRIVATE KEY-----';
+    for (const bad of [shapeOnly, pemOf('rsa')]) {
+      const error = failure({ ...providers(PROVIDER), AGENT_TOKEN_SIGNING_KEY: bad.replaceAll('\n', '\\n'), AGENT_TOKEN_KEY_ID: 'kid-1' });
+      expect(error.variables).toEqual(['AGENT_TOKEN_SIGNING_KEY']);
+      expect(error.message).not.toContain(bad.split('\n')[1]);
+    }
   });
 });
