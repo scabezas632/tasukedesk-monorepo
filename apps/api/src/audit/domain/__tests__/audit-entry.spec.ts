@@ -26,6 +26,14 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // An `externalUserId` would pass the id rule by its spelling: what keeps it out of the trail is the strict contract of
+  // the contacts events (no such key, see contacts-events.spec.ts), which the contract keys gate checks for every event.
+  it('keeps the contacts facts: ids and the e-mail domain of a company (never a name or an e-mail)', () => {
+    expect(factsOf({ contactId: 'c-1', companyId: 'co-1', domain: 'acme.example.com', from: null, to: 'co-1', email: 'jane@acme.example.com', displayName: 'Jane', name: 'Acme' })).toEqual({
+      contactId: 'c-1', companyId: 'co-1', domain: 'acme.example.com', from: null, to: 'co-1',
+    });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });

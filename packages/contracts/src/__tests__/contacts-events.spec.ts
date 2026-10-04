@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { contactsEventSchemas } from '../index.js';
+
+const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+
+const valid = {
+  'contacts.company-created': { companyId: COMPANY },
+  'contacts.company-domain-added': { companyId: COMPANY, domain: 'acme.example.com' },
+  'contacts.contact-created': { contactId: CONTACT, companyId: COMPANY },
+  'contacts.contact-identity-linked': { contactId: CONTACT, productId: PRODUCT },
+  'contacts.contact-details-changed': { contactId: CONTACT },
+  'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY },
+} as const;
+const types = Object.keys(valid) as Array<keyof typeof valid>;
+
+describe('contactsEventSchemas (outbox payload contracts, ADR-0021)', () => {
+  it('declares exactly the events the contacts context records', () => {
+    expect(Object.keys(contactsEventSchemas).sort()).toEqual([...types].sort());
+  });
+
+  it.each(types)('accepts a well-formed %s', (type) => {
+    expect(contactsEventSchemas[type].safeParse(valid[type]).success).toBe(true);
+  });
+
+  it('accepts a contact without a company and a company that appears or disappears', () => {
+    expect(contactsEventSchemas['contacts.contact-created'].safeParse({ contactId: CONTACT, companyId: null }).success).toBe(true);
+    expect(contactsEventSchemas['contacts.contact-company-changed'].safeParse({ contactId: CONTACT, from: COMPANY, to: null }).success).toBe(true);
+  });
+
+  // Strict on purpose (golden rule 7): personal data refuses the event instead of leaking into the outbox and the audit trail.
+  it.each(types.flatMap((type) => ['email', 'displayName', 'name', 'externalUserId', 'phone'].map((key) => [type, key] as const)))(
+    'refuses a %s that carries %s, a key it does not declare',
+    (type, key) => {
+      expect(contactsEventSchemas[type].safeParse({ ...valid[type], [key]: 'jane@example.test' }).success).toBe(false);
+    },
+  );
+
+  it.each(types)('refuses a %s with a missing key or an id that is not a UUID', (type) => {
+    expect(contactsEventSchemas[type].safeParse({}).success).toBe(false);
+    const [firstKey] = Object.keys(valid[type]);
+    expect(contactsEventSchemas[type].safeParse({ ...valid[type], [firstKey!]: 'acme' }).success).toBe(false);
+  });
+
+  it.each([
+    ['free text', 'Jane Doe <jane@example.test>'],
+    ['an e-mail address', 'jane@example.test'],
+    ['a single label', 'localhost'],
+    ['a URL', 'https://acme.example.com'],
+    ['upper case', 'ACME.example.com'],
+    ['an empty string', ''],
+    ['a trailing dot', 'acme.example.com.'],
+    ['a label of 64 characters', `${'a'.repeat(64)}.example.com`],
+  ])('refuses a company domain that is %s', (_, domain) => {
+    expect(contactsEventSchemas['contacts.company-domain-added'].safeParse({ companyId: COMPANY, domain }).success).toBe(false);
+  });
+
+  it('accepts a punycode domain, the form every internationalized domain is stored in', () => {
+    expect(contactsEventSchemas['contacts.company-domain-added'].safeParse({ companyId: COMPANY, domain: 'xn--aa-ela.example.com' }).success).toBe(true);
+  });
+});

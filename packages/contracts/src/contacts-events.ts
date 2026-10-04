@@ -1,0 +1,25 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+/**
+ * A company e-mail domain, in the one form it is stored: lower case ASCII (punycode for an internationalized name), at
+ * least two labels, no trailing dot. Bounded on purpose, so the audit trail can keep it without ever keeping free text.
+ */
+const domain = z
+  .string()
+  .max(253)
+  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/);
+
+/**
+ * Payload contract of the contacts events (outbox, ADR-0021). Strict on purpose: a contact's e-mail, name and external user
+ * id are personal data and a company name is free text, so a key that is not listed here makes the outbox mapper refuse
+ * the event (golden rule 7). Events carry ids; the only text is a company domain, which is bounded by its pattern.
+ */
+export const contactsEventSchemas = {
+  'contacts.company-created': z.strictObject({ companyId: id }),
+  'contacts.company-domain-added': z.strictObject({ companyId: id, domain }),
+  'contacts.contact-created': z.strictObject({ contactId: id, companyId: id.nullable() }),
+  'contacts.contact-identity-linked': z.strictObject({ contactId: id, productId: id }),
+  'contacts.contact-details-changed': z.strictObject({ contactId: id }),
+  'contacts.contact-company-changed': z.strictObject({ contactId: id, from: id.nullable(), to: id.nullable() }),
+} as const;

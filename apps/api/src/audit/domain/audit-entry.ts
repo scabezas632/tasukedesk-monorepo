@@ -30,7 +30,7 @@ export interface AuditEntry {
  * personal data under it.
  */
 const ID_KEY = /^(?:id|[a-z][A-Za-z0-9]*Id)$/;
-const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority', 'role', 'provider', 'platformAdmin', 'level', 'prefix']);
+const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority', 'role', 'provider', 'platformAdmin', 'level', 'prefix', 'domain']);
 /** Second line of defense on values: nothing that looks like an e-mail address, under any key. */
 const EMAIL_LIKE = /\S@\S/;
 
