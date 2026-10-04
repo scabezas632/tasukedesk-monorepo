@@ -10,6 +10,7 @@ import { configureApp } from '../src/configure-app.js';
 import { ConcurrencyError } from '../src/shared/kernel/domain-error.js';
 import { Err } from '../src/shared/kernel/result.js';
 import { orProblem } from '../src/shared/infrastructure/http/or-problem.js';
+import { PROBLEM_TYPE_BASE_URI } from '../src/shared/infrastructure/http/problem-type-base-uri.js';
 
 const PII_CANARY = 'canary-1@example.test';
 const bodySchema = z.strictObject({ profile: z.object({ color: z.enum(['red', 'blue']) }) });
@@ -43,11 +44,14 @@ describe('Problem Details over HTTP', () => {
   const baseUri = 'https://desk.example.com/problems';
 
   beforeAll(async () => {
-    process.env['PROBLEM_TYPE_BASE_URI'] = baseUri;
+    // Overriding the provider keeps the test independent of (and harmless to) the process environment.
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [ProbeController],
-    }).compile();
+    })
+      .overrideProvider(PROBLEM_TYPE_BASE_URI)
+      .useValue(baseUri)
+      .compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
     await app.init();
@@ -55,7 +59,6 @@ describe('Problem Details over HTTP', () => {
 
   afterAll(async () => {
     await app.close();
-    delete process.env['PROBLEM_TYPE_BASE_URI'];
   });
 
   it('answers an unknown route as an about:blank 404 problem', async () => {
