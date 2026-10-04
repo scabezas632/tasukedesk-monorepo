@@ -25,7 +25,13 @@ import {
   InvalidCompanyDataError,
 } from '../../../contacts/domain/company.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
-import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
+import {
+  InvalidCustomerIdentityError,
+  InvalidProductDataError,
+  ProductAdministrationNotAllowedError,
+  ProductNotFoundError,
+  ProductPrefixTakenError,
+} from '../../../products/domain/product.errors.js';
 import {
   InvalidStatusDataError,
   StatusArchivedError,
@@ -73,6 +79,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ProductAdministrationNotAllowedError, 403, 'Product administration not allowed'],
   [ProductNotFoundError, 404, 'Product not found'],
   [InvalidProductDataError, 422, 'Invalid product data'],
+  [InvalidCustomerIdentityError, 422, 'Invalid customer identity'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],
   [TeamNotFoundError, 404, 'Team not found'],
   [InvalidTeamDataError, 422, 'Invalid team data'],

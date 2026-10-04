@@ -27,6 +27,17 @@ export class InvalidProductDataError extends DomainError {
   }
 }
 
+/**
+ * ADR-0023: the issuer, key set URL or algorithms a product configured to verify its customers' tokens are not usable. The
+ * message names the field only: a rejected URL may carry credentials and must never be echoed (golden rule 7).
+ */
+export class InvalidCustomerIdentityError extends DomainError {
+  readonly code = 'INVALID_CUSTOMER_IDENTITY';
+  constructor(readonly field: 'issuer' | 'jwksUri' | 'algorithms') {
+    super(`Invalid customer identity: ${field}`);
+  }
+}
+
 /** Prefixes are unique across products (ADR-0018). Raised by the repository, whose unique index is the only race-free check. */
 export class ProductPrefixTakenError extends DomainError {
   readonly code = 'PRODUCT_PREFIX_TAKEN';
