@@ -16,8 +16,8 @@ export interface DomainContext {
 
 export interface DomainContextInput {
   readonly actor: ActorRef;
-  readonly correlationId?: string;
-  readonly causationId?: string;
+  readonly correlationId?: string | undefined;
+  readonly causationId?: string | undefined;
 }
 
 /** Application port: use cases build their DomainContext through it. */

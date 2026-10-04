@@ -351,6 +351,46 @@ describe('InProcessEventDispatcher', () => {
       expect(await row(id)).toMatchObject({ status: 'published', claimedBy: 'second', attempts: 2 });
     });
 
+    // Raw driver write: it must not join the transaction the handler runs in (a throw would roll it back).
+    const reclaimAsAttempt2 = (id: string, lease: Date) =>
+      db.connection
+        .getClient()
+        .db(db.dbName)
+        .collection(outbox.collection.name)
+        .updateOne({ _id: toBinary(id) }, { $set: { claimedBy: 'same-worker', attempts: 2, leaseExpiresAt: lease } });
+
+    // The next two tests fix the worker id and change only the attempt number, so they fail if the `attempts`
+    // part of the claim filter is removed (the worker id alone would still match).
+    it('does not let a stale attempt of the SAME worker publish a row that a newer attempt holds', async () => {
+      const id = await commitEvent();
+      const lease = new Date(clock.now().getTime() + 30_000);
+      registry.register({
+        consumer: 'audit',
+        eventTypes: '*',
+        // While attempt 1 runs, the row is reclaimed as attempt 2 by the same worker id (a restarted process).
+        handle: async () => {
+          await reclaimAsAttempt2(id, lease);
+        },
+      });
+      await makeDispatcher('same-worker').drain();
+      expect(await row(id)).toMatchObject({ status: 'claimed', claimedBy: 'same-worker', attempts: 2, publishedAt: null });
+    });
+
+    it('does not let a stale attempt of the SAME worker fail or reschedule a row that a newer attempt holds', async () => {
+      const id = await commitEvent();
+      const lease = new Date(clock.now().getTime() + 30_000);
+      registry.register({
+        consumer: 'audit',
+        eventTypes: '*',
+        handle: async () => {
+          await reclaimAsAttempt2(id, lease);
+          throw new Error('stale attempt failed');
+        },
+      });
+      await makeDispatcher('same-worker').drain();
+      expect(await row(id)).toMatchObject({ status: 'claimed', claimedBy: 'same-worker', attempts: 2, lastError: null });
+    });
+
     it('still reclaims an expired lease on the last allowed attempt', async () => {
       const handler = new RecordingHandler('audit');
       registry.register(handler);

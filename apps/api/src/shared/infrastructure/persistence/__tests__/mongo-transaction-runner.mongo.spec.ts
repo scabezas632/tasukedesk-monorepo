@@ -1,6 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { Schema } from 'mongoose';
 import type { Model } from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
@@ -157,6 +158,56 @@ describe('MongoTransactionRunner', () => {
         })
         .catch(() => undefined);
       expect(hook).not.toHaveBeenCalled();
+    });
+
+    describe('a callback that throws after the commit', () => {
+      let errorLog: ReturnType<typeof vi.spyOn>;
+      beforeEach(() => {
+        errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      });
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it('keeps the committed result, runs the remaining callbacks and still notifies', async () => {
+        const calls: string[] = [];
+        const result = await runner.run(async () => {
+          await add('a');
+          runner.afterCommit(() => calls.push('first'));
+          runner.afterCommit(() => {
+            throw new Error('callback failed');
+          });
+          runner.afterCommit(() => calls.push('third'));
+          return Ok('done');
+        });
+        expect(result.unwrap()).toBe('done');
+        expect(await stored()).toEqual(['a']);
+        expect(calls).toEqual(['first', 'third']);
+        expect(committed).toHaveBeenCalledTimes(1);
+      });
+
+      it('logs the error name and safe code only, never its message', async () => {
+        await runner.run(() => {
+          runner.afterCommit(() => {
+            throw Object.assign(new TypeError('secret subject value'), { code: 'EBROKEN' });
+          });
+          return Promise.resolve(Ok(undefined));
+        });
+        expect(errorLog).toHaveBeenCalledTimes(1);
+        const line = String(errorLog.mock.calls[0]?.[0]);
+        expect(line).toContain('after_commit_callback_failed');
+        expect(line).toContain('error=TypeError errorCode=EBROKEN');
+        expect(line).not.toContain('secret');
+      });
+
+      it('does not propagate when there is no unit of work either', () => {
+        expect(() =>
+          runner.afterCommit(() => {
+            throw new Error('callback failed');
+          }),
+        ).not.toThrow();
+        expect(errorLog).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('runs a callback at once when there is no unit of work', () => {

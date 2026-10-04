@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { Logger } from '@nestjs/common';
 import type { Connection } from 'mongoose';
 import type { UnitOfWork } from '../../application/unit-of-work.js';
 import type { Result } from '../../kernel/result.js';
 import type { CommitNotifier } from './commit-notifier.js';
+import { describeError } from '../safe-error-code.js';
 import { configureMongoose, TX_OPTIONS } from './mongo.setup.js';
 
 /** Aborts the transaction while carrying the `Err` the work returned; `run` turns it back into a Result. */
@@ -18,6 +20,7 @@ class RollbackSignal<R> extends Error {
  * through it, so each works on its own and inside a larger unit of work (a nested call joins).
  *
  * - Ok commits; Err and thrown faults roll back. Faults propagate unchanged.
+ * - `afterCommit` callbacks all run after the commit; one that throws is logged (name and code), never propagated.
  * - Session propagation: `connection.transaction()` stores the session in Mongoose's AsyncLocalStorage
  *   (`configureMongoose`), so model calls inside `work` use it with no session argument. Raw driver
  *   collections would not: repositories use models.
@@ -26,6 +29,7 @@ class RollbackSignal<R> extends Error {
  *   with `UnknownTransactionCommitResult`, for up to 120 s. Hence `work` must be repeatable (see UnitOfWork).
  */
 export class MongoTransactionRunner implements UnitOfWork {
+  private readonly logger = new Logger(MongoTransactionRunner.name);
   private readonly active = new AsyncLocalStorage<{ hooks: Array<() => void> }>();
 
   constructor(
@@ -51,14 +55,26 @@ export class MongoTransactionRunner implements UnitOfWork {
       if (error instanceof RollbackSignal) return error.failure as Result<T, E>;
       throw error; // genuine faults propagate as exceptions
     }
-    for (const hook of hooks) hook();
+    for (const hook of hooks) this.runHook(hook);
     this.notifier?.notify();
     return result;
   }
 
   afterCommit(callback: () => void): void {
     const store = this.active.getStore();
-    if (store === undefined) callback();
+    if (store === undefined) this.runHook(callback);
     else store.hooks.push(callback);
+  }
+
+  /**
+   * The work is already committed: a callback that throws must not turn it into a reported failure nor skip the
+   * callbacks after it. The fault is logged by name and safe code only (its message may echo data).
+   */
+  private runHook(callback: () => void): void {
+    try {
+      callback();
+    } catch (error) {
+      this.logger.error(`after_commit_callback_failed ${describeError(error)}`);
+    }
   }
 }

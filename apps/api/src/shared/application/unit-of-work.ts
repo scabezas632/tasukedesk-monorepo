@@ -13,8 +13,9 @@ export interface UnitOfWork {
 
   /**
    * Runs `callback` once the OUTERMOST unit of work has committed; at once when none is active. Callbacks of
-   * work that returned Err, threw, or was re-run after a transient error are dropped. A callback must not throw
-   * (it only updates in-memory state, such as acknowledging events).
+   * work that returned Err, threw, or was re-run after a transient error are dropped. A callback should not throw (it only
+   * updates in-memory state, such as acknowledging events); if it does, the fault is logged and swallowed: the
+   * work is already committed and the remaining callbacks still run.
    */
   afterCommit(callback: () => void): void;
 }
