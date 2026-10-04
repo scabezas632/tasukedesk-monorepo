@@ -8,8 +8,15 @@ export const ProductRole = {
 } as const;
 export type ProductRole = (typeof ProductRole)[keyof typeof ProductRole];
 
-/** API key scope. The catalog of scopes is defined with the API key use cases (auth-and-identity). */
-export type Scope = string;
+/**
+ * The closed catalog of API key scopes (auth-and-identity). A key can only carry these: `analytics:read` is
+ * aggregates without ticket content, the ticket scopes are for a product's own backend. Frozen, so nothing
+ * widens it at runtime.
+ */
+export const SCOPES: readonly ['tickets:create', 'tickets:read', 'analytics:read'] = Object.freeze(['tickets:create', 'tickets:read', 'analytics:read'] as const);
+export type Scope = (typeof SCOPES)[number];
+
+export const isScope = (value: string): value is Scope => (SCOPES as readonly string[]).includes(value);
 
 export interface ProductMembership {
   readonly productId: string;

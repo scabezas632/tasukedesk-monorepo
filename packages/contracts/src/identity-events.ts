@@ -4,6 +4,7 @@ const agentId = z.uuid();
 const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 /** An identity provider name (a slug). The subject at the provider and the e-mail are never in an event. */
 const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 
 /**
  * Payload contract of the identity events (outbox, ADR-0021). Strict on purpose: a key that is not listed
@@ -20,4 +21,7 @@ export const identityEventSchemas = {
   'identity.platform-admin-revoked': z.strictObject({ agentId }),
   'identity.agent-deactivated': z.strictObject({ agentId }),
   'identity.agent-reactivated': z.strictObject({ agentId }),
+  /** The key's lookup prefix is not secret. The secret, its hash and the label (free text) are never in an event. */
+  'identity.api-key-created': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid(), scopes: z.array(apiKeyScope).min(1), prefix: z.string().regex(/^[0-9a-f]{16}$/) }),
+  'identity.api-key-revoked': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid() }),
 } as const;

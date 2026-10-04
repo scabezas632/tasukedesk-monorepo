@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAtLeast, roleIn } from '../actor-ref.js';
+import { hasAtLeast, isScope, roleIn, SCOPES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 
 type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
@@ -58,5 +58,16 @@ describe('roleIn', () => {
         .unwrapOr(false);
     expect(canAdmin('product-a')).toBe(false);
     expect(canAdmin('product-c')).toBe(false);
+  });
+});
+
+describe('API key scopes (a closed set)', () => {
+  it('are exactly the three documented ones, frozen', () => {
+    expect([...SCOPES]).toEqual(['tickets:create', 'tickets:read', 'analytics:read']);
+    expect(Object.isFrozen(SCOPES)).toBe(true);
+  });
+
+  it.each([['tickets:read', true], ['analytics:read', true], ['tickets:delete', false], ['*', false], ['', false], ['Tickets:Read', false]])('isScope(%j) is %s', (value, expected) => {
+    expect(isScope(value)).toBe(expected);
   });
 });

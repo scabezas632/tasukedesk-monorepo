@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { InMemoryApiKeyRepository } from '../../../../test/in-memory/in-memory-api-key.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeApiKeySecrets } from '../../../../test/fakes/fake-api-key-secrets.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ApiKeyNotFoundError, InvalidApiKeyDataError } from '../../domain/api-key.errors.js';
+import { InsufficientRoleError } from '../../domain/identity.errors.js';
+import { ApiKeyAdministrationPolicy } from '../api-key-administration.policy.js';
+import { CreateApiKey } from '../create-api-key.js';
+import { RevokeApiKey } from '../revoke-api-key.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const ADMIN_ID = '00000000-0000-7000-8000-00000000ad01';
+
+describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through events)', () => {
+  let keys: InMemoryApiKeyRepository;
+  let create: CreateApiKey;
+  let revoke: RevokeApiKey;
+  let admin: ActorRef;
+  const secrets = new FakeApiKeySecrets();
+
+  beforeEach(() => {
+    keys = new InMemoryApiKeyRepository();
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const uow = new InMemoryUnitOfWork();
+    create = new CreateApiKey(keys, secrets, new ApiKeyAdministrationPolicy(), uow, contexts);
+    revoke = new RevokeApiKey(keys, new ApiKeyAdministrationPolicy(), uow, contexts);
+    admin = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+  });
+  const command = (overrides: Record<string, unknown> = {}) => ({ actor: admin, productId: PRODUCT, label: 'Backoffice', scopes: ['analytics:read'] as const, ...overrides });
+
+  describe('CreateApiKey', () => {
+    it('answers the plaintext key once and stores only its hash', async () => {
+      const created = expectOk(await create.execute(command()));
+      expect(created.key).toMatch(/^tsk_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
+      const stored = (await keys.findById(created.apiKeyId)).unwrap().toSnapshot();
+      expect(JSON.stringify(stored)).not.toContain(created.key);
+      expect(JSON.stringify(stored)).not.toContain(created.key.split('_')[2]);
+      expect(stored).toMatchObject({ productId: PRODUCT, label: 'Backoffice', scopes: ['analytics:read'], createdBy: ADMIN_ID, revokedAt: null, lastUsedAt: null });
+      expect(secrets.parse(created.key)).toEqual({ prefix: stored.prefix, secretHash: stored.secretHash });
+    });
+
+    it('audits the creation with an event that carries no secret, hash or label', async () => {
+      const created = expectOk(await create.execute(command()));
+      expect(keys.outbox.map((e) => [e.type, e.actor])).toEqual([['identity.api-key-created', { type: 'AGENT', id: ADMIN_ID }]]);
+      expect(JSON.stringify(keys.outbox)).not.toContain(created.key.split('_')[2]);
+      expect(JSON.stringify(keys.outbox)).not.toContain('Backoffice');
+    });
+
+    it('gives every key its own prefix and secret', async () => {
+      const [a, b] = [expectOk(await create.execute(command())), expectOk(await create.execute(command()))];
+      expect(a.key).not.toBe(b.key);
+      expect(a.apiKeyId).not.toBe(b.apiKeyId);
+    });
+
+    it.each([
+      ['an agent that is not a platform admin', { actor: { type: 'AGENT', agentId: 'a-2', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] } }],
+      ['a service', { actor: { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k-1', scopes: ['tickets:create'] } }],
+    ])('refuses %s and writes nothing', async (_, overrides) => {
+      expectErr(await create.execute(command(overrides)), InsufficientRoleError);
+      expect(keys.outbox).toEqual([]);
+    });
+
+    it('rejects invalid data before storing anything', async () => {
+      expectErr(await create.execute(command({ scopes: ['tickets:delete'] })), InvalidApiKeyDataError);
+      expectErr(await create.execute(command({ label: '' })), InvalidApiKeyDataError);
+      expect(keys.outbox).toEqual([]);
+    });
+  });
+
+  describe('RevokeApiKey', () => {
+    it('revokes the key and audits it', async () => {
+      const { apiKeyId } = expectOk(await create.execute(command()));
+      expectOk(await revoke.execute({ actor: admin, apiKeyId }));
+      expect((await keys.findById(apiKeyId)).unwrap().isActive()).toBe(false);
+      expect(keys.outbox.map((e) => e.type)).toEqual(['identity.api-key-created', 'identity.api-key-revoked']);
+    });
+
+    it('is idempotent: revoking twice succeeds and audits once', async () => {
+      const { apiKeyId } = expectOk(await create.execute(command()));
+      expectOk(await revoke.execute({ actor: admin, apiKeyId }));
+      expectOk(await revoke.execute({ actor: admin, apiKeyId }));
+      expect(keys.outbox.filter((e) => e.type === 'identity.api-key-revoked')).toHaveLength(1);
+    });
+
+    it('answers not found for an unknown key', async () => {
+      expectErr(await revoke.execute({ actor: admin, apiKeyId: '00000000-0000-7000-8000-0000000000ff' }), ApiKeyNotFoundError);
+    });
+
+    it('refuses anybody but a platform admin, before even looking the key up', async () => {
+      const { apiKeyId } = expectOk(await create.execute(command()));
+      const productAdmin: ActorRef = { type: 'AGENT', agentId: 'a-2', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      expectErr(await revoke.execute({ actor: productAdmin, apiKeyId }), InsufficientRoleError);
+      expectErr(await revoke.execute({ actor: productAdmin, apiKeyId: 'unknown' }), InsufficientRoleError); // not a "not found" oracle
+      expect((await keys.findById(apiKeyId)).unwrap().isActive()).toBe(true);
+    });
+  });
+});
