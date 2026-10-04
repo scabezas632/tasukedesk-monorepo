@@ -1,0 +1,296 @@
+import { Logger } from '@nestjs/common';
+import type { Model } from 'mongoose';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { RecordingHandler } from '../../../../../test/support/recording-handler.js';
+import { DefaultDomainContextFactory } from '../../../kernel/domain-context.js';
+import { eventOf } from '../../../kernel/event-factory.js';
+import { EventSchemaRegistry } from '../../persistence/event-schema-registry.js';
+import { InboxSchema } from '../../persistence/inbox.schema.js';
+import type { InboxDoc } from '../../persistence/inbox.schema.js';
+import { MongoInbox } from '../../persistence/mongo-inbox.js';
+import { MongoTransactionRunner } from '../../persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../persistence/outbox.schema.js';
+import { toBinary } from '../../persistence/uuid-binary.js';
+import { EventHandlerRegistry } from '../event-handler-registry.js';
+import { InProcessEventDispatcher } from '../in-process-event-dispatcher.js';
+import type { DispatcherConfig } from '../in-process-event-dispatcher.js';
+
+describe('InProcessEventDispatcher', () => {
+  let db: TestDatabase;
+  let outbox: Model<OutboxDoc>;
+  let inbox: Model<InboxDoc>;
+  let mapper: OutboxMapper;
+  const clock = new FakeClock();
+  const ids = new FakeIdGenerator();
+  const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const config: DispatcherConfig = { batchSize: 50, leaseMs: 30_000, idleMs: 20, backoffBaseMs: 1000, backoffCapMs: 60_000 };
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    inbox = db.connection.model<InboxDoc>('Inbox', InboxSchema);
+    await Promise.all([outbox.init(), inbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    schemas.register('sample.created', z.object({ n: z.number() }));
+    schemas.register('sample.renamed', z.object({ n: z.number() }));
+    mapper = new OutboxMapper(schemas, 3);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  let registry: EventHandlerRegistry;
+  let errorLog: ReturnType<typeof vi.spyOn>;
+  beforeEach(async () => {
+    await Promise.all([outbox.deleteMany({}), inbox.deleteMany({})]);
+    clock.advance({ minutes: 10 }); // a fresh instant per test: ids and leases never collide
+    registry = new EventHandlerRegistry();
+    errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const makeDispatcher = (workerId = 'worker-1', overrides: Partial<DispatcherConfig> = {}) =>
+    new InProcessEventDispatcher(
+      outbox,
+      mapper,
+      registry,
+      new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock),
+      clock,
+      { ...config, ...overrides },
+      { workerId, jitter: () => 0 },
+    );
+
+  /** Simulates a committed transaction: the outbox row exists, nobody has delivered it yet. */
+  async function commitEvent(type = 'sample.created', n = 1): Promise<string> {
+    const event = eventOf(type, { type: 'Sample', id: ids.next(), productId: null }, { n }, ctx);
+    await outbox.create([mapper.toDocument(event, { aggregateVersion: 1 })]);
+    return event.id;
+  }
+  const row = (id: string) => outbox.findById(toBinary(id)).lean();
+
+  it('delivers a pending event to its handler and marks it published', async () => {
+    const handler = new RecordingHandler('audit');
+    registry.register(handler);
+    const id = await commitEvent();
+
+    expect(await makeDispatcher().drain()).toBe(1);
+
+    expect(handler.ids).toEqual([id]);
+    expect(await row(id)).toMatchObject({ status: 'published', attempts: 1, publishedAt: clock.now(), claimedBy: 'worker-1', leaseExpiresAt: null, lastError: null });
+  });
+
+  it('only calls handlers that react to the event type, and marks an event nobody handles as published', async () => {
+    const wildcard = new RecordingHandler('audit', '*');
+    const renames = new RecordingHandler('renames', ['sample.renamed']);
+    registry.register(wildcard);
+    registry.register(renames);
+    const created = await commitEvent('sample.created');
+    const renamed = await commitEvent('sample.renamed');
+
+    await makeDispatcher().drain();
+
+    expect(wildcard.ids).toEqual([created, renamed]);
+    expect(renames.ids).toEqual([renamed]);
+
+    const lonely = new EventHandlerRegistry();
+    const dispatcher = new InProcessEventDispatcher(outbox, mapper, lonely, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), clock, config, { workerId: 'w', jitter: () => 0 });
+    const orphan = await commitEvent();
+    await dispatcher.drain();
+    expect((await row(orphan))?.status).toBe('published');
+  });
+
+  it('delivers in creation order', async () => {
+    const handler = new RecordingHandler('audit');
+    registry.register(handler);
+    const first = await commitEvent();
+    const second = await commitEvent();
+    const third = await commitEvent();
+    await makeDispatcher().drain();
+    expect(handler.ids).toEqual([first, second, third]);
+  });
+
+  it('works through the backlog in batches', async () => {
+    registry.register(new RecordingHandler('audit'));
+    await commitEvent();
+    await commitEvent();
+    await commitEvent();
+    const dispatcher = makeDispatcher('w', { batchSize: 2 });
+    expect(await dispatcher.drain()).toBe(2);
+    expect(await dispatcher.drain()).toBe(1);
+    expect(await dispatcher.drain()).toBe(0);
+  });
+
+  describe('failures', () => {
+    it('returns the event to pending with exponential backoff and a sanitized error', async () => {
+      const handler = new RecordingHandler('audit');
+      handler.failWith = Object.assign(new Error('E11000 dup key { email: "canary@example.test" }'), { code: 11000 });
+      registry.register(handler);
+      const id = await commitEvent();
+
+      await makeDispatcher().drain();
+
+      const failed = await row(id);
+      expect(failed).toMatchObject({ status: 'pending', attempts: 1, claimedBy: null, leaseExpiresAt: null, lastError: { name: 'Error', code: 11000 } });
+      expect(failed?.nextAttemptAt).toEqual(new Date(clock.now().getTime() + 1000)); // base * 2^0
+      expect(JSON.stringify(failed)).not.toContain('canary');
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('canary');
+    });
+
+    it('does not retry before nextAttemptAt, then retries and succeeds', async () => {
+      const handler = new RecordingHandler('audit');
+      handler.failWith = new Error('transient');
+      registry.register(handler);
+      const id = await commitEvent();
+      const dispatcher = makeDispatcher();
+      await dispatcher.drain();
+
+      expect(await dispatcher.drain()).toBe(0); // still backing off
+      clock.advance({ seconds: 1 });
+      handler.failWith = undefined;
+      expect(await dispatcher.drain()).toBe(1);
+      expect(handler.ids).toEqual([id]);
+      expect(await row(id)).toMatchObject({ status: 'published', attempts: 2, lastError: null });
+    });
+
+    it('doubles the delay on every attempt and caps it', async () => {
+      const handler = new RecordingHandler('audit');
+      handler.failWith = new Error('transient');
+      registry.register(handler);
+      const id = await commitEvent();
+      const dispatcher = makeDispatcher('w', { backoffCapMs: 1500 });
+      await dispatcher.drain();
+      clock.advance({ seconds: 1 });
+      await dispatcher.drain();
+      expect((await row(id))?.nextAttemptAt).toEqual(new Date(clock.now().getTime() + 1500)); // 2000 capped to 1500
+    });
+
+    it('marks the event failed at maxAttempts and never retries it', async () => {
+      const handler = new RecordingHandler('audit');
+      handler.failWith = new Error('permanent');
+      registry.register(handler);
+      const id = await commitEvent(); // maxAttempts is 3
+      const dispatcher = makeDispatcher();
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await dispatcher.drain();
+        clock.advance({ minutes: 5 });
+      }
+      expect(await row(id)).toMatchObject({ status: 'failed', attempts: 3, lastError: { name: 'Error' }, leaseExpiresAt: null });
+      expect(await dispatcher.drain()).toBe(0);
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('outbox_event_failed'));
+    });
+
+    it('does not repeat the effect of a handler that already succeeded when another handler fails', async () => {
+      const audit = new RecordingHandler('audit');
+      const flaky = new RecordingHandler('flaky');
+      flaky.failWith = new Error('transient');
+      registry.register(audit);
+      registry.register(flaky);
+      const id = await commitEvent();
+      const dispatcher = makeDispatcher();
+      await dispatcher.drain();
+      clock.advance({ seconds: 1 });
+      flaky.failWith = undefined;
+      await dispatcher.drain();
+      expect(audit.ids).toEqual([id]); // delivered once: the inbox ignored the redelivery
+      expect(flaky.ids).toEqual([id]);
+      expect((await row(id))?.status).toBe('published');
+    });
+  });
+
+  describe('crash recovery (the sweeper)', () => {
+    it('delivers events committed while no dispatcher was running, as soon as one starts', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const id = await commitEvent(); // the process died after commit and before dispatch
+      await makeDispatcher('after-restart').drain();
+      expect(handler.ids).toEqual([id]);
+    });
+
+    it('absorbs a crash after the handler ran but before the event was marked published', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const id = await commitEvent();
+      await makeDispatcher().drain();
+      // Simulate the lost update: the row is still pending although the handler already committed its inbox row.
+      await outbox.updateOne({ _id: toBinary(id) }, { $set: { status: 'pending', publishedAt: null } });
+      await makeDispatcher('after-restart').drain();
+      expect(handler.ids).toEqual([id]); // not twice
+      expect((await row(id))?.status).toBe('published');
+    });
+
+    it('reclaims an event whose claiming worker died once its lease expired, and not before', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const id = await commitEvent();
+      await outbox.updateOne(
+        { _id: toBinary(id) },
+        { $set: { status: 'claimed', claimedBy: 'dead-worker', attempts: 1, leaseExpiresAt: new Date(clock.now().getTime() + 30_000) } },
+      );
+      const dispatcher = makeDispatcher('survivor');
+      expect(await dispatcher.drain()).toBe(0); // the lease is still valid
+      clock.advance({ seconds: 31 });
+      expect(await dispatcher.drain()).toBe(1);
+      expect(handler.ids).toEqual([id]);
+      expect(await row(id)).toMatchObject({ status: 'published', claimedBy: 'survivor', attempts: 2 });
+    });
+
+    it('never delivers twice when two dispatchers drain concurrently', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const created = await Promise.all(Array.from({ length: 10 }, () => commitEvent()));
+      await Promise.all([makeDispatcher('a').drain(), makeDispatcher('b').drain()]);
+      expect([...handler.ids].sort()).toEqual([...created].sort());
+      expect(await outbox.countDocuments({ status: 'published' })).toBe(10);
+    });
+  });
+
+  describe('lifecycle', () => {
+    it('delivers committed events from the loop after a nudge, and stops cleanly', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const dispatcher = makeDispatcher();
+      dispatcher.start();
+      const id = await commitEvent();
+      dispatcher.nudge();
+      await vi.waitFor(() => expect(handler.ids).toEqual([id]));
+      await dispatcher.stop();
+      const after = await commitEvent();
+      dispatcher.nudge();
+      await dispatcher.drain(); // a stopped loop does nothing by itself; draining by hand still works
+      expect(handler.ids).toEqual([id, after]);
+    });
+
+    it('sweeps on start without any nudge', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const id = await commitEvent();
+      const dispatcher = makeDispatcher();
+      dispatcher.start();
+      await vi.waitFor(() => expect(handler.ids).toEqual([id]));
+      await dispatcher.stop();
+    });
+
+    it('survives a failing tick and keeps polling', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const dispatcher = makeDispatcher();
+      const drain = vi.spyOn(dispatcher, 'drain').mockRejectedValueOnce(new Error('mongo down'));
+      dispatcher.start();
+      const id = await commitEvent();
+      await vi.waitFor(() => expect(handler.ids).toEqual([id]));
+      await dispatcher.stop();
+      expect(drain).toHaveBeenCalledTimes(Math.max(2, drain.mock.calls.length));
+    });
+  });
+});

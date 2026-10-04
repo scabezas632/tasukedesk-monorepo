@@ -1,0 +1,8 @@
+/** Injection tokens of the eventing infrastructure (wiring only). */
+export const OUTBOX_MODEL = Symbol('OutboxModel');
+export const INBOX_MODEL = Symbol('InboxModel');
+export const EVENT_SCHEMA_REGISTRY = Symbol('EventSchemaRegistry');
+export const EVENT_HANDLER_REGISTRY = Symbol('EventHandlerRegistry');
+export const AGGREGATE_WRITER = Symbol('AggregateWriter');
+export const INBOX = Symbol('Inbox');
+export const EVENT_DISPATCHER = Symbol('EventDispatcher');

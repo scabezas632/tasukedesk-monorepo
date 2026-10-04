@@ -1,0 +1,73 @@
+import { hostname } from 'node:os';
+import { Module } from '@nestjs/common';
+import type { Connection, Model } from 'mongoose';
+import type { Clock } from '../kernel/clock.js';
+import { CLOCK } from '../shared.tokens.js';
+import { SharedModule } from '../shared.module.js';
+import { EventDispatcherLifecycle } from './messaging/event-dispatcher.lifecycle.js';
+import { EventHandlerRegistry } from './messaging/event-handler-registry.js';
+import { DEFAULT_DISPATCHER_CONFIG, InProcessEventDispatcher } from './messaging/in-process-event-dispatcher.js';
+import {
+  AGGREGATE_WRITER,
+  EVENT_DISPATCHER,
+  EVENT_HANDLER_REGISTRY,
+  EVENT_SCHEMA_REGISTRY,
+  INBOX,
+  INBOX_MODEL,
+  OUTBOX_MODEL,
+} from './messaging/messaging.tokens.js';
+import { AggregateWriter } from './persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from './persistence/event-schema-registry.js';
+import { InboxSchema } from './persistence/inbox.schema.js';
+import type { InboxDoc } from './persistence/inbox.schema.js';
+import { MongoInbox } from './persistence/mongo-inbox.js';
+import { MongoModule } from './persistence/mongo.module.js';
+import type { MongoTransactionRunner } from './persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from './persistence/outbox.mapper.js';
+import { OutboxSchema } from './persistence/outbox.schema.js';
+import type { OutboxDoc } from './persistence/outbox.schema.js';
+import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens.js';
+
+/**
+ * Outbox, inbox and the in-process dispatcher (ADR-0021). Contexts import this module to get the
+ * `AGGREGATE_WRITER` (aggregate + events in one transaction), register the payload contract of their events in
+ * `EVENT_SCHEMA_REGISTRY` and their handlers in `EVENT_HANDLER_REGISTRY` from their own `onModuleInit`.
+ * Phase 2 swaps `EVENT_DISPATCHER` for the RabbitMQ relay; nothing else here changes.
+ */
+@Module({
+  imports: [MongoModule, SharedModule],
+  providers: [
+    { provide: OUTBOX_MODEL, useFactory: (connection: Connection) => connection.model<OutboxDoc>('Outbox', OutboxSchema), inject: [MONGO_CONNECTION] },
+    { provide: INBOX_MODEL, useFactory: (connection: Connection) => connection.model<InboxDoc>('Inbox', InboxSchema), inject: [MONGO_CONNECTION] },
+    { provide: EVENT_SCHEMA_REGISTRY, useFactory: () => new EventSchemaRegistry() },
+    { provide: EVENT_HANDLER_REGISTRY, useFactory: () => new EventHandlerRegistry() },
+    {
+      provide: AGGREGATE_WRITER,
+      useFactory: (tx: MongoTransactionRunner, outbox: Model<OutboxDoc>, schemas: EventSchemaRegistry) =>
+        new AggregateWriter(tx, outbox, new OutboxMapper(schemas)),
+      inject: [UNIT_OF_WORK, OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY],
+    },
+    {
+      provide: INBOX,
+      useFactory: (tx: MongoTransactionRunner, inbox: Model<InboxDoc>, clock: Clock) => new MongoInbox(tx, inbox, clock),
+      inject: [UNIT_OF_WORK, INBOX_MODEL, CLOCK],
+    },
+    {
+      provide: EVENT_DISPATCHER,
+      useFactory: (
+        outbox: Model<OutboxDoc>,
+        schemas: EventSchemaRegistry,
+        handlers: EventHandlerRegistry,
+        inbox: MongoInbox,
+        clock: Clock,
+      ) =>
+        new InProcessEventDispatcher(outbox, new OutboxMapper(schemas), handlers, inbox, clock, DEFAULT_DISPATCHER_CONFIG, {
+          workerId: `${hostname()}:${process.pid}`,
+        }),
+      inject: [OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, CLOCK],
+    },
+    EventDispatcherLifecycle,
+  ],
+  exports: [AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, EVENT_DISPATCHER, INBOX],
+})
+export class EventingModule {}
