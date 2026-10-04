@@ -1,0 +1,31 @@
+# Local development services (ADR-0022). The API runs on the host and connects with
+# directConnection=true. RabbitMQ is added in Phase 2.
+services:
+  mongo:
+    # 8.0 refuses to start on Linux kernel >= 6.19 (SERVER-121912); 8.2 runs.
+    image: mongo:8.2
+    # Single-node replica set: required for transactions (ADR-0021).
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # Idempotent: initiates the replica set when it is not initiated yet and reports
+      # healthy only once this node is the writable primary.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status() } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }
+          if (!db.hello().isWritablePrimary) { quit(1) }
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  mongo-data:
