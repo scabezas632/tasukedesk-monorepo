@@ -2,6 +2,14 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // Messages name fields and ids only: never a company name (free text) nor a domain a person typed (golden rule 7).
 
+/** The registry of companies is shared by every product, so only a platform admin keeps it (like products, agents and API keys; ADR-0032). */
+export class CompanyAdministrationNotAllowedError extends DomainError {
+  readonly code = 'COMPANY_ADMINISTRATION_NOT_ALLOWED';
+  constructor(readonly required: 'PLATFORM_ADMIN') {
+    super(`This action requires ${required}`);
+  }
+}
+
 export class CompanyNotFoundError extends DomainError {
   readonly code = 'COMPANY_NOT_FOUND';
   constructor(companyId: string) {

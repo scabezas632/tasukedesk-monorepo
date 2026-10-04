@@ -2,6 +2,14 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // Messages name fields and ids only: never an address, a display name or an external user id (golden rule 7).
 
+/** The contacts context has its own error so that it never imports the products or identity domains (ADR-0032). */
+export class ContactAdministrationNotAllowedError extends DomainError {
+  readonly code = 'CONTACT_ADMINISTRATION_NOT_ALLOWED';
+  constructor(readonly required: 'PRODUCT_ADMIN') {
+    super(`This action requires ${required}`);
+  }
+}
+
 export class ContactNotFoundError extends DomainError {
   readonly code = 'CONTACT_NOT_FOUND';
   constructor(contactId: string) {

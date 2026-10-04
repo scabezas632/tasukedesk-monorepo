@@ -12,6 +12,11 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persist
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { AddCompanyDomain } from './application/add-company-domain.js';
+import { CompanyAdministrationPolicy } from './application/company-administration.policy.js';
+import { ContactAdministrationPolicy } from './application/contact-administration.policy.js';
+import { CreateCompany } from './application/create-company.js';
+import { LinkContactToCompany } from './application/link-contact-to-company.js';
 import { ResolveContact } from './application/resolve-contact.js';
 import type { CompanyRepository } from './domain/company.repository.js';
 import type { ContactRepository } from './domain/contact.repository.js';
@@ -38,8 +43,9 @@ class ContactsEventRegistration implements OnModuleInit {
 /**
  * Contacts context (docs/03, ADR-0023): companies and contacts, and the `ResolveContact` chain that turns a product's
  * signed token, an e-mail address or an API caller into a contact. Everything personal about a contact stays in the
- * contact (never in an event, a log or the audit trail). No HTTP endpoints of its own yet: the use cases are exported for
- * the ticket intake of a later slice and for customer authentication.
+ * contact (never in an event, a log or the audit trail). No HTTP endpoints of its own yet: the use cases (`ResolveContact`,
+ * `CreateCompany`, `AddCompanyDomain`, `LinkContactToCompany`) are exported for the admin API and the ticket intake of
+ * later slices and for customer authentication.
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule],
@@ -63,8 +69,27 @@ class ContactsEventRegistration implements OnModuleInit {
         new ResolveContact(contacts, companies, providers, uow, contexts),
       inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    { provide: CompanyAdministrationPolicy, useFactory: () => new CompanyAdministrationPolicy() },
+    { provide: ContactAdministrationPolicy, useFactory: () => new ContactAdministrationPolicy() },
+    {
+      provide: CreateCompany,
+      useFactory: (companies: CompanyRepository, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new CreateCompany(companies, policy, uow, contexts),
+      inject: [COMPANY_REPOSITORY, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: AddCompanyDomain,
+      useFactory: (companies: CompanyRepository, providers: FreeEmailProviders, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new AddCompanyDomain(companies, providers, policy, uow, contexts),
+      inject: [COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: LinkContactToCompany,
+      useFactory: (contacts: ContactRepository, companies: CompanyRepository, policy: ContactAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new LinkContactToCompany(contacts, companies, policy, uow, contexts),
+      inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, ContactAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     ContactsEventRegistration,
   ],
-  exports: [ResolveContact, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS],
+  exports: [ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS],
 })
 export class ContactsModule {}

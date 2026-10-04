@@ -9,13 +9,14 @@ import {
   TokenExchangeDisabledError,
 } from '../../../../identity/domain/identity.errors.js';
 import {
+  CompanyAdministrationNotAllowedError,
   CompanyDomainTakenError,
   CompanyNameTakenError,
   CompanyNotFoundError,
   FreeEmailDomainNotAllowedError,
   InvalidCompanyDataError,
 } from '../../../../contacts/domain/company.errors.js';
-import { ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
+import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
@@ -99,6 +100,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CompanyNotFoundError('00000000-0000-7000-8000-0000000000dd'), 404, 'Company not found', 'COMPANY_NOT_FOUND'],
     [new InvalidCompanyDataError('domain'), 422, 'Invalid company data', 'INVALID_COMPANY_DATA'],
     [new FreeEmailDomainNotAllowedError(), 422, 'Free email domain not allowed', 'FREE_EMAIL_DOMAIN_NOT_ALLOWED'],
+    [new CompanyAdministrationNotAllowedError('PLATFORM_ADMIN'), 403, 'Company administration not allowed', 'COMPANY_ADMINISTRATION_NOT_ALLOWED'],
+    [new ContactAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Contact administration not allowed', 'CONTACT_ADMINISTRATION_NOT_ALLOWED'],
     [new CompanyNameTakenError(), 409, 'Company name taken', 'COMPANY_NAME_TAKEN'],
     [new CompanyDomainTakenError(), 409, 'Company domain taken', 'COMPANY_DOMAIN_TAKEN'],
     [new ContactNotFoundError('00000000-0000-7000-8000-0000000000cc'), 404, 'Contact not found', 'CONTACT_NOT_FOUND'],
