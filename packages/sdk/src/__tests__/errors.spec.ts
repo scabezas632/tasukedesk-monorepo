@@ -113,16 +113,21 @@ describe('toApiError body handling', () => {
    */
   function trackedResponse(status: number, contentType: string, payload: string) {
     const state = { cancelled: false, pulled: false };
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        state.pulled = true;
-        controller.enqueue(new TextEncoder().encode(payload));
-        controller.close();
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          state.pulled = true;
+          controller.enqueue(new TextEncoder().encode(payload));
+          controller.close();
+        },
+        cancel() {
+          state.cancelled = true;
+        },
       },
-      cancel() {
-        state.cancelled = true;
-      },
-    });
+      // highWaterMark 0: pull runs only when a reader asks. The default (1) pulls once at construction, which
+      // would make `pulled` true no matter what the code under test does.
+      { highWaterMark: 0 },
+    );
     return { state, response: new Response(body, { status, headers: { 'content-type': contentType } }) };
   }
 
@@ -131,6 +136,7 @@ describe('toApiError body handling', () => {
     ['JSON that is not a problem', 400, 'application/json', '{"message":"x"}'],
   ])('cancels the body of %s without reading it', async (_, status, contentType, payload) => {
     const { response, state } = trackedResponse(status, contentType, payload);
+    await new Promise((resolve) => setTimeout(resolve, 0)); // a slow caller: a stream that pulls eagerly would have been read by now
     await toApiError(response);
     // Cancelling is what releases the connection; reading it would buffer an arbitrary proxy page.
     expect(state.cancelled).toBe(true);

@@ -145,18 +145,24 @@ describe('MongoTransactionRunner', () => {
 
     let aWrote!: () => void;
     const aHasWritten = new Promise<void>((resolve) => (aWrote = resolve));
+    let bWasRerun!: () => void;
+    const bRerun = new Promise<void>((resolve) => (bWasRerun = resolve));
 
     // A holds an uncommitted write on the document until B has hit the conflict and been re-run once.
     const a = runner.run(async () => {
       await increment();
       aWrote();
-      const deadline = Date.now() + 20_000;
-      while (bAttempts < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
+      // Signal, not polling. The race only bounds the wait if the driver never re-runs B, so that failure is
+      // reported by the assertion below within seconds instead of at the test timeout.
+      let giveUp: NodeJS.Timeout | undefined;
+      await Promise.race([bRerun, new Promise((resolve) => (giveUp = setTimeout(resolve, 10_000)))]);
+      clearTimeout(giveUp);
       return Ok(undefined);
     });
     await aHasWritten;
     const b = runner.run(async () => {
       bAttempts += 1;
+      if (bAttempts === 2) bWasRerun();
       await increment();
       return Ok(undefined);
     });

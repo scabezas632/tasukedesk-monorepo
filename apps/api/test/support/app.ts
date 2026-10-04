@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose from 'mongoose';
+import type { Connection } from 'mongoose';
 import { inject } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
+import { uriForDatabase } from './mongo-uri.js';
 import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
 import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
 import type { Clock } from '../../src/shared/kernel/clock.js';
@@ -33,7 +35,7 @@ export interface TestAppOptions {
 }
 
 /** The URI of the shared replica set pointing at one database. */
-export const uriFor = (dbName: string): string => inject('mongoUri').replace('/?', `/${dbName}?`);
+export const uriFor = (dbName: string): string => uriForDatabase(inject('mongoUri'), dbName);
 
 /**
  * The real AppModule over its own database of the in-memory replica set. Config is replaced through the
@@ -50,17 +52,31 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
-  configureApp(app);
-  await app.init();
+  try {
+    configureApp(app);
+    await app.init();
+  } catch (error) {
+    // A failed boot (database down) must not leak the half-started app: its shutdown hooks release what opened.
+    await app.close().catch(() => undefined);
+    throw error;
+  }
   return {
     app,
     dbName,
     get: <T>(token: symbol | Type<T>): T => app.get<T>(token, { strict: false }),
     async close() {
-      const cleanup = await mongoose.createConnection(inject('mongoUri'), { dbName }).asPromise();
-      await app.close();
-      await cleanup.dropDatabase();
-      await cleanup.close();
+      let cleanup: Connection | undefined;
+      try {
+        await app.close();
+      } finally {
+        // Whatever happened to the app, drop the database and never leave this connection open.
+        try {
+          cleanup = await mongoose.createConnection(inject('mongoUri'), { dbName }).asPromise();
+          await cleanup.dropDatabase();
+        } finally {
+          await cleanup?.close();
+        }
+      }
     },
   };
 }

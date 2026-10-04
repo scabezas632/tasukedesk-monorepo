@@ -2,9 +2,10 @@ import { Test } from '@nestjs/testing';
 import { problemDetailsSchema, readinessStatusSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { InvalidEnvironmentError } from '../src/config/env.js';
+import { MongoConnectionLifecycle } from '../src/shared/infrastructure/persistence/mongo-connection.lifecycle.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
@@ -94,8 +95,11 @@ describe('boot', () => {
   });
 
   it('fails the boot when MongoDB is unreachable, without echoing the connection string', async () => {
+    const shutdown = vi.spyOn(MongoConnectionLifecycle.prototype, 'onApplicationShutdown');
     const attempt = createTestApp({ uri: 'mongodb://user:s3cr3t@127.0.0.1:1/tasuke', serverSelectionTimeoutMs: 300 });
     const error = await attempt.catch((e: unknown) => e);
+    expect(shutdown).toHaveBeenCalled(); // the half-started app was closed, not leaked
+    shutdown.mockRestore();
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain('Cannot connect to MongoDB');
     expect(String((error as Error).stack)).not.toContain('s3cr3t');
