@@ -33,6 +33,17 @@ export class StatusArchivedError extends DomainError {
 }
 
 /**
+ * ADR-0027: a published workflow version is never rewritten, so a status that the CURRENT version points at cannot be
+ * archived from under it. The admin first publishes a version without that status; older versions are history.
+ */
+export class StatusReferencedByWorkflowError extends DomainError {
+  readonly code = 'STATUS_REFERENCED_BY_WORKFLOW';
+  constructor() {
+    super('The current workflow version points at the status: publish a version without it first');
+  }
+}
+
+/**
  * ADR-0002, ADR-0020: what keeps a product's catalog usable. The default `NEW` status takes new tickets, a status that
  * holds a sync role is where escalations move tickets, and a category never loses its last active status.
  */

@@ -10,7 +10,7 @@ import {
 } from '../../../../identity/domain/identity.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
-import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../../../../products/domain/status.errors.js';
+import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
 import { SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
@@ -85,6 +85,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new StatusArchiveNotAllowedError('SYNC_ROLE'), 409, 'Status archive not allowed', 'STATUS_ARCHIVE_NOT_ALLOWED'],
     [new StatusNameTakenError(), 409, 'Status name taken', 'STATUS_NAME_TAKEN'],
     [new StatusNotFoundError(), 404, 'Status not found', 'STATUS_NOT_FOUND'],
+    [new StatusReferencedByWorkflowError(), 409, 'Status referenced by workflow', 'STATUS_REFERENCED_BY_WORKFLOW'],
     [new SolvedTransitionRequiresValidatorError(), 422, 'Solved transition requires validator', 'SOLVED_TRANSITION_REQUIRES_VALIDATOR'],
     [new TransitionStatusNotAvailableError(), 422, 'Transition status not available', 'TRANSITION_STATUS_NOT_AVAILABLE'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {

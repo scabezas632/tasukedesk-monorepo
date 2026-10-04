@@ -17,7 +17,14 @@ import {
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../../products/domain/product.errors.js';
-import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../../../products/domain/status.errors.js';
+import {
+  InvalidStatusDataError,
+  StatusArchivedError,
+  StatusArchiveNotAllowedError,
+  StatusNameTakenError,
+  StatusNotFoundError,
+  StatusReferencedByWorkflowError,
+} from '../../../products/domain/status.errors.js';
 import { InvalidWorkflowDataError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../products/domain/workflow.errors.js';
 import { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, TopicNotFoundError } from '../../../products/domain/topic.errors.js';
 import {
@@ -70,6 +77,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [StatusNameTakenError, 409, 'Status name taken'],
   [StatusArchivedError, 409, 'Status archived'],
   [StatusArchiveNotAllowedError, 409, 'Status archive not allowed'],
+  [StatusReferencedByWorkflowError, 409, 'Status referenced by workflow'],
   [InvalidWorkflowDataError, 422, 'Invalid workflow data'],
   [TransitionStatusNotAvailableError, 422, 'Transition status not available'],
   [SolvedTransitionRequiresValidatorError, 422, 'Solved transition requires validator'],

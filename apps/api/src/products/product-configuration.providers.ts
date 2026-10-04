@@ -64,11 +64,17 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [TOPIC_MODEL, AGGREGATE_WRITER],
   },
   { provide: ProductConfigurationPolicy, useFactory: () => new ProductConfigurationPolicy() },
-  ...[AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus].map((useCase) => ({
+  ...[AddStatus, RenameStatus, SetDefaultNewStatus].map((useCase) => ({
     provide: useCase,
     useFactory: (catalogs: StatusCatalogRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(catalogs, policy, uow, contexts),
     inject: [STATUS_CATALOG_REPOSITORY, ...COMMON],
   })),
+  {
+    provide: ArchiveStatus,
+    useFactory: (catalogs: StatusCatalogRepository, workflows: WorkflowRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new ArchiveStatus(catalogs, workflows, policy, uow, contexts),
+    inject: [STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, ...COMMON],
+  },
   {
     provide: PublishWorkflowVersion,
     useFactory: (workflows: WorkflowRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>

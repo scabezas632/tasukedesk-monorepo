@@ -121,7 +121,8 @@ How it is modeled (ADR-0027), all in `products`:
   that span statuses hold under one version. Statuses are archived, never deleted; the default `NEW`, a sync-role
   holder and the last active status of a category cannot be archived (`StatusArchiveNotAllowedError.reason`).
   Use cases: `AddStatus`, `RenameStatus`, `ArchiveStatus`, `SetDefaultNewStatus` (`PRODUCT_ADMIN` of the product,
-  `ProductConfigurationPolicy`). `StatusCategory` lives in the shared kernel.
+  `ProductConfigurationPolicy`). `ArchiveStatus` also refuses a status the CURRENT workflow version points at
+  (`StatusReferencedByWorkflowError`): publish a version without it first (ADR-0027). `StatusCategory` lives in the shared kernel.
 - **`Workflow`**: one immutable, insert-only document per published version (`number`, unique per product).
   `PublishWorkflowVersion` takes the whole graph and `basedOnVersion`; transitions join active statuses only, carry
   conditions (`minimumRole`, `assigneeOnly`, `teamIds`) and validators as data, and every way into `SOLVED` must carry

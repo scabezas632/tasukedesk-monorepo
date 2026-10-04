@@ -11,6 +11,7 @@ import { PublishWorkflowVersion } from '../src/products/application/publish-work
 import { RenameStatus } from '../src/products/application/rename-status.js';
 import { RenameTopic } from '../src/products/application/rename-topic.js';
 import { SetDefaultNewStatus } from '../src/products/application/set-default-new-status.js';
+import { StatusReferencedByWorkflowError } from '../src/products/domain/status.errors.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import type { WorkflowRepository } from '../src/products/domain/workflow.repository.js';
 import { STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY } from '../src/products/products.tokens.js';
@@ -22,7 +23,7 @@ import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
-import { expectOk } from './support/result.js';
+import { expectErr, expectOk } from './support/result.js';
 
 const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
@@ -79,9 +80,12 @@ describe('a product and its configuration through the app', () => {
     const productAdmin = adminOf(productId);
     const { statusId } = expectOk(await testApp.get(AddStatus).execute({ actor: productAdmin, productId, name: 'Esperando proveedor', category: 'WAITING_CUSTOMER' }));
     const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
-    const inProgress = catalog.statuses.find((s) => s.name === 'En progreso')!.id;
+    const [nuevo, inProgress] = ['Nuevo', 'En progreso'].map((name) => catalog.statuses.find((s) => s.name === name)!.id) as [string, string];
     expectOk(await testApp.get(RenameStatus).execute({ actor: productAdmin, productId, statusId, name: 'Esperando a un tercero' }));
     expectOk(await testApp.get(PublishWorkflowVersion).execute({ actor: productAdmin, productId, basedOnVersion: 1, transitions: [{ fromStatusId: inProgress, toStatusId: statusId }, { fromStatusId: statusId, toStatusId: inProgress }] }));
+    // ADR-0027: version 2 points at the status, so it cannot be archived until a version without it is published.
+    expectErr(await testApp.get(ArchiveStatus).execute({ actor: productAdmin, productId, statusId }), StatusReferencedByWorkflowError);
+    expectOk(await testApp.get(PublishWorkflowVersion).execute({ actor: productAdmin, productId, basedOnVersion: 2, transitions: [{ fromStatusId: nuevo, toStatusId: inProgress }] }));
     expectOk(await testApp.get(ArchiveStatus).execute({ actor: productAdmin, productId, statusId }));
     const recibido = expectOk(await testApp.get(AddStatus).execute({ actor: productAdmin, productId, name: 'Recibido', category: 'NEW' })).statusId;
     expectOk(await testApp.get(SetDefaultNewStatus).execute({ actor: productAdmin, productId, statusId: recibido }));
@@ -89,14 +93,18 @@ describe('a product and its configuration through the app', () => {
     expectOk(await testApp.get(RenameTopic).execute({ actor: productAdmin, topicId, name: 'Cobros' }));
     expectOk(await testApp.get(ArchiveTopic).execute({ actor: productAdmin, topicId }));
 
-    expect((await workflows.findCurrent(productId)).unwrap().number).toBe(2);
+    expect((await workflows.findCurrent(productId)).unwrap().number).toBe(3);
     expect((await workflows.findVersion(productId, 1)).unwrap().toSnapshot().transitions).toHaveLength(11); // version 1 is untouched
+    expect((await workflows.findVersion(productId, 2)).unwrap().toSnapshot().transitions).toHaveLength(2); // and so is version 2, which still points at the archived status
     await dispatcher.drain();
-    const types = (await connection.collection('audit_entries').find({}).sort({ _id: 1 }).toArray()).map((e) => e['eventType'] as string);
-    expect(types).toEqual(expect.arrayContaining([
-      'products.status-added', 'products.status-renamed', 'products.status-archived', 'products.default-new-status-changed',
-      'products.workflow-version-published', 'products.topic-added', 'products.topic-renamed', 'products.topic-archived',
-    ]));
+    const types = (await connection.collection('audit_entries').find({}).toArray()).map((e) => e['eventType'] as string);
+    // Exactly what happened, once each: a refused archiving and a duplicate delivery would both show up here.
+    expect([...types].sort()).toEqual([
+      'products.product-created', 'products.status-catalog-seeded',
+      'products.status-added', 'products.status-added', 'products.status-renamed', 'products.status-archived', 'products.default-new-status-changed',
+      'products.workflow-version-published', 'products.workflow-version-published', 'products.workflow-version-published',
+      'products.topic-added', 'products.topic-renamed', 'products.topic-archived',
+    ].sort());
     expect(JSON.stringify(await connection.collection('audit_entries').find({}).toArray())).not.toMatch(/Esperando a un tercero|Recibido|Facturación|Cobros/);
   });
 });

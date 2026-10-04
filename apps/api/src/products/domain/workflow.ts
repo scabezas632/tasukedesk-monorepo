@@ -165,6 +165,11 @@ export class Workflow extends AggregateRoot<string> {
     return this.state.number;
   }
 
+  /** Whether any transition of this version starts or ends at the status. */
+  referencesStatus(statusId: string): boolean {
+    return this.state.transitions.some((t) => t.fromStatusId === statusId || t.toStatusId === statusId);
+  }
+
   toSnapshot(): WorkflowSnapshot {
     return { ...copy(this.state), version: this.version };
   }

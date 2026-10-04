@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory-workflow.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -10,8 +11,9 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
-import { InvalidStatusDataError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../../domain/status.errors.js';
+import { InvalidStatusDataError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../domain/status.errors.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
+import { Workflow } from '../../domain/workflow.js';
 import { AddStatus } from '../add-status.js';
 import { ArchiveStatus } from '../archive-status.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -30,6 +32,8 @@ const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PROD
 
 describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
   let catalogs: InMemoryStatusCatalogRepository;
+  let workflows: InMemoryWorkflowRepository;
+  let contexts: DefaultDomainContextFactory;
   let add: AddStatus;
   let rename: RenameStatus;
   let archive: ArchiveStatus;
@@ -42,14 +46,19 @@ describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
 
   beforeEach(async () => {
     catalogs = new InMemoryStatusCatalogRepository();
-    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    workflows = new InMemoryWorkflowRepository();
+    contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
     add = new AddStatus(catalogs, policy, uow, contexts);
     rename = new RenameStatus(catalogs, policy, uow, contexts);
-    archive = new ArchiveStatus(catalogs, policy, uow, contexts);
+    archive = new ArchiveStatus(catalogs, workflows, policy, uow, contexts);
     setDefault = new SetDefaultNewStatus(catalogs, policy, uow, contexts);
-    expectOk(await catalogs.save(StatusCatalog.seed(PRODUCT, contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } })).catalog));
+    const system = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+    const seeded = StatusCatalog.seed(PRODUCT, system);
+    expectOk(await catalogs.save(seeded.catalog));
+    expectOk(await workflows.save(Workflow.seedDefault(PRODUCT, seeded.ids, seeded.catalog, system))); // every product is born with version 1
     catalogs.outbox.length = 0;
+    workflows.outbox.length = 0;
   });
 
   describe('AddStatus', () => {
@@ -93,6 +102,42 @@ describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
       expectOk(await archive.execute({ actor: admin, productId: PRODUCT, statusId }));
       expect((await snapshot()).statuses.find((s) => s.id === statusId)).toMatchObject({ archived: true });
       expect(events()).toEqual(['products.status-archived']);
+    });
+
+    // ADR-0027: a published version is never rewritten, so a status it points at must leave the flow first (a new version
+    // without it), then it can be archived. Only the CURRENT version counts: the older ones are history.
+    describe('a status the workflow points at', () => {
+      const publishVersion = async (basedOn: number | null, edges: ReadonlyArray<readonly [string, string]>): Promise<void> => {
+        const catalog = (await catalogs.findByProduct(PRODUCT)).unwrap();
+        const input = { productId: PRODUCT, basedOn, transitions: edges.map(([fromStatusId, toStatusId]) => ({ fromStatusId, toStatusId })) };
+        expectOk(await workflows.save(expectOk(Workflow.publish(input, catalog, contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } })))));
+      };
+      const extraStatus = async (): Promise<string> => {
+        const { statusId } = expectOk(await add.execute({ actor: admin, productId: PRODUCT, name: 'Extra', category: 'OPEN' }));
+        catalogs.outbox.length = 0;
+        return statusId;
+      };
+
+      it.each([
+        ['as the destination of a transition', true],
+        ['as the origin of a transition', false],
+      ])('refuses to archive it when the current version points at it %s, writing nothing', async (_, asDestination) => {
+        const extra = await extraStatus();
+        const inProgress = await idOf('En progreso');
+        await publishVersion(1, [asDestination ? [inProgress, extra] : [extra, inProgress]]);
+        expectErr(await archive.execute({ actor: admin, productId: PRODUCT, statusId: extra }), StatusReferencedByWorkflowError);
+        expect((await snapshot()).statuses.find((s) => s.id === extra)).toMatchObject({ archived: false });
+        expect(events()).toEqual([]);
+      });
+
+      it('archives it once a version without it is published, and does not mind the older versions that still point at it', async () => {
+        const extra = await extraStatus();
+        const [nuevo, inProgress] = [await idOf('Nuevo'), await idOf('En progreso')];
+        await publishVersion(1, [[inProgress, extra]]); // version 2 points at it
+        await publishVersion(2, [[nuevo, inProgress]]); // version 3 does not
+        expectOk(await archive.execute({ actor: admin, productId: PRODUCT, statusId: extra }));
+        expect((await snapshot()).statuses.find((s) => s.id === extra)).toMatchObject({ archived: true });
+      });
     });
 
     it.each([

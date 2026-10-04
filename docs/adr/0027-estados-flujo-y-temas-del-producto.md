@@ -36,8 +36,15 @@ Cada versión publicada es un documento inmutable y de solo inserción, con índ
 - Condiciones (rol mínimo, solo asignado, equipos del mismo producto) y validadores son datos; los
   evalúa `ticketing` al mover un ticket. No hay post-acciones todavía.
 - Archivar un estado no reescribe versiones ya publicadas: `ticketing` debe tratar como no disponible
-  una transición hacia un estado archivado. Pendiente: impedir archivar un estado que referencia la
-  versión vigente.
+  una transición hacia un estado archivado.
+- No se archiva un estado que la versión **vigente** del flujo referencia, como origen o destino de una
+  transición (`StatusReferencedByWorkflowError`, `STATUS_REFERENCED_BY_WORKFLOW`, 409). Quien administra
+  publica antes una versión sin ese estado y después lo archiva; las versiones anteriores son historia y
+  no cuentan. Se eligió bloquear con un error tipado, y no archivar y reescribir, porque las versiones son
+  inmutables. Las reglas del propio catálogo (el `NEW` por defecto, un rol de sincronización, el último
+  estado de una categoría) se responden primero. Riesgo residual aceptado: una versión publicada en el mismo
+  instante que el archivado puede quedar apuntando a un estado archivado, porque viven en documentos
+  distintos; `ticketing` ya trata esa transición como no disponible.
 
 ### Temas (`Topic`)
 Lista plana por producto; cada tema es su propio agregado porque su única regla transversal (dos
@@ -53,6 +60,10 @@ llevan ids, categorías y números de versión; nunca nombres de estados, temas 
   tiene decenas de estados, no miles.
 - Los tickets solo guardan ids de estado y número de versión: renombrar o archivar no los reescribe.
 - Queda por definir cómo se migran los tickets de un estado archivado y cómo se reasigna un rol de sincronización.
+- Un producto creado antes de la semilla (sin catálogo de estados ni flujo) no está soportado y no hay
+  relleno retroactivo: aún no existen datos de producción, y todo producto nace por `CreateProduct` con su
+  catálogo y su versión 1 en la misma transacción. Si apareciera uno, los casos de uso de estados y de
+  flujo responden `ProductNotFoundError` (sin catálogo no hay producto utilizable) en vez de operar a medias.
 
 ## Alternativas consideradas
 - **Un documento por estado:** más simple de persistir, pero la invariante "una categoría nunca queda
