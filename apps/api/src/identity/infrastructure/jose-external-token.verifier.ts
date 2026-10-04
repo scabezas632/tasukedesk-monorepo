@@ -5,8 +5,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ExternalIdentity, ExternalTokenVerifier } from '../application/ports/agent-tokens.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../domain/identity.errors.js';
-import type { ProviderUnavailableReason } from '../domain/identity.errors.js';
 import type { AgentIdentityProviderConfig } from './config/agent-auth.config.js';
+import { jwksUnavailableReason } from '../../shared/infrastructure/jose/jose-errors.js';
 import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason } from './jose-shared.js';
 
 /** Asymmetric only: `none` and the HS* family are never in the list (ADR-0016, golden rule 10). Frozen: nothing widens it at runtime. */
@@ -20,26 +20,6 @@ const MAX_SUBJECT_LENGTH = 255;
  */
 const remoteKeys = (provider: AgentIdentityProviderConfig): JWTVerifyGetKey =>
   createRemoteJWKSet(new URL(provider.jwksUri), { timeoutDuration: 3000, cooldownDuration: 30_000, cacheMaxAge: 600_000 });
-
-/** What the platform `fetch` throws for a refused connection, a DNS or a TLS failure: a `TypeError` with exactly this message (the real cause hangs off `cause`). */
-const isFetchFailure = (error: unknown): boolean => error instanceof TypeError && error.message === 'fetch failed';
-
-/** `jose` has no dedicated class for a non-200 or non-JSON key set answer: a bare `JOSEError` with these two messages. */
-const KEY_SET_ANSWER_MESSAGE = /^(Expected 200 OK from|Failed to parse) the JSON Web Key Set HTTP response/;
-const isBadKeySetAnswer = (error: unknown): boolean =>
-  error instanceof errors.JOSEError && error.code === 'ERR_JOSE_GENERIC' && KEY_SET_ANSWER_MESSAGE.test(error.message);
-
-/**
- * Why the provider's key set could not be used, or `undefined` when the error is something else. Only failures that
- * really are the provider's (timeout, unreachable, bad answer, bad document) qualify: every other `TypeError` or bare
- * `JOSEError` is a bug of ours and must stay a 500 (never a "provider unavailable" 503 that blames the provider).
- */
-function unavailableReason(error: unknown): ProviderUnavailableReason | undefined {
-  if (error instanceof errors.JWKSTimeout) return 'JWKS_TIMEOUT';
-  if (error instanceof errors.JWKSInvalid || error instanceof errors.JWKSMultipleMatchingKeys || error instanceof errors.JWKInvalid) return 'JWKS_INVALID';
-  if (isFetchFailure(error) || isBadKeySetAnswer(error)) return 'JWKS_FETCH_FAILED';
-  return undefined;
-}
 
 /**
  * `ExternalTokenVerifier` over `jose` (ADR-0016). Only issuers configured as agent providers are accepted, each
@@ -86,7 +66,7 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       const reason = credentialFailureReason(error);
       if (reason !== undefined) return Err(new AuthenticationFailedError(reason));
       if (error instanceof errors.JWKSNoMatchingKey) return Err(new AuthenticationFailedError('UNKNOWN_KEY'));
-      const unavailable = unavailableReason(error);
+      const unavailable = jwksUnavailableReason(error);
       if (unavailable !== undefined) return Err(new IdentityProviderUnavailableError(entry.provider.name, unavailable));
       throw error;
     }
