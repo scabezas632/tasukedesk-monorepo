@@ -1,8 +1,9 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { readinessStatusSchema } from '@tasuke/contracts';
 import type { ReadinessStatus } from '@tasuke/contracts';
 import type { ReadinessProbe } from '../../application/readiness-probe.js';
 import { READINESS_PROBE } from '../persistence/persistence.tokens.js';
+import { describeError } from '../safe-error-code.js';
 import { ApiOk } from './openapi/api-ok.decorator.js';
 import { ApiProblems } from './openapi/api-problems.decorator.js';
 
@@ -13,6 +14,8 @@ import { ApiProblems } from './openapi/api-problems.decorator.js';
  */
 @Controller({ path: 'health/ready', version: '1' })
 export class ReadinessController {
+  private readonly logger = new Logger(ReadinessController.name);
+
   constructor(@Inject(READINESS_PROBE) private readonly probe: ReadinessProbe) {}
 
   @Get()
@@ -21,8 +24,10 @@ export class ReadinessController {
   async ready(): Promise<ReadinessStatus> {
     try {
       await this.probe.check();
-    } catch {
-      // The cause is not forwarded: the filter answers a generic 503 problem and driver messages can echo values.
+    } catch (error) {
+      // The filter answers a generic 503 problem: driver messages can echo the URI or credentials. Operators get
+      // the classification (name and code) in the log; `warn` because a probe fails repeatedly while a dependency is down.
+      this.logger.warn(`readiness_check_failed ${describeError(error)}`);
       throw new ServiceUnavailableException();
     }
     return { status: 'ready' };

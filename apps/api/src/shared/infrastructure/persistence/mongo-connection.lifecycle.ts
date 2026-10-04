@@ -3,7 +3,7 @@ import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 import { mongoConfig } from '../../../config/mongo.config.js';
-import { safeErrorCode } from '../safe-error-code.js';
+import { classifyError } from '../safe-error-code.js';
 import { MONGO_CONNECTION } from './persistence.tokens.js';
 
 /**
@@ -27,8 +27,8 @@ export class MongoConnectionLifecycle implements OnModuleInit, OnApplicationShut
       await Promise.all(Object.values(this.connection.models).map((model) => model.init()));
     } catch (error) {
       // Driver messages can echo the connection string: log and rethrow only a classification.
-      const code = safeErrorCode(error);
-      const classification = `${error instanceof Error ? error.name : 'NonError'}${code === undefined ? '' : ` ${code}`}`;
+      const { name, code } = classifyError(error);
+      const classification = `${name}${code === undefined ? '' : ` ${code}`}`;
       this.logger.fatal(`mongo_connect_failed error=${classification}`);
       // eslint-disable-next-line preserve-caught-error -- the cause is dropped on purpose: driver errors can echo the connection string
       throw new Error(`Cannot connect to MongoDB (${classification})`);
