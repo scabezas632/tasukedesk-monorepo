@@ -1,0 +1,89 @@
+import { Schema } from 'mongoose';
+import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+export const TICKETS_COLLECTION = 'tickets';
+
+/**
+ * RETENTION (Ley 21.719, Phase 4, ADR-0021): what identifies the requester is kept apart so that an anonymizer clears it in one
+ * place: the `contact.pii` subdocument (name and address as they were when the ticket was opened). The company is an id and stays,
+ * and so do the other ids. The `externalId` is whatever the sender chose and is NOT personal data of the contact by construction,
+ * but a sender may put anything in it: it never reaches an event, a log line or a span. Nothing personal lives anywhere else in this
+ * document, and the anonymizer itself is not built yet; this layout is what it relies on (see its test).
+ */
+export interface TicketDoc extends VersionedDoc {
+  /** `{PREFIX}-{sequence}`: unique (ADR-0018), and for people, so never a reference between aggregates. */
+  number: string;
+  /** Empty only while the ticket is in triage (ADR-0018). */
+  productId: Binary | null;
+  ownerTeamId: Binary | null;
+  assigneeId: Binary | null;
+  /** `PRODUCT`, `PENDING_TRIAGE` or `DISCARDED` (TicketStateType); the two ids below exist only for `PRODUCT`. */
+  state: string;
+  statusId: Binary | null;
+  workflowVersion: number | null;
+  priority: string;
+  topicId: Binary | null;
+  source: string;
+  externalId: string | null;
+  contactId: Binary;
+  contact: {
+    companyId: Binary | null;
+    pii: { displayName: string; email: string };
+  };
+  createdAt: Date;
+  firstResponseAt: Date | null;
+  lastMessageAt: Date;
+  messageCount: number;
+}
+
+const PiiSchema = new Schema<TicketDoc['contact']['pii']>(
+  {
+    displayName: { type: String, required: true },
+    email: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const ContactSchema = new Schema<TicketDoc['contact']>(
+  {
+    companyId: { type: Schema.Types.UUID, required: false, default: null },
+    pii: { type: PiiSchema, required: true },
+  },
+  { _id: false },
+);
+
+export const TicketSchema = new Schema<TicketDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    version: { type: Number, required: true },
+    number: { type: String, required: true },
+    productId: { type: Schema.Types.UUID, required: false, default: null },
+    ownerTeamId: { type: Schema.Types.UUID, required: false, default: null },
+    assigneeId: { type: Schema.Types.UUID, required: false, default: null },
+    state: { type: String, required: true },
+    statusId: { type: Schema.Types.UUID, required: false, default: null },
+    workflowVersion: { type: Number, required: false, default: null },
+    priority: { type: String, required: true },
+    topicId: { type: Schema.Types.UUID, required: false, default: null },
+    source: { type: String, required: true },
+    externalId: { type: String, required: false, default: null },
+    contactId: { type: Schema.Types.UUID, required: true },
+    contact: { type: ContactSchema, required: true },
+    createdAt: { type: Date, required: true },
+    firstResponseAt: { type: Date, required: false, default: null },
+    lastMessageAt: { type: Date, required: true },
+    messageCount: { type: Number, required: true },
+  },
+  { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
+);
+
+// A number is unique for good, under concurrency too (ADR-0018): it comes from a counter, so a clash would be a bug and is a fault.
+TicketSchema.index({ number: 1 }, { unique: true });
+// Idempotent intake: one ticket per product, source and external id (docs/04). PARTIAL, so tickets without an external id (the
+// widget does not always send one) do not collide as `null` would, and the key is scoped to the product because two products'
+// backends choose their ids independently. A ticket in triage has no product, and its key is (null, EMAIL, Message-ID).
+export const TICKET_EXTERNAL_ID_INDEX_KEY = { productId: 1, source: 1, externalId: 1 } as const;
+TicketSchema.index(TICKET_EXTERNAL_ID_INDEX_KEY, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
+// ADR-0025: "los índices de tickets por equipo usan ownerTeamId". It also answers "does this team own tickets?" (ChangeTeamLevel).
+TicketSchema.index({ ownerTeamId: 1 }, { partialFilterExpression: { ownerTeamId: { $type: 'binData' } } });

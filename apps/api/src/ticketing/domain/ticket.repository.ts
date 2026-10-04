@@ -1,0 +1,30 @@
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
+import type { Ticket } from './ticket.js';
+import type { TicketAlreadyExistsError } from './ticketing.errors.js';
+import type { TicketSource } from './ticket-vocabulary.js';
+
+/**
+ * What makes an intake request the same request (docs/04): the product it came to, the channel and the sender's own id. The
+ * product is part of it because two products' backends choose their ids independently: `order-17` of one is not `order-17` of
+ * another, and a key shared across products would answer one with the ticket of the other.
+ */
+export interface ExternalTicketKey {
+  readonly productId: string;
+  readonly source: TicketSource;
+  readonly externalId: string;
+}
+
+export interface TicketRepository {
+  /** Any spelling of a valid id finds the ticket; a value that is not an id is `None`. */
+  findById(id: string): Promise<Option<Ticket>>;
+  /** The ticket that request opened, compared exactly (the id is the sender's). `None` for a product that is not an id. */
+  findByExternalId(key: ExternalTicketKey): Promise<Option<Ticket>>;
+  /**
+   * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
+   * `Err(TicketAlreadyExistsError)` when another ticket has the key: the unique index decides, so two concurrent openings cannot
+   * both succeed. Inside a larger unit of work the duplicate aborts that transaction (MongoDB does not let it continue), so the
+   * caller reads the winner in a NEW one (`OpenTicket`).
+   */
+  save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>>;
+}

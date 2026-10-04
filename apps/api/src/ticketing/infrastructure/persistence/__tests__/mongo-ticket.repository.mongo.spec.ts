@@ -1,0 +1,136 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
+import { mongo } from 'mongoose';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { Ticket } from '../../../domain/ticket.js';
+import { TicketNumber } from '../../../domain/ticket-number.js';
+import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
+import { TicketSchema } from '../ticket.schema.js';
+import type { TicketDoc } from '../ticket.schema.js';
+import { externalIdFilter, MongoTicketRepository } from '../mongo-ticket.repository.js';
+import { COMPANY, CONTACT, PRODUCT, STATUS, TEAM, ticketRepositoryContract } from './ticket.repository.contract.js';
+
+const CANARY_EMAIL = 'canary-ticket@example.test';
+const CANARY_NAME = 'Canary Ticket Person';
+
+describe('MongoTicketRepository', () => {
+  let db: TestDatabase;
+  let tickets: Model<TicketDoc>;
+  let outbox: Model<OutboxDoc>;
+  let repository: MongoTicketRepository;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    tickets = db.connection.model<TicketDoc>('Ticket', TicketSchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([tickets.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
+    repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  const reset = async (): Promise<void> => {
+    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({})]);
+  };
+
+  ticketRepositoryContract(() => Promise.resolve({ repository, reset, outboxRows: () => outbox.countDocuments({}) }));
+
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two tickets never share an id
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  let sequence = 1000;
+  const aTicket = (externalId?: string, sequenceOverride?: number): Ticket => {
+    sequence += 1;
+    return expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', sequenceOverride ?? sequence)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'API',
+          contactId: CONTACT,
+          contact: { displayName: CANARY_NAME, email: CANARY_EMAIL, companyId: COMPANY },
+          firstMessageId: system().nextId(),
+          ...(externalId === undefined ? {} : { externalId }),
+        },
+        system(),
+      ),
+    );
+  };
+
+  // Retention (Ley 21.719, Phase 4, ADR-0021): the anonymizer clears the snapshot of the contact in one place.
+  it('keeps the personal data of the contact under `contact.pii`, so one update can clear it, and nowhere else', async () => {
+    await reset();
+    const ticket = aTicket('ext-pii');
+    expectOk(await repository.save(ticket));
+    const raw = await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never);
+    expect(raw).toMatchObject({ contact: { pii: { displayName: CANARY_NAME, email: CANARY_EMAIL } } });
+    const { contact, ...rest } = raw as unknown as { contact: { pii: unknown; companyId: unknown } };
+    expect(JSON.stringify({ ...rest, contact: { companyId: contact.companyId } })).not.toMatch(/canary/i);
+    expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary|ext-pii/i); // and no event carries it
+  });
+
+  it('stores every id as a BSON UUID (binary subtype 4), never as text', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as Record<string, unknown>;
+    for (const field of ['_id', 'productId', 'ownerTeamId', 'statusId', 'contactId']) {
+      expect(raw[field], field).toBeInstanceOf(mongo.Binary);
+      expect((raw[field] as InstanceType<typeof mongo.Binary>).sub_type, field).toBe(mongo.Binary.SUBTYPE_UUID);
+    }
+  });
+
+  it('has a unique number and a unique key for idempotent intake, and an index by owner team', async () => {
+    const indexes = await tickets.collection.indexes();
+    const unique = indexes.filter((i) => i.unique === true && i.name !== '_id_');
+    expect(unique.find((i) => 'number' in (i.key as object))).toBeDefined();
+    expect(unique.find((i) => 'externalId' in (i.key as object))).toMatchObject({ key: { productId: 1, source: 1, externalId: 1 }, partialFilterExpression: { externalId: { $type: 'string' } } });
+    expect(unique).toHaveLength(2);
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ownerTeamId: 1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
+  });
+
+  it('looks a ticket up by its key through the unique index, never a scan', async () => {
+    await reset();
+    expectOk(await repository.save(aTicket('ext-plan')));
+    const plan = await tickets.find(externalIdFilter({ productId: PRODUCT, source: 'API', externalId: 'ext-plan' })).explain('queryPlanner');
+    expect(JSON.stringify(plan)).toContain('IXSCAN');
+    expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
+  });
+
+  // Two requests that both found the key free and both open a ticket (a client that retries on a timeout): no read-then-write
+  // check can stop that, only the unique index does, and the loser must come back as the specific error with nothing left behind.
+  it('lets exactly one of two concurrent openings with the same key succeed, and leaves one ticket and its event', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await reset();
+      const results = await Promise.all([repository.save(aTicket('ext-race')), repository.save(aTicket('ext-race'))]);
+      expect(results.filter((r) => r.isOk())).toHaveLength(1);
+      expect(expectErr(results.find((r) => r.isErr()) as (typeof results)[number], TicketAlreadyExistsError).reason).toBe('EXTERNAL_ID');
+      expect(await tickets.countDocuments({})).toBe(1);
+      expect(await outbox.countDocuments({})).toBe(1); // ticket-opened, of the winner only
+    }
+  });
+
+  // The number comes from a counter that never hands out the same value twice: a clash would be a bug of the counter, not a business
+  // outcome, so the repository does not turn it into an `Err` that a caller could retry.
+  it('treats a repeated ticket number as a fault, not as an outcome', async () => {
+    await reset();
+    expectOk(await repository.save(aTicket(undefined, 7)));
+    await expect(repository.save(aTicket(undefined, 7))).rejects.toMatchObject({ code: 11000 });
+  });
+});

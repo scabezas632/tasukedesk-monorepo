@@ -13,6 +13,17 @@ export class InvalidTicketDataError extends DomainError {
   }
 }
 
+/**
+ * One ticket per product, source and external id (docs/04: intake is idempotent). Raised by the repository, whose unique index is
+ * the only race-free check; the message never carries the external id (it is whatever the sender chose).
+ */
+export class TicketAlreadyExistsError extends DomainError {
+  readonly code = 'TICKET_ALREADY_EXISTS';
+  constructor(readonly reason: 'EXTERNAL_ID') {
+    super('A ticket already exists for that external id');
+  }
+}
+
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
