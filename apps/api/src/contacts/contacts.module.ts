@@ -11,7 +11,10 @@ import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.j
 import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import { ProductsModule } from '../products/products.module.js';
+import { CUSTOMER_IDENTITY_DIRECTORY } from '../products/products.tokens.js';
 import { AddCompanyDomain } from './application/add-company-domain.js';
 import { CompanyAdministrationPolicy } from './application/company-administration.policy.js';
 import { ContactAdministrationPolicy } from './application/contact-administration.policy.js';
@@ -22,12 +25,21 @@ import type { CompanyRepository } from './domain/company.repository.js';
 import type { ContactRepository } from './domain/contact.repository.js';
 import { StaticFreeEmailProviders } from './domain/free-email-providers.js';
 import type { FreeEmailProviders } from './domain/free-email-providers.js';
-import { COMPANY_MODEL, COMPANY_REPOSITORY, CONTACT_MODEL, CONTACT_REPOSITORY, FREE_EMAIL_PROVIDERS } from './contacts.tokens.js';
+import {
+  COMPANY_MODEL,
+  COMPANY_REPOSITORY,
+  CONTACT_MODEL,
+  CONTACT_REPOSITORY,
+  CUSTOMER_IDENTITY_LOOKUP,
+  CUSTOMER_TOKEN_VERIFIER,
+  FREE_EMAIL_PROVIDERS,
+} from './contacts.tokens.js';
 import { CompanySchema } from './infrastructure/persistence/company.schema.js';
 import type { CompanyDoc } from './infrastructure/persistence/company.schema.js';
 import { ContactSchema } from './infrastructure/persistence/contact.schema.js';
 import type { ContactDoc } from './infrastructure/persistence/contact.schema.js';
 import { MongoCompanyRepository } from './infrastructure/persistence/mongo-company.repository.js';
+import { JoseCustomerTokenVerifier } from './infrastructure/jose-customer-token.verifier.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
 
 /** Registers the payload contract of every contacts event before the dispatcher starts (ADR-0021). */
@@ -45,10 +57,11 @@ class ContactsEventRegistration implements OnModuleInit {
  * signed token, an e-mail address or an API caller into a contact. Everything personal about a contact stays in the
  * contact (never in an event, a log or the audit trail). No HTTP endpoints of its own yet: the use cases (`ResolveContact`,
  * `CreateCompany`, `AddCompanyDomain`, `LinkContactToCompany`) are exported for the admin API and the ticket intake of
- * later slices and for customer authentication.
+ * later slices. Customer authentication (ADR-0023) is `ContactAuthGuard` (`@CurrentContact()`): modules that use it import
+ * this one, which exports what it injects.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule],
   providers: [
     { provide: COMPANY_MODEL, useFactory: (connection: Connection) => connection.model<CompanyDoc>('Company', CompanySchema), inject: [MONGO_CONNECTION] },
     { provide: CONTACT_MODEL, useFactory: (connection: Connection) => connection.model<ContactDoc>('Contact', ContactSchema), inject: [MONGO_CONNECTION] },
@@ -88,8 +101,14 @@ class ContactsEventRegistration implements OnModuleInit {
         new LinkContactToCompany(contacts, companies, policy, uow, contexts),
       inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, ContactAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // Customer authentication (ADR-0023): how a product verifies its customers comes from the products context.
+    { provide: CUSTOMER_IDENTITY_LOOKUP, useExisting: CUSTOMER_IDENTITY_DIRECTORY },
+    { provide: CUSTOMER_TOKEN_VERIFIER, useFactory: (clock: Clock) => new JoseCustomerTokenVerifier(clock), inject: [CLOCK] },
     ContactsEventRegistration,
   ],
-  exports: [ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS],
+  exports: [
+    ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
+    CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
+  ],
 })
 export class ContactsModule {}

@@ -5,6 +5,8 @@ import mongoose from 'mongoose';
 import type { Connection } from 'mongoose';
 import { inject } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
+import type { CustomerTokenVerifier } from '../../src/contacts/application/ports/customer-token.verifier.js';
+import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
@@ -50,6 +52,8 @@ export interface TestAppOptions {
   readonly agentAuth?: AgentAuthConfig;
   /** Replaces the verifier built from `agentAuth.providers` (tests verify against local keys: no network). */
   readonly externalTokenVerifier?: ExternalTokenVerifier;
+  /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
+  readonly customerTokenVerifier?: CustomerTokenVerifier;
   /**
    * Overrides parts of the in-process dispatcher's configuration. A test about WHICH event wakes the loop slows the
    * idle poll down (`idleMs`) instead of racing it with a timeout that a loaded machine can exceed.
@@ -74,6 +78,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.bootstrapAdmin !== 'process-env') builder = builder.overrideProvider(bootstrapAdminConfig.KEY).useValue({ admin: options.bootstrapAdmin });
   builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
+  if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);

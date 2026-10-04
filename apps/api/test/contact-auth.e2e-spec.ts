@@ -1,0 +1,271 @@
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
+import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
+import { problemDetailsSchema } from '@tasuke/contracts';
+import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { CryptoKey, JWK, JWTVerifyGetKey } from 'jose';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Connection } from 'mongoose';
+import { CreateCompany } from '../src/contacts/application/create-company.js';
+import { ContactsModule } from '../src/contacts/contacts.module.js';
+import type { ContactRepository } from '../src/contacts/domain/contact.repository.js';
+import { CONTACT_REPOSITORY } from '../src/contacts/contacts.tokens.js';
+import { ContactAuthGuard, CurrentContact } from '../src/contacts/infrastructure/http/contact-auth.guard.js';
+import { JoseCustomerTokenVerifier } from '../src/contacts/infrastructure/jose-customer-token.verifier.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { IdentityModule } from '../src/identity/identity.module.js';
+import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { CreateProduct } from '../src/products/application/create-product.js';
+import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { FakeClock } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+
+const START = new Date('2026-06-01T12:00:00.000Z');
+const ISSUER_A = 'https://auth.acme.example.com';
+const ISSUER_B = 'https://auth.other.example.org';
+const JWKS_A = 'https://keys.acme.example.com/jwks.json';
+const JWKS_B = 'https://keys.other.example.org/jwks.json';
+const JWKS_DOWN = 'https://keys.down.example.net/jwks.json';
+const SECRET_EMAIL = 'canary-1@example.test';
+const SECRET_NAME = 'Canary Person';
+const SECRET_USER = 'canary-user-id-7';
+const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+
+/** Test-only protected routes: they prove the guards and the decorators; they are not part of the production app. */
+@Controller({ path: 'probe', version: '1' })
+class ProbeController {
+  @Get('contact')
+  @UseGuards(ContactAuthGuard)
+  customer(@CurrentContact() actor: ActorRef): ActorRef {
+    return actor;
+  }
+
+  @Get('agent')
+  @UseGuards(AgentAuthGuard)
+  agent(@CurrentActor() actor: ActorRef): ActorRef {
+    return actor;
+  }
+}
+
+interface TestKey {
+  readonly kid: string;
+  readonly privateKey: CryptoKey;
+  readonly jwk: JWK;
+}
+async function makeKey(alg: string, kid: string): Promise<TestKey> {
+  const { publicKey, privateKey } = await generateKeyPair(alg);
+  return { kid, privateKey, jwk: { ...(await exportJWK(publicKey)), kid, alg, use: 'sig' } };
+}
+
+describe('customer authentication through the app (ADR-0023)', () => {
+  let testApp: TestApp;
+  let clock: FakeClock;
+  let http: ReturnType<typeof request>;
+  let connection: Connection;
+  let contacts: ContactRepository;
+  let keyA: TestKey;
+  let keyB: TestKey;
+  let productA: string;
+  let productB: string;
+  let productUnconfigured: string;
+  let productDown: string;
+  const lines: string[] = [];
+
+  const now = (): number => Math.floor(clock.now().getTime() / 1000);
+  const customerToken = (overrides: { key?: TestKey; claims?: Record<string, unknown>; alg?: string } = {}): Promise<string> => {
+    const key = overrides.key ?? keyA;
+    const claims = { iss: ISSUER_A, aud: 'tasuke-contact', sub: SECRET_USER, email: SECRET_EMAIL, name: SECRET_NAME, iat: now(), exp: now() + 300, ...overrides.claims };
+    return new SignJWT(claims).setProtectedHeader({ alg: overrides.alg ?? 'ES256', kid: key.kid }).sign(key.privateKey);
+  };
+  /** `productKey`: the product the widget names; `null` sends no `product-key` header at all. */
+  const whoAmI = (token: string | undefined, productKey: string | null = productA) => {
+    let req = http.get('/v1/probe/contact');
+    if (token !== undefined) req = req.set('Authorization', `Bearer ${token}`);
+    if (productKey !== null) req = req.set('product-key', productKey);
+    return req;
+  };
+
+  beforeAll(async () => {
+    clock = new FakeClock(START);
+    [keyA, keyB] = await Promise.all([makeKey('ES256', 'a1'), makeKey('ES256', 'b1')]);
+    // No network: every product publishes a local key set; one product's key set is down.
+    const keySets: Record<string, JWTVerifyGetKey> = {
+      [JWKS_A]: createLocalJWKSet({ keys: [keyA.jwk] }),
+      [JWKS_B]: createLocalJWKSet({ keys: [keyB.jwk] }),
+      [JWKS_DOWN]: () => Promise.reject(new errors.JWKSTimeout()),
+    };
+    testApp = await createTestApp({
+      clock,
+      ids: new FakeIdGenerator(),
+      imports: [IdentityModule, ContactsModule],
+      controllers: [ProbeController],
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (uri) => keySets[uri] as JWTVerifyGetKey),
+    });
+    http = request(testApp.app.getHttpServer());
+    connection = testApp.get<Connection>(MONGO_CONNECTION);
+    contacts = testApp.get<ContactRepository>(CONTACT_REPOSITORY);
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    await Promise.all(['products', 'contacts', 'companies', 'agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    const create = async (prefix: string): Promise<string> => expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix })).productId;
+    [productA, productB, productUnconfigured, productDown] = [await create('AAA'), await create('BBB'), await create('CCC'), await create('DDD')];
+    for (const [productId, issuer, jwksUri] of [[productA, ISSUER_A, JWKS_A], [productB, ISSUER_B, JWKS_B], [productDown, 'https://auth.down.example.net', JWKS_DOWN]] as const) {
+      expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri }));
+    }
+    lines.length = 0;
+    const record = (message: unknown): void => void lines.push(String(message));
+    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clock.advance({ milliseconds: START.getTime() - clock.now().getTime() });
+  });
+
+  it('authenticates a customer with the token their product signed and hands the use cases a CONTACT ActorRef', async () => {
+    const res = await whoAmI(await customerToken()).expect(200);
+    const contact = (await contacts.findByIdentity({ productId: productA, externalUserId: SECRET_USER })).unwrap();
+    expect(res.body).toEqual({ type: 'CONTACT', contactId: contact.id, productId: productA, companyScope: false });
+    expect(res.headers['www-authenticate']).toBeUndefined();
+    expect(contact.toSnapshot()).toMatchObject({ email: SECRET_EMAIL, displayName: SECRET_NAME });
+  });
+
+  it('finds the same contact on every request and follows the claims when the product says they changed', async () => {
+    const first = (await whoAmI(await customerToken()).expect(200)).body as { contactId: string };
+    const again = (await whoAmI(await customerToken()).expect(200)).body as { contactId: string };
+    expect(again.contactId).toBe(first.contactId);
+    await whoAmI(await customerToken({ claims: { name: 'Canary Renamed' } })).expect(200);
+    expect((await contacts.findById(first.contactId)).unwrap().toSnapshot().displayName).toBe('Canary Renamed');
+    expect(await connection.collection('contacts').countDocuments({})).toBe(1);
+  });
+
+  it('opens company scope only when the product asks for it AND the contact belongs to a company', async () => {
+    expectOk(await testApp.get(CreateCompany).execute({ actor: admin, name: 'Acme Construcciones' }));
+    const withScope = (await whoAmI(await customerToken({ claims: { company: 'Acme Construcciones', companyScope: true } })).expect(200)).body as { companyScope: boolean };
+    expect(withScope.companyScope).toBe(true);
+    const withoutAsking = (await whoAmI(await customerToken({ claims: { company: 'Acme Construcciones' } })).expect(200)).body as { companyScope: boolean };
+    expect(withoutAsking.companyScope).toBe(false);
+    const noCompany = (await whoAmI(await customerToken({ claims: { sub: 'someone-else', email: 'x@other.example.org', company: 'Nobody S.A.', companyScope: true } })).expect(200)).body as { companyScope: boolean };
+    expect(noCompany.companyScope).toBe(false); // a scope without a company means nothing
+  });
+
+  it('keeps the contacts of two products apart: the same external user id in each is a different contact', async () => {
+    const a = (await whoAmI(await customerToken()).expect(200)).body as { contactId: string; productId: string };
+    const b = (await whoAmI(await customerToken({ key: keyB, claims: { iss: ISSUER_B, email: 'other@other.example.org' } }), productB).expect(200)).body as { contactId: string; productId: string };
+    expect([a.productId, b.productId]).toEqual([productA, productB]);
+    expect(a.contactId).not.toBe(b.contactId);
+  });
+
+  describe('rejects with ONE generic 401, challenging with Bearer, whatever was wrong', () => {
+    const expectGeneric = async (res: request.Test): Promise<void> => {
+      const answer = await res.expect(401);
+      expect(answer.headers['content-type']).toContain('application/problem+json');
+      expect(answer.headers['www-authenticate']).toBe('Bearer');
+      expect(problemDetailsSchema.parse(answer.body)).toMatchObject({ status: 401, code: 'CUSTOMER_AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    };
+    const issued = async (extra: Record<string, unknown>, key = keyA): Promise<string> => customerToken({ key, claims: extra });
+
+    it('without credentials, with another scheme or with garbage', async () => {
+      await expectGeneric(whoAmI(undefined));
+      await expectGeneric(http.get('/v1/probe/contact').set('product-key', productA).set('Authorization', 'Basic dXNlcjpwYXNz'));
+      await expectGeneric(http.get('/v1/probe/contact').set('product-key', productA).set('Authorization', 'Bearer'));
+      await expectGeneric(whoAmI('not-a-jwt'));
+    });
+
+    it('without a product key, with a key that is not an id and with one of a product that does not exist', async () => {
+      await expectGeneric(whoAmI(await customerToken(), null));
+      await expectGeneric(whoAmI(await customerToken(), 'not-a-uuid'));
+      await expectGeneric(whoAmI(await customerToken(), '00000000-0000-7000-8000-0000000000ee'));
+    });
+
+    it('for a product that never configured how it verifies its customers', async () => {
+      await expectGeneric(whoAmI(await customerToken(), productUnconfigured));
+    });
+
+    it('for a token of another audience: the staff token exchange, a Tasuke agent access token, a generic product token', async () => {
+      for (const aud of ['tasuke-agent', 'tasuke-api', ISSUER_A]) await expectGeneric(whoAmI(await issued({ aud })));
+      await expectGeneric(whoAmI(await issued({ aud: undefined })));
+    });
+
+    it('for an agent access token that Tasuke itself issued (golden rule 10: the two are never interchangeable)', async () => {
+      const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace' }));
+      const { accessToken } = await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId);
+      await expectGeneric(whoAmI(accessToken));
+      const forged = await new SignJWT({ iss: 'tasuke', aud: 'tasuke-contact', sub: agentId, email: SECRET_EMAIL, name: SECRET_NAME, iat: now(), exp: now() + 60 })
+        .setProtectedHeader({ alg: 'EdDSA', kid: 'tasuke-agent-test' })
+        .sign(createPrivateKey(tasukePem)); // Tasuke's own key, the customer audience: still not the product's token
+      await expectGeneric(whoAmI(forged));
+    });
+
+    it('for a token of another product, whichever product it is presented for', async () => {
+      const tokenOfB = await customerToken({ key: keyB, claims: { iss: ISSUER_B } });
+      await expectGeneric(whoAmI(tokenOfB, productA)); // B's token, A's key set and issuer
+      await expectGeneric(whoAmI(await customerToken(), productB)); // A's token, B's key set and issuer
+      await expectGeneric(whoAmI(await issued({ iss: ISSUER_B }), productA)); // A's key, B's issuer
+    });
+
+    it('for an expired token, a lifetime over fifteen minutes, an issuer that is not the product\'s and a signature that is not the product\'s', async () => {
+      await expectGeneric(whoAmI(await issued({ iat: now() - 400, exp: now() - 60 })));
+      await expectGeneric(whoAmI(await issued({ exp: now() + 3600 })));
+      await expectGeneric(whoAmI(await issued({ iss: 'https://evil.example.test' })));
+      await expectGeneric(whoAmI(await customerToken({ key: await makeKey('ES256', 'a1') }))); // right kid, another key
+    });
+
+    it('for alg none and HMAC, with the right issuer and audience', async () => {
+      const unsecured = `${Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')}.${Buffer.from(JSON.stringify({ iss: ISSUER_A, aud: 'tasuke-contact', sub: 's', email: SECRET_EMAIL, name: 'n', iat: now(), exp: now() + 60 })).toString('base64url')}.`;
+      await expectGeneric(whoAmI(unsecured));
+      const hmac = await new SignJWT({ iss: ISSUER_A, aud: 'tasuke-contact', sub: 's', email: SECRET_EMAIL, name: 'n', iat: now(), exp: now() + 60 })
+        .setProtectedHeader({ alg: 'HS256', kid: 'a1' })
+        .sign(new TextEncoder().encode('0123456789abcdef0123456789abcdef'));
+      await expectGeneric(whoAmI(hmac));
+    });
+
+    it('for claims a contact cannot be made of: no email, an address that is not one, a blank name', async () => {
+      for (const claims of [{ email: undefined }, { email: 'jane' }, { name: '  ' }, { sub: undefined }]) await expectGeneric(whoAmI(await issued(claims)));
+    });
+
+    it('writing no contact for any of them', async () => {
+      await whoAmI(await issued({ aud: 'tasuke-agent' })).expect(401);
+      await whoAmI(await issued({ email: 'jane' })).expect(401);
+      expect(await connection.collection('contacts').countDocuments({})).toBe(0);
+    });
+  });
+
+  it('refuses the customer token on the agent endpoints too: the two guards never accept each other\'s tokens', async () => {
+    await http.get('/v1/probe/agent').set('Authorization', `Bearer ${await customerToken()}`).expect(401);
+  });
+
+  it('answers a retryable 503 problem when the product\'s key set is down, not the 401 of a bad credential, logging only a reason code', async () => {
+    const res = await whoAmI(await customerToken({ claims: { iss: 'https://auth.down.example.net' } }), productDown).expect(503);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.headers['www-authenticate']).toBeUndefined();
+    expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 503, code: 'CUSTOMER_IDENTITY_UNAVAILABLE', detail: 'An unexpected error occurred' });
+    expect(JSON.stringify(res.body)).not.toMatch(/keys\.down|jwks|timeout/i);
+    expect(lines.join('\n')).toContain(`contact_auth_identity_unavailable product=${productDown} reason=JWKS_TIMEOUT`);
+  });
+
+  it('never logs a token, the Authorization header, the address, the name or the external user id, and never echoes them', async () => {
+    const good = await customerToken();
+    const bad = await customerToken({ claims: { aud: 'tasuke-agent' } });
+    const bodies = [
+      (await whoAmI(good).expect(200)).text,
+      (await whoAmI(bad).expect(401)).text,
+      (await http.get('/v1/probe/contact').set('product-key', productA).set('Authorization', 'Bearer leaky-token-value').expect(401)).text,
+    ];
+    const everything = [...lines, ...bodies].join('\n');
+    expect(lines.join('\n')).toContain('reason='); // the safe reason codes are logged...
+    expect(everything).not.toMatch(new RegExp(`${good}|${bad}|leaky-token-value|Bearer|authorization|${SECRET_EMAIL}|${SECRET_NAME}|${SECRET_USER}|canary-1`, 'i')); // ...and nothing else
+  });
+});

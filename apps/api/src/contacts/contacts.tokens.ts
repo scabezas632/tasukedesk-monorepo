@@ -4,3 +4,7 @@ export const COMPANY_REPOSITORY = Symbol('CompanyRepository');
 export const CONTACT_REPOSITORY = Symbol('ContactRepository');
 /** `FreeEmailProviders`: the mailbox providers whose domain never identifies a company (docs/03, step 3). */
 export const FREE_EMAIL_PROVIDERS = Symbol('FreeEmailProviders');
+/** `CustomerIdentityLookup`: which product a widget key names and how it verifies its customers. Implemented by the products context. */
+export const CUSTOMER_IDENTITY_LOOKUP = Symbol('CustomerIdentityLookup');
+/** `JoseCustomerTokenVerifier`: verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
+export const CUSTOMER_TOKEN_VERIFIER = Symbol('CustomerTokenVerifier');
