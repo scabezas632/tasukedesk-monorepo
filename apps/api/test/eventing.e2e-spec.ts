@@ -32,6 +32,12 @@ import { Sample } from './support/sample/sample.js';
  * The dispatcher loop is stopped and driven by hand (`drain`) so tests are deterministic; two tests start it
  * on purpose to prove the real wiring.
  */
+/**
+ * "It arrives", not "it arrives fast": a wall-clock bound shorter than a starved CI machine can take is a flaky test
+ * (`vi.waitFor` defaults to 1 s). What a test proves is WHICH event delivers; the timeout only ends a hang.
+ */
+const ARRIVES = { timeout: 20_000, interval: 25 } as const;
+
 describe('events end to end', () => {
   let testApp: TestApp;
   let dispatcher: InProcessEventDispatcher;
@@ -48,7 +54,8 @@ describe('events end to end', () => {
   const clock = new FakeClock();
 
   beforeAll(async () => {
-    testApp = await createTestApp({ clock, ids: new FakeIdGenerator(), imports: [SampleTestModule] });
+    // The idle poll is ten minutes away: nothing in this file is ever delivered "by waiting", only by a drain, a start or a nudge.
+    testApp = await createTestApp({ clock, ids: new FakeIdGenerator(), imports: [SampleTestModule], dispatcher: { idleMs: 10 * 60_000 } });
     const get = testApp.get.bind(testApp);
     dispatcher = get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     await dispatcher.stop(); // driven by hand below
@@ -144,7 +151,7 @@ describe('events end to end', () => {
     expect(await timeline(id!)).toEqual([]);
 
     dispatcher.start(); // the restart: the first loop iteration sweeps
-    await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1));
+    await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1), ARRIVES);
     await dispatcher.stop();
     expect(await counted()).toBe(1);
   });
@@ -152,9 +159,9 @@ describe('events end to end', () => {
   it('delivers right after a commit without waiting for the poll interval (commit notification)', async () => {
     const drain = vi.spyOn(dispatcher, 'drain');
     dispatcher.start();
-    await drain.mock.results[0]!.value; // the first (empty) sweep finished: the loop is idle, next poll in 1.5 s
+    await drain.mock.results[0]!.value; // the first (empty) sweep finished: the loop is asleep and its next poll is ten minutes away
     const [id] = expectOk(await createSamples.execute(['nudged']));
-    await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1), { timeout: 1000 }); // only the nudge can be that fast
+    await vi.waitFor(async () => expect(await timeline(id!)).toHaveLength(1), ARRIVES); // only the nudge can wake it, however slow the machine is
     await dispatcher.stop();
     drain.mockRestore();
   });

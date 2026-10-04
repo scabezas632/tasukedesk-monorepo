@@ -15,6 +15,9 @@ import type { AgentAuthConfig } from '../../src/identity/infrastructure/config/a
 import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
 import { uriForDatabase } from './mongo-uri.js';
 import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
+import { DEFAULT_DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import type { DispatcherConfig } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import { DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
 import type { Clock } from '../../src/shared/kernel/clock.js';
 import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
@@ -47,6 +50,11 @@ export interface TestAppOptions {
   readonly agentAuth?: AgentAuthConfig;
   /** Replaces the verifier built from `agentAuth.providers` (tests verify against local keys: no network). */
   readonly externalTokenVerifier?: ExternalTokenVerifier;
+  /**
+   * Overrides parts of the in-process dispatcher's configuration. A test about WHICH event wakes the loop slows the
+   * idle poll down (`idleMs`) instead of racing it with a timeout that a loaded machine can exceed.
+   */
+  readonly dispatcher?: Partial<DispatcherConfig>;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -66,6 +74,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.bootstrapAdmin !== 'process-env') builder = builder.overrideProvider(bootstrapAdminConfig.KEY).useValue({ admin: options.bootstrapAdmin });
   builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
+  if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

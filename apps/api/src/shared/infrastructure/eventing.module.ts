@@ -7,8 +7,10 @@ import { SharedModule } from '../shared.module.js';
 import { EventDispatcherLifecycle } from './messaging/event-dispatcher.lifecycle.js';
 import { EventHandlerRegistry } from './messaging/event-handler-registry.js';
 import { DEFAULT_DISPATCHER_CONFIG, InProcessEventDispatcher } from './messaging/in-process-event-dispatcher.js';
+import type { DispatcherConfig } from './messaging/in-process-event-dispatcher.js';
 import {
   AGGREGATE_WRITER,
+  DISPATCHER_CONFIG,
   EVENT_DISPATCHER,
   EVENT_HANDLER_REGISTRY,
   EVENT_SCHEMA_REGISTRY,
@@ -52,6 +54,7 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens
       useFactory: (tx: MongoTransactionRunner, inbox: Model<InboxDoc>, clock: Clock) => new MongoInbox(tx, inbox, clock),
       inject: [UNIT_OF_WORK, INBOX_MODEL, CLOCK],
     },
+    { provide: DISPATCHER_CONFIG, useValue: DEFAULT_DISPATCHER_CONFIG },
     {
       provide: EVENT_DISPATCHER,
       useFactory: (
@@ -60,11 +63,12 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens
         handlers: EventHandlerRegistry,
         inbox: MongoInbox,
         clock: Clock,
+        config: DispatcherConfig,
       ) =>
-        new InProcessEventDispatcher(outbox, new OutboxMapper(schemas), handlers, inbox, clock, DEFAULT_DISPATCHER_CONFIG, {
+        new InProcessEventDispatcher(outbox, new OutboxMapper(schemas), handlers, inbox, clock, config, {
           workerId: `${hostname()}:${process.pid}`,
         }),
-      inject: [OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, CLOCK],
+      inject: [OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, CLOCK, DISPATCHER_CONFIG],
     },
     EventDispatcherLifecycle,
   ],

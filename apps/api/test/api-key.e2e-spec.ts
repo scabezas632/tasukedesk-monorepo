@@ -24,6 +24,8 @@ import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
 
 const START = new Date('2026-06-01T12:00:00.000Z');
+/** The `lastUsedAt` write is fire-and-forget: the test proves that it happens, not that it is fast (`vi.waitFor` defaults to a 1 s bound a starved machine can exceed). */
+const ARRIVES = { timeout: 20_000, interval: 25 } as const;
 /** The secret part of `tsk_<16 hex>_<secret>`. Never `split('_')`: base64url secrets contain `_` themselves. */
 const secretOf = (key: string): string => /^tsk_[0-9a-f]{16}_(.+)$/.exec(key)?.[1] as string;
 const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
@@ -163,7 +165,7 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
       const touch = vi.spyOn(testApp.get<ApiKeyRepository>(API_KEY_REPOSITORY), 'touchLastUsed');
       expect(await lastUsedAt(readKey.apiKeyId)).toBeNull();
       await get('tickets', readKey.key).expect(200);
-      await vi.waitFor(async () => expect(await lastUsedAt(readKey.apiKeyId)).toEqual(START));
+      await vi.waitFor(async () => expect(await lastUsedAt(readKey.apiKeyId)).toEqual(START), ARRIVES);
       clock.advance({ milliseconds: LAST_USED_INTERVAL_MS / 2 });
       for (let i = 0; i < 5; i += 1) await get('tickets', readKey.key).expect(200);
       // The write is attempted synchronously while the request is handled, so this count is final once the responses
@@ -173,7 +175,7 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
       clock.advance({ milliseconds: LAST_USED_INTERVAL_MS });
       await get('tickets', readKey.key).expect(200);
       expect(touch).toHaveBeenCalledTimes(2);
-      await vi.waitFor(async () => expect(await lastUsedAt(readKey.apiKeyId)).toEqual(clock.now()));
+      await vi.waitFor(async () => expect(await lastUsedAt(readKey.apiKeyId)).toEqual(clock.now()), ARRIVES);
     });
   });
 
