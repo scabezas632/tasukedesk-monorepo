@@ -110,8 +110,7 @@ AGPL.
 ## API y SDK como contrato público
 
 - API versionada (`/v1`), SDK con versionado semántico, política de deprecación y changelog.
-- Todo lo que hace la UI se puede hacer por la API ([ADR-0009](adr/0009-panel-en-monorepo.md),
-  [ADR-0010](adr/0010-sdk-generado.md)).
+- Todo lo que hace la UI se puede hacer por la API ([ADR-0016](adr/0016-api-first-y-consumidores.md)).
 - Usuarios máquina y webhooks firmados (ver [11](11-oportunidades-y-paridad.md)).
 
 ## Riesgos
