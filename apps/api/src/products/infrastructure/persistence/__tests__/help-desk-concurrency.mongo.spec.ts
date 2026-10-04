@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { FakeTeamTicketOwnership } from '../../../../../test/fakes/fake-products-ports.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { Rendezvous } from '../../../../../test/support/rendezvous.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
@@ -27,24 +28,6 @@ import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
-
-/**
- * Holds every caller until `parties` have arrived, once. It makes two requests pass the "does the product have a help
- * desk?" check BEFORE either writes, so the race is certain instead of hoped for.
- */
-class Rendezvous {
-  private arrived = 0;
-  private release: () => void = () => undefined;
-  private readonly open = new Promise<void>((resolve) => {
-    this.release = resolve;
-  });
-  constructor(private readonly parties: number) {}
-  async wait(): Promise<void> {
-    this.arrived += 1;
-    if (this.arrived >= this.parties) this.release();
-    await this.open;
-  }
-}
 
 /** The real repository, except that the first `parties` callers of `findHelpDesk` all see the product WITHOUT a help desk, then meet. */
 function blindUntilBoth(repository: MongoTeamRepository, parties: number): TeamRepository {
@@ -100,7 +83,7 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
 
   it('two requests that both saw no help desk create exactly one', async () => {
     for (let round = 0; round < 5; round += 1) {
-      await teams.deleteMany({});
+      await Promise.all([teams.deleteMany({}), outbox.deleteMany({ type: /^products\.team/ })]);
       const create = new CreateTeam(productRepository, blindUntilBoth(teamRepository, 2), policy, unitOfWork, contexts); // a fresh rendezvous per round
       const results = await Promise.all([
         create.execute({ actor: productAdmin, productId, name: 'First', level: 1 }),
@@ -109,12 +92,13 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
       expect(results.filter((r) => r.isOk())).toHaveLength(1);
       expect(results.find((r) => r.isErr())?.unwrapErr()).toBeInstanceOf(HelpDeskAlreadyExistsError);
       expect(await teams.countDocuments({ level: 1 })).toBe(1);
+      expect(await outbox.countDocuments({ type: 'products.team-created' })).toBe(1); // the loser's transaction rolled its event back with its team
     }
   });
 
   it('two requests that both saw no help desk promote two different teams, and exactly one wins', async () => {
     for (let round = 0; round < 5; round += 1) {
-      await teams.deleteMany({});
+      await Promise.all([teams.deleteMany({}), outbox.deleteMany({ type: /^products\.team/ })]);
       const seed = new CreateTeam(productRepository, teamRepository, policy, unitOfWork, contexts);
       const [a, b] = [expectOk(await seed.execute({ actor: productAdmin, productId, name: 'A', level: 2 })).teamId, expectOk(await seed.execute({ actor: productAdmin, productId, name: 'B', level: 2 })).teamId];
       const change = new ChangeTeamLevel(blindUntilBoth(teamRepository, 2), new FakeTeamTicketOwnership(), policy, unitOfWork, contexts);
@@ -122,6 +106,8 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
       expect(results.filter((r) => r.isOk())).toHaveLength(1);
       expect(results.find((r) => r.isErr())?.unwrapErr()).toBeInstanceOf(HelpDeskAlreadyExistsError);
       expect(await teams.countDocuments({ level: 1 })).toBe(1);
+      expect(await outbox.countDocuments({ type: 'products.team-level-changed' })).toBe(1); // only the winner's change was recorded
+      expect(await outbox.countDocuments({ type: 'products.team-created' })).toBe(2); // the two seeds, nothing from the loser
     }
   });
 });

@@ -8,6 +8,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { None } from '../../../shared/kernel/result.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import {
   HelpDeskAlreadyExistsError,
@@ -113,6 +114,16 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       expect(teams.outbox).toEqual([]);
     });
 
+    // The use case's own check is the fast path; under a race two requests both pass it and the unique index refuses the
+    // second write. The use case must hand that refusal back as the same typed error, and the failed save leaves nothing.
+    it('hands back the refusal of the repository when a concurrent writer won after the check passed, writing nothing', async () => {
+      await aTeam(1);
+      teams.outbox.length = 0;
+      vi.spyOn(teams, 'findHelpDesk').mockResolvedValue(None); // what the loser saw before the winner committed
+      expectErr(await createTeam.execute({ actor: productAdmin, productId, name: 'Rival', level: 1 }), HelpDeskAlreadyExistsError);
+      expect(teams.outbox).toEqual([]);
+    });
+
     it('allows any number of teams at level 2 or higher', async () => {
       for (const level of [2, 2, 3, 3]) await aTeam(level);
       expect(teams.outbox).toHaveLength(4);
@@ -166,6 +177,16 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       const save = vi.spyOn(teams, 'save');
       expectErr(await changeLevel.execute({ actor: productAdmin, teamId: team, level: 1 }), HelpDeskAlreadyExistsError);
       expect(save).not.toHaveBeenCalled(); // refused by the rule itself, before any write (the repository's unique index only backs it under a race)
+      expect((await teams.findById(team)).unwrap().toSnapshot().level).toBe(2);
+      expect(teams.outbox).toEqual([]);
+    });
+
+    it('hands back the refusal of the repository when a concurrent writer promoted another team after the check passed', async () => {
+      await aTeam(1);
+      const team = await aTeam(2);
+      teams.outbox.length = 0;
+      vi.spyOn(teams, 'findHelpDesk').mockResolvedValue(None);
+      expectErr(await changeLevel.execute({ actor: productAdmin, teamId: team, level: 1 }), HelpDeskAlreadyExistsError);
       expect((await teams.findById(team)).unwrap().toSnapshot().level).toBe(2);
       expect(teams.outbox).toEqual([]);
     });
