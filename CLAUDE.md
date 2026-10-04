@@ -98,14 +98,19 @@ stop and ask.
 
 ## Commands
 
-> Update this section once the monorepo is scaffolded.
+One-time setup per developer machine: `corepack enable` (the pnpm version comes from
+`packageManager` in `package.json`) and `cp .env.example .env`.
 
 ```bash
+corepack enable                      # once; then plain `pnpm` works
 pnpm install
-docker compose up -d mongo   # local MongoDB single-node replica set (ADR-0022)
-pnpm test            # all unit + integration tests
-pnpm test:e2e        # API end-to-end tests
+docker compose up -d mongo           # single-node replica set on localhost:27017
+pnpm test                            # all unit + integration tests (turbo)
+pnpm test:e2e                        # API end-to-end tests
 pnpm lint
-pnpm --filter api dev
-pnpm --filter admin dev
+pnpm typecheck
+pnpm build
+pnpm check:boundaries                # oxide.ts only in the kernel (also run in CI)
+pnpm --filter api dev                # builds and starts the API on PORT (default 3000)
+pnpm --filter admin dev              # once apps/admin exists
 ```

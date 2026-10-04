@@ -22,7 +22,7 @@ porque es el objetivo con que se verificaron NestJS 12 y Nuxt 4.5 (skill `monore
 26 exige comprobarlo y una nota en este ADR.
 
 ### Desarrollo local
-Docker Compose con **MongoDB como réplica set de un solo nodo** (imagen `mongo:8.0`, `--replSet`,
+Docker Compose con **MongoDB como réplica set de un solo nodo** (imagen `mongo:8.2`: la serie 8.0 no arranca en kernels Linux 6.19 o superiores, SERVER-121912; `--replSet`,
 inicialización automática) para soportar transacciones. La API corre en el host y se conecta con
 `directConnection=true`. RabbitMQ se agrega al Compose en la Fase 2. La versión de MongoDB debe
 coincidir con la de producción (pendiente de confirmar).
