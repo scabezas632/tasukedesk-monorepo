@@ -34,6 +34,20 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // `externalId` would pass the id rule by its spelling, and a ticket number or a body is text somebody wrote: what keeps them
+  // out of the trail is the strict contract of the ticketing events (see ticketing-events.spec.ts and the contract keys gate).
+  it('keeps the ticketing facts: ids, priority, source and visibility (never a body, a number or an external id)', () => {
+    const payload = {
+      ticketId: 't-1', productId: 'p-1', ownerTeamId: 'team-1', statusId: 's-1', contactId: 'c-1', messageId: 'm-1', topicId: null,
+      priority: 'NORMAL', source: 'API', visibility: 'INTERNAL', workflowVersion: 1, from: null, to: 'a-1',
+      body: 'please call me', number: 'IBU-1', text: 'x', subject: 'x',
+    };
+    expect(factsOf(payload)).toEqual({
+      ticketId: 't-1', productId: 'p-1', ownerTeamId: 'team-1', statusId: 's-1', contactId: 'c-1', messageId: 'm-1', topicId: null,
+      priority: 'NORMAL', source: 'API', visibility: 'INTERNAL', from: null, to: 'a-1',
+    });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });
