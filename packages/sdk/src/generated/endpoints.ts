@@ -295,6 +295,29 @@ return tasukeFetch<CustomerMessageCreated>(getTicketsAddMessageUrl(id),
 
 
 
+export const getTicketsSplitUrl = (id: string,
+    messageId: string,) => {
+
+
+
+
+  return `/v1/tickets/${id}/messages/${messageId}/split`
+}
+
+export const ticketsSplit = async (id: string,
+    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketOpened> => {
+
+  return tasukeFetch<TicketOpened>(getTicketsSplitUrl(id,messageId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getTicketsAddNoteUrl = (id: string,) => {
 
 

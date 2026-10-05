@@ -45,6 +45,8 @@ describe('generateOpenApi', () => {
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
+      // ADR-0035 section 5: 201 when the split made the ticket, 200 when the message had been split before (a new path: additive inside /v1)
+      ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/transitions', 'post', 'ticketsTransition', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/discard', 'post', 'ticketsDiscard', ['200'], ['401', '403', '404', '409', '422', '500', '503']],

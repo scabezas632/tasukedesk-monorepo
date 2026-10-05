@@ -20,12 +20,16 @@ import type { TicketView } from '../../application/get-ticket.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
+import { SplitTicket } from '../../application/split-ticket.js';
 import { TransitionTicket } from '../../application/transition-ticket.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard, TicketActor } from './intake-guards.js';
 
 /** The id of a ticket in a path. Any text up to a bound: what is not a ticket's id is "not found" (404), the same as an id that does not exist. */
 const ticketPath = z.object({ id: z.string().min(1).max(100) });
 type TicketPath = z.infer<typeof ticketPath>;
+/** The ids of a ticket and of one of its messages in a path: any text up to a bound, and what is not an id is "not found", as for a ticket. */
+const messagePath = z.object({ id: z.string().min(1).max(100), messageId: z.string().min(1).max(100) });
+type MessagePath = z.infer<typeof messagePath>;
 
 const iso = (date: Date): string => date.toISOString();
 
@@ -64,6 +68,7 @@ export class TicketsController {
     private readonly transitionTicket: TransitionTicket,
     private readonly discardTicket: DiscardTicket,
     private readonly restoreTicket: RestoreDiscardedTicket,
+    private readonly splitTicket: SplitTicket,
   ) {}
 
   /**
@@ -197,6 +202,28 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
   async restore(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
     return orProblem(await this.restoreTicket.execute({ actor, ticketId: path.id }));
+  }
+
+  /**
+   * ADR-0035 section 5: an agent who may add an internal note to the ticket makes a NEW ticket of one PUBLIC message of the customer ("oh, and this other thing
+   * happens too"): same product, contact and source, the current help desk as owner, the body copied as its first message and `origin` naming this ticket and the
+   * message. The original does not change. 201 answers the ticket that was made; the same message split again answers the first ticket with 200 and writes
+   * nothing. 422 when the message is an internal note or not the customer's; 404 when it is not a message of this ticket (or the ticket is not the agent's to see);
+   * 409 for a discarded ticket or a product that takes no tickets.
+   */
+  @Post(':id/messages/:messageId/split')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was made from the message' })
+  @ApiOk(ticketOpenedSchema, { status: 200, description: 'The message had been split before: the ticket of that split is answered and nothing was written' })
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  async split(
+    @Param({ schema: messagePath }) path: MessagePath,
+    @CurrentActor() actor: AgentActorRef,
+    @Res({ passthrough: true }) response: { status(code: number): unknown },
+  ): Promise<TicketOpened> {
+    const made = orProblem(await this.splitTicket.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    response.status(made.created ? 201 : 200);
+    return { id: made.ticketId, number: made.number };
   }
 
   /** An agent that sees the ticket leaves an INTERNAL note on it. */
