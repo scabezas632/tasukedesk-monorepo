@@ -1,0 +1,85 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
+import { mongo } from 'mongoose';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { Message } from '../../../domain/message.js';
+import { MessageSchema } from '../message.schema.js';
+import type { MessageDoc } from '../message.schema.js';
+import { MongoMessageRepository } from '../mongo-message.repository.js';
+import { AGENT, CONTACT, messageRepositoryContract, PRODUCT, TICKET } from './message.repository.contract.js';
+
+const CANARY_BODY = 'canary body: call +56 9 0000 0000 or canary@example.test';
+
+describe('MongoMessageRepository', () => {
+  let db: TestDatabase;
+  let messages: Model<MessageDoc>;
+  let outbox: Model<OutboxDoc>;
+  let repository: MongoMessageRepository;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    messages = db.connection.model<MessageDoc>('Message', MessageSchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([messages.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
+    repository = new MongoMessageRepository(messages, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  const reset = async (): Promise<void> => {
+    await Promise.all([messages.deleteMany({}), outbox.deleteMany({})]);
+  };
+
+  messageRepositoryContract(() => Promise.resolve({ repository, reset, outboxRows: () => outbox.countDocuments({}) }));
+
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+
+  // Retention (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed, so it lives in one place that an anonymizer clears.
+  it('keeps the body under `pii`, and nothing personal in the rest of the document or in the events', async () => {
+    await reset();
+    const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: CANARY_BODY }, system()));
+    expectOk(await repository.save(message));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(message.id) } as never)) as unknown as { pii: unknown } & Record<string, unknown>;
+    expect(raw.pii).toEqual({ body: CANARY_BODY });
+    expect(JSON.stringify({ ...raw, pii: undefined })).not.toMatch(/canary/i); // everything but `pii`
+    expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary/i);
+  });
+
+  it('stores the ids as BSON UUIDs (binary subtype 4), never as text, and the visibility as written', async () => {
+    await reset();
+    const note = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'x' }, system()));
+    expectOk(await repository.save(note));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(note.id) } as never)) as unknown as { ticketId: unknown; author: { id: unknown }; visibility: string };
+    for (const value of [raw.ticketId, raw.author.id]) {
+      expect(value).toBeInstanceOf(mongo.Binary);
+      expect((value as InstanceType<typeof mongo.Binary>).sub_type).toBe(mongo.Binary.SUBTYPE_UUID);
+    }
+    expect(raw.visibility).toBe('INTERNAL');
+  });
+
+  it('reads the thread of a ticket through an index, never a scan', async () => {
+    const indexes = await messages.collection.indexes();
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ticketId: 1, createdAt: 1, _id: 1 }))).toBeDefined();
+    await reset();
+    expectOk(await repository.save(expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'x' }, system()))));
+    const plan = await messages.find({ ticketId: new mongo.UUID(TICKET) }).sort({ createdAt: 1, _id: 1 }).explain('queryPlanner');
+    expect(JSON.stringify(plan)).toContain('IXSCAN');
+    expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
+    expect(JSON.stringify(plan)).not.toContain('"SORT"'); // the index already has them in order
+  });
+});

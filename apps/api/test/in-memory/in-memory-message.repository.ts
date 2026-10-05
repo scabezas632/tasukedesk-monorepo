@@ -1,0 +1,37 @@
+import { Message } from '../../src/ticketing/domain/message.js';
+import type { MessageSnapshot } from '../../src/ticketing/domain/message.js';
+import type { MessageRepository } from '../../src/ticketing/domain/message.repository.js';
+import type { MessageVisibility } from '../../src/ticketing/domain/ticket-vocabulary.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, Ok } from '../../src/shared/kernel/result.js';
+import type { Result } from '../../src/shared/kernel/result.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+
+/** Same contract as the Mongo repository: written once, read in the order they were written, narrowed by visibility at the query. */
+export class InMemoryMessageRepository implements MessageRepository {
+  private readonly rows = new Map<string, MessageSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  save(message: Message): Promise<Result<void, ConcurrencyError>> {
+    const snapshot = message.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Message', snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...message.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  findByTicket(ticketId: string, options: { readonly visibility?: MessageVisibility } = {}): Promise<readonly Message[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return Promise.resolve([]);
+    const found = [...this.rows.values()]
+      .filter((row) => row.ticketId === id && (options.visibility === undefined || row.visibility === options.visibility))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return Promise.resolve(found.map((row) => Message.fromSnapshot(row)));
+  }
+
+  clear(): void {
+    this.rows.clear();
+    this.outbox.length = 0;
+  }
+}

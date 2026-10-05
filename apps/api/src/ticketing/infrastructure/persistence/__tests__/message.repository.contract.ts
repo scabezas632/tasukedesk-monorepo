@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { Message } from '../../../domain/message.js';
+import type { MessageRepository } from '../../../domain/message.repository.js';
+
+export interface MessageRepositoryWorld {
+  readonly repository: MessageRepository;
+  reset(): Promise<void>;
+  outboxRows(): Promise<number>;
+}
+
+export const TICKET = '00000000-0000-7000-8000-0000000000a1';
+export const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a2';
+export const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+export const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+export const AGENT = '00000000-0000-7000-8000-0000000000e1';
+
+/** The suite both the in-memory and the Mongo message repository must pass (tdd-workflow, contract tests). */
+export function messageRepositoryContract(make: () => Promise<MessageRepositoryWorld>): void {
+  let world: MessageRepositoryWorld;
+  let clock: FakeClock;
+  let ctx: () => DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+    const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    ctx = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const customer = (body: string, ticketId = TICKET): Message => expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: CONTACT, body }, ctx()));
+  const note = (body: string, ticketId = TICKET): Message => expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: AGENT, body }, ctx()));
+
+  describe('MessageRepository contract', () => {
+    it('persists and reloads every field, the body included, with the version', async () => {
+      const message = customer('Hola,\n\n  necesito ayuda 😀');
+      expectOk(await world.repository.save(message));
+      const [reloaded] = await world.repository.findByTicket(TICKET);
+      expect(reloaded?.toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
+    });
+
+    it('answers the messages of a ticket in the order they were written, whatever the order they were saved in', async () => {
+      const first = customer('first');
+      clock.advance({ seconds: 10 });
+      const second = note('second');
+      clock.advance({ seconds: 10 });
+      const third = customer('third');
+      for (const message of [third, first, second]) expectOk(await world.repository.save(message));
+      expect((await world.repository.findByTicket(TICKET)).map((m) => m.toSnapshot().body)).toEqual(['first', 'second', 'third']);
+    });
+
+    it('breaks a tie of instants by id, so the order is the same on every read', async () => {
+      const [a, b, c] = [customer('a'), customer('b'), customer('c')]; // all at the same instant
+      for (const message of [c, a, b]) expectOk(await world.repository.save(message));
+      const expected = [a, b, c].map((m) => m.id).sort();
+      expect((await world.repository.findByTicket(TICKET)).map((m) => m.id)).toEqual(expected);
+    });
+
+    it('answers only the messages of that ticket, and nothing for a ticket without any or a value that is not an id', async () => {
+      expectOk(await world.repository.save(customer('mine')));
+      expectOk(await world.repository.save(customer('theirs', OTHER_TICKET)));
+      expect((await world.repository.findByTicket(TICKET)).map((m) => m.toSnapshot().body)).toEqual(['mine']);
+      expect(await world.repository.findByTicket('00000000-0000-7000-8000-0000000000ff')).toEqual([]);
+      expect(await world.repository.findByTicket('not-a-uuid')).toEqual([]);
+    });
+
+    // Golden rule 2: what the customer reads is asked for as PUBLIC, and the store never hands the INTERNAL ones over for it.
+    it('narrows to one visibility at the query: the customer view asks for PUBLIC and gets no internal note', async () => {
+      expectOk(await world.repository.save(customer('visible')));
+      clock.advance({ seconds: 1 });
+      expectOk(await world.repository.save(note('internal only')));
+      expect((await world.repository.findByTicket(TICKET, { visibility: 'PUBLIC' })).map((m) => m.toSnapshot().body)).toEqual(['visible']);
+      expect((await world.repository.findByTicket(TICKET, { visibility: 'INTERNAL' })).map((m) => m.toSnapshot().body)).toEqual(['internal only']);
+      expect(await world.repository.findByTicket(TICKET)).toHaveLength(2);
+    });
+
+    it('finds a ticket whatever the letter case of its id', async () => {
+      const id = '00000000-0000-7000-8000-0000000000ab';
+      expectOk(await world.repository.save(customer('x', id)));
+      expect(await world.repository.findByTicket(id.toUpperCase())).toHaveLength(1);
+    });
+
+    it('records the event of the message with it, once', async () => {
+      expectOk(await world.repository.save(customer('x')));
+      expect(await world.outboxRows()).toBe(1); // customer-message-added
+      expectOk(await world.repository.save(note('y')));
+      expect(await world.outboxRows()).toBe(2); // + internal-note-added
+    });
+
+    it('returns Err(ConcurrencyError) for a message that is saved a second time, writing no second event', async () => {
+      const message = customer('once');
+      expectOk(await world.repository.save(message));
+      const rows = await world.outboxRows();
+      expectErr(await world.repository.save(Message.fromSnapshot({ ...message.toSnapshot(), version: 0 })), ConcurrencyError); // a second creation of the same id
+      expect(await world.repository.findByTicket(TICKET)).toHaveLength(1);
+      expect(await world.outboxRows()).toBe(rows);
+    });
+  });
+}
+
+export { describe };
