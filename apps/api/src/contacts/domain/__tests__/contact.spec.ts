@@ -97,10 +97,10 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       ['a name over 200 characters', { displayName: 'x'.repeat(201) }, 'displayName'],
       ['a name with a line break (it ends up in message headers)', { displayName: 'Jane\r\nBcc: victim@example.test' }, 'displayName'],
       // Not control characters (category Cc) but line breaks all the same: Unicode's line and paragraph separators.
-      ['a name with a line separator (U+2028)', { displayName: 'Jane Doe' }, 'displayName'],
-      ['a name with a paragraph separator (U+2029)', { displayName: 'Jane Doe' }, 'displayName'],
+      ['a name with a line separator (U+2028)', { displayName: 'Jane\u2028Doe' }, 'displayName'],
+      ['a name with a paragraph separator (U+2029)', { displayName: 'Jane\u2029Doe' }, 'displayName'],
       ['a name with a next line (U+0085)', { displayName: 'Jane\u0085Doe' }, 'displayName'],
-      ['an external user id with a line separator', { identity: { productId: PRODUCT, externalUserId: 'u ' } }, 'identity'],
+      ['an external user id with a line separator', { identity: { productId: PRODUCT, externalUserId: 'u\u2028' } }, 'identity'],
       ['a name over 200 characters written with combining accents', { displayName: 'é'.repeat(201) }, 'displayName'],
       ['a company id that is not a UUID', { companyId: 'acme' }, 'companyId'],
       ['an identity of a product that is not a UUID', { identity: { productId: 'ibu', externalUserId: 'u' } }, 'identity'],

@@ -111,7 +111,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       ['a blank external id', { externalId: '   ' }, 'externalId'],
       ['an external id over 200 characters', { externalId: 'x'.repeat(201) }, 'externalId'],
       ['an external id with a line break', { externalId: 'a\nb' }, 'externalId'],
-      ['an external id with a line separator', { externalId: 'a b' }, 'externalId'],
+      ['an external id with a line separator', { externalId: 'a\u2028b' }, 'externalId'],
       ['the triage prefix on a product ticket (TRI is reserved for tickets without a product, ADR-0018)', { number: expectOk(TicketNumber.of('TRI', 5)) }, 'number'],
       ['a company that is not a UUID', { contact: { displayName: 'J', email: 'j@acme.example.com', companyId: 'acme' } }, 'contact'],
       ['a contact without a name', { contact: { displayName: '  ', email: 'j@acme.example.com', companyId: null } }, 'contact'],
