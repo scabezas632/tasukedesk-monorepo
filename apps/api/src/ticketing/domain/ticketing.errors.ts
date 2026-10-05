@@ -145,6 +145,22 @@ export class TicketDiscardNotAllowedError extends DomainError {
   }
 }
 
+/** What an agent asked of the ticket list that cannot be answered: a field that is not what it says (a filter, the size of a page, the cursor). The message names the field only. */
+export class InvalidTicketQueryError extends DomainError {
+  readonly code = 'INVALID_TICKET_QUERY';
+  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'assignee') {
+    super(`Invalid ticket query: `);
+  }
+}
+
+/** A list of tickets is for agents (docs/04 "Consultas"): a customer, a service and the system are refused. */
+export class TicketListNotAllowedError extends DomainError {
+  readonly code = 'TICKET_LIST_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot list tickets');
+  }
+}
+
 /** A product takes tickets once it is active and has its level-1 team (ADR-0020, ADR-0025). */
 export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';

@@ -59,6 +59,7 @@ import {
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
+  InvalidTicketQueryError,
   InvalidTransitionError,
   MessageNotAllowedError,
   NoteNotAllowedError,
@@ -67,6 +68,7 @@ import {
   RequesterConflictError,
   TicketAlreadyExistsError,
   TicketDiscardNotAllowedError,
+  TicketListNotAllowedError,
   TicketNotDiscardableError,
   TicketNotFoundError,
   TicketNotModifiableError,
@@ -157,6 +159,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketNotDiscardableError, 409, 'Ticket not discardable'],
   [TicketNotRestorableError, 409, 'Ticket not restorable'],
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
+  [InvalidTicketQueryError, 422, 'Invalid ticket query'],
+  [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

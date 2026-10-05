@@ -1,0 +1,245 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import type { ActorRef, ProductMembership, ProductRole } from '../../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { TicketListCriteria, TicketListReader, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
+import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
+import { Ticket } from '../../../domain/ticket.js';
+import type { TicketSnapshot } from '../../../domain/ticket.js';
+import { TicketNumber } from '../../../domain/ticket-number.js';
+import type { TicketRepository } from '../../../domain/ticket.repository.js';
+
+export interface TicketListReaderWorld {
+  readonly reader: TicketListReader;
+  readonly tickets: TicketRepository;
+  reset(): Promise<void>;
+}
+
+export const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
+export const PRODUCT_B = '00000000-0000-7000-8000-0000000000bb';
+export const TEAM_1 = '00000000-0000-7000-8000-0000000000b1';
+export const TEAM_2 = '00000000-0000-7000-8000-0000000000b2';
+export const TEAM_3 = '00000000-0000-7000-8000-0000000000b3';
+export const STATUS_NEW = '00000000-0000-7000-8000-0000000000c1';
+export const STATUS_OPEN = '00000000-0000-7000-8000-0000000000c2';
+export const CONTACT = '00000000-0000-7000-8000-0000000000c9';
+export const ADA = '00000000-0000-7000-8000-0000000000e1';
+export const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const SECRET_EMAIL = 'jane.canary@acme.example.com';
+
+const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
+const noScope: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [], teamIds: [] };
+/** What the actor of the tests may see: the real policy decides, so the contract tests the scope the app builds. */
+const policy = new TicketAccessPolicy();
+const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', agentId: ADA, platformAdmin: false, memberships, teamIds });
+const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
+const scopeOf = (actor: ActorRef): TicketVisibilityScope => policy.listScopeOf(actor) ?? noScope;
+
+/** The suite both the in-memory and the Mongo list reader must pass (tdd-workflow, contract tests). */
+export function ticketListReaderContract(make: () => Promise<TicketListReaderWorld>): void {
+  let world: TicketListReaderWorld;
+  let sequence = 0;
+  const ids = new FakeIdGenerator();
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+  });
+
+  /** Stores a product ticket (in NEW by default) created `minutes` after T0, with whatever the test overrides. Answers its id. */
+  const seed = async (override: Partial<TicketSnapshot> & { minutes?: number; id?: string } = {}): Promise<string> => {
+    sequence += 1;
+    const { minutes = sequence, ...rest } = override;
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', sequence)),
+          productId: PRODUCT_A,
+          ownerTeamId: TEAM_1,
+          statusId: STATUS_NEW,
+          workflowVersion: 1,
+          source: 'API',
+          contactId: CONTACT,
+          contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+          firstMessageId: ctx.nextId(),
+        },
+        ctx,
+      ),
+    );
+    const snapshot: TicketSnapshot = { ...opened.toSnapshot(), version: 0, createdAt: new Date(T0 + minutes * 60_000), lastMessageAt: new Date(T0 + minutes * 60_000), ...rest };
+    expectOk(await world.tickets.save(Ticket.fromSnapshot(snapshot)));
+    return snapshot.id;
+  };
+  const page = async (criteria: Partial<TicketListCriteria> & { actor?: ActorRef } = {}): Promise<string[]> => {
+    const { actor = agent([role(PRODUCT_A, 'SUPERVISOR')], []), ...rest } = criteria;
+    return (await world.reader.page({ scope: scopeOf(actor), limit: 50, ...rest })).map((row) => row.id);
+  };
+
+  describe('TicketListReader contract', () => {
+    it('answers the tickets newest first, with the facts of each and the requester without an address', async () => {
+      const [first, second] = [await seed({ minutes: 1, topicId: null, assigneeId: ADA }), await seed({ minutes: 2, priority: 'HIGH' })];
+      const rows = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), limit: 10 });
+      expect(rows.map((r) => r.id)).toEqual([second, first]);
+      expect(rows[1]).toEqual({
+        id: first,
+        number: expect.stringMatching(/^IBU-\d+$/),
+        productId: PRODUCT_A,
+        ownerTeamId: TEAM_1,
+        assigneeId: ADA,
+        statusId: STATUS_NEW,
+        statusCategory: 'NEW',
+        priority: 'NORMAL',
+        topicId: null,
+        source: 'API',
+        contact: { contactId: CONTACT, displayName: 'Jane Doe', companyId: null },
+        createdAt: new Date(T0 + 60_000),
+        lastMessageAt: new Date(T0 + 60_000),
+        messageCount: 1,
+      });
+      expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
+    });
+
+    describe('what the scope lets through (ADR-0017, ADR-0025): applied in the query, never after it', () => {
+      beforeEach(async () => {
+        for (const [product, team] of [[PRODUCT_A, TEAM_1], [PRODUCT_A, TEAM_2], [PRODUCT_B, TEAM_1], [PRODUCT_B, TEAM_3]] as const) await seed({ productId: product, ownerTeamId: team });
+      });
+      const sees = async (actor: ActorRef): Promise<string[]> =>
+        (await world.reader.page({ scope: scopeOf(actor), limit: 50 })).map((r) => `${r.productId === PRODUCT_A ? 'A' : 'B'}${r.ownerTeamId.slice(-1)}`).sort();
+
+      it('shows a SUPERVISOR every team of the products they supervise, and nothing of another product', async () => {
+        expect(await sees(agent([role(PRODUCT_A, 'SUPERVISOR')], []))).toEqual(['A1', 'A2']);
+        expect(await sees(agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'PRODUCT_ADMIN')], []))).toEqual(['A1', 'A2', 'B1', 'B3']);
+      });
+
+      it('shows an AGENT the tickets of their own teams in the products where they have a role', async () => {
+        expect(await sees(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual(['A1']);
+        expect(await sees(agent([role(PRODUCT_A, 'AGENT'), role(PRODUCT_B, 'AGENT')], [TEAM_1]))).toEqual(['A1', 'B1']);
+        expect(await sees(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1, TEAM_2]))).toEqual(['A1', 'A2']);
+      });
+
+      it('mixes the two: supervisor in one product, agent of a team in another', async () => {
+        expect(await sees(agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'AGENT')], [TEAM_3]))).toEqual(['A1', 'A2', 'B3']);
+      });
+
+      it('shows nothing to a member of a team who has no role in its product, to a platform admin without a membership, and to a scope that is empty', async () => {
+        expect(await sees(agent([], [TEAM_1]))).toEqual([]);
+        expect(await sees({ type: 'AGENT', agentId: ADA, platformAdmin: true, memberships: [], teamIds: [] })).toEqual([]);
+        expect(await world.reader.page({ scope: noScope, limit: 10 })).toEqual([]);
+      });
+
+      it('is the rule of the policy for every actor and ticket: whoever the policy shows a ticket to sees it in the list, and nobody else', async () => {
+        const actors = [
+          agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]),
+          agent([role(PRODUCT_A, 'AGENT'), role(PRODUCT_B, 'AGENT')], [TEAM_1, TEAM_3]),
+          agent([role(PRODUCT_A, 'SUPERVISOR')], [TEAM_3]),
+          agent([role(PRODUCT_B, 'PRODUCT_ADMIN')], []),
+          agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'AGENT')], [TEAM_2]),
+          agent([], [TEAM_1, TEAM_2, TEAM_3]),
+        ];
+        const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+        const all = await world.reader.page({ scope: scopeOf(everyone), limit: 50 });
+        expect(all).toHaveLength(4);
+        for (const actor of actors) {
+          const expected = all.filter((row) => policy.listScopeOf(actor) !== undefined && scopeOf(actor).supervisedProductIds.includes(row.productId) || (scopeOf(actor).memberProductIds.includes(row.productId) && scopeOf(actor).teamIds.includes(row.ownerTeamId))).map((r) => r.id);
+          expect((await world.reader.page({ scope: scopeOf(actor), limit: 50 })).map((r) => r.id)).toEqual(expected);
+        }
+      });
+    });
+
+    describe('the filters: each one only takes tickets away from what the scope lets through', () => {
+      it('narrows by product, by owner team, by status category and by assignee or nobody', async () => {
+        const [a1, a2, b1, open, mine, unassigned] = [
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1 }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_2 }),
+          await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_1 }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1, assigneeId: ADA }),
+          await seed({ productId: PRODUCT_A, ownerTeamId: TEAM_1, assigneeId: null }),
+        ];
+        const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page({ actor: everyone, ...criteria }));
+        expect(await ofIds({ productId: PRODUCT_B })).toEqual(new Set([b1]));
+        expect(await ofIds({ ownerTeamId: TEAM_2 })).toEqual(new Set([a2]));
+        expect(await ofIds({ statusCategory: 'OPEN' })).toEqual(new Set([open]));
+        expect(await ofIds({ statusCategory: 'NEW' })).toEqual(new Set([a1, a2, b1, mine, unassigned]));
+        expect(await ofIds({ assignee: { agentId: ADA } })).toEqual(new Set([mine]));
+        expect(await ofIds({ assignee: 'UNASSIGNED' })).toEqual(new Set([a1, a2, b1, open, unassigned]));
+        expect(await ofIds({ productId: PRODUCT_A, ownerTeamId: TEAM_1, statusCategory: 'NEW', assignee: 'UNASSIGNED' })).toEqual(new Set([a1, unassigned]));
+      });
+
+      it('never widens the scope: asking for a product or a team one cannot see answers nothing', async () => {
+        await seed({ productId: PRODUCT_B, ownerTeamId: TEAM_3 });
+        const onlyA = agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]);
+        expect(await page({ actor: onlyA, productId: PRODUCT_B })).toEqual([]);
+        expect(await page({ actor: onlyA, ownerTeamId: TEAM_3 })).toEqual([]);
+        expect(await page({ actor: agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), assignee: 'UNASSIGNED', productId: PRODUCT_B, ownerTeamId: TEAM_3 })).toEqual([]);
+      });
+
+      it('answers nothing for a product or a team that is not an id, never a fault', async () => {
+        await seed();
+        expect(await page({ productId: 'ibu' })).toEqual([]);
+        expect(await page({ ownerTeamId: 'help-desk' })).toEqual([]);
+        expect(await page({ assignee: { agentId: 'ada' } })).toEqual([]);
+      });
+    });
+
+    it('lists tickets in a workflow only: not a discarded ticket (counted apart, ADR-0024) and not one in triage', async () => {
+      const visible = await seed();
+      await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } });
+      await seed({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
+      expect(await page()).toEqual([visible]);
+    });
+
+    describe('keyset pagination on (createdAt, id), newest first', () => {
+      it('walks the whole list page by page: every ticket once, in the same order as one big page', async () => {
+        for (let i = 0; i < 7; i += 1) await seed({ minutes: i });
+        const whole = await page({ limit: 50 });
+        const collected: string[] = [];
+        let after: TicketListCriteria['after'];
+        for (let guard = 0; guard < 10; guard += 1) {
+          const rows = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), limit: 3, ...(after === undefined ? {} : { after }) });
+          if (rows.length === 0) break;
+          collected.push(...rows.map((r) => r.id));
+          const last = rows[rows.length - 1];
+          after = { createdAt: last!.createdAt, id: last!.id };
+        }
+        expect(collected).toEqual(whole);
+        expect(new Set(collected).size).toBe(7);
+      });
+
+      it('breaks a tie of instants by id, descending, without losing or repeating a ticket across the page that splits the tie', async () => {
+        for (let i = 0; i < 5; i += 1) await seed({ minutes: 10 }); // five tickets created at the same instant
+        const whole = await page();
+        expect(whole).toEqual([...whole].sort().reverse()); // by id, descending
+        const first = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), limit: 2 });
+        const last = first[1]!;
+        const second = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), limit: 10, after: { createdAt: last.createdAt, id: last.id } });
+        expect([...first.map((r) => r.id), ...second.map((r) => r.id)]).toEqual(whole);
+      });
+
+      it('is not moved by what happens to the tickets between pages: a ticket that is assigned or answered keeps its place', async () => {
+        const [oldest, middle, newest] = [await seed({ minutes: 1 }), await seed({ minutes: 2 }), await seed({ minutes: 3 })];
+        const scope = scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], []));
+        const first = await world.reader.page({ scope, limit: 1 });
+        expect(first.map((r) => r.id)).toEqual([newest]);
+        const moved = (await world.tickets.findById(oldest)).unwrap();
+        expectOk(moved.assign(ADA, 'NEW', ctx));
+        expectOk(moved.acceptMessage('NEW', ctx));
+        expectOk(await world.tickets.save(moved)); // the oldest ticket is now the one with the latest activity
+        const rest = await world.reader.page({ scope, limit: 10, after: { createdAt: first[0]!.createdAt, id: first[0]!.id } });
+        expect(rest.map((r) => r.id)).toEqual([middle, oldest]);
+      });
+
+      it('answers at most `limit` rows, and fewer when there are fewer', async () => {
+        for (let i = 0; i < 4; i += 1) await seed();
+        expect(await page({ limit: 3 })).toHaveLength(3);
+        expect(await page({ limit: 50 })).toHaveLength(4);
+        expect(await page({ limit: 1 })).toHaveLength(1);
+      });
+    });
+  });
+}
+
+export { describe };

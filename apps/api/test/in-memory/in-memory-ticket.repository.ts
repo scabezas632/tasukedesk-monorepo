@@ -42,6 +42,11 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** Copies of every stored ticket, for the in-memory list reader. */
+  snapshots(): TicketSnapshot[] {
+    return [...this.rows.values()].map((row) => Ticket.fromSnapshot(row).toSnapshot());
+  }
+
   /** How many tickets are stored: what a request that was refused must not change. */
   get size(): number {
     return this.rows.size;

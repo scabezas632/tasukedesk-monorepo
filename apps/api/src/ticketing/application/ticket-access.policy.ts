@@ -3,6 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { Ticket } from '../domain/ticket.js';
+import type { TicketVisibilityScope } from './ports/ticket-list.reader.js';
 import type { TransitionConditions } from './ports/workflow.directory.js';
 
 /** In what capacity somebody looks at a ticket: the customer who asked, or an agent of the product. */
@@ -29,6 +30,19 @@ export class TicketAccessPolicy {
     const role = roleIn(actor, productId);
     if (role.isNone()) return None;
     return hasAtLeast(role.unwrap(), 'SUPERVISOR') || actor.teamIds.includes(ownerTeamId) ? Some('AGENT') : None;
+  }
+
+  /**
+   * The same rule as `viewerOf` for an agent, as data a query can apply (ADR-0017, ADR-0025): a list shows only what is in the scope, and
+   * nothing is read and then filtered. Only an agent has one: a list is for agents. A test checks it against `viewerOf` for every actor and ticket.
+   */
+  listScopeOf(actor: ActorRef): TicketVisibilityScope | undefined {
+    if (actor.type !== 'AGENT') return undefined;
+    return {
+      supervisedProductIds: actor.memberships.filter((m) => hasAtLeast(m.role, 'SUPERVISOR')).map((m) => m.productId),
+      memberProductIds: actor.memberships.map((m) => m.productId),
+      teamIds: [...actor.teamIds],
+    };
   }
 
   /**

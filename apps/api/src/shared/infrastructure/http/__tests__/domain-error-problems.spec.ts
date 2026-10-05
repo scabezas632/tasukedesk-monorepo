@@ -27,6 +27,7 @@ import {
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
+  InvalidTicketQueryError,
   InvalidTransitionError,
   MessageNotAllowedError,
   NoteNotAllowedError,
@@ -35,6 +36,7 @@ import {
   RequesterConflictError,
   TicketAlreadyExistsError,
   TicketDiscardNotAllowedError,
+  TicketListNotAllowedError,
   TicketNotDiscardableError,
   TicketNotFoundError,
   TicketNotModifiableError,
@@ -152,6 +154,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketNotDiscardableError('NOT_NEW'), 409, 'Ticket not discardable', 'TICKET_NOT_DISCARDABLE'],
     [new TicketNotRestorableError('WINDOW_EXPIRED'), 409, 'Ticket not restorable', 'TICKET_NOT_RESTORABLE'],
     [new TicketDiscardNotAllowedError(), 403, 'Ticket discard not allowed', 'TICKET_DISCARD_NOT_ALLOWED'],
+    [new InvalidTicketQueryError('cursor'), 422, 'Invalid ticket query', 'INVALID_TICKET_QUERY'],
+    [new TicketListNotAllowedError(), 403, 'Ticket list not allowed', 'TICKET_LIST_NOT_ALLOWED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
