@@ -4,6 +4,8 @@ export const AGENT_REPOSITORY = Symbol('AgentRepository');
 export const AGENT_READER = Symbol('AgentReader');
 export const AGENT_BY_IDENTITY_QUERY = Symbol('AgentByIdentityQuery');
 export const TEAM_MEMBERSHIP_READER = Symbol('TeamMembershipReader');
+/** `ContactProfileReader`: what identity asks of the contacts context to tell a customer who they are (`GET /v1/me`). Bound to `CONTACT_PROFILE_DIRECTORY`. */
+export const CONTACT_PROFILE_READER = Symbol('ContactProfileReader');
 export const PRODUCT_EXISTENCE_QUERY = Symbol('ProductExistenceQuery');
 /** `JoseAgentTokens`, or `undefined` when no signing key is configured. */
 export const AGENT_TOKENS = Symbol('AgentTokens');

@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAgentReader } from '../../../../test/in-memory/in-memory-agent.reader.js';
+import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import { Agent } from '../../domain/agent.js';
+import { AuthenticationFailedError } from '../../domain/identity.errors.js';
+import { GetMe } from '../get-me.js';
+import type { ContactProfileReader } from '../ports/contact-profile.reader.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const CONTACT = '00000000-0000-7000-8000-0000000000c9';
+const SECRET_EMAIL = 'canary.me@example.test';
+
+/** The contacts context answers what a customer may read of themselves: their name. Faked here with the contacts that exist. */
+class FakeContactProfiles implements ContactProfileReader {
+  constructor(private readonly names: ReadonlyMap<string, string>) {}
+
+  displayNameOf(contactId: string): Promise<Option<string>> {
+    const name = this.names.get(contactId);
+    return Promise.resolve(name === undefined ? None : Some(name));
+  }
+}
+
+describe('GetMe (GET /v1/me: who is calling)', () => {
+  let repository: InMemoryAgentRepository;
+  let me: GetMe;
+  let profiles: FakeContactProfiles;
+  let ctx: ReturnType<DefaultDomainContextFactory['create']>;
+
+  beforeEach(() => {
+    repository = new InMemoryAgentRepository();
+    profiles = new FakeContactProfiles(new Map([[CONTACT, 'Jane Doe']]));
+    me = new GetMe(new InMemoryAgentReader(repository), profiles);
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const stored = async (options: { active?: boolean } = {}): Promise<string> => {
+    const agent = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: SECRET_EMAIL }, ctx));
+    expectOk(agent.linkIdentity({ provider: 'google', subject: 'subject-canary' }, ctx));
+    if (options.active === false) expectOk(agent.deactivate(ctx));
+    expectOk(await repository.save(agent));
+    return agent.id;
+  };
+  const asAgent = (agentId: string, overrides: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({
+    type: 'AGENT', agentId, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM], ...overrides,
+  });
+
+  describe('an agent', () => {
+    // The agent stored here has no role and is not a platform admin: what the answer says of roles, teams and the mark is the ACTOR's (what the guard loaded for this request), so
+    // it cannot come from anything else.
+    it('says who they are (the name and that they are active) and what Tasuke holds for this request: the platform mark, the roles and the teams of the actor', async () => {
+      const id = await stored();
+      expect(expectOk(await me.execute({ actor: asAgent(id, { platformAdmin: true }) }))).toEqual({
+        kind: 'AGENT',
+        id,
+        displayName: 'Ada Lovelace',
+        platformAdmin: true,
+        active: true,
+        memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
+        teamIds: [TEAM],
+      });
+    });
+
+    it('says nothing personal: no e-mail, no subject at a provider', async () => {
+      const id = await stored();
+      const text = JSON.stringify(expectOk(await me.execute({ actor: asAgent(id) })));
+      expect(text).not.toMatch(new RegExp(`${SECRET_EMAIL}|subject-canary|google`));
+    });
+
+    it.each([['an agent that is gone', '00000000-0000-7000-8000-0000000000ff'], ['an agent deactivated since the guard let them in', 'inactive']])('is the generic authentication failure for %s', async (_, id) => {
+      const target = id === 'inactive' ? await stored({ active: false }) : id;
+      expect(expectErr(await me.execute({ actor: asAgent(target) }), AuthenticationFailedError).reason).toBe('AGENT_UNAVAILABLE');
+    });
+  });
+
+  describe('a customer', () => {
+    const asContact = (contactId = CONTACT): ActorRef => ({ type: 'CONTACT', contactId, productId: PRODUCT, companyScope: true });
+
+    it('says who they are (their own name) and the product of their token, and nothing else: no company, no scope, no e-mail', async () => {
+      expect(expectOk(await me.execute({ actor: asContact() }))).toEqual({ kind: 'CONTACT', id: CONTACT, displayName: 'Jane Doe', productId: PRODUCT });
+    });
+
+    it('is the generic authentication failure for a contact that does not exist', async () => {
+      expect(expectErr(await me.execute({ actor: asContact('00000000-0000-7000-8000-0000000000ee') }), AuthenticationFailedError).reason).toBe('INVALID_TOKEN');
+    });
+  });
+
+  it.each<[string, ActorRef]>([
+    ['a service (an API key)', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+    ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+  ])('is the generic authentication failure for %s, which is not a person: nothing is read', async (_, actor) => {
+    const asked = [vi.spyOn(profiles, 'displayNameOf')];
+    expect(expectErr(await me.execute({ actor }), AuthenticationFailedError).reason).toBe('INVALID_TOKEN');
+    for (const spy of asked) expect(spy).not.toHaveBeenCalled();
+  });
+});

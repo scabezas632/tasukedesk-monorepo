@@ -22,6 +22,7 @@ import type {
   GrantProductRoleRequest,
   HealthStatus,
   LinkIdentityRequest,
+  Me,
   MessageCreated,
   MyTicketsListParams,
   OpenTicketRequest,
@@ -434,6 +435,27 @@ export const getReadinessReadyUrl = () => {
 export const readinessReady = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ReadinessStatus> => {
 
   return tasukeFetch<ReadinessStatus>(getReadinessReadyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMeGetUrl = () => {
+
+
+
+
+  return `/v1/me`
+}
+
+export const meGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<Me> => {
+
+  return tasukeFetch<Me>(getMeGetUrl(),
   {
     ...options,
     method: 'GET'

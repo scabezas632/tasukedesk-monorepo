@@ -4,6 +4,8 @@ export const COMPANY_REPOSITORY = Symbol('CompanyRepository');
 export const CONTACT_REPOSITORY = Symbol('ContactRepository');
 /** `FreeEmailProviders`: the mailbox providers whose domain never identifies a company (docs/03, step 3). */
 export const FREE_EMAIL_PROVIDERS = Symbol('FreeEmailProviders');
+/** What contacts offers identity: an implementation of identity's `ContactProfileReader` (the customer's own name, for `GET /v1/me`). */
+export const CONTACT_PROFILE_DIRECTORY = Symbol('ContactProfileDirectory');
 /** `CustomerIdentityLookup`: which product a widget key names and how it verifies its customers. Implemented by the products context. */
 export const CUSTOMER_IDENTITY_LOOKUP = Symbol('CustomerIdentityLookup');
 /** What contacts offers ticketing: an implementation of ticketing's `ContactDirectory` (the contact an API caller names, and what a ticket keeps of it). */

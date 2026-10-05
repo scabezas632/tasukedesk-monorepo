@@ -21,11 +21,13 @@ import { BootstrapPlatformAdmin } from './application/bootstrap-platform-admin.j
 import { DeactivateAgent } from './application/deactivate-agent.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import { GetAgent } from './application/get-agent.js';
+import { GetMe } from './application/get-me.js';
 import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
 import { ListAgents } from './application/list-agents.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
 import type { AgentReader } from './application/ports/agent.reader.js';
+import type { ContactProfileReader } from './application/ports/contact-profile.reader.js';
 import type { ProductExistenceQuery } from './application/ports/product-existence.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './application/ports/agent-tokens.js';
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
@@ -35,15 +37,21 @@ import { SetPlatformAdmin } from './application/set-platform-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import { PRODUCT_EXISTENCE_DIRECTORY, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
+import { ContactsModule } from '../contacts/contacts.module.js';
+import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
+import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, CONTACT_PROFILE_READER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
+import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
 import { ApiKeysController } from './infrastructure/http/api-keys.controller.js';
+import { CallerGuard } from './infrastructure/http/caller.guard.js';
+import { MeController } from './infrastructure/http/me.controller.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
@@ -72,8 +80,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
-  controllers: [AuthController, AgentsController, ApiKeysController],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
+  controllers: [AuthController, AgentsController, ApiKeysController, MeController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
@@ -106,6 +114,17 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
       useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new GetAgent(reader, policy),
       inject: [AGENT_READER, AgentAdministrationPolicy],
     },
+    // "Who is calling" (`GET /v1/me`): an agent is answered from the agents' read model and a customer's name is asked of the contacts context through a port.
+    { provide: CONTACT_PROFILE_READER, useExisting: CONTACT_PROFILE_DIRECTORY },
+    {
+      provide: GetMe,
+      useFactory: (agents: AgentReader, contacts: ContactProfileReader) => new GetMe(agents, contacts),
+      inject: [AGENT_READER, CONTACT_PROFILE_READER],
+    },
+    // The guards `CallerGuard` chooses between: Nest builds a guard named in `@UseGuards` in the module of its controller, and the one that chooses injects the two.
+    AgentAuthGuard,
+    ContactAuthGuard,
+    CallerGuard,
     {
       provide: ActorRefAssembler,
       useFactory: (teams: TeamMembershipReader) => new ActorRefAssembler(teams),

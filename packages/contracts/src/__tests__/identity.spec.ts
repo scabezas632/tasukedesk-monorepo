@@ -12,6 +12,7 @@ import {
   linkIdentityRequestSchema,
   listAgentsQuerySchema,
   listApiKeysQuerySchema,
+  meSchema,
   registerAgentRequestSchema,
 } from '../index.js';
 
@@ -251,5 +252,32 @@ describe('apiKeyCreatedSchema (what creating a key answers: the ONLY time its pl
     const created = { id: ID, key: 'tsk_0123456789abcdef_S3CRETvalue' };
     expect(apiKeyCreatedSchema.parse({ ...created, secretHash: 'ab'.repeat(32), label: 'x' })).toEqual(created);
     expect(z.globalRegistry.get(apiKeyCreatedSchema)?.id).toBe('ApiKeyCreated');
+  });
+});
+
+describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
+  const agent = { kind: 'AGENT', id: ID, displayName: 'Ada Lovelace', platformAdmin: false, active: true, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [PRODUCT] };
+  const contact = { kind: 'CONTACT', id: ID, displayName: 'Jane Doe', productId: PRODUCT };
+
+  it('is the agent with its roles and teams, or the customer with the product of their token', () => {
+    expect(meSchema.parse(agent)).toEqual(agent);
+    expect(meSchema.parse(contact)).toEqual(contact);
+  });
+
+  // A response schema is an allowlist (golden rule 7): the e-mail of either kind of caller is not declared, so it never leaves, whatever a use case hands over.
+  it('strips what it does not declare: no e-mail of an agent, no e-mail or company of a customer', () => {
+    expect(JSON.stringify(meSchema.parse({ ...agent, email: 'ada@example.test' }))).not.toContain('ada@example');
+    expect(meSchema.parse({ ...contact, email: 'jane@acme.example.com', companyId: PRODUCT, companyScope: true })).toEqual(contact);
+  });
+
+  it('tells the two apart by kind: a customer has no roles, and an agent has no product of its own', () => {
+    expect(meSchema.safeParse({ ...contact, kind: 'SERVICE' }).success).toBe(false);
+    expect(meSchema.safeParse({ kind: 'AGENT', id: ID, displayName: 'Ada' }).success).toBe(false); // an agent says its roles, even when there are none
+    expect(meSchema.safeParse({ ...agent, memberships: [{ productId: PRODUCT, role: 'OWNER' }] }).success).toBe(false);
+    expect(meSchema.safeParse({ ...contact, productId: 'ibu' }).success).toBe(false);
+  });
+
+  it('is named, with a named component for each kind, for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(meSchema)?.id).toBe('Me');
   });
 });

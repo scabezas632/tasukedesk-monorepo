@@ -124,6 +124,8 @@ describe('generateOpenApi', () => {
     it.each<[string, string, string, string, string | null, string[]]>([
       ['/v1/agents', 'get', 'agentsList', '200', 'AgentList', ['401', '403', '422', '500']],
       ['/v1/agents/{id}', 'get', 'agentsGet', '200', 'Agent', ['401', '403', '404', '422', '500']],
+      // A new path (ADR-0016): who is calling. 503 only because a customer's product whose key set cannot be fetched is one, as on every route of the customer.
+      ['/v1/me', 'get', 'meGet', '200', 'Me', ['401', '500', '503']],
       ['/v1/agents', 'post', 'agentsRegister', '201', 'AgentCreated', ['401', '403', '422', '500']],
       ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'put', 'agentsGrantRole', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -167,6 +169,14 @@ describe('generateOpenApi', () => {
       expect(Object.keys((components.schemas['ApiKeyCreated'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'key']);
       const referencing = Object.entries(paths).flatMap(([path, item]) => Object.entries(item).filter(([, operation]) => JSON.stringify(operation).includes('ApiKeyCreated')).map(([method]) => `${method} ${path}`));
       expect(referencing).toEqual(['post /v1/api-keys']);
+    });
+
+    // A discriminated answer is fine on a NEW route (nothing existing is wrapped, ADR-0016): the agent's and the customer's are told apart by `kind`, and neither has an e-mail.
+    it('tells who is calling by kind, with a component for each, and no e-mail in either', async () => {
+      const { components } = await documentOf();
+      expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }]);
+      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'displayName', 'id', 'kind', 'memberships', 'platformAdmin', 'teamIds']);
+      expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
     });
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {

@@ -61,6 +61,40 @@ export interface AgentList {
   nextCursor: string | null;
 }
 
+export type AgentMeKind = typeof AgentMeKind[keyof typeof AgentMeKind];
+
+
+export const AgentMeKind = {
+  AGENT: 'AGENT',
+} as const;
+
+export type AgentMeMembershipsItemRole = typeof AgentMeMembershipsItemRole[keyof typeof AgentMeMembershipsItemRole];
+
+
+export const AgentMeMembershipsItemRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export type AgentMeMembershipsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  role: AgentMeMembershipsItemRole;
+};
+
+export interface AgentMe {
+  active: boolean;
+  displayName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: AgentMeKind;
+  memberships: AgentMeMembershipsItem[];
+  platformAdmin: boolean;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  teamIds: string[];
+}
+
 export type AgentTicketViewContact = {
   /**
      * @nullable
@@ -254,6 +288,22 @@ export interface AssignTicketRequest {
   agentId: string;
 }
 
+export type ContactMeKind = typeof ContactMeKind[keyof typeof ContactMeKind];
+
+
+export const ContactMeKind = {
+  CONTACT: 'CONTACT',
+} as const;
+
+export interface ContactMe {
+  displayName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: ContactMeKind;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+}
+
 export type CreateApiKeyRequestScopesItem = typeof CreateApiKeyRequestScopesItem[keyof typeof CreateApiKeyRequestScopesItem];
 
 
@@ -409,6 +459,8 @@ export interface LinkIdentityRequest {
      */
   subject: string;
 }
+
+export type Me = AgentMe | ContactMe;
 
 export interface MessageCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */

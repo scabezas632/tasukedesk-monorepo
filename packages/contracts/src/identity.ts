@@ -112,3 +112,41 @@ export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
  */
 export const apiKeyCreatedSchema = z.object({ id, key: z.string() }).meta({ id: 'ApiKeyCreated' });
 export type ApiKeyCreated = z.infer<typeof apiKeyCreatedSchema>;
+
+/**
+ * What an AGENT reads of themselves at `GET /v1/me`: who they are, whether they are active, the platform mark, their role in each product and the teams they belong to.
+ * All of it is what Tasuke Desk holds (golden rule 9), loaded for this request: never read from the token. No e-mail: the schema is an allowlist (golden rule 7).
+ */
+export const agentMeSchema = z
+  .object({
+    kind: z.literal('AGENT'),
+    id,
+    displayName: z.string(),
+    platformAdmin: z.boolean(),
+    active: z.boolean(),
+    memberships: z.array(z.object({ productId: id, role: productRole })),
+    teamIds: z.array(id),
+  })
+  .meta({ id: 'AgentMe' });
+export type AgentMe = z.infer<typeof agentMeSchema>;
+
+/**
+ * What a CUSTOMER reads of themselves at `GET /v1/me`: who they are (the contact their product's token resolved to) and the product of that token. Nothing else: no e-mail, no
+ * company, no tickets (golden rule 7).
+ */
+export const contactMeSchema = z
+  .object({
+    kind: z.literal('CONTACT'),
+    id,
+    displayName: z.string(),
+    productId: id,
+  })
+  .meta({ id: 'ContactMe' });
+export type ContactMe = z.infer<typeof contactMeSchema>;
+
+/**
+ * `GET /v1/me` (ADR-0016): who is calling, told apart by `kind`: an agent (a Tasuke access token) or a customer (the token their product signed and its `product-key`). A route
+ * of its own and not a widening of another one, so nothing that exists changes. An API key is neither: it is a 401.
+ */
+export const meSchema = z.discriminatedUnion('kind', [agentMeSchema, contactMeSchema]).meta({ id: 'Me' });
+export type Me = z.infer<typeof meSchema>;
