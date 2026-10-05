@@ -21,11 +21,11 @@ const eventsOf = (catalog: StatusCatalog) => catalog.peekEvents().map((e) => [e.
 
 describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories)', () => {
   describe('seed: what a new product starts with', () => {
-    it('has the seven statuses of ADR-0020, each in its category, with the two sync roles and Nuevo as the default', () => {
+    it('has the seven statuses of ADR-0020, each in its category, with the three sync roles (ADR-0035 adds REOPEN) and Nuevo as the default', () => {
       const { catalog } = seeded();
       expect(catalog.toSnapshot().statuses.map((s) => [s.name, s.category, s.syncRole, s.archived])).toEqual([
         ['Nuevo', 'NEW', null, false],
-        ['En progreso', 'OPEN', null, false],
+        ['En progreso', 'OPEN', 'REOPEN', false],
         ['Pendiente de comunicar', 'OPEN', 'PENDING_COMMUNICATION', false],
         ['Esperando cliente', 'WAITING_CUSTOMER', null, false],
         ['En revisión interna', 'ON_HOLD', 'INTERNAL_REVIEW', false],
@@ -160,6 +160,7 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       ['the default NEW status', 'Nuevo', 'DEFAULT_NEW'],
       ['the internal review status while it holds that role', 'En revisión interna', 'SYNC_ROLE'],
       ['the pending communication status while it holds that role', 'Pendiente de comunicar', 'SYNC_ROLE'],
+      ['the status a customer message reopens a solved ticket into, while it holds the REOPEN role (ADR-0035)', 'En progreso', 'SYNC_ROLE'],
       ['the only status of WAITING_CUSTOMER', 'Esperando cliente', 'LAST_IN_CATEGORY'],
       ['the only status of SOLVED', 'Resuelto', 'LAST_IN_CATEGORY'],
       ['the only status of CLOSED', 'Cerrado', 'LAST_IN_CATEGORY'],
@@ -172,12 +173,11 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       expect(catalog.peekEvents()).toEqual([]);
     });
 
-    it('archives "En progreso" because "Pendiente de comunicar" keeps OPEN populated, and nothing else can then leave OPEN', () => {
+    it('archives an extra OPEN status, but neither of the two OPEN statuses that hold a role: the sync roles keep OPEN populated', () => {
       const { catalog } = seeded();
-      expectOk(catalog.archiveStatus(byName(catalog, 'En progreso').id, ctx()));
       const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
-      expectOk(catalog.archiveStatus(extra, ctx())); // another active OPEN status still exists: the sync one
-      expect(expectErr(catalog.archiveStatus(byName(catalog, 'Pendiente de comunicar').id, ctx()), StatusArchiveNotAllowedError).reason).toBe('SYNC_ROLE');
+      expectOk(catalog.archiveStatus(extra, ctx()));
+      for (const name of ['En progreso', 'Pendiente de comunicar']) expect(expectErr(catalog.archiveStatus(byName(catalog, name).id, ctx()), StatusArchiveNotAllowedError).reason).toBe('SYNC_ROLE');
     });
 
     it('lets a status go once another active status of its category exists', () => {
@@ -234,6 +234,16 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       if (!accepted) expect(expectErr(renamed, InvalidStatusDataError).field).toBe('name');
     });
 
+    // ADR-0035: the status a customer message reopens a SOLVED ticket into is found by its role, never by its name (golden rule 5).
+    it('answers the status that holds the REOPEN role, wherever it is and whatever it is called', () => {
+      const { catalog, ids } = seeded();
+      expect(catalog.reopenStatusId()).toBe(ids.IN_PROGRESS);
+      expect(catalog.categoryOf(catalog.reopenStatusId())).toBe('OPEN');
+      expect(catalog.activeCategoryOf(catalog.reopenStatusId())).toBe('OPEN');
+      expectOk(catalog.renameStatus(ids.IN_PROGRESS, 'Reabierto', ctx()));
+      expect(catalog.reopenStatusId()).toBe(ids.IN_PROGRESS);
+    });
+
     it('answers the category of an ACTIVE status only: an archived or unknown one has none to offer a workflow', () => {
       const { catalog } = seeded();
       const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
@@ -256,6 +266,8 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       ['two holders of one sync role', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.name === 'Resuelto' ? { ...x, syncRole: 'INTERNAL_REVIEW' as const } : x)) })],
       ['a sync role nobody holds', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.syncRole === 'PENDING_COMMUNICATION' ? { ...x, syncRole: null } : x)) })],
       ['a sync role held by an archived status', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.syncRole === 'INTERNAL_REVIEW' ? { ...x, archived: true } : x)) })],
+      ['no status to reopen into (a catalog from before ADR-0035: there is no backfill)', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.syncRole === 'REOPEN' ? { ...x, syncRole: null } : x)) })],
+      ['a reopen status that is not in category OPEN (a reopened ticket is OPEN)', (s: StatusCatalogSnapshot) => ({ ...s, statuses: s.statuses.map((x) => (x.syncRole === 'REOPEN' ? { ...x, syncRole: null } : x.name === 'Esperando cliente' ? { ...x, syncRole: 'REOPEN' as const } : x)) })],
     ])('refuses to load a snapshot with %s', (_, corrupt) => {
       const { catalog } = seeded();
       expect(() => StatusCatalog.fromSnapshot(corrupt({ ...catalog.toSnapshot(), version: 2 }))).toThrow(/breaks its invariants/);

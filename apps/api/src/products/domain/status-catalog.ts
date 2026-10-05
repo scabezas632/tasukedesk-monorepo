@@ -6,10 +6,15 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from './status.errors.js';
 
-/** The two statuses escalations move tickets through (ADR-0020). They are found by role, never by name, and never archived while they hold it. */
+/**
+ * The statuses the system moves tickets into by itself. Escalations move them through `INTERNAL_REVIEW` and `PENDING_COMMUNICATION`
+ * (ADR-0020); a customer message on a SOLVED ticket reopens it into `REOPEN` (ADR-0035). They are found by role, never by name, and never
+ * archived while they hold it.
+ */
 export const SyncRole = {
   INTERNAL_REVIEW: 'INTERNAL_REVIEW',
   PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
+  REOPEN: 'REOPEN',
 } as const;
 export type SyncRole = (typeof SyncRole)[keyof typeof SyncRole];
 
@@ -52,7 +57,7 @@ export const DEFAULT_NEW_STATUS_CHANGED = 'products.default-new-status-changed';
  */
 export const DEFAULT_STATUSES = [
   { key: 'NEW', name: 'Nuevo', category: StatusCategory.NEW, syncRole: null },
-  { key: 'IN_PROGRESS', name: 'En progreso', category: StatusCategory.OPEN, syncRole: null },
+  { key: 'IN_PROGRESS', name: 'En progreso', category: StatusCategory.OPEN, syncRole: SyncRole.REOPEN },
   { key: 'PENDING_COMMUNICATION', name: 'Pendiente de comunicar', category: StatusCategory.OPEN, syncRole: SyncRole.PENDING_COMMUNICATION },
   { key: 'WAITING_CUSTOMER', name: 'Esperando cliente', category: StatusCategory.WAITING_CUSTOMER, syncRole: null },
   { key: 'INTERNAL_REVIEW', name: 'En revisión interna', category: StatusCategory.ON_HOLD, syncRole: SyncRole.INTERNAL_REVIEW },
@@ -89,6 +94,8 @@ function assertSnapshotInvariants(snapshot: StatusCatalogSnapshot): void {
     const holders = statuses.filter((s) => s.syncRole === role);
     if (holders.length !== 1 || holders[0]?.archived === true) broken(`sync role ${role} needs exactly one active holder`);
   }
+  // ADR-0035: a customer message returns a SOLVED ticket "to the OPEN category", so the status it goes to is one of that category.
+  if (statuses.find((s) => s.syncRole === SyncRole.REOPEN)?.category !== StatusCategory.OPEN) broken('the reopen status is not in category OPEN');
 }
 
 /**
@@ -129,6 +136,16 @@ export class StatusCatalog extends AggregateRoot<string> {
    */
   categoryOf(statusId: string): StatusCategory | undefined {
     return this.find(statusId)?.category;
+  }
+
+  /**
+   * The status a customer message reopens a SOLVED ticket into (ADR-0035): the one that holds the `REOPEN` role. Found by role, never by name
+   * (golden rule 5), and there is always exactly one, active and in category OPEN: the invariants of a catalog say so.
+   */
+  reopenStatusId(): string {
+    const holder = this.state.statuses.find((s) => s.syncRole === SyncRole.REOPEN);
+    if (holder === undefined) throw new Error('The status catalog has no reopen status'); // `fromSnapshot` refuses such a catalog: a bug of ours
+    return holder.id;
   }
 
   /** The category of an ACTIVE status; `undefined` for an archived or unknown one. What a workflow asks before it points at a status. */

@@ -33,7 +33,7 @@ describe('tickets through the app: the list', () => {
   const idsOf = (page: Page): string[] => page.items.map((i) => i.id);
   const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
   const statusOf = async (category: string): Promise<string> =>
-    (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot().statuses.find((s) => s.category === category && s.syncRole === null)?.id as string;
+    (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot().statuses.find((s) => s.category === category && (s.syncRole === null || s.syncRole === 'REOPEN'))?.id as string; // "En progreso" holds the REOPEN role (ADR-0035)
 
   it('lists the tickets of the team of an agent, newest first, as the facts of each ticket and where the next page begins', async () => {
     const [first, second] = await openMany(2);

@@ -90,7 +90,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       const catalog = (await catalogs.findByProduct(id)).unwrap().toSnapshot();
       expect(catalog.statuses.map((s) => [s.name, s.category, s.syncRole])).toEqual([
         ['Nuevo', 'NEW', null],
-        ['En progreso', 'OPEN', null],
+        ['En progreso', 'OPEN', 'REOPEN'], // ADR-0035: where a customer message reopens a solved ticket
         ['Pendiente de comunicar', 'OPEN', 'PENDING_COMMUNICATION'],
         ['Esperando cliente', 'WAITING_CUSTOMER', null],
         ['En revisión interna', 'ON_HOLD', 'INTERNAL_REVIEW'],

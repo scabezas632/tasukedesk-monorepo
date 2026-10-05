@@ -28,7 +28,7 @@ describe('tickets through the app: transitions', () => {
   const statuses = async () => {
     const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
     const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
-    return { NEW: of('NEW'), IN_PROGRESS: of('OPEN'), SOLVED: of('SOLVED'), CLOSED: of('CLOSED') };
+    return { NEW: of('NEW'), IN_PROGRESS: of('OPEN', 'REOPEN'), SOLVED: of('SOLVED'), CLOSED: of('CLOSED') };
   };
   const move = async (actor: ActorRef, ticketId: string, toStatusId: string) => w.app.get(TransitionTicket).execute({ actor, ticketId, toStatusId });
 
