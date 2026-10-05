@@ -22,7 +22,21 @@ import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsErr
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
 import { SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
-import { InvalidMessageDataError, InvalidTicketDataError, TicketAlreadyExistsError, TicketNotModifiableError } from '../../../../ticketing/domain/ticketing.errors.js';
+import {
+  AssigneeNotInTeamError,
+  AssignmentNotAllowedError,
+  InvalidMessageDataError,
+  InvalidTicketDataError,
+  MessageNotAllowedError,
+  NoteNotAllowedError,
+  OpenTicketNotAllowedError,
+  ProductNotAcceptingTicketsError,
+  RequesterConflictError,
+  TicketAlreadyExistsError,
+  TicketNotFoundError,
+  TicketNotModifiableError,
+  TopicNotAvailableError,
+} from '../../../../ticketing/domain/ticketing.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -117,6 +131,15 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketNotModifiableError('CLOSED'), 409, 'Ticket not modifiable', 'TICKET_NOT_MODIFIABLE'],
     [new InvalidMessageDataError('body'), 422, 'Invalid message data', 'INVALID_MESSAGE_DATA'],
     [new TicketAlreadyExistsError('EXTERNAL_ID'), 409, 'Ticket already exists', 'TICKET_ALREADY_EXISTS'],
+    [new TicketNotFoundError('00000000-0000-7000-8000-0000000000a1'), 404, 'Ticket not found', 'TICKET_NOT_FOUND'],
+    [new OpenTicketNotAllowedError(), 403, 'Open ticket not allowed', 'OPEN_TICKET_NOT_ALLOWED'],
+    [new MessageNotAllowedError(), 403, 'Message not allowed', 'MESSAGE_NOT_ALLOWED'],
+    [new NoteNotAllowedError(), 403, 'Note not allowed', 'NOTE_NOT_ALLOWED'],
+    [new AssignmentNotAllowedError(), 403, 'Assignment not allowed', 'ASSIGNMENT_NOT_ALLOWED'],
+    [new AssigneeNotInTeamError(), 422, 'Assignee not in team', 'ASSIGNEE_NOT_IN_TEAM'],
+    [new ProductNotAcceptingTicketsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Product not accepting tickets', 'PRODUCT_NOT_ACCEPTING_TICKETS'],
+    [new TopicNotAvailableError(), 422, 'Topic not available', 'TOPIC_NOT_AVAILABLE'],
+    [new RequesterConflictError(), 409, 'Requester conflict', 'REQUESTER_CONFLICT'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });

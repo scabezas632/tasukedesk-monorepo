@@ -54,7 +54,21 @@ import {
   TeamOwnsTicketsError,
 } from '../../../products/domain/team.errors.js';
 
-import { InvalidMessageDataError, InvalidTicketDataError, TicketAlreadyExistsError, TicketNotModifiableError } from '../../../ticketing/domain/ticketing.errors.js';
+import {
+  AssigneeNotInTeamError,
+  AssignmentNotAllowedError,
+  InvalidMessageDataError,
+  InvalidTicketDataError,
+  MessageNotAllowedError,
+  NoteNotAllowedError,
+  OpenTicketNotAllowedError,
+  ProductNotAcceptingTicketsError,
+  RequesterConflictError,
+  TicketAlreadyExistsError,
+  TicketNotFoundError,
+  TicketNotModifiableError,
+  TopicNotAvailableError,
+} from '../../../ticketing/domain/ticketing.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -122,6 +136,15 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketNotModifiableError, 409, 'Ticket not modifiable'],
   [InvalidMessageDataError, 422, 'Invalid message data'],
   [TicketAlreadyExistsError, 409, 'Ticket already exists'],
+  [TicketNotFoundError, 404, 'Ticket not found'],
+  [OpenTicketNotAllowedError, 403, 'Open ticket not allowed'],
+  [MessageNotAllowedError, 403, 'Message not allowed'],
+  [NoteNotAllowedError, 403, 'Note not allowed'],
+  [AssignmentNotAllowedError, 403, 'Assignment not allowed'],
+  [AssigneeNotInTeamError, 422, 'Assignee not in team'],
+  [ProductNotAcceptingTicketsError, 409, 'Product not accepting tickets'],
+  [TopicNotAvailableError, 422, 'Topic not available'],
+  [RequesterConflictError, 409, 'Requester conflict'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

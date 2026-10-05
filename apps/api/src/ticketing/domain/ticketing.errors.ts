@@ -33,6 +33,81 @@ export class InvalidMessageDataError extends DomainError {
 }
 
 /**
+ * "Not found" is also what an actor that may not see the ticket is told, so that nobody learns which tickets exist (the id of the
+ * ticket is the caller's own input and not personal data).
+ */
+export class TicketNotFoundError extends DomainError {
+  readonly code = 'TICKET_NOT_FOUND';
+  constructor(ticketId: string) {
+    super(`Ticket ${ticketId} does not exist`);
+  }
+}
+
+/** Who may open a ticket: a customer of the product, or its backend with a key that holds `tickets:create`. */
+export class OpenTicketNotAllowedError extends DomainError {
+  readonly code = 'OPEN_TICKET_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot open tickets');
+  }
+}
+
+/** A customer message is written by the customer who owns the ticket: an agent that sees the ticket gets this one, not "not found". */
+export class MessageNotAllowedError extends DomainError {
+  readonly code = 'MESSAGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot write a customer message on this ticket');
+  }
+}
+
+/** An internal note is written by an agent that sees the ticket: the customer who owns it gets this one, not "not found". */
+export class NoteNotAllowedError extends DomainError {
+  readonly code = 'NOTE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot add an internal note to this ticket');
+  }
+}
+
+/** Members of the owner team take a ticket; assigning another agent, or taking it from one, needs SUPERVISOR (docs/04). */
+export class AssignmentNotAllowedError extends DomainError {
+  readonly code = 'ASSIGNMENT_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot assign this ticket to that agent');
+  }
+}
+
+/** The assignee of a ticket always belongs to its owner team (ADR-0025, docs/03). */
+export class AssigneeNotInTeamError extends DomainError {
+  readonly code = 'ASSIGNEE_NOT_IN_TEAM';
+  constructor() {
+    super('The agent is not a member of the team that owns the ticket');
+  }
+}
+
+/** A product takes tickets once it is active and has its level-1 team (ADR-0020, ADR-0025). */
+export class ProductNotAcceptingTicketsError extends DomainError {
+  readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';
+  constructor(productId: string) {
+    super(`Product ${productId} does not take tickets`);
+  }
+}
+
+/** A topic of a ticket is an ACTIVE topic of its product (ADR-0020, ADR-0027). */
+export class TopicNotAvailableError extends DomainError {
+  readonly code = 'TOPIC_NOT_AVAILABLE';
+  constructor() {
+    super('The topic does not exist in this product or is archived');
+  }
+}
+
+/** The contact the request names could not be settled because a concurrent request kept winning: nothing was written, retrying may succeed. */
+export class RequesterConflictError extends DomainError {
+  readonly code = 'REQUESTER_CONFLICT';
+  constructor() {
+    super('The requester could not be settled because of a concurrent request');
+  }
+}
+
+/**
  * The state the ticket is in does not allow the change: a CLOSED ticket is immutable (docs/03; a customer who writes to one
  * will get a follow-up ticket, which is not built yet), a DISCARDED one takes no replies, transitions or escalations
  * (ADR-0024) and a ticket in triage has no owner team to assign anybody from.
