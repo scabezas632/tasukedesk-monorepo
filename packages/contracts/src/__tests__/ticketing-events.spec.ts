@@ -19,6 +19,7 @@ const valid = {
   'ticketing.ticket-status-changed': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 },
   'ticketing.ticket-discarded': { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS },
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
+  'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -105,6 +106,24 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     const schema = ticketingEventSchemas['ticketing.ticket-restored'];
     expect(schema.safeParse(valid['ticketing.ticket-restored']).success).toBe(true);
     expect(schema.safeParse({ ...valid['ticketing.ticket-restored'], workflowVersion: 0 }).success).toBe(false);
+  });
+
+  // ADR-0035: a customer message moves a SOLVED ticket to the OPEN category as the system. Only ids and the two categories (the audit trail keeps
+  // `from`, `to` and every key that ends in `Id`): the message that caused it is named by its id, never by a word of it.
+  describe('ticket-reopened (the two statuses by id, SOLVED to OPEN, the workflow version and the message that caused it)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-reopened'];
+    const event = valid['ticketing.ticket-reopened'];
+
+    it.each([
+      ['a category other than SOLVED to start from', { from: 'CLOSED' }],
+      ['a category other than OPEN to end in', { to: 'NEW' }],
+      ['the name of a status instead of a category', { to: 'En progreso' }],
+      ['a workflow version of zero', { workflowVersion: 0 }],
+      ['no message that caused it', { messageId: undefined }],
+      ['a message that is not an id', { messageId: 'sigue sin andar' }],
+    ])('refuses %s', (_, override) => {
+      expect(schema.safeParse({ ...event, ...override }).success).toBe(false);
+    });
   });
 
   it('refuses an assignment to nobody: unassigning is not an event of this slice', () => {

@@ -46,4 +46,10 @@ export const ticketingEventSchemas = {
   'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id, reason: discardReason, previousStatusId: id }),
   /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
   'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
+  /**
+   * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
+   * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)
+   * and the customer message that caused it, by id: never a word of it. The actor of the event is `SYSTEM`; the message's own event has the customer.
+   */
+  'ticketing.ticket-reopened': z.strictObject({ ticketId: id, productId: id, fromStatusId: id, toStatusId: id, from: z.literal('SOLVED'), to: z.literal('OPEN'), workflowVersion, messageId: id }),
 } as const;
