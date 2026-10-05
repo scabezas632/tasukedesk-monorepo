@@ -7,6 +7,7 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { LETTERED_KEY, storeApiKey } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
@@ -36,6 +37,7 @@ describe('API key administration through the app: /v1/api-keys', () => {
 
   const create = (who: Headers, body: unknown) => w.as(w.http.post('/v1/api-keys'), who).send(body as object);
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/api-keys${query}`), who);
+  const revoke = (who: Headers, id: string) => w.as(w.http.post(`/v1/api-keys/${id}/revocation`), who);
   const body = (overrides: Record<string, unknown> = {}) => ({ productId: w.productA, label: 'iBuilder backoffice', scopes: ['tickets:create'], ...overrides });
   const created = async (overrides: Record<string, unknown> = {}): Promise<{ id: string; key: string }> => (await create(owner, body(overrides)).expect(201)).body as { id: string; key: string };
   const storedKey = (id: string) => w.connection.collection('api_keys').findOne({ _id: toBinary(id) });
@@ -194,7 +196,7 @@ describe('API key administration through the app: /v1/api-keys', () => {
       expect(new Set(seen).size).toBe(7);
     });
 
-    it('says when a key was last used, with a minute\'s resolution', async () => {
+    it('says when a key was last used, with a minute\'s resolution, and when it was revoked', async () => {
       const { id, key } = await created();
       await opensTicketWith(key).expect(201);
       await vi.waitFor(async () => expect((await storedKey(id))?.['lastUsedAt']).toEqual(w.clock.now())); // the write is fire and forget
@@ -224,6 +226,60 @@ describe('API key administration through the app: /v1/api-keys', () => {
       await list(await w.customer()).expect(401);
       await list(w.service(w.readOnlyKeyA)).expect(401);
       await w.http.get('/v1/api-keys').expect(401);
+    });
+  });
+
+  describe('revoking a key', () => {
+    it('revokes it: 204 with nothing in the body, the list says when, and the key stops authenticating at once (the generic 401)', async () => {
+      const { id, key } = await created();
+      await opensTicketWith(key).expect(201);
+      w.clock.advance({ minutes: 5 });
+      const res = await revoke(owner, id).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect((await pageOf(owner)).items.find((i) => i.id === id)).toMatchObject({ revokedAt: w.clock.now().toISOString() });
+      const refused = await opensTicketWith(key).expect(401);
+      expect(w.problem(refused)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    });
+
+    it('audits the revocation once, with the acting admin, and is idempotent: a second call writes nothing', async () => {
+      const { id } = await created();
+      await revoke(owner, id).expect(204);
+      await w.dispatcher.drain();
+      const events = await w.count('outbox');
+      await revoke(owner, id).expect(204);
+      expect(await w.count('outbox')).toBe(events);
+      expect((await w.audit.listByAggregate('ApiKey', id)).filter((e) => e.eventType === 'identity.api-key-revoked').map((e) => [e.facts, e.actor])).toEqual([
+        [{ apiKeyId: id, productId: w.productA }, { type: 'AGENT', id: w.root }],
+      ]);
+    });
+
+    it('finds the key by any spelling of its id', async () => {
+      await storeApiKey(w.app, LETTERED_KEY, w.productA, w.root); // an id with letters: its upper case is another text for the same id
+      await revoke(owner, LETTERED_KEY.toUpperCase()).expect(204);
+      expect((await pageOf(owner)).items.find((i) => i.id === LETTERED_KEY)).toMatchObject({ revokedAt: w.clock.now().toISOString() });
+    });
+
+    it.each([['a key that does not exist', '00000000-0000-7000-8000-0000000000ee'], ['text that is not an id', 'ada%40example.test']])('answers 404 API_KEY_NOT_FOUND for %s, without repeating it', async (_, id) => {
+      const res = await revoke(owner, id).expect(404);
+      expect(w.problem(res)).toMatchObject({ code: 'API_KEY_NOT_FOUND', status: 404 });
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('refuses every agent that is not a platform admin (403) before it is known whether the key exists, and leaves the key working', async () => {
+      const { id, key } = await created();
+      for (const who of await outsiders()) {
+        expect(w.problem(await revoke(who, id).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect((await revoke(who, '00000000-0000-7000-8000-0000000000ee').expect(403)).status).toBe(403);
+      }
+      await opensTicketWith(key).expect(201);
+    });
+
+    it('is the agents\' alone: a customer token, an API key (not even the one being revoked) and no credentials are refused at the door (401)', async () => {
+      const { id, key } = await created();
+      await revoke(await w.customer(), id).expect(401);
+      await revoke(w.service(key), id).expect(401);
+      await w.http.post(`/v1/api-keys/${id}/revocation`).expect(401);
+      await opensTicketWith(key).expect(201);
     });
   });
 });

@@ -8,6 +8,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ApiKey } from '../../domain/api-key.js';
 import { ApiKeyNotFoundError, InvalidApiKeyDataError } from '../../domain/api-key.errors.js';
 import { InsufficientRoleError } from '../../domain/identity.errors.js';
 import { ApiKeyAdministrationPolicy } from '../api-key-administration.policy.js';
@@ -109,6 +110,27 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
 
     it('answers not found for an unknown key', async () => {
       expectErr(await revoke.execute({ actor: admin, apiKeyId: '00000000-0000-7000-8000-0000000000ff' }), ApiKeyNotFoundError);
+    });
+
+    // The id of the key arrives as text in a path: UUID text is case insensitive, and a value that is not an id must never reach a store whose ids are BSON UUIDs (it would
+    // throw: a 500 for a typing mistake). Like `loadAgent`, the use case is where that is decided, and the error never repeats what was typed.
+    it('finds the key by any spelling of its id', async () => {
+      const LETTERS = '00000000-0000-7000-8000-00000000abcd'; // an id with letters in it: its upper case spelling is another text for the same id
+      expectOk(
+        await keys.save(
+          ApiKey.fromSnapshot({ id: LETTERS, version: 0, productId: PRODUCT, label: 'Backoffice', scopes: ['tickets:read'], prefix: 'a'.repeat(16), secretHash: 'b'.repeat(64), createdBy: ADMIN_ID, createdAt: new Date(), lastUsedAt: null, revokedAt: null }),
+        ),
+      );
+      expectOk(await revoke.execute({ actor: admin, apiKeyId: LETTERS.toUpperCase() }));
+      expect((await keys.findById(LETTERS)).unwrap().isActive()).toBe(false);
+    });
+
+    it.each([['an e-mail address', 'ada@example.test'], ['a name', 'Backoffice'], ['an empty id', '']])('answers not found for %s without asking the store, and does not repeat it', async (_, typed) => {
+      const find = vi.spyOn(keys, 'findById');
+      const refused = expectErr(await revoke.execute({ actor: admin, apiKeyId: typed }), ApiKeyNotFoundError);
+      expect(find).not.toHaveBeenCalled();
+      expect(refused.message).not.toContain(typed === '' ? 'never-empty' : typed);
+      find.mockRestore();
     });
 
     it('refuses anybody but a platform admin, before even looking the key up', async () => {

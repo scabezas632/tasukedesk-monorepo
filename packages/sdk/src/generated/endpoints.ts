@@ -346,6 +346,27 @@ return tasukeFetch<ApiKeyCreated>(getApiKeysCreateUrl(),
 
 
 
+export const getApiKeysRevokeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/api-keys/${id}/revocation`
+}
+
+export const apiKeysRevoke = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getApiKeysRevokeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getAuthExchangeUrl = () => {
 
 

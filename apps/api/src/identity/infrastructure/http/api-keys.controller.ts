@@ -1,13 +1,20 @@
-import { Body, Controller, Get, Header, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { apiKeyCreatedSchema, apiKeyListSchema, createApiKeyRequestSchema, listApiKeysQuerySchema } from '@tasuke/contracts';
 import type { ApiKeyCreated, ApiKeyList, CreateApiKeyRequest, ListApiKeysQuery } from '@tasuke/contracts';
+import { z } from 'zod';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { CreateApiKey } from '../../application/create-api-key.js';
 import { ListApiKeys } from '../../application/list-api-keys.js';
+import { RevokeApiKey } from '../../application/revoke-api-key.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
+
+/** The id of a key in a path. Any text up to a bound: what is not a key's id is "not found" (404), the same as an id that does not exist. */
+const apiKeyPath = z.object({ id: z.string().min(1).max(100) });
+type ApiKeyPath = z.infer<typeof apiKeyPath>;
 
 /**
  * The administration of service API keys over HTTP (ADR-0016, ADR-0017, golden rule 10): platform administration, so every route is an agent's (a Tasuke access token) and
@@ -20,6 +27,7 @@ export class ApiKeysController {
   constructor(
     private readonly createApiKey: CreateApiKey,
     private readonly listApiKeys: ListApiKeys,
+    private readonly revokeApiKey: RevokeApiKey,
   ) {}
 
   /**
@@ -55,5 +63,17 @@ export class ApiKeysController {
       items: page.items.map((row) => ({ ...row, scopes: [...row.scopes], createdAt: row.createdAt.toISOString(), lastUsedAt: row.lastUsedAt?.toISOString() ?? null, revokedAt: row.revokedAt?.toISOString() ?? null })),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /**
+   * The key stops authenticating at once (the generic 401, whatever the reason), and stays in the list with the instant it was revoked. A key is revoked, never edited:
+   * rotating is creating the new one, moving the caller and revoking the old. Idempotent: revoking a revoked key writes nothing. 404 for a key that does not exist (to a platform admin only).
+   */
+  @Post(':id/revocation')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The key is revoked' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async revoke(@Param({ schema: apiKeyPath }) path: ApiKeyPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.revokeApiKey.execute({ actor, apiKeyId: path.id }));
   }
 }

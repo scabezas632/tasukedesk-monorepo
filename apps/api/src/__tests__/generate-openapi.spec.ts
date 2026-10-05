@@ -133,6 +133,7 @@ describe('generateOpenApi', () => {
       ['/v1/agents/{id}/deactivation', 'post', 'agentsDeactivate', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/api-keys', 'get', 'apiKeysList', '200', 'ApiKeyList', ['401', '403', '422', '500']],
       ['/v1/api-keys', 'post', 'apiKeysCreate', '201', 'ApiKeyCreated', ['401', '403', '422', '500']],
+      ['/v1/api-keys/{id}/revocation', 'post', 'apiKeysRevoke', '204', null, ['401', '403', '404', '409', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
