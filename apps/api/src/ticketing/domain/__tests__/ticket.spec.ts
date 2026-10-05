@@ -8,7 +8,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { cleanExternalId, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotRestorableError } from '../ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from '../ticketing.errors.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -291,6 +291,75 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     it('never puts a name, an address or the number in the event', () => {
       const ticket = loaded();
       expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.OPEN }, ctx()));
+      const text = JSON.stringify(ticket.peekEvents());
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, 'IBU-1042', 'canary']) expect(text).not.toContain(secret);
+    });
+  });
+
+  // ADR-0035: a customer message on a SOLVED ticket puts it back to the OPEN category in the status that holds the REOPEN role, as the system: not
+  // along an edge of its workflow, so no condition or validator applies. Which status that is, and whether the version of the workflow knows it, are the
+  // products context's to say; the ticket keeps what must stay true of itself.
+  describe('reopen (a SOLVED ticket goes back to OPEN because its customer wrote; the use case chooses the status and the SYSTEM actor)', () => {
+    const REOPEN_STATUS = '00000000-0000-7000-8000-0000000000c3';
+    const SOLVED_STATE = { type: 'PRODUCT', statusId: STATUS, statusCategory: 'SOLVED', workflowVersion: 3 } as const;
+    const solved = (override: Partial<TicketSnapshot> = {}): Ticket => loaded({ state: SOLVED_STATE, assigneeId: AGENT, messageCount: 4, ...override });
+    const reopenTo = (ticket: Ticket, statusId = REOPEN_STATUS, category: string = StatusCategory.OPEN) => ticket.reopen({ statusId, statusCategory: category as never }, { messageId: MESSAGE }, ctx());
+
+    it('puts the ticket in the status and the OPEN category, on the same workflow version, and records who it was and who it is now', () => {
+      const ticket = solved();
+      expectOk(reopenTo(ticket));
+      expect(ticket.toSnapshot().state).toEqual({ type: 'PRODUCT', statusId: REOPEN_STATUS, statusCategory: 'OPEN', workflowVersion: 3 });
+      expect(eventsOf(ticket)).toEqual([
+        ['ticketing.ticket-reopened', { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REOPEN_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 3, messageId: MESSAGE }],
+      ]);
+    });
+
+    it('keeps the assignee and the owner team, and moves nothing else', () => {
+      const ticket = solved();
+      const before = ticket.toSnapshot();
+      expectOk(reopenTo(ticket));
+      expect(ticket.toSnapshot()).toEqual({ ...before, state: { ...before.state, statusId: REOPEN_STATUS, statusCategory: 'OPEN' } });
+      expect([ticket.assigneeId, ticket.ownerTeamId]).toEqual([AGENT, TEAM]);
+    });
+
+    it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD])('refuses a ticket in category %s: only a SOLVED one is reopened, changing nothing', (category) => {
+      const ticket = solved({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: category, workflowVersion: 3 } });
+      const before = ticket.toSnapshot();
+      expect(expectErr(reopenTo(ticket), TicketNotReopenableError).reason).toBe('NOT_SOLVED');
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a CLOSED ticket (immutable), a DISCARDED one and one in triage, changing nothing', () => {
+      const closed = solved({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 3 } });
+      const discarded = solved({ state: DISCARDED_STATE });
+      const triage = solved({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect([closed, discarded, triage].map((ticket) => expectErr(reopenTo(ticket), TicketNotModifiableError).reason)).toEqual(['CLOSED', 'DISCARDED', 'PENDING_TRIAGE']);
+      for (const ticket of [closed, discarded, triage]) expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it.each([
+      ['a status that is not a UUID', 'en-progreso', StatusCategory.OPEN, 'statusId'],
+      ['a category that is not OPEN: a reopened ticket is OPEN', REOPEN_STATUS, StatusCategory.NEW, 'statusCategory'],
+      ['a category outside the fixed set', REOPEN_STATUS, 'DONE', 'statusCategory'],
+    ])('refuses %s, changing nothing', (_, statusId, category, field) => {
+      const ticket = solved();
+      const before = ticket.toSnapshot();
+      expect(expectErr(reopenTo(ticket, statusId, category), InvalidTicketDataError).field).toBe(field);
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a message that is not an id: the event names the message that caused it', () => {
+      const ticket = solved();
+      expect(expectErr(ticket.reopen({ statusId: REOPEN_STATUS, statusCategory: StatusCategory.OPEN }, { messageId: 'sigue sin andar' }, ctx()), InvalidTicketDataError).field).toBe('messageId');
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    // Golden rules 5 and 7: the event names statuses by id and category, never by name, and nobody's data.
+    it('never puts a name, an address or the number in the event', () => {
+      const ticket = solved();
+      expectOk(reopenTo(ticket));
       const text = JSON.stringify(ticket.peekEvents());
       for (const secret of [SECRET_EMAIL, SECRET_NAME, 'IBU-1042', 'canary']) expect(text).not.toContain(secret);
     });

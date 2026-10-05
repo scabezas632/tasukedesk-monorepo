@@ -126,6 +126,17 @@ export class TicketNotDiscardableError extends DomainError {
   }
 }
 
+/**
+ * Only a SOLVED ticket is reopened by a customer message (ADR-0035). The use case reads the category of the status to decide, so this is the
+ * ticket refusing a call that disagrees with what it stores: a bug of ours, never something the customer did.
+ */
+export class TicketNotReopenableError extends DomainError {
+  readonly code = 'TICKET_NOT_REOPENABLE';
+  constructor(readonly reason: 'NOT_SOLVED') {
+    super(`The ticket cannot be reopened: ${reason}`);
+  }
+}
+
 /** Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). */
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';

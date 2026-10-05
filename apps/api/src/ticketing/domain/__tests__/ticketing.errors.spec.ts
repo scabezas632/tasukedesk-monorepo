@@ -14,6 +14,7 @@ import {
   TicketAlreadyExistsError,
   TicketNotFoundError,
   TicketNotModifiableError,
+  TicketNotReopenableError,
   TopicNotAvailableError,
 } from '../ticketing.errors.js';
 
@@ -29,6 +30,7 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new InvalidMessageDataError('body'), 'INVALID_MESSAGE_DATA', 'Invalid message data: body'],
     [new TicketAlreadyExistsError('EXTERNAL_ID'), 'TICKET_ALREADY_EXISTS', 'A ticket already exists for that external id'],
     [new TicketNotModifiableError('CLOSED'), 'TICKET_NOT_MODIFIABLE', 'The ticket cannot be changed: CLOSED'],
+    [new TicketNotReopenableError('NOT_SOLVED'), 'TICKET_NOT_REOPENABLE', 'The ticket cannot be reopened: NOT_SOLVED'],
     [new OpenTicketNotAllowedError(), 'OPEN_TICKET_NOT_ALLOWED', 'This actor cannot open tickets'],
     [new MessageNotAllowedError(), 'MESSAGE_NOT_ALLOWED', 'This actor cannot write a customer message on this ticket'],
     [new NoteNotAllowedError(), 'NOTE_NOT_ALLOWED', 'This actor cannot add an internal note to this ticket'],

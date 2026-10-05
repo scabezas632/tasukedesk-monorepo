@@ -8,7 +8,7 @@ import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ProductPlace, TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotRestorableError } from './ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
 /**
@@ -85,6 +85,7 @@ export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
 export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
 export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
 export const TICKET_RESTORED = 'ticketing.ticket-restored';
+export const TICKET_REOPENED = 'ticketing.ticket-reopened';
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
@@ -272,6 +273,34 @@ export class Ticket extends AggregateRoot<string> {
         TICKET_STATUS_CHANGED,
         { type: 'Ticket', id: this.id, productId },
         { ticketId: this.id, productId, fromStatusId: current.statusId, toStatusId: move.statusId, from: current.statusCategory, to: move.statusCategory, workflowVersion: current.workflowVersion },
+        ctx,
+      ),
+    );
+    return Ok(undefined);
+  }
+
+  /**
+   * A customer wrote on a SOLVED ticket and it goes back to work (ADR-0035): to the OPEN category, in the status the use case chose (the one that
+   * holds the REOPEN role of the product). It is a transition of the SYSTEM, so it does not follow an edge of the workflow and no condition or
+   * validator applies; the use case gives it the context of that actor. The version of the workflow it runs on, the assignee and the owner team stay.
+   * Only a SOLVED ticket reopens (a CLOSED one is immutable: it gets a follow-up instead, a DISCARDED one or one in triage is in no workflow), and
+   * `messageId` is the customer message that caused it, which the event names and nothing of its text.
+   */
+  reopen(into: StatusMove, causedBy: { readonly messageId: string }, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError | TicketNotReopenableError> {
+    const placed = this.placeInWorkflow();
+    if (placed.isErr()) return placed;
+    const current = placed.unwrap();
+    if (current.statusCategory !== StatusCategory.SOLVED) return Err(new TicketNotReopenableError('NOT_SOLVED'));
+    if (!isCanonicalUuid(into.statusId)) return invalid('statusId');
+    if (into.statusCategory !== StatusCategory.OPEN) return invalid('statusCategory');
+    if (!isCanonicalUuid(causedBy.messageId)) return invalid('messageId');
+    const productId = this.state.productId as string; // a product ticket always has one
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: into.statusId, statusCategory: StatusCategory.OPEN, workflowVersion: current.workflowVersion } };
+    this.record(
+      eventOf(
+        TICKET_REOPENED,
+        { type: 'Ticket', id: this.id, productId },
+        { ticketId: this.id, productId, fromStatusId: current.statusId, toStatusId: into.statusId, from: StatusCategory.SOLVED, to: StatusCategory.OPEN, workflowVersion: current.workflowVersion, messageId: causedBy.messageId },
         ctx,
       ),
     );
