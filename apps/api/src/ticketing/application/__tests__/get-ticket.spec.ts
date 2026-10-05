@@ -1,0 +1,178 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Message } from '../../domain/message.js';
+import { Ticket } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
+import { AddCustomerMessage } from '../add-customer-message.js';
+import { AddInternalNote } from '../add-internal-note.js';
+import { GetTicket } from '../get-ticket.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const JOHN = '00000000-0000-7000-8000-0000000000ca';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const SECRET_EMAIL = 'jane.doe@acme.example.com';
+
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+  type: 'AGENT',
+  agentId,
+  platformAdmin: options.platformAdmin ?? false,
+  memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
+  teamIds,
+});
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+
+describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC messages; agents see the ticket they work on)', () => {
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let statuses: FakeStatusDirectory;
+  let get: GetTicket;
+  let ticketId: string;
+  let openingMessageId: string;
+  let clock: FakeClock;
+  const ids = new FakeIdGenerator();
+  let contexts: DefaultDomainContextFactory;
+
+  beforeEach(async () => {
+    clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z')); // fresh per test: the conversation below moves it
+    contexts = new DefaultDomainContextFactory(clock, ids);
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const policy = new TicketAccessPolicy();
+    const uow = new InMemoryUnitOfWork();
+    get = new GetTicket(tickets, messages, statuses, policy);
+    openingMessageId = ids.next();
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1042)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 2,
+          source: 'API',
+          priority: 'HIGH',
+          topicId: TOPIC,
+          externalId: 'order-17',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: COMPANY },
+          firstMessageId: openingMessageId,
+        },
+        contexts.create({ actor: customer() }),
+      ),
+    );
+    expectOk(await tickets.save(opened));
+    ticketId = opened.id;
+    expectOk(await messages.save(expectOk(Message.openingMessage({ id: openingMessageId, ticketId, contactId: JANE, body: 'My invoice is wrong' }, contexts.create({ actor: customer() })))));
+    // The conversation grows through the real use cases: a note, then the customer answers.
+    clock.advance({ minutes: 5 });
+    expectOk(await new AddInternalNote(tickets, messages, statuses, policy, uow, contexts).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'Looks like a duplicated charge' }));
+    clock.advance({ minutes: 5 });
+    expectOk(await new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts).execute({ actor: customer(), ticketId, body: 'Any news?' }));
+  });
+
+  describe('the customer who owns the ticket', () => {
+    it('sees the ticket and ONLY its PUBLIC messages, oldest first, and nothing else (the view is exactly this)', async () => {
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(view).toEqual({
+        viewer: 'CONTACT',
+        id: ticketId,
+        number: 'IBU-1042',
+        createdAt: new Date('2026-06-01T12:00:00.000Z'),
+        messages: [
+          { id: openingMessageId, author: 'CUSTOMER', body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z') },
+          { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z') },
+        ],
+      });
+    });
+
+    // Golden rule 2: an internal note never reaches a customer-facing query, and nothing of it hints that it exists.
+    it('learns nothing of the internal notes: not their text, not their count, not when the last activity was', async () => {
+      const text = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
+      for (const leaked of ['duplicated charge', 'INTERNAL', 'messageCount', 'lastMessageAt', 'assignee', 'ownerTeam', 'statusId', 'priority', 'HIGH', 'workflowVersion', SECRET_EMAIL, 'order-17']) expect(text).not.toContain(leaked);
+    });
+
+    it('finds the ticket whatever the letter case of its id', async () => {
+      expect(expectOk(await get.execute({ actor: customer(), ticketId: ticketId.toUpperCase() })).viewer).toBe('CONTACT');
+    });
+  });
+
+  describe('an agent that sees the ticket', () => {
+    it.each([
+      ['an AGENT of the owner team', agent(ADA, 'AGENT', [TEAM])],
+      ['a SUPERVISOR outside the owner team', agent(GRACE, 'SUPERVISOR', [])],
+      ['a PRODUCT_ADMIN outside the owner team', agent(GRACE, 'PRODUCT_ADMIN', [])],
+    ])('%s sees the ticket, its status category, the requester without an address, and every message with its visibility', async (_, actor) => {
+      const view = expectOk(await get.execute({ actor, ticketId }));
+      expect(view).toEqual({
+        viewer: 'AGENT',
+        id: ticketId,
+        number: 'IBU-1042',
+        productId: PRODUCT,
+        ownerTeamId: TEAM,
+        assigneeId: null,
+        statusId: STATUS,
+        statusCategory: 'OPEN',
+        workflowVersion: 2,
+        priority: 'HIGH',
+        topicId: TOPIC,
+        source: 'API',
+        contact: { contactId: JANE, displayName: 'Jane Doe', companyId: COMPANY },
+        createdAt: new Date('2026-06-01T12:00:00.000Z'),
+        lastMessageAt: new Date('2026-06-01T12:10:00.000Z'),
+        messageCount: 3,
+        messages: [
+          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z') },
+          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z') },
+          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z') },
+        ],
+      });
+      expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // not even the agent reads the address here: golden rule 7, minimal personal data
+    });
+  });
+
+  describe('whoever else asks is told the ticket does not exist', () => {
+    it.each<[string, ActorRef]>([
+      ['another contact', customer(JOHN)],
+      ['the same contact in another product', customer(JANE, OTHER_PRODUCT)],
+      ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
+      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
+      ['a service, even with tickets:read', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
+      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ])('%s', async (_, actor) => {
+      expectErr(await get.execute({ actor, ticketId }), TicketNotFoundError);
+    });
+
+    it.each([['an unknown ticket', '00000000-0000-7000-8000-0000000000ff'], ['an id that is not a UUID', 'IBU-1042']])('%s', async (_, id) => {
+      expect(expectErr(await get.execute({ actor: customer(), ticketId: id }), TicketNotFoundError).code).toBe('TICKET_NOT_FOUND');
+    });
+  });
+
+  it('writes nothing: a read is a read', async () => {
+    const before = [tickets.outbox.length, messages.outbox.length, (await tickets.findById(ticketId)).unwrap().toSnapshot().version];
+    expectOk(await get.execute({ actor: customer(), ticketId }));
+    expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+    expect([tickets.outbox.length, messages.outbox.length, (await tickets.findById(ticketId)).unwrap().toSnapshot().version]).toEqual(before);
+  });
+});
