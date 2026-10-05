@@ -37,8 +37,8 @@ export class ContactsDirectory implements ContactDirectory {
     // "Conflict" tells the caller to retry, so only a lost race is one (a duplicate that persisted, a stale write). Anything else is a
     // bug: it surfaces as a fault that names it, never passed off as something a retry may fix.
     if (error instanceof ContactAlreadyExistsError || error instanceof ConcurrencyError) return Err(new RequesterConflictError());
-    const unmapped: DomainError = error; // `error` is `never` here while every error of ResolveContact is mapped above: a new one stops compiling
-    throw new Error(`The contacts directory does not map ${unmapped.name}`, { cause: unmapped });
+    const unmapped: never = error; // `error` is `never` here only while every error of ResolveContact is mapped above: a new one stops compiling
+    throw new Error(`The contacts directory does not map ${(unmapped as DomainError).name}`, { cause: unmapped });
   }
 
   async snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {
