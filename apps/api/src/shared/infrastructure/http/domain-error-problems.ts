@@ -59,6 +59,7 @@ import {
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
+  InvalidTransitionError,
   MessageNotAllowedError,
   NoteNotAllowedError,
   OpenTicketNotAllowedError,
@@ -68,6 +69,8 @@ import {
   TicketNotFoundError,
   TicketNotModifiableError,
   TopicNotAvailableError,
+  TransitionNotAllowedError,
+  TransitionValidationFailedError,
 } from '../../../ticketing/domain/ticketing.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
@@ -145,6 +148,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ProductNotAcceptingTicketsError, 409, 'Product not accepting tickets'],
   [TopicNotAvailableError, 422, 'Topic not available'],
   [RequesterConflictError, 409, 'Requester conflict'],
+  [InvalidTransitionError, 409, 'Invalid transition'],
+  [TransitionNotAllowedError, 403, 'Transition not allowed'],
+  [TransitionValidationFailedError, 409, 'Transition validation failed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

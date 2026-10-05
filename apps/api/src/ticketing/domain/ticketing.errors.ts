@@ -83,6 +83,37 @@ export class AssigneeNotInTeamError extends DomainError {
   }
 }
 
+/**
+ * The workflow version a ticket runs on has no way from its status to that one (`NOT_IN_WORKFLOW`: not an edge, or no edge out of the
+ * status it is in), or the target was archived after the version was published (`STATUS_ARCHIVED`, ADR-0027). The message names no
+ * status: the one asked for is whatever the caller typed.
+ */
+export class InvalidTransitionError extends DomainError {
+  readonly code = 'INVALID_TRANSITION';
+  constructor(readonly reason: 'NOT_IN_WORKFLOW' | 'STATUS_ARCHIVED') {
+    super(`The ticket cannot move to that status: ${reason}`);
+  }
+}
+
+/**
+ * The conditions of the transition (a minimum role, only the assignee, members of some teams; ADR-0017) do not hold for this actor.
+ * It says nothing of which one failed or of who does hold them: that would tell an agent who is in a team, or who is assigned.
+ */
+export class TransitionNotAllowedError extends DomainError {
+  readonly code = 'TRANSITION_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot make that transition on this ticket');
+  }
+}
+
+/** A validator of the transition refuses it (golden rule 6: a ticket with open escalations does not move to SOLVED). */
+export class TransitionValidationFailedError extends DomainError {
+  readonly code = 'TRANSITION_VALIDATION_FAILED';
+  constructor(readonly validator: 'NO_OPEN_ESCALATIONS') {
+    super(`The transition was refused by its validator: ${validator}`);
+  }
+}
+
 /** A product takes tickets once it is active and has its level-1 team (ADR-0020, ADR-0025). */
 export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';

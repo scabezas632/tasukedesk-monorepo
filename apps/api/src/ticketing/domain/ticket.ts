@@ -55,6 +55,13 @@ export interface StatusMove {
   readonly statusCategory: StatusCategory;
 }
 
+/** Where a product ticket is: the status, its category and the workflow version it runs on. */
+export interface ProductPlace {
+  readonly statusId: string;
+  readonly statusCategory: StatusCategory;
+  readonly workflowVersion: number;
+}
+
 export interface OpenTicketInput {
   readonly number: TicketNumber;
   readonly productId: string;
@@ -246,15 +253,14 @@ export class Ticket extends AggregateRoot<string> {
    * it is in changes nothing and records nothing.
    */
   transitionTo(move: StatusMove, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
-    const current = this.state.state;
-    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
-    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
-    if (current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
+    const placed = this.placeInWorkflow();
+    if (placed.isErr()) return placed;
+    const current = placed.unwrap();
     if (!isCanonicalUuid(move.statusId)) return invalid('statusId');
     if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
-    this.state = { ...this.state, state: { ...current, statusId: move.statusId, statusCategory: move.statusCategory } };
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion } };
     this.record(
       eventOf(
         TICKET_STATUS_CHANGED,
@@ -264,6 +270,19 @@ export class Ticket extends AggregateRoot<string> {
       ),
     );
     return Ok(undefined);
+  }
+
+  /**
+   * Where the ticket is in its workflow: the status, its category and the version it runs on. A ticket that is not in one (DISCARDED,
+   * or in triage) or that is CLOSED (immutable, docs/03) is not modifiable and answers why. The use case that moves a ticket asks it
+   * first, because the workflow it evaluates is the one of this version and from this status.
+   */
+  placeInWorkflow(): Result<ProductPlace, TicketNotModifiableError> {
+    const current = this.state.state;
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
+    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    if (current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
+    return Ok({ statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion });
   }
 
   toSnapshot(): TicketSnapshot {

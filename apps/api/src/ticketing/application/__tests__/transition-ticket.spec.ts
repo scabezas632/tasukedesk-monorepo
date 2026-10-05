@@ -1,0 +1,278 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeOpenEscalationsReader, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Ticket } from '../../domain/ticket.js';
+import type { TicketSnapshot } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { InvalidTicketDataError, InvalidTransitionError, TicketNotFoundError, TicketNotModifiableError, TransitionNotAllowedError, TransitionValidationFailedError } from '../../domain/ticketing.errors.js';
+import type { TransitionConditions } from '../ports/workflow.directory.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TransitionTicket } from '../transition-ticket.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
+const NEW_STATUS = '00000000-0000-7000-8000-0000000000c1';
+const IN_PROGRESS = '00000000-0000-7000-8000-0000000000c2';
+const SOLVED = '00000000-0000-7000-8000-0000000000c3';
+const ARCHIVED = '00000000-0000-7000-8000-0000000000c4';
+const CLOSED = '00000000-0000-7000-8000-0000000000c5';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const JOHN = '00000000-0000-7000-8000-0000000000ca';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const LINUS = '00000000-0000-7000-8000-0000000000e3';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const SECRET_EMAIL = 'jane.canary@acme.example.com';
+const SECRET_NAME = 'Jane Canary';
+
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+  type: 'AGENT',
+  agentId,
+  platformAdmin: options.platformAdmin ?? false,
+  memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
+  teamIds,
+});
+const ada = agent(ADA, 'AGENT', [TEAM]);
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const anyone: TransitionConditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+
+describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-0027: the workflow of the ticket decides)', () => {
+  let tickets: InMemoryTicketRepository;
+  let workflows: FakeWorkflowDirectory;
+  let escalations: FakeOpenEscalationsReader;
+  let transition: TransitionTicket;
+  let ticketId: string;
+  let sequence = 1041;
+  const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+  const ids = new FakeIdGenerator();
+  const contexts = new DefaultDomainContextFactory(clock, ids);
+
+  /** A ticket in NEW (workflow version 3, owned by TEAM), stored as the store hands it back. */
+  const store = async (override: Partial<TicketSnapshot> = {}): Promise<string> => {
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', (sequence += 1))), // one number per ticket: the store refuses a repeated one
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: NEW_STATUS,
+          workflowVersion: 3,
+          source: 'API',
+          contactId: JANE,
+          contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: null },
+          firstMessageId: ids.next(),
+        },
+        contexts.create({ actor: customer() }),
+      ),
+    );
+    const { id } = opened;
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), ...override, id, version: 0 })));
+    tickets.outbox.length = 0;
+    return id;
+  };
+  const move = (actor: ActorRef, toStatusId = IN_PROGRESS, extra: { ticketId?: string; correlationId?: string } = {}) => transition.execute({ actor, ticketId: extra.ticketId ?? ticketId, toStatusId, ...(extra.correlationId === undefined ? {} : { correlationId: extra.correlationId }) });
+  const unchanged = async (): Promise<void> => {
+    expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ version: 1, state: { statusId: NEW_STATUS, statusCategory: 'NEW' } });
+    expect(tickets.outbox).toEqual([]);
+  };
+
+  beforeEach(async () => {
+    tickets = new InMemoryTicketRepository();
+    workflows = new FakeWorkflowDirectory();
+    escalations = new FakeOpenEscalationsReader();
+    transition = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
+    workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: anyone });
+    workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: anyone, validators: ['NO_OPEN_ESCALATIONS'] });
+    workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: ARCHIVED, toCategory: StatusCategory.OPEN, conditions: anyone, toArchived: true });
+    ticketId = await store();
+  });
+
+  describe('the move', () => {
+    it('puts the ticket in the status the workflow leads to and answers it with its category, saving once', async () => {
+      expect(expectOk(await move(ada, IN_PROGRESS, { correlationId: 'corr-1' }))).toEqual({ statusId: IN_PROGRESS, statusCategory: 'OPEN' });
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ version: 2, state: { type: 'PRODUCT', statusId: IN_PROGRESS, statusCategory: 'OPEN', workflowVersion: 3 } });
+      expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
+        ['ticketing.ticket-status-changed', { type: 'AGENT', id: ADA }, 'corr-1', { ticketId, productId: PRODUCT, fromStatusId: NEW_STATUS, toStatusId: IN_PROGRESS, from: 'NEW', to: 'OPEN', workflowVersion: 3 }],
+      ]);
+    });
+
+    it('takes any spelling of the status id, and finds the ticket by any spelling of its id', async () => {
+      expectOk(await move(ada, IN_PROGRESS.toUpperCase(), { ticketId: ticketId.toUpperCase() }));
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot().state).toMatchObject({ statusId: IN_PROGRESS });
+    });
+
+    it('lets a SUPERVISOR who is in no team move it: they see every team of the product', async () => {
+      expectOk(await move(agent(GRACE, 'SUPERVISOR', [])));
+    });
+
+    it('moves it along the workflow version the ticket runs on, not the current one', async () => {
+      workflows.add({ productId: PRODUCT, version: 4, from: NEW_STATUS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: anyone }); // a later version has a new edge
+      expectErr(await move(ada, SOLVED), InvalidTransitionError); // the ticket runs on version 3, which has no edge to SOLVED from NEW
+      await unchanged();
+    });
+
+    it('never puts a name, an address or the number in an event', async () => {
+      expectOk(await move(ada));
+      const text = JSON.stringify(tickets.outbox);
+      const { number } = (await tickets.findById(ticketId)).unwrap();
+      expect(number).toMatch(/^IBU-\d+$/); // the number the ticket really has
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, number, 'canary', 'Jane']) expect(text).not.toContain(secret);
+    });
+  });
+
+  describe('who may ask: they must see the ticket (golden rule 9); the conditions of the transition do the rest', () => {
+    it.each<[string, ActorRef]>([
+      ['another contact', customer(JOHN)],
+      ['the contact in another product', customer(JANE, OTHER_PRODUCT)],
+      ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
+      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
+      ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
+      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ])('tells %s that the ticket does not exist', async (_, actor) => {
+      expectErr(await move(actor), TicketNotFoundError);
+      await unchanged();
+    });
+
+    it('refuses the customer who owns the ticket: they know it exists, and the status is the help desk\'s to change', async () => {
+      expectErr(await move(customer()), TransitionNotAllowedError);
+      await unchanged();
+    });
+
+    it.each([['an unknown ticket', '00000000-0000-7000-8000-0000000000ff'], ['an id that is not a UUID', 'IBU-1042']])('does not find %s', async (_, id) => {
+      expectErr(await move(ada, IN_PROGRESS, { ticketId: id }), TicketNotFoundError);
+    });
+  });
+
+  describe('the conditions of the transition (ADR-0017, docs/03): a minimum role, only the assignee, members of some teams; all of them must hold', () => {
+    const guarded = (conditions: Partial<TransitionConditions>) => {
+      workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: { ...anyone, ...conditions } });
+    };
+
+    it.each([
+      ['an AGENT, for a transition that asks for SUPERVISOR', agent(ADA, 'AGENT', [TEAM]), { minimumRole: 'SUPERVISOR' as const }, false],
+      ['a SUPERVISOR, for a transition that asks for SUPERVISOR', agent(GRACE, 'SUPERVISOR', []), { minimumRole: 'SUPERVISOR' as const }, true],
+      ['a PRODUCT_ADMIN, for a transition that asks for SUPERVISOR (a role includes the ones below it)', agent(GRACE, 'PRODUCT_ADMIN', []), { minimumRole: 'SUPERVISOR' as const }, true],
+      ['an AGENT, for a transition that asks for AGENT', agent(ADA, 'AGENT', [TEAM]), { minimumRole: 'AGENT' as const }, true],
+      ['a member of the owner team who is not the assignee, for a transition only the assignee may make', agent(LINUS, 'AGENT', [TEAM]), { assigneeOnly: true }, false],
+      ['the assignee, for a transition only the assignee may make', agent(ADA, 'AGENT', [TEAM]), { assigneeOnly: true }, true],
+      ['a member of the owner team who is in none of the teams the transition names', agent(ADA, 'AGENT', [TEAM]), { teamIds: [SPECIALISTS] }, false],
+      ['a member of one of the teams the transition names', agent(ADA, 'AGENT', [TEAM]), { teamIds: [SPECIALISTS, TEAM] }, true],
+      ['a SUPERVISOR who is in no team, for a transition that names teams (no role replaces membership)', agent(GRACE, 'SUPERVISOR', []), { teamIds: [TEAM] }, false],
+      ['the assignee with too low a role, for a transition that asks for both', agent(ADA, 'AGENT', [TEAM]), { assigneeOnly: true, minimumRole: 'SUPERVISOR' as const }, false],
+    ])('%s: allowed is %s', async (_, actor, conditions, allowed) => {
+      ticketId = await store({ assigneeId: ADA });
+      guarded(conditions);
+      const result = await move(actor);
+      if (allowed) expectOk(result);
+      else expectErr(result, TransitionNotAllowedError);
+    });
+
+    it('writes nothing when the conditions do not hold, and the refusal says nothing of who does hold them', async () => {
+      guarded({ minimumRole: 'PRODUCT_ADMIN' });
+      const error = expectErr(await move(ada), TransitionNotAllowedError);
+      expect(error.message).not.toMatch(/PRODUCT_ADMIN|SUPERVISOR|team|assignee/i);
+      await unchanged();
+    });
+  });
+
+  describe('the workflow of the ticket (ADR-0027)', () => {
+    it('refuses a transition the version does not have, naming no status', async () => {
+      const error = expectErr(await move(ada, SOLVED), InvalidTransitionError); // NEW has no edge to SOLVED
+      expect(error.reason).toBe('NOT_IN_WORKFLOW');
+      expect(error.message).not.toContain(SOLVED);
+      await unchanged();
+    });
+
+    it('refuses the status the ticket is already in: there is no edge from a status to itself', async () => {
+      expect(expectErr(await move(ada, NEW_STATUS), InvalidTransitionError).reason).toBe('NOT_IN_WORKFLOW');
+      await unchanged();
+    });
+
+    // ADR-0027: archiving a status does not rewrite the versions already published, so a version can still lead to it; ticketing treats it as unavailable.
+    it('refuses a transition into a status that was archived since the version was published', async () => {
+      expect(expectErr(await move(ada, ARCHIVED), InvalidTransitionError).reason).toBe('STATUS_ARCHIVED');
+      await unchanged();
+    });
+
+    it('lets a ticket that sits in an archived status leave it by the edges of its version', async () => {
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: ARCHIVED, statusCategory: 'OPEN', workflowVersion: 3 } });
+      workflows.add({ productId: PRODUCT, version: 3, from: ARCHIVED, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: anyone });
+      expect(expectOk(await move(ada, IN_PROGRESS))).toEqual({ statusId: IN_PROGRESS, statusCategory: 'OPEN' });
+    });
+
+    it('refuses a status that is not an id, without asking the workflow', async () => {
+      const asked = vi.spyOn(workflows, 'transitionOf');
+      expect(expectErr(await move(ada, 'en-progreso'), InvalidTicketDataError).field).toBe('statusId');
+      expect(asked).not.toHaveBeenCalled();
+      await unchanged();
+    });
+  });
+
+  describe('the validators of the transition (golden rule 6: no SOLVED while it has open escalations)', () => {
+    beforeEach(async () => {
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: IN_PROGRESS, statusCategory: 'OPEN', workflowVersion: 3 } });
+    });
+
+    it('refuses to solve a ticket that has an open escalation, writing nothing', async () => {
+      escalations.open(ticketId);
+      const error = expectErr(await move(ada, SOLVED), TransitionValidationFailedError);
+      expect(error.validator).toBe('NO_OPEN_ESCALATIONS');
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ version: 1, state: { statusId: IN_PROGRESS } });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('solves it when it has none, and asks about THIS ticket only', async () => {
+      escalations.open('00000000-0000-7000-8000-0000000000fe'); // another ticket's
+      expect(expectOk(await move(ada, SOLVED))).toEqual({ statusId: SOLVED, statusCategory: 'SOLVED' });
+      expect(escalations.asked).toEqual([ticketId]);
+    });
+
+    it('asks only when the transition carries the validator', async () => {
+      ticketId = await store();
+      expectOk(await move(ada, IN_PROGRESS));
+      expect(escalations.asked).toEqual([]);
+    });
+
+    it('checks the conditions before the validators: who may not make the transition learns nothing of the escalations', async () => {
+      workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: { ...anyone, minimumRole: 'SUPERVISOR' }, validators: ['NO_OPEN_ESCALATIONS'] });
+      escalations.open(ticketId);
+      expectErr(await move(ada, SOLVED), TransitionNotAllowedError);
+      expect(escalations.asked).toEqual([]);
+    });
+
+    it('treats a validator it does not know as a fault, never as one that passes', async () => {
+      workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: anyone, validators: ['RESOLUTION_NOTE' as never] });
+      await expect(move(ada, SOLVED)).rejects.toThrow(/validator/i);
+    });
+  });
+
+  describe('the state of the ticket', () => {
+    it('refuses a CLOSED ticket even if the workflow had an edge out of it: it is immutable', async () => {
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: CLOSED, statusCategory: 'CLOSED', workflowVersion: 3 } });
+      workflows.add({ productId: PRODUCT, version: 3, from: CLOSED, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: anyone });
+      expect(expectErr(await move(ada), TicketNotModifiableError).reason).toBe('CLOSED');
+    });
+
+    it('refuses a DISCARDED ticket: it is in no workflow', async () => {
+      ticketId = await store({ state: { type: 'DISCARDED' } });
+      expect(expectErr(await move(ada), TicketNotModifiableError).reason).toBe('DISCARDED');
+    });
+
+    it('hands a concurrent modification back, writing no event', async () => {
+      vi.spyOn(tickets, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Ticket', ticketId)));
+      expectErr(await move(ada), ConcurrencyError);
+      expect(tickets.outbox).toEqual([]);
+    });
+  });
+});

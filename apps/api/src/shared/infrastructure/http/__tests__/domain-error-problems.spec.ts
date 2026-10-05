@@ -27,6 +27,7 @@ import {
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
+  InvalidTransitionError,
   MessageNotAllowedError,
   NoteNotAllowedError,
   OpenTicketNotAllowedError,
@@ -36,6 +37,8 @@ import {
   TicketNotFoundError,
   TicketNotModifiableError,
   TopicNotAvailableError,
+  TransitionNotAllowedError,
+  TransitionValidationFailedError,
 } from '../../../../ticketing/domain/ticketing.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
@@ -140,6 +143,9 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ProductNotAcceptingTicketsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Product not accepting tickets', 'PRODUCT_NOT_ACCEPTING_TICKETS'],
     [new TopicNotAvailableError(), 422, 'Topic not available', 'TOPIC_NOT_AVAILABLE'],
     [new RequesterConflictError(), 409, 'Requester conflict', 'REQUESTER_CONFLICT'],
+    [new InvalidTransitionError('NOT_IN_WORKFLOW'), 409, 'Invalid transition', 'INVALID_TRANSITION'],
+    [new TransitionNotAllowedError(), 403, 'Transition not allowed', 'TRANSITION_NOT_ALLOWED'],
+    [new TransitionValidationFailedError('NO_OPEN_ESCALATIONS'), 409, 'Transition validation failed', 'TRANSITION_VALIDATION_FAILED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });

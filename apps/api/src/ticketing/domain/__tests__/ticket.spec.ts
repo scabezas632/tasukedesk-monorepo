@@ -287,6 +287,20 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
+  describe('placeInWorkflow (where the ticket is, for the use case that moves it)', () => {
+    it('answers the status, its category and the version the ticket runs on', () => {
+      expect(expectOk(loaded().placeInWorkflow())).toEqual({ statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 });
+    });
+
+    it.each([
+      ['CLOSED', loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } })],
+      ['DISCARDED', loaded({ state: { type: 'DISCARDED' } })],
+      ['PENDING_TRIAGE', loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null })],
+    ])('says why a %s ticket has none', (reason, ticket) => {
+      expect(expectErr(ticket.placeInWorkflow(), TicketNotModifiableError).reason).toBe(reason);
+    });
+  });
+
   describe('snapshots', () => {
     it('reloads exactly what was stored, with the version it was stored with and no events recorded', () => {
       const original = aTicket({ topicId: TOPIC, externalId: SECRET_EXTERNAL });

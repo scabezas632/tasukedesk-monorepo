@@ -1,8 +1,10 @@
 import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
+import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import type { TeamDirectory } from '../../src/ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
+import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
 import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
@@ -67,6 +69,54 @@ export class FakeTeamDirectory implements TeamDirectory {
 
   hasMember(teamId: string, agentId: string): Promise<boolean> {
     return Promise.resolve(this.members.has(`${teamId}|${agentId}`));
+  }
+}
+
+export interface FakeTransition {
+  readonly productId: string;
+  readonly version: number;
+  readonly from: string;
+  readonly to: string;
+  readonly toCategory: StatusCategory;
+  readonly conditions: TransitionConditions;
+  readonly validators?: readonly TransitionValidatorName[];
+  /** The target was archived since the version was published. */
+  readonly toArchived?: boolean;
+}
+
+/** The edges of the workflow versions, set by the test. Adding an edge again replaces it (the last one wins), so a test can change one. */
+export class FakeWorkflowDirectory implements WorkflowDirectory {
+  private readonly edges = new Map<string, TransitionRule>();
+
+  add(edge: FakeTransition): void {
+    this.edges.set(`${edge.productId}|${edge.version}|${edge.from}|${edge.to}`, {
+      fromStatusId: edge.from,
+      toStatusId: edge.to,
+      toCategory: edge.toCategory,
+      toArchived: edge.toArchived ?? false,
+      conditions: edge.conditions,
+      validators: edge.validators ?? [],
+    });
+  }
+
+  transitionOf(productId: string, workflowVersion: number, fromStatusId: string, toStatusId: string): Promise<Option<TransitionRule>> {
+    const edge = this.edges.get(`${productId}|${workflowVersion}|${fromStatusId}|${toStatusId}`);
+    return Promise.resolve(edge === undefined ? None : Some(edge));
+  }
+}
+
+/** The tickets that have an open escalation, set by the test; remembers which tickets were asked about. */
+export class FakeOpenEscalationsReader implements OpenEscalationsReader {
+  readonly asked: string[] = [];
+  private readonly withOpen = new Set<string>();
+
+  open(ticketId: string): void {
+    this.withOpen.add(ticketId);
+  }
+
+  hasOpenEscalations(ticketId: string): Promise<boolean> {
+    this.asked.push(ticketId);
+    return Promise.resolve(this.withOpen.has(ticketId));
   }
 }
 

@@ -3,6 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { Ticket } from '../domain/ticket.js';
+import type { TransitionConditions } from './ports/workflow.directory.js';
 
 /** In what capacity somebody looks at a ticket: the customer who asked, or an agent of the product. */
 export type TicketViewer = 'CONTACT' | 'AGENT';
@@ -28,6 +29,24 @@ export class TicketAccessPolicy {
     const role = roleIn(actor, productId);
     if (role.isNone()) return None;
     return hasAtLeast(role.unwrap(), 'SUPERVISOR') || actor.teamIds.includes(ownerTeamId) ? Some('AGENT') : None;
+  }
+
+  /**
+   * "Cambiar estado" (docs/04, ADR-0017): an agent that sees the ticket makes the transitions its conditions allow. They all must hold:
+   * at least the role asked for in the product (a role includes the ones below it), only the assignee, members of some of the
+   * teams named. No role replaces a membership the transition asks for, and none of them skips a condition: a `SUPERVISOR` outside
+   * the owner team sees the ticket but moves it only through a transition that does not name teams. The customer who owns the ticket
+   * never moves it.
+   */
+  canTransition(actor: ActorRef, ticket: Ticket, conditions: TransitionConditions): boolean {
+    if (actor.type !== 'AGENT') return false;
+    const viewer = this.viewerOf(actor, ticket);
+    if (viewer.isNone() || viewer.unwrap() !== 'AGENT') return false;
+    const { minimumRole } = conditions;
+    if (minimumRole !== null && !roleIn(actor, ticket.productId as string).map((role) => hasAtLeast(role, minimumRole)).unwrapOr(false)) return false;
+    if (conditions.assigneeOnly && ticket.assigneeId !== actor.agentId) return false;
+    if (conditions.teamIds.length > 0 && !conditions.teamIds.some((teamId) => actor.teamIds.includes(teamId))) return false;
+    return true;
   }
 
   /**
