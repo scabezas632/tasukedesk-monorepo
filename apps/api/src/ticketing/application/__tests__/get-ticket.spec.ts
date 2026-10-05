@@ -115,6 +115,16 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     it('finds the ticket whatever the letter case of its id', async () => {
       expect(expectOk(await get.execute({ actor: customer(), ticketId: ticketId.toUpperCase() })).viewer).toBe('CONTACT');
     });
+
+    // No factory makes a PUBLIC message of an agent yet (that is `ReplyToCustomer`, Phase 2, golden rule 1), but the model has the shape and
+    // the view has the branch: such a reply reaches the customer as SUPPORT, and never says which agent wrote it.
+    it('sees a public message of an agent as SUPPORT, without who wrote it', async () => {
+      const reply = Message.fromSnapshot({ id: ids.next(), version: 1, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: 'We fixed it', createdAt: new Date('2026-06-01T12:15:00.000Z') });
+      expectOk(await messages.save(Message.fromSnapshot({ ...reply.toSnapshot(), version: 0 })));
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(view.viewer === 'CONTACT' && view.messages.map((m) => [m.author, m.body])).toEqual([['CUSTOMER', 'My invoice is wrong'], ['CUSTOMER', 'Any news?'], ['SUPPORT', 'We fixed it']]);
+      expect(JSON.stringify(view)).not.toContain(ADA);
+    });
   });
 
   describe('an agent that sees the ticket', () => {

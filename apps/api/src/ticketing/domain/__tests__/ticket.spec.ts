@@ -123,6 +123,25 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     it('accepts an external id of exactly 200 characters', () => {
       expect(aTicket({ externalId: 'x'.repeat(200) }).toSnapshot().externalId).toHaveLength(200);
     });
+
+    // The length is that of the id as the ticket keeps it, once the blanks around it are gone: the key of intake is looked up with the same form.
+    it('measures the external id after trimming it: 200 characters with blanks around them are accepted, 201 are not even with some of them blank', () => {
+      expect(aTicket({ externalId: `  ${'x'.repeat(200)}\t` }).toSnapshot().externalId).toBe('x'.repeat(200));
+      expect(expectErr(Ticket.open(input({ externalId: ` ${'x'.repeat(201)} ` }), ctx()), InvalidTicketDataError).field).toBe('externalId');
+    });
+
+    // The snapshot of the contact comes from the contacts context, which keeps its own limits; the ticket refuses what would not fit its own.
+    const addressOfLength = (length: number): string => `${'a'.repeat(length - '@acme.example.com'.length)}@acme.example.com`;
+    it.each([
+      ['a name of 200 characters', { displayName: 'n'.repeat(200) }, true],
+      ['a name of 201 characters', { displayName: 'n'.repeat(201) }, false],
+      ['an address of 254 characters', { email: addressOfLength(254) }, true],
+      ['an address of 255 characters', { email: addressOfLength(255) }, false],
+      ['an address of blanks', { email: '   ' }, false],
+    ])('takes %s as the snapshot of the contact: %s', (_, override, accepted) => {
+      const contact = { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: null, ...override };
+      expect(Ticket.open(input({ contact }), ctx()).isOk()).toBe(accepted);
+    });
   });
 
   describe('acceptMessage (every message of a ticket counts; CLOSED tickets are immutable)', () => {

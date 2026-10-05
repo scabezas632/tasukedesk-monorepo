@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import {
   AssigneeNotInTeamError,
   AssignmentNotAllowedError,
@@ -7,6 +8,7 @@ import {
   MessageNotAllowedError,
   NoteNotAllowedError,
   OpenTicketNotAllowedError,
+  ProductNotAcceptingTicketsError,
   RequesterConflictError,
   TicketAlreadyExistsError,
   TicketNotFoundError,
@@ -14,29 +16,28 @@ import {
   TopicNotAvailableError,
 } from '../ticketing.errors.js';
 
-// Golden rule 7: the message of an error becomes the `detail` of a problem. The id of a ticket in a path is text the caller typed
-// (anything up to a bound), so it can be an address or a name: the message never repeats it, only the fixed words do.
-describe('the errors of ticketing carry no input in their message', () => {
-  it('answers "not found" in fixed words: the id the caller asked for is not part of it', () => {
-    const error = new TicketNotFoundError();
-    expect(error.message).toBe('Ticket not found');
-    expect(error.code).toBe('TICKET_NOT_FOUND');
-  });
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
-  it.each([
-    new InvalidTicketDataError('contact'),
-    new InvalidMessageDataError('body'),
-    new TicketAlreadyExistsError('EXTERNAL_ID'),
-    new TicketNotModifiableError('CLOSED'),
-    new OpenTicketNotAllowedError(),
-    new MessageNotAllowedError(),
-    new NoteNotAllowedError(),
-    new AssignmentNotAllowedError(),
-    new AssigneeNotInTeamError(),
-    new TopicNotAvailableError(),
-    new RequesterConflictError(),
-  ])('says only fixed words and field names: %s', (error) => {
-    expect(error.message).toMatch(/^[A-Za-z :_]+$/);
-    expect(error.message).not.toMatch(/[@0-9]/);
+// Golden rule 7: the message of an error becomes the `detail` of a problem. The id of a ticket in a path is text the caller typed
+// (anything up to a bound), so it can be an address or a name: the message never repeats it, only the fixed words do. Each message
+// is pinned to the word, so a change that lets a value into one shows up here.
+describe('the errors of ticketing carry no input in their message', () => {
+  it.each<[DomainError, string, string]>([
+    [new TicketNotFoundError(), 'TICKET_NOT_FOUND', 'Ticket not found'],
+    [new InvalidTicketDataError('contact'), 'INVALID_TICKET_DATA', 'Invalid ticket data: contact'],
+    [new InvalidMessageDataError('body'), 'INVALID_MESSAGE_DATA', 'Invalid message data: body'],
+    [new TicketAlreadyExistsError('EXTERNAL_ID'), 'TICKET_ALREADY_EXISTS', 'A ticket already exists for that external id'],
+    [new TicketNotModifiableError('CLOSED'), 'TICKET_NOT_MODIFIABLE', 'The ticket cannot be changed: CLOSED'],
+    [new OpenTicketNotAllowedError(), 'OPEN_TICKET_NOT_ALLOWED', 'This actor cannot open tickets'],
+    [new MessageNotAllowedError(), 'MESSAGE_NOT_ALLOWED', 'This actor cannot write a customer message on this ticket'],
+    [new NoteNotAllowedError(), 'NOTE_NOT_ALLOWED', 'This actor cannot add an internal note to this ticket'],
+    [new AssignmentNotAllowedError(), 'ASSIGNMENT_NOT_ALLOWED', 'This actor cannot assign this ticket to that agent'],
+    [new AssigneeNotInTeamError(), 'ASSIGNEE_NOT_IN_TEAM', 'The agent is not a member of the team that owns the ticket'],
+    [new TopicNotAvailableError(), 'TOPIC_NOT_AVAILABLE', 'The topic does not exist in this product or is archived'],
+    [new RequesterConflictError(), 'REQUESTER_CONFLICT', 'The requester could not be settled because of a concurrent request'],
+    // The one message that names an id: the product of the caller's own key or token, never something they typed.
+    [new ProductNotAcceptingTicketsError(PRODUCT), 'PRODUCT_NOT_ACCEPTING_TICKETS', `Product ${PRODUCT} does not take tickets`],
+  ])('%s says only its fixed words', (error, code, message) => {
+    expect([error.code, error.message]).toEqual([code, message]);
   });
 });

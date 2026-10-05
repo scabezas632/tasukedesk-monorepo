@@ -1,6 +1,6 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
@@ -12,7 +12,6 @@ import { MongoTransactionRunner } from '../../../shared/infrastructure/persisten
 import { OutboxMapper } from '../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../shared/infrastructure/persistence/outbox.schema.js';
-import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
@@ -85,10 +84,17 @@ describe('TicketTeamOwnershipReader (what ChangeTeamLevel asks of ticketing)', (
     expect(await reader.ownsTickets(HELP_DESK.toUpperCase())).toBe(true);
   });
 
+  // The plan is that of the filter the reader really sends, taken from the call it makes: a filter written again here could drift from it.
   it('asks through the index by owner team, never a scan, however many tickets there are', async () => {
     await tickets.deleteMany({});
     await openFor(HELP_DESK, 1);
-    const plan = await tickets.find({ ownerTeamId: { $eq: toBinary(HELP_DESK), $type: 'binData' } }).limit(1).explain('queryPlanner');
+    const asked = vi.spyOn(tickets, 'exists');
+    expect(await reader.ownsTickets(HELP_DESK)).toBe(true);
+    expect(asked).toHaveBeenCalledTimes(1);
+    const filter = asked.mock.calls[0]?.[0] as unknown as Record<string, unknown>; // the first argument of `exists` is a filter, whatever the overload says
+    expect(filter).toMatchObject({ ownerTeamId: expect.anything() as unknown }); // it is a question about the owner team, and about nothing else
+    asked.mockRestore();
+    const plan = await tickets.find(filter).limit(1).explain('queryPlanner');
     expect(JSON.stringify(plan)).toContain('IXSCAN');
     expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
   });

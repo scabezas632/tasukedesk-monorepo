@@ -161,7 +161,9 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
     });
 
     it('refuses an assignee that is not an id, without asking the team', async () => {
+      const asked = vi.spyOn(teams, 'hasMember');
       expect(expectErr(await assign.execute({ actor: agent(GRACE, 'SUPERVISOR', []), ticketId, assigneeId: 'ada' }), InvalidTicketDataError).field).toBe('assigneeId');
+      expect(asked).not.toHaveBeenCalled();
       await unchanged();
     });
 
