@@ -8,10 +8,12 @@ import type {
   AccessToken,
   AssignTicketRequest,
   CustomerMessageCreated,
+  CustomerTicketList,
   DiscardTicketRequest,
   ExchangeTokenRequest,
   HealthStatus,
   MessageCreated,
+  MyTicketsListParams,
   OpenTicketRequest,
   ReadinessStatus,
   TicketAssignment,
@@ -93,6 +95,34 @@ export const getReadinessReadyUrl = () => {
 export const readinessReady = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ReadinessStatus> => {
 
   return tasukeFetch<ReadinessStatus>(getReadinessReadyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyTicketsListUrl = (params?: MyTicketsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/tickets?${stringifiedParams}` : `/v1/me/tickets`
+}
+
+export const myTicketsList = async (params?: MyTicketsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerTicketList> => {
+
+  return tasukeFetch<CustomerTicketList>(getMyTicketsListUrl(params),
   {
     ...options,
     method: 'GET'

@@ -42,6 +42,8 @@ describe('generateOpenApi', () => {
     it.each([
       ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '409', '422', '500', '503']],
       ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500', '503']],
+      // ADR-0035 section 6: "my tickets" is the customer's own route, so the contract of GET /v1/tickets does not change (ADR-0016): a new path, additive inside /v1
+      ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '422', '500', '503']],
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
@@ -65,6 +67,25 @@ describe('generateOpenApi', () => {
       expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
         [['assignee', false], ['cursor', false], ['limit', false], ['ownerTeamId', false], ['productId', false], ['statusCategory', false]],
       );
+    });
+
+    // ADR-0035 section 6 and ADR-0016: the agents' list keeps the response it had (TicketList, items and nextCursor, no oneOf and no `viewer`): the customer has a route of its own.
+    it('keeps the response of GET /v1/tickets as the agents\' TicketList, and gives the customer CustomerTicketList on GET /v1/me/tickets', async () => {
+      const { paths, components } = await documentOf();
+      expect(paths['/v1/tickets']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/TicketList');
+      expect(components.schemas['TicketList']).toMatchObject({ required: ['items', 'nextCursor'] });
+      expect(components.schemas).not.toHaveProperty('TicketListResponse');
+      expect(Object.values(components.schemas).some((schema) => 'oneOf' in schema && JSON.stringify(schema).includes('TicketList'))).toBe(false);
+      expect(paths['/v1/me/tickets']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/CustomerTicketList');
+      expect(components.schemas['CustomerTicketList']).toMatchObject({ required: ['items', 'nextCursor'] });
+      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['createdAt', 'id', 'number', 'origin']); // what a customer reads of a ticket: nothing more
+    });
+
+    // The customer's list is asked for a page and nothing else: the filters are the agents' and are not parameters of this route.
+    it('documents only the page of "my tickets" as query parameters', async () => {
+      const { paths } = await documentOf();
+      const operation = paths['/v1/me/tickets']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
+      expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual([['cursor', false], ['limit', false]]);
     });
 
     // ADR-0035: the answer to a customer message names the ticket that received it. Additive inside /v1 (a new required property of a response).

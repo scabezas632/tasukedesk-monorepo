@@ -23,6 +23,7 @@ import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
+import { ListMyTickets } from './application/list-my-tickets.js';
 import { ListTickets } from './application/list-tickets.js';
 import { OpenTicket } from './application/open-ticket.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
@@ -41,6 +42,7 @@ import { TransitionTicket } from './application/transition-ticket.js';
 import type { MessageRepository } from './domain/message.repository.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard } from './infrastructure/http/intake-guards.js';
+import { MyTicketsController } from './infrastructure/http/my-tickets.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
 import { NoOpenEscalations } from './infrastructure/no-open-escalations.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
@@ -69,7 +71,7 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
-  controllers: [TicketsController],
+  controllers: [TicketsController, MyTicketsController],
   providers: [
     { provide: MESSAGE_MODEL, useFactory: (connection: Connection) => connection.model<MessageDoc>('Message', MessageSchema), inject: [MONGO_CONNECTION] },
     {
@@ -153,6 +155,7 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       useFactory: (reader: TicketListReader, policy: TicketAccessPolicy) => new ListTickets(reader, policy),
       inject: [TICKET_LIST_READER, TicketAccessPolicy],
     },
+    { provide: ListMyTickets, useFactory: (reader: TicketListReader) => new ListMyTickets(reader), inject: [TICKET_LIST_READER] },
     { provide: OPEN_ESCALATIONS_READER, useFactory: () => new NoOpenEscalations() }, // Phase 1: escalations do not exist yet; the escalations context replaces it in Phase 3
     {
       provide: TransitionTicket,

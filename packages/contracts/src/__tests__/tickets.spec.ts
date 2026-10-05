@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   agentTicketViewSchema,
   assignTicketRequestSchema,
+  customerTicketListSchema,
   customerTicketViewSchema,
   discardTicketRequestSchema,
+  listMyTicketsQuerySchema,
   listTicketsQuerySchema,
   customerMessageCreatedSchema,
   messageCreatedSchema,
@@ -339,6 +341,64 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['a ticket without an owner team (triage is not listed)', { ownerTeamId: null }],
     ])('refuses a row with %s', (_, override) => {
       expect(ticketListSchema.safeParse({ items: [{ ...item, ...override }], nextCursor: null }).success).toBe(false);
+    });
+  });
+
+  // ADR-0035 section 6: "mis tickets". A route of its own, GET /v1/me/tickets, so that the contract of GET /v1/tickets stays the agents' and does not change (ADR-0016):
+  // each ticket as ADR-0034 section 6 tells it to its customer, without the messages.
+  describe('the list of a customer (GET /v1/me/tickets)', () => {
+    describe('listMyTicketsQuerySchema', () => {
+      it('takes nothing: the first page of the tickets of the customer', () => {
+        expect(listMyTicketsQuerySchema.parse({})).toEqual({});
+      });
+
+      it('takes a limit as the text of a query string, and a cursor', () => {
+        expect(listMyTicketsQuerySchema.parse({ limit: '50', cursor: 'abc_-1' })).toEqual({ limit: 50, cursor: 'abc_-1' });
+        expect(listMyTicketsQuerySchema.parse({ limit: '1' }).limit).toBe(1);
+        expect(listMyTicketsQuerySchema.parse({ limit: '100' }).limit).toBe(100);
+      });
+
+      // The filters are the agents': the product and the contact are the token's, and a status category would reveal what the view hides (conflict C14).
+      it.each([
+        ['a filter by a status category: the customer does not see the status of a ticket (conflict C14)', { statusCategory: 'OPEN' }],
+        ['a filter by an assignee', { assignee: 'me' }],
+        ['a filter by a team', { ownerTeamId: ID }],
+        ['a filter by a product: it is the one of the token', { productId: ID }],
+        ['a parameter nobody declared', { sort: 'asc' }],
+        ['a limit of zero', { limit: '0' }],
+        ['a limit over a hundred', { limit: '101' }],
+        ['a limit that is not a whole number', { limit: '2.5' }],
+        ['an empty cursor', { cursor: '' }],
+        ['a cursor of more than 200 characters', { cursor: 'a'.repeat(201) }],
+      ])('refuses %s', (_, query) => {
+        expect(listMyTicketsQuerySchema.safeParse(query).success).toBe(false);
+      });
+    });
+
+    const row = { id: ID, number: 'IBU-1042', createdAt: WHEN, origin: null };
+
+    it('lists the tickets of the customer as the customer reads one (id, number, when it was opened) and where it came from, and where the next page begins', () => {
+      const followUp = { ...row, id: OTHER, origin: { kind: 'FOLLOW_UP', ticketId: ID } };
+      expect(customerTicketListSchema.parse({ items: [followUp, row], nextCursor: 'abc' })).toEqual({ items: [followUp, row], nextCursor: 'abc' });
+      expect(customerTicketListSchema.parse({ items: [], nextCursor: null }).nextCursor).toBeNull();
+      expect(customerTicketListSchema.safeParse({ items: [row] }).success).toBe(false);
+    });
+
+    // A response schema is an allowlist (golden rules 2 and 7): what the customer's view hides (ADR-0034 section 6, conflict C14) never rides along.
+    it('strips what the customer does not see: the status, the assignee, the team, the counters, the last activity, the messages and the address', () => {
+      const leaky = { ...row, statusId: ID, statusCategory: 'OPEN', assigneeId: OTHER, ownerTeamId: OTHER, messageCount: 5, lastMessageAt: WHEN, messages: [{ body: 'x' }], contact: { email: 'jane@acme.example.com' }, origin: { kind: 'SPLIT', ticketId: ID, messageId: OTHER } };
+      const parsed = customerTicketListSchema.parse({ items: [leaky], nextCursor: null });
+      expect(parsed.items[0]).toEqual({ ...row, origin: { kind: 'SPLIT', ticketId: ID } }); // the ticket it was split from, not the message
+      expect(JSON.stringify(parsed)).not.toMatch(/statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt|jane@acme/);
+    });
+
+    it.each([
+      ['an origin that is not one of the two kinds', { origin: { kind: 'DUPLICATE', ticketId: ID } }],
+      ['an origin without the ticket', { origin: { kind: 'FOLLOW_UP' } }],
+      ['a number that is not text', { number: 1042 }],
+      ['no origin key at all: it is null when there is none', { origin: undefined }],
+    ])('refuses a row with %s', (_, override) => {
+      expect(customerTicketListSchema.safeParse({ items: [{ ...row, ...override }], nextCursor: null }).success).toBe(false);
     });
   });
 

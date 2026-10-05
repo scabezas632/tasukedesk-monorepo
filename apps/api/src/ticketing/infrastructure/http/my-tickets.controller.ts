@@ -1,0 +1,41 @@
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { customerTicketListSchema, listMyTicketsQuerySchema } from '@tasuke/contracts';
+import type { CustomerTicketList, ListMyTicketsQuery as WireListMyTicketsQuery } from '@tasuke/contracts';
+import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { ListMyTickets } from '../../application/list-my-tickets.js';
+
+/**
+ * "Mis tickets" over HTTP (ADR-0035 section 6): the routes of a customer about themselves, under `/v1/me`. An adapter like the others (golden rule 3): it turns a request into
+ * a command with an identified actor and an `Err` into a problem. Only a customer gets in: the guard is `ContactAuthGuard` (the token their product signed and its
+ * `product-key`), so an agent's token, an API key and no credentials are all a 401, and what they may see is decided by the use case.
+ *
+ * It is a route of its own, and not `GET /v1/tickets` answering two shapes, so that the contract of the agents' list does not change (ADR-0016: `/v1` only grows).
+ */
+@Controller({ path: 'me/tickets', version: '1' })
+export class MyTicketsController {
+  constructor(private readonly listMyTickets: ListMyTickets) {}
+
+  /**
+   * The tickets of the customer in the product of their token, newest first, a page at a time: each as the customer reads a ticket without its messages (id, number, when
+   * it was opened and where it came from, no status: conflict C14). The page is a limit of 1 to 100 (25 by default) and the cursor the previous page answered; there are no
+   * filters, and a parameter that is not one of those two is a 422. A discarded ticket is in no list. Nothing here knows a rule of the domain.
+   */
+  @Get()
+  @UseGuards(ContactAuthGuard)
+  @ApiOk(customerTicketListSchema)
+  @ApiProblems(401, 422, 500, 503)
+  async list(@Query({ schema: listMyTicketsQuerySchema }) query: WireListMyTicketsQuery, @CurrentContact() actor: ContactActor): Promise<CustomerTicketList> {
+    const page = orProblem(
+      await this.listMyTickets.execute({
+        actor,
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      }),
+    );
+    return { items: page.items.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })), nextCursor: page.nextCursor };
+  }
+}

@@ -1,11 +1,12 @@
-import { ticketListSchema } from '@tasuke/contracts';
+import { customerTicketListSchema, ticketListSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
+import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
-import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
+import { JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 
 interface Page {
@@ -17,8 +18,9 @@ interface Page {
 describe('tickets through the app: the list', () => {
   const w = ticketingWorld();
 
-  const open = async (key = w.serviceKeyA): Promise<string> =>
-    ((await w.as(w.http.post('/v1/tickets'), w.service(key)).send({ body: SECRET_BODY, requester: { email: SECRET_EMAIL, displayName: SECRET_NAME } }).expect(201)).body as { id: string }).id;
+  /** A backend opens a ticket for a requester. By default the requester is the person the test customer is: the address of their token is the same contact (ADR-0032 step 2). */
+  const open = async (key = w.serviceKeyA, email = SECRET_EMAIL): Promise<string> =>
+    ((await w.as(w.http.post('/v1/tickets'), w.service(key)).send({ body: SECRET_BODY, requester: { email, displayName: SECRET_NAME } }).expect(201)).body as { id: string }).id;
   /** Opens `count` tickets of product A, `step` apart (an agent token lasts 15 minutes, so a long run uses short steps), oldest first. */
   const openMany = async (count: number, step: { minutes?: number; seconds?: number } = { minutes: 1 }): Promise<string[]> => {
     const made: string[] = [];
@@ -29,6 +31,8 @@ describe('tickets through the app: the list', () => {
     return made;
   };
   const list = (who: Record<string, string>, query = '') => w.as(w.http.get(`/v1/tickets${query}`), who);
+  /** "My tickets" (ADR-0035 section 6): the customer's own route, so the agents' contract does not change (ADR-0016). */
+  const listMine = (who: Record<string, string>, query = '') => w.as(w.http.get(`/v1/me/tickets${query}`), who);
   const pageOf = async (who: Record<string, string>, query = ''): Promise<Page> => (await list(who, query).expect(200)).body as Page;
   const idsOf = (page: Page): string[] => page.items.map((i) => i.id);
   const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
@@ -72,11 +76,135 @@ describe('tickets through the app: the list', () => {
       expect(idsOf(await pageOf(w.agent(w.bob)))).toEqual([ofB]);
     });
 
-    it('answers a customer, a key and no credentials with a 401: the list is for agents', async () => {
+    it('answers a customer, a key and no credentials with a 401: the list is for agents (the customer has "my tickets", ADR-0035 section 6)', async () => {
       await open();
       await list(await w.customer()).expect(401);
       await list(w.service(w.serviceKeyA)).expect(401);
       await w.http.get('/v1/tickets').expect(401);
+    });
+  });
+
+  // ADR-0035 section 6, through the real app: GET /v1/me/tickets. The customer lists their own tickets, in the product of their token, with the pagination of the agents' list.
+  describe('"my tickets": the customer lists their own (GET /v1/me/tickets, ADR-0035 section 6)', () => {
+    interface OwnPage {
+      items: Array<{ id: string; number: string; createdAt: string; origin: { kind: string; ticketId: string } | null }>;
+      nextCursor: string | null;
+    }
+    const openAsCustomer = async (headers?: Record<string, string>, body = SECRET_BODY): Promise<string> =>
+      ((await w.as(w.http.post('/v1/tickets'), headers ?? (await w.customer())).send({ body }).expect(201)).body as { id: string }).id;
+    const ownPage = async (headers?: Record<string, string>, query = ''): Promise<OwnPage> => (await listMine(headers ?? (await w.customer()), query).expect(200)).body as OwnPage;
+
+    it('lists them newest first as the customer reads a ticket: id, number and when it was opened, and where it came from; nothing else', async () => {
+      const first = await openAsCustomer();
+      w.clock.advance({ minutes: 1 });
+      const second = await openAsCustomer();
+      const res = await listMine(await w.customer()).expect(200);
+      expect(customerTicketListSchema.parse(res.body)).toEqual(res.body);
+      const page = res.body as OwnPage;
+      expect(page.items.map((i) => i.id)).toEqual([second, first]);
+      expect(page.items[0]).toEqual({ id: second, number: 'AAA-2', createdAt: w.clock.now().toISOString(), origin: null });
+      expect(page.nextCursor).toBeNull();
+    });
+
+    it('says nothing a customer may not see: no status, assignee, team, counter, last activity, message or address (ADR-0034 section 6, conflict C14)', async () => {
+      await open(w.serviceKeyA, 'someone.else@acme.example.com'); // a ticket of another requester
+      const own = await openAsCustomer();
+      await w.as(w.http.post(`/v1/tickets/${own}/notes`), w.agent(w.ada)).send({ body: 'Canary internal note' }).expect(201);
+      const text = JSON.stringify((await listMine(await w.customer()).expect(200)).body);
+      for (const leaked of ['statusId', 'statusCategory', 'assigneeId', 'ownerTeamId', 'messageCount', 'lastMessageAt', 'messages', 'contact', 'priority', 'topicId', SECRET_BODY, SECRET_EMAIL, 'Canary']) expect(text).not.toContain(leaked);
+    });
+
+    it('lists only their own: not the tickets of another customer, and not their own in another product (the token of a product opens nothing of another)', async () => {
+      const own = await openAsCustomer();
+      await openAsCustomer(await w.customer(JOHN)); // another customer of the same product
+      await open(w.serviceKeyB, 'someone.else@acme.example.com'); // a ticket of product B, of another contact
+      expect((await ownPage()).items.map((i) => i.id)).toEqual([own]);
+      expect((await ownPage(await w.customer(JOHN))).items).toHaveLength(1);
+      const inB = await openAsCustomer(await w.customer({}, w.productB, 'B')); // the same sub, signed for product B
+      expect((await ownPage(await w.customer({}, w.productB, 'B'))).items.map((i) => i.id)).toEqual([inB]);
+      expect((await ownPage()).items.map((i) => i.id)).toEqual([own]); // and A's token still lists A's only
+    });
+
+    it('does not widen the list for a company scope: it is the customer\'s own tickets until the scope is defined', async () => {
+      const own = await openAsCustomer();
+      await open(w.serviceKeyA, 'someone.else@acme.example.com'); // a ticket the backend opened for another requester: not this customer
+      expect((await ownPage(await w.customer({ company: 'acme' }))).items.map((i) => i.id)).toEqual([own]);
+    });
+
+    it('lists a follow-up and the ticket it continues, and says where the follow-up came from, by the id of that ticket', async () => {
+      const closed = await openAsCustomer();
+      const actor = { type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) } as const;
+      const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+      for (const status of [catalog.statuses.find((s) => s.syncRole === 'REOPEN'), catalog.statuses.find((s) => s.category === 'SOLVED'), catalog.statuses.find((s) => s.category === 'CLOSED')]) {
+        expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId: closed, toStatusId: status?.id as string })); // a closed ticket is still the customer's to list
+      }
+      w.clock.advance({ minutes: 1 });
+      const { ticketId: followUp } = (await w.as(w.http.post(`/v1/tickets/${closed}/messages`), await w.customer()).send({ body: 'again' }).expect(201)).body as { ticketId: string };
+      const page = await ownPage();
+      expect(page.items.map((i) => [i.id, i.origin])).toEqual([[followUp, { kind: 'FOLLOW_UP', ticketId: closed }], [closed, null]]);
+    });
+
+    it('does not list a discarded ticket: the customer is not told of the discard', async () => {
+      const [kept, spam] = [await openAsCustomer(), await openAsCustomer()];
+      expectOk(await w.app.get(DiscardTicket).execute({ actor: await adaActor(), ticketId: spam, reason: 'SPAM' }));
+      expect((await ownPage()).items.map((i) => i.id)).toEqual([kept]);
+    });
+
+    it('pages like the agents\' list: 25 by default with a cursor to the rest, a limit of 1 to 100, and the last page promises no more', async () => {
+      for (let i = 0; i < 26; i += 1) {
+        await openAsCustomer();
+        w.clock.advance({ seconds: 1 });
+      }
+      const first = await ownPage();
+      expect(first.items).toHaveLength(25);
+      expect(first.nextCursor).not.toBeNull();
+      const rest = await ownPage(undefined, `?cursor=${encodeURIComponent(first.nextCursor as string)}`);
+      expect(rest.items).toHaveLength(1);
+      expect(rest.nextCursor).toBeNull();
+      expect(new Set([...first.items, ...rest.items].map((i) => i.id)).size).toBe(26);
+      expect(w.problem(await listMine(await w.customer(), '?limit=101').expect(422)).code).toBe('VALIDATION_FAILED');
+    });
+
+    it('is not widened by a cursor of one\'s own: it only says where to start', async () => {
+      await openAsCustomer(await w.customer(JOHN));
+      const own = await openAsCustomer();
+      const forged = Buffer.from(JSON.stringify([Date.now() + 365 * 86_400_000, 'ffffffff-ffff-7fff-8fff-ffffffffffff'])).toString('base64url');
+      expect((await ownPage(undefined, `?cursor=${forged}`)).items.map((i) => i.id)).toEqual([own]);
+    });
+
+    // The filters are the agents': this route does not declare them, so a customer who sends one is refused as for any parameter nobody declared.
+    it.each([
+      ['a status category (the customer does not see the status of a ticket: conflict C14)', '?statusCategory=OPEN'],
+      ['an assignee', '?assignee=me'],
+      ['a team', `?ownerTeamId=00000000-0000-7000-8000-0000000000ee`],
+      ['a product (it is the one of the token)', `?productId=00000000-0000-7000-8000-0000000000ee`],
+      ['a parameter nobody declared', '?sort=asc'],
+      ['a limit of zero', '?limit=0'],
+    ])('refuses %s with a 422 and lists nothing', async (_, query) => {
+      await openAsCustomer();
+      const res = await listMine(await w.customer(), query).expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'VALIDATION_FAILED', status: 422 });
+    });
+
+    it('answers 422 INVALID_TICKET_QUERY for a cursor that is not one the API made, naming no value', async () => {
+      const res = await listMine(await w.customer(), '?cursor=bm90IGEgY3Vyc29y').expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_TICKET_QUERY', status: 422, detail: 'Invalid ticket query: cursor' });
+      expect(JSON.stringify(res.body)).not.toContain('bm90IGEgY3Vyc29y');
+    });
+
+    // Golden rule 10: the credentials of an agent or a backend are not a customer's, whatever header is added.
+    it('answers an agent, a key and no credentials with a 401: it is the customer\'s route, and an agent token with a product-key is not a customer\'s', async () => {
+      await open();
+      await listMine(w.agent(w.ada)).expect(401);
+      await listMine({ ...w.agent(w.ada), 'product-key': w.productA }).expect(401);
+      await listMine(w.service(w.serviceKeyA)).expect(401);
+      await w.http.get('/v1/me/tickets').expect(401);
+    });
+
+    it('is a 503 when the key set of the product cannot be fetched, like every route of the customer', async () => {
+      const customer = await w.customer();
+      w.takeKeysDown();
+      expect(w.problem(await listMine(customer).expect(503)).code).toBe('CUSTOMER_IDENTITY_UNAVAILABLE');
     });
   });
 

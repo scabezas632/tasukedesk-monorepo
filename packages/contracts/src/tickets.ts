@@ -201,6 +201,35 @@ export type TicketListItem = z.infer<typeof ticketListItemSchema>;
 export const ticketListSchema = z.object({ items: z.array(ticketListItemSchema), nextCursor: z.string().nullable() }).meta({ id: 'TicketList' });
 export type TicketList = z.infer<typeof ticketListSchema>;
 
+/**
+ * The query of `GET /v1/me/tickets` (ADR-0035 section 6, "mis tickets"): the size of a page and where it starts, and nothing else. The filters are the agents' and are
+ * not parameters of this route (the product and the contact are the token's, and a status category would reveal what the customer's view hides: conflict C14), so, as
+ * the agents' query, it is STRICT: a parameter nobody declared is refused, not ignored. It shares the definitions of `limit` and `cursor` with the agents' list.
+ */
+export const listMyTicketsQuerySchema = z.strictObject({ limit: listTicketsQuerySchema.shape.limit, cursor: listTicketsQuerySchema.shape.cursor }); // no component of its own, as the agents' query
+export type ListMyTicketsQuery = z.infer<typeof listMyTicketsQuerySchema>;
+
+/**
+ * Where a ticket came from when it was born from another one (ADR-0035), as the customer is told: the kind and the ticket, by id. Not the message a split copied: the
+ * customer needs to know which conversation a ticket continues, nothing more.
+ */
+const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT']), ticketId: id });
+
+/**
+ * What a customer reads of a ticket in their list (ADR-0035 section 6): ADR-0034 section 6 without the messages. The id, the number and when it was opened, and
+ * where it came from. No status (the labels a customer sees are conflict C14, still open), assignee, team, counters or time of last activity: each would tell them
+ * how many internal notes there are or when one was added. A response schema is an allowlist, so a key that is not declared never leaves.
+ */
+export const customerTicketListItemSchema = z.object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable() }).meta({ id: 'CustomerTicketListItem' });
+export type CustomerTicketListItem = z.infer<typeof customerTicketListItemSchema>;
+
+/**
+ * One page of `GET /v1/me/tickets` (ADR-0035 section 6): the tickets of the customer in the product of their token, newest first, and where the next page begins (`null`
+ * when this one was the last). A shape of its own on a route of its own, so that `TicketList` and `GET /v1/tickets` stay what they were (ADR-0016).
+ */
+export const customerTicketListSchema = z.object({ items: z.array(customerTicketListItemSchema), nextCursor: z.string().nullable() }).meta({ id: 'CustomerTicketList' });
+export type CustomerTicketList = z.infer<typeof customerTicketListSchema>;
+
 /** `GET /v1/tickets/:id`: the customer's view or the agent's, told apart by `viewer`. */
 export const ticketViewSchema = z.discriminatedUnion('viewer', [customerTicketViewSchema, agentTicketViewSchema]).meta({ id: 'TicketView' });
 export type TicketView = z.infer<typeof ticketViewSchema>;
