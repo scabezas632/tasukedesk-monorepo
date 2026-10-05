@@ -1,5 +1,7 @@
 export const AGENT_MODEL = Symbol('AgentModel');
 export const AGENT_REPOSITORY = Symbol('AgentRepository');
+/** `MongoAgentReader`: the read side of the agents (list and detail for the platform admins). */
+export const AGENT_READER = Symbol('AgentReader');
 export const AGENT_BY_IDENTITY_QUERY = Symbol('AgentByIdentityQuery');
 export const TEAM_MEMBERSHIP_READER = Symbol('TeamMembershipReader');
 export const PRODUCT_EXISTENCE_QUERY = Symbol('ProductExistenceQuery');

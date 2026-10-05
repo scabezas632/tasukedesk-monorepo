@@ -3,6 +3,7 @@ import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { identityEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -19,9 +20,12 @@ import { AgentAdministrationPolicy } from './application/agent-administration.po
 import { BootstrapPlatformAdmin } from './application/bootstrap-platform-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
+import { GetAgent } from './application/get-agent.js';
 import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
+import { ListAgents } from './application/list-agents.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
+import type { AgentReader } from './application/ports/agent.reader.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './application/ports/agent-tokens.js';
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
 import { RegisterAgent } from './application/register-agent.js';
@@ -31,13 +35,15 @@ import type { AgentRepository } from './domain/agent.repository.js';
 import { PRODUCT_EXISTENCE_DIRECTORY, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
+import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
+import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
 
 /** Registers the payload contract of every identity event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -77,6 +83,18 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
       useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(agents, policy, uow, contexts),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     })),
+    // The read side of the agents: the list and the detail of the platform admins (the policy of each use case decides who reads).
+    { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
+    {
+      provide: ListAgents,
+      useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new ListAgents(reader, policy),
+      inject: [AGENT_READER, AgentAdministrationPolicy],
+    },
+    {
+      provide: GetAgent,
+      useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new GetAgent(reader, policy),
+      inject: [AGENT_READER, AgentAdministrationPolicy],
+    },
     {
       provide: ActorRefAssembler,
       useFactory: (teams: TeamMembershipReader) => new ActorRefAssembler(teams),
@@ -112,6 +130,8 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
   ],
   exports: [
     ...ADMINISTRATION_USE_CASES,
+    ListAgents,
+    GetAgent,
     ActorRefAssembler,
     AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
     BootstrapPlatformAdmin,

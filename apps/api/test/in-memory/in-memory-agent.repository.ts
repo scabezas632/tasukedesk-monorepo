@@ -39,6 +39,11 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
     return Promise.resolve(Ok(undefined));
   }
 
+  /** Everything stored, for the in-memory read model (the reader of the agents is built over it). */
+  snapshots(): AgentSnapshot[] {
+    return [...this.rows.values()].map((row) => Agent.fromSnapshot(row).toSnapshot());
+  }
+
   findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const row = [...this.rows.values()].find((r) => r.active && r.identities.some((i) => i.provider === provider && i.subject === subject));
     return Promise.resolve(row === undefined ? None : Some({ agentId: row.id, platformAdmin: row.platformAdmin, memberships: row.memberships }));

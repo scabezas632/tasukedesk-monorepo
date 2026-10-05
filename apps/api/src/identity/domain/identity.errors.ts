@@ -46,6 +46,14 @@ export class MembershipNotFoundError extends DomainError {
   }
 }
 
+/** A list asked for a page that cannot exist (a limit out of range, a cursor the API did not make, a filter that is not an id). Names the field, never the value. */
+export class InvalidListQueryError extends DomainError {
+  readonly code = 'INVALID_LIST_QUERY';
+  constructor(readonly field: 'limit' | 'cursor' | 'productId') {
+    super(`Invalid list query: ${field}`);
+  }
+}
+
 export class InsufficientRoleError extends DomainError {
   readonly code = 'INSUFFICIENT_ROLE';
   constructor(readonly required: ProductRole | 'PLATFORM_ADMIN') {

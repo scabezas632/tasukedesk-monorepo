@@ -1,0 +1,36 @@
+import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
+import type { Option } from '../../../shared/kernel/result.js';
+
+/**
+ * What a platform admin reads of an agent: who they are, whether they are active, the platform mark, their role in each product and WHICH providers they are
+ * linked at. Not the e-mail (personal data of the agent, kept only to map Slack users: ADR-0017) and not the subject at a provider (opaque and possibly personal:
+ * `LinkedIdentity`), which the store does not even read.
+ */
+export interface AgentRow {
+  readonly id: string;
+  readonly displayName: string;
+  readonly active: boolean;
+  readonly platformAdmin: boolean;
+  readonly memberships: readonly ProductMembership[];
+  readonly identities: ReadonlyArray<{ readonly provider: string }>;
+}
+
+export interface AgentListCriteria {
+  /** Only the agents that hold a role in this product. */
+  readonly productId?: string;
+  /** Where the previous page ended: the id of its last row; the first page has none. */
+  readonly after?: string;
+  /** The most rows to answer, newest first. */
+  readonly limit: number;
+}
+
+/**
+ * The read side of the agents (docs/04 "Administración"): a listing is a read with its own filter and projection, never a load of every aggregate. The order is
+ * the id of the agent, newest first (UUIDv7 is the order of creation, which no write changes), so a page is the same page whatever happens to the agents meanwhile.
+ */
+export interface AgentReader {
+  /** At most `limit` rows, with ids older than `after` when it is given. An id that is not an id answers nothing. */
+  page(criteria: AgentListCriteria): Promise<readonly AgentRow[]>;
+  /** `None` for an agent that does not exist and for a value that is not an id (the use case asks with the canonical id, but a reader must not throw on text). */
+  findById(id: string): Promise<Option<AgentRow>>;
+}

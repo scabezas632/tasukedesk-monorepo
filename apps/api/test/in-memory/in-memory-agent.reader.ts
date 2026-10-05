@@ -1,0 +1,38 @@
+import type { AgentListCriteria, AgentReader, AgentRow } from '../../src/identity/application/ports/agent.reader.js';
+import type { AgentSnapshot } from '../../src/identity/domain/agent.js';
+import { None, Some } from '../../src/shared/kernel/result.js';
+import type { Option } from '../../src/shared/kernel/result.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+
+const rowOf = (s: AgentSnapshot): AgentRow => ({
+  id: s.id,
+  displayName: s.displayName,
+  active: s.active,
+  platformAdmin: s.platformAdmin,
+  memberships: s.memberships.map((m) => ({ productId: m.productId, role: m.role })),
+  identities: s.identities.map((i) => ({ provider: i.provider })), // the subject and the e-mail are not part of what is read
+});
+
+/** Same contract as the Mongo reader, over the rows of an in-memory repository. */
+export class InMemoryAgentReader implements AgentReader {
+  constructor(private readonly source: { snapshots(): AgentSnapshot[] }) {}
+
+  page(criteria: AgentListCriteria): Promise<readonly AgentRow[]> {
+    const productId = criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId);
+    const after = criteria.after === undefined ? undefined : canonicalUuid(criteria.after);
+    if ((criteria.productId !== undefined && productId === undefined) || (criteria.after !== undefined && after === undefined)) return Promise.resolve([]);
+    const rows = this.source
+      .snapshots()
+      .filter((s) => productId === undefined || s.memberships.some((m) => m.productId === productId))
+      .filter((s) => after === undefined || s.id < after)
+      .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+      .slice(0, criteria.limit);
+    return Promise.resolve(rows.map(rowOf));
+  }
+
+  findById(id: string): Promise<Option<AgentRow>> {
+    const canonical = canonicalUuid(id);
+    const found = canonical === undefined ? undefined : this.source.snapshots().find((s) => s.id === canonical);
+    return Promise.resolve(found === undefined ? None : Some(rowOf(found)));
+  }
+}

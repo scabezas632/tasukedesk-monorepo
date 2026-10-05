@@ -64,4 +64,23 @@ describe('AgentAdministrationPolicy (role x action)', () => {
   it('registering has no target agent yet', () => {
     expectOk(check(agent('admin', true), 'REGISTER_AGENT'));
   });
+
+  // Reading the agents is platform administration too (ADR-0017: only PLATFORM_ADMIN manages them). Whether a PRODUCT_ADMIN may read the agents of their own product
+  // is not settled by the docs, so it is refused here like any other administration of agents.
+  describe('reading the agents', () => {
+    it('is part of the administration: listing has no target, viewing names one', () => {
+      expect(ADMINISTRATION_ACTIONS).toEqual(expect.arrayContaining(['LIST_AGENTS', 'VIEW_AGENT']));
+      expectOk(check(agent('admin', true), 'LIST_AGENTS'));
+      expectOk(check(agent('admin', true), 'VIEW_AGENT', OTHER));
+    });
+
+    it('is not banned on oneself: a read adds no privilege', () => {
+      expectOk(check(agent('admin', true), 'VIEW_AGENT', 'admin'));
+      expect(SELF_ACTIONS).not.toContain('VIEW_AGENT');
+    });
+
+    it.each(['LIST_AGENTS', 'VIEW_AGENT'] as const)('refuses %s to a PRODUCT_ADMIN, whatever the product', (action) => {
+      expect(expectErr(check(agent('a', false, 'PRODUCT_ADMIN'), action, OTHER), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
+    });
+  });
 });

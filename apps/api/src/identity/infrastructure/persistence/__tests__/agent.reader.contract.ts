@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import type { ProductRole } from '../../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import type { AgentReader } from '../../../application/ports/agent.reader.js';
+import { Agent } from '../../../domain/agent.js';
+import type { AgentRepository } from '../../../domain/agent.repository.js';
+
+export interface AgentReaderWorld {
+  readonly reader: AgentReader;
+  readonly repository: AgentRepository;
+  reset(): Promise<void>;
+}
+
+export const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
+export const PRODUCT_B = '00000000-0000-7000-8000-0000000000bb';
+const SECRET_EMAIL = 'ada.canary@example.test';
+const SECRET_SUBJECT = 'subject-canary-123';
+
+interface Seed {
+  readonly platformAdmin?: boolean;
+  readonly active?: boolean;
+  readonly roles?: ReadonlyArray<readonly [string, ProductRole]>;
+  readonly identities?: ReadonlyArray<readonly [string, string]>;
+}
+
+/** The suite both the in-memory and the Mongo agent reader must pass (tdd-workflow, contract tests). */
+export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void {
+  let world: AgentReaderWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+
+  /** Stores an agent; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
+  const seed = async (name: string, options: Seed = {}): Promise<string> => {
+    const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL, ...(options.platformAdmin === true ? { platformAdmin: true } : {}) }, ctx));
+    for (const [provider, subject] of options.identities ?? []) expectOk(agent.linkIdentity({ provider, subject }, ctx));
+    for (const [productId, role] of options.roles ?? []) expectOk(agent.grantProductRole(productId, role, ctx));
+    if (options.active === false) expectOk(agent.deactivate(ctx));
+    expectOk(await world.repository.save(agent));
+    return agent.id;
+  };
+  const idsOf = async (criteria: { productId?: string; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
+
+  describe('AgentReader contract', () => {
+    it('lists the agents newest first, a page at a time, each one once', async () => {
+      const [a, b, c, d, e] = [await seed('A'), await seed('B'), await seed('C'), await seed('D'), await seed('E')];
+      expect(await idsOf({ limit: 2 })).toEqual([e, d]);
+      expect(await idsOf({ limit: 2, after: d })).toEqual([c, b]);
+      expect(await idsOf({ limit: 2, after: b })).toEqual([a]);
+      expect(await idsOf({ limit: 10 })).toEqual([e, d, c, b, a]);
+      expect(await idsOf({ limit: 10, after: a })).toEqual([]);
+    });
+
+    it('answers the same page whatever is registered between two pages: the order is the id, which no write changes', async () => {
+      const [a, b, c] = [await seed('A'), await seed('B'), await seed('C')];
+      const first = await idsOf({ limit: 1 });
+      await seed('Newer');
+      expect(first).toEqual([c]);
+      expect(await idsOf({ limit: 5, after: c })).toEqual([b, a]);
+    });
+
+    it('narrows to the agents that hold a role in a product, whatever the role, and never widens the list', async () => {
+      const a = await seed('A', { roles: [[PRODUCT_A, 'AGENT']] });
+      const b = await seed('B', { roles: [[PRODUCT_B, 'PRODUCT_ADMIN']] });
+      const c = await seed('C', { roles: [[PRODUCT_A, 'SUPERVISOR'], [PRODUCT_B, 'AGENT']] });
+      await seed('Nobody');
+      expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toEqual([c, a]);
+      expect(await idsOf({ productId: PRODUCT_B, limit: 10 })).toEqual([c, b]);
+      expect(await idsOf({ productId: PRODUCT_A, limit: 1, after: c })).toEqual([a]);
+      expect(await idsOf({ productId: '00000000-0000-7000-8000-0000000000cc', limit: 10 })).toEqual([]);
+    });
+
+    it('lists the inactive agents too, and says so', async () => {
+      const gone = await seed('Gone', { active: false });
+      const rows = await world.reader.page({ limit: 10 });
+      expect(rows.find((row) => row.id === gone)).toMatchObject({ active: false });
+    });
+
+    it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
+      const id = await seed('Ada Lovelace', { platformAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
+      const [row] = await world.reader.page({ limit: 1 });
+      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, platformAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }] });
+      expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
+      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'displayName', 'id', 'identities', 'memberships', 'platformAdmin']);
+    });
+
+    it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {
+      await seed('A');
+      expect(await idsOf({ productId: 'ada@example.test', limit: 5 })).toEqual([]);
+      expect(await idsOf({ after: 'not-an-id', limit: 5 })).toEqual([]);
+    });
+
+    describe('findById', () => {
+      it('answers the row of the agent, the same one the list shows', async () => {
+        const id = await seed('Ada', { roles: [[PRODUCT_A, 'AGENT']], identities: [['google', SECRET_SUBJECT]] });
+        const found = await world.reader.findById(id);
+        expect(found.unwrap()).toEqual((await world.reader.page({ limit: 1 }))[0]);
+      });
+
+      it('answers None for an agent that does not exist and for text that is not an id', async () => {
+        await seed('Ada');
+        expect((await world.reader.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+        expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
+        expect((await world.reader.findById('')).isNone()).toBe(true);
+      });
+    });
+  });
+}

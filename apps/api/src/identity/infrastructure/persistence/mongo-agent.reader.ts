@@ -1,0 +1,66 @@
+import type { Model } from 'mongoose';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { AgentListCriteria, AgentReader, AgentRow } from '../../application/ports/agent.reader.js';
+import type { AgentDoc } from './agent.schema.js';
+
+/** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the agents. */
+export const AGENT_LIST_SORT = { _id: -1 } as const;
+
+/**
+ * What the store reads of an agent: everything a platform admin sees and nothing personal. The e-mail and the subject at a provider are not even read (golden
+ * rule 7: they exist only to map Slack users and to authenticate); of an identity only the provider is.
+ */
+export const AGENT_LIST_PROJECTION = { displayName: 1, active: 1, platformAdmin: 1, memberships: 1, 'identities.provider': 1 } as const;
+
+type Clause = Record<string, unknown>;
+
+/**
+ * The query of a page, or `undefined` when nothing can match (a product or a cursor that is not an id, which the BSON conversion would throw on). A product asks for
+ * the agents that hold a role in it (any role); the keyset is `_id` descending: the agents older than the cursor.
+ */
+export function agentListFilter(criteria: AgentListCriteria): Clause | undefined {
+  const filter: Clause = {};
+  if (criteria.productId !== undefined) {
+    const productId = canonicalUuid(criteria.productId);
+    if (productId === undefined) return undefined;
+    filter['memberships.productId'] = toBinary(productId);
+  }
+  if (criteria.after !== undefined) {
+    const after = canonicalUuid(criteria.after);
+    if (after === undefined) return undefined;
+    filter['_id'] = { $lt: toBinary(after) };
+  }
+  return filter;
+}
+
+const rowOf = (doc: AgentDoc): AgentRow => ({
+  id: fromBinary(doc._id),
+  displayName: doc.displayName,
+  active: doc.active,
+  platformAdmin: doc.platformAdmin,
+  memberships: doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole })),
+  identities: (doc.identities ?? []).map((i) => ({ provider: i.provider })),
+});
+
+export class MongoAgentReader implements AgentReader {
+  constructor(private readonly agents: Model<AgentDoc>) {}
+
+  async page(criteria: AgentListCriteria): Promise<readonly AgentRow[]> {
+    const filter = agentListFilter(criteria);
+    if (filter === undefined) return [];
+    // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
+    const docs = await this.agents.collection.find(filter, { projection: AGENT_LIST_PROJECTION, sort: AGENT_LIST_SORT, limit: criteria.limit }).toArray();
+    return (docs as unknown as AgentDoc[]).map(rowOf);
+  }
+
+  async findById(id: string): Promise<Option<AgentRow>> {
+    const canonical = canonicalUuid(id);
+    if (canonical === undefined) return None; // BSON UUIDs would throw on it
+    const doc = (await this.agents.collection.findOne({ _id: toBinary(canonical) } as never, { projection: AGENT_LIST_PROJECTION })) as unknown as AgentDoc | null;
+    return doc === null ? None : Some(rowOf(doc));
+  }
+}
