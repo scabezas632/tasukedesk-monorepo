@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-company.repository.js';
@@ -8,7 +9,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { InvalidTicketDataError, RequesterConflictError } from '../../../ticketing/domain/ticketing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { ConcurrencyError, DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { ResolveContact } from '../../application/resolve-contact.js';
 import { Company } from '../../domain/company.js';
@@ -34,7 +35,7 @@ describe('ContactsDirectory', () => {
   beforeEach(() => {
     contacts = new InMemoryContactRepository();
     companies = new InMemoryCompanyRepository();
-    directory = new ContactsDirectory(new ResolveContact(contacts, companies, providers, new InMemoryUnitOfWork(), contexts), contacts);
+    directory = new ContactsDirectory(new ResolveContact(contacts, companies, providers, new InMemoryUnitOfWork(), contexts, new FakeAppLogger()), contacts);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -71,6 +72,22 @@ describe('ContactsDirectory', () => {
       const error = expectErr(await directory.resolve({ actor: SERVICE, requester: { email: 'jane.secret@acme.example.com', displayName: 'Jane Secret' } }), RequesterConflictError);
       expect(JSON.stringify([error.message, error.code])).not.toMatch(/jane|secret|acme/i);
     });
+  });
+
+  // A conflict tells the caller "retry": only a lost race is one. An error this directory does not know is a bug, and it must surface as
+  // a fault that names it (the logs show it) instead of being passed off as something that a retry may fix.
+  it('does not pass an error it does not know off as a retryable conflict: it surfaces as a fault that names it', async () => {
+    class UnexpectedError extends DomainError {
+      readonly code = 'UNEXPECTED';
+      constructor() {
+        super('Something nobody mapped');
+      }
+    }
+    vi.spyOn(contacts, 'save').mockResolvedValue(Err(new UnexpectedError() as never));
+    const fault = await directory.resolve({ actor: SERVICE, requester: { email: 'jane@acme.example.com' } }).catch((error: unknown) => error);
+    expect(fault).toBeInstanceOf(Error);
+    expect((fault as Error).message).toBe('The contacts directory does not map UnexpectedError');
+    expect((fault as Error).cause).toBeInstanceOf(UnexpectedError);
   });
 
   describe('snapshotOf (what a ticket keeps of the contact when it is opened)', () => {

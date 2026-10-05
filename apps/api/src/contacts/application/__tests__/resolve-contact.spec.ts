@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-company.repository.js';
@@ -25,6 +26,7 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
   let contacts: InMemoryContactRepository;
   let companies: InMemoryCompanyRepository;
   let resolve: ResolveContact;
+  let logger: FakeAppLogger;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const seed = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
   const providers = new StaticFreeEmailProviders();
@@ -32,7 +34,8 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
   beforeEach(() => {
     contacts = new InMemoryContactRepository();
     companies = new InMemoryCompanyRepository();
-    resolve = new ResolveContact(contacts, companies, providers, new InMemoryUnitOfWork(), contexts);
+    logger = new FakeAppLogger();
+    resolve = new ResolveContact(contacts, companies, providers, new InMemoryUnitOfWork(), contexts, logger);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -162,6 +165,23 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       expect(stored.identities).toHaveLength(20); // the limit holds
       expect(stored.identities.map((i) => i.externalUserId)).not.toContain('the-21st-account');
       expect(contacts.outbox).toEqual([]); // and nothing about it was recorded
+    });
+
+    // Dropping the link is the right call and a silent one is not: somebody with 20 accounts is worth knowing about. The line names the
+    // contact and the product by id and says why; the address, the name and the external user id never reach a log.
+    it('says it did not remember the identity, naming the contact and the product by id and nothing personal', async () => {
+      const crowded = expectOk(Contact.create({ email: JANE, displayName: 'Jane Doe', identity: { productId: PRODUCT, externalUserId: 'old-0' } }, seed));
+      for (let i = 1; i < 20; i += 1) expectOk(crowded.linkIdentity({ productId: PRODUCT, externalUserId: `old-${i}` }, seed));
+      expectOk(await contacts.save(crowded));
+      expectOk(await fromToken({ externalUserId: 'the-21st-account-canary' }));
+      expect(logger.warnings).toEqual([{ event: 'contact_identity_link_skipped', fields: { code: 'INVALID_CONTACT_DATA', field: 'identity', contactId: crowded.id, productId: PRODUCT } }]);
+      expect(JSON.stringify(logger.warnings)).not.toMatch(/jane|acme|canary|old-/i);
+    });
+
+    it('stays quiet when the identity was linked, and when the contact already had it', async () => {
+      expectOk(await fromToken());
+      expectOk(await fromToken());
+      expect(logger.warnings).toEqual([]);
     });
   });
 

@@ -1,4 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { DomainError } from '../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -6,7 +8,7 @@ import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '.
 import { InvalidTicketDataError, RequesterConflictError } from '../../ticketing/domain/ticketing.errors.js';
 import type { TicketContactSnapshot } from '../../ticketing/domain/ticket.js';
 import type { ResolveContact } from '../application/resolve-contact.js';
-import { InvalidContactDataError } from '../domain/contact.errors.js';
+import { ContactAlreadyExistsError, InvalidContactDataError } from '../domain/contact.errors.js';
 import type { ContactRepository } from '../domain/contact.repository.js';
 
 /**
@@ -30,7 +32,13 @@ export class ContactsDirectory implements ContactDirectory {
       ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
     });
     if (resolved.isOk()) return Ok({ contactId: resolved.unwrap().contactId });
-    return Err(resolved.unwrapErr() instanceof InvalidContactDataError ? new InvalidTicketDataError('contact') : new RequesterConflictError());
+    const error = resolved.unwrapErr();
+    if (error instanceof InvalidContactDataError) return Err(new InvalidTicketDataError('contact'));
+    // "Conflict" tells the caller to retry, so only a lost race is one (a duplicate that persisted, a stale write). Anything else is a
+    // bug: it surfaces as a fault that names it, never passed off as something a retry may fix.
+    if (error instanceof ContactAlreadyExistsError || error instanceof ConcurrencyError) return Err(new RequesterConflictError());
+    const unmapped: DomainError = error; // `error` is `never` here while every error of ResolveContact is mapped above: a new one stops compiling
+    throw new Error(`The contacts directory does not map ${unmapped.name}`, { cause: unmapped });
   }
 
   async snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {

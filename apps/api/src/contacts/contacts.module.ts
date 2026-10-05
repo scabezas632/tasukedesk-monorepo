@@ -5,6 +5,7 @@ import type { Connection, Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -81,7 +82,7 @@ class ContactsEventRegistration implements OnModuleInit {
     {
       provide: ResolveContact,
       useFactory: (contacts: ContactRepository, companies: CompanyRepository, providers: FreeEmailProviders, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new ResolveContact(contacts, companies, providers, uow, contexts),
+        new ResolveContact(contacts, companies, providers, uow, contexts, new NestAppLogger(ResolveContact.name)),
       inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: CompanyAdministrationPolicy, useFactory: () => new CompanyAdministrationPolicy() },

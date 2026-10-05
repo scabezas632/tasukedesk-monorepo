@@ -1,6 +1,7 @@
 import { contactsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -53,6 +54,7 @@ describe('ResolveContact against MongoDB', () => {
       new StaticFreeEmailProviders(),
       unitOfWork,
       new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()),
+      new FakeAppLogger(),
     );
   });
   afterAll(async () => {
