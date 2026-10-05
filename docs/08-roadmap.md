@@ -35,6 +35,9 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
 - Respuestas rápidas.
+- Mecanismo de migraciones de datos antes del primer despliegue: hasta la Fase 1 no hay entornos con
+  datos, por lo que los cambios de esquema (por ejemplo, `statusCategory` en el ticket y el rol `REOPEN`
+  del catálogo de estados) se hicieron sin migración.
 
 ## Fase 3 — Derivaciones
 - Agregado `Escalation` (con instantánea del nivel): derivar, tomar, solicitar información, resolver, redirigir,
