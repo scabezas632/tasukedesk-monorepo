@@ -75,10 +75,11 @@ interface Origin {
  * 1. Authorizes the actor and takes the product from it. Checks everything it can check without writing anything: the body, the
  *    priority, the topic's spelling and the sender's id, so that a request that cannot open a ticket never creates a contact or
  *    spends a number.
- * 2. Asks the products context whether the product takes tickets (ADR-0020), which team owns them (ADR-0025) and where they
+ * 2. Idempotency: a request that was made before (same product, source and external id) answers the ticket it opened, writing
+ *    nothing, even when the product has stopped taking tickets since. A customer cannot be answered the ticket of another
+ *    customer who used the same id: that is a conflict.
+ * 3. Asks the products context whether the product takes tickets (ADR-0020), which team owns them (ADR-0025) and where they
  *    start. A product without its level-1 team is refused.
- * 3. Idempotency: a request that was made before (same product, source and external id) answers the ticket it opened, writing
- *    nothing. A customer cannot be answered the ticket of another customer who used the same id: that is a conflict.
  * 4. Resolves the contact (an API caller names one; the contacts context finds or creates it) BEFORE the transaction: its own
  *    unit of work must be the outermost one (ADR-0032).
  * 5. Reserves the number BEFORE the transaction too: it is not rolled back with the ticket, so a ticket that is not saved leaves
@@ -113,15 +114,15 @@ export class OpenTicket {
     if (command.externalId !== undefined && externalId === undefined) return Err(new InvalidTicketDataError('externalId'));
     if (command.actor.type === 'SERVICE' && command.requester === undefined) return Err(new InvalidTicketDataError('contact'));
 
-    const ready = await this.intake.intakeFor(productId);
-    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
-    const product = ready.unwrap();
-
+    // A replay writes nothing (ADR-0034 §1), so it is answered before asking whether the product still takes tickets.
     const key: ExternalTicketKey | undefined = externalId === undefined ? undefined : { productId, source, externalId };
     if (key !== undefined) {
       const earlier = await this.tickets.findByExternalId(key);
       if (earlier.isSome()) return this.replayOf(command.actor, earlier.unwrap());
     }
+    const ready = await this.intake.intakeFor(productId);
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
+    const product = ready.unwrap();
     if (topicId !== undefined && !(await this.topics.isActiveTopicOf(productId, topicId))) return Err(new TopicNotAvailableError());
 
     let contactId: string;

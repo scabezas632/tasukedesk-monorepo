@@ -167,6 +167,15 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     });
   });
 
+  describe('an actor that names a contact that does not exist', () => {
+    it('is refused as invalid ticket data, writing nothing and spending no number', async () => {
+      const ghost = '00000000-0000-7000-8000-0000000000fe'; // a contact the contacts context has never heard of
+      expect(expectErr(await open.execute({ actor: customer(ghost), body: SECRET_BODY }), InvalidTicketDataError).field).toBe('contactId');
+      expect(tickets.size).toBe(0);
+      expect(await numbers.next('IBU')).toBe(1);
+    });
+  });
+
   describe('a product that takes no tickets (ADR-0020: it needs its level-1 team)', () => {
     it('is refused with a domain error, writing nothing, resolving nobody and not spending a number', async () => {
       intake.withdraw(PRODUCT);
@@ -271,6 +280,19 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       const archivedLater = new FakeTopicDirectory(); // knows no active topic
       const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
       expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
+    });
+
+    // ADR-0034 §1: a replay answers the ticket the first request opened and writes nothing, so it does not depend on whether the
+    // product still takes tickets: the ticket exists, and the sender is only asking again.
+    it('answers the replay even when the product has stopped taking tickets since, writing nothing and spending no number', async () => {
+      const first = expectOk(await open.execute(command({ externalId: SECRET_EXTERNAL })));
+      const [calls, events] = [contacts.resolveCalls.length, tickets.outbox.length];
+      intake.withdraw(PRODUCT);
+      expect(expectOk(await open.execute(command({ externalId: SECRET_EXTERNAL })))).toEqual({ ticketId: first.ticketId, number: 'IBU-1', created: false });
+      expect([contacts.resolveCalls.length, tickets.outbox.length, tickets.size]).toEqual([calls, events, 1]);
+      expectErr(await open.execute(command({ externalId: 'another-request' })), ProductNotAcceptingTicketsError); // only a request that would open a ticket is refused
+      intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 3 });
+      expect(expectOk(await open.execute(command())).number).toBe('IBU-2');
     });
 
     it('scopes the key to the product: the same id from another product\'s backend is another ticket, never the first one', async () => {
