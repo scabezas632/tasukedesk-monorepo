@@ -106,7 +106,7 @@ export class TicketsController {
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketListSchema)
-  @ApiProblems(401, 403, 422, 500, 503)
+  @ApiProblems(401, 403, 422, 500) // no 503: only a customer's key set or an identity provider can be "temporarily unavailable"; a store that fails is a 500
   async list(@Query({ schema: listTicketsQuerySchema }) query: WireListTicketsQuery, @CurrentActor() actor: AgentActorRef): Promise<WireTicketList> {
     const page = orProblem(
       await this.listTickets.execute({
@@ -154,7 +154,7 @@ export class TicketsController {
   @Put(':id/assignee')
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketAssignmentSchema)
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async assign(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: assignTicketRequestSchema }) body: AssignTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketAssignment> {
     return orProblem(await this.assignTicket.execute({ actor, ticketId: path.id, assigneeId: body.agentId })); // the use case found the agent by any spelling of the id: the canonical one is what it answers
   }
@@ -169,7 +169,7 @@ export class TicketsController {
   @HttpCode(200)
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketTransitionSchema)
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async transition(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: transitionTicketRequestSchema }) body: TransitionTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
     return orProblem(await this.transitionTicket.execute({ actor, ticketId: path.id, toStatusId: body.statusId }));
   }
@@ -184,7 +184,7 @@ export class TicketsController {
   @HttpCode(200)
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketDiscardSchema)
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async discard(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: discardTicketRequestSchema }) body: DiscardTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketDiscard> {
     const { reason, discardedAt } = orProblem(await this.discardTicket.execute({ actor, ticketId: path.id, reason: body.reason }));
     return { reason, discardedAt: iso(discardedAt) };
@@ -199,7 +199,7 @@ export class TicketsController {
   @HttpCode(200)
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketTransitionSchema)
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async restore(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
     return orProblem(await this.restoreTicket.execute({ actor, ticketId: path.id }));
   }
@@ -215,7 +215,7 @@ export class TicketsController {
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was made from the message' })
   @ApiOk(ticketOpenedSchema, { status: 200, description: 'The message had been split before: the ticket of that split is answered and nothing was written' })
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async split(
     @Param({ schema: messagePath }) path: MessagePath,
     @CurrentActor() actor: AgentActorRef,
@@ -230,7 +230,7 @@ export class TicketsController {
   @Post(':id/notes')
   @UseGuards(AgentAuthGuard)
   @ApiOk(messageCreatedSchema, { status: 201 })
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async addNote(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentActor() actor: AgentActorRef): Promise<MessageCreated> {
     const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body }));
     return { id: messageId };

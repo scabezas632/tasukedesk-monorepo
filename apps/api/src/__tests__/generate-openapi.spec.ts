@@ -41,23 +41,26 @@ describe('generateOpenApi', () => {
 
     it.each([
       ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '409', '422', '500', '503']],
-      ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500', '503']],
+      ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500']],
       // ADR-0035 section 6: "my tickets" is the customer's own route, so the contract of GET /v1/tickets does not change (ADR-0016): a new path, additive inside /v1
       ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '422', '500', '503']],
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
+      ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500']],
       // ADR-0035 section 5: 201 when the split made the ticket, 200 when the message had been split before (a new path: additive inside /v1)
-      ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/transitions', 'post', 'ticketsTransition', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/discard', 'post', 'ticketsDiscard', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/restore', 'post', 'ticketsRestore', ['200'], ['401', '403', '404', '409', '422', '500', '503']], // 422: the id in the path is validated, as it is on discard
+      ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500']],
+      ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500']],
+      ['/v1/tickets/{id}/transitions', 'post', 'ticketsTransition', ['200'], ['401', '403', '404', '409', '422', '500']],
+      ['/v1/tickets/{id}/discard', 'post', 'ticketsDiscard', ['200'], ['401', '403', '404', '409', '422', '500']],
+      ['/v1/tickets/{id}/restore', 'post', 'ticketsRestore', ['200'], ['401', '403', '404', '409', '422', '500']], // 422: the id in the path is validated, as it is on discard
     ])('documents %s %s as %s, with its successes as JSON and every failure as a problem', async (path, method, operationId, successes, failures) => {
       const operation = (await documentOf()).paths[path]?.[method] as Operation;
       expect(operation.operationId).toBe(operationId);
       for (const status of successes) expect(media(operation, status), `${status}`).toEqual(['application/json']);
       for (const status of failures) expect(media(operation, status), `${status}`).toEqual(['application/problem+json']);
+      // And nothing else is promised: a status that cannot happen is not documented. A 503 is a customer's key set that cannot be fetched (their routes) or an unreachable
+      // provider (the exchange); a store that fails is a 500, so the routes only agents reach do not declare it.
+      expect(Object.keys(operation.responses).filter((status) => !successes.includes(status)).sort()).toEqual([...failures].sort());
     });
 
     // A client generated from the document must be able to ask for a page and to narrow it: the filters are query parameters of the operation.
