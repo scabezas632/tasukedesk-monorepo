@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { InvalidWorkflowDataError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../workflow.errors.js';
+import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../workflow.errors.js';
 import { StatusCatalog } from '../status-catalog.js';
 import { Workflow } from '../workflow.js';
 
@@ -115,6 +115,37 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
         { fromStatusId: extra, toStatusId: ids.IN_PROGRESS },
         { fromStatusId: ids.NEW, toStatusId: extra },
       ]) expectErr(publish([transition], catalog), TransitionStatusNotAvailableError);
+    });
+  });
+
+  // ADR-0035: a customer message reopens a SOLVED ticket into the status that holds the REOPEN role, outside the edges of the flow. For that
+  // ticket to keep moving the version it runs on must know the status, as ADR-0027 says of "referencing" one: as the origin or the target of a transition.
+  describe('ADR-0035: a version references the status that holds the REOPEN role', () => {
+    it('refuses a version that does not mention it, from or to', () => {
+      const { catalog, ids } = world();
+      expectErr(publish([{ fromStatusId: ids.NEW, toStatusId: ids.WAITING_CUSTOMER }, { fromStatusId: ids.SOLVED, toStatusId: ids.CLOSED }], catalog), ReopenStatusNotReferencedError);
+    });
+
+    it.each([
+      ['as the target of a transition', (ids: Record<string, string>) => [{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }]],
+      ['as the origin of a transition', (ids: Record<string, string>) => [{ fromStatusId: ids.IN_PROGRESS, toStatusId: ids.WAITING_CUSTOMER }]],
+    ])('accepts a version that references it %s', (_, transitions) => {
+      const { catalog, ids } = world();
+      expectOk(publish(transitions(ids), catalog));
+    });
+
+    // Golden rule 5: it is the role that decides, never the name.
+    it('finds the status by its role, not by its name: renamed, it still counts, and another OPEN status does not', () => {
+      const { catalog, ids } = world();
+      expectOk(catalog.renameStatus(ids.IN_PROGRESS, 'Reabierto', ctx()));
+      const other = expectOk(catalog.addStatus({ name: 'En progreso', category: 'OPEN' }, ctx())); // the old name, taken by a status with no role
+      expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog));
+      expectErr(publish([{ fromStatusId: ids.NEW, toStatusId: other }], catalog), ReopenStatusNotReferencedError);
+    });
+
+    it('is not asked of the version a product is born with, which references it', () => {
+      const { catalog, ids } = world();
+      expect(Workflow.seedDefault(PRODUCT, ids, catalog, ctx()).referencesStatus(catalog.reopenStatusId())).toBe(true);
     });
   });
 

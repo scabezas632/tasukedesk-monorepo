@@ -17,6 +17,17 @@ export class TransitionStatusNotAvailableError extends DomainError {
   }
 }
 
+/**
+ * ADR-0035: a version must reference the status that holds the REOPEN role (as the origin or the target of a transition), because a customer
+ * message puts a SOLVED ticket there and the version it runs on has to know that status for the ticket to keep moving.
+ */
+export class ReopenStatusNotReferencedError extends DomainError {
+  readonly code = 'REOPEN_STATUS_NOT_REFERENCED';
+  constructor() {
+    super('A workflow version must reference the status that holds the REOPEN role');
+  }
+}
+
 /** Golden rule 6: every way into a SOLVED status carries the open-escalations validator, so no workflow can skip the rule. */
 export class SolvedTransitionRequiresValidatorError extends DomainError {
   readonly code = 'SOLVED_TRANSITION_REQUIRES_VALIDATOR';

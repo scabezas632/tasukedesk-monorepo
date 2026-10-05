@@ -14,7 +14,7 @@ import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../.
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import type { DefaultStatusKey } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
-import { InvalidWorkflowDataError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../domain/workflow.errors.js';
+import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../domain/workflow.errors.js';
 import { Workflow } from '../../domain/workflow.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { PublishWorkflowVersion } from '../publish-workflow-version.js';
@@ -102,6 +102,14 @@ describe('PublishWorkflowVersion (ADR-0002, ADR-0017, ADR-0020: every change cre
     expectErr(await publish.execute({ actor: admin, productId: PRODUCT, basedOnVersion: 1, transitions: [] }), InvalidWorkflowDataError);
     expect((await workflows.findCurrent(PRODUCT)).unwrap().number).toBe(1);
     expect(events()).toEqual([]);
+  });
+
+  // ADR-0035: a version that does not know the status a customer message reopens a ticket into would leave that ticket stuck.
+  it('rejects a version that does not reference the status with the REOPEN role, publishing nothing, and accepts one that does', async () => {
+    expectErr(await publish.execute({ actor: admin, productId: PRODUCT, basedOnVersion: 1, transitions: [edge('NEW', 'WAITING_CUSTOMER'), edge('SOLVED', 'CLOSED')] }), ReopenStatusNotReferencedError);
+    expect((await workflows.findCurrent(PRODUCT)).unwrap().number).toBe(1);
+    expect(events()).toEqual([]);
+    expect(expectOk(await publish.execute({ actor: admin, productId: PRODUCT, basedOnVersion: 1, transitions: [edge('NEW', 'WAITING_CUSTOMER'), edge('IN_PROGRESS', 'CLOSED')] })).number).toBe(2);
   });
 
   it('rejects a transition into a status that was archived after the previous version was published, publishing nothing', async () => {

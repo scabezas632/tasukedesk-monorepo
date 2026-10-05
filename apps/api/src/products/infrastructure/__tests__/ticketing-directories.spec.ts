@@ -195,7 +195,8 @@ describe('what the products context offers ticketing', () => {
 
     it('answers the version it is asked, not the current one: a ticket keeps working on the version it was opened on', async () => {
       const { productId, ids, catalog } = await seedProduct();
-      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.WAITING_CUSTOMER }] }, catalog, ctx()))));
+      // A version references the status with the REOPEN role (ADR-0035): "En progreso" is the origin of the second edge.
+      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.WAITING_CUSTOMER }, { fromStatusId: ids.IN_PROGRESS, toStatusId: ids.WAITING_CUSTOMER }] }, catalog, ctx()))));
       expect((await directory().transitionOf(productId, 2, ids.NEW, ids.WAITING_CUSTOMER)).isSome()).toBe(true);
       expect((await directory().transitionOf(productId, 1, ids.NEW, ids.WAITING_CUSTOMER)).isNone()).toBe(true); // version 1 never had it
       expect((await directory().transitionOf(productId, 2, ids.NEW, ids.IN_PROGRESS)).isNone()).toBe(true); // and version 2 dropped this one

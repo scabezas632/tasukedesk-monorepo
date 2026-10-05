@@ -9,7 +9,7 @@ import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import { InvalidWorkflowDataError } from '../domain/workflow.errors.js';
-import type { SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../domain/workflow.errors.js';
+import type { ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../domain/workflow.errors.js';
 import { Workflow } from '../domain/workflow.js';
 import type { TransitionInput } from '../domain/workflow.js';
 import type { WorkflowRepository } from '../domain/workflow.repository.js';
@@ -27,13 +27,13 @@ export interface PublishWorkflowVersionCommand {
 }
 
 export type PublishWorkflowVersionError =
-  | ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidWorkflowDataError | TransitionStatusNotAvailableError | SolvedTransitionRequiresValidatorError | ConcurrencyError;
+  | ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidWorkflowDataError | TransitionStatusNotAvailableError | SolvedTransitionRequiresValidatorError | ReopenStatusNotReferencedError | ConcurrencyError;
 
 /**
  * ADR-0017: PRODUCT_ADMIN of the product edits the flow, and every edit creates the NEXT version (ADR-0020): earlier
  * versions are never touched, because tickets keep the one they were created with. The new version must point only at
- * the product's active statuses, carry the open-escalations validator on every way into SOLVED (golden rule 6) and name
- * only teams of this product in its conditions. Two admins cannot both publish the same number: the basis version
+ * the product's active statuses, carry the open-escalations validator on every way into SOLVED (golden rule 6), reference the status
+ * that holds the REOPEN role (ADR-0035) and name only teams of this product in its conditions. Two admins cannot both publish the same number: the basis version
  * decides in the use case and a unique index backs it under a race.
  */
 export class PublishWorkflowVersion {

@@ -6,7 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { InvalidWorkflowDataError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from './workflow.errors.js';
+import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from './workflow.errors.js';
 import type { DefaultStatusKey } from './status-catalog.js';
 
 /**
@@ -61,9 +61,11 @@ export interface PublishWorkflowInput {
   readonly transitions: readonly TransitionInput[];
 }
 
-/** What a workflow needs to know of the product's statuses: the category of an ACTIVE one. `StatusCatalog` answers it. */
+/** What a workflow needs to know of the product's statuses: the category of an ACTIVE one, and which one holds the REOPEN role. `StatusCatalog` answers it. */
 export interface ActiveStatusLookup {
   activeCategoryOf(statusId: string): StatusCategory | undefined;
+  /** The status a customer message reopens a SOLVED ticket into (ADR-0035). */
+  reopenStatusId(): string;
 }
 
 export const WORKFLOW_VERSION_PUBLISHED = 'products.workflow-version-published';
@@ -106,7 +108,7 @@ export class Workflow extends AggregateRoot<string> {
     input: PublishWorkflowInput,
     statuses: ActiveStatusLookup,
     ctx: DomainContext,
-  ): Result<Workflow, InvalidWorkflowDataError | TransitionStatusNotAvailableError | SolvedTransitionRequiresValidatorError> {
+  ): Result<Workflow, InvalidWorkflowDataError | TransitionStatusNotAvailableError | SolvedTransitionRequiresValidatorError | ReopenStatusNotReferencedError> {
     if (!isCanonicalUuid(input.productId)) return Err(new InvalidWorkflowDataError('productId'));
     const basedOn = input.basedOn;
     if (basedOn !== null && (!Number.isSafeInteger(basedOn + 1) || basedOn < 1)) return Err(new InvalidWorkflowDataError('basedOn'));
@@ -129,6 +131,9 @@ export class Workflow extends AggregateRoot<string> {
         return Err(new SolvedTransitionRequiresValidatorError());
       }
     }
+    // ADR-0035: the version knows the status a customer message reopens a ticket into (found by its role, golden rule 5), so that ticket can move on.
+    const reopen = statuses.reopenStatusId();
+    if (!transitions.some((t) => t.fromStatusId === reopen || t.toStatusId === reopen)) return Err(new ReopenStatusNotReferencedError());
     const workflow = new Workflow({ id: ctx.nextId(), version: 0, productId: input.productId, number, transitions, publishedAt: ctx.now });
     workflow.record(
       eventOf(

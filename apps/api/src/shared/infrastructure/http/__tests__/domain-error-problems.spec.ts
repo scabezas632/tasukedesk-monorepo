@@ -21,7 +21,7 @@ import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, Contac
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
-import { SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
+import { ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
 import {
   AssigneeNotInTeamError,
   AssignmentNotAllowedError,
@@ -123,6 +123,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new StatusReferencedByWorkflowError(), 409, 'Status referenced by workflow', 'STATUS_REFERENCED_BY_WORKFLOW'],
     [new SolvedTransitionRequiresValidatorError(), 422, 'Solved transition requires validator', 'SOLVED_TRANSITION_REQUIRES_VALIDATOR'],
     [new TransitionStatusNotAvailableError(), 422, 'Transition status not available', 'TRANSITION_STATUS_NOT_AVAILABLE'],
+    [new ReopenStatusNotReferencedError(), 422, 'Reopen status not referenced', 'REOPEN_STATUS_NOT_REFERENCED'],
     [new CompanyNotFoundError('00000000-0000-7000-8000-0000000000dd'), 404, 'Company not found', 'COMPANY_NOT_FOUND'],
     [new InvalidCompanyDataError('domain'), 422, 'Invalid company data', 'INVALID_COMPANY_DATA'],
     [new FreeEmailDomainNotAllowedError(), 422, 'Free email domain not allowed', 'FREE_EMAIL_DOMAIN_NOT_ALLOWED'],
