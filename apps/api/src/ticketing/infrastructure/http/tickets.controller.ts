@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, customerMessageCreatedSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, CustomerMessageCreated, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -126,14 +126,19 @@ export class TicketsController {
     return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id })));
   }
 
-  /** The customer who owns the ticket writes on it: a PUBLIC message. */
+  /**
+   * The customer who owns the ticket writes on it: a PUBLIC message (ADR-0035). 201 answers the message and the ticket that RECEIVED it, which is the one they
+   * wrote on unless it was CLOSED: then it is a follow-up (a new one, or the last of the chain), and the widget switches to it. A SOLVED ticket is reopened by the
+   * message. 409 `CONVERSATION_CLOSED` when the ticket was discarded (or the chain ends in a discarded one): nothing is stored and nothing says why. 409
+   * `PRODUCT_NOT_ACCEPTING_TICKETS` when a follow-up is needed and the product takes no tickets.
+   */
   @Post(':id/messages')
   @UseGuards(ContactAuthGuard)
-  @ApiOk(messageCreatedSchema, { status: 201 })
+  @ApiOk(customerMessageCreatedSchema, { status: 201 })
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
-  async addMessage(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentContact() actor: ContactActor): Promise<MessageCreated> {
-    const { messageId } = orProblem(await this.addCustomerMessage.execute({ actor, ticketId: path.id, body: body.body }));
-    return { id: messageId };
+  async addMessage(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentContact() actor: ContactActor): Promise<CustomerMessageCreated> {
+    const { messageId, ticketId } = orProblem(await this.addCustomerMessage.execute({ actor, ticketId: path.id, body: body.body }));
+    return { id: messageId, ticketId };
   }
 
   /**

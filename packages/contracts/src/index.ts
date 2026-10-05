@@ -22,6 +22,7 @@ export type { AccessToken, ExchangeTokenRequest } from './auth.js';
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,
+  customerMessageCreatedSchema,
   customerTicketViewSchema,
   discardTicketRequestSchema,
   listTicketsQuerySchema,
@@ -40,6 +41,7 @@ export {
 export type {
   AgentTicketView,
   AssignTicketRequest,
+  CustomerMessageCreated,
   CustomerTicketView,
   DiscardTicketRequest,
   ListTicketsQuery,

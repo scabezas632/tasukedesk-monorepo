@@ -65,6 +65,14 @@ describe('generateOpenApi', () => {
       );
     });
 
+    // ADR-0035: the answer to a customer message names the ticket that received it. Additive inside /v1 (a new required property of a response).
+    it('answers a customer message with CustomerMessageCreated: its id and the ticket that received it', async () => {
+      const { paths, components } = await documentOf();
+      expect(paths['/v1/tickets/{id}/messages']?.['post']?.responses['201']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/CustomerMessageCreated');
+      expect(components.schemas['CustomerMessageCreated']).toMatchObject({ type: 'object', required: ['id', 'ticketId'], properties: { id: { type: 'string' }, ticketId: { type: 'string' } } });
+      expect(paths['/v1/tickets/{id}/notes']?.['post']?.responses['201']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/MessageCreated'); // an agent's note: unchanged
+    });
+
     it('names the shapes: the request bodies refuse unknown keys, and a ticket is told as the customer\'s view or the agent\'s', async () => {
       const { paths, components } = await documentOf();
       expect(components.schemas['OpenTicketRequest']?.additionalProperties).toBe(false);

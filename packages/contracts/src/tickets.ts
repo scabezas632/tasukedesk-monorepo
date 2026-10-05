@@ -56,6 +56,15 @@ export const messageCreatedSchema = z.object({ id }).meta({ id: 'MessageCreated'
 export type MessageCreated = z.infer<typeof messageCreatedSchema>;
 
 /**
+ * What `POST /v1/tickets/:id/messages` answers (ADR-0035): the id of the message and the id of the ticket that RECEIVED it. It is the ticket the customer
+ * wrote on, unless it was CLOSED: then it is the follow-up that was opened for the message, or the last one of the chain that already existed, so that the
+ * widget follows the conversation where it is. It says nothing else (not the number, not a status): the customer reads the ticket for that. A response
+ * schema is an allowlist, so nothing else leaves.
+ */
+export const customerMessageCreatedSchema = z.object({ id, ticketId: id }).meta({ id: 'CustomerMessageCreated' });
+export type CustomerMessageCreated = z.infer<typeof customerMessageCreatedSchema>;
+
+/**
  * What the customer who owns a ticket reads (golden rules 2 and 7): the ticket and its PUBLIC messages, and nothing more. No status
  * (the labels a customer sees are still an open decision), assignee, team or counters, and no time of last activity, because each of
  * them would tell the customer how many internal notes there are or when one was added. A response schema is an allowlist: a key that

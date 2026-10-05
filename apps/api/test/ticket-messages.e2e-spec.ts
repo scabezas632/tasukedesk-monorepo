@@ -1,4 +1,4 @@
-
+import { customerMessageCreatedSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
@@ -16,10 +16,11 @@ describe('tickets through the app: messages, notes, events and the audit trail',
   const openAsCustomer = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
 
   describe('POST /v1/tickets/:id/messages (a customer writes on their ticket)', () => {
-    it('adds a PUBLIC message: 201 with its id, counted on the ticket', async () => {
+    it('adds a PUBLIC message: 201 with its id and the ticket that received it (this one), counted on the ticket', async () => {
       const ticketId = await openAsCustomer();
       const res = await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'More details' }).expect(201);
-      expect(res.body).toEqual({ id: expect.any(String) });
+      expect(customerMessageCreatedSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({ id: expect.any(String), ticketId });
       expect(await w.stored(ticketId)).toMatchObject({ messageCount: 2 });
     });
 
@@ -59,7 +60,7 @@ describe('tickets through the app: messages, notes, events and the audit trail',
     it('adds the message and puts the ticket back in "En progreso" (the status with the REOPEN role), OPEN, with its assignee and team: 201 as for any message', async () => {
       const { ticketId, reopen } = await solvedTicket();
       const res = await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Still broken' }).expect(201);
-      expect(res.body).toEqual({ id: expect.any(String) }); // the same ticket: it was reopened, not replaced
+      expect(res.body).toEqual({ id: expect.any(String), ticketId }); // the same ticket: it was reopened, not replaced
       expect(await w.stored(ticketId)).toMatchObject({ statusId: toBinary(reopen), statusCategory: 'OPEN', workflowVersion: 1, assigneeId: toBinary(w.ada), ownerTeamId: toBinary(w.helpDeskA), messageCount: 2 });
       expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ statusId: reopen, statusCategory: 'OPEN', assigneeId: w.ada });
     });

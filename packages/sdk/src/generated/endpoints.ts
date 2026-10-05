@@ -7,6 +7,7 @@
 import type {
   AccessToken,
   AssignTicketRequest,
+  CustomerMessageCreated,
   DiscardTicketRequest,
   ExchangeTokenRequest,
   HealthStatus,
@@ -267,7 +268,7 @@ export const getTicketsAddMessageUrl = (id: string,) => {
 }
 
 export const ticketsAddMessage = async (id: string,
-    ticketMessageRequest: TicketMessageRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<MessageCreated> => {
+    ticketMessageRequest: TicketMessageRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerMessageCreated> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -283,7 +284,7 @@ export const ticketsAddMessage = async (id: string,
     }
     return headers;
   };
-return tasukeFetch<MessageCreated>(getTicketsAddMessageUrl(id),
+return tasukeFetch<CustomerMessageCreated>(getTicketsAddMessageUrl(id),
   {
     ...options,
     method: 'POST',

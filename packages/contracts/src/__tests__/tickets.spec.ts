@@ -5,6 +5,7 @@ import {
   customerTicketViewSchema,
   discardTicketRequestSchema,
   listTicketsQuerySchema,
+  customerMessageCreatedSchema,
   messageCreatedSchema,
   openTicketRequestSchema,
   ticketListSchema,
@@ -98,6 +99,13 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   it('answers an opened ticket with its id and its number, and strips anything else', () => {
     expect(ticketOpenedSchema.parse({ id: ID, number: 'IBU-1042', extra: 'x', email: 'jane@acme.example.com' })).toEqual({ id: ID, number: 'IBU-1042' });
     expect(messageCreatedSchema.parse({ id: ID, body: 'echo' })).toEqual({ id: ID });
+  });
+
+  // ADR-0035 section 2: a customer who writes on a CLOSED ticket is told which ticket received the message, so that the widget follows the conversation there.
+  it('answers a customer message with its id and the ticket that received it (a follow-up when the one they wrote on was CLOSED), and strips anything else', () => {
+    expect(customerMessageCreatedSchema.parse({ id: ID, ticketId: OTHER, body: 'echo', number: 'IBU-2' })).toEqual({ id: ID, ticketId: OTHER });
+    expect(customerMessageCreatedSchema.safeParse({ id: ID }).success).toBe(false); // the ticket is always named, even when it is the one they wrote on
+    expect(customerMessageCreatedSchema.safeParse({ id: ID, ticketId: 'IBU-2' }).success).toBe(false);
   });
 
   const customerView = { viewer: 'CONTACT', id: ID, number: 'IBU-1', createdAt: WHEN, messages: [{ id: OTHER, author: 'CUSTOMER', body: 'hola', createdAt: WHEN }] };
