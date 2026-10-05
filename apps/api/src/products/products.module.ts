@@ -41,6 +41,7 @@ import { TeamSchema } from './infrastructure/persistence/team.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import { CustomerIdentityDirectory } from './infrastructure/customer-identity.directory.js';
 import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
+import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import {
   AGENT_PRODUCT_ACCESS,
@@ -53,8 +54,14 @@ import {
   TEAM_MODEL,
   TEAM_REPOSITORY,
   TEAM_TICKET_OWNERSHIP_READER,
+  TICKET_INTAKE_DIRECTORY,
+  TICKET_STATUS_DIRECTORY,
+  TICKET_TEAM_DIRECTORY,
+  TICKET_TOPIC_DIRECTORY,
+  TOPIC_REPOSITORY,
   WORKFLOW_REPOSITORY,
 } from './products.tokens.js';
+import type { TopicRepository } from './domain/topic.repository.js';
 
 /** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -155,12 +162,23 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
     },
     ...PRODUCT_CONFIGURATION_PROVIDERS,
+    // What the ticketing context asks of this one (ports in `ticketing/application/ports`): readiness, topics, status categories, team members.
+    {
+      provide: TICKET_INTAKE_DIRECTORY,
+      useFactory: (readiness: ProductReadiness, products: ProductRepository, catalogs: StatusCatalogRepository, workflows: WorkflowRepository) =>
+        new ProductsIntakeDirectory(readiness, products, catalogs, workflows),
+      inject: [ProductReadiness, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY],
+    },
+    { provide: TICKET_TOPIC_DIRECTORY, useFactory: (topics: TopicRepository) => new ProductsTopicDirectory(topics), inject: [TOPIC_REPOSITORY] },
+    { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
+    { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     ProductsEventRegistration,
     ProductsHandlerRegistration,
   ],
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
+    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY,
     ...PRODUCT_CONFIGURATION_EXPORTS,
   ],
 })

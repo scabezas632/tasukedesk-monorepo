@@ -10,7 +10,8 @@ import { StatusCatalog } from '../status-catalog.js';
 import type { StatusCatalogSnapshot } from '../status-catalog.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const GHOST = '00000000-0000-7000-8000-0000000000ee';
+/** An id the counting fake generator never reaches: a status that is not the catalog's. */
+const GHOST = 'ffffffff-ffff-7fff-8fff-ffffffffffff';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
 
@@ -52,6 +53,20 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       expect(catalog.productId).toBe(PRODUCT);
       expect(eventsOf(catalog)).toEqual([['products.status-catalog-seeded', { productId: PRODUCT, count: 7 }]]);
       expect(catalog.peekEvents()[0]).toMatchObject({ aggregateType: 'StatusCatalog', aggregateId: PRODUCT, productId: PRODUCT });
+    });
+  });
+
+  // `activeCategoryOf` is for workflows (a transition joins ACTIVE statuses). A ticket may still be in a status that was archived
+  // after it got there, and the rules about the ticket work on its category (golden rule 5): that is `categoryOf`.
+  describe('categoryOf (the category of any status of the product, archived or not)', () => {
+    it('answers the category of an active status and of an archived one, and nothing for a status that is not the product\'s', () => {
+      const { catalog } = seeded();
+      const extra = expectOk(catalog.addStatus({ name: 'En espera de pago', category: 'WAITING_CUSTOMER' }, ctx()));
+      expectOk(catalog.archiveStatus(extra, ctx()));
+      expect(catalog.categoryOf(byName(catalog, 'Resuelto').id)).toBe('SOLVED');
+      expect(catalog.categoryOf(extra)).toBe('WAITING_CUSTOMER');
+      expect(catalog.activeCategoryOf(extra)).toBeUndefined(); // the active-only question still says no
+      expect(catalog.categoryOf(GHOST)).toBeUndefined();
     });
   });
 
@@ -108,7 +123,7 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
     it('rejects an unknown status, a blank name, a name an active status has, and an archived status', () => {
       const { catalog } = seeded();
       const open = byName(catalog, 'En progreso');
-      expectErr(catalog.renameStatus('00000000-0000-7000-8000-0000000000ee', 'X', ctx()), StatusNotFoundError);
+      expectErr(catalog.renameStatus(GHOST, 'X', ctx()), StatusNotFoundError);
       expect(expectErr(catalog.renameStatus(open.id, ' ', ctx()), InvalidStatusDataError).field).toBe('name');
       expectErr(catalog.renameStatus(open.id, 'Resuelto', ctx()), StatusNameTakenError);
       const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
@@ -138,7 +153,7 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
     });
 
     it('rejects an unknown status', () => {
-      expectErr(seeded().catalog.archiveStatus('00000000-0000-7000-8000-0000000000ee', ctx()), StatusNotFoundError);
+      expectErr(seeded().catalog.archiveStatus(GHOST, ctx()), StatusNotFoundError);
     });
 
     it.each([
@@ -195,7 +210,7 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
 
     it('rejects an unknown status, a status of another category and an archived one', () => {
       const { catalog } = seeded();
-      expectErr(catalog.setDefaultNewStatus('00000000-0000-7000-8000-0000000000ee', ctx()), StatusNotFoundError);
+      expectErr(catalog.setDefaultNewStatus(GHOST, ctx()), StatusNotFoundError);
       expect(expectErr(catalog.setDefaultNewStatus(byName(catalog, 'En progreso').id, ctx()), InvalidStatusDataError).field).toBe('category');
       const extra = expectOk(catalog.addStatus({ name: 'Recibido', category: 'NEW' }, ctx()));
       expectOk(catalog.archiveStatus(extra, ctx()));
@@ -225,7 +240,7 @@ describe('StatusCatalog (ADR-0002, ADR-0020: custom statuses on fixed categories
       expect(catalog.activeCategoryOf(extra)).toBe('OPEN');
       expectOk(catalog.archiveStatus(extra, ctx()));
       expect(catalog.activeCategoryOf(extra)).toBeUndefined();
-      expect(catalog.activeCategoryOf('00000000-0000-7000-8000-0000000000ee')).toBeUndefined();
+      expect(catalog.activeCategoryOf(GHOST)).toBeUndefined();
     });
 
     // A stored catalog that breaks its own rules is corruption (a bad write, a manual edit), never a business outcome:

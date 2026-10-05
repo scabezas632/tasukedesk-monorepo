@@ -1,0 +1,171 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
+import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
+import { InMemoryTopicRepository } from '../../../../test/in-memory/in-memory-topic.repository.js';
+import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory-workflow.repository.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ProductReadiness } from '../../application/product-readiness.js';
+import { Product } from '../../domain/product.js';
+import { StatusCatalog } from '../../domain/status-catalog.js';
+import { Team } from '../../domain/team.js';
+import { Topic } from '../../domain/topic.js';
+import { Workflow } from '../../domain/workflow.js';
+import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory } from '../ticketing-directories.js';
+
+const ADA = '00000000-0000-7000-8000-00000000a001';
+const GRACE = '00000000-0000-7000-8000-00000000a002';
+const GHOST = 'ffffffff-ffff-7fff-8fff-ffffffffffff';
+const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+const ctx = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+
+/** What the ticketing context asks of products (the ports of `ticketing/application/ports`), answered from the real aggregates over in-memory stores. */
+describe('what the products context offers ticketing', () => {
+  let products: InMemoryProductRepository;
+  let teams: InMemoryTeamRepository;
+  let catalogs: InMemoryStatusCatalogRepository;
+  let workflows: InMemoryWorkflowRepository;
+  let topics: InMemoryTopicRepository;
+
+  beforeEach(() => {
+    products = new InMemoryProductRepository();
+    teams = new InMemoryTeamRepository();
+    catalogs = new InMemoryStatusCatalogRepository();
+    workflows = new InMemoryWorkflowRepository();
+    topics = new InMemoryTopicRepository();
+  });
+
+  /** A product as `CreateProduct` leaves it (seven statuses, workflow version 1), with its level-1 team unless told otherwise. */
+  const seedProduct = async (options: { helpDesk?: boolean; active?: boolean; prefix?: string; catalog?: boolean; workflow?: boolean } = {}) => {
+    const created = expectOk(Product.create({ name: 'iBuilder', prefix: options.prefix ?? 'IBU' }, ctx()));
+    const product = options.active === false ? Product.fromSnapshot({ ...created.toSnapshot(), active: false }) : created;
+    expectOk(await products.save(product));
+    const { catalog, ids } = StatusCatalog.seed(product.id, ctx());
+    if (options.catalog !== false) expectOk(await catalogs.save(catalog));
+    if (options.workflow !== false) expectOk(await workflows.save(Workflow.seedDefault(product.id, ids, catalog, ctx())));
+    let helpDeskId: string | undefined;
+    if (options.helpDesk !== false) {
+      const helpDesk = expectOk(Team.create({ productId: product.id, name: 'Mesa de ayuda', level: 1 }, ctx()));
+      expectOk(helpDesk.addMember(ADA, ctx()));
+      expectOk(await teams.save(helpDesk));
+      helpDeskId = helpDesk.id;
+    }
+    return { productId: product.id, ids, catalog, helpDeskId };
+  };
+
+  describe('ProductsIntakeDirectory (OpenTicket: is the product ready, who owns its tickets, where they start)', () => {
+    const directory = () => new ProductsIntakeDirectory(new ProductReadiness(products, teams), products, catalogs, workflows);
+
+    it('answers the prefix, the level-1 team, the default NEW status and the current workflow version of a product that takes tickets', async () => {
+      const { productId, ids, helpDeskId } = await seedProduct();
+      expect((await directory().intakeFor(productId)).unwrap()).toEqual({ productId, prefix: 'IBU', ownerTeamId: helpDeskId, statusId: ids.NEW, workflowVersion: 1 });
+    });
+
+    it('follows the product: the default NEW status an admin chose, and the workflow version published last', async () => {
+      const { productId, catalog } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      const other = expectOk(stored.addStatus({ name: 'Recibido', category: 'NEW' }, ctx()));
+      expectOk(stored.setDefaultNewStatus(other, ctx()));
+      expectOk(await catalogs.save(stored));
+      const v1 = (await workflows.findCurrent(productId)).unwrap().toSnapshot();
+      expectOk(await workflows.save(Workflow.fromSnapshot({ ...v1, id: ctx().nextId(), number: 2, version: 0 })));
+      expect(catalog.productId).toBe(productId);
+      expect((await directory().intakeFor(productId)).unwrap()).toMatchObject({ statusId: other, workflowVersion: 2 });
+    });
+
+    it('finds the product whatever the letter case of its id, and answers the canonical id', async () => {
+      const { productId } = await seedProduct();
+      expect((await directory().intakeFor(productId.toUpperCase())).unwrap().productId).toBe(productId);
+    });
+
+    it.each([
+      ['a product without its level-1 team (ADR-0020)', { helpDesk: false }],
+      ['an inactive product', { active: false }],
+      ['a product without statuses (it did not come out of CreateProduct)', { catalog: false }],
+      ['a product without a workflow', { workflow: false }],
+    ])('answers None for %s: it takes no tickets', async (_, options) => {
+      const { productId } = await seedProduct(options);
+      expect((await directory().intakeFor(productId)).isNone()).toBe(true);
+    });
+
+    it('answers None for a product that does not exist and, without asking the store, for an id that is not one', async () => {
+      expect((await directory().intakeFor(GHOST)).isNone()).toBe(true);
+      products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect((await directory().intakeFor('not-a-uuid')).isNone()).toBe(true);
+    });
+  });
+
+  describe('ProductsTopicDirectory (OpenTicket: a topic of a ticket is an active topic of its product)', () => {
+    const topic = async (productId: string, archived = false) => {
+      const created = expectOk(Topic.create({ productId, name: `Tema ${ctx().nextId()}` }, ctx()));
+      const stored = archived ? Topic.fromSnapshot({ ...created.toSnapshot(), archived: true }) : created;
+      expectOk(await topics.save(stored));
+      return stored.id;
+    };
+
+    it('says yes for an active topic of THE product, and no for an archived one, another product\'s, an unknown one and an id that is not one', async () => {
+      const { productId } = await seedProduct();
+      const other = await seedProduct({ prefix: 'OTH' });
+      const directory = new ProductsTopicDirectory(topics);
+      expect(await directory.isActiveTopicOf(productId, await topic(productId))).toBe(true);
+      expect(await directory.isActiveTopicOf(productId, await topic(productId, true))).toBe(false);
+      expect(await directory.isActiveTopicOf(productId, await topic(other.productId))).toBe(false); // valid and active, but of another product
+      expect(await directory.isActiveTopicOf(productId, GHOST)).toBe(false);
+      topics.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.isActiveTopicOf(productId, 'billing')).toBe(false);
+    });
+
+    it('finds the topic whatever the letter case of its id and of the product\'s', async () => {
+      const { productId } = await seedProduct();
+      const id = await topic(productId);
+      expect(await new ProductsTopicDirectory(topics).isActiveTopicOf(productId.toUpperCase(), id.toUpperCase())).toBe(true);
+    });
+  });
+
+  describe('ProductsStatusDirectory (the category of a status: what the rules about a ticket work on)', () => {
+    it('answers the category of a status of the product, archived ones included, and None for a status of another product, an unknown one or a product without statuses', async () => {
+      const { productId, ids } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      const extra = expectOk(stored.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
+      expectOk(stored.archiveStatus(extra, ctx()));
+      expectOk(await catalogs.save(stored));
+      const other = await seedProduct({ prefix: 'OTH' });
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.categoryOf(productId, ids.SOLVED)).unwrap()).toBe('SOLVED');
+      expect((await directory.categoryOf(productId, ids.CLOSED)).unwrap()).toBe('CLOSED');
+      expect((await directory.categoryOf(productId, extra)).unwrap()).toBe('OPEN'); // archived: a ticket may still be in it
+      expect((await directory.categoryOf(productId, other.ids.SOLVED)).isNone()).toBe(true); // a status of another product is not this product's
+      expect((await directory.categoryOf(productId, GHOST)).isNone()).toBe(true);
+      expect((await directory.categoryOf(GHOST, ids.SOLVED)).isNone()).toBe(true);
+    });
+
+    it('answers None, without asking the store, for ids that are not ids; and finds the status whatever the letter case', async () => {
+      const { productId, ids } = await seedProduct();
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.categoryOf(productId.toUpperCase(), ids.NEW.toUpperCase())).unwrap()).toBe('NEW');
+      catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect((await directory.categoryOf('not-a-uuid', ids.NEW)).isNone()).toBe(true);
+      expect((await directory.categoryOf(productId, 'nuevo')).isNone()).toBe(true);
+    });
+  });
+
+  describe('ProductsTeamDirectory (AssignTicket: the assignee belongs to the owner team)', () => {
+    it('says whether the agent is a member of the team, and no for an unknown team or ids that are not ids', async () => {
+      const { helpDeskId } = await seedProduct();
+      const directory = new ProductsTeamDirectory(teams);
+      expect(await directory.hasMember(helpDeskId as string, ADA)).toBe(true);
+      expect(await directory.hasMember(helpDeskId as string, GRACE)).toBe(false);
+      expect(await directory.hasMember(GHOST, ADA)).toBe(false);
+      teams.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.hasMember('help-desk', ADA)).toBe(false);
+    });
+
+    it('finds the team and the agent whatever the letter case of their ids', async () => {
+      const { helpDeskId } = await seedProduct();
+      expect(await new ProductsTeamDirectory(teams).hasMember((helpDeskId as string).toUpperCase(), ADA.toUpperCase())).toBe(true);
+    });
+  });
+});

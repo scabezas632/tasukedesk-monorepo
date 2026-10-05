@@ -18,3 +18,8 @@ export const TEAM_MEMBERSHIP_DIRECTORY = Symbol('TeamMembershipDirectory');
 export const PRODUCT_EXISTENCE_DIRECTORY = Symbol('ProductExistenceDirectory');
 /** What products offers contacts: an implementation of contacts' `CustomerIdentityLookup` (ADR-0023). */
 export const CUSTOMER_IDENTITY_DIRECTORY = Symbol('CustomerIdentityDirectory');
+/** What products offers ticketing: implementations of ticketing's `ProductIntakeDirectory`, `TopicDirectory`, `StatusDirectory` and `TeamDirectory`. */
+export const TICKET_INTAKE_DIRECTORY = Symbol('TicketIntakeDirectory');
+export const TICKET_TOPIC_DIRECTORY = Symbol('TicketTopicDirectory');
+export const TICKET_STATUS_DIRECTORY = Symbol('TicketStatusDirectory');
+export const TICKET_TEAM_DIRECTORY = Symbol('TicketTeamDirectory');

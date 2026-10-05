@@ -1,0 +1,84 @@
+import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
+import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
+import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
+import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
+import { None, Some } from '../../shared/kernel/result.js';
+import type { Option } from '../../shared/kernel/result.js';
+import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ProductReadiness } from '../application/product-readiness.js';
+import type { ProductRepository } from '../domain/product.repository.js';
+import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
+import type { TeamRepository } from '../domain/team.repository.js';
+import type { TopicRepository } from '../domain/topic.repository.js';
+import type { WorkflowRepository } from '../domain/workflow.repository.js';
+
+// What the ticketing context asks of products (ADR-0020, ADR-0025, ADR-0027). Each class answers one port of ticketing from the
+// aggregates of this context, so ticketing never imports their domain. An id that is not an id never reaches a store (the BSON
+// conversion would throw on it): it is "not found", and any spelling of a valid one finds its row.
+
+/** Is the product ready to take a ticket, who owns its tickets, and where they start. The rule of readiness stays in `ProductReadiness`: it is asked, not copied. */
+export class ProductsIntakeDirectory implements ProductIntakeDirectory {
+  constructor(
+    private readonly readiness: ProductReadiness,
+    private readonly products: ProductRepository,
+    private readonly catalogs: StatusCatalogRepository,
+    private readonly workflows: WorkflowRepository,
+  ) {}
+
+  async intakeFor(productId: string): Promise<Option<ProductIntake>> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return None;
+    const ownerTeamId = await this.readiness.helpDeskTeamId(id); // None unless the product exists, is active and has its level-1 team
+    if (ownerTeamId.isNone()) return None;
+    const [product, catalog, workflow] = [await this.products.findById(id), await this.catalogs.findByProduct(id), await this.workflows.findCurrent(id)];
+    if (product.isNone() || catalog.isNone() || workflow.isNone()) return None; // a product that did not come out of `CreateProduct` (ADR-0027)
+    return Some({
+      productId: id,
+      prefix: product.unwrap().toSnapshot().prefix,
+      ownerTeamId: ownerTeamId.unwrap(),
+      statusId: catalog.unwrap().toSnapshot().defaultNewStatusId,
+      workflowVersion: workflow.unwrap().number,
+    });
+  }
+}
+
+/** A topic of a ticket is an ACTIVE topic of the ticket's product: another product's, an archived one and an unknown one are not available. */
+export class ProductsTopicDirectory implements TopicDirectory {
+  constructor(private readonly topics: TopicRepository) {}
+
+  async isActiveTopicOf(productId: string, topicId: string): Promise<boolean> {
+    const [product, id] = [canonicalUuid(productId), canonicalUuid(topicId)];
+    if (product === undefined || id === undefined) return false;
+    const found = await this.topics.findById(id);
+    if (found.isNone()) return false;
+    const topic = found.unwrap().toSnapshot();
+    return !topic.archived && topic.productId === product;
+  }
+}
+
+/** The category of a status of the product, archived ones included: a ticket may be in one, and its category does not change (golden rule 5). */
+export class ProductsStatusDirectory implements StatusDirectory {
+  constructor(private readonly catalogs: StatusCatalogRepository) {}
+
+  async categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>> {
+    const [product, status] = [canonicalUuid(productId), canonicalUuid(statusId)];
+    if (product === undefined || status === undefined) return None;
+    const catalog = await this.catalogs.findByProduct(product);
+    if (catalog.isNone()) return None;
+    const category = catalog.unwrap().categoryOf(status);
+    return category === undefined ? None : Some(category);
+  }
+}
+
+/** The assignee of a ticket belongs to its owner team (docs/03, ADR-0025). */
+export class ProductsTeamDirectory implements TeamDirectory {
+  constructor(private readonly teams: TeamRepository) {}
+
+  async hasMember(teamId: string, agentId: string): Promise<boolean> {
+    const [team, agent] = [canonicalUuid(teamId), canonicalUuid(agentId)];
+    if (team === undefined || agent === undefined) return false;
+    const found = await this.teams.findById(team);
+    return found.isSome() && found.unwrap().hasMember(agent);
+  }
+}

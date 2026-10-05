@@ -123,6 +123,14 @@ export class StatusCatalog extends AggregateRoot<string> {
     return this.id;
   }
 
+  /**
+   * The category of a status of the product, archived or not; `undefined` for one that is not its own. What the rules about a ticket
+   * ask: a ticket may be in a status that was archived after it got there, and its category does not change (golden rule 5).
+   */
+  categoryOf(statusId: string): StatusCategory | undefined {
+    return this.find(statusId)?.category;
+  }
+
   /** The category of an ACTIVE status; `undefined` for an archived or unknown one. What a workflow asks before it points at a status. */
   activeCategoryOf(statusId: string): StatusCategory | undefined {
     const status = this.find(statusId);
