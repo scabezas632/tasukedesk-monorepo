@@ -1,4 +1,5 @@
 import type { Model } from 'mongoose';
+import type { EventRecorder } from '../../application/event-recorder.js';
 import type { UnitOfWork } from '../../application/unit-of-work.js';
 import type { AggregateRoot } from '../../kernel/aggregate-root.js';
 import type { DomainEvent } from '../../kernel/domain-event.js';
@@ -46,12 +47,26 @@ export interface AggregateSave<TDoc extends VersionedDoc> {
  * callback re-runs with the same events and no aggregate state is touched. Prefer `saveAggregate`, which
  * leaves them on the aggregate until the commit succeeded.
  */
-export class AggregateWriter {
+export class AggregateWriter implements EventRecorder {
   constructor(
     private readonly tx: UnitOfWork,
     private readonly outbox: Model<OutboxDoc>,
     private readonly mapper: OutboxMapper,
   ) {}
+
+  /**
+   * Records events that changed NO aggregate (`EventRecorder`): the facts the audit trail keeps and that no aggregate saves, such as a person being let in by the token
+   * exchange. Version 0 says "no aggregate version" (an aggregate's first change is 1; the version is an ordering hint, never a gap detector). Every payload is validated
+   * against its contract BEFORE anything is written (one that breaks it throws, so personal data cannot be recorded), and the rows join an enclosing unit of work.
+   */
+  async record(events: readonly DomainEvent[]): Promise<void> {
+    if (events.length === 0) return;
+    const outboxDocs = events.map((event) => this.mapper.toDocument(event, { aggregateVersion: 0 }));
+    await this.tx.run(async (): Promise<Result<void, never>> => {
+      await this.outbox.insertMany(outboxDocs, { ordered: true });
+      return Ok(undefined);
+    });
+  }
 
   /**
    * `save` for an aggregate root: takes its events with `peekEvents` and acknowledges them only after the

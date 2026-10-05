@@ -12,6 +12,7 @@ import {
   AGGREGATE_WRITER,
   DISPATCHER_CONFIG,
   EVENT_DISPATCHER,
+  EVENT_RECORDER,
   EVENT_HANDLER_REGISTRY,
   EVENT_SCHEMA_REGISTRY,
   INBOX,
@@ -49,6 +50,8 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens
         new AggregateWriter(tx, outbox, new OutboxMapper(schemas)),
       inject: [UNIT_OF_WORK, OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY],
     },
+    // The same writer, seen through the application port: events that changed no aggregate (`EventRecorder`).
+    { provide: EVENT_RECORDER, useExisting: AGGREGATE_WRITER },
     {
       provide: INBOX,
       useFactory: (tx: MongoTransactionRunner, inbox: Model<InboxDoc>, clock: Clock) => new MongoInbox(tx, inbox, clock),
@@ -72,6 +75,6 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens
     },
     EventDispatcherLifecycle,
   ],
-  exports: [AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, EVENT_DISPATCHER, INBOX],
+  exports: [AGGREGATE_WRITER, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, EVENT_DISPATCHER, INBOX],
 })
 export class EventingModule {}

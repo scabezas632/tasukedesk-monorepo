@@ -4,9 +4,10 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
-import { EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
@@ -152,8 +153,9 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
     },
     {
       provide: ExchangeAgentToken,
-      useFactory: (verifier: ExternalTokenVerifier | undefined, agents: AgentByIdentityQuery, tokens: AgentTokenIssuer | undefined) => new ExchangeAgentToken(verifier, agents, tokens),
-      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS],
+      useFactory: (verifier: ExternalTokenVerifier | undefined, agents: AgentByIdentityQuery, tokens: AgentTokenIssuer | undefined, events: EventRecorder, contexts: DomainContextFactory) =>
+        new ExchangeAgentToken(verifier, agents, tokens, events, contexts),
+      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
     },
     ...API_KEY_PROVIDERS,
     IdentityEventRegistration,

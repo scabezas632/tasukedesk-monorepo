@@ -4,6 +4,8 @@ export const INBOX_MODEL = Symbol('InboxModel');
 export const EVENT_SCHEMA_REGISTRY = Symbol('EventSchemaRegistry');
 export const EVENT_HANDLER_REGISTRY = Symbol('EventHandlerRegistry');
 export const AGGREGATE_WRITER = Symbol('AggregateWriter');
+/** `EventRecorder`: events that changed no aggregate (a person let in by the token exchange). The same writer, seen through the port of the application layer. */
+export const EVENT_RECORDER = Symbol('EventRecorder');
 export const INBOX = Symbol('Inbox');
 export const EVENT_DISPATCHER = Symbol('EventDispatcher');
 /** `DispatcherConfig` of the in-process dispatcher: a provider of its own so that a test can slow the idle poll down. */

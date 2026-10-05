@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -19,10 +20,17 @@ class StubVerifier implements ExternalTokenVerifier {
 }
 const issuer: AgentTokenIssuer = { issue: (agentId) => Promise.resolve({ accessToken: `token-for-${agentId}`, expiresIn: 900 }) };
 const IDENTITY = { provider: 'google', subject: 'sub-1' } as const;
+const SECRET_TOKEN = 'secret.external.token';
 
 describe('ExchangeAgentToken (ADR-0016)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  let recorder: InMemoryEventRecorder;
+
+  beforeEach(() => {
+    recorder = new InMemoryEventRecorder();
+  });
+  const exchange = (verifier: ExternalTokenVerifier | undefined, agents: InMemoryAgentRepository) => new ExchangeAgentToken(verifier, agents, issuer, recorder, contexts);
 
   async function agentsWith(identity: boolean, active = true): Promise<{ agents: InMemoryAgentRepository; agentId: string }> {
     const agents = new InMemoryAgentRepository();
@@ -35,21 +43,21 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
 
   it('issues a token for the active agent linked to the verified identity', async () => {
     const { agents, agentId } = await agentsWith(true);
-    const issued = expectOk(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, issuer).execute({ subjectToken: 't' }));
+    const issued = expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }));
     expect(issued).toEqual({ accessToken: `token-for-${agentId}`, expiresIn: 900 });
   });
 
   it('passes on the verifier rejection untouched (its reason is for the log)', async () => {
     const { agents } = await agentsWith(true);
     const rejection = new AuthenticationFailedError('TOKEN_EXPIRED');
-    const error = expectErr(await new ExchangeAgentToken(new StubVerifier(Err(rejection)), agents, issuer).execute({ subjectToken: 't' }), AuthenticationFailedError);
+    const error = expectErr(await exchange(new StubVerifier(Err(rejection)), agents).execute({ subjectToken: 't' }), AuthenticationFailedError);
     expect(error.reason).toBe('TOKEN_EXPIRED');
   });
 
   it('passes on a provider outage as its own error, so the caller can retry instead of re-authenticating', async () => {
     const { agents } = await agentsWith(true);
     const outage = new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT');
-    const error = expectErr(await new ExchangeAgentToken(new StubVerifier(Err(outage)), agents, issuer).execute({ subjectToken: 't' }), IdentityProviderUnavailableError);
+    const error = expectErr(await exchange(new StubVerifier(Err(outage)), agents).execute({ subjectToken: 't' }), IdentityProviderUnavailableError);
     expect(error).toBe(outage);
   });
 
@@ -58,14 +66,84 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     ['the agent is inactive', true, false],
   ])('answers the same generic error when %s', async (_, linked, active) => {
     const { agents } = await agentsWith(linked, active);
-    const error = expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, issuer).execute({ subjectToken: 't' }), AuthenticationFailedError);
+    const error = expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }), AuthenticationFailedError);
     expect(error.reason).toBe('AGENT_UNAVAILABLE');
     expect(error.message).toBe('Authentication failed');
   });
 
   it('is disabled without a verifier or an issuer', async () => {
     const { agents } = await agentsWith(true);
-    expectErr(await new ExchangeAgentToken(undefined, agents, issuer).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
-    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
+    expectErr(await exchange(undefined, agents).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
+    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined, recorder, contexts).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
+  });
+
+  // ADR-0017 / auth-and-identity: "Audit records the agent". The audit trail is a projection of events (ADR-0021), so an exchange that is not an aggregate change records its own.
+  describe('the audit trail (ADR-0021): ids and facts only, never a token, a subject or a claim', () => {
+    it('records token-exchanged with the agent and the provider, by the agent as the actor, once the identity is linked to an active agent', async () => {
+      const { agents, agentId } = await agentsWith(true);
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }));
+      expect(recorder.events).toHaveLength(1);
+      expect(recorder.events[0]).toMatchObject({
+        type: 'identity.token-exchanged',
+        aggregateType: 'Agent',
+        aggregateId: agentId,
+        productId: null,
+        actor: { type: 'AGENT', id: agentId },
+        payload: { agentId, provider: 'google' },
+        schemaVersion: 1,
+      });
+    });
+
+    it.each([
+      ['no agent is linked to the identity', false, true],
+      ['the agent is inactive', true, false],
+    ])('records token-exchange-rejected with the provider and the reason only, by the system, when %s: somebody the provider vouches for was refused', async (_, linked, active) => {
+      const { agents } = await agentsWith(linked, active);
+      expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
+      expect(recorder.events).toHaveLength(1);
+      expect(recorder.events[0]).toMatchObject({
+        type: 'identity.token-exchange-rejected',
+        aggregateType: 'TokenExchange',
+        productId: null,
+        actor: { type: 'SYSTEM', id: 'token-exchange' },
+        payload: { provider: 'google', reason: 'AGENT_UNAVAILABLE' },
+      });
+      expect(Object.keys(recorder.events[0]?.payload ?? {}).sort()).toEqual(['provider', 'reason']); // not the subject: it is opaque and possibly personal
+    });
+
+    // A credential that did not verify proves nobody and costs the attacker nothing: an audit row for each would let anyone grow a store that is never purged (ADR-0021),
+    // so those are logged (a constant reason) and rate limited, not audited.
+    it.each([
+      ['a token that does not verify', new AuthenticationFailedError('BAD_SIGNATURE')],
+      ['a provider that cannot answer', new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT')],
+    ])('records nothing for %s', async (_, failure) => {
+      const { agents } = await agentsWith(true);
+      await exchange(new StubVerifier(Err(failure)), agents).execute({ subjectToken: SECRET_TOKEN });
+      expect(recorder.events).toEqual([]);
+    });
+
+    it('records nothing when the exchange is disabled', async () => {
+      const { agents } = await agentsWith(true);
+      await exchange(undefined, agents).execute({ subjectToken: SECRET_TOKEN });
+      expect(recorder.events).toEqual([]);
+    });
+
+    it('never puts the token, the subject or a name in an event', async () => {
+      const { agents } = await agentsWith(true);
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }));
+      expectErr(await exchange(new StubVerifier(Ok({ provider: 'google', subject: 'sub-unknown' })), agents).execute({ subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
+      const text = JSON.stringify(recorder.events);
+      for (const secret of [SECRET_TOKEN, 'sub-1', 'sub-unknown', 'Ada']) expect(text).not.toContain(secret);
+    });
+
+    // The audit comes first: a token nobody recorded is never handed out (the store that holds the agents is the one that holds the outbox, so it is the same outage).
+    it('issues no token when the event cannot be recorded: the fault propagates', async () => {
+      const { agents } = await agentsWith(true);
+      recorder.failWith = new Error('the store went away');
+      const issue = vi.spyOn(issuer, 'issue');
+      await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' })).rejects.toThrow('the store went away');
+      expect(issue).not.toHaveBeenCalled();
+      issue.mockRestore();
+    });
   });
 });

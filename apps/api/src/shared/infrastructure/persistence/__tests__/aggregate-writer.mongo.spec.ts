@@ -174,6 +174,52 @@ describe('AggregateWriter', () => {
     expect((rawThing?._id as unknown as Binary).sub_type).toBe(4);
   });
 
+  // Facts that changed no aggregate (a person was let in by the token exchange): recorded straight to the outbox, so the audit trail can keep them (ADR-0021).
+  describe('record (events that changed no aggregate)', () => {
+    it('writes the events as pending rows with version 0, validated against their contracts, ordered as given', async () => {
+      const [a, b] = [created('first'), created('second')];
+      await writer.record([a, b]);
+      const rows = await outbox.find().sort({ occurredAt: 1 }).lean();
+      expect(rows.map((r) => [fromBinary(r._id), r.type, r.aggregateVersion, r.status, r.payload])).toEqual([
+        [a.id, 'sample.created', 0, 'pending', { name: 'first' }],
+        [b.id, 'sample.created', 0, 'pending', { name: 'second' }],
+      ]);
+      expect((rows[0]?._id as unknown as Binary).sub_type).toBe(4); // ids are BSON UUIDs, as everywhere
+    });
+
+    it('writes nothing for no events', async () => {
+      await writer.record([]);
+      expect(await outbox.countDocuments()).toBe(0);
+    });
+
+    it('refuses a payload that breaks its contract before anything is written: personal data cannot be recorded', async () => {
+      const ok = created('fine');
+      const bad = { ...created('bad'), payload: { name: 'bad', email: 'canary@example.test' } };
+      await expect(writer.record([ok, bad])).rejects.toThrow(InvalidEventPayloadError);
+      expect(await outbox.countDocuments()).toBe(0); // not even the valid one
+    });
+
+    it('joins the unit of work it is called in: an Err rolls the events back with the rest', async () => {
+      const result = await runner.run(async (): Promise<Result<void, ConcurrencyError>> => {
+        await writer.record([created('inside')]);
+        return Err(new ConcurrencyError('Thing', thingId));
+      });
+      expectErr(result, ConcurrencyError);
+      expect(await outbox.countDocuments()).toBe(0);
+    });
+
+    it('is written with the aggregate it is recorded beside, or not at all', async () => {
+      const ok = await runner.run(async (): Promise<Result<void, ConcurrencyError>> => {
+        const saved = await save(0, 'one');
+        if (saved.isErr()) return saved;
+        await writer.record([created('beside')]);
+        return Ok(undefined);
+      });
+      expectOk(ok);
+      expect(await outbox.countDocuments()).toBe(2);
+    });
+  });
+
   describe('saveAggregate (events are acknowledged after the commit, not pulled before it)', () => {
     const slotSpec = (slot: Slot, name = 'one') => ({ aggregateType: 'Thing', document: { _id: toBinary(slot.id), name } });
     const recorded = (name: string) => {

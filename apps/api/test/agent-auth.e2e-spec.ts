@@ -5,6 +5,8 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUDIT_ENTRY_REPOSITORY } from '../src/audit/audit.tokens.js';
+import type { AuditEntryRepository } from '../src/audit/domain/audit-entry.repository.js';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
@@ -95,6 +97,51 @@ describe('agent authentication through the app (ADR-0016)', () => {
     const res = await exchange(await externalToken()).expect(200);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({ accessToken: expect.any(String), tokenType: 'Bearer', expiresIn: 900 });
+  });
+
+  // ADR-0021 ("Audit records the agent"): an exchange changes no aggregate, so it records its own events, which the audit trail projects. Ids and facts only.
+  describe('the audit trail of the exchange', () => {
+    const outbox = () => testApp.get<Connection>(MONGO_CONNECTION).collection('outbox');
+    const exchangeEvents = () => outbox().countDocuments({ type: { $in: ['identity.token-exchanged', 'identity.token-exchange-rejected'] } });
+    const audit = () => testApp.get<AuditEntryRepository>(AUDIT_ENTRY_REPOSITORY);
+    const everythingStored = async (): Promise<string> =>
+      JSON.stringify([await outbox().find().toArray(), await testApp.get<Connection>(MONGO_CONNECTION).collection('audit_entries').find().toArray(), lines]);
+
+    it('audits a successful exchange: the agent and the provider, the agent as the actor, and nothing of the token, the subject or the name', async () => {
+      const token = await externalToken();
+      await exchange(token).expect(200);
+      await vi.waitFor(async () => expect((await audit().listByAggregate('Agent', agentId)).filter((e) => e.eventType === 'identity.token-exchanged')).toHaveLength(1));
+      const entry = (await audit().listByAggregate('Agent', agentId)).find((e) => e.eventType === 'identity.token-exchanged');
+      expect([entry?.facts, entry?.actor, entry?.productId]).toEqual([{ agentId, provider: 'google' }, { type: 'AGENT', id: agentId }, null]);
+      expect(await everythingStored()).not.toMatch(new RegExp(`${SUBJECT}|${token}|Ada Lovelace|ada@example`));
+    });
+
+    it('audits an identity the provider vouched for but no active agent holds: the provider and a closed reason, by the system, never the subject', async () => {
+      await exchange(await externalToken({ sub: 'nobody-linked' })).expect(401);
+      expectOk(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }));
+      await exchange(await externalToken()).expect(401); // the same identity, now of an inactive agent
+      await vi.waitFor(async () => expect(await audit().listByActor('SYSTEM', 'token-exchange')).toHaveLength(2));
+      const entries = await audit().listByActor('SYSTEM', 'token-exchange');
+      expect(entries.map((e) => [e.eventType, e.facts, e.aggregateType])).toEqual([
+        ['identity.token-exchange-rejected', { provider: 'google', reason: 'AGENT_UNAVAILABLE' }, 'TokenExchange'],
+        ['identity.token-exchange-rejected', { provider: 'google', reason: 'AGENT_UNAVAILABLE' }, 'TokenExchange'],
+      ]);
+      expect(await everythingStored()).not.toMatch(new RegExp(`nobody-linked|${SUBJECT}`));
+    });
+
+    // A credential that did not verify proves nobody: a row per attempt would let anyone grow a store that is never purged, so these are logged and rate limited, not audited.
+    it('audits nothing for a token that does not verify: a bad signature, an expired token, the wrong audience or issuer, garbage', async () => {
+      const wrongKey = (await generateKeyPair('ES256')).privateKey;
+      const before = await exchangeEvents();
+      for (const attempt of [
+        await externalToken({}, wrongKey),
+        await externalToken({ exp: Math.floor(clock.now().getTime() / 1000) - 600 }),
+        await externalToken({ aud: 'tasuke-contact' }),
+        await externalToken({ iss: 'https://evil.example.test' }),
+        'garbage',
+      ]) await exchange(attempt).expect(401);
+      expect(await exchangeEvents()).toBe(before);
+    });
   });
 
   it('authenticates with the issued token and hands the use cases an ActorRef loaded from Tasuke', async () => {
