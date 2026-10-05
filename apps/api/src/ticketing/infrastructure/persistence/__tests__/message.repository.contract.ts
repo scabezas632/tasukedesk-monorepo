@@ -84,6 +84,24 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect(await world.repository.findByTicket(id.toUpperCase())).toHaveLength(1);
     });
 
+    // ADR-0035 section 5: an agent splits ONE message out of a thread, which is named by its id.
+    describe('findById (one message, named by its id)', () => {
+      it('finds a message of either visibility with everything it has: the author, the body and the ticket it belongs to', async () => {
+        const [mine, internal] = [customer('visible'), note('internal only')];
+        for (const message of [mine, internal]) expectOk(await world.repository.save(message));
+        expect((await world.repository.findById(mine.id)).unwrap().toSnapshot()).toEqual({ ...mine.toSnapshot(), version: 1 });
+        expect((await world.repository.findById(internal.id)).unwrap().toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, ticketId: TICKET });
+      });
+
+      it('finds it whatever the letter case of its id, and answers None for an unknown message and for a value that is not an id, without asking the store', async () => {
+        const message = Message.fromSnapshot({ ...customer('x').toSnapshot(), id: '00000000-0000-7000-8000-0000000000ab' });
+        expectOk(await world.repository.save(message));
+        expect((await world.repository.findById(message.id.toUpperCase())).unwrap().id).toBe(message.id);
+        expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+        expect((await world.repository.findById('not-a-uuid')).isNone()).toBe(true);
+      });
+    });
+
     // A store keeps an id as the value it is, not as the text it was written in: a message whose ticket id was spelled in capitals (a
     // snapshot that was not built by a factory) is found by every spelling of that ticket, and hands the canonical one back.
     it('finds a message stored with another spelling of its ticket id, and hands the id back in canonical text', async () => {

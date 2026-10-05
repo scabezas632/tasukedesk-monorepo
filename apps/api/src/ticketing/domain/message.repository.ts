@@ -1,5 +1,5 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import type { Result } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
 import type { Message } from './message.js';
 import type { MessageVisibility } from './ticket-vocabulary.js';
 
@@ -9,6 +9,11 @@ export interface MessageRepository {
    * and writes nothing, like a stale write of any aggregate.
    */
   save(message: Message): Promise<Result<void, ConcurrencyError>>;
+  /**
+   * One message of either visibility, by its id (ADR-0035 section 5: an agent splits one message out of a thread). Any spelling of a valid id finds it; a value
+   * that is not an id, or a message that does not exist, is `None`. The caller says whether it belongs to the ticket it is asking about: this does not know.
+   */
+  findById(messageId: string): Promise<Option<Message>>;
   /**
    * The messages of a ticket in the order they were written (instant, then id, so the order is the same on every read). Any
    * spelling of a valid ticket id finds them; a value that is not an id has none. `visibility` narrows at the query: what the

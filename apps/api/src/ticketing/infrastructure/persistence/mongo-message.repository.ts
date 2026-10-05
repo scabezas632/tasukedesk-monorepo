@@ -2,7 +2,8 @@ import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import type { Result } from '../../../shared/kernel/result.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { Message } from '../../domain/message.js';
 import type { MessageAuthor } from '../../domain/message.js';
@@ -38,6 +39,13 @@ export class MongoMessageRepository implements MessageRepository {
       pii: { body: s.body },
     };
     return this.writer.saveAggregate(this.model, message, { aggregateType: 'Message', document });
+  }
+
+  async findById(messageId: string): Promise<Option<Message>> {
+    const id = canonicalUuid(messageId);
+    if (id === undefined) return None; // BSON UUIDs would throw on it
+    const doc = await this.model.findById(toBinary(id)).lean<MessageDoc>().exec();
+    return doc === null ? None : Some(toAggregate(doc));
   }
 
   async hasPublicAgentMessage(ticketId: string): Promise<boolean> {

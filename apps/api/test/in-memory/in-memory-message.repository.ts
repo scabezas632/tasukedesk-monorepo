@@ -4,8 +4,8 @@ import type { MessageRepository } from '../../src/ticketing/domain/message.repos
 import type { MessageVisibility } from '../../src/ticketing/domain/ticket-vocabulary.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
-import { Err, Ok } from '../../src/shared/kernel/result.js';
-import type { Result } from '../../src/shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 
 /** Same contract as the Mongo repository: written once, read in the order they were written, narrowed by visibility at the query. */
@@ -20,6 +20,12 @@ export class InMemoryMessageRepository implements MessageRepository {
     this.rows.set(snapshot.id, { ...snapshot, ticketId: canonicalUuid(snapshot.ticketId) ?? snapshot.ticketId, version: snapshot.version + 1 });
     this.outbox.push(...message.pullEvents());
     return Promise.resolve(Ok(undefined));
+  }
+
+  findById(messageId: string): Promise<Option<Message>> {
+    const id = canonicalUuid(messageId);
+    const row = id === undefined ? undefined : this.rows.get(id);
+    return Promise.resolve(row === undefined ? None : Some(Message.fromSnapshot(row)));
   }
 
   findByTicket(ticketId: string, options: { readonly visibility?: MessageVisibility } = {}): Promise<readonly Message[]> {

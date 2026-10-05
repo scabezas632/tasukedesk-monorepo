@@ -57,6 +57,10 @@ class FailingMessages implements MessageRepository {
     return this.inner.save(message);
   }
 
+  findById(messageId: string) {
+    return this.inner.findById(messageId);
+  }
+
   findByTicket(ticketId: string, options?: { readonly visibility?: MessageVisibility }) {
     return this.inner.findByTicket(ticketId, options);
   }
