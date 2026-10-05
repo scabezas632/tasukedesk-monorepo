@@ -1,6 +1,8 @@
-import { linkIdentityRequestSchema, registerAgentRequestSchema } from '@tasuke/contracts';
+import { apiKeySchema, createApiKeyRequestSchema, linkIdentityRequestSchema, registerAgentRequestSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { Agent } from '../src/identity/domain/agent.js';
+import { ApiKey } from '../src/identity/domain/api-key.js';
+import { SCOPES } from '../src/shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -55,5 +57,27 @@ describe('the limits of the identity contracts are the limits of the domain', ()
     }
     expect(linkIdentityRequestSchema.safeParse({ provider: 'Google', subject: 's' }).success).toBe(true); // not a slug: the domain's call
     expect(anAgent().linkIdentity({ provider: 'Google', subject: 's' }, ctx).isErr()).toBe(true);
+  });
+
+  describe('API keys', () => {
+    const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+    const ADMIN = '00000000-0000-7000-8000-00000000ad01';
+    const issues = (label: string): boolean => ApiKey.issue({ productId: PRODUCT, label, scopes: ['tickets:read'], prefix: 'a'.repeat(16), secretHash: 'b'.repeat(64), createdBy: ADMIN }, ctx).isOk();
+    const wireCreates = (label: string): boolean => createApiKeyRequestSchema.safeParse({ productId: PRODUCT, label, scopes: ['tickets:read'] }).success;
+
+    it('label: 100 characters, and not one more, padded or not; blank is refused by both', () => {
+      for (const [value, accepted, label] of [[text(100), true, '100'], [text(101), false, '101'], [padded(text(100)), true, 'padded 100'], [padded(text(101)), false, 'padded 101'], ['   ', false, 'blank']] as const) {
+        expect(issues(value), `domain ${label}`).toBe(accepted);
+        expect(wireCreates(value), `contract ${label}`).toBe(accepted);
+      }
+    });
+
+    it('scopes: the catalog of the contract is the catalog of the kernel, in both directions, and a key holds at most all of them', () => {
+      for (const scope of SCOPES) expect(createApiKeyRequestSchema.safeParse({ productId: PRODUCT, label: 'x', scopes: [scope] }).success, scope).toBe(true);
+      expect(createApiKeyRequestSchema.shape.scopes.element.options).toEqual([...SCOPES]);
+      expect(apiKeySchema.shape.scopes.element.options).toEqual([...SCOPES]);
+      expect(createApiKeyRequestSchema.safeParse({ productId: PRODUCT, label: 'x', scopes: [...SCOPES] }).success).toBe(true); // every scope at once
+      expect(createApiKeyRequestSchema.safeParse({ productId: PRODUCT, label: 'x', scopes: [...SCOPES, ...SCOPES] }).success).toBe(false); // but not the same ones twice over
+    });
   });
 });

@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { agentCreatedSchema, agentListSchema, agentSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '../index.js';
+import {
+  agentCreatedSchema,
+  agentListSchema,
+  agentSchema,
+  apiKeyCreatedSchema,
+  apiKeyListSchema,
+  apiKeySchema,
+  createApiKeyRequestSchema,
+  grantProductRoleRequestSchema,
+  linkIdentityRequestSchema,
+  listAgentsQuerySchema,
+  listApiKeysQuerySchema,
+  registerAgentRequestSchema,
+} from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -149,5 +162,94 @@ describe('grantProductRoleRequestSchema (PUT /v1/agents/:id/roles/:productId: th
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(grantProductRoleRequestSchema)?.id).toBe('GrantProductRoleRequest');
+  });
+});
+
+const WHEN = '2026-06-01T12:00:00.000Z';
+const aKey = {
+  id: ID,
+  productId: PRODUCT,
+  label: 'iBuilder backoffice',
+  scopes: ['tickets:read', 'analytics:read'],
+  prefix: '0123456789abcdef',
+  createdBy: '00000000-0000-7000-8000-00000000ad01',
+  createdAt: WHEN,
+  lastUsedAt: null,
+  revokedAt: null,
+};
+
+describe('apiKeySchema (what a platform admin reads of an API key, golden rule 10)', () => {
+  it('accepts a key with its scopes, the prefix that identifies it and when it was last used and revoked', () => {
+    expect(apiKeySchema.parse(aKey)).toEqual(aKey);
+    expect(apiKeySchema.parse({ ...aKey, lastUsedAt: WHEN, revokedAt: WHEN })).toMatchObject({ lastUsedAt: WHEN, revokedAt: WHEN });
+  });
+
+  // A response schema is an allowlist: the secret, its hash and the plaintext key are not declared, so they never leave, whatever a use case hands over.
+  it('strips what it does not declare: the hash of the secret, the secret and the plaintext key', () => {
+    const parsed = apiKeySchema.parse({ ...aKey, secretHash: 'ab'.repeat(32), secret: 'S3CRET', key: 'tsk_0123456789abcdef_S3CRET' });
+    expect(Object.keys(parsed).sort()).toEqual(['createdAt', 'createdBy', 'id', 'label', 'lastUsedAt', 'prefix', 'productId', 'revokedAt', 'scopes']);
+    expect(JSON.stringify(parsed)).not.toMatch(/S3CRET|abab/);
+  });
+
+  it.each([
+    ['a scope that does not exist', { scopes: ['tickets:delete'] }],
+    ['an id that is not a UUID', { id: 'key-1' }],
+    ['a date that is not an instant', { createdAt: 'yesterday' }],
+    ['a last use that is not an instant or null', { lastUsedAt: 'never' }],
+  ])('refuses %s', (_, change) => {
+    expect(apiKeySchema.safeParse({ ...aKey, ...change }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation, and so does the page', () => {
+    expect(z.globalRegistry.get(apiKeySchema)?.id).toBe('ApiKey');
+    expect(z.globalRegistry.get(apiKeyListSchema)?.id).toBe('ApiKeyList');
+    expect(apiKeyListSchema.parse({ items: [aKey], nextCursor: null })).toEqual({ items: [aKey], nextCursor: null });
+  });
+});
+
+describe('listApiKeysQuerySchema (the product filter and the page)', () => {
+  it('takes a product, a limit of 1 to 100 and a cursor, all optional', () => {
+    expect(listApiKeysQuerySchema.parse({ productId: PRODUCT, limit: '25', cursor: 'abc' })).toEqual({ productId: PRODUCT, limit: 25, cursor: 'abc' });
+  });
+
+  it.each([['a limit over 100', { limit: '101' }], ['a product that is not a UUID', { productId: 'ibu' }], ['a parameter nobody declared', { scope: 'tickets:read' }]])('refuses %s', (_, query) => {
+    expect(listApiKeysQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe('createApiKeyRequestSchema (POST /v1/api-keys: a key of one product with scopes from the closed catalog, ADR-0016)', () => {
+  const request = { productId: PRODUCT, label: 'iBuilder backoffice', scopes: ['tickets:read'] };
+
+  it('takes the product, a label and one to three scopes of the catalog; the label is trimmed as the domain keeps it', () => {
+    expect(createApiKeyRequestSchema.parse(request)).toEqual(request);
+    expect(createApiKeyRequestSchema.parse({ ...request, label: '  Backoffice  ', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }).label).toBe('Backoffice');
+  });
+
+  // STRICT: what the key looks like is the system's (its prefix and its secret come from the generator), so a client cannot choose it, and nothing else rides along.
+  it.each([
+    ['no scopes', { scopes: [] }],
+    ['a scope that is not in the catalog', { scopes: ['tickets:delete'] }],
+    ['a scope in upper case', { scopes: ['TICKETS:READ'] }],
+    ['more scopes than there are', { scopes: ['tickets:create', 'tickets:read', 'analytics:read', 'tickets:read'] }],
+    ['a blank label', { label: '   ' }],
+    ['a label over 100 characters', { label: 'x'.repeat(101) }],
+    ['a product that is not a UUID', { productId: 'ibu' }],
+    ['a prefix of one\'s choosing', { prefix: '0123456789abcdef' }],
+    ['a secret of one\'s choosing', { secret: 'chosen' }],
+    ['an expiry (not part of a key: it is revoked, never edited)', { expiresAt: WHEN }],
+  ])('refuses %s', (_, change) => {
+    expect(createApiKeyRequestSchema.safeParse({ ...request, ...change }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(createApiKeyRequestSchema)?.id).toBe('CreateApiKeyRequest');
+  });
+});
+
+describe('apiKeyCreatedSchema (what creating a key answers: the ONLY time its plaintext exists)', () => {
+  it('is the id and the plaintext key, and strips whatever else a use case hands over', () => {
+    const created = { id: ID, key: 'tsk_0123456789abcdef_S3CRETvalue' };
+    expect(apiKeyCreatedSchema.parse({ ...created, secretHash: 'ab'.repeat(32), label: 'x' })).toEqual(created);
+    expect(z.globalRegistry.get(apiKeyCreatedSchema)?.id).toBe('ApiKeyCreated');
   });
 });

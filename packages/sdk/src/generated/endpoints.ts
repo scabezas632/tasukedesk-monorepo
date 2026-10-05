@@ -10,7 +10,11 @@ import type {
   AgentCreated,
   AgentList,
   AgentsListParams,
+  ApiKeyCreated,
+  ApiKeyList,
+  ApiKeysListParams,
   AssignTicketRequest,
+  CreateApiKeyRequest,
   CustomerMessageCreated,
   CustomerTicketList,
   DiscardTicketRequest,
@@ -274,6 +278,69 @@ return tasukeFetch<void>(getAgentsGrantRoleUrl(id,productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(grantProductRoleRequest)
+  }
+);}
+
+
+
+export const getApiKeysListUrl = (params?: ApiKeysListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/api-keys?${stringifiedParams}` : `/v1/api-keys`
+}
+
+export const apiKeysList = async (params?: ApiKeysListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ApiKeyList> => {
+
+  return tasukeFetch<ApiKeyList>(getApiKeysListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getApiKeysCreateUrl = () => {
+
+
+
+
+  return `/v1/api-keys`
+}
+
+export const apiKeysCreate = async (createApiKeyRequest: CreateApiKeyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ApiKeyCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ApiKeyCreated>(getApiKeysCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createApiKeyRequest)
   }
 );}
 

@@ -131,6 +131,8 @@ describe('generateOpenApi', () => {
       ['/v1/agents/{id}/platform-admin', 'put', 'agentsMarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/platform-admin', 'delete', 'agentsUnmarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/deactivation', 'post', 'agentsDeactivate', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/api-keys', 'get', 'apiKeysList', '200', 'ApiKeyList', ['401', '403', '422', '500']],
+      ['/v1/api-keys', 'post', 'apiKeysCreate', '201', 'ApiKeyCreated', ['401', '403', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
@@ -147,7 +149,7 @@ describe('generateOpenApi', () => {
     // The bodies refuse what they do not declare: the platform mark cannot ride along when an agent is registered (ADR-0017).
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['RegisterAgentRequest', 'LinkIdentityRequest', 'GrantProductRoleRequest']) expect((components.schemas[name] as { additionalProperties?: boolean }).additionalProperties, name).toBe(false);
+      for (const name of ['RegisterAgentRequest', 'LinkIdentityRequest', 'GrantProductRoleRequest', 'CreateApiKeyRequest']) expect((components.schemas[name] as { additionalProperties?: boolean }).additionalProperties, name).toBe(false);
       const registering = components.schemas['RegisterAgentRequest'] as { properties: Record<string, unknown> };
       expect(Object.keys(registering.properties).sort()).toEqual(['displayName', 'email']);
     });
@@ -155,6 +157,15 @@ describe('generateOpenApi', () => {
     it('documents the filter and the page of the list as query parameters, all of them optional', async () => {
       const operation = (await documentOf()).paths['/v1/agents']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
       expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual([['cursor', false], ['limit', false], ['productId', false]]);
+    });
+
+    // Golden rule 10: the plaintext key is in ONE response (the 201 of the creation), and what a key is, as listed, has no secret, no hash and no plaintext.
+    it('declares the plaintext key only in the answer of the creation, never cached, and no secret in what a key is', async () => {
+      const { paths, components } = await documentOf();
+      expect(Object.keys((components.schemas['ApiKey'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['createdAt', 'createdBy', 'id', 'label', 'lastUsedAt', 'prefix', 'productId', 'revokedAt', 'scopes']);
+      expect(Object.keys((components.schemas['ApiKeyCreated'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'key']);
+      const referencing = Object.entries(paths).flatMap(([path, item]) => Object.entries(item).filter(([, operation]) => JSON.stringify(operation).includes('ApiKeyCreated')).map(([method]) => `${method} ${path}`));
+      expect(referencing).toEqual(['post /v1/api-keys']);
     });
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {

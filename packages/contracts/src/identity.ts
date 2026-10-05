@@ -3,6 +3,9 @@ import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
 const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+const instant = z.iso.datetime();
+/** The closed catalog of scopes an API key can carry (auth-and-identity); `apps/api/test/identity-contract-limits.spec.ts` ties it to the kernel's `SCOPES`. */
+const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 
 /**
  * What a platform admin reads of an agent (ADR-0017): who they are, whether they are active, the platform mark, their role in each product and WHICH providers they
@@ -64,3 +67,48 @@ export type GrantProductRoleRequest = z.infer<typeof grantProductRoleRequestSche
  */
 export const linkIdentityRequestSchema = z.strictObject({ provider: z.string().min(1).max(32), subject: z.string().min(1).max(MAX_TEXT) }).meta({ id: 'LinkIdentityRequest' });
 export type LinkIdentityRequest = z.infer<typeof linkIdentityRequestSchema>;
+
+/**
+ * What a platform admin reads of an API key (ADR-0016, golden rule 10): which product it is for, what it is for (the label), its scopes, the non-secret `prefix` that
+ * identifies it, who created it and when, when it was last used (a minute's resolution) and when it was revoked, `null` while it is not. A response schema is an
+ * allowlist: the secret, its hash and the plaintext key are not declared, so they never leave, whatever a use case hands over.
+ */
+export const apiKeySchema = z
+  .object({
+    id,
+    productId: id,
+    label: z.string(),
+    scopes: z.array(apiKeyScope),
+    prefix: z.string(),
+    createdBy: id,
+    createdAt: instant,
+    lastUsedAt: instant.nullable(),
+    revokedAt: instant.nullable(),
+  })
+  .meta({ id: 'ApiKey' });
+export type ApiKey = z.infer<typeof apiKeySchema>;
+
+/** The filter and the page of `GET /v1/api-keys`: the keys of a product, newest first, a page at a time. STRICT: a parameter nobody declared is refused, not ignored. */
+export const listApiKeysQuerySchema = z.strictObject({ productId: id.optional(), limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
+export type ListApiKeysQuery = z.infer<typeof listApiKeysQuerySchema>;
+
+/** One page of `GET /v1/api-keys`: the keys, newest first, and where the next page begins (`null` when this one was the last). */
+export const apiKeyListSchema = z.object({ items: z.array(apiKeySchema), nextCursor: z.string().nullable() }).meta({ id: 'ApiKeyList' });
+export type ApiKeyList = z.infer<typeof apiKeyListSchema>;
+
+/**
+ * `POST /v1/api-keys` (ADR-0016, ADR-0017): a key of ONE product, with one to three scopes of the closed catalog. STRICT on purpose: what the key looks like (its prefix and its
+ * secret) is the system's, so a client cannot choose it, and a key is revoked, never edited, so nothing else rides along (an expiry, for one). The label is free text a platform
+ * admin chooses (what the key is for): trimmed as the domain keeps it, and the length tied to the domain's by a test.
+ */
+export const createApiKeyRequestSchema = z
+  .strictObject({ productId: id, label: z.string().trim().min(1).max(100), scopes: z.array(apiKeyScope).min(1).max(apiKeyScope.options.length) })
+  .meta({ id: 'CreateApiKeyRequest' });
+export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
+
+/**
+ * What creating a key answers: its id and the plaintext key (`tsk_<prefix>_<secret>`), which exists ONLY in this response: it is stored nowhere (only its hash is), it is not
+ * listed afterwards, and it is never logged or audited. Whoever creates the key has to keep it; a lost key is revoked and replaced (golden rule 10).
+ */
+export const apiKeyCreatedSchema = z.object({ id, key: z.string() }).meta({ id: 'ApiKeyCreated' });
+export type ApiKeyCreated = z.infer<typeof apiKeyCreatedSchema>;

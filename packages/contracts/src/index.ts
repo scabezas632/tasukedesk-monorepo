@@ -19,8 +19,8 @@ export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { accessTokenSchema, exchangeTokenRequestSchema } from './auth.js';
 export type { AccessToken, ExchangeTokenRequest } from './auth.js';
-export { agentCreatedSchema, agentListSchema, agentSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from './identity.js';
-export type { Agent, AgentCreated, AgentList, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from './identity.js';
+export { agentCreatedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, registerAgentRequestSchema } from './identity.js';
+export type { Agent, AgentCreated, AgentList, ApiKey, ApiKeyCreated, ApiKeyList, CreateApiKeyRequest, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, RegisterAgentRequest } from './identity.js';
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,
