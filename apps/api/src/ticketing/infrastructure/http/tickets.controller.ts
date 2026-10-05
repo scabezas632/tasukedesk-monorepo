@@ -101,7 +101,7 @@ export class TicketsController {
   @Post(':id/notes')
   @UseGuards(AgentAuthGuard)
   @ApiOk(messageCreatedSchema, { status: 201 })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
   async addNote(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentActor() actor: AgentActorRef): Promise<MessageCreated> {
     const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body }));
     return { id: messageId };
