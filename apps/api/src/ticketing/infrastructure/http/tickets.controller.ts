@@ -189,7 +189,7 @@ export class TicketsController {
   @HttpCode(200)
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketTransitionSchema)
-  @ApiProblems(401, 403, 404, 409, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
   async restore(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
     return orProblem(await this.restoreTicket.execute({ actor, ticketId: path.id }));
   }

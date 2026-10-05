@@ -48,7 +48,7 @@ describe('generateOpenApi', () => {
       ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/transitions', 'post', 'ticketsTransition', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/discard', 'post', 'ticketsDiscard', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
-      ['/v1/tickets/{id}/restore', 'post', 'ticketsRestore', ['200'], ['401', '403', '404', '409', '500', '503']],
+      ['/v1/tickets/{id}/restore', 'post', 'ticketsRestore', ['200'], ['401', '403', '404', '409', '422', '500', '503']], // 422: the id in the path is validated, as it is on discard
     ])('documents %s %s as %s, with its successes as JSON and every failure as a problem', async (path, method, operationId, successes, failures) => {
       const operation = (await documentOf()).paths[path]?.[method] as Operation;
       expect(operation.operationId).toBe(operationId);

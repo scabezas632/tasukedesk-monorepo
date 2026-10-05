@@ -146,6 +146,17 @@ describe('tickets through the app: discard and restore', () => {
       expect(await w.stored(ticketId)).toMatchObject({ state: 'PRODUCT' });
     });
 
+    // The 422 the restore route declares: it has no body, so what can be invalid is the id in the path (a value over the bound of an id).
+    it('answers 422 for a path id that cannot be one on both routes, as the document promises', async () => {
+      const typed = 'x'.repeat(101);
+      for (const [action, body] of [['restore', undefined], ['discard', { reason: 'SPAM' }]] as const) {
+        const res = await post(typed, action, w.agent(w.ada), body).expect(422);
+        expect(w.problem(res).code).toBe('VALIDATION_FAILED');
+        const { detail, errors } = res.body as { detail: string; errors: unknown };
+        expect(JSON.stringify([detail, errors])).not.toContain(typed); // the `instance` is the path the caller asked for; nothing else repeats it
+      }
+    });
+
     it('answers 409 for a ticket somebody worked on, one already discarded and one not discarded to restore, and 422 for a reason that is not one of three', async () => {
       const [ticketId, status] = [await openTicket(), await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)];
       const open = status.unwrap().toSnapshot().statuses.find((s) => s.category === 'OPEN' && s.syncRole === null)?.id as string;
