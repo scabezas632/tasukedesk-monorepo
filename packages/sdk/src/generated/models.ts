@@ -21,6 +21,163 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+export type AgentTicketViewContact = {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+};
+
+export type AgentTicketViewMessagesItemAuthorType = typeof AgentTicketViewMessagesItemAuthorType[keyof typeof AgentTicketViewMessagesItemAuthorType];
+
+
+export const AgentTicketViewMessagesItemAuthorType = {
+  CONTACT: 'CONTACT',
+  AGENT: 'AGENT',
+} as const;
+
+export type AgentTicketViewMessagesItemAuthor = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  type: AgentTicketViewMessagesItemAuthorType;
+};
+
+export type AgentTicketViewMessagesItemVisibility = typeof AgentTicketViewMessagesItemVisibility[keyof typeof AgentTicketViewMessagesItemVisibility];
+
+
+export const AgentTicketViewMessagesItemVisibility = {
+  PUBLIC: 'PUBLIC',
+  INTERNAL: 'INTERNAL',
+} as const;
+
+export type AgentTicketViewMessagesItem = {
+  author: AgentTicketViewMessagesItemAuthor;
+  body: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  visibility: AgentTicketViewMessagesItemVisibility;
+};
+
+export type AgentTicketViewPriority = typeof AgentTicketViewPriority[keyof typeof AgentTicketViewPriority];
+
+
+export const AgentTicketViewPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type AgentTicketViewSource = typeof AgentTicketViewSource[keyof typeof AgentTicketViewSource];
+
+
+export const AgentTicketViewSource = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
+} as const;
+
+export type AgentTicketViewStatusCategory = typeof AgentTicketViewStatusCategory[keyof typeof AgentTicketViewStatusCategory];
+
+
+export const AgentTicketViewStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type AgentTicketViewViewer = typeof AgentTicketViewViewer[keyof typeof AgentTicketViewViewer];
+
+
+export const AgentTicketViewViewer = {
+  AGENT: 'AGENT',
+} as const;
+
+export interface AgentTicketView {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  assigneeId: string | null;
+  contact: AgentTicketViewContact;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastMessageAt: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  messageCount: number;
+  messages: AgentTicketViewMessagesItem[];
+  number: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ownerTeamId: string;
+  priority: AgentTicketViewPriority;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  source: AgentTicketViewSource;
+  statusCategory: AgentTicketViewStatusCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicId: string | null;
+  viewer: AgentTicketViewViewer;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  workflowVersion: number;
+}
+
+export type CustomerTicketViewMessagesItemAuthor = typeof CustomerTicketViewMessagesItemAuthor[keyof typeof CustomerTicketViewMessagesItemAuthor];
+
+
+export const CustomerTicketViewMessagesItemAuthor = {
+  CUSTOMER: 'CUSTOMER',
+  SUPPORT: 'SUPPORT',
+} as const;
+
+export type CustomerTicketViewMessagesItem = {
+  author: CustomerTicketViewMessagesItemAuthor;
+  body: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+};
+
+export type CustomerTicketViewViewer = typeof CustomerTicketViewViewer[keyof typeof CustomerTicketViewViewer];
+
+
+export const CustomerTicketViewViewer = {
+  CONTACT: 'CONTACT',
+} as const;
+
+export interface CustomerTicketView {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  messages: CustomerTicketViewMessagesItem[];
+  number: string;
+  viewer: CustomerTicketViewViewer;
+}
+
 export interface ExchangeTokenRequest {
   /**
      * @minLength 1
@@ -38,6 +195,40 @@ export const HealthStatusStatus = {
 
 export interface HealthStatus {
   status: HealthStatusStatus;
+}
+
+export interface MessageCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export type OpenTicketRequestRequester = {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  displayName?: string;
+  /**
+     * @minLength 3
+     * @maxLength 254
+     */
+  email: string;
+};
+
+export interface OpenTicketRequest {
+  /**
+     * @minLength 1
+     * @maxLength 20000
+     */
+  body: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  externalId?: string;
+  requester?: OpenTicketRequestRequester;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId?: string;
 }
 
 export interface ProblemDetails {
@@ -64,6 +255,22 @@ export const ReadinessStatusStatus = {
 export interface ReadinessStatus {
   status: ReadinessStatusStatus;
 }
+
+export interface TicketMessageRequest {
+  /**
+     * @minLength 1
+     * @maxLength 20000
+     */
+  body: string;
+}
+
+export interface TicketOpened {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+}
+
+export type TicketView = CustomerTicketView | AgentTicketView;
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];
 

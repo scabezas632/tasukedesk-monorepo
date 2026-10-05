@@ -1,0 +1,185 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { problemDetailsSchema } from '@tasuke/contracts';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { CryptoKey, JWK, JWTVerifyGetKey } from 'jose';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { AUDIT_ENTRY_REPOSITORY } from '../../src/audit/audit.tokens.js';
+import type { AuditEntryRepository } from '../../src/audit/domain/audit-entry.repository.js';
+import { JoseCustomerTokenVerifier } from '../../src/contacts/infrastructure/jose-customer-token.verifier.js';
+import { CreateApiKey } from '../../src/identity/application/create-api-key.js';
+import { GrantProductRole } from '../../src/identity/application/grant-product-role.js';
+import { RegisterAgent } from '../../src/identity/application/register-agent.js';
+import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
+import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
+import { API_KEY_HEADER } from '../../src/identity/infrastructure/http/api-key.header.js';
+import { AddTeamMember } from '../../src/products/application/add-team-member.js';
+import { ConfigureCustomerIdentity } from '../../src/products/application/configure-customer-identity.js';
+import { CreateProduct } from '../../src/products/application/create-product.js';
+import { CreateTeam } from '../../src/products/application/create-team.js';
+import type { InProcessEventDispatcher } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import { EVENT_DISPATCHER } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { MONGO_CONNECTION } from '../../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary, toBinary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ActorRef, ProductRole } from '../../src/shared/kernel/actor-ref.js';
+import { FakeClock } from '../fakes/fake-clock.js';
+import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
+import { createTestApp } from './app.js';
+import type { TestApp } from './app.js';
+import { expectOk } from './result.js';
+
+export const START = new Date('2026-06-01T12:00:00.000Z');
+const ISSUER_A = 'https://auth.acme.example.com';
+const ISSUER_B = 'https://auth.other.example.org';
+const JWKS_A = 'https://keys.acme.example.com/jwks.json';
+const JWKS_B = 'https://keys.other.example.org/jwks.json';
+export const SECRET_EMAIL = 'jane.canary@acme.example.com';
+export const SECRET_NAME = 'Jane Canary';
+export const SECRET_BODY = 'Canary body: my card ends in 4242 and you can call +56 9 8765 4321';
+export const SECRET_NOTE = 'Canary internal note: possible duplicated charge';
+export const SECRET_EXTERNAL = 'canary-order-17';
+/** Another customer of product A: not the contact the tickets of these tests belong to. */
+export const JOHN = { sub: 'user-8', email: 'john.canary@acme.example.com', name: 'John Canary' };
+export const UNKNOWN = '00000000-0000-7000-8000-0000000000ee';
+export const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+export const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+
+export type Headers = Record<string, string>;
+
+interface TestKey {
+  readonly kid: string;
+  readonly privateKey: CryptoKey;
+  readonly jwk: JWK;
+}
+async function makeKey(kid: string): Promise<TestKey> {
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  return { kid, privateKey, jwk: { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' } };
+}
+
+/**
+ * The world of the ticketing e2e tests, rebuilt for every test: two products with their customer identity (and a third without a
+ * help desk), the help desk and a specialist team of A, five agents (a member of the help desk, a specialist, a supervisor in no team,
+ * a platform admin without a membership, an agent of B) and API keys. Call it inside a `describe`: it registers the hooks.
+ */
+export function ticketingWorld() {
+  let testApp: TestApp;
+  let clock: FakeClock;
+  let http: ReturnType<typeof request>;
+  let connection: Connection;
+  let dispatcher: InProcessEventDispatcher;
+  let audit: AuditEntryRepository;
+  let keyA: TestKey;
+  let keyB: TestKey;
+  const data = {
+    productA: '', productB: '', productEmpty: '', helpDeskA: '',
+    serviceKeyA: '', readOnlyKeyA: '', serviceKeyB: '',
+    ada: '', grace: '', sam: '', root: '', bob: '',
+  };
+  const tokens = new Map<string, string>();
+
+  const nowSeconds = (): number => Math.floor(clock.now().getTime() / 1000);
+  const customerToken = (claims: Record<string, unknown>, key: TestKey, issuer: string): Promise<string> =>
+    new SignJWT({ iss: issuer, aud: 'tasuke-contact', sub: 'user-7', email: SECRET_EMAIL, name: SECRET_NAME, iat: nowSeconds(), exp: nowSeconds() + 300, ...claims })
+      .setProtectedHeader({ alg: 'ES256', kid: key.kid })
+      .sign(key.privateKey);
+
+  const createAgent = async (name: string, productId: string | null, role: ProductRole | null, teamId?: string): Promise<string> => {
+    const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: name }));
+    if (productId !== null && role !== null) expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role }));
+    if (productId !== null && teamId !== undefined) expectOk(await testApp.get(AddTeamMember).execute({ actor: adminOf(productId), teamId, agentId }));
+    tokens.set(agentId, (await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken);
+    return agentId;
+  };
+
+  beforeAll(async () => {
+    clock = new FakeClock(START);
+    [keyA, keyB] = await Promise.all([makeKey('a1'), makeKey('b1')]);
+    const keySets: Record<string, JWTVerifyGetKey> = { [JWKS_A]: createLocalJWKSet({ keys: [keyA.jwk] }), [JWKS_B]: createLocalJWKSet({ keys: [keyB.jwk] }) };
+    testApp = await createTestApp({
+      clock,
+      ids: new FakeIdGenerator(),
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (uri) => keySets[uri] as JWTVerifyGetKey),
+    });
+    http = request(testApp.app.getHttpServer());
+    connection = testApp.get<Connection>(MONGO_CONNECTION);
+    dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
+    await dispatcher.stop(); // driven by hand: deterministic
+    audit = testApp.get<AuditEntryRepository>(AUDIT_ENTRY_REPOSITORY);
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    await Promise.all(
+      ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topics', 'status_catalogs', 'workflows', 'outbox', 'inbox', 'audit_entries'].map((name) =>
+        connection.collection(name).deleteMany({}),
+      ),
+    );
+    tokens.clear();
+    const create = async (prefix: string, issuer: string, jwksUri: string) => {
+      const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix }));
+      expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri }));
+      return productId;
+    };
+    data.productA = await create('AAA', ISSUER_A, JWKS_A);
+    data.productB = await create('BBB', ISSUER_B, JWKS_B);
+    data.productEmpty = await create('CCC', 'https://auth.empty.example.net', 'https://keys.empty.example.net/jwks.json');
+    data.helpDeskA = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(data.productA), productId: data.productA, name: 'Mesa de ayuda', level: 1 })).teamId;
+    const specialistsA = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(data.productA), productId: data.productA, name: 'Facturación', level: 2 })).teamId;
+    const helpDeskB = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(data.productB), productId: data.productB, name: 'Mesa de ayuda', level: 1 })).teamId;
+    data.ada = await createAgent('Ada Lovelace', data.productA, 'AGENT', data.helpDeskA);
+    data.grace = await createAgent('Grace Hopper', data.productA, 'AGENT', specialistsA);
+    data.sam = await createAgent('Sam Supervisor', data.productA, 'SUPERVISOR');
+    data.root = await createAgent('Root Admin', null, null);
+    data.bob = await createAgent('Bob Builder', data.productB, 'AGENT', helpDeskB);
+    const keys = testApp.get(CreateApiKey);
+    data.serviceKeyA = expectOk(await keys.execute({ actor: admin, productId: data.productA, label: 'Backend A', scopes: ['tickets:create'] })).key;
+    data.readOnlyKeyA = expectOk(await keys.execute({ actor: admin, productId: data.productA, label: 'Reader A', scopes: ['tickets:read'] })).key;
+    data.serviceKeyB = expectOk(await keys.execute({ actor: admin, productId: data.productB, label: 'Backend B', scopes: ['tickets:create'] })).key;
+  });
+
+  return {
+    // `data` is filled in `beforeEach` (new ids every test), so the world hands it out through getters.
+    get app() { return testApp; },
+    get http() { return http; },
+    get clock() { return clock; },
+    get dispatcher() { return dispatcher; },
+    get audit() { return audit; },
+    get connection() { return connection; },
+    get productA() { return data.productA; },
+    get productB() { return data.productB; },
+    get productEmpty() { return data.productEmpty; },
+    get helpDeskA() { return data.helpDeskA; },
+    get serviceKeyA() { return data.serviceKeyA; },
+    get readOnlyKeyA() { return data.readOnlyKeyA; },
+    get serviceKeyB() { return data.serviceKeyB; },
+    get ada() { return data.ada; },
+    get grace() { return data.grace; },
+    get sam() { return data.sam; },
+    get root() { return data.root; },
+    get bob() { return data.bob; },
+    keyB: () => keyB,
+    ISSUER_B,
+    /** The headers of a customer of a product: the `product-key` of the widget and the token their product signed. */
+    customer: async (claims: Record<string, unknown> = {}, productKey = data.productA, key: 'A' | 'B' = 'A'): Promise<Headers> => ({
+      'product-key': productKey,
+      Authorization: `Bearer ${await customerToken(claims, key === 'A' ? keyA : keyB, key === 'A' ? ISSUER_A : ISSUER_B)}`,
+    }),
+    agent: (agentId: string): Headers => ({ Authorization: `Bearer ${tokens.get(agentId) as string}` }),
+    service: (key: string): Headers => ({ [API_KEY_HEADER]: key }),
+    as: (req: request.Test, headers: Headers): request.Test => {
+      for (const [name, value] of Object.entries(headers)) req.set(name, value);
+      return req;
+    },
+    problem: (res: request.Response) => problemDetailsSchema.parse(res.body),
+    count: (collection: string, filter: Record<string, unknown> = {}): Promise<number> => connection.collection(collection).countDocuments(filter),
+    stored: (ticketId: string) => connection.collection('tickets').findOne({ _id: toBinary(ticketId) }),
+    teamIdsOf: async (agentId: string): Promise<string[]> => {
+      const docs = await connection.collection('teams').find({ members: toBinary(agentId) }).toArray();
+      return docs.map((doc) => fromBinary(doc['_id'] as never));
+    },
+  };
+}

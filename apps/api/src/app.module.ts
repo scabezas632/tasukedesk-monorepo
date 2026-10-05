@@ -16,6 +16,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { ProductsModule } from './products/products.module.js';
+import { TicketingModule } from './ticketing/ticketing.module.js';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ProductsModule } from './products/products.module.js';
     IdentityModule,
     ProductsModule,
     ContactsModule,
+    TicketingModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [

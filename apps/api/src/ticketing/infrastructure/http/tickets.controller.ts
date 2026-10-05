@@ -1,0 +1,109 @@
+import { Body, Controller, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { messageCreatedSchema, openTicketRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketViewSchema } from '@tasuke/contracts';
+import type { MessageCreated, OpenTicketRequest, TicketMessageRequest, TicketOpened, TicketView as WireTicketView } from '@tasuke/contracts';
+import { z } from 'zod';
+import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { RequireScopes } from '../../../identity/infrastructure/http/api-key.guard.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { AddCustomerMessage } from '../../application/add-customer-message.js';
+import { AddInternalNote } from '../../application/add-internal-note.js';
+import { GetTicket } from '../../application/get-ticket.js';
+import type { TicketView } from '../../application/get-ticket.js';
+import { OpenTicket } from '../../application/open-ticket.js';
+import { ContactOrAgentGuard, ServiceOrContactGuard, TicketActor } from './intake-guards.js';
+
+/** The id of a ticket in a path. Any text up to a bound: what is not a ticket's id is "not found" (404), the same as an id that does not exist. */
+const ticketPath = z.object({ id: z.string().min(1).max(100) });
+type TicketPath = z.infer<typeof ticketPath>;
+
+const iso = (date: Date): string => date.toISOString();
+
+/**
+ * The wire shape of a view: dates as ISO text. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare,
+ * so the shapes cannot drift apart without a test noticing (golden rules 2 and 7).
+ */
+function toWire(view: TicketView): WireTicketView {
+  if (view.viewer === 'CONTACT') {
+    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })) };
+  }
+  return { ...view, createdAt: iso(view.createdAt), lastMessageAt: iso(view.lastMessageAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })) };
+}
+
+/**
+ * Tickets over HTTP (ADR-0016): an adapter that translates a request into a command with an identified actor (golden rule 3) and an
+ * `Err` into a problem (`orProblem`). The guards authenticate, the use cases authorize. Where two kinds of caller share a route, the
+ * header that is present picks the guard: `X-API-Key` for a product backend, `product-key` for a customer, a Tasuke access token for
+ * an agent (see `intake-guards.ts`). Nothing here knows a rule of the domain.
+ */
+@Controller({ path: 'tickets', version: '1' })
+export class TicketsController {
+  constructor(
+    private readonly openTicket: OpenTicket,
+    private readonly getTicket: GetTicket,
+    private readonly addCustomerMessage: AddCustomerMessage,
+    private readonly addInternalNote: AddInternalNote,
+  ) {}
+
+  /**
+   * A customer (token of their product + `product-key`) or a product backend (an API key that holds `tickets:create`) opens a ticket.
+   * Idempotent by `externalId`: a retry answers the same ticket with 200 and writes nothing, the first request answers 201.
+   */
+  @Post()
+  @UseGuards(ServiceOrContactGuard)
+  @RequireScopes('tickets:create')
+  @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was opened' })
+  @ApiOk(ticketOpenedSchema, { status: 200, description: 'An earlier request with the same externalId had opened it: nothing was written' })
+  @ApiProblems(401, 403, 409, 422, 500, 503)
+  async open(
+    @Body({ schema: openTicketRequestSchema }) body: OpenTicketRequest,
+    @TicketActor() actor: ActorRef,
+    @Res({ passthrough: true }) response: { status(code: number): unknown },
+  ): Promise<TicketOpened> {
+    const opened = orProblem(
+      await this.openTicket.execute({
+        actor,
+        body: body.body,
+        ...(body.externalId === undefined ? {} : { externalId: body.externalId }),
+        ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
+      }),
+    );
+    response.status(opened.created ? 201 : 200);
+    return { id: opened.ticketId, number: opened.number };
+  }
+
+  /** The customer who owns the ticket reads it with its PUBLIC messages; an agent of the product reads it with every message. Anyone else gets a 404. */
+  @Get(':id')
+  @UseGuards(ContactOrAgentGuard)
+  @ApiOk(ticketViewSchema)
+  @ApiProblems(401, 404, 500, 503)
+  async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef): Promise<WireTicketView> {
+    return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id })));
+  }
+
+  /** The customer who owns the ticket writes on it: a PUBLIC message. */
+  @Post(':id/messages')
+  @UseGuards(ContactAuthGuard)
+  @ApiOk(messageCreatedSchema, { status: 201 })
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  async addMessage(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentContact() actor: ContactActor): Promise<MessageCreated> {
+    const { messageId } = orProblem(await this.addCustomerMessage.execute({ actor, ticketId: path.id, body: body.body }));
+    return { id: messageId };
+  }
+
+  /** An agent that sees the ticket leaves an INTERNAL note on it. */
+  @Post(':id/notes')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(messageCreatedSchema, { status: 201 })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async addNote(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentActor() actor: AgentActorRef): Promise<MessageCreated> {
+    const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body }));
+    return { id: messageId };
+  }
+}

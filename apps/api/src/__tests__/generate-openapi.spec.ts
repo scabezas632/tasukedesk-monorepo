@@ -25,6 +25,41 @@ describe('generateOpenApi', () => {
     expect(document.components.schemas).toHaveProperty('ReadinessStatus');
   });
 
+  // ADR-0016: inside /v1 the API only grows (oasdiff checks it against the base commit in CI). What the ticket operations promise is pinned here.
+  describe('the ticket operations (ADR-0016, ADR-0013)', () => {
+    interface Operation {
+      operationId: string;
+      requestBody?: { content: Record<string, { schema: { $ref: string } }> };
+      responses: Record<string, { content: Record<string, { schema: { $ref?: string } }> }>;
+    }
+    const documentOf = async () =>
+      JSON.parse(await generateOpenApi()) as {
+        paths: Record<string, Record<string, Operation>>;
+        components: { schemas: Record<string, { additionalProperties?: boolean; oneOf?: Array<{ $ref: string }> }> };
+      };
+    const media = (operation: Operation, status: string): string[] => Object.keys(operation.responses[status]?.content ?? {});
+
+    it.each([
+      ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '409', '422', '500', '503']],
+      ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
+      ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
+      ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500']],
+    ])('documents %s %s as %s, with its successes as JSON and every failure as a problem', async (path, method, operationId, successes, failures) => {
+      const operation = (await documentOf()).paths[path]?.[method] as Operation;
+      expect(operation.operationId).toBe(operationId);
+      for (const status of successes) expect(media(operation, status), `${status}`).toEqual(['application/json']);
+      for (const status of failures) expect(media(operation, status), `${status}`).toEqual(['application/problem+json']);
+    });
+
+    it('names the shapes: the request bodies refuse unknown keys, and a ticket is told as the customer\'s view or the agent\'s', async () => {
+      const { paths, components } = await documentOf();
+      expect(components.schemas['OpenTicketRequest']?.additionalProperties).toBe(false);
+      expect(components.schemas['TicketMessageRequest']?.additionalProperties).toBe(false);
+      expect(components.schemas['TicketView']?.oneOf).toEqual([{ $ref: '#/components/schemas/CustomerTicketView' }, { $ref: '#/components/schemas/AgentTicketView' }]);
+      expect(paths['/v1/tickets/{id}']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/TicketView');
+    });
+  });
+
   it('needs neither a database nor MONGODB_URI', async () => {
     const saved = process.env['MONGODB_URI'];
     delete process.env['MONGODB_URI'];

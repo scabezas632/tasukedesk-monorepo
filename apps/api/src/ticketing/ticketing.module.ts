@@ -1,0 +1,110 @@
+import { Module } from '@nestjs/common';
+import type { Connection, Model } from 'mongoose';
+import { ContactsModule } from '../contacts/contacts.module.js';
+import { TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
+import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
+import { ProductsModule } from '../products/products.module.js';
+import { TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY } from '../products/products.tokens.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { AddCustomerMessage } from './application/add-customer-message.js';
+import { AddInternalNote } from './application/add-internal-note.js';
+import { AssignTicket } from './application/assign-ticket.js';
+import { GetTicket } from './application/get-ticket.js';
+import { OpenTicket } from './application/open-ticket.js';
+import type { ContactDirectory } from './application/ports/contact.directory.js';
+import type { ProductIntakeDirectory } from './application/ports/product-intake.directory.js';
+import type { StatusDirectory } from './application/ports/status.directory.js';
+import type { TeamDirectory } from './application/ports/team.directory.js';
+import type { TicketNumberSequence } from './application/ports/ticket-number-sequence.js';
+import type { TopicDirectory } from './application/ports/topic.directory.js';
+import { TicketAccessPolicy } from './application/ticket-access.policy.js';
+import type { MessageRepository } from './domain/message.repository.js';
+import type { TicketRepository } from './domain/ticket.repository.js';
+import { ContactOrAgentGuard, ServiceOrContactGuard } from './infrastructure/http/intake-guards.js';
+import { TicketsController } from './infrastructure/http/tickets.controller.js';
+import { MessageSchema } from './infrastructure/persistence/message.schema.js';
+import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
+import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
+import { MongoTicketNumberSequence } from './infrastructure/persistence/mongo-ticket-number-sequence.js';
+import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter.schema.js';
+import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
+import { TicketStoreModule } from './ticket-store.module.js';
+import { MESSAGE_MODEL, MESSAGE_REPOSITORY, TICKET_COUNTER_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+
+/**
+ * Ticketing context (docs/03, docs/04, ADR-0018, ADR-0025): tickets and their messages, and the use cases of the first slice of the
+ * core: `OpenTicket` (idempotent, from the widget or an API key), `AddCustomerMessage`, `AddInternalNote`, `AssignTicket` and the
+ * query `GetTicket`, with `POST /v1/tickets`, `GET /v1/tickets/:id`, `POST /v1/tickets/:id/messages` and `POST /v1/tickets/:id/notes`.
+ * No outbound customer reply: `ReplyToCustomer` is Phase 2, so nothing here reaches a customer channel (golden rule 1). Moving a
+ * ticket between statuses, triage, discarding and listings come next.
+ *
+ * It asks the products context (intake, topics, status categories, teams) and the contacts context (the contact an API caller
+ * names) through the ports in `application/ports`, bound here to the adapters each of them provides; it never imports their domains.
+ * The tickets store is `TicketStoreModule`, a module of its own so that products can ask which teams own tickets without a cycle.
+ * The guards of the three kinds of caller are provided here, because Nest builds a guard named in `@UseGuards` in the module of its
+ * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
+ */
+@Module({
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
+  controllers: [TicketsController],
+  providers: [
+    { provide: MESSAGE_MODEL, useFactory: (connection: Connection) => connection.model<MessageDoc>('Message', MessageSchema), inject: [MONGO_CONNECTION] },
+    {
+      provide: MESSAGE_REPOSITORY,
+      useFactory: (model: Model<MessageDoc>, writer: AggregateWriter) => new MongoMessageRepository(model, writer),
+      inject: [MESSAGE_MODEL, AGGREGATE_WRITER],
+    },
+    { provide: TICKET_COUNTER_MODEL, useFactory: (connection: Connection) => connection.model<TicketCounterDoc>('TicketCounter', TicketCounterSchema), inject: [MONGO_CONNECTION] },
+    { provide: TICKET_NUMBER_SEQUENCE, useFactory: (model: Model<TicketCounterDoc>) => new MongoTicketNumberSequence(model), inject: [TICKET_COUNTER_MODEL] },
+    { provide: TicketAccessPolicy, useFactory: () => new TicketAccessPolicy() },
+    {
+      provide: OpenTicket,
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        numbers: TicketNumberSequence,
+        intake: ProductIntakeDirectory,
+        topics: TopicDirectory,
+        contacts: ContactDirectory,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    ...[AddCustomerMessage, AddInternalNote].map((useCase) => ({
+      provide: useCase,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new useCase(tickets, messages, statuses, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    })),
+    {
+      provide: AssignTicket,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, teams: TeamDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new AssignTicket(tickets, statuses, teams, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: GetTicket,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy) => new GetTicket(tickets, messages, statuses, policy),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy],
+    },
+    ApiKeyGuard,
+    ContactAuthGuard,
+    AgentAuthGuard,
+    ServiceOrContactGuard,
+    ContactOrAgentGuard,
+  ],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, GetTicket],
+})
+export class TicketingModule {}
