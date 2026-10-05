@@ -31,6 +31,14 @@ clients are thin.
   `INVALID_TRANSITION`, `TICKET_NOT_RESTORABLE`, ...), never on the text.
 - A customer client lists its own tickets with `GET /v1/me/tickets` (`myTicketsList`: the same cursor pages, no filters, no status), never with
   `GET /v1/tickets`, which is the agents' (ADR-0035 section 6, ADR-0016).
+- What the admin panel's BFF (an agent client, bearer mode) calls first (slice 8a): `meGet` (`GET /v1/me`: `{ kind: 'AGENT' | 'CONTACT', ... }`, branch on `kind`; for an
+  agent it is the platform mark, the role per product and the team ids to decide what to show; the API stays the authority) and the identity administration, all for
+  `PLATFORM_ADMIN` (a 403 `INSUFFICIENT_ROLE` for anyone else): `agentsList` / `agentsGet` (pages by `nextCursor`, filter `productId`), `agentsRegister`, `agentsLinkIdentity`,
+  `agentsGrantRole` / `agentsRevokeRole` (path: agent id and product id), `agentsMarkPlatformAdmin` / `agentsUnmarkPlatformAdmin`, `agentsDeactivate`, and `apiKeysList`,
+  `apiKeysCreate`, `apiKeysRevoke`. Commands answer 204 (the SDK function returns `Promise<void>`: refetch the agent); `apiKeysCreate` returns the plaintext `key` ONCE:
+  show it to the admin and keep it nowhere (it is never listed again). Branch on the Problem `code` (`SELF_ADMINISTRATION_NOT_ALLOWED`, `IDENTITY_ALREADY_LINKED`,
+  `INVALID_AGENT_DATA`, `MEMBERSHIP_NOT_FOUND`, `INVALID_LIST_QUERY`...), never on the text. `authExchange` (servers only) may answer 429 `RATE_LIMITED` with a
+  `Retry-After` header (whole seconds): wait that long. Agents and keys never show an e-mail or a secret: do not ask for them.
 - Consumers include product backends in Node, not only frontends (e.g. the iBuilder
   backoffice, ADR-0016). Published to a private package registry with semver; its major
   version follows breaking API changes. The API is versioned in the path (`/v1`), only

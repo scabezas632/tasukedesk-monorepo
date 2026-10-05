@@ -151,6 +151,14 @@ Ready-to-copy examples are in the references listed at the end.
   opaque base64url value that carries a position, never authority. A read port with its own filter and projection (`TicketListReader`)
   is preferred to loading aggregates for a listing.
 
+- Lists of agents and of API keys (slice 8a) are keyset pages on `_id` alone, newest first (UUIDv7 is the order of creation, which no write changes): the cursor is the
+  opaque id of the last row (`shared/application/page-query.ts`: `pageBounds`, `pageOf`, `encodeIdCursor`/`decodeIdCursor`, 25 by default, 1 to 100), the store is
+  asked for `limit + 1` rows, and a read port with its own projection (`AgentReader`, `ApiKeyReader`) never reads the e-mail, the subject at a provider or the hash of a
+  secret. The product filter has an index that ends in `_id` (`memberships.productId + _id`, `productId + _id`); plan tests run on data, never on an empty collection
+  (where every candidate index costs the same), and assert the documents examined.
+- An id that arrives as text in a path is canonicalized by the use case or the load helper (`loadAgent`, `RevokeApiKey`, `GetAgent`): any letter case finds the row, and
+  a value that is not an id never reaches a store of BSON UUIDs (it would throw) nor is repeated in the error.
+
 ## Events and async work
 
 - Aggregates record domain events; the repository persists them to an `outbox`
@@ -167,6 +175,9 @@ Ready-to-copy examples are in the references listed at the end.
   the `outbox-inbox` skill.
 - Event payloads carry ids and facts only, never customer email/phone or message bodies
   (golden rule 7).
+- A fact that changes no aggregate (the token exchange let somebody in) is recorded through the `EventRecorder` port (`AggregateWriter.record`): straight to the outbox
+  with aggregate version 0, the payload validated against its contract before anything is written, joining the unit of work it is called in. Use it sparingly: an
+  event per unauthenticated attempt would grow an outbox that is never purged (ADR-0021), so only facts about a verified identity are recorded.
 - **Time-based work never uses broker delays.** Create a document in
   `scheduled_tasks` (`{ type, payload, runAt, status }`); the scheduler polls every few
   seconds and claims tasks with an atomic conditional update:

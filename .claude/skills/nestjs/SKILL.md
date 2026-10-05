@@ -151,8 +151,12 @@ middleware (raw body, request id) → guards (authenticate) → interceptors (be
 ### Security
 - `helmet` for security headers (Express adapter), strict CORS per product
   (the widget is cross-origin: allowed origins come from product config, not `*`).
-- Rate limit public/widget and API-key routes with `@nestjs/throttler`; limits per actor or
-  API key id, not only per IP. Storage choice (per-instance vs shared) is an ADR matter.
+- Rate limiting is a port (`RateLimiter` in `shared/application`, one `consume(key)` that answers allowed or the seconds to wait) with an in-memory adapter
+  (`InMemoryRateLimiter`: a fixed window per key, bounded table, the injected `Clock`). `@nestjs/throttler` is **not** used: its timers cannot be driven by a fake
+  clock and its storage choice (per-instance vs shared by the replicas) is an ADR matter, so a shared store is another adapter of the same port. Built for the
+  token exchange only (`POST /v1/auth/exchange`, 60 per 60 s per address, `ExchangeRateLimitGuard`): a guard that runs BEFORE the body is parsed or anything is
+  verified, answers 429 + `Retry-After`, never logs or repeats the address (personal data) and counts every attempt. Limits per actor or API key id for the other
+  routes are not built; behind a reverse proxy the address is the proxy's until the app trusts it (`trust proxy`, not configured).
 - Reject browser `Origin` on API-key routes (see `auth-and-identity`).
 - Body size limits on JSON endpoints; attachments go through the upload path, not JSON.
 - Never log or return stack traces in production responses.
@@ -186,7 +190,9 @@ filter mapping, guards), consumers and e2e.
 1. Contract schemas (request and response) in `@tasuke/contracts` (see `zod-4`).
 2. Use case test and use case first (see `tdd-workflow`).
 3. Controller method: auth decorator, `@Body({ schema })`, `@SerializeOptions({ schema })`,
-   `@CurrentActor()`, one `execute` call.
+   `@CurrentActor()`, one `execute` call. A command with nothing to answer is `@ApiNoContent()` (204); a creation
+   is `@ApiOk(schema, { status: 201 })`. A route shared by two kinds of caller chooses its guard by header in a
+   small composing guard (`CallerGuard`: `product-key` means a customer, otherwise an agent; each guard still authenticates by itself).
 4. Domain errors it can return are in the error-to-HTTP table; its 4xx/5xx are declared in
    OpenAPI with the shared problem decorator (`errors-and-results`).
 5. Regenerate `@tasuke/sdk` in the same PR (ADR-0010).

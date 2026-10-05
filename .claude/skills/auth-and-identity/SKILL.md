@@ -172,6 +172,13 @@ person. Rules:
 - The identity must be linked to an active `Agent`; roles come from Tasuke, never from claims.
 - Issued token: 15 min, no refresh token; callers exchange again. Audit records the agent.
 - Callers are servers only (BFF, backoffice backend); never call it from a browser.
+- Built (slice 8a): `ExchangeAgentToken` records its own audit events through an `EventRecorder` (the exchange changes no aggregate): `identity.token-exchanged`
+  (`agentId`, `provider`; actor the agent) and `identity.token-exchange-rejected` (`provider`, closed reason `AGENT_UNAVAILABLE`; actor `SYSTEM`) when the provider
+  vouched for an identity no active agent holds. The event is recorded BEFORE the token is issued and a failure to record propagates (no token nobody recorded).
+  A token that does not verify is NOT audited (it proves nobody, and a row per attempt would grow an outbox that is never purged): a log line with a constant
+  reason, and the rate limit. Never the token, the subject or a claim in an event or a log.
+- Built: the door is rate limited per client address (60 per 60 s, `EXCHANGE_RATE_LIMIT`, an in-memory fixed window per process; 429 + `Retry-After`, decided
+  before the body is read; see `nestjs`). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
 
 ## Customers: product-signed tokens
 
@@ -213,6 +220,32 @@ Decision record: ADR-0023.
   KPIs uses `analytics:read` only (aggregates, no ticket content); actions on behalf of a
   person use the token exchange instead, never an API key.
 - Server-to-server only. Reject requests carrying an `Origin` header from browsers.
+
+- Administration over HTTP (slice 8a, platform admins only; a `PRODUCT_ADMIN` and a service are refused): `POST /v1/api-keys` answers 201 `{ id, key }` with
+  `Cache-Control: no-store`: the plaintext `tsk_<prefix>_<secret>` exists ONLY there (never split it on `_`: the secret is base64url and holds underscores). Only
+  the SHA-256 hash is stored and it is not even read by the list (`GET /v1/api-keys`: product, label, scopes, prefix, creator, last use, revocation). The secret
+  and the hash are in no event, audit entry, log line, later response or the OpenAPI schema of what a key is. `POST /v1/api-keys/:id/revocation` is idempotent
+  and the key stops authenticating at once. The body of the creation is strict: the system picks the prefix and the secret, and there is no expiry.
+
+## Identity over HTTP (slice 8a)
+
+All of it is the agents' (a Tasuke access token; a customer, an API key or no credentials are 401) and the use case decides (golden rule 9):
+
+| Route | Use case | Who | Answers |
+|---|---|---|---|
+| `GET /v1/agents`, `GET /v1/agents/:id` | `ListAgents`, `GetAgent` | `PLATFORM_ADMIN` | pages by id newest first, filter `productId`; never the e-mail or the subject (the store does not read them) |
+| `POST /v1/agents` | `RegisterAgent` | `PLATFORM_ADMIN` | 201 `{ id }`; strict body, no `platformAdmin`, roles or identities |
+| `POST /v1/agents/:id/identities` | `LinkAgentIdentity` | `PLATFORM_ADMIN` (own account allowed) | 204; 409 when the identity is taken |
+| `PUT` / `DELETE /v1/agents/:id/roles/:productId` | `GrantProductRole`, `RevokeProductRole` | `PLATFORM_ADMIN`, never on oneself | 204; the product must exist; revoking removes the agent from that product's teams (event) |
+| `PUT` / `DELETE /v1/agents/:id/platform-admin` | `SetPlatformAdmin` | `PLATFORM_ADMIN`, never on oneself | 204, idempotent; the last active admin is protected (409; out of reach over HTTP) |
+| `POST /v1/agents/:id/deactivation` | `DeactivateAgent` | `PLATFORM_ADMIN`, never on oneself | 204; the token stops working at once |
+| `GET /v1/me` | `GetMe` | any agent or customer (`CallerGuard`) | `{ kind: 'AGENT', ... }` or `{ kind: 'CONTACT', ... }`; an API key is a 401 |
+
+- Ids in a path are the caller's text: any letter case finds the row, a value that is not an id never reaches the store (BSON UUIDs would throw) and is never
+  repeated in the error. The policy answers BEFORE the store is asked, so "not found" is no oracle for outsiders. Self administration is banned whatever the spelling.
+- `GET /v1/me` is built from the `ActorRef` the guard loaded for THIS request (roles, memberships and teams: never the token) plus the name from the agents' read
+  model; for a customer the name comes from the contacts context through a port. No e-mail of either. `CallerGuard` picks the guard by header (`product-key`: customer).
+- Tests that need "another spelling of an id" store the row under a fixed id WITH LETTERS (`test/support/lettered-ids.ts`): counter ids have a letter only sometimes.
 
 ## SDK auth modes
 

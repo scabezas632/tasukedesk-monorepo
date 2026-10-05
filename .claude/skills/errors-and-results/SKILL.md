@@ -140,6 +140,12 @@ values.** Wire it with `new StandardSchemaValidationPipe({ exceptionFactory })` 
   docs): its default body is `{ statusCode, message, error? }`, plus `errorCode` when set.
 - Guards throw Nest exceptions with a code: `new UnauthorizedException('...', { errorCode:
   'AUTHENTICATION_REQUIRED' })`. They are infrastructure and still never authorize (`nestjs`).
+- A problem that needs a response header (the `WWW-Authenticate` challenge of a 401, the `Retry-After` of a 429 `RATE_LIMITED`, RFC 6585/9110) is thrown as
+  `new DomainProblemException(error, { 'Retry-After': '30' })` (constants only); the filter writes the headers, and sets `Retry-After` itself only for a 503
+  that did not choose one. Declare a 429 in OpenAPI with `@ApiRateLimited()` (it can say the header; `@ApiProblems` cannot). A route that cannot produce a
+  status does not declare it: a 503 is only a customer's key set or an identity provider that cannot answer; a store that fails is a 500.
+- Commands with nothing to answer are `204` (`@ApiNoContent()`, no body, the SDK reads `Promise<void>`); creations answer 201 with what the client needs.
+- Lists that take a page answer `422 INVALID_LIST_QUERY` (`code` of `InvalidListQueryError`) for a limit or a cursor that cannot exist, naming the field and never the value.
 
 ### Contracts, OpenAPI, SDK, BFF
 

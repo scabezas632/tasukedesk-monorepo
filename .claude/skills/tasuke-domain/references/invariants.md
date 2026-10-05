@@ -208,6 +208,27 @@ the tests and `docs/` in the same PR.
 - [ ] Help desk vs specialist is derived from team membership, never from a role.
 - [ ] Role and `platformAdmin` changes produce an audit entry.
 
+## Identity administration, slice 8a
+- [x] Listing and reading agents, registering them, linking identities, granting and revoking roles, the platform mark,
+      deactivation and the API keys (create, list, revoke) are for `PLATFORM_ADMIN` only; the policy answers before any
+      store is read, so "not found" is no oracle for an outsider.
+- [x] Nobody grants or revokes a role, sets or unsets the platform mark or deactivates their own account (ADR-0026), whatever
+      the spelling of the id; the last active `PLATFORM_ADMIN` is never removed (`LAST_PLATFORM_ADMIN`, defense in depth: over
+      HTTP the caller is always another admin).
+- [x] A role is granted only for a product that exists.
+- [x] No agent list or read ever carries an e-mail, the subject of an identity or a secret: the read ports project them away
+      at the store, not after reading.
+- [x] The plaintext of an API key is in the 201 of its creation and nowhere else: not in a list, an event, an audit entry or a
+      log; only its hash is stored (golden rule 10). A revoked key stops working at once.
+- [x] `GET /v1/me` answers from the actor the guard loaded for this request (never from token claims), without an e-mail; an
+      API key is a 401 there.
+- [x] The token exchange records `identity.token-exchanged` for an active agent and `identity.token-exchange-rejected` when a
+      verified identity matches none, as facts with ids only (no token, subject or claim); an unauthenticated attempt records
+      nothing.
+- [x] The exchange is rate limited per client address (429 with `Retry-After`), declared in OpenAPI; the limiter table is bounded.
+- [x] Agent and API key lists are keyset pages on `_id` (newest first), served by an index that ends in `_id`; a limit or a
+      cursor out of range is a 422 `INVALID_LIST_QUERY`.
+
 ## Auditing and events (ADR-0021)
 - [ ] Every status, assignment, team, priority and visibility-relevant change produces an
       immutable audit entry with actor and timestamp.
