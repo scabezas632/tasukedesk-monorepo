@@ -108,6 +108,9 @@ export class ContactAuthGuard implements CanActivate {
   }
 }
 
+/** The CONTACT actor `ContactAuthGuard` left on the request, if it ran: for a guard that chooses between mechanisms (it composes the guards, it never authenticates by itself). */
+export const contactActorOf = (request: unknown): ContactActor | undefined => (request as AuthenticatedRequest)[ACTOR_KEY];
+
 /** The authenticated customer's `ActorRef`. Only valid on routes protected by `ContactAuthGuard`. */
 export const CurrentContact = createParamDecorator((_: unknown, context: ExecutionContext): ContactActor => {
   const actor = context.switchToHttp().getRequest<AuthenticatedRequest>()[ACTOR_KEY];

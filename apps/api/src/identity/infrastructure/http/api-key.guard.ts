@@ -66,6 +66,9 @@ export class ApiKeyGuard implements CanActivate {
   }
 }
 
+/** The SERVICE actor `ApiKeyGuard` left on the request, if it ran: for a guard that chooses between mechanisms (it composes the guards, it never authenticates by itself). */
+export const serviceActorOf = (request: unknown): ServiceActorRef | undefined => (request as ServiceRequest)[SERVICE_KEY];
+
 /** The scopes a route needs: the key must hold ALL of them (403 `INSUFFICIENT_SCOPE` otherwise). Works with `ApiKeyGuard`. */
 export const RequireScopes = (...scopes: readonly Scope[]): MethodDecorator & ClassDecorator => SetMetadata(REQUIRED_SCOPES, scopes);
 

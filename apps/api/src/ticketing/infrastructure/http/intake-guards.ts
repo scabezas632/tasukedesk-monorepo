@@ -1,0 +1,79 @@
+import { createParamDecorator, Inject, Injectable } from '@nestjs/common';
+import type { CanActivate, ExecutionContext } from '@nestjs/common';
+import { ContactAuthGuard, contactActorOf } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AgentAuthGuard, agentActorOf } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiKeyGuard, serviceActorOf } from '../../../identity/infrastructure/http/api-key.guard.js';
+import { API_KEY_HEADER } from '../../../identity/infrastructure/http/api-key.header.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+
+/** Where the guards of this file leave the actor of whichever mechanism authenticated the request. */
+const TICKET_ACTOR_KEY = 'tasukeTicketActor';
+
+interface RequestWithActors {
+  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  [TICKET_ACTOR_KEY]?: ActorRef;
+}
+
+const requestOf = (context: ExecutionContext): RequestWithActors => context.switchToHttp().getRequest<RequestWithActors>();
+
+/**
+ * The actor a route that two kinds of caller share was authenticated as. Only valid on a route protected by one of the guards
+ * of this file: they authenticate (golden rules 3, 9, 10) and the use cases authorize.
+ */
+export const ticketActorOf = (request: unknown): ActorRef => {
+  const actor = (request as RequestWithActors)[TICKET_ACTOR_KEY];
+  if (actor === undefined) throw new Error('TicketActor used on a route without ServiceOrContactGuard or ContactOrAgentGuard');
+  return actor;
+};
+
+/** `@TicketActor()`: the authenticated actor of a route protected by `ServiceOrContactGuard` or `ContactOrAgentGuard`. */
+export const TicketActor = createParamDecorator((_: unknown, context: ExecutionContext): ActorRef => ticketActorOf(requestOf(context)));
+
+/**
+ * `POST /v1/tickets` is shared by a product's backend (an API key) and a customer (the token their product signed, with the
+ * `product-key` of the widget). The credentials never get mixed: the key goes in `X-API-Key` and nothing else, the token in
+ * `Authorization`, so the header that is present says which mechanism to ask. A request with `X-API-Key` is judged as a key (a key in
+ * a browser is a leaked key, so `Origin` refuses it even when valid) and one without it as a customer. This only chooses: each guard
+ * authenticates by itself, answers its own failures and leaves its own actor, and the use case authorizes.
+ */
+@Injectable()
+export class ServiceOrContactGuard implements CanActivate {
+  constructor(
+    @Inject(ApiKeyGuard) private readonly service: ApiKeyGuard,
+    @Inject(ContactAuthGuard) private readonly contact: ContactAuthGuard,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = requestOf(context);
+    const byKey = request.headers[API_KEY_HEADER.toLowerCase()] !== undefined;
+    if (!(await (byKey ? this.service : this.contact).canActivate(context))) return false;
+    const actor = byKey ? serviceActorOf(request) : contactActorOf(request);
+    if (actor === undefined) throw new Error('The guard that authenticated the request left no actor');
+    request[TICKET_ACTOR_KEY] = actor;
+    return true;
+  }
+}
+
+/**
+ * `GET /v1/tickets/:id` is shared by the customer who owns the ticket (their product's token + `product-key`) and the agents of the
+ * product (a Tasuke access token). A request that names a product with `product-key` is a customer's; one without it is an agent's.
+ * An agent token sent with a `product-key` is refused by the customer guard (its audience is `tasuke-api`, not `tasuke-contact`):
+ * the two kinds of token are never interchangeable (golden rule 10).
+ */
+@Injectable()
+export class ContactOrAgentGuard implements CanActivate {
+  constructor(
+    @Inject(ContactAuthGuard) private readonly contact: ContactAuthGuard,
+    @Inject(AgentAuthGuard) private readonly agent: AgentAuthGuard,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = requestOf(context);
+    const asCustomer = request.headers['product-key'] !== undefined;
+    if (!(await (asCustomer ? this.contact : this.agent).canActivate(context))) return false;
+    const actor = asCustomer ? contactActorOf(request) : agentActorOf(request);
+    if (actor === undefined) throw new Error('The guard that authenticated the request left no actor');
+    request[TICKET_ACTOR_KEY] = actor;
+    return true;
+  }
+}
