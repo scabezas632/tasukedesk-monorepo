@@ -1,6 +1,6 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -42,6 +42,9 @@ describe('MongoTicketListReader', () => {
     repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     reader = new MongoTicketListReader(tickets);
   });
+  afterEach(() => {
+    vi.restoreAllMocks(); // a failing assertion must not leave the spy installed for the next test
+  });
   afterAll(async () => {
     await db.close();
   });
@@ -82,7 +85,6 @@ describe('MongoTicketListReader', () => {
       expect(JSON.stringify(TICKET_LIST_PROJECTION)).toContain('contact.pii.email');
       expect(JSON.stringify(await tickets.collection.find({}, { projection: TICKET_LIST_PROJECTION }).toArray())).not.toContain(SECRET_EMAIL);
       expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
-      asked.mockRestore();
     });
 
     it('answers no query at all when nothing can match: an empty scope, or a filter that is not an id', () => {

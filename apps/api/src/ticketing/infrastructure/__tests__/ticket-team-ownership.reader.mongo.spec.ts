@@ -1,6 +1,6 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
@@ -42,6 +42,9 @@ describe('TicketTeamOwnershipReader (what ChangeTeamLevel asks of ticketing)', (
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     reader = new TicketTeamOwnershipReader(tickets);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks(); // a failing assertion must not leave the spy installed for the next test
   });
   afterAll(async () => {
     await db.close();
@@ -93,7 +96,6 @@ describe('TicketTeamOwnershipReader (what ChangeTeamLevel asks of ticketing)', (
     expect(asked).toHaveBeenCalledTimes(1);
     const filter = asked.mock.calls[0]?.[0] as unknown as Record<string, unknown>; // the first argument of `exists` is a filter, whatever the overload says
     expect(filter).toMatchObject({ ownerTeamId: expect.anything() as unknown }); // it is a question about the owner team, and about nothing else
-    asked.mockRestore();
     const plan = await tickets.find(filter).limit(1).explain('queryPlanner');
     expect(JSON.stringify(plan)).toContain('IXSCAN');
     expect(JSON.stringify(plan)).not.toContain('COLLSCAN');

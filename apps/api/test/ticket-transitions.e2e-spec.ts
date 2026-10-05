@@ -100,6 +100,36 @@ describe('tickets through the app: transitions', () => {
       await post(ticketId, await w.customer(), { statusId: status.IN_PROGRESS }).expect(401); // a customer token is not an agent's
     });
 
+    // ADR-0017: the conditions of an edge all hold and no role skips one. The test above reaches the role; these are the other two, over HTTP.
+    it('answers 403 for the other conditions of an edge, only the assignee and members of some teams, whatever the role, and 401 to a key and to no credentials', async () => {
+      const status = await statuses();
+      const [specialists] = await w.teamIdsOf(w.grace);
+      expectOk(
+        await w.app.get(PublishWorkflowVersion).execute({
+          actor: adminOf(w.productA),
+          productId: w.productA,
+          basedOnVersion: 1,
+          transitions: [
+            { fromStatusId: status.NEW, toStatusId: status.IN_PROGRESS, conditions: { assigneeOnly: true } },
+            { fromStatusId: status.IN_PROGRESS, toStatusId: status.SOLVED, conditions: { teamIds: [specialists as string] }, validators: ['NO_OPEN_ESCALATIONS'] },
+          ],
+        }),
+      );
+      const ticketId = await openTicket(); // on version 2
+      const forbidden = async (who: string, to: string) => expect(w.problem(await post(ticketId, w.agent(who), { statusId: to }).expect(403)).code).toBe('TRANSITION_NOT_ALLOWED');
+
+      await forbidden(w.ada, status.IN_PROGRESS); // only the assignee: nobody is yet
+      await forbidden(w.sam, status.IN_PROGRESS); // and a SUPERVISOR is not the assignee
+      await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+      await post(ticketId, w.agent(w.ada), { statusId: status.IN_PROGRESS }).expect(200); // the assignee may
+
+      await forbidden(w.ada, status.SOLVED); // members of the specialists team: the owner team's agent is not one
+      await forbidden(w.sam, status.SOLVED); // and a SUPERVISOR in no team is not one either: no role skips a condition
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN' });
+      await post(ticketId, w.service(w.serviceKeyA), { statusId: status.SOLVED }).expect(401);
+      await w.http.post(`/v1/tickets/${ticketId}/transitions`).send({ statusId: status.SOLVED }).expect(401);
+    });
+
     it('answers 409 for a CLOSED ticket, and 422 for a body that is not a status id or that carries more', async () => {
       const [ticketId, status] = [await openTicket(), await statuses()];
       expect(w.problem(await post(ticketId, w.agent(w.ada), { statusId: 'En progreso' }).expect(422)).code).toBe('VALIDATION_FAILED');

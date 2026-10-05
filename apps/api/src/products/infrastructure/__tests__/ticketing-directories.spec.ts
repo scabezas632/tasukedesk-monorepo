@@ -203,13 +203,16 @@ describe('what the products context offers ticketing', () => {
 
     // ADR-0027: archiving a status does not rewrite the versions already published, so a version can lead to an archived status.
     it('says that the target was archived since the version was published, and still answers the edges out of an archived status', async () => {
-      const { productId, ids, catalog } = await seedProduct();
-      const stored = (await catalogs.findByProduct(productId)).unwrap();
-      const extra = expectOk(stored.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
-      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: extra }, { fromStatusId: extra, toStatusId: ids.IN_PROGRESS }] }, stored, ctx()))));
-      expectOk(stored.archiveStatus(extra, ctx()));
-      expectOk(await catalogs.save(stored));
-      expect(catalog.productId).toBe(productId);
+      const { productId, ids } = await seedProduct();
+      // Each step is a use case's: a read, a change, a save. The status is in the store when the version points at it, and is archived by a second read.
+      const adding = (await catalogs.findByProduct(productId)).unwrap();
+      const extra = expectOk(adding.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
+      expectOk(await catalogs.save(adding));
+      const published = (await catalogs.findByProduct(productId)).unwrap();
+      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: extra }, { fromStatusId: extra, toStatusId: ids.IN_PROGRESS }] }, published, ctx()))));
+      const archiving = (await catalogs.findByProduct(productId)).unwrap();
+      expectOk(archiving.archiveStatus(extra, ctx()));
+      expectOk(await catalogs.save(archiving));
       expect((await directory().transitionOf(productId, 2, ids.NEW, extra)).unwrap()).toMatchObject({ toCategory: 'OPEN', toArchived: true });
       expect((await directory().transitionOf(productId, 2, extra, ids.IN_PROGRESS)).unwrap()).toMatchObject({ toArchived: false });
     });
