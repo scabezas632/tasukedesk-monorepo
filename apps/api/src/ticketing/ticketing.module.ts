@@ -22,8 +22,10 @@ import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
+import { ListTickets } from './application/list-tickets.js';
 import { OpenTicket } from './application/open-ticket.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
+import type { TicketListReader } from './application/ports/ticket-list.reader.js';
 import type { ContactDirectory } from './application/ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './application/ports/product-intake.directory.js';
 import type { StatusDirectory } from './application/ports/status.directory.js';
@@ -42,11 +44,13 @@ import { NoOpenEscalations } from './infrastructure/no-open-escalations.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
+import { MongoTicketListReader } from './infrastructure/persistence/mongo-ticket-list.reader.js';
 import { MongoTicketNumberSequence } from './infrastructure/persistence/mongo-ticket-number-sequence.js';
 import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
+import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Ticketing context (docs/03, docs/04, ADR-0018, ADR-0025): tickets and their messages, and the use cases of the first slice of the
@@ -100,6 +104,12 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
         new AssignTicket(tickets, statuses, teams, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    { provide: TICKET_LIST_READER, useFactory: (model: Model<TicketDoc>) => new MongoTicketListReader(model), inject: [TICKET_MODEL] },
+    {
+      provide: ListTickets,
+      useFactory: (reader: TicketListReader, policy: TicketAccessPolicy) => new ListTickets(reader, policy),
+      inject: [TICKET_LIST_READER, TicketAccessPolicy],
+    },
     { provide: OPEN_ESCALATIONS_READER, useFactory: () => new NoOpenEscalations() }, // Phase 1: escalations do not exist yet; the escalations context replaces it in Phase 3
     {
       provide: TransitionTicket,
@@ -130,6 +140,6 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

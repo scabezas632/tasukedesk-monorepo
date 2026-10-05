@@ -1,0 +1,142 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { TicketListCriteria, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
+import { Ticket } from '../../../domain/ticket.js';
+import { TicketNumber } from '../../../domain/ticket-number.js';
+import { MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, ticketListFilter } from '../mongo-ticket-list.reader.js';
+import { MongoTicketRepository } from '../mongo-ticket.repository.js';
+import { TicketSchema } from '../ticket.schema.js';
+import type { TicketDoc } from '../ticket.schema.js';
+import { ADA, CONTACT, PRODUCT_A, PRODUCT_B, STATUS_NEW, TEAM_1, TEAM_2, TEAM_3, ticketListReaderContract } from './ticket-list.reader.contract.js';
+
+const SECRET_EMAIL = 'canary-list@example.test';
+
+describe('MongoTicketListReader', () => {
+  let db: TestDatabase;
+  let tickets: Model<TicketDoc>;
+  let outbox: Model<OutboxDoc>;
+  let repository: MongoTicketRepository;
+  let reader: MongoTicketListReader;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    tickets = db.connection.model<TicketDoc>('Ticket', TicketSchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([tickets.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
+    repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoTicketListReader(tickets);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  const reset = async (): Promise<void> => {
+    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({})]);
+  };
+
+  ticketListReaderContract(() => Promise.resolve({ reader, tickets: repository, reset }));
+
+  describe('what it asks the store', () => {
+    it('does not read the address of the requester: the projection leaves it out, and the rows have none', async () => {
+      await reset();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      expectOk(
+        await repository.save(
+          expectOk(
+            Ticket.open(
+              {
+                number: expectOk(TicketNumber.of('IBU', 1)),
+                productId: PRODUCT_A,
+                ownerTeamId: TEAM_1,
+                statusId: STATUS_NEW,
+                workflowVersion: 1,
+                source: 'API',
+                contactId: CONTACT,
+                contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+                firstMessageId: ctx.nextId(),
+              },
+              ctx,
+            ),
+          ),
+        ),
+      );
+      const asked = vi.spyOn(tickets.collection, 'find');
+      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
+      expect(rows).toHaveLength(1);
+      expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: TICKET_LIST_PROJECTION });
+      expect(JSON.stringify(TICKET_LIST_PROJECTION)).toContain('contact.pii.email');
+      expect(JSON.stringify(await tickets.collection.find({}, { projection: TICKET_LIST_PROJECTION }).toArray())).not.toContain(SECRET_EMAIL);
+      expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
+      asked.mockRestore();
+    });
+
+    it('answers no query at all when nothing can match: an empty scope, or a filter that is not an id', () => {
+      const scope: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
+      expect(ticketListFilter({ scope: { supervisedProductIds: [], memberProductIds: [], teamIds: [] }, limit: 5 })).toBeUndefined();
+      expect(ticketListFilter({ scope: { supervisedProductIds: [], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 })).toBeUndefined(); // a role, but no team and no supervision: nothing is theirs
+      for (const bad of [{ productId: 'ibu' }, { ownerTeamId: 'help-desk' }, { assignee: { agentId: 'ada' } }]) expect(ticketListFilter({ scope, limit: 5, ...bad })).toBeUndefined();
+    });
+  });
+
+  // ADR-0025: the indexes of tickets by team use `ownerTeamId`. The list is a read of the newest tickets of a scope, so every index ends in the
+  // sort `(createdAt, _id)` descending: the planner reads in order and stops at the limit instead of sorting what it found.
+  describe('indexes: the queries of the list are answered by an index and never by a scan of the collection', () => {
+    const everything: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A, PRODUCT_B], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [] };
+    const asAgent: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_1, TEAM_2] };
+    const mixed: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A, PRODUCT_B], teamIds: [TEAM_3] };
+    const after = { createdAt: new Date('2026-06-01T12:30:00.000Z'), id: '00000000-0000-7000-8000-000000000100' };
+
+    const plan = async (criteria: Omit<TicketListCriteria, 'limit'>): Promise<string> => {
+      const filter = ticketListFilter({ ...criteria, limit: 25 });
+      expect(filter).toBeDefined();
+      const explained = (await tickets.collection.find(filter as object, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+      return JSON.stringify(explained.queryPlanner.winningPlan); // the plan the planner chose, not the ones it turned down
+    };
+
+    it.each<[string, Omit<TicketListCriteria, 'limit'>]>([
+      ['a supervisor\'s list', { scope: everything }],
+      ['an agent\'s list of their teams', { scope: asAgent }],
+      ['a scope that is both: supervisor in one product, agent of a team in another', { scope: mixed }],
+      ['one product, by category', { scope: everything, productId: PRODUCT_A, statusCategory: 'OPEN' }],
+      ['one product, by category, as an agent', { scope: asAgent, productId: PRODUCT_A, statusCategory: 'NEW' }],
+      ['the personal inbox of an agent', { scope: asAgent, assignee: { agentId: ADA } }],
+      ['the queue nobody has taken, of a team', { scope: asAgent, assignee: 'UNASSIGNED', ownerTeamId: TEAM_1 }],
+      ['the queue of a team', { scope: everything, ownerTeamId: TEAM_1 }],
+      ['the second page of a supervisor\'s list', { scope: everything, after }],
+      ['the second page of the inbox', { scope: asAgent, assignee: { agentId: ADA }, after }],
+      ['the second page of a mixed scope', { scope: mixed, after }],
+    ])('%s', async (_, criteria) => {
+      await reset();
+      const text = await plan(criteria);
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
+    });
+
+    it('has the indexes that serve them, each ending in the order of the list, and no index by owner team alone (the compound one serves it)', async () => {
+      const keys = (await tickets.collection.indexes()).map((i) => JSON.stringify(i.key));
+      for (const key of [
+        { productId: 1, createdAt: -1, _id: -1 },
+        { ownerTeamId: 1, createdAt: -1, _id: -1 },
+        { assigneeId: 1, createdAt: -1, _id: -1 },
+        { productId: 1, statusCategory: 1, createdAt: -1, _id: -1 },
+      ]) expect(keys).toContain(JSON.stringify(key));
+      expect(keys).not.toContain(JSON.stringify({ ownerTeamId: 1 }));
+    });
+  });
+});
+
+

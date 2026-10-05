@@ -143,7 +143,7 @@ describe('MongoTicketRepository', () => {
     expect(unique.find((i) => 'number' in (i.key as object))).toBeDefined();
     expect(unique.find((i) => 'externalId' in (i.key as object))).toMatchObject({ key: { productId: 1, source: 1, externalId: 1 }, partialFilterExpression: { externalId: { $type: 'string' } } });
     expect(unique).toHaveLength(2);
-    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ownerTeamId: 1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ownerTeamId: 1, createdAt: -1, _id: -1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
   });
 
   it('looks a ticket up by its key through the unique index, never a scan', async () => {

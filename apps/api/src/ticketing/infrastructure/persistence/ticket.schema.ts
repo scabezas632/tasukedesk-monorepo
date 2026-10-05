@@ -113,5 +113,12 @@ TicketSchema.index({ number: 1 }, { unique: true });
 // backends choose their ids independently. A ticket in triage has no product, and its key is (null, EMAIL, Message-ID).
 export const TICKET_EXTERNAL_ID_INDEX_KEY = { productId: 1, source: 1, externalId: 1 } as const;
 TicketSchema.index(TICKET_EXTERNAL_ID_INDEX_KEY, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
-// ADR-0025: "los índices de tickets por equipo usan ownerTeamId". It also answers "does this team own tickets?" (ChangeTeamLevel).
-TicketSchema.index({ ownerTeamId: 1 }, { partialFilterExpression: { ownerTeamId: { $type: 'binData' } } });
+// The list of tickets (docs/04 "Consultas"): the newest tickets of what an agent may see, in the order `(createdAt, _id)` descending, which no
+// write changes. Every index ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.
+// By product (a supervisor's scope and the filter of a product), by owner team (an agent's scope, the queue of a team; ADR-0025: "los índices de
+// tickets por equipo usan ownerTeamId", which also answers "does this team own tickets?" for ChangeTeamLevel), by assignee (the personal inbox and
+// the queue nobody has taken) and by product and status category (the queues by category).
+TicketSchema.index({ productId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ ownerTeamId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ assigneeId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ productId: 1, statusCategory: 1, createdAt: -1, _id: -1 });
