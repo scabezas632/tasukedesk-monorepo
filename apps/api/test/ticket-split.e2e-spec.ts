@@ -43,7 +43,9 @@ describe('tickets through the app: POST /v1/tickets/:id/messages/:messageId/spli
     const copies = await w.connection.collection('messages').find({ ticketId: toBinary(id) }).toArray();
     expect(copies).toHaveLength(1);
     expect(copies[0]).toMatchObject({ visibility: 'PUBLIC', author: { type: 'CONTACT' }, pii: { body: SECRET_BODY } });
-    expect(String(copies[0]?.['_id'])).not.toBe(second); // a message of its own
+    // A message of its own, compared as decoded ids (canonical text on both sides). A split that MOVED the message would give the copy the id of the original.
+    expect(fromBinary(copies[0]?.['_id'] as never)).not.toBe(second);
+    expect(await w.count('messages', { _id: toBinary(second), ticketId: toBinary(ticketId) })).toBe(1); // and the original is still on its own ticket
   });
 
   it('leaves the original untouched: the same version, status and messages, and the message where it was', async () => {

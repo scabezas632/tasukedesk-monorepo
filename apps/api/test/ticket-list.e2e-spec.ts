@@ -168,8 +168,8 @@ describe('tickets through the app: the list', () => {
     it('is not widened by a cursor of one\'s own: it only says where to start', async () => {
       await openAsCustomer(await w.customer(JOHN));
       const own = await openAsCustomer();
-      const forged = Buffer.from(JSON.stringify([Date.now() + 365 * 86_400_000, 'ffffffff-ffff-7fff-8fff-ffffffffffff'])).toString('base64url');
-      expect((await ownPage(undefined, `?cursor=${forged}`)).items.map((i) => i.id)).toEqual([own]);
+      const forged = Buffer.from(JSON.stringify([w.clock.now().getTime() + 365 * 86_400_000, 'ffffffff-ffff-7fff-8fff-ffffffffffff'])).toString('base64url');
+      expect((await ownPage(undefined, `?cursor=${encodeURIComponent(forged)}`)).items.map((i) => i.id)).toEqual([own]);
     });
 
     // The filters are the agents': this route does not declare them, so a customer who sends one is refused as for any parameter nobody declared.
