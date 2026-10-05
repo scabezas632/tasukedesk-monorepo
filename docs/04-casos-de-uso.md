@@ -7,7 +7,7 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 | Caso de uso | Actor | Reglas clave |
 |---|---|---|
 | Abrir ticket (`OpenTicket`) | Cliente, sistema externo, agente, adaptador de correo | Idempotente por `{productId, source, externalId}` (ADR-0034); resuelve contacto; asigna número `{PREFIJO}-{secuencia}`; fija `ownerTeamId` con el equipo de nivel 1 del producto (ADR-0025); sin ese equipo se rechaza. Sin producto resoluble: el correo va a triage (número `TRI-`), widget y API se rechazan |
-| Agregar mensaje del cliente (`AddCustomerMessage`) | Cliente | Hilado por correo; si el ticket está `CLOSED`, abre ticket de seguimiento |
+| Agregar mensaje del cliente (`AddCustomerMessage`) | Cliente | Hilado por correo; si el ticket está `CLOSED`, abre ticket de seguimiento (mientras ese ticket no exista, un `CLOSED` rechaza el mensaje con 409, ADR-0034) |
 | Clasificar ticket de triage (`TriageTicket`) | Miembros del equipo de triage (`triageTeamId`, al menos `AGENT`) | Recibe el producto y fija `ownerTeamId` con su equipo de nivel 1 (ADR-0025); el SLA corre desde la creación; conserva el número `TRI-`; emite `TicketTriaged` (ADR-0018) |
 | Descartar ticket (`DiscardTicket`) | Triage: miembros del equipo de triage. Producto: miembros del `ownerTeamId` del ticket (al menos `AGENT`) | Motivo obligatorio (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`); solo en `PENDING_TRIAGE` o categoría `NEW` sin respuesta pública previa; no se borra ni se avisa al cliente; se excluye del SLA y las métricas; emite `TicketDiscarded` (ADR-0024) |
 | Restaurar ticket descartado (`RestoreDiscardedTicket`) | Mismos roles | Hasta 30 días después; vuelve al estado anterior; el SLA cuenta desde la creación (ADR-0024) |

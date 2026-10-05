@@ -43,7 +43,7 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
 
 ### Ingreso, mensajes y acceso (ADR-0034)
 
-Decisiones de la slice 7a donde este documento no decía o era ambiguo (ADR en estado Propuesta):
+Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 
 - Ingreso idempotente por `{ productId, source, externalId }`: un reintento responde el mismo ticket; un
   cliente nunca recibe el ticket de otro. El producto y la fuente salen del actor, no del cuerpo.
