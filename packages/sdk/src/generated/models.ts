@@ -304,6 +304,19 @@ export interface ExchangeTokenRequest {
   subjectToken: string;
 }
 
+export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[keyof typeof GrantProductRoleRequestRole];
+
+
+export const GrantProductRoleRequestRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface GrantProductRoleRequest {
+  role: GrantProductRoleRequestRole;
+}
+
 export type HealthStatusStatus = typeof HealthStatusStatus[keyof typeof HealthStatusStatus];
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { agentCreatedSchema, agentListSchema, agentSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '../index.js';
+import { agentCreatedSchema, agentListSchema, agentSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -129,5 +129,25 @@ describe('linkIdentityRequestSchema (POST /v1/agents/:id/identities: who the age
     ['an unknown key (an e-mail to match the identity by)', { provider: 'google', subject: 's', email: 'ada@example.test' }],
   ])('refuses %s', (_, body) => {
     expect(linkIdentityRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('grantProductRoleRequestSchema (PUT /v1/agents/:id/roles/:productId: the role the agent holds in the product, ADR-0017)', () => {
+  it.each(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'])('takes %s', (role) => {
+    expect(grantProductRoleRequestSchema.parse({ role })).toEqual({ role });
+  });
+
+  it.each([
+    ['no role', {}],
+    ['a role that does not exist', { role: 'OWNER' }],
+    ['the platform admin mark, which is not a product role', { role: 'PLATFORM_ADMIN' }],
+    ['a role in lower case', { role: 'agent' }],
+    ['another key next to the role (the product is the path\'s)', { role: 'AGENT', productId: PRODUCT }],
+  ])('refuses %s: it is strict, and the platform mark has its own route', (_, body) => {
+    expect(grantProductRoleRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(grantProductRoleRequestSchema)?.id).toBe('GrantProductRoleRequest');
   });
 });

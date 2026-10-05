@@ -27,8 +27,7 @@ import { expectOk } from './support/result.js';
 
 const ISSUER = 'https://accounts.example.test';
 const SUBJECT = 'external-subject-must-never-leak';
-const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin ={ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const KEY_ID = 'tasuke-agent-test';
 const START = new Date('2026-06-01T12:00:00.000Z');
@@ -118,8 +117,9 @@ describe('agent authentication through the app (ADR-0016)', () => {
 
   it('applies role changes at once with the same token: roles are never in it (golden rule 9)', async () => {
     const token = await accessTokenOf();
-    expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId: PRODUCT, role: 'SUPERVISOR' }));
-    expect((await whoAmI(token).expect(200)).body).toMatchObject({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] });
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).productId; // a role is held in a product that exists
+    expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'SUPERVISOR' }));
+    expect((await whoAmI(token).expect(200)).body).toMatchObject({ memberships: [{ productId, role: 'SUPERVISOR' }] });
   });
 
   it('stops honouring a token, and refuses a new exchange, once the agent is deactivated', async () => {

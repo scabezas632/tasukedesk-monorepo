@@ -126,6 +126,8 @@ describe('generateOpenApi', () => {
       ['/v1/agents/{id}', 'get', 'agentsGet', '200', 'Agent', ['401', '403', '404', '422', '500']],
       ['/v1/agents', 'post', 'agentsRegister', '201', 'AgentCreated', ['401', '403', '422', '500']],
       ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/roles/{productId}', 'put', 'agentsGrantRole', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/roles/{productId}', 'delete', 'agentsRevokeRole', '204', null, ['401', '403', '404', '409', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
@@ -142,7 +144,7 @@ describe('generateOpenApi', () => {
     // The bodies refuse what they do not declare: the platform mark cannot ride along when an agent is registered (ADR-0017).
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['RegisterAgentRequest', 'LinkIdentityRequest']) expect((components.schemas[name] as { additionalProperties?: boolean }).additionalProperties, name).toBe(false);
+      for (const name of ['RegisterAgentRequest', 'LinkIdentityRequest', 'GrantProductRoleRequest']) expect((components.schemas[name] as { additionalProperties?: boolean }).additionalProperties, name).toBe(false);
       const registering = components.schemas['RegisterAgentRequest'] as { properties: Record<string, unknown> };
       expect(Object.keys(registering.properties).sort()).toEqual(['displayName', 'email']);
     });

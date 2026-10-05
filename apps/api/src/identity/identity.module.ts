@@ -26,6 +26,7 @@ import { LinkAgentIdentity } from './application/link-agent-identity.js';
 import { ListAgents } from './application/list-agents.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
 import type { AgentReader } from './application/ports/agent.reader.js';
+import type { ProductExistenceQuery } from './application/ports/product-existence.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './application/ports/agent-tokens.js';
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
 import { RegisterAgent } from './application/register-agent.js';
@@ -56,8 +57,10 @@ class IdentityEventRegistration implements OnModuleInit {
   }
 }
 
-type AdministrationUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof GrantProductRole | typeof RevokeProductRole | typeof SetPlatformAdmin | typeof DeactivateAgent;
-const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgent, LinkAgentIdentity, GrantProductRole, RevokeProductRole, SetPlatformAdmin, DeactivateAgent];
+/** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
+type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof SetPlatformAdmin | typeof DeactivateAgent;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, SetPlatformAdmin, DeactivateAgent];
+const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as const;
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark, plus agent
@@ -79,11 +82,17 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
     { provide: TEAM_MEMBERSHIP_READER, useExisting: TEAM_MEMBERSHIP_DIRECTORY },
     { provide: PRODUCT_EXISTENCE_QUERY, useExisting: PRODUCT_EXISTENCE_DIRECTORY },
     { provide: AgentAdministrationPolicy, useFactory: () => new AgentAdministrationPolicy() },
-    ...ADMINISTRATION_USE_CASES.map((useCase) => ({
+    ...AGENT_ONLY_USE_CASES.map((useCase) => ({
       provide: useCase,
       useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(agents, policy, uow, contexts),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     })),
+    {
+      provide: GrantProductRole,
+      useFactory: (agents: AgentRepository, products: ProductExistenceQuery, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new GrantProductRole(agents, products, policy, uow, contexts),
+      inject: [AGENT_REPOSITORY, PRODUCT_EXISTENCE_QUERY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     // The read side of the agents: the list and the detail of the platform admins (the policy of each use case decides who reads).
     { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
     {

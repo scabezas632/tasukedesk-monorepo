@@ -203,6 +203,117 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     });
   });
 
+  describe('granting and revoking a role in a product', () => {
+    const grant = (who: Headers, id: string, productId: string, body: unknown) => w.as(w.http.put(`/v1/agents/${id}/roles/${productId}`), who).send(body as object);
+    const revoke = (who: Headers, id: string, productId: string) => w.as(w.http.delete(`/v1/agents/${id}/roles/${productId}`), who);
+    const rolesOf = async (id: string) => ((await w.as(w.http.get(`/v1/agents/${id}`), owner).expect(200)).body as { memberships: Array<{ productId: string; role: string }> }).memberships;
+
+    it('grants a role: 204 with nothing in the body, and the agent holds it at once (the token carries no role, golden rule 9)', async () => {
+      expect(await rolesOf(w.sam)).toEqual([{ productId: w.productA, role: 'SUPERVISOR' }]);
+      const res = await grant(owner, w.sam, w.productB, { role: 'AGENT' }).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect(await rolesOf(w.sam)).toEqual([{ productId: w.productA, role: 'SUPERVISOR' }, { productId: w.productB, role: 'AGENT' }]);
+    });
+
+    it('changes the role it already holds, and answers the same when it is the same role: nothing is written for a no-op', async () => {
+      await grant(owner, w.ada, w.productA, { role: 'SUPERVISOR' }).expect(204);
+      expect(await rolesOf(w.ada)).toEqual([{ productId: w.productA, role: 'SUPERVISOR' }]);
+      await w.dispatcher.drain();
+      const events = await w.count('outbox');
+      await grant(owner, w.ada, w.productA, { role: 'SUPERVISOR' }).expect(204);
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it('audits the grant and the change with the ids, the roles and the acting admin: never a name', async () => {
+      await grant(owner, w.sam, w.productB, { role: 'AGENT' }).expect(204);
+      await grant(owner, w.sam, w.productB, { role: 'PRODUCT_ADMIN' }).expect(204);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Agent', w.sam)).filter((e) => e.eventType.startsWith('identity.product-role'));
+      expect(entries.map((e) => [e.eventType, e.facts, e.productId, e.actor])).toEqual([
+        ['identity.product-role-granted', { agentId: w.sam, productId: w.productA, role: 'SUPERVISOR' }, w.productA, { type: 'AGENT', id: admin.agentId }], // the world's own grant
+        ['identity.product-role-granted', { agentId: w.sam, productId: w.productB, role: 'AGENT' }, w.productB, { type: 'AGENT', id: w.root }],
+        ['identity.product-role-changed', { agentId: w.sam, productId: w.productB, from: 'AGENT', to: 'PRODUCT_ADMIN' }, w.productB, { type: 'AGENT', id: w.root }],
+      ]);
+      expect(JSON.stringify(entries)).not.toContain('Sam Supervisor');
+    });
+
+    it('finds the product by any spelling of its id and keeps the canonical one', async () => {
+      await grant(owner, w.sam, w.productB.toUpperCase(), { role: 'AGENT' }).expect(204);
+      expect(await rolesOf(w.sam)).toContainEqual({ productId: w.productB, role: 'AGENT' });
+    });
+
+    it('revokes it: 204, and the agent leaves the teams of that product once the event is handled (a team member holds at least AGENT in the product, ADR-0017)', async () => {
+      expect(await w.teamIdsOf(w.ada)).toEqual([w.helpDeskA]);
+      await revoke(owner, w.ada, w.productA).expect(204);
+      expect(await rolesOf(w.ada)).toEqual([]);
+      await w.dispatcher.drain();
+      expect(await w.teamIdsOf(w.ada)).toEqual([]);
+      expect((await w.audit.listByAggregate('Agent', w.ada)).map((e) => e.eventType)).toContain('identity.product-role-revoked');
+    });
+
+    it('answers 404 MEMBERSHIP_NOT_FOUND for a role the agent does not hold, and for a product that is not an id, without repeating it', async () => {
+      expect(w.problem(await revoke(owner, w.ada, w.productB).expect(404))).toMatchObject({ code: 'MEMBERSHIP_NOT_FOUND', status: 404 });
+      const res = await revoke(owner, w.ada, encodeURIComponent('ada@example.test')).expect(404);
+      expect(w.problem(res).code).toBe('MEMBERSHIP_NOT_FOUND');
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('answers 404 AGENT_NOT_FOUND for an agent that does not exist or is not an id, on both routes', async () => {
+      for (const id of ['00000000-0000-7000-8000-0000000000ee', 'ada%40example.test']) {
+        expect(w.problem(await grant(owner, id, w.productA, { role: 'AGENT' }).expect(404)).code).toBe('AGENT_NOT_FOUND');
+        expect(w.problem(await revoke(owner, id, w.productA).expect(404)).code).toBe('AGENT_NOT_FOUND');
+      }
+    });
+
+    it.each([
+      ['a product that does not exist', '00000000-0000-7000-8000-0000000000ee'],
+      ['a product that is not an id', 'iBuilder'],
+    ])('answers 422 INVALID_AGENT_DATA for %s, naming the field, and writes nothing', async (_, product) => {
+      const events = await w.count('outbox');
+      expect(w.problem(await grant(owner, w.ada, product, { role: 'AGENT' }).expect(422))).toMatchObject({ code: 'INVALID_AGENT_DATA', detail: 'Invalid agent data: productId' });
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it.each([
+      ['no role', {}],
+      ['a role that does not exist', { role: 'OWNER' }],
+      ['the platform mark as a role', { role: 'PLATFORM_ADMIN' }],
+      ['another key next to the role', { role: 'AGENT', platformAdmin: true }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), writing nothing', async (_, body) => {
+      const events = await w.count('outbox');
+      expect(w.problem(await grant(owner, w.ada, w.productA, body).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    // ADR-0026: nobody administers their own roles, and the answer does not depend on whether the role exists.
+    it('refuses a platform admin that grants or revokes a role on their own account (403 SELF_ADMINISTRATION_NOT_ALLOWED), writing nothing', async () => {
+      const events = await w.count('outbox');
+      expect(w.problem(await grant(owner, w.root, w.productA, { role: 'PRODUCT_ADMIN' }).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await revoke(owner, w.root, w.productA).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await grant(owner, w.root.toUpperCase(), w.productA, { role: 'AGENT' }).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED'); // another spelling of one's own id
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it('refuses every agent that is not a platform admin (a PRODUCT_ADMIN of the product included): INSUFFICIENT_ROLE before anything is looked up', async () => {
+      const events = await w.count('outbox');
+      for (const who of await outsiders()) {
+        expect(w.problem(await grant(who, w.grace, w.productA, { role: 'SUPERVISOR' }).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect(w.problem(await revoke(who, w.grace, w.productA).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect((await grant(who, w.grace, '00000000-0000-7000-8000-0000000000ee', { role: 'AGENT' }).expect(403)).status).toBe(403); // so no oracle for the products that exist
+      }
+      expect(await rolesOf(w.grace)).toEqual([{ productId: w.productA, role: 'AGENT' }]);
+      expect(await w.count('outbox')).toBe(events + 2); // the product admin the helper registered, and its role (two events)
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await grant(await w.customer(), w.ada, w.productA, { role: 'SUPERVISOR' }).expect(401);
+      await revoke(w.service(w.serviceKeyA), w.ada, w.productA).expect(401);
+      await w.http.put(`/v1/agents/${w.ada}/roles/${w.productA}`).send({ role: 'SUPERVISOR' }).expect(401);
+      await w.http.delete(`/v1/agents/${w.ada}/roles/${w.productA}`).expect(401);
+      expect(await rolesOf(w.ada)).toEqual([{ productId: w.productA, role: 'AGENT' }]);
+    });
+  });
+
   it('keeps the agent that links an identity out of the way of the rest: the use cases are the ones the seed and the tests use', async () => {
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Via use case' }));
     expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: 'via-use-case' }));

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeProductExistence } from '../../../../test/fakes/fake-product-existence.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -32,13 +33,14 @@ describe('identity use cases', () => {
   let agents: InMemoryAgentRepository;
   let admin: ActorRef;
   let uses: ReturnType<typeof build>;
+  let products: FakeProductExistence;
 
   function build(repo: InMemoryAgentRepository) {
     const args = [repo, new AgentAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator())] as const;
     return {
       register: new RegisterAgent(...args),
       link: new LinkAgentIdentity(...args),
-      grant: new GrantProductRole(...args),
+      grant: new GrantProductRole(repo, products, args[1], args[2], args[3]),
       revoke: new RevokeProductRole(...args),
       setAdmin: new SetPlatformAdmin(...args),
       deactivate: new DeactivateAgent(...args),
@@ -48,6 +50,7 @@ describe('identity use cases', () => {
 
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
+    products = new FakeProductExistence([PRODUCT]);
     uses = build(agents);
     admin = { type: 'AGENT', agentId: 'admin-1', platformAdmin: true, memberships: [], teamIds: [] };
   });
@@ -79,6 +82,53 @@ describe('identity use cases', () => {
     expectOk(await uses.grant.execute({ actor: admin, agentId: id, productId: PRODUCT, role: 'SUPERVISOR' }));
     expect(eventTypes()).toEqual(['identity.agent-registered', 'identity.product-role-granted', 'identity.product-role-changed']);
     expect((await agents.findById(id)).unwrap().toSnapshot().memberships).toEqual([{ productId: PRODUCT, role: 'SUPERVISOR' }]);
+  });
+
+  // A role is held in a product that exists (CreateApiKey asks the same of its product). The product id arrives as text in a path: any spelling of an id is that product,
+  // and a value that is not an id never becomes a membership (the store keeps BSON UUIDs and would throw on it). The policy answers first, so only a platform admin can
+  // find out which products exist.
+  describe('the product of a role', () => {
+    it('must exist: a product the products context does not know is refused with INVALID_AGENT_DATA naming the field, writing nothing', async () => {
+      const id = await registerAgent();
+      const before = agents.outbox.length;
+      const refused = expectErr(await uses.grant.execute({ actor: admin, agentId: id, productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }), InvalidAgentDataError);
+      expect(refused.field).toBe('productId');
+      expect(agents.outbox).toHaveLength(before);
+      expect((await agents.findById(id)).unwrap().toSnapshot().memberships).toEqual([]);
+    });
+
+    it('is any spelling of the id of a product that exists, and the membership keeps the canonical one', async () => {
+      products = new FakeProductExistence(['00000000-0000-7000-8000-0000000000ab']);
+      uses = build(agents);
+      const id = await registerAgent();
+      expectOk(await uses.grant.execute({ actor: admin, agentId: id, productId: '00000000-0000-7000-8000-0000000000AB', role: 'AGENT' }));
+      expect((await agents.findById(id)).unwrap().toSnapshot().memberships).toEqual([{ productId: '00000000-0000-7000-8000-0000000000ab', role: 'AGENT' }]);
+    });
+
+    it.each([['an e-mail address', 'ada@example.test'], ['a name', 'iBuilder'], ['an empty id', '']])('is never %s: it does not become a membership, nor is the products context asked', async (_, typed) => {
+      const id = await registerAgent();
+      const asked = vi.spyOn(products, 'exists');
+      expect(expectErr(await uses.grant.execute({ actor: admin, agentId: id, productId: typed, role: 'AGENT' }), InvalidAgentDataError).field).toBe('productId');
+      expect(asked).not.toHaveBeenCalled();
+      expect((await agents.findById(id)).unwrap().toSnapshot().memberships).toEqual([]);
+    });
+
+    it('is not looked for before the policy: whoever may not administer is told so, and learns nothing about the products', async () => {
+      const id = await registerAgent();
+      const asked = vi.spyOn(products, 'exists');
+      const nobody: ActorRef = { type: 'AGENT', agentId: 'ada', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      expectErr(await uses.grant.execute({ actor: nobody, agentId: id, productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }), InsufficientRoleError);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('revoking finds the membership by any spelling of the product, and a value that is not an id is "no such role", not repeated', async () => {
+      const id = await registerAgent();
+      expectOk(await uses.grant.execute({ actor: admin, agentId: id, productId: PRODUCT, role: 'AGENT' }));
+      const refused = expectErr(await uses.revoke.execute({ actor: admin, agentId: id, productId: 'ada@example.test' }), MembershipNotFoundError);
+      expect(refused.message).not.toContain('ada@example.test');
+      expectOk(await uses.revoke.execute({ actor: admin, agentId: id, productId: PRODUCT.toUpperCase() }));
+      expect((await agents.findById(id)).unwrap().toSnapshot().memberships).toEqual([]);
+    });
   });
 
   it('RevokeProductRole revokes, and reports a missing membership', async () => {

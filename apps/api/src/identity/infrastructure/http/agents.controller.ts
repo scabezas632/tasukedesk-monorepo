@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { agentCreatedSchema, agentListSchema, agentSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '@tasuke/contracts';
-import type { Agent, AgentCreated, AgentList, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { agentCreatedSchema, agentListSchema, agentSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '@tasuke/contracts';
+import type { Agent, AgentCreated, AgentList, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -8,15 +8,20 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetAgent } from '../../application/get-agent.js';
+import { GrantProductRole } from '../../application/grant-product-role.js';
 import { LinkAgentIdentity } from '../../application/link-agent-identity.js';
 import { ListAgents } from '../../application/list-agents.js';
 import type { AgentRow } from '../../application/ports/agent.reader.js';
 import { RegisterAgent } from '../../application/register-agent.js';
+import { RevokeProductRole } from '../../application/revoke-product-role.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 
 /** The id of an agent in a path. Any text up to a bound: what is not an agent's id is "not found" (404), the same as an id that does not exist. */
 const agentPath = z.object({ id: z.string().min(1).max(100) });
 type AgentPath = z.infer<typeof agentPath>;
+/** The ids of an agent and of a product in a path: any text up to a bound, and what is not an id is refused by the use case (not repeated), as for an agent. */
+const rolePath = z.object({ id: z.string().min(1).max(100), productId: z.string().min(1).max(100) });
+type RolePath = z.infer<typeof rolePath>;
 
 /** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
 const toWire = (row: AgentRow): Agent => ({ ...row, memberships: row.memberships.map((m) => ({ ...m })), identities: row.identities.map((i) => ({ ...i })) });
@@ -33,6 +38,8 @@ export class AgentsController {
     private readonly getAgent: GetAgent,
     private readonly registerAgent: RegisterAgent,
     private readonly linkAgentIdentity: LinkAgentIdentity,
+    private readonly grantProductRole: GrantProductRole,
+    private readonly revokeProductRole: RevokeProductRole,
   ) {}
 
   /**
@@ -85,5 +92,30 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async get(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<Agent> {
     return toWire(orProblem(await this.getAgent.execute({ actor, agentId: path.id })));
+  }
+
+  /**
+   * ADR-0017: the role the agent holds in a product: granted when it has none there, changed when it has, and a no-op (204, nothing written) when it is the same. The
+   * product must exist (422 `INVALID_AGENT_DATA` otherwise). The roles are read from Tasuke at every request, so it applies at once, token or no token. Nobody grants
+   * a role to themselves (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026) and a PRODUCT_ADMIN cannot grant either: platform admins only.
+   */
+  @Put(':id/roles/:productId')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent holds that role in the product' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async grantRole(@Param({ schema: rolePath }) path: RolePath, @Body({ schema: grantProductRoleRequestSchema }) body: GrantProductRoleRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.grantProductRole.execute({ actor, agentId: path.id, productId: path.productId, role: body.role }));
+  }
+
+  /**
+   * ADR-0017: the agent holds no role in the product any more. 404 when it held none. The agent leaves the teams of that product when the event is handled (a team member
+   * holds at least AGENT in its product). Same rules as the grant: platform admins only, and never on oneself.
+   */
+  @Delete(':id/roles/:productId')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent holds no role in the product' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async revokeRole(@Param({ schema: rolePath }) path: RolePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.revokeProductRole.execute({ actor, agentId: path.id, productId: path.productId }));
   }
 }
