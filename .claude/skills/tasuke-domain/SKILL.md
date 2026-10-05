@@ -194,8 +194,10 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   asks ticketing `TeamTicketOwnershipReader` back (`TicketStoreModule`, like `AgentStoreModule`, avoids a module cycle).
 - **HTTP**: `POST /v1/tickets`, `GET /v1/tickets/:id`, `POST /v1/tickets/:id/messages`, `POST /v1/tickets/:id/notes`. Where two kinds
   of caller share a route the header that is present picks the guard (`intake-guards.ts`): `X-API-Key`, `product-key`, else an agent token.
-- Left for later slices: reopening a `SOLVED` ticket on a customer message and the follow-up ticket for `CLOSED` (the customer's
-  message on a `SOLVED` ticket still leaves it `SOLVED`), triage, `companyScope`, text search and the Slack inbox.
+- Decided in ADR-0035, not built yet: a customer message reopens a `SOLVED` ticket into the `REOPEN` status (system
+  transition), opens a linked follow-up for a `CLOSED` one and gets 409 `CONVERSATION_CLOSED` on a `DISCARDED` one;
+  `SplitTicket`; the customer's own ticket list. Until built, a `SOLVED` ticket stays `SOLVED` and a `CLOSED` one answers 409.
+- Left for later slices: triage, `companyScope`, text search and the Slack inbox.
 
 ## Transitions, discard and listings, slice 7b
 

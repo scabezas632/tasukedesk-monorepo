@@ -75,8 +75,14 @@ the tests and `docs/` in the same PR.
       another product see nothing and are told "not found". An actor that sees it but may not act gets a 403.
 - [x] Members of the owner team take a ticket; assigning another agent, or taking it from one, needs `SUPERVISOR`; the
       assignee always belongs to `ownerTeamId` (checked by the use case, after authorizing the actor).
-- [x] A `CLOSED` ticket accepts no message, note or assignment; a `SOLVED` one accepts the customer's message and stays `SOLVED`
-      (reopening on a customer message is a later slice).
+- [x] A `CLOSED` ticket accepts no message, note or assignment.
+- [ ] ADR-0035: a customer message reopens a `SOLVED` ticket into the catalog's `REOPEN` status (system transition, no
+      workflow edge); on a `CLOSED` ticket it opens a linked follow-up (`origin.kind = FOLLOW_UP`) or joins the open one;
+      on a `DISCARDED` ticket the widget/API gets 409 `CONVERSATION_CLOSED` and nothing is stored.
+- [ ] ADR-0035: `SplitTicket` copies one `PUBLIC` customer message into a new linked ticket (`origin.kind = SPLIT`); the
+      original is untouched and splitting the same message twice answers the first ticket.
+- [ ] ADR-0035: only the system notice for an email to a ticket discarded as `NOT_SUPPORT` reaches the customer outside
+      `ReplyToCustomer`: fixed template, no ticket content, at most once per ticket, never for `SPAM` or `AUTOMATED`.
 - [x] The ticket number is reserved before the ticket's transaction, outside any transaction (`session: null`), and is never
       handed out twice; a ticket that is not saved leaves a gap.
 - [x] No event, log line, span, audit entry or API error carries a message body, the contact's name or address, the sender's

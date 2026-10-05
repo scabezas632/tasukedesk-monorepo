@@ -71,7 +71,8 @@ La purga del contenido de los tickets descartados sigue la política de retenci�
 - Un ticket mal descartado se recupera por 30 días sin perder su número ni su historial.
 - El descarte no consume SLA ni ensucia las métricas, pero el SLA de un ticket restaurado incluye
   el tiempo descartado.
-- Queda por definir qué hace un mensaje entrante hilado a un ticket `DISCARDED`.
+- Qué hace un mensaje entrante hilado a un ticket `DISCARDED` lo define
+  [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §3.
 
 ## Alternativas consideradas
 - **Borrar el ticket:** elimina la evidencia y la auditoría, y no permite corregir un error.

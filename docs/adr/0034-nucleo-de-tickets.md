@@ -80,6 +80,9 @@ sus hechos, la categoría de su estado y todos los mensajes con visibilidad y au
   reasigna) recibe 403.
 
 ### 8. Estados que reciben mensajes
+> Sustituida por [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md): un `SOLVED` se reabre, un `CLOSED`
+> abre un ticket de seguimiento y un `DISCARDED` responde 409 `CONVERSATION_CLOSED`. Lo que sigue describe la slice 7a.
+
 Un ticket `CLOSED` es inmutable: rechaza mensajes, notas y asignaciones (409). Uno `SOLVED` recibe el
 mensaje del cliente y **sigue** `SOLVED`: volver a `OPEN` es una transición (condiciones y validadores del
 flujo), que llega con la evaluación del flujo en la slice siguiente. El ticket de seguimiento para un

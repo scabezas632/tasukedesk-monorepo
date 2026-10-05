@@ -15,7 +15,8 @@ mensajes públicos entrantes del cliente.
 - Outbox: eventos persistidos en la misma transacción que el agregado, con despachador en proceso
   (sin RabbitMQ todavía; ADR-0021).
 - `ticketing`: `OpenTicket`, mensajes públicos/internos, transiciones, descartar y restaurar tickets
-  (ADR-0024).
+  (ADR-0024); reapertura de `SOLVED`, ticket de seguimiento de `CLOSED`, dividir tickets y «mis tickets»
+  del cliente (ADR-0035; el aviso del sistema por correo llega con el ingreso por correo de la Fase 2).
 - `audit`: auditoría como proyección de los eventos del outbox (ADR-0021).
 - `contacts`: cadena de resolución de contacto.
 - Ingreso por API y widget básico; SDK generado.

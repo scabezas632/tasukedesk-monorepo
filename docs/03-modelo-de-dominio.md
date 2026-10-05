@@ -54,8 +54,8 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
 - Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
-- Un ticket `CLOSED` rechaza mensajes; uno `SOLVED` los recibe y **no se reabre** (ver «Mensajes de un cliente en `SOLVED` y
-  `CLOSED`», en «Transiciones, descarte y listados»).
+- Un ticket `CLOSED` no cambia. Un mensaje del cliente reabre un `SOLVED` y, en un `CLOSED`, abre un ticket de seguimiento
+  (ver «Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`», en «Transiciones, descarte y listados»).
 
 ### Transiciones, descarte y listados (slice 7b)
 
@@ -94,14 +94,14 @@ escritura cambia, así que un ticket que se asigna o se responde entre dos pági
 Páginas de 1 a 100 (25 por defecto); el cursor es texto opaco, sin firmar a propósito (quien lo edita solo elige dónde empezar:
 lo que ve lo decide la consulta). Cada fila lleva los hechos del ticket y el solicitante sin correo, que el almacén ni siquiera
 lee. Índices (todos terminan en el orden de la lista): por producto, por equipo dueño (ADR-0025), por asignado y por producto
-y categoría. Un cliente no tiene «mis tickets»: ni docs/05 ni ADR-0023 ni ADR-0032 lo definen.
+y categoría. El cliente también lista sus tickets («mis tickets», ADR-0035 §6): solo los suyos, en el producto de su token.
 
-**Mensajes de un cliente en `SOLVED` y `CLOSED`.** Siguen como en ADR-0034 §8: `SOLVED` los recibe y no se reabre, `CLOSED` los
-rechaza (409). Los documentos no lo definen sin ambigüedad: ADR-0020 dice que `Resuelto → En progreso` cubre «el cliente vuelve
-a escribir» solo para el flujo por defecto (un flujo propio puede no tener esa arista ni ese estado), docs/05 pone «cliente
-responde en `WAITING_CUSTOMER` → pasa a `OPEN`» entre las automatizaciones de la Fase 4, no se dice si las condiciones del flujo
-valen para una transición del sistema (no tiene rol, asignado ni equipo) y nada define el ticket de seguimiento de un `CLOSED`
-(vínculo, número, qué se copia). Queda abierto.
+**Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`** (ADR-0035, sustituye ADR-0034 §8). En un `SOLVED`, el mensaje se
+agrega y el sistema reabre el ticket hacia el estado con el rol `REOPEN`, sin pasar por las aristas del flujo. En un `CLOSED`,
+abre un ticket de seguimiento vinculado (`origin.kind = FOLLOW_UP`), o se agrega al seguimiento abierto si ya existe. En un
+`DISCARDED`, el widget y la API reciben 409 `CONVERSATION_CLOSED` y el mensaje no se guarda; por correo (Fase 2) se guarda sin
+reabrir y, si el motivo fue `NOT_SUPPORT`, el cliente recibe un único aviso del sistema. Un problema nuevo en el mismo hilo lo
+separa el agente con `SplitTicket` (`origin.kind = SPLIT`).
 
 **Estados archivados.** Se hizo lo que ADR-0027 define: las transiciones hacia un estado archivado no están disponibles y un
 ticket en un estado archivado conserva su categoría y sale por las aristas de su versión. Queda abierto cómo se migran los tickets
