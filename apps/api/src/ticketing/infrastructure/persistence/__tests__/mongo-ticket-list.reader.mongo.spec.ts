@@ -52,6 +52,62 @@ describe('MongoTicketListReader', () => {
     await Promise.all([tickets.deleteMany({}), outbox.deleteMany({})]);
   };
 
+  /** The customer whose tickets the plan tests look for: a few among many. */
+  const PLAN_CONTACT = '00000000-0000-7000-8000-0000000000c9';
+  const PLAN_CONTACT_TICKETS = 5; // in product A; the same customer has 2 more in product B
+  const PLAN_BASE = new Date('2026-06-01T12:00:00.000Z').getTime();
+
+  /**
+   * The data the plan tests choose with. On an EMPTY collection every candidate index costs the same and the planner's pick says nothing, so a test that
+   * asserts the plan there would pass for a bad index too. Here the customer's tickets are a few among a hundred and more of other customers, teams and
+   * products, so the only plan that reads little is the one that starts from the two equalities of the customer's query, and the stats say how little.
+   */
+  const seedForPlans = async (): Promise<void> => {
+    await reset();
+    const ids = new FakeIdGenerator();
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const template = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1)),
+          productId: PRODUCT_A,
+          ownerTeamId: TEAM_1,
+          statusId: STATUS_NEW,
+          workflowVersion: 1,
+          source: 'API',
+          contactId: CONTACT,
+          contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+          firstMessageId: ctx.nextId(),
+        },
+        ctx,
+      ),
+    );
+    expectOk(await repository.save(template));
+    const base = (await tickets.collection.findOne({})) as Record<string, unknown>;
+    await tickets.collection.deleteMany({});
+    const teams = [TEAM_1, TEAM_2, TEAM_3];
+    const docs: Array<Record<string, unknown>> = [];
+    for (let i = 0; i < 120; i += 1) {
+      const own = i < PLAN_CONTACT_TICKETS * 6 && i % 6 === 0; // 5 of the customer's, among the OLDEST of product A: a plan that walks the product newest first has to read nearly all of them
+      const productB = !own && i % 5 === 0;
+      const at = new Date(PLAN_BASE + i * 60_000);
+      docs.push({
+        ...base,
+        _id: toBinary(ids.next()),
+        number: `IBU-${1000 + i}`,
+        productId: toBinary(productB ? PRODUCT_B : PRODUCT_A),
+        ownerTeamId: toBinary(teams[i % 3] as string),
+        assigneeId: i % 4 === 0 ? toBinary(ADA) : null,
+        statusCategory: i % 2 === 0 ? 'NEW' : 'OPEN',
+        contactId: toBinary(own ? PLAN_CONTACT : ids.next()),
+        createdAt: at,
+        lastMessageAt: at,
+      });
+    }
+    for (let i = 0; i < 2; i += 1) docs.push({ ...base, _id: toBinary(ids.next()), number: `IBU-${2000 + i}`, productId: toBinary(PRODUCT_B), contactId: toBinary(PLAN_CONTACT), createdAt: new Date(PLAN_BASE + i * 60_000), lastMessageAt: new Date(PLAN_BASE + i * 60_000) });
+    await tickets.collection.insertMany(docs);
+  };
+
   ticketListReaderContract(() => Promise.resolve({ reader, tickets: repository, reset }));
 
   describe('what it asks the store', () => {
@@ -159,7 +215,7 @@ describe('MongoTicketListReader', () => {
       ['the second page of the inbox', { scope: asAgent, assignee: { agentId: ADA }, after }],
       ['the second page of a mixed scope', { scope: mixed, after }],
     ])('%s', async (_, criteria) => {
-      await reset();
+      await seedForPlans(); // an empty collection would let any index win: see `seedForPlans`
       const text = await plan(criteria);
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
@@ -182,23 +238,28 @@ describe('MongoTicketListReader', () => {
   // customer's tickets in order and stops at the limit: never a scan and never a sort of what it found.
   describe('my tickets: the query of the customer is answered by an index, in order, and reads what a customer may see', () => {
     const CONTACT_ID = '00000000-0000-7000-8000-0000000000c9';
-    const plan = async (criteria: Omit<ContactTicketListCriteria, 'limit'>): Promise<string> => {
+    const plan = async (criteria: Omit<ContactTicketListCriteria, 'limit'>): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = contactTicketListFilter({ ...criteria, limit: 25 });
       expect(filter).toBeDefined();
-      const explained = (await tickets.collection.find(filter as object, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
-      return JSON.stringify(explained.queryPlanner.winningPlan);
+      const explained = (await tickets.collection.find(filter as object, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('executionStats')) as {
+        queryPlanner: { winningPlan: unknown };
+        executionStats: { totalDocsExamined: number; nReturned: number };
+      };
+      return { text: JSON.stringify(explained.queryPlanner.winningPlan), examined: explained.executionStats.totalDocsExamined, returned: explained.executionStats.nReturned };
     };
 
     it.each<[string, Omit<ContactTicketListCriteria, 'limit'>]>([
       ['the first page', { contactId: CONTACT_ID, productId: PRODUCT_A }],
       ['the second page', { contactId: CONTACT_ID, productId: PRODUCT_A, after: { createdAt: new Date('2026-06-01T12:30:00.000Z'), id: '00000000-0000-7000-8000-000000000100' } }],
-    ])('%s: an index scan, no collection scan and no sort stage', async (_, criteria) => {
-      await reset();
-      const text = await plan(criteria);
+    ])('%s: an index scan, no collection scan and no sort stage, and it reads only the customer\'s tickets', async (_, criteria) => {
+      await seedForPlans(); // the customer's tickets are a few among 120 of others: see `seedForPlans`
+      const { text, examined, returned } = await plan(criteria);
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
       expect(text).not.toContain('"stage":"SORT"');
       expect(text).toContain('contactId_1_productId_1_createdAt_-1__id_-1');
+      // The plan is not just shaped like an index scan: it is the one that reads little. Only the customer's tickets of this product are read, all of them returned.
+      expect([examined, returned]).toEqual([PLAN_CONTACT_TICKETS, PLAN_CONTACT_TICKETS]);
     });
 
     it('answers no query at all for a contact, a product or a cursor that is not an id', () => {
