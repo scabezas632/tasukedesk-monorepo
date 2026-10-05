@@ -219,6 +219,74 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
+  describe('transitionTo (the workflow decides whether a ticket may move; the aggregate moves it and keeps what must stay true)', () => {
+    const NEXT = '00000000-0000-7000-8000-0000000000c2';
+
+    it('puts the ticket in the status and its category, on the same workflow version, and records who it was and who it is now', () => {
+      const ticket = loaded();
+      expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.OPEN }, ctx()));
+      expect(ticket.toSnapshot().state).toEqual({ type: 'PRODUCT', statusId: NEXT, statusCategory: 'OPEN', workflowVersion: 1 });
+      expect(eventsOf(ticket)).toEqual([
+        ['ticketing.ticket-status-changed', { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: NEXT, from: 'NEW', to: 'OPEN', workflowVersion: 1 }],
+      ]);
+    });
+
+    it('moves nothing else: the assignee, the counters and the last message instant stay', () => {
+      const ticket = loaded({ assigneeId: AGENT });
+      const before = ticket.toSnapshot();
+      expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.WAITING_CUSTOMER }, ctx()));
+      expect(ticket.toSnapshot()).toEqual({ ...before, state: { ...before.state, statusId: NEXT, statusCategory: 'WAITING_CUSTOMER' } });
+    });
+
+    it.each([
+      [StatusCategory.OPEN, StatusCategory.SOLVED],
+      [StatusCategory.SOLVED, StatusCategory.OPEN],
+      [StatusCategory.ON_HOLD, StatusCategory.OPEN],
+      [StatusCategory.SOLVED, StatusCategory.CLOSED],
+    ])('records the categories on either side: %s to %s', (from, to) => {
+      const ticket = loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: from, workflowVersion: 1 } });
+      expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: to }, ctx()));
+      expect(ticket.peekEvents()[0]?.payload).toMatchObject({ from, to });
+    });
+
+    it('is idempotent: moving to the status it is in changes nothing and records nothing', () => {
+      const ticket = loaded();
+      const before = ticket.toSnapshot();
+      expectOk(ticket.transitionTo({ statusId: STATUS, statusCategory: StatusCategory.NEW }, ctx()));
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a CLOSED ticket, a DISCARDED one and one in triage, changing nothing: none of them has a workflow to move along', () => {
+      const closed = loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } });
+      expect(expectErr(closed.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.OPEN }, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect(expectErr(triage.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.OPEN }, ctx()), TicketNotModifiableError).reason).toBe('PENDING_TRIAGE');
+      for (const ticket of [closed, triage]) expect(ticket.peekEvents()).toEqual([]);
+      expect(closed.toSnapshot().state).toMatchObject({ statusId: STATUS });
+    });
+
+    it.each([
+      ['a status that is not a UUID', { statusId: 'en-progreso', statusCategory: StatusCategory.OPEN }, 'statusId'],
+      ['a category outside the fixed set', { statusId: NEXT, statusCategory: 'DONE' }, 'statusCategory'],
+      ['a category in lower case', { statusId: NEXT, statusCategory: 'open' }, 'statusCategory'],
+    ])('refuses %s, changing nothing', (_, move, field) => {
+      const ticket = loaded();
+      const before = ticket.toSnapshot();
+      expect(expectErr(ticket.transitionTo(move as never, ctx()), InvalidTicketDataError).field).toBe(field);
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    // Golden rules 5 and 7: the event names statuses by id and category, never by name, and nobody's data.
+    it('never puts a name, an address or the number in the event', () => {
+      const ticket = loaded();
+      expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.OPEN }, ctx()));
+      const text = JSON.stringify(ticket.peekEvents());
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, 'IBU-1042', 'canary']) expect(text).not.toContain(secret);
+    });
+  });
+
   describe('snapshots', () => {
     it('reloads exactly what was stored, with the version it was stored with and no events recorded', () => {
       const original = aTicket({ topicId: TOPIC, externalId: SECRET_EXTERNAL });

@@ -3,7 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { StatusCategory } from '../../shared/kernel/status-category.js';
+import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
 import { DEFAULT_PRIORITY, isTicketPriority, isTicketSource, TicketStateType } from './ticket-vocabulary.js';
@@ -49,6 +49,12 @@ export interface TicketSnapshot {
   messageCount: number;
 }
 
+/** Where a ticket goes when it moves: a status of its product and the category of that status, which the caller read (the aggregate does not know the catalog). */
+export interface StatusMove {
+  readonly statusId: string;
+  readonly statusCategory: StatusCategory;
+}
+
 export interface OpenTicketInput {
   readonly number: TicketNumber;
   readonly productId: string;
@@ -69,6 +75,7 @@ export interface OpenTicketInput {
 
 export const TICKET_OPENED = 'ticketing.ticket-opened';
 export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
+export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
 
 const MAX_EXTERNAL_ID = 200;
 const MAX_NAME = 200;
@@ -226,6 +233,35 @@ export class Ticket extends AggregateRoot<string> {
     this.state = { ...this.state, assigneeId: agentId };
     this.record(
       eventOf(TICKET_ASSIGNED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: agentId }, ctx),
+    );
+    return Ok(undefined);
+  }
+
+  /**
+   * Moves the ticket to another status of its workflow (docs/03, docs/04). Whether it MAY move (the transition is in the version it
+   * runs on, its conditions hold for the actor, its validators pass, the target is not archived) is the use case's to decide: the
+   * workflow belongs to another context and the validators ask about other aggregates. What the ticket keeps is what must stay true
+   * of itself: a CLOSED ticket is immutable (docs/03), a DISCARDED one or one in triage is in no workflow, the status is an id and
+   * its category one of the fixed set. The version of the workflow it runs on does not change when it moves. Idempotent: the status
+   * it is in changes nothing and records nothing.
+   */
+  transitionTo(move: StatusMove, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    const current = this.state.state;
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
+    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    if (current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
+    if (!isCanonicalUuid(move.statusId)) return invalid('statusId');
+    if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
+    if (current.statusId === move.statusId) return Ok(undefined);
+    const productId = this.state.productId as string; // a product ticket always has one
+    this.state = { ...this.state, state: { ...current, statusId: move.statusId, statusCategory: move.statusCategory } };
+    this.record(
+      eventOf(
+        TICKET_STATUS_CHANGED,
+        { type: 'Ticket', id: this.id, productId },
+        { ticketId: this.id, productId, fromStatusId: current.statusId, toStatusId: move.statusId, from: current.statusCategory, to: move.statusCategory, workflowVersion: current.workflowVersion },
+        ctx,
+      ),
     );
     return Ok(undefined);
   }

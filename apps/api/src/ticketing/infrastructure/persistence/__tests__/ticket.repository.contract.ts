@@ -23,6 +23,7 @@ export const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 export const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 export const TEAM = '00000000-0000-7000-8000-0000000000b1';
 export const STATUS = '00000000-0000-7000-8000-0000000000c1';
+export const NEXT_STATUS = '00000000-0000-7000-8000-0000000000c2';
 export const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 export const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 export const TOPIC = '00000000-0000-7000-8000-0000000000f1';
@@ -96,6 +97,16 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expectOk(await world.repository.save(loaded));
       expect(await world.outboxRows()).toBe(2); // + ticket-assigned
       expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, assigneeId: AGENT });
+    });
+
+    it('saves a ticket that moved to another status with its new status and category, and the event of the move, once', async () => {
+      const ticket = aTicket();
+      expectOk(await world.repository.save(ticket));
+      const loaded = await stored(ticket);
+      expectOk(loaded.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.OPEN }, ctx));
+      expectOk(await world.repository.save(loaded));
+      expect(await world.outboxRows()).toBe(2); // ticket-opened + ticket-status-changed
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, state: { type: 'PRODUCT', statusId: NEXT_STATUS, statusCategory: 'OPEN', workflowVersion: 1 } });
     });
 
     it('returns Err(ConcurrencyError) on a stale write, keeping the stored state and writing no event', async () => {
