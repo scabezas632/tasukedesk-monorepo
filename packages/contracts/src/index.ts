@@ -19,3 +19,13 @@ export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { accessTokenSchema, exchangeTokenRequestSchema } from './auth.js';
 export type { AccessToken, ExchangeTokenRequest } from './auth.js';
+export {
+  agentTicketViewSchema,
+  customerTicketViewSchema,
+  messageCreatedSchema,
+  openTicketRequestSchema,
+  ticketMessageRequestSchema,
+  ticketOpenedSchema,
+  ticketViewSchema,
+} from './tickets.js';
+export type { AgentTicketView, CustomerTicketView, MessageCreated, OpenTicketRequest, TicketMessageRequest, TicketOpened, TicketView } from './tickets.js';

@@ -1,0 +1,106 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
+/** What a message may hold: generous for an e-mail, small enough that a request cannot be used to fill the store. The domain checks it again (it owns the rule). */
+const MAX_BODY = 20_000;
+const body = z.string().min(1).max(MAX_BODY);
+
+const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+/** Slack is not an intake source: ADR-0033 is only a proposal. */
+const source = z.enum(['WEB', 'EMAIL', 'API']);
+const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+
+/**
+ * Who a product backend opens a ticket for: an address and, when it has one, a name. PERSONAL DATA, so it only ever reaches the
+ * contacts context. A customer on the widget sends none: their token says who they are.
+ */
+const requester = z.strictObject({ email: z.string().min(3).max(254), displayName: z.string().min(1).max(200).optional() });
+
+/**
+ * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
+ * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
+ * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
+ * being quietly ignored. `externalId` is the sender's own id for the request: a retry with the same one answers the same ticket.
+ * A backend must name the `requester`; for a customer it is not read.
+ */
+export const openTicketRequestSchema = z
+  .strictObject({
+    body,
+    externalId: z.string().min(1).max(200).optional(),
+    topicId: id.optional(),
+    requester: requester.optional(),
+  })
+  .meta({ id: 'OpenTicketRequest' });
+export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;
+
+/** What a request that opened (or, retried, found) a ticket answers: its id and the number people use. */
+export const ticketOpenedSchema = z.object({ id, number: z.string() }).meta({ id: 'TicketOpened' });
+export type TicketOpened = z.infer<typeof ticketOpenedSchema>;
+
+/**
+ * The body of `POST /v1/tickets/:id/messages` (a customer message, PUBLIC) and of `POST /v1/tickets/:id/notes` (an agent's internal
+ * note). Only the text: the visibility comes from the route and the author from who calls.
+ */
+export const ticketMessageRequestSchema = z.strictObject({ body }).meta({ id: 'TicketMessageRequest' });
+export type TicketMessageRequest = z.infer<typeof ticketMessageRequestSchema>;
+
+export const messageCreatedSchema = z.object({ id }).meta({ id: 'MessageCreated' });
+export type MessageCreated = z.infer<typeof messageCreatedSchema>;
+
+/**
+ * What the customer who owns a ticket reads (golden rules 2 and 7): the ticket and its PUBLIC messages, and nothing more. No status
+ * (the labels a customer sees are still an open decision), assignee, team or counters, and no time of last activity, because each of
+ * them would tell the customer how many internal notes there are or when one was added. A response schema is an allowlist: a key that
+ * is not declared is stripped on its way out, so adding one to the use case never leaks it.
+ */
+export const customerTicketViewSchema = z
+  .object({
+    viewer: z.literal('CONTACT'),
+    id,
+    number: z.string(),
+    createdAt: instant,
+    messages: z.array(z.object({ id, author: z.enum(['CUSTOMER', 'SUPPORT']), body: z.string(), createdAt: instant })),
+  })
+  .meta({ id: 'CustomerTicketView' });
+export type CustomerTicketView = z.infer<typeof customerTicketViewSchema>;
+
+/**
+ * What an agent that sees the ticket reads: its facts, the requester WITHOUT an address (golden rule 7: minimal personal data) and
+ * every message with its visibility and author. Messages are the text people wrote: they are personal data, and only agents of the
+ * product that sees the ticket get them.
+ */
+export const agentTicketViewSchema = z
+  .object({
+    viewer: z.literal('AGENT'),
+    id,
+    number: z.string(),
+    productId: id,
+    ownerTeamId: id,
+    assigneeId: id.nullable(),
+    statusId: id,
+    statusCategory,
+    workflowVersion: z.number().int().min(1),
+    priority,
+    topicId: id.nullable(),
+    source,
+    contact: z.object({ contactId: id, displayName: z.string(), companyId: id.nullable() }),
+    createdAt: instant,
+    lastMessageAt: instant,
+    messageCount: z.number().int().min(0),
+    messages: z.array(
+      z.object({
+        id,
+        visibility: z.enum(['PUBLIC', 'INTERNAL']),
+        author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }),
+        body: z.string(),
+        createdAt: instant,
+      }),
+    ),
+  })
+  .meta({ id: 'AgentTicketView' });
+export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
+
+/** `GET /v1/tickets/:id`: the customer's view or the agent's, told apart by `viewer`. */
+export const ticketViewSchema = z.discriminatedUnion('viewer', [customerTicketViewSchema, agentTicketViewSchema]).meta({ id: 'TicketView' });
+export type TicketView = z.infer<typeof ticketViewSchema>;
