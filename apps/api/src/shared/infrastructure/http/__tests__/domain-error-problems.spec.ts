@@ -34,8 +34,11 @@ import {
   ProductNotAcceptingTicketsError,
   RequesterConflictError,
   TicketAlreadyExistsError,
+  TicketDiscardNotAllowedError,
+  TicketNotDiscardableError,
   TicketNotFoundError,
   TicketNotModifiableError,
+  TicketNotRestorableError,
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
@@ -146,6 +149,9 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new InvalidTransitionError('NOT_IN_WORKFLOW'), 409, 'Invalid transition', 'INVALID_TRANSITION'],
     [new TransitionNotAllowedError(), 403, 'Transition not allowed', 'TRANSITION_NOT_ALLOWED'],
     [new TransitionValidationFailedError('NO_OPEN_ESCALATIONS'), 409, 'Transition validation failed', 'TRANSITION_VALIDATION_FAILED'],
+    [new TicketNotDiscardableError('NOT_NEW'), 409, 'Ticket not discardable', 'TICKET_NOT_DISCARDABLE'],
+    [new TicketNotRestorableError('WINDOW_EXPIRED'), 409, 'Ticket not restorable', 'TICKET_NOT_RESTORABLE'],
+    [new TicketDiscardNotAllowedError(), 403, 'Ticket discard not allowed', 'TICKET_DISCARD_NOT_ALLOWED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });

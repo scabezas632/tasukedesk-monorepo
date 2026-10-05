@@ -24,6 +24,11 @@ export interface TicketDoc extends VersionedDoc {
   /** The category of `statusId`, kept next to it (it never changes): what listings filter by. Only for `PRODUCT`, like the two others. */
   statusCategory: string | null;
   workflowVersion: number | null;
+  /**
+   * Only for `DISCARDED` (ADR-0024), null otherwise: why and when it was discarded and the place it was in (what a restore needs), which is
+   * where the three fields above went. Not personal data: a reason from a closed set, an instant and ids.
+   */
+  discard: { reason: string; discardedAt: Date; previous: { statusId: Binary; statusCategory: string; workflowVersion: number } } | null;
   priority: string;
   topicId: Binary | null;
   source: string;
@@ -43,6 +48,25 @@ const PiiSchema = new Schema<TicketDoc['contact']['pii']>(
   {
     displayName: { type: String, required: true },
     email: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const DiscardSchema = new Schema<NonNullable<TicketDoc['discard']>>(
+  {
+    reason: { type: String, required: true },
+    discardedAt: { type: Date, required: true },
+    previous: {
+      type: new Schema<NonNullable<TicketDoc['discard']>['previous']>(
+        {
+          statusId: { type: Schema.Types.UUID, required: true },
+          statusCategory: { type: String, required: true },
+          workflowVersion: { type: Number, required: true },
+        },
+        { _id: false },
+      ),
+      required: true,
+    },
   },
   { _id: false },
 );
@@ -67,6 +91,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     statusId: { type: Schema.Types.UUID, required: false, default: null },
     statusCategory: { type: String, required: false, default: null },
     workflowVersion: { type: Number, required: false, default: null },
+    discard: { type: DiscardSchema, required: false, default: null },
     priority: { type: String, required: true },
     topicId: { type: Schema.Types.UUID, required: false, default: null },
     source: { type: String, required: true },

@@ -4,7 +4,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
-  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory';
+  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -111,6 +111,37 @@ export class TransitionValidationFailedError extends DomainError {
   readonly code = 'TRANSITION_VALIDATION_FAILED';
   constructor(readonly validator: 'NO_OPEN_ESCALATIONS') {
     super(`The transition was refused by its validator: ${validator}`);
+  }
+}
+
+/**
+ * The ticket cannot be discarded (ADR-0024): it is not in a status of category NEW (`NOT_NEW`), somebody already answered it in public
+ * (`HAS_PUBLIC_REPLY`, in any delivery state, cancelled ones included), it is already discarded, or it is in triage, whose branch of the
+ * ADR belongs to the triage team and is not built yet (`PENDING_TRIAGE`).
+ */
+export class TicketNotDiscardableError extends DomainError {
+  readonly code = 'TICKET_NOT_DISCARDABLE';
+  constructor(readonly reason: 'NOT_NEW' | 'HAS_PUBLIC_REPLY' | 'ALREADY_DISCARDED' | 'PENDING_TRIAGE') {
+    super(`The ticket cannot be discarded: ${reason}`);
+  }
+}
+
+/** Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). */
+export class TicketNotRestorableError extends DomainError {
+  readonly code = 'TICKET_NOT_RESTORABLE';
+  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED') {
+    super(`The ticket cannot be restored: ${reason}`);
+  }
+}
+
+/**
+ * Who discards and restores a product ticket (ADR-0024, ADR-0025): the members of its owner team, with at least AGENT in the product.
+ * The ones who see the ticket (a SUPERVISOR outside the team, the customer) know it exists, so they are refused instead of told "not found".
+ */
+export class TicketDiscardNotAllowedError extends DomainError {
+  readonly code = 'TICKET_DISCARD_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot discard or restore this ticket');
   }
 }
 

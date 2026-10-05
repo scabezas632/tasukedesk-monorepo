@@ -66,8 +66,11 @@ import {
   ProductNotAcceptingTicketsError,
   RequesterConflictError,
   TicketAlreadyExistsError,
+  TicketDiscardNotAllowedError,
+  TicketNotDiscardableError,
   TicketNotFoundError,
   TicketNotModifiableError,
+  TicketNotRestorableError,
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
@@ -151,6 +154,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidTransitionError, 409, 'Invalid transition'],
   [TransitionNotAllowedError, 403, 'Transition not allowed'],
   [TransitionValidationFailedError, 409, 'Transition validation failed'],
+  [TicketNotDiscardableError, 409, 'Ticket not discardable'],
+  [TicketNotRestorableError, 409, 'Ticket not restorable'],
+  [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

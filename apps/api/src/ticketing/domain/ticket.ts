@@ -6,9 +6,9 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
-import { DEFAULT_PRIORITY, isTicketPriority, isTicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
-import { InvalidTicketDataError, TicketNotModifiableError } from './ticketing.errors.js';
+import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketStateType } from './ticket-vocabulary.js';
+import type { DiscardReason, ProductPlace, TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotRestorableError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
 /**
@@ -55,11 +55,11 @@ export interface StatusMove {
   readonly statusCategory: StatusCategory;
 }
 
-/** Where a product ticket is: the status, its category and the workflow version it runs on. */
-export interface ProductPlace {
-  readonly statusId: string;
-  readonly statusCategory: StatusCategory;
-  readonly workflowVersion: number;
+/** What a ticket remembers of being discarded (ADR-0024): why, when, and the place it was in, which restoring it needs. */
+export interface DiscardInfo {
+  readonly reason: DiscardReason;
+  readonly discardedAt: Date;
+  readonly previous: ProductPlace;
 }
 
 export interface OpenTicketInput {
@@ -83,6 +83,12 @@ export interface OpenTicketInput {
 export const TICKET_OPENED = 'ticketing.ticket-opened';
 export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
 export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
+export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
+export const TICKET_RESTORED = 'ticketing.ticket-restored';
+
+/** ADR-0024: a discarded ticket can be restored for 30 days. */
+export const RESTORE_WINDOW_DAYS = 30;
+const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 86_400_000;
 
 const MAX_EXTERNAL_ID = 200;
 const MAX_NAME = 200;
@@ -103,10 +109,10 @@ export function cleanExternalId(raw: string): string | undefined {
 
 /**
  * The customer-facing case (docs/03). The help desk owns it (`ownerTeamId`, ADR-0025), it runs on one version of its product's
- * workflow, and its status, assignee and counters are all it keeps: messages are their own aggregate in their own collection,
- * and the ticket only counts them. This slice opens tickets, counts messages and assigns them; moving a ticket between statuses
- * (transitions, with their conditions and validators), triage and discarding come with the next one, so the model of the two system
- * states exists here and no behavior reaches them yet.
+ * workflow, and its status (with its category), assignee and counters are all it keeps: messages are their own aggregate in their own
+ * collection, and the ticket only counts them. It is opened, counts messages, is assigned, moves between statuses (the use case
+ * evaluates the conditions and validators of the workflow), is discarded and restored (ADR-0024). Triage is modelled (`PENDING_TRIAGE`)
+ * and no behavior reaches it yet.
  *
  * Rules that span aggregates are the use cases' (the assignee belongs to the owner team; the topic belongs to the product).
  * The ticket does not know status categories: the caller reads the category of its status and hands it in where it matters.
@@ -285,6 +291,54 @@ export class Ticket extends AggregateRoot<string> {
     return Ok({ statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion });
   }
 
+  /**
+   * Takes the ticket out of every workflow, for a reason (ADR-0024). Allowed for a product ticket whose status is of category NEW:
+   * the category, never the name of the status. That nobody has answered it publicly (and who may discard it) are not the ticket's
+   * to know: they come from the messages and from the roles, so the use case checks them. It is never deleted: it keeps why, when
+   * and where it was, and the customer is not told. One in triage has its own branch (the triage team), not built yet.
+   */
+  discard(reason: string, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotDiscardableError> {
+    if (!isDiscardReason(reason)) return invalid('reason');
+    const current = this.state.state;
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotDiscardableError('ALREADY_DISCARDED'));
+    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotDiscardableError('PENDING_TRIAGE'));
+    if (current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
+    const productId = this.state.productId as string; // a product ticket always has one
+    this.state = {
+      ...this.state,
+      state: { type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous: { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion } },
+    };
+    this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: current.statusId }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * Gives a discarded ticket back to the workflow, in the place it is given, within 30 days of the discard (ADR-0024: the window is
+   * measured from the discard; exactly 30 days is still inside). The place is the status it had, or the product's default NEW status
+   * when that one was archived since: which one is the use case's to say, because the catalog is another context's. It must be a
+   * NEW status: a restored ticket is a ticket nobody has worked on. Nothing else changes: its number, its messages and its
+   * creation instant (so the SLA still counts from the creation) stay.
+   */
+  restore(place: ProductPlace, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotRestorableError> {
+    const current = this.state.state;
+    if (current.type !== TicketStateType.DISCARDED) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
+    if (ctx.now.getTime() - current.discardedAt.getTime() > RESTORE_WINDOW_MS) return Err(new TicketNotRestorableError('WINDOW_EXPIRED'));
+    if (!isCanonicalUuid(place.statusId)) return invalid('statusId');
+    if (place.statusCategory !== StatusCategory.NEW) return invalid('statusCategory');
+    if (!Number.isSafeInteger(place.workflowVersion) || place.workflowVersion < 1) return invalid('workflowVersion');
+    const productId = this.state.productId as string; // a discarded ticket was a product ticket
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: place.statusId, statusCategory: place.statusCategory, workflowVersion: place.workflowVersion } };
+    this.record(eventOf(TICKET_RESTORED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, statusId: place.statusId, workflowVersion: place.workflowVersion }, ctx));
+    return Ok(undefined);
+  }
+
+  /** Why, when and from where the ticket was discarded, as a copy; `undefined` for a ticket that is not discarded. */
+  discardInfo(): DiscardInfo | undefined {
+    const current = this.state.state;
+    if (current.type !== TicketStateType.DISCARDED) return undefined;
+    return { reason: current.reason, discardedAt: new Date(current.discardedAt), previous: { ...current.previous } };
+  }
+
   toSnapshot(): TicketSnapshot {
     return copy({ ...this.state, version: this.version });
   }
@@ -298,10 +352,14 @@ export class Ticket extends AggregateRoot<string> {
   }
 }
 
+function copyState(state: TicketState): TicketState {
+  return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: { ...state.previous } } : { ...state };
+}
+
 function copy(snapshot: TicketSnapshot): TicketSnapshot {
   return {
     ...snapshot,
-    state: { ...snapshot.state },
+    state: copyState(snapshot.state),
     contact: { ...snapshot.contact },
     createdAt: new Date(snapshot.createdAt),
     firstResponseAt: snapshot.firstResponseAt === null ? null : new Date(snapshot.firstResponseAt),

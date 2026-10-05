@@ -109,6 +109,23 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, state: { type: 'PRODUCT', statusId: NEXT_STATUS, statusCategory: 'OPEN', workflowVersion: 1 } });
     });
 
+    it('saves a ticket that was discarded with why, when and where it was, then one that was restored, each with its event', async () => {
+      const ticket = aTicket({ topicId: TOPIC });
+      expectOk(await world.repository.save(ticket));
+      const discarded = await stored(ticket);
+      expectOk(discarded.discard('NOT_SUPPORT', ctx));
+      expectOk(await world.repository.save(discarded));
+      expect(await world.outboxRows()).toBe(2); // ticket-opened + ticket-discarded
+      const reloaded = await stored(ticket);
+      expect(reloaded.toSnapshot()).toMatchObject({ version: 2, state: { type: 'DISCARDED', reason: 'NOT_SUPPORT', discardedAt: ctx.now, previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } });
+      expect(reloaded.discardInfo()).toEqual({ reason: 'NOT_SUPPORT', discardedAt: ctx.now, previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } });
+      expectOk(reloaded.restore({ statusId: NEXT_STATUS, statusCategory: StatusCategory.NEW, workflowVersion: 2 }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect(await world.outboxRows()).toBe(3); // + ticket-restored
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, topicId: TOPIC, state: { type: 'PRODUCT', statusId: NEXT_STATUS, statusCategory: 'NEW', workflowVersion: 2 } });
+      expect((await stored(ticket)).discardInfo()).toBeUndefined(); // the discard data does not outlive the discard
+    });
+
     it('returns Err(ConcurrencyError) on a stale write, keeping the stored state and writing no event', async () => {
       const ticket = aTicket();
       expectOk(await world.repository.save(ticket));

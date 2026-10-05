@@ -8,7 +8,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { cleanExternalId, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
-import { InvalidTicketDataError, TicketNotModifiableError } from '../ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotRestorableError } from '../ticketing.errors.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -22,6 +22,15 @@ const OTHER_AGENT = '00000000-0000-7000-8000-0000000000e2';
 const SECRET_EMAIL = 'canary.person@acme.example.com';
 const SECRET_NAME = 'Canary Person';
 const SECRET_EXTERNAL = 'ext-canary-7';
+
+/** The state of a ticket that was discarded on the 1st of June at noon, from the NEW status it was in (ADR-0024). */
+const DISCARDED_AT = new Date('2026-06-01T12:00:00.000Z');
+const DISCARDED_STATE = {
+  type: 'DISCARDED',
+  reason: 'SPAM',
+  discardedAt: DISCARDED_AT,
+  previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 },
+} as const;
 
 const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -165,7 +174,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
 
     it('refuses a message in a DISCARDED ticket', () => {
-      const ticket = loaded({ state: { type: 'DISCARDED' } });
+      const ticket = loaded({ state: DISCARDED_STATE });
       expect(expectErr(ticket.acceptMessage(undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
     });
 
@@ -208,7 +217,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     it('refuses a CLOSED ticket, a DISCARDED one and one that has no owner team yet (triage), changing nothing', () => {
       const closed = loaded();
       expect(expectErr(closed.assign(AGENT, StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
-      const discarded = loaded({ state: { type: 'DISCARDED' } });
+      const discarded = loaded({ state: DISCARDED_STATE });
       expect(expectErr(discarded.assign(AGENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
       const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
       expect(expectErr(triage.assign(AGENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('PENDING_TRIAGE');
@@ -287,6 +296,120 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
+  describe('discard (ADR-0024: a product ticket in a NEW status, for one of three reasons; the use case checks who and the public replies)', () => {
+    it('puts the ticket in the system state DISCARDED, remembering why, when and the place it was in, and records it', () => {
+      const ticket = loaded({ assigneeId: AGENT });
+      expectOk(ticket.discard('SPAM', ctx()));
+      expect(ticket.toSnapshot().state).toEqual({ type: 'DISCARDED', reason: 'SPAM', discardedAt: clock.now(), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } });
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-discarded', { ticketId: ticket.id, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS }]]);
+      expect(ticket.peekEvents()[0]).toMatchObject({ actor: { type: 'SERVICE' }, correlationId: 'corr-1' });
+      expect(ticket.toSnapshot()).toMatchObject({ assigneeId: AGENT, messageCount: 1 }); // nothing else changes: it is never deleted
+    });
+
+    it.each([['SPAM'], ['AUTOMATED'], ['NOT_SUPPORT']])('takes the reason %s', (reason) => {
+      expect(loaded().discard(reason, ctx()).isOk()).toBe(true);
+    });
+
+    it.each([[''], ['spam'], ['OTHER'], ['  SPAM ']])('refuses the reason %j: it is one of three, as they are written, changing nothing', (reason) => {
+      const ticket = loaded();
+      const before = ticket.toSnapshot();
+      expect(expectErr(ticket.discard(reason, ctx()), InvalidTicketDataError).field).toBe('reason');
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it.each([StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD, StatusCategory.SOLVED, StatusCategory.CLOSED])(
+      'refuses a ticket in a status of category %s: only one that nobody has worked on is spam (the category, never the name of the status)',
+      (category) => {
+        const ticket = loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: category, workflowVersion: 1 } });
+        expect(expectErr(ticket.discard('SPAM', ctx()), TicketNotDiscardableError).reason).toBe('NOT_NEW');
+        expect(ticket.peekEvents()).toEqual([]);
+      },
+    );
+
+    it('refuses a ticket that is already discarded, and one in triage (that branch belongs to the triage team, which does not exist yet)', () => {
+      expect(expectErr(loaded({ state: DISCARDED_STATE }).discard('SPAM', ctx()), TicketNotDiscardableError).reason).toBe('ALREADY_DISCARDED');
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect(expectErr(triage.discard('SPAM', ctx()), TicketNotDiscardableError).reason).toBe('PENDING_TRIAGE');
+    });
+
+    it('takes nothing once it is discarded: no message, no assignee, no move', () => {
+      const ticket = loaded();
+      expectOk(ticket.discard('AUTOMATED', ctx()));
+      expect(expectErr(ticket.acceptMessage(undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      expect(expectErr(ticket.assign(AGENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      expect(expectErr(ticket.transitionTo({ statusId: '00000000-0000-7000-8000-0000000000c2', statusCategory: StatusCategory.OPEN }, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+    });
+
+    it('never puts a name, an address or the number in the event', () => {
+      const ticket = loaded();
+      expectOk(ticket.discard('SPAM', ctx()));
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, 'IBU-1042', 'canary']) expect(JSON.stringify(ticket.peekEvents())).not.toContain(secret);
+    });
+  });
+
+  describe('restore (ADR-0024: back to a NEW status within 30 days; the use case chooses the status and checks who)', () => {
+    const PLACE = { statusId: STATUS, statusCategory: StatusCategory.NEW, workflowVersion: 1 };
+    const DAY = 86_400_000;
+    /** A context at an instant of its own, so these tests do not depend on what the others did to the shared clock. */
+    const ctxAt = (instant: Date): DomainContext => new DefaultDomainContextFactory(new FakeClock(instant), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const afterDiscard = (ms: number): DomainContext => ctxAt(new Date(DISCARDED_AT.getTime() + ms));
+
+    it('puts the ticket back in the place it is given and records it; it is no longer discarded', () => {
+      const ticket = loaded({ state: DISCARDED_STATE, assigneeId: AGENT });
+      expectOk(ticket.restore(PLACE, afterDiscard(5 * 60_000)));
+      expect(ticket.toSnapshot()).toMatchObject({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }, assigneeId: AGENT });
+      expect(ticket.discardInfo()).toBeUndefined();
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-restored', { ticketId: ticket.id, productId: PRODUCT, statusId: STATUS, workflowVersion: 1 }]]);
+    });
+
+    it('can put it in another NEW status on another workflow version: the product default, when the one it had was archived', () => {
+      const ticket = loaded({ state: DISCARDED_STATE });
+      const other = '00000000-0000-7000-8000-0000000000c2';
+      expectOk(ticket.restore({ statusId: other, statusCategory: StatusCategory.NEW, workflowVersion: 4 }, afterDiscard(60_000)));
+      expect(ticket.toSnapshot().state).toEqual({ type: 'PRODUCT', statusId: other, statusCategory: 'NEW', workflowVersion: 4 });
+    });
+
+    it('describes what it was discarded for, as a copy', () => {
+      const info = loaded({ state: DISCARDED_STATE }).discardInfo();
+      expect(info).toEqual({ reason: 'SPAM', discardedAt: DISCARDED_AT, previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } });
+      info?.discardedAt.setFullYear(1999);
+      expect(loaded({ state: DISCARDED_STATE }).discardInfo()?.discardedAt.getFullYear()).toBe(2026);
+      expect(loaded().discardInfo()).toBeUndefined();
+    });
+
+    it('is possible for 30 days after the discard, to the millisecond, and not a moment later', () => {
+      expectOk(loaded({ state: DISCARDED_STATE }).restore(PLACE, afterDiscard(30 * DAY)));
+      const late = loaded({ state: DISCARDED_STATE });
+      expect(expectErr(late.restore(PLACE, afterDiscard(30 * DAY + 1)), TicketNotRestorableError).reason).toBe('WINDOW_EXPIRED');
+      expect(late.toSnapshot().state.type).toBe('DISCARDED');
+      expect(late.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a ticket that is not discarded, a product ticket and one in triage alike', () => {
+      expect(expectErr(loaded().restore(PLACE, afterDiscard(60_000)), TicketNotRestorableError).reason).toBe('NOT_DISCARDED');
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect(expectErr(triage.restore(PLACE, afterDiscard(60_000)), TicketNotRestorableError).reason).toBe('NOT_DISCARDED');
+    });
+
+    it('refuses to restore it twice', () => {
+      const ticket = loaded({ state: DISCARDED_STATE });
+      expectOk(ticket.restore(PLACE, afterDiscard(60_000)));
+      expect(expectErr(ticket.restore(PLACE, afterDiscard(120_000)), TicketNotRestorableError).reason).toBe('NOT_DISCARDED');
+    });
+
+    it.each([
+      ['a status that is not a UUID', { ...PLACE, statusId: 'nuevo' }, 'statusId'],
+      ['a status that is not of category NEW', { ...PLACE, statusCategory: StatusCategory.OPEN }, 'statusCategory'],
+      ['a workflow version of zero', { ...PLACE, workflowVersion: 0 }, 'workflowVersion'],
+    ])('refuses %s, staying discarded', (_, place, field) => {
+      const ticket = loaded({ state: DISCARDED_STATE });
+      expect(expectErr(ticket.restore(place, afterDiscard(60_000)), InvalidTicketDataError).field).toBe(field);
+      expect(ticket.toSnapshot().state.type).toBe('DISCARDED');
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+  });
+
   describe('placeInWorkflow (where the ticket is, for the use case that moves it)', () => {
     it('answers the status, its category and the version the ticket runs on', () => {
       expect(expectOk(loaded().placeInWorkflow())).toEqual({ statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 });
@@ -294,7 +417,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
 
     it.each([
       ['CLOSED', loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } })],
-      ['DISCARDED', loaded({ state: { type: 'DISCARDED' } })],
+      ['DISCARDED', loaded({ state: DISCARDED_STATE })],
       ['PENDING_TRIAGE', loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null })],
     ])('says why a %s ticket has none', (reason, ticket) => {
       expect(expectErr(ticket.placeInWorkflow(), TicketNotModifiableError).reason).toBe(reason);

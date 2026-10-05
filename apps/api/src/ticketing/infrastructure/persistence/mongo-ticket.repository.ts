@@ -12,7 +12,7 @@ import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
-import { TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { isDiscardReason, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY } from './ticket.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
 
@@ -24,7 +24,15 @@ function stateOf(doc: TicketDoc): TicketState {
     return { type: TicketStateType.PRODUCT, statusId: fromBinary(doc.statusId), statusCategory: doc.statusCategory, workflowVersion: doc.workflowVersion };
   }
   if (doc.state === TicketStateType.PENDING_TRIAGE) return { type: TicketStateType.PENDING_TRIAGE };
-  if (doc.state === TicketStateType.DISCARDED) return { type: TicketStateType.DISCARDED };
+  const discard = doc.discard ?? null; // a ticket of before a discard could be stored has no such field
+  if (doc.state === TicketStateType.DISCARDED && discard !== null && isDiscardReason(discard.reason) && isStatusCategory(discard.previous.statusCategory)) {
+    return {
+      type: TicketStateType.DISCARDED,
+      reason: discard.reason,
+      discardedAt: discard.discardedAt,
+      previous: { statusId: fromBinary(discard.previous.statusId), statusCategory: discard.previous.statusCategory, workflowVersion: discard.previous.workflowVersion },
+    };
+  }
   throw new Error(`The ticket ${fromBinary(doc._id)} is in a state that is not one of the model's: ${doc.state}`); // storage we did not write: a fault, never an outcome
 }
 
@@ -61,6 +69,11 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
     statusId: product === undefined ? null : toBinary(product.statusId),
     statusCategory: product === undefined ? null : product.statusCategory,
     workflowVersion: product === undefined ? null : product.workflowVersion,
+    // Null, never absent, when there is no discard: a restore is an update of the document, and an update that left the field out would keep it.
+    discard:
+      s.state.type === TicketStateType.DISCARDED
+        ? { reason: s.state.reason, discardedAt: s.state.discardedAt, previous: { statusId: toBinary(s.state.previous.statusId), statusCategory: s.state.previous.statusCategory, workflowVersion: s.state.previous.workflowVersion } }
+        : null,
     priority: s.priority,
     topicId: optionalBinary(s.topicId),
     source: s.source,

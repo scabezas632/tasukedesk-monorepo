@@ -1,6 +1,6 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PRIORITY, isMessageVisibility, isTicketPriority, isTicketSource, MESSAGE_VISIBILITIES, TICKET_PRIORITIES, TICKET_SOURCES, TicketPriority } from '../ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, DISCARD_REASONS, isDiscardReason, isMessageVisibility, isTicketPriority, isTicketSource, MESSAGE_VISIBILITIES, TICKET_PRIORITIES, TICKET_SOURCES, TicketPriority } from '../ticket-vocabulary.js';
 
 describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
   it('has the four fixed priorities, NORMAL by default', () => {
@@ -18,13 +18,14 @@ describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
   });
 
   it('freezes the sets: nothing widens them at runtime', () => {
-    for (const set of [TICKET_PRIORITIES, TICKET_SOURCES, MESSAGE_VISIBILITIES]) expect(Object.isFrozen(set)).toBe(true);
+    for (const set of [TICKET_PRIORITIES, TICKET_SOURCES, MESSAGE_VISIBILITIES, DISCARD_REASONS]) expect(Object.isFrozen(set)).toBe(true);
   });
 
   it.each([
     [isTicketPriority, ['LOW', 'NORMAL', 'HIGH', 'URGENT'], ['low', 'CRITICAL', '', 'NORMAL ']],
     [isTicketSource, ['WEB', 'EMAIL', 'API'], ['web', 'SLACK', '', 'API ']],
     [isMessageVisibility, ['PUBLIC', 'INTERNAL'], ['public', 'PRIVATE', '', 'INTERNAL ']],
+    [isDiscardReason, ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'], ['spam', 'OTHER', '', 'SPAM ']],
   ] as const)('%o accepts exactly its members, spelled exactly', (guard, accepted, refused) => {
     for (const value of accepted) expect(guard(value)).toBe(true);
     for (const value of refused) expect(guard(value)).toBe(false);
@@ -35,5 +36,10 @@ describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
     const shape = ticketingEventSchemas['ticketing.ticket-opened'].shape;
     expect([...shape.priority.options]).toEqual([...TICKET_PRIORITIES]);
     expect([...shape.source.options]).toEqual([...TICKET_SOURCES]);
+    expect([...ticketingEventSchemas['ticketing.ticket-discarded'].shape.reason.options]).toEqual([...DISCARD_REASONS]);
+  });
+
+  it('has the three reasons to discard a ticket of ADR-0024', () => {
+    expect([...DISCARD_REASONS]).toEqual(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
   });
 });

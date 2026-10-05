@@ -265,7 +265,7 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     });
 
     it('refuses a DISCARDED ticket: it is in no workflow', async () => {
-      ticketId = await store({ state: { type: 'DISCARDED' } });
+      ticketId = await store({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 3 } } });
       expect(expectErr(await move(ada), TicketNotModifiableError).reason).toBe('DISCARDED');
     });
 

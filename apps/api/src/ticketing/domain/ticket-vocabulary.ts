@@ -43,8 +43,9 @@ export const isMessageVisibility = (value: string): value is MessageVisibility =
  * keeps the CATEGORY of that status next to its id: the category of a status never changes (golden rule 5), so the copy cannot go
  * stale, and it is what listings filter by and what analytics will read without asking the products context.
  * The two system states live outside any workflow and have no status category (ADR-0018, ADR-0024), so SLA, analytics and
- * automations skip them explicitly. `DISCARDED` is modelled so that the data and the code that read tickets know it exists;
- * the use cases that put a ticket there (and what it keeps: the reason, the state it came from) arrive with `DiscardTicket`.
+ * automations skip them explicitly. A `DISCARDED` ticket keeps why and when it was discarded and the place it was in, which is
+ * what restoring it needs (ADR-0024). Only a product ticket can be discarded in this slice: the triage branch of the ADR belongs
+ * to the triage team, which does not exist yet, and will widen `previous` to the system state it came from.
  */
 export const TicketStateType = {
   PRODUCT: 'PRODUCT',
@@ -53,7 +54,25 @@ export const TicketStateType = {
 } as const;
 export type TicketStateType = (typeof TicketStateType)[keyof typeof TicketStateType];
 
+/** Where a product ticket is: the status, its category and the workflow version it runs on. */
+export interface ProductPlace {
+  readonly statusId: string;
+  readonly statusCategory: StatusCategory;
+  readonly workflowVersion: number;
+}
+
+/** Why a ticket is discarded (ADR-0024): spam, an automatic mail, or something that is not a request for support. A closed set, so that the audit trail keeps it. */
+export const DiscardReason = {
+  SPAM: 'SPAM',
+  AUTOMATED: 'AUTOMATED',
+  NOT_SUPPORT: 'NOT_SUPPORT',
+} as const;
+export type DiscardReason = (typeof DiscardReason)[keyof typeof DiscardReason];
+/** Frozen, so nothing widens the set at runtime. The event contract mirrors it (a test fails when they diverge). */
+export const DISCARD_REASONS: readonly DiscardReason[] = Object.freeze([DiscardReason.SPAM, DiscardReason.AUTOMATED, DiscardReason.NOT_SUPPORT]);
+export const isDiscardReason = (value: string): value is DiscardReason => (DISCARD_REASONS as readonly string[]).includes(value);
+
 export type TicketState =
-  | { readonly type: 'PRODUCT'; readonly statusId: string; readonly statusCategory: StatusCategory; readonly workflowVersion: number }
+  | ({ readonly type: 'PRODUCT' } & ProductPlace)
   | { readonly type: 'PENDING_TRIAGE' }
-  | { readonly type: 'DISCARDED' };
+  | { readonly type: 'DISCARDED'; readonly reason: DiscardReason; readonly discardedAt: Date; readonly previous: ProductPlace };

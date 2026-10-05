@@ -102,6 +102,30 @@ describe('MongoTicketRepository', () => {
     await expect(repository.findById(ticket.id)).rejects.toThrow(/not one of the model's/);
   });
 
+  it('keeps what a restore needs of a discarded ticket in one subdocument, and the status of a ticket that is not in a workflow as null', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    const discarded = (await repository.findById(ticket.id)).unwrap();
+    expectOk(discarded.discard('SPAM', system()));
+    expectOk(await repository.save(discarded));
+    const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as Record<string, unknown>;
+    expect(raw).toMatchObject({ state: 'DISCARDED', statusId: null, statusCategory: null, workflowVersion: null, discard: { reason: 'SPAM', discardedAt: expect.any(Date), previous: { statusCategory: 'NEW', workflowVersion: 1 } } });
+    expect((raw['discard'] as { previous: { statusId: unknown } }).previous.statusId).toBeInstanceOf(mongo.Binary);
+    const restored = (await repository.findById(ticket.id)).unwrap();
+    expectOk(restored.restore({ statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }, system()));
+    expectOk(await repository.save(restored));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ state: 'PRODUCT', discard: null, statusCategory: 'NEW' }); // restoring clears it
+  });
+
+  it('refuses to load a DISCARDED ticket without the data of its discard: storage we did not write is a fault, never a ticket that cannot be restored', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $set: { state: 'DISCARDED', discard: null } });
+    await expect(repository.findById(ticket.id)).rejects.toThrow(/not one of the model's/);
+  });
+
   it('stores every id as a BSON UUID (binary subtype 4), never as text', async () => {
     await reset();
     const ticket = aTicket();
