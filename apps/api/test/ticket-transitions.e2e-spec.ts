@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { PublishWorkflowVersion } from '../src/products/application/publish-workflow-version.js';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import type { WorkflowRepository } from '../src/products/domain/workflow.repository.js';
+import { STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY } from '../src/products/products.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { InvalidTransitionError, TicketNotModifiableError, TransitionNotAllowedError } from '../src/ticketing/domain/ticketing.errors.js';
+import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
+import { adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
+import { expectErr, expectOk } from './support/result.js';
+
+/**
+ * Moving a ticket along its workflow through the real wiring (docs/04, ADR-0027): the products context answers the edges of the
+ * version the ticket runs on, the ticket and its event are written in one transaction, and the audit trail keeps ids and categories.
+ */
+describe('tickets through the app: transitions', () => {
+  const w = ticketingWorld();
+
+  const openTicket = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+  const agentOf = async (agentId: string, role: 'AGENT' | 'SUPERVISOR', teamIds?: readonly string[]): Promise<ActorRef> => ({
+    type: 'AGENT',
+    agentId,
+    platformAdmin: false,
+    memberships: [{ productId: w.productA, role }],
+    teamIds: teamIds ?? (await w.teamIdsOf(agentId)),
+  });
+  const statuses = async () => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
+    return { NEW: of('NEW'), IN_PROGRESS: of('OPEN'), SOLVED: of('SOLVED'), CLOSED: of('CLOSED') };
+  };
+  const move = async (actor: ActorRef, ticketId: string, toStatusId: string) => w.app.get(TransitionTicket).execute({ actor, ticketId, toStatusId });
+
+  it('walks a ticket along the default workflow of its product, one status at a time, saving each move with its event', async () => {
+    const [ticketId, status] = [await openTicket(), await statuses()];
+    const ada = await agentOf(w.ada, 'AGENT');
+    expect(expectOk(await move(ada, ticketId, status.IN_PROGRESS))).toEqual({ statusId: status.IN_PROGRESS, statusCategory: 'OPEN' });
+    expect(expectOk(await move(ada, ticketId, status.SOLVED))).toEqual({ statusId: status.SOLVED, statusCategory: 'SOLVED' }); // no escalation exists in Phase 1
+    expect(expectOk(await move(ada, ticketId, status.CLOSED))).toEqual({ statusId: status.CLOSED, statusCategory: 'CLOSED' });
+    expect(await w.stored(ticketId)).toMatchObject({ version: 4, statusCategory: 'CLOSED', workflowVersion: 1 }); // opened + three moves; the version of the flow never moved
+    expect(expectErr(await move(ada, ticketId, status.IN_PROGRESS), TicketNotModifiableError).reason).toBe('CLOSED');
+  });
+
+  it('refuses what the workflow does not have, writing nothing', async () => {
+    const [ticketId, status] = [await openTicket(), await statuses()];
+    const before = await w.count('outbox', { type: 'ticketing.ticket-status-changed' });
+    expect(expectErr(await move(await agentOf(w.ada, 'AGENT'), ticketId, status.CLOSED), InvalidTransitionError).reason).toBe('NOT_IN_WORKFLOW'); // NEW does not lead to CLOSED
+    expect(await w.count('outbox', { type: 'ticketing.ticket-status-changed' })).toBe(before);
+    expect(await w.stored(ticketId)).toMatchObject({ version: 1, statusCategory: 'NEW' });
+  });
+
+  // ADR-0027: every version is a document of its own and a ticket keeps the one it was opened on, whatever is published later.
+  it('keeps a ticket on the version it was opened on, and puts the tickets opened afterwards on the new one with its conditions', async () => {
+    const [oldTicket, status] = [await openTicket(), await statuses()];
+    const published = await w.app.get(PublishWorkflowVersion).execute({
+      actor: adminOf(w.productA),
+      productId: w.productA,
+      basedOnVersion: 1,
+      transitions: [{ fromStatusId: status.NEW, toStatusId: status.IN_PROGRESS, conditions: { minimumRole: 'SUPERVISOR' } }],
+    });
+    expect(expectOk(published)).toEqual({ number: 2 });
+    expect((await w.app.get<WorkflowRepository>(WORKFLOW_REPOSITORY).findCurrent(w.productA)).unwrap().number).toBe(2);
+    const newTicket = await openTicket();
+    expect(await w.stored(newTicket)).toMatchObject({ workflowVersion: 2 });
+
+    const ada = await agentOf(w.ada, 'AGENT');
+    expectOk(await move(ada, oldTicket, status.IN_PROGRESS)); // version 1: any agent
+    expectErr(await move(ada, newTicket, status.IN_PROGRESS), TransitionNotAllowedError); // version 2: SUPERVISOR
+    expectOk(await move(await agentOf(w.sam, 'SUPERVISOR', []), newTicket, status.IN_PROGRESS));
+  });
+
+  it('records ticket-status-changed with ids and categories, and the audit trail keeps them: no status name, no address, no number', async () => {
+    const [ticketId, status] = [await openTicket(), await statuses()];
+    expectOk(await move(await agentOf(w.ada, 'AGENT'), ticketId, status.IN_PROGRESS));
+    await w.dispatcher.drain();
+    const trail = (await w.audit.listByAggregate('Ticket', ticketId)).filter((e) => e.eventType === 'ticketing.ticket-status-changed');
+    expect(trail.map((e) => [e.facts, e.actor.type])).toEqual([
+      [{ ticketId, productId: w.productA, fromStatusId: status.NEW, toStatusId: status.IN_PROGRESS, from: 'NEW', to: 'OPEN' }, 'AGENT'],
+    ]);
+    const everything = JSON.stringify([await w.connection.collection('outbox').find({}).toArray(), await w.connection.collection('audit_entries').find({}).toArray()]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-1', 'En progreso', 'Nuevo']) expect(everything, secret).not.toContain(secret);
+  });
+});

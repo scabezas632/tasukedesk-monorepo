@@ -7,3 +7,5 @@ export const MESSAGE_REPOSITORY = Symbol('MessageRepository');
 export const TICKET_COUNTER_MODEL = Symbol('TicketCounterModel');
 /** `TicketNumberSequence`: the counter behind `{PREFIX}-{sequence}` (ADR-0018). */
 export const TICKET_NUMBER_SEQUENCE = Symbol('TicketNumberSequence');
+/** `OpenEscalationsReader`: the validator of golden rule 6. Phase 1 binds `NoOpenEscalations`; the escalations context replaces it in Phase 3. */
+export const OPEN_ESCALATIONS_READER = Symbol('OpenEscalationsReader');

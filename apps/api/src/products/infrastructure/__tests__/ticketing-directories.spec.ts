@@ -13,8 +13,8 @@ import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { Topic } from '../../domain/topic.js';
-import { Workflow } from '../../domain/workflow.js';
-import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory } from '../ticketing-directories.js';
+import { TransitionValidator, Workflow } from '../../domain/workflow.js';
+import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
 const GRACE = '00000000-0000-7000-8000-00000000a002';
@@ -149,6 +149,76 @@ describe('what the products context offers ticketing', () => {
       catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect((await directory.categoryOf('not-a-uuid', ids.NEW)).isNone()).toBe(true);
       expect((await directory.categoryOf(productId, 'nuevo')).isNone()).toBe(true);
+    });
+  });
+
+  describe('ProductsWorkflowDirectory (TransitionTicket: the edge of the version a ticket runs on)', () => {
+    const directory = () => new ProductsWorkflowDirectory(workflows, catalogs);
+    const noConditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+
+    it('answers the edge with the category of its target, its conditions and its validators, as the version published them', async () => {
+      const { productId, ids } = await seedProduct();
+      expect((await directory().transitionOf(productId, 1, ids.NEW, ids.IN_PROGRESS)).unwrap()).toEqual({
+        fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS, toCategory: 'OPEN', toArchived: false, conditions: noConditions, validators: [],
+      });
+      expect((await directory().transitionOf(productId, 1, ids.IN_PROGRESS, ids.SOLVED)).unwrap()).toMatchObject({ toCategory: 'SOLVED', validators: ['NO_OPEN_ESCALATIONS'] }); // golden rule 6
+    });
+
+    it('answers the conditions an admin published: a role, only the assignee, some teams', async () => {
+      const { productId, ids, catalog } = await seedProduct();
+      const team = '00000000-0000-7000-8000-0000000000dd';
+      const conditions = { minimumRole: 'SUPERVISOR' as const, assigneeOnly: true, teamIds: [team] };
+      const v2 = expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS, conditions }] }, catalog, ctx()));
+      expectOk(await workflows.save(v2));
+      expect((await directory().transitionOf(productId, 2, ids.NEW, ids.IN_PROGRESS)).unwrap().conditions).toEqual(conditions);
+    });
+
+    it('answers the version it is asked, not the current one: a ticket keeps working on the version it was opened on', async () => {
+      const { productId, ids, catalog } = await seedProduct();
+      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.WAITING_CUSTOMER }] }, catalog, ctx()))));
+      expect((await directory().transitionOf(productId, 2, ids.NEW, ids.WAITING_CUSTOMER)).isSome()).toBe(true);
+      expect((await directory().transitionOf(productId, 1, ids.NEW, ids.WAITING_CUSTOMER)).isNone()).toBe(true); // version 1 never had it
+      expect((await directory().transitionOf(productId, 2, ids.NEW, ids.IN_PROGRESS)).isNone()).toBe(true); // and version 2 dropped this one
+    });
+
+    // ADR-0027: archiving a status does not rewrite the versions already published, so a version can lead to an archived status.
+    it('says that the target was archived since the version was published, and still answers the edges out of an archived status', async () => {
+      const { productId, ids, catalog } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      const extra = expectOk(stored.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
+      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: extra }, { fromStatusId: extra, toStatusId: ids.IN_PROGRESS }] }, stored, ctx()))));
+      expectOk(stored.archiveStatus(extra, ctx()));
+      expectOk(await catalogs.save(stored));
+      expect(catalog.productId).toBe(productId);
+      expect((await directory().transitionOf(productId, 2, ids.NEW, extra)).unwrap()).toMatchObject({ toCategory: 'OPEN', toArchived: true });
+      expect((await directory().transitionOf(productId, 2, extra, ids.IN_PROGRESS)).unwrap()).toMatchObject({ toArchived: false });
+    });
+
+    it('answers None for an edge the version does not have, for a status of another product, and for ids that are not ids, without asking the store', async () => {
+      const { productId, ids } = await seedProduct();
+      const other = await seedProduct({ prefix: 'OTH' });
+      expect((await directory().transitionOf(productId, 1, ids.NEW, ids.SOLVED)).isNone()).toBe(true);
+      expect((await directory().transitionOf(productId, 1, ids.NEW, other.ids.IN_PROGRESS)).isNone()).toBe(true);
+      workflows.findVersion = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect((await directory().transitionOf('not-a-uuid', 1, ids.NEW, ids.IN_PROGRESS)).isNone()).toBe(true);
+      expect((await directory().transitionOf(productId, 1, 'nuevo', ids.IN_PROGRESS)).isNone()).toBe(true);
+    });
+
+    it('finds the edge whatever the letter case of the ids', async () => {
+      const { productId, ids } = await seedProduct();
+      expect((await directory().transitionOf(productId.toUpperCase(), 1, ids.NEW.toUpperCase(), ids.IN_PROGRESS.toUpperCase())).unwrap().toStatusId).toBe(ids.IN_PROGRESS);
+    });
+
+    // A ticket runs on a version that exists and in a product that has its statuses: if they are not there, storage is not what we wrote.
+    it('treats a version that does not exist, and a product without statuses, as faults: a ticket cannot run on them', async () => {
+      const { productId, ids } = await seedProduct();
+      await expect(directory().transitionOf(productId, 9, ids.NEW, ids.IN_PROGRESS)).rejects.toThrow(/workflow version/);
+      const bare = await seedProduct({ prefix: 'BAR', catalog: false });
+      await expect(directory().transitionOf(bare.productId, 1, bare.ids.NEW, bare.ids.IN_PROGRESS)).rejects.toThrow(/statuses/);
+    });
+
+    it('knows exactly the validators the products context declares (a new one must be learned by ticketing before it is published)', () => {
+      expect(Object.values(TransitionValidator)).toEqual(['NO_OPEN_ESCALATIONS']);
     });
   });
 

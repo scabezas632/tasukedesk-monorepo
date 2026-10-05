@@ -170,6 +170,15 @@ export class Workflow extends AggregateRoot<string> {
     return this.state.transitions.some((t) => t.fromStatusId === statusId || t.toStatusId === statusId);
   }
 
+  /**
+   * The edge of this version from a status to another, or `undefined` when it has none (a ticket may only make the transitions of
+   * the version it runs on, ADR-0027). A copy: a published version is immutable.
+   */
+  transitionBetween(fromStatusId: string, toStatusId: string): TransitionSnapshot | undefined {
+    const found = this.state.transitions.find((t) => t.fromStatusId === fromStatusId && t.toStatusId === toStatusId);
+    return found === undefined ? undefined : copy({ ...this.state, transitions: [found] }).transitions[0];
+  }
+
   toSnapshot(): WorkflowSnapshot {
     return { ...copy(this.state), version: this.version };
   }

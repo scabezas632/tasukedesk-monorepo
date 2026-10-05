@@ -7,7 +7,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
-import { TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY } from '../products/products.tokens.js';
+import { TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -22,17 +22,21 @@ import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
 import { OpenTicket } from './application/open-ticket.js';
+import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
 import type { ContactDirectory } from './application/ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './application/ports/product-intake.directory.js';
 import type { StatusDirectory } from './application/ports/status.directory.js';
 import type { TeamDirectory } from './application/ports/team.directory.js';
 import type { TicketNumberSequence } from './application/ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './application/ports/topic.directory.js';
+import type { WorkflowDirectory } from './application/ports/workflow.directory.js';
 import { TicketAccessPolicy } from './application/ticket-access.policy.js';
+import { TransitionTicket } from './application/transition-ticket.js';
 import type { MessageRepository } from './domain/message.repository.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard } from './infrastructure/http/intake-guards.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
+import { NoOpenEscalations } from './infrastructure/no-open-escalations.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
@@ -40,7 +44,7 @@ import { MongoTicketNumberSequence } from './infrastructure/persistence/mongo-ti
 import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { MESSAGE_MODEL, MESSAGE_REPOSITORY, TICKET_COUNTER_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Ticketing context (docs/03, docs/04, ADR-0018, ADR-0025): tickets and their messages, and the use cases of the first slice of the
@@ -94,6 +98,13 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, TICKET_COUNTER_MODEL, TICKET_NUMBER_
         new AssignTicket(tickets, statuses, teams, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    { provide: OPEN_ESCALATIONS_READER, useFactory: () => new NoOpenEscalations() }, // Phase 1: escalations do not exist yet; the escalations context replaces it in Phase 3
+    {
+      provide: TransitionTicket,
+      useFactory: (tickets: TicketRepository, workflows: WorkflowDirectory, escalations: OpenEscalationsReader, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new TransitionTicket(tickets, workflows, escalations, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     {
       provide: GetTicket,
       useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy) => new GetTicket(tickets, messages, statuses, policy),
@@ -105,6 +116,6 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, TICKET_COUNTER_MODEL, TICKET_NUMBER_
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, TransitionTicket, GetTicket],
 })
 export class TicketingModule {}

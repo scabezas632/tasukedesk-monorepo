@@ -23,3 +23,5 @@ export const TICKET_INTAKE_DIRECTORY = Symbol('TicketIntakeDirectory');
 export const TICKET_TOPIC_DIRECTORY = Symbol('TicketTopicDirectory');
 export const TICKET_STATUS_DIRECTORY = Symbol('TicketStatusDirectory');
 export const TICKET_TEAM_DIRECTORY = Symbol('TicketTeamDirectory');
+/** What products offers ticketing: an implementation of ticketing's `WorkflowDirectory` (the edges of the version a ticket runs on). */
+export const TICKET_WORKFLOW_DIRECTORY = Symbol('TicketWorkflowDirectory');

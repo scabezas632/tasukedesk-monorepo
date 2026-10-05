@@ -2,6 +2,7 @@ import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/appl
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
+import type { TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../ticketing/application/ports/workflow.directory.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -68,6 +69,43 @@ export class ProductsStatusDirectory implements StatusDirectory {
     if (catalog.isNone()) return None;
     const category = catalog.unwrap().categoryOf(status);
     return category === undefined ? None : Some(category);
+  }
+}
+
+/**
+ * The edge of the workflow VERSION a ticket runs on (ADR-0027: a ticket keeps its version; publishing a new one does not touch it), from
+ * the status it is in to the one it is asked to move to, with what ticketing evaluates: the conditions, the validators and the
+ * category of the target. `toArchived` says that the target was archived after the version was published (archiving does not rewrite
+ * published versions, so the version can still lead there and ticketing treats the transition as not available).
+ *
+ * A ticket runs on a version that exists and in a product that has its statuses, so a version or a catalog that is not there is
+ * storage that is not what we wrote: a fault, never an outcome. `None` is only "that version has no such edge".
+ */
+export class ProductsWorkflowDirectory implements WorkflowDirectory {
+  constructor(
+    private readonly workflows: WorkflowRepository,
+    private readonly catalogs: StatusCatalogRepository,
+  ) {}
+
+  async transitionOf(productId: string, workflowVersion: number, fromStatusId: string, toStatusId: string): Promise<Option<TransitionRule>> {
+    const [product, from, to] = [canonicalUuid(productId), canonicalUuid(fromStatusId), canonicalUuid(toStatusId)];
+    if (product === undefined || from === undefined || to === undefined) return None;
+    const version = await this.workflows.findVersion(product, workflowVersion);
+    if (version.isNone()) throw new Error(`The product ${product} has no workflow version ${workflowVersion}, which a ticket of it runs on`);
+    const edge = version.unwrap().transitionBetween(from, to);
+    if (edge === undefined) return None;
+    const catalog = await this.catalogs.findByProduct(product);
+    const toCategory = catalog.isSome() ? catalog.unwrap().categoryOf(to) : undefined;
+    if (catalog.isNone() || toCategory === undefined) throw new Error(`The product ${product} has a workflow version that leads to a status its statuses do not have`);
+    return Some({
+      fromStatusId: from,
+      toStatusId: to,
+      toCategory,
+      toArchived: catalog.unwrap().activeCategoryOf(to) === undefined,
+      conditions: edge.conditions,
+      // Assignable only while every validator of products is one that ticketing evaluates: a new one stops compiling here until it is learned.
+      validators: edge.validators satisfies readonly TransitionValidatorName[],
+    });
   }
 }
 

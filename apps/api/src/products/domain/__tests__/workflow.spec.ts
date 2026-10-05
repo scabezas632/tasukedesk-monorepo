@@ -190,6 +190,28 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
     });
   });
 
+  describe('transitionBetween (what ticketing reads when a ticket moves)', () => {
+    it('answers the edge from a status to another with its conditions and validators, as a copy', () => {
+      const { catalog, ids } = world();
+      const conditions = { minimumRole: 'SUPERVISOR', assigneeOnly: true, teamIds: [TEAM] };
+      const workflow = expectOk(publish([{ fromStatusId: ids.IN_PROGRESS, toStatusId: ids.SOLVED, conditions, validators: NO_ESCALATIONS }], catalog));
+      const edge = workflow.transitionBetween(ids.IN_PROGRESS, ids.SOLVED);
+      expect(edge).toEqual({ fromStatusId: ids.IN_PROGRESS, toStatusId: ids.SOLVED, conditions, validators: NO_ESCALATIONS });
+      edge?.conditions.teamIds.push(GHOST);
+      edge?.validators.pop();
+      expect(workflow.transitionBetween(ids.IN_PROGRESS, ids.SOLVED)).toMatchObject({ conditions: { teamIds: [TEAM] }, validators: NO_ESCALATIONS });
+    });
+
+    it('answers nothing for an edge the version does not have, in either direction, or for a status it does not know', () => {
+      const { catalog, ids } = world();
+      const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog));
+      expect(workflow.transitionBetween(ids.IN_PROGRESS, ids.NEW)).toBeUndefined();
+      expect(workflow.transitionBetween(ids.NEW, ids.SOLVED)).toBeUndefined();
+      expect(workflow.transitionBetween(GHOST, ids.IN_PROGRESS)).toBeUndefined();
+      expect(workflow.transitionBetween(ids.NEW, ids.NEW)).toBeUndefined();
+    });
+  });
+
   it('is immutable once published: a snapshot is a copy, and a loaded version offers no way to change it', () => {
     const { catalog, ids } = world();
     const workflow = expectOk(publish([{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }], catalog));
