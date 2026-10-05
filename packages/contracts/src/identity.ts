@@ -31,3 +31,29 @@ export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
 /** One page of `GET /v1/agents`: the agents, newest first, and where the next page begins (`null` when this one was the last). */
 export const agentListSchema = z.object({ items: z.array(agentSchema), nextCursor: z.string().nullable() }).meta({ id: 'AgentList' });
 export type AgentList = z.infer<typeof agentListSchema>;
+
+/** The limit of every text the domain keeps of an agent (a name, an address, a subject); `apps/api/test/identity-contract-limits.spec.ts` ties it to the domain's. */
+const MAX_TEXT = 255;
+
+/**
+ * `POST /v1/agents` (ADR-0017: no auto-provisioning, a platform admin creates the agent and links its identities afterwards). STRICT on purpose: the platform mark, the
+ * roles and the identities are not part of registering (only the deployment seed creates a platform admin; a role is granted by a use case that bans self-grants), so a
+ * key that is not declared is refused instead of being quietly ignored. The e-mail is PERSONAL DATA that only reaches the aggregate (it maps Slack users): only its
+ * length is checked here, on purpose, because what an address is belongs to the domain, which answers `INVALID_AGENT_DATA`. The name is trimmed as the domain keeps it.
+ */
+export const registerAgentRequestSchema = z
+  .strictObject({ displayName: z.string().trim().min(1).max(MAX_TEXT), email: z.string().trim().min(1).max(MAX_TEXT).optional() })
+  .meta({ id: 'RegisterAgentRequest' });
+export type RegisterAgentRequest = z.infer<typeof registerAgentRequestSchema>;
+
+/** What registering answers: the id of the agent. Not the e-mail it was given. */
+export const agentCreatedSchema = z.object({ id }).meta({ id: 'AgentCreated' });
+export type AgentCreated = z.infer<typeof agentCreatedSchema>;
+
+/**
+ * `POST /v1/agents/:id/identities`: who the agent is at an identity provider (ADR-0016): the provider's name (the one configured for the deployment) and the subject at it,
+ * which is opaque and possibly personal, so it only ever goes in and never comes out. The domain checks what a provider name is and keeps the subject as it was given.
+ * STRICT: nothing else rides along (an e-mail to match by, for one).
+ */
+export const linkIdentityRequestSchema = z.strictObject({ provider: z.string().min(1).max(32), subject: z.string().min(1).max(MAX_TEXT) }).meta({ id: 'LinkIdentityRequest' });
+export type LinkIdentityRequest = z.infer<typeof linkIdentityRequestSchema>;

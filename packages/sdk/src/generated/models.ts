@@ -50,6 +50,11 @@ export interface Agent {
   platformAdmin: boolean;
 }
 
+export interface AgentCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
 export interface AgentList {
   items: Agent[];
   /** @nullable */
@@ -310,6 +315,19 @@ export interface HealthStatus {
   status: HealthStatusStatus;
 }
 
+export interface LinkIdentityRequest {
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  provider: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  subject: string;
+}
+
 export interface MessageCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -367,6 +385,19 @@ export const ReadinessStatusStatus = {
 
 export interface ReadinessStatus {
   status: ReadinessStatusStatus;
+}
+
+export interface RegisterAgentRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  displayName: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  email?: string;
 }
 
 export interface TicketAssignment {

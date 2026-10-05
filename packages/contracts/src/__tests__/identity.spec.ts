@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { agentListSchema, agentSchema, listAgentsQuerySchema } from '../index.js';
+import { agentCreatedSchema, agentListSchema, agentSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -70,5 +70,64 @@ describe('listAgentsQuerySchema (the product filter and the page)', () => {
     ['a filter of the tickets list', { statusCategory: 'OPEN' }],
   ])('refuses %s: it is strict, a parameter nobody declared is not ignored', (_, query) => {
     expect(listAgentsQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe('registerAgentRequestSchema (POST /v1/agents: a platform admin creates an agent, ADR-0017)', () => {
+  it('takes a name and, when there is one, an address; the name is trimmed as the domain keeps it', () => {
+    expect(registerAgentRequestSchema.parse({ displayName: 'Ada Lovelace' })).toEqual({ displayName: 'Ada Lovelace' });
+    expect(registerAgentRequestSchema.parse({ displayName: '  Ada  ', email: 'ada@example.test' })).toEqual({ displayName: 'Ada', email: 'ada@example.test' });
+  });
+
+  // STRICT: the platform mark, the roles and the identities are NOT part of registering (ADR-0017: only the deployment seed creates a platform admin; a role is
+  // granted afterwards, by a use case that bans self-grants), so a key that is not declared is refused instead of being quietly ignored.
+  it.each([
+    ['the platform mark', { platformAdmin: true }],
+    ['a role', { role: 'PRODUCT_ADMIN' }],
+    ['memberships', { memberships: [] }],
+    ['an identity', { identities: [] }],
+    ['an unknown key', { name: 'Ada' }],
+  ])('refuses a body that carries %s', (_, extra) => {
+    expect(registerAgentRequestSchema.safeParse({ displayName: 'Ada', ...extra }).success).toBe(false);
+  });
+
+  it.each([
+    ['no name', {}],
+    ['a blank name', { displayName: '   ' }],
+    ['a name over 255 characters', { displayName: 'x'.repeat(256) }],
+    ['a name that is not text', { displayName: 42 }],
+    ['an address over 255 characters', { displayName: 'Ada', email: `${'a'.repeat(250)}@b.test` }],
+    ['an address that is not text', { displayName: 'Ada', email: 1 }],
+  ])('refuses %s', (_, body) => {
+    expect(registerAgentRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('checks only the length of the address: what an address is belongs to the domain, which answers INVALID_AGENT_DATA', () => {
+    expect(registerAgentRequestSchema.safeParse({ displayName: 'Ada', email: 'not an address' }).success).toBe(true);
+  });
+});
+
+describe('agentCreatedSchema (what registering answers)', () => {
+  it('is the id of the agent and nothing else: not the e-mail it was given', () => {
+    expect(agentCreatedSchema.parse({ id: ID, email: 'ada@example.test', displayName: 'Ada' })).toEqual({ id: ID });
+    expect(z.globalRegistry.get(agentCreatedSchema)?.id).toBe('AgentCreated');
+  });
+});
+
+describe('linkIdentityRequestSchema (POST /v1/agents/:id/identities: who the agent is at an identity provider)', () => {
+  it('takes the provider and the subject at it, which the schema does not trim: the domain keeps them as they are', () => {
+    expect(linkIdentityRequestSchema.parse({ provider: 'google', subject: 'user-17' })).toEqual({ provider: 'google', subject: 'user-17' });
+    expect(linkIdentityRequestSchema.parse({ provider: 'google', subject: ' user-17 ' }).subject).toBe(' user-17 ');
+  });
+
+  it.each([
+    ['no provider', { subject: 's' }],
+    ['no subject', { provider: 'google' }],
+    ['an empty subject', { provider: 'google', subject: '' }],
+    ['a subject over 255 characters', { provider: 'google', subject: 'x'.repeat(256) }],
+    ['a provider over 32 characters', { provider: 'p'.repeat(33), subject: 's' }],
+    ['an unknown key (an e-mail to match the identity by)', { provider: 'google', subject: 's', email: 'ada@example.test' }],
+  ])('refuses %s', (_, body) => {
+    expect(linkIdentityRequestSchema.safeParse(body).success).toBe(false);
   });
 });

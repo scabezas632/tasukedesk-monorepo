@@ -1,10 +1,12 @@
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Delete, Get, Post } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { healthStatusSchema } from '@tasuke/contracts';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { configureApp } from '../../../../../configure-app.js';
+import { ApiNoContent } from '../api-no-content.decorator.js';
 import { ApiOk } from '../api-ok.decorator.js';
 import { ApiProblems } from '../api-problems.decorator.js';
 import { createOpenApiDocument, serializeOpenApi, sortKeysDeep } from '../create-openapi-document.js';
@@ -31,6 +33,13 @@ class WidgetsController {
   @ApiOk(healthStatusSchema)
   health(): { status: 'ok' } {
     return { status: 'ok' };
+  }
+
+  @Delete(':id')
+  @ApiNoContent({ description: 'The widget is gone' })
+  @ApiProblems(404)
+  remove(): void {
+    // a command with nothing to answer
   }
 }
 
@@ -101,6 +110,21 @@ describe('OpenAPI document', () => {
 
   it('keeps success responses on application/json', () => {
     expect(Object.keys(responses('/v1/widgets', 'post')['201']?.content ?? {})).toEqual(['application/json']);
+  });
+
+  // A command that has nothing to say (a role granted, an agent deactivated) answers 204: the document says so, with no body, and the route really sends none.
+  describe('ApiNoContent', () => {
+    const removal = () => (doc.paths['/v1/widgets/{id}']?.['delete']?.responses ?? {}) as Record<string, { description?: string; content?: unknown }>;
+
+    it('documents a 204 with its description and no content, next to the problems of the route', () => {
+      expect(Object.keys(removal()).sort()).toEqual(['204', '404']);
+      expect(removal()['204']).toEqual({ description: 'The widget is gone' });
+    });
+
+    it('answers 204 with an empty body', async () => {
+      const res = await request(app.getHttpServer()).delete('/v1/widgets/7');
+      expect([res.status, res.text, res.headers['content-type']]).toEqual([204, '', undefined]);
+    });
   });
 });
 

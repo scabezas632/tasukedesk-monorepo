@@ -120,17 +120,31 @@ describe('generateOpenApi', () => {
     }
     const documentOf = async () => JSON.parse(await generateOpenApi()) as { paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, unknown> } };
 
-    it.each([
-      ['/v1/agents', 'get', 'agentsList', 'AgentList', ['401', '403', '422', '500']],
-      ['/v1/agents/{id}', 'get', 'agentsGet', 'Agent', ['401', '403', '404', '422', '500']],
-    ])('documents %s %s as %s: it answers %s as JSON and promises exactly the failures %j, all of them problems', async (path, method, operationId, schema, failures) => {
+    // A query or a creation answers JSON (`schema` is its component); a command with nothing to say answers 204 with no body (`schema` is null).
+    it.each<[string, string, string, string, string | null, string[]]>([
+      ['/v1/agents', 'get', 'agentsList', '200', 'AgentList', ['401', '403', '422', '500']],
+      ['/v1/agents/{id}', 'get', 'agentsGet', '200', 'Agent', ['401', '403', '404', '422', '500']],
+      ['/v1/agents', 'post', 'agentsRegister', '201', 'AgentCreated', ['401', '403', '422', '500']],
+      ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
+    ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
       expect(operation.operationId).toBe(operationId);
-      expect(operation.responses['200']?.content?.['application/json']?.schema.$ref).toBe(`#/components/schemas/${schema}`);
-      expect(components.schemas).toHaveProperty(schema);
-      expect(Object.keys(operation.responses).filter((status) => status !== '200').sort()).toEqual([...failures].sort());
-      for (const status of failures) expect(Object.keys(operation.responses[status]?.content ?? {}), status).toEqual(['application/problem+json']);
+      if (schema === null) expect(operation.responses[status]?.content).toBeUndefined();
+      else {
+        expect(operation.responses[status]?.content?.['application/json']?.schema.$ref).toBe(`#/components/schemas/${schema}`);
+        expect(components.schemas).toHaveProperty(schema);
+      }
+      expect(Object.keys(operation.responses).filter((s) => s !== status).sort()).toEqual([...failures].sort());
+      for (const failure of failures) expect(Object.keys(operation.responses[failure]?.content ?? {}), failure).toEqual(['application/problem+json']);
+    });
+
+    // The bodies refuse what they do not declare: the platform mark cannot ride along when an agent is registered (ADR-0017).
+    it('names the request bodies and refuses unknown keys in them', async () => {
+      const { components } = await documentOf();
+      for (const name of ['RegisterAgentRequest', 'LinkIdentityRequest']) expect((components.schemas[name] as { additionalProperties?: boolean }).additionalProperties, name).toBe(false);
+      const registering = components.schemas['RegisterAgentRequest'] as { properties: Record<string, unknown> };
+      expect(Object.keys(registering.properties).sort()).toEqual(['displayName', 'email']);
     });
 
     it('documents the filter and the page of the list as query parameters, all of them optional', async () => {

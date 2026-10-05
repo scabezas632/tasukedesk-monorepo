@@ -1,14 +1,17 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
-import { agentListSchema, agentSchema, listAgentsQuerySchema } from '@tasuke/contracts';
-import type { Agent, AgentList, ListAgentsQuery } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { agentCreatedSchema, agentListSchema, agentSchema, linkIdentityRequestSchema, listAgentsQuerySchema, registerAgentRequestSchema } from '@tasuke/contracts';
+import type { Agent, AgentCreated, AgentList, LinkIdentityRequest, ListAgentsQuery, RegisterAgentRequest } from '@tasuke/contracts';
 import { z } from 'zod';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetAgent } from '../../application/get-agent.js';
+import { LinkAgentIdentity } from '../../application/link-agent-identity.js';
 import { ListAgents } from '../../application/list-agents.js';
 import type { AgentRow } from '../../application/ports/agent.reader.js';
+import { RegisterAgent } from '../../application/register-agent.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 
 /** The id of an agent in a path. Any text up to a bound: what is not an agent's id is "not found" (404), the same as an id that does not exist. */
@@ -28,7 +31,35 @@ export class AgentsController {
   constructor(
     private readonly listAgents: ListAgents,
     private readonly getAgent: GetAgent,
+    private readonly registerAgent: RegisterAgent,
+    private readonly linkAgentIdentity: LinkAgentIdentity,
   ) {}
+
+  /**
+   * ADR-0017: a platform admin creates an agent (no auto-provisioning); it starts active, with no role and not a platform admin, and has no identity until one is linked.
+   * 201 answers its id. The e-mail goes to the aggregate only (it maps Slack users): it is not answered, audited or logged. 403 to any other agent.
+   */
+  @Post()
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(agentCreatedSchema, { status: 201, description: 'The agent was registered' })
+  @ApiProblems(401, 403, 422, 500)
+  async register(@Body({ schema: registerAgentRequestSchema }) body: RegisterAgentRequest, @CurrentActor() actor: AgentActorRef): Promise<AgentCreated> {
+    const { agentId } = orProblem(await this.registerAgent.execute({ actor, displayName: body.displayName, ...(body.email === undefined ? {} : { email: body.email }) }));
+    return { id: agentId };
+  }
+
+  /**
+   * ADR-0016: links who the agent is at an identity provider, so that its token exchange and its guards find it. An identity belongs to one agent only: 409 when it is
+   * taken, by the agent itself or by another. The subject is opaque and possibly personal, so it goes in and never comes out (not in a response, an event or a log).
+   * Linking another identity to one's own account is allowed (it adds no privilege, ADR-0026).
+   */
+  @Post(':id/identities')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The identity is linked to the agent' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async linkIdentity(@Param({ schema: agentPath }) path: AgentPath, @Body({ schema: linkIdentityRequestSchema }) body: LinkIdentityRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.linkAgentIdentity.execute({ actor, agentId: path.id, provider: body.provider, subject: body.subject }));
+  }
 
   /** The agents, newest first, a page at a time, optionally those that hold a role in a product. Platform admins only: 403 for any other agent. */
   @Get()

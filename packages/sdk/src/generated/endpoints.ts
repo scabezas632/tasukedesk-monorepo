@@ -7,6 +7,7 @@
 import type {
   AccessToken,
   Agent,
+  AgentCreated,
   AgentList,
   AgentsListParams,
   AssignTicketRequest,
@@ -15,10 +16,12 @@ import type {
   DiscardTicketRequest,
   ExchangeTokenRequest,
   HealthStatus,
+  LinkIdentityRequest,
   MessageCreated,
   MyTicketsListParams,
   OpenTicketRequest,
   ReadinessStatus,
+  RegisterAgentRequest,
   TicketAssignment,
   TicketDiscard,
   TicketList,
@@ -59,6 +62,41 @@ export const agentsList = async (params?: AgentsListParams, options?: Parameters
 
 
 
+export const getAgentsRegisterUrl = () => {
+
+
+
+
+  return `/v1/agents`
+}
+
+export const agentsRegister = async (registerAgentRequest: RegisterAgentRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AgentCreated>(getAgentsRegisterUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(registerAgentRequest)
+  }
+);}
+
+
+
 export const getAgentsGetUrl = (id: string,) => {
 
 
@@ -75,6 +113,42 @@ export const agentsGet = async (id: string, options?: Parameters<typeof tasukeFe
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getAgentsLinkIdentityUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${id}/identities`
+}
+
+export const agentsLinkIdentity = async (id: string,
+    linkIdentityRequest: LinkIdentityRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getAgentsLinkIdentityUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(linkIdentityRequest)
   }
 );}
 
