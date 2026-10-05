@@ -69,8 +69,8 @@ clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-002
 Bandeja personal (App Home de Slack y panel), cola por equipo, cola de "pendiente de
 comunicar", búsqueda e historial, timeline de auditoría, estadísticas.
 
-`ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por estado,
-categoría de estado, asignado y equipo, orden por creación descendente y paginación por
+`ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por producto,
+equipo dueño, categoría de estado y asignado (nunca por nombre de estado: regla de oro 5), orden por creación descendente y paginación por
 cursor opaco (25 por página, de 1 a 100). El alcance de visibilidad se aplica en la propia
 consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); los tickets
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo

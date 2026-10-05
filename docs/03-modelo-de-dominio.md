@@ -19,8 +19,8 @@
 ## Ticket
 
 Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ownerTeamId`
-(vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`; no cambia nunca
-porque la categoría de un estado es fija), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
+(vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`: la categoría de un
+estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro estado, y la transición actualiza ambos a la vez), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs`,
 `firstResponseAt`, `lastMessageAt`, `messageCount`, `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
 instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo.
