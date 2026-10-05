@@ -1,3 +1,4 @@
+
 import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
@@ -37,13 +38,7 @@ describe('tickets through the app: messages, notes, events and the audit trail',
       }
     });
 
-    it('refuses a CLOSED ticket with a 409 problem: it is immutable', async () => {
-      const ticketId = await openAsCustomer();
-      const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
-      const closed = catalog.statuses.find((s) => s.category === 'CLOSED')?.id as string;
-      await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { statusId: toBinary(closed) } });
-      expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'hola' }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
-    });
+    // A CLOSED ticket is immutable (ADR-0035 section 2): the message goes to a follow-up, covered in `ticket-conversation.e2e-spec.ts`.
   });
 
   // ADR-0035 §1, through the real wiring: the products context finds the REOPEN status by role, the ticket and the message are one transaction, and the audit trail keeps the move.
@@ -64,7 +59,7 @@ describe('tickets through the app: messages, notes, events and the audit trail',
     it('adds the message and puts the ticket back in "En progreso" (the status with the REOPEN role), OPEN, with its assignee and team: 201 as for any message', async () => {
       const { ticketId, reopen } = await solvedTicket();
       const res = await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Still broken' }).expect(201);
-      expect(res.body).toEqual({ id: expect.any(String) });
+      expect(res.body).toEqual({ id: expect.any(String) }); // the same ticket: it was reopened, not replaced
       expect(await w.stored(ticketId)).toMatchObject({ statusId: toBinary(reopen), statusCategory: 'OPEN', workflowVersion: 1, assigneeId: toBinary(w.ada), ownerTeamId: toBinary(w.helpDeskA), messageCount: 2 });
       expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ statusId: reopen, statusCategory: 'OPEN', assigneeId: w.ada });
     });

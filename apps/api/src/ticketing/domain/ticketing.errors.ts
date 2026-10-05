@@ -129,6 +129,18 @@ export class TicketNotDiscardableError extends DomainError {
 }
 
 /**
+ * What a customer who writes on a conversation that cannot take messages is told (ADR-0035 section 3): the ticket was DISCARDED, or the follow-up chain of
+ * a CLOSED ticket ends in a discarded one. The message is NOT stored (the customer still has the text, and the widget offers a new conversation) and nothing
+ * here says why or even that it was discarded: confirming a discard to the sender of spam is what ADR-0024 avoids. Fixed words, no id, no reason, no date.
+ */
+export class ConversationClosedError extends DomainError {
+  readonly code = 'CONVERSATION_CLOSED';
+  constructor() {
+    super('This conversation can no longer receive messages');
+  }
+}
+
+/**
  * Only a SOLVED ticket is reopened by a customer message (ADR-0035). The use case reads the category of the status to decide, so this is the
  * ticket refusing a call that disagrees with what it stores: a bug of ours, never something the customer did.
  */

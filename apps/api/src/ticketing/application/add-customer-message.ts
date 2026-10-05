@@ -6,14 +6,27 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
-import { Message } from '../domain/message.js';
+import { isAcceptableMessageBody, Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
-import type { Ticket } from '../domain/ticket.js';
+import { Ticket } from '../domain/ticket.js';
+import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { MessageNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { InvalidMessageDataError, InvalidTicketDataError, TicketAlreadyExistsError, TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
+import { TicketOriginKind, TicketStateType } from '../domain/ticket-vocabulary.js';
+import {
+  ConversationClosedError,
+  InvalidMessageDataError,
+  InvalidTicketDataError,
+  MessageNotAllowedError,
+  ProductNotAcceptingTicketsError,
+  TicketAlreadyExistsError,
+  TicketNotFoundError,
+} from '../domain/ticketing.errors.js';
+import type { TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { ContactDirectory } from './ports/contact.directory.js';
+import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
+import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
@@ -26,9 +39,20 @@ export interface AddCustomerMessageCommand {
   readonly correlationId?: string;
 }
 
+export interface AddCustomerMessageResult {
+  readonly messageId: string;
+  /**
+   * The ticket that received the message: the one the customer wrote on, or the follow-up (a new one, or the last of the chain) when that one is CLOSED
+   * (ADR-0035 section 2). It is what the widget switches to, so the customer follows the conversation where it is.
+   */
+  readonly ticketId: string;
+}
+
 export type AddCustomerMessageError =
   | TicketNotFoundError
   | MessageNotAllowedError
+  | ConversationClosedError
+  | ProductNotAcceptingTicketsError
   | InvalidMessageDataError
   | InvalidTicketDataError
   | TicketNotModifiableError
@@ -36,21 +60,40 @@ export type AddCustomerMessageError =
   | TicketAlreadyExistsError
   | ConcurrencyError;
 
+/** What opening a follow-up ticket needs (ADR-0035 section 2): the same ports `OpenTicket` asks, to put a ticket where a new one goes. */
+export interface FollowUpDependencies {
+  readonly intake: ProductIntakeDirectory;
+  readonly numbers: TicketNumberSequence;
+  readonly contacts: ContactDirectory;
+}
+
 /** The actor of the transition that reopens a SOLVED ticket (ADR-0035): the system, not the customer, whose own event is the message. */
 const REOPEN_ACTOR: ActorRef = { type: 'SYSTEM', reason: 'customer-message' };
+/** A request that loses the race for the follow-up of a CLOSED ticket reads the winner and adds its message there: once is enough, a few are allowed. */
+const MAX_ATTEMPTS = 3;
+/** No chain of follow-ups is this long: a longer one is a loop in the data, which is a fault and never a conversation without an end. */
+const MAX_CHAIN = 1000;
 
 /**
- * A customer writes on their own ticket (docs/04): a PUBLIC message, counted on the ticket. A ticket that is not theirs is "not
- * found" and says nothing of whether it exists; an agent that sees it is refused (the public voice of an agent is
- * `ReplyToCustomer`, golden rule 1). A CLOSED ticket is immutable (a follow-up ticket is not built yet).
+ * A customer writes on their own ticket (docs/04): a PUBLIC message, counted on the ticket. A ticket that is not theirs is "not found" and says nothing
+ * of whether it exists; an agent that sees it is refused (the public voice of an agent is `ReplyToCustomer`, golden rule 1). What happens next depends on
+ * the status category of the ticket (ADR-0035, which replaces ADR-0034 section 8):
  *
- * ADR-0035 §1: a message on a SOLVED ticket is added and the ticket goes back to the OPEN category, in the same transaction, as a transition of the
- * SYSTEM: it follows no edge, condition or validator of the workflow, because it has no role, assignee or team, and none of the validators applies when
- * leaving SOLVED. The target is the status the product gave the REOPEN role (the products context finds it by role, never by name); the assignee and the
- * owner team stay. A version of the workflow published before ADR-0035 may not reference that status: the ticket is reopened anyway (the customer is not
- * to pay for an admin's old version) and it is reported, with ids only, once the transaction has committed.
+ * - SOLVED (section 1): the message is added and the ticket goes back to the OPEN category, in the same transaction, as a transition of the SYSTEM: it
+ *   follows no edge, condition or validator of the workflow, because it has no role, assignee or team, and none of the validators applies when leaving
+ *   SOLVED. The target is the status the product gave the REOPEN role (the products context finds it by role, never by name); the assignee and the owner
+ *   team stay. A version of the workflow published before ADR-0035 may not reference that status: the ticket is reopened anyway (the customer is not to
+ *   pay for an admin's old version) and it is reported, with ids only, once the transaction has committed.
+ * - CLOSED (section 2): it stays immutable and the message goes to the LAST ticket of its chain of follow-ups. If that one is open, the message is added
+ *   there (and section 1 applies if it is SOLVED), so that two answers in a row do not open two tickets. If it is CLOSED too (or the ticket has no
+ *   follow-up yet), a NEW ticket is opened: same product, contact and source, a number of its own, the CURRENT level-1 team as its owner, that message as
+ *   its first one and `origin: FOLLOW_UP` of the ticket it continues. A product that takes no tickets refuses it, like `OpenTicket`. The follow-up of a
+ *   ticket is unique (the store's key), so under a race the loser reads the winner in a new transaction and adds its message there.
+ * - DISCARDED, or a chain that ends in a discarded ticket (section 3): `ConversationClosedError`, nothing is stored, and the customer is told nothing of
+ *   the discard.
  *
- * The message announces itself (`customer-message-added`); the ticket records `ticket-reopened` when it moves, and otherwise only counts the message.
+ * The message announces itself (`customer-message-added`), except the first message of a new follow-up, which `ticket-opened` names (ADR-0034 section 3);
+ * the ticket records `ticket-reopened` when it moves and otherwise only counts the message.
  */
 export class AddCustomerMessage {
   constructor(
@@ -62,33 +105,120 @@ export class AddCustomerMessage {
     private readonly contexts: DomainContextFactory,
     private readonly workflows: WorkflowDirectory,
     private readonly logger: AppLogger,
+    private readonly followUp: FollowUpDependencies,
   ) {}
 
-  async execute(command: AddCustomerMessageCommand): Promise<Result<{ messageId: string }, AddCustomerMessageError>> {
+  async execute(command: AddCustomerMessageCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<{ messageId: string }, AddCustomerMessageError>> => {
-      const loaded = await loadTicket(this.tickets, command.ticketId);
-      if (loaded.isErr()) return loaded;
-      const ticket = loaded.unwrap();
-      const viewer = this.access.viewerOf(command.actor, ticket);
-      if (viewer.isNone()) return Err(new TicketNotFoundError());
-      if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
+    for (let attempt = 1; ; attempt += 1) {
+      // Each attempt is a transaction of its own and builds its aggregates again: a loser of the race for a follow-up was rolled back, so the winner is read now.
+      const result = await this.unitOfWork.run((): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> => this.once(command, ctx));
+      const lostTheRace = result.isErr() && result.unwrapErr() instanceof TicketAlreadyExistsError && (result.unwrapErr() as TicketAlreadyExistsError).reason === 'FOLLOW_UP';
+      if (!lostTheRace || attempt >= MAX_ATTEMPTS) return result;
+    }
+  }
 
-      const message = Message.customerMessage({ ticketId: ticket.id, productId: command.actor.productId, contactId: command.actor.contactId, body: command.body }, ctx);
-      if (message.isErr()) return message;
-      const category = await categoryOfTicket(this.statuses, ticket);
-      const accepted = ticket.acceptMessage(category, ctx);
-      if (accepted.isErr()) return accepted;
-      if (category === StatusCategory.SOLVED) {
-        const reopened = await this.reopen(ticket, message.unwrap().id, ctx);
-        if (reopened.isErr()) return reopened;
-      }
-      const savedTicket = await this.tickets.save(ticket);
-      if (savedTicket.isErr()) return savedTicket;
-      const savedMessage = await this.messages.save(message.unwrap());
-      if (savedMessage.isErr()) return savedMessage;
-      return Ok({ messageId: message.unwrap().id });
-    });
+  private async once(command: AddCustomerMessageCommand, ctx: DomainContext): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
+    const loaded = await loadTicket(this.tickets, command.ticketId);
+    if (loaded.isErr()) return loaded;
+    const ticket = loaded.unwrap();
+    const viewer = this.access.viewerOf(command.actor, ticket);
+    if (viewer.isNone()) return Err(new TicketNotFoundError());
+    if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
+    const contact = { contactId: command.actor.contactId, productId: command.actor.productId };
+
+    if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError()); // section 3: not stored, not explained
+    const category = await categoryOfTicket(this.statuses, ticket);
+    if (category !== StatusCategory.CLOSED) return this.addTo(ticket, category, contact, command.body, ctx);
+
+    const last = await this.lastOfChain(ticket);
+    if (last.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError());
+    const lastCategory = await categoryOfTicket(this.statuses, last);
+    if (lastCategory !== StatusCategory.CLOSED) {
+      if (this.access.viewerOf(command.actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
+      return this.addTo(last, lastCategory, contact, command.body, ctx);
+    }
+    return this.openFollowUp(last, contact, command.body, ctx);
+  }
+
+  /** The message goes to this ticket, which is not CLOSED: counted and announced, and a SOLVED one is reopened first (section 1). */
+  private async addTo(
+    ticket: Ticket,
+    category: StatusCategory | undefined,
+    contact: { readonly contactId: string; readonly productId: string },
+    body: string,
+    ctx: DomainContext,
+  ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
+    const message = Message.customerMessage({ ticketId: ticket.id, productId: contact.productId, contactId: contact.contactId, body }, ctx);
+    if (message.isErr()) return message;
+    const accepted = ticket.acceptMessage(category, ctx);
+    if (accepted.isErr()) return accepted;
+    if (category === StatusCategory.SOLVED) {
+      const reopened = await this.reopen(ticket, message.unwrap().id, ctx);
+      if (reopened.isErr()) return reopened;
+    }
+    const savedTicket = await this.tickets.save(ticket);
+    if (savedTicket.isErr()) return savedTicket;
+    const savedMessage = await this.messages.save(message.unwrap());
+    if (savedMessage.isErr()) return savedMessage;
+    return Ok({ messageId: message.unwrap().id, ticketId: ticket.id });
+  }
+
+  /** The last ticket of the chain of follow-ups that starts at this one (itself when it has none): each ticket has at most one follow-up, which the store's key guarantees. */
+  private async lastOfChain(first: Ticket): Promise<Ticket> {
+    let current = first;
+    for (let hops = 0; hops < MAX_CHAIN; hops += 1) {
+      const next = await this.tickets.findFollowUpOf(current.id);
+      if (next.isNone()) return current;
+      current = next.unwrap();
+    }
+    throw new Error(`The follow-up chain that starts at the ticket ${first.id} is longer than ${MAX_CHAIN}: it loops`);
+  }
+
+  /**
+   * A new ticket continues the CLOSED one (section 2). Everything that can be refused is refused before a number is spent: the message, the product that must
+   * take tickets, the contact. Like `OpenTicket`, the number is the counter's and is not rolled back with the ticket, so a ticket that is not saved leaves a gap.
+   */
+  private async openFollowUp(
+    closed: Ticket,
+    contact: { readonly contactId: string; readonly productId: string },
+    body: string,
+    ctx: DomainContext,
+  ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
+    if (!isAcceptableMessageBody(body)) return Err(new InvalidMessageDataError('body'));
+    const ready = await this.followUp.intake.intakeFor(contact.productId);
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(contact.productId));
+    const product = ready.unwrap();
+    const snapshot = await this.followUp.contacts.snapshotOf(contact.contactId);
+    if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId')); // the actor names a contact that does not exist
+    const number = TicketNumber.of(product.prefix, await this.followUp.numbers.next(product.prefix));
+    if (number.isErr()) return number;
+
+    const firstMessageId = ctx.nextId();
+    const opened = Ticket.open(
+      {
+        number: number.unwrap(),
+        productId: contact.productId,
+        ownerTeamId: product.ownerTeamId, // the level-1 team the product has now (ADR-0025), not the one that owned the closed ticket
+        statusId: product.statusId,
+        workflowVersion: product.workflowVersion,
+        source: closed.toSnapshot().source,
+        contactId: contact.contactId,
+        contact: snapshot.unwrap(),
+        firstMessageId,
+        origin: { kind: TicketOriginKind.FOLLOW_UP, ticketId: closed.id },
+      },
+      ctx,
+    );
+    if (opened.isErr()) return opened;
+    const ticket = opened.unwrap();
+    const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: contact.contactId, body }, ctx);
+    if (first.isErr()) return first;
+    const savedTicket = await this.tickets.save(ticket);
+    if (savedTicket.isErr()) return savedTicket; // the key of the follow-up refused it: the caller reads the winner in a new transaction
+    const savedMessage = await this.messages.save(first.unwrap());
+    if (savedMessage.isErr()) return savedMessage;
+    return Ok({ messageId: firstMessageId, ticketId: ticket.id });
   }
 
   /** Puts the SOLVED ticket back in the status with the REOPEN role, as the system, and reports (after the commit) a version that does not know it. */

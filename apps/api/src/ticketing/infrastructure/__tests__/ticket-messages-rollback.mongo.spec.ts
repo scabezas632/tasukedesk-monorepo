@@ -8,6 +8,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
+import { followUpPorts } from '../../../../test/support/follow-up-ports.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../shared/infrastructure/persistence/event-schema-registry.js';
@@ -107,7 +108,7 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     statuses.setReopen(PRODUCT, REOPEN);
     const policy = new TicketAccessPolicy();
-    addCustomerMessage = new AddCustomerMessage(ticketRepository, messages, statuses, policy, unitOfWork, contexts, new FakeWorkflowDirectory(), new FakeAppLogger());
+    addCustomerMessage = new AddCustomerMessage(ticketRepository, messages, statuses, policy, unitOfWork, contexts, new FakeWorkflowDirectory(), new FakeAppLogger(), followUpPorts(new FakeIdGenerator()));
     addInternalNote = new AddInternalNote(ticketRepository, messages, statuses, policy, unitOfWork, contexts);
 
     const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });

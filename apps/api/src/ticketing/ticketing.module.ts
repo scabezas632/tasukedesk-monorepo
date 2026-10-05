@@ -101,9 +101,30 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     },
     {
       provide: AddCustomerMessage,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, workflows: WorkflowDirectory) =>
-        new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name)),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TICKET_WORKFLOW_DIRECTORY],
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        statuses: StatusDirectory,
+        policy: TicketAccessPolicy,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+        workflows: WorkflowDirectory,
+        intake: ProductIntakeDirectory,
+        numbers: TicketNumberSequence,
+        contacts: ContactDirectory,
+      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts }),
+      inject: [
+        TICKET_REPOSITORY,
+        MESSAGE_REPOSITORY,
+        TICKET_STATUS_DIRECTORY,
+        TicketAccessPolicy,
+        UNIT_OF_WORK,
+        DOMAIN_CONTEXT_FACTORY,
+        TICKET_WORKFLOW_DIRECTORY,
+        TICKET_INTAKE_DIRECTORY,
+        TICKET_NUMBER_SEQUENCE,
+        TICKET_CONTACT_DIRECTORY,
+      ],
     },
     {
       provide: AssignTicket,

@@ -6,6 +6,7 @@ import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fak
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { followUpPorts } from '../../../../test/support/follow-up-ports.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -89,7 +90,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     clock.advance({ minutes: 5 });
     expectOk(await new AddInternalNote(tickets, messages, statuses, policy, uow, contexts).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'Looks like a duplicated charge' }));
     clock.advance({ minutes: 5 });
-    expectOk(await new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, new FakeWorkflowDirectory(), new FakeAppLogger()).execute({ actor: customer(), ticketId, body: 'Any news?' }));
+    expectOk(await new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, new FakeWorkflowDirectory(), new FakeAppLogger(), followUpPorts(ids)).execute({ actor: customer(), ticketId, body: 'Any news?' }));
   });
 
   describe('the customer who owns the ticket', () => {

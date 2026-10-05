@@ -56,6 +56,7 @@ import {
 
 import {
   AssigneeNotInTeamError,
+  ConversationClosedError,
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
@@ -161,6 +162,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketNotDiscardableError, 409, 'Ticket not discardable'],
   [TicketNotRestorableError, 409, 'Ticket not restorable'],
   [TicketNotReopenableError, 409, 'Ticket not reopenable'],
+  [ConversationClosedError, 409, 'Conversation closed'],
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],

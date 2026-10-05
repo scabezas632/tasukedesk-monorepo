@@ -6,6 +6,7 @@ import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fak
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { followUpPorts } from '../../../../test/support/follow-up-ports.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -14,7 +15,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { InvalidMessageDataError, MessageNotAllowedError, NoteNotAllowedError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
+import { InvalidMessageDataError, MessageNotAllowedError, NoteNotAllowedError, ProductNotAcceptingTicketsError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -65,7 +66,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     workflows.reference(PRODUCT, 1, REOPEN);
     logger = new FakeAppLogger();
     const uow = new InMemoryUnitOfWork();
-    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, workflows, logger);
+    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, workflows, logger, followUpPorts(ids));
     addInternalNote = new AddInternalNote(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts);
     const opened = expectOk(
       Ticket.open(
@@ -178,7 +179,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         await solve();
         const unaware = new FakeWorkflowDirectory(); // knows no edge: version 1 does not reference the status
         const uow = new InMemoryUnitOfWork();
-        const withoutRule = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, unaware, logger);
+        const withoutRule = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, unaware, logger, followUpPorts(ids));
         expectOk(await withoutRule.execute({ actor: customer(), ticketId, body: SECRET_BODY }));
         expect((await snapshot()).state).toMatchObject({ statusId: REOPEN, statusCategory: 'OPEN' });
         expect(logger.warnings).toEqual([{ event: 'ticket_reopened_outside_its_workflow', fields: { ticketId, productId: PRODUCT, workflowVersion: 1 } }]);
@@ -203,7 +204,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         await solve();
         const bare = new FakeStatusDirectory();
         bare.set(PRODUCT, STATUS, StatusCategory.SOLVED);
-        const broken = new AddCustomerMessage(tickets, messages, bare, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, logger);
+        const broken = new AddCustomerMessage(tickets, messages, bare, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, logger, followUpPorts(ids));
         await expect(broken.execute({ actor: customer(), ticketId, body: 'hola' })).rejects.toThrow(/reopen status/);
       });
 
@@ -223,9 +224,11 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       });
     });
 
-    it('refuses a message on a CLOSED ticket (a follow-up ticket is not built yet), writing nothing', async () => {
+    // A CLOSED ticket is immutable (ADR-0035 section 2): its customer's message goes to a follow-up, which `customer-message-conversation.spec.ts` covers. Here the
+    // product takes no tickets (the ports of this spec offer none), so there is nowhere to put it, and the closed ticket takes nothing in any case.
+    it('never puts a message in a CLOSED ticket: with nowhere to open a follow-up it is refused, writing nothing', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
-      expect(expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }), TicketNotModifiableError).reason).toBe('CLOSED');
+      expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }), ProductNotAcceptingTicketsError);
       await nothingWritten();
     });
 

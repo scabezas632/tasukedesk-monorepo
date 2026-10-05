@@ -46,12 +46,15 @@ describe('tickets through the app: discard and restore', () => {
     expect(await w.count('outbox', { type: /^ticketing\.(ticket-discarded|customer-message-added|internal-note-added)/ })).toBe(1); // nothing for the customer: no message, no notification
   });
 
-  it('takes no message once discarded: the customer\'s message to it is refused as the ticket not being modifiable', async () => {
+  // ADR-0035 section 3 (replaces the 409 TICKET_NOT_MODIFIABLE of ADR-0034): the customer is told the conversation is closed and nothing says why.
+  it('takes no message once discarded: the customer\'s message gets a 409 CONVERSATION_CLOSED that does not reveal the discard, and nothing is stored', async () => {
     const ticketId = await openTicket();
-    expectOk(await discard(await ada(), ticketId));
+    expectOk(await discard(await ada(), ticketId, 'NOT_SUPPORT'));
     const res = await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'hello?' }).expect(409);
-    expect(w.problem(res).code).toBe('TICKET_NOT_MODIFIABLE');
-    expect(await w.count('messages')).toBe(1);
+    expect(w.problem(res)).toMatchObject({ code: 'CONVERSATION_CLOSED', status: 409, title: 'Conversation closed', detail: 'This conversation can no longer receive messages' });
+    expect(JSON.stringify(res.body)).not.toMatch(/discard|NOT_SUPPORT|spam|automated/i);
+    expect([await w.count('messages'), await w.count('tickets'), await w.count('outbox', { type: 'ticketing.customer-message-added' })]).toEqual([1, 1, 0]);
+    expect(await w.stored(ticketId)).toMatchObject({ state: 'DISCARDED', messageCount: 1 });
   });
 
   it('records ticket-discarded and ticket-restored with ids and the reason, and the audit trail keeps them: no name, address, body or number', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import {
   AssigneeNotInTeamError,
+  ConversationClosedError,
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
@@ -33,6 +34,7 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new TicketAlreadyExistsError('SPLIT'), 'TICKET_ALREADY_EXISTS', 'A ticket already exists for that message'],
     [new TicketNotModifiableError('CLOSED'), 'TICKET_NOT_MODIFIABLE', 'The ticket cannot be changed: CLOSED'],
     [new TicketNotReopenableError('NOT_SOLVED'), 'TICKET_NOT_REOPENABLE', 'The ticket cannot be reopened: NOT_SOLVED'],
+    [new ConversationClosedError(), 'CONVERSATION_CLOSED', 'This conversation can no longer receive messages'], // says nothing of a discard, its reason or its date (ADR-0035 section 3)
     [new OpenTicketNotAllowedError(), 'OPEN_TICKET_NOT_ALLOWED', 'This actor cannot open tickets'],
     [new MessageNotAllowedError(), 'MESSAGE_NOT_ALLOWED', 'This actor cannot write a customer message on this ticket'],
     [new NoteNotAllowedError(), 'NOTE_NOT_ALLOWED', 'This actor cannot add an internal note to this ticket'],

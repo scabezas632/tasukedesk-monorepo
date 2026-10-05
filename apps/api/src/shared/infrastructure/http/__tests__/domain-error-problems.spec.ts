@@ -24,6 +24,7 @@ import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError
 import { ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
 import {
   AssigneeNotInTeamError,
+  ConversationClosedError,
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
@@ -156,6 +157,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketNotDiscardableError('NOT_NEW'), 409, 'Ticket not discardable', 'TICKET_NOT_DISCARDABLE'],
     [new TicketNotRestorableError('WINDOW_EXPIRED'), 409, 'Ticket not restorable', 'TICKET_NOT_RESTORABLE'],
     [new TicketNotReopenableError('NOT_SOLVED'), 409, 'Ticket not reopenable', 'TICKET_NOT_REOPENABLE'],
+    [new ConversationClosedError(), 409, 'Conversation closed', 'CONVERSATION_CLOSED'],
     [new TicketDiscardNotAllowedError(), 403, 'Ticket discard not allowed', 'TICKET_DISCARD_NOT_ALLOWED'],
     [new InvalidTicketQueryError('cursor'), 422, 'Invalid ticket query', 'INVALID_TICKET_QUERY'],
     [new TicketListNotAllowedError(), 403, 'Ticket list not allowed', 'TICKET_LIST_NOT_ALLOWED'],
