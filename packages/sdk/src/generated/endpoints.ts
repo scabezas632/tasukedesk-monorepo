@@ -6,11 +6,13 @@
  */
 import type {
   AccessToken,
+  AssignTicketRequest,
   ExchangeTokenRequest,
   HealthStatus,
   MessageCreated,
   OpenTicketRequest,
   ReadinessStatus,
+  TicketAssignment,
   TicketList,
   TicketMessageRequest,
   TicketOpened,
@@ -175,6 +177,42 @@ export const ticketsGet = async (id: string, options?: Parameters<typeof tasukeF
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getTicketsAssignUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${id}/assignee`
+}
+
+export const ticketsAssign = async (id: string,
+    assignTicketRequest: AssignTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketAssignment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketAssignment>(getTicketsAssignUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assignTicketRequest)
   }
 );}
 

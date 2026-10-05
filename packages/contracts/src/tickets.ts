@@ -112,6 +112,17 @@ export const agentTicketViewSchema = z
 export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
 
 /**
+ * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket"): the agent the ticket goes to, which is the agent who asks to take it.
+ * Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a transition, not by an assignment.
+ */
+export const assignTicketRequestSchema = z.strictObject({ agentId: id }).meta({ id: 'AssignTicketRequest' });
+export type AssignTicketRequest = z.infer<typeof assignTicketRequestSchema>;
+
+/** Who the ticket is assigned to now. */
+export const ticketAssignmentSchema = z.object({ assigneeId: id }).meta({ id: 'TicketAssignment' });
+export type TicketAssignment = z.infer<typeof ticketAssignmentSchema>;
+
+/**
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
  * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
  * see, which the API decides. A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not

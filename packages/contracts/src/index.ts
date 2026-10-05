@@ -21,10 +21,12 @@ export { accessTokenSchema, exchangeTokenRequestSchema } from './auth.js';
 export type { AccessToken, ExchangeTokenRequest } from './auth.js';
 export {
   agentTicketViewSchema,
+  assignTicketRequestSchema,
   customerTicketViewSchema,
   listTicketsQuerySchema,
   messageCreatedSchema,
   openTicketRequestSchema,
+  ticketAssignmentSchema,
   ticketListItemSchema,
   ticketListSchema,
   ticketMessageRequestSchema,
@@ -33,10 +35,12 @@ export {
 } from './tickets.js';
 export type {
   AgentTicketView,
+  AssignTicketRequest,
   CustomerTicketView,
   ListTicketsQuery,
   MessageCreated,
   OpenTicketRequest,
+  TicketAssignment,
   TicketList,
   TicketListItem,
   TicketMessageRequest,

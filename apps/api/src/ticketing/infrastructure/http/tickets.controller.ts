@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
-import { listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketViewSchema } from '@tasuke/contracts';
-import type { ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketView as WireTicketView } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { assignTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketViewSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketView as WireTicketView } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -13,6 +13,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
+import { AssignTicket } from '../../application/assign-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
 import { ListTickets } from '../../application/list-tickets.js';
@@ -56,6 +57,7 @@ export class TicketsController {
     private readonly addCustomerMessage: AddCustomerMessage,
     private readonly addInternalNote: AddInternalNote,
     private readonly listTickets: ListTickets,
+    private readonly assignTicket: AssignTicket,
   ) {}
 
   /**
@@ -126,6 +128,20 @@ export class TicketsController {
   async addMessage(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentContact() actor: ContactActor): Promise<MessageCreated> {
     const { messageId } = orProblem(await this.addCustomerMessage.execute({ actor, ticketId: path.id, body: body.body }));
     return { id: messageId };
+  }
+
+  /**
+   * "Tomar / asignar ticket" (docs/04): the members of the owner team take a ticket (the agent who asks is the one it goes to); putting it on
+   * another agent, or taking it from one, needs a SUPERVISOR. The assignee always belongs to the owner team. Idempotent: the assignee a
+   * ticket already has answers 200 and writes nothing. Whoever does not see the ticket gets a 404.
+   */
+  @Put(':id/assignee')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketAssignmentSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  async assign(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: assignTicketRequestSchema }) body: AssignTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketAssignment> {
+    orProblem(await this.assignTicket.execute({ actor, ticketId: path.id, assigneeId: body.agentId }));
+    return { assigneeId: body.agentId.toLowerCase() }; // the use case found the agent by any spelling of the id: the canonical one is what it answers
   }
 
   /** An agent that sees the ticket leaves an INTERNAL note on it. */

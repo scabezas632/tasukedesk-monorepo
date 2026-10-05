@@ -45,6 +45,7 @@ describe('generateOpenApi', () => {
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
+      ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500', '503']],
     ])('documents %s %s as %s, with its successes as JSON and every failure as a problem', async (path, method, operationId, successes, failures) => {
       const operation = (await documentOf()).paths[path]?.[method] as Operation;
       expect(operation.operationId).toBe(operationId);
@@ -65,6 +66,7 @@ describe('generateOpenApi', () => {
       const { paths, components } = await documentOf();
       expect(components.schemas['OpenTicketRequest']?.additionalProperties).toBe(false);
       expect(components.schemas['TicketMessageRequest']?.additionalProperties).toBe(false);
+      expect(components.schemas['AssignTicketRequest']?.additionalProperties).toBe(false);
       expect(components.schemas['TicketView']?.oneOf).toEqual([{ $ref: '#/components/schemas/CustomerTicketView' }, { $ref: '#/components/schemas/AgentTicketView' }]);
       expect(paths['/v1/tickets/{id}']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/TicketView');
     });

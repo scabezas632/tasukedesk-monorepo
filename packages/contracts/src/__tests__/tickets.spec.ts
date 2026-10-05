@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   agentTicketViewSchema,
+  assignTicketRequestSchema,
   customerTicketViewSchema,
   listTicketsQuerySchema,
   messageCreatedSchema,
   openTicketRequestSchema,
   ticketListSchema,
+  ticketAssignmentSchema,
   ticketMessageRequestSchema,
   ticketOpenedSchema,
   ticketViewSchema,
@@ -158,6 +160,27 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('is told by `discard` being present: a ticket that is not discarded says null, and a view without the field is refused', () => {
       expect(agentTicketViewSchema.safeParse(agentView).success).toBe(true);
       expect(agentTicketViewSchema.safeParse({ ...agentView, discard: undefined }).success).toBe(false);
+    });
+  });
+
+  describe('assigning a ticket (PUT /v1/tickets/:id/assignee)', () => {
+    it('takes the agent the ticket goes to, as an id, and nothing else: the agent who takes it names themselves', () => {
+      expect(assignTicketRequestSchema.parse({ agentId: ID })).toEqual({ agentId: ID });
+    });
+
+    it.each([
+      ['no agent', {}],
+      ['an agent that is not an id', { agentId: 'ada' }],
+      ['an agent that is null: unassigning is not built', { agentId: null }],
+      ['a team: the ticket belongs to its owner team for good', { agentId: ID, teamId: OTHER }],
+      ['a status or a product', { agentId: ID, statusId: OTHER }],
+    ])('refuses %s', (_, body) => {
+      expect(assignTicketRequestSchema.safeParse(body).success).toBe(false);
+    });
+
+    it('answers who the ticket is assigned to, and nothing else', () => {
+      expect(ticketAssignmentSchema.parse({ assigneeId: ID, email: 'ada@example.test' })).toEqual({ assigneeId: ID });
+      expect(ticketAssignmentSchema.safeParse({ assigneeId: null }).success).toBe(false);
     });
   });
 
