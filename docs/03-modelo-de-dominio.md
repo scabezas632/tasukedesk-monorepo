@@ -22,8 +22,10 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
 (vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`: la categoría de un
 estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro estado, y la transición actualiza ambos a la vez), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs`,
-`firstResponseAt`, `lastMessageAt`, `messageCount`, `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
-instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo.
+`firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
+instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo. `origin` (ADR-0035)
+es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }` (el seguimiento de un `CLOSED`) o
+`{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo); solo ids.
 
 ### Equipo dueño (ADR-0025)
 
@@ -54,8 +56,8 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
 - Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
-- Un ticket `CLOSED` no cambia. Según ADR-0035 (todavía no implementado), un mensaje del cliente reabre un `SOLVED` y, en un
-  `CLOSED`, abre un ticket de seguimiento (ver «Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`», en «Transiciones, descarte y listados»).
+- Un ticket `CLOSED` no cambia. Según ADR-0035, un mensaje del cliente reabre un `SOLVED` y, en un `CLOSED`, abre un ticket de
+  seguimiento (ver «Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`», en «Transiciones, descarte y listados»).
 
 ### Transiciones, descarte y listados (slice 7b)
 
@@ -85,7 +87,7 @@ producto y no dice con qué versión del flujo: el estado por defecto pertenece 
 puesto ahí con una versión vieja no podría salir), así que corre en la versión **vigente**, como el ticket que sale de triage
 (ADR-0018). Si el producto no admite tickets en ese momento, lo dice (409).
 
-**Listados (`ListTickets`, `GET /v1/tickets`).** Solo para agentes. Lo que un agente puede ver es la regla de
+**Listados (`ListTickets`, `GET /v1/tickets`).** Solo para agentes; el cliente tiene una ruta propia («mis tickets», más abajo). Lo que un agente puede ver es la regla de
 `TicketAccessPolicy.viewerOf` escrita como dato (`TicketVisibilityScope`: los productos donde es `SUPERVISOR` o más, los
 productos donde tiene algún rol y sus equipos) y **forma parte de la consulta**: lo que no puede ver no se lee, nada se filtra
 después. Un test la compara con `viewerOf` para cada actor y cada ticket. Filtros (solo quitan tickets): producto, equipo dueño,
@@ -93,25 +95,57 @@ categoría de estado, asignado (un agente, `me` o `unassigned`). Orden fijo: `(c
 escritura cambia, así que un ticket que se asigna o se responde entre dos páginas no mueve las páginas (paginación por claves).
 Páginas de 1 a 100 (25 por defecto); el cursor es texto opaco, sin firmar a propósito (quien lo edita solo elige dónde empezar:
 lo que ve lo decide la consulta). Cada fila lleva los hechos del ticket y el solicitante sin correo, que el almacén ni siquiera
-lee. Índices (todos terminan en el orden de la lista): por producto, por equipo dueño (ADR-0025), por asignado y por producto
-y categoría. El cliente también listará sus tickets («mis tickets», ADR-0035 §6, todavía no implementado): solo los suyos, en
-el producto de su token.
+lee. Índices (todos terminan en el orden de la lista): por producto, por equipo dueño (ADR-0025), por asignado, por producto
+y categoría y, para el cliente, por contacto y producto.
 
-**Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`** (ADR-0035, sustituye ADR-0034 §8). *Decidido, todavía no
-implementado:* hasta que se implemente, un `SOLVED` recibe el mensaje y sigue `SOLVED`, un `CLOSED` y un `DISCARDED` responden 409
-y el cliente no lista sus tickets. Lo decidido: en un `SOLVED`, el mensaje se
-agrega y el sistema reabre el ticket hacia el estado con el rol `REOPEN`, sin pasar por las aristas del flujo. En un `CLOSED`,
-abre un ticket de seguimiento vinculado (`origin.kind = FOLLOW_UP`), o se agrega al seguimiento abierto si ya existe. En un
-`DISCARDED`, el widget y la API reciben 409 `CONVERSATION_CLOSED` y el mensaje no se guarda; por correo (Fase 2) se guarda sin
-reabrir y, si el motivo fue `NOT_SUPPORT`, el cliente recibe un único aviso del sistema. Un problema nuevo en el mismo hilo lo
-separa el agente con `SplitTicket` (`origin.kind = SPLIT`).
+**«Mis tickets» (`ListMyTickets`, `GET /v1/me/tickets`, ADR-0035 §6).** Ruta propia del cliente, para no romper el contrato de
+`/v1/tickets` (ADR-0016): `GET /v1/tickets` sigue siendo solo de agentes y responde `TicketList` como antes, y esta responde
+`CustomerTicketList`. Solo entra un cliente (`product-key` más el token de su producto): un token de agente, una API key o la falta de
+credenciales es 401, y el caso de uso rechaza a quien no sea cliente. Sus tickets son solo los suyos, en el producto de su token: el
+contacto y el producto salen del actor y **forman parte de la consulta**; `companyScope` no la amplía, un cursor propio tampoco y los
+tickets descartados no salen en ningún listado (un test compara la consulta con `viewerOf`). Cada fila es lo que el cliente lee de un
+ticket sin sus mensajes: `id`, `number`, cuándo se abrió y de dónde vino (`origin`: tipo y id del ticket, no el mensaje), y nada de
+estado (conflicto C14 abierto), asignado, equipo, contadores ni última actividad. La paginación es la del listado de agentes (`limit` y
+`cursor`, validados igual). No tiene filtros, que son de los agentes: la consulta es estricta, así que un cliente que
+manda uno recibe 422, porque filtrar por categoría de estado revelaría lo que la vista oculta. La respuesta no lleva `viewer`: la ruta
+ya dice de quién es la página. El índice es `{ contactId, productId, createdAt, _id }`.
+
+**Mensajes de un cliente en `SOLVED`, `CLOSED` y `DISCARDED`** (ADR-0035, sustituye ADR-0034 §8; `AddCustomerMessage`).
+- **`SOLVED`:** el mensaje se agrega y, en la misma transacción, el ticket vuelve a la categoría `OPEN` en el estado con el rol
+  `REOPEN` del producto (por rol, nunca por nombre; la semilla lo da a «En progreso»). Es una transición del sistema (actor `SYSTEM`):
+  no pasa por las aristas, condiciones ni validadores del flujo. El asignado y el equipo dueño se conservan, la versión del flujo
+  también, y se emite `TicketReopened` (ids, estados, categorías y el mensaje que la causó). Si la versión del flujo del ticket no
+  referencia el estado `REOPEN` (una versión publicada antes de la regla), el ticket se reabre igual y se deja un aviso en el log
+  con ids solamente, una vez confirmada la transacción. Publicar una versión nueva exige que referencie ese estado (como origen o
+  destino de una transición: `REOPEN_STATUS_NOT_REFERENCED`, 422).
+- **`CLOSED`:** sigue inmutable y el mensaje va al **último ticket de su cadena de seguimientos**. Si ese está abierto, el mensaje se
+  agrega ahí (y, si está `SOLVED`, se reabre) para que dos respuestas seguidas no abran dos tickets. Si está `CLOSED` (o el ticket aún
+  no tiene seguimiento), se abre un ticket nuevo del mismo producto, contacto y fuente, con número propio, el equipo de nivel 1
+  vigente como dueño, el estado `NEW` por defecto en la versión vigente del flujo, ese mensaje como primer mensaje y
+  `origin: { kind: FOLLOW_UP, ticketId }` (el último de la cadena). `TicketOpened` lo anuncia con el origen (no hay un
+  `CustomerMessageAdded` además). Un producto que no admite tickets lo rechaza como `OpenTicket` (409), antes de gastar un número.
+  Cada ticket tiene a lo sumo un seguimiento (índice único parcial): si dos mensajes llegan a la vez, el que pierde lee al ganador
+  en una transacción nueva y agrega su mensaje ahí. La respuesta (201) dice el ticket que recibió el mensaje (`ticketId`), para
+  que el widget cambie a él.
+- **`DISCARDED`** (o una cadena que termina en un descartado): 409 `CONVERSATION_CLOSED` en el widget y la API, sin guardar nada y
+  sin decir que el ticket fue descartado ni por qué (confirmarlo a quien envía spam es lo que ADR-0024 evita). Por correo (Fase 2)
+  el mensaje se guardará sin reabrir y, si el motivo fue `NOT_SUPPORT`, el cliente recibirá un único aviso del sistema: **Fase 2, no
+  implementado**.
+
+**Dividir un ticket (`SplitTicket`, `POST /v1/tickets/:id/messages/:messageId/split`, ADR-0035 §5).** Un agente que puede agregar una
+nota interna al ticket crea un ticket nuevo a partir de **un mensaje `PUBLIC` del cliente**: mismo producto, contacto y fuente, el
+equipo de nivel 1 vigente como dueño, el estado `NEW` por defecto, número propio, una copia del cuerpo como primer mensaje y
+`origin: { kind: SPLIT, ticketId, messageId }`. El original no cambia y no registra ningún evento; `TicketOpened` del ticket nuevo
+lleva como actor al agente. Quien no ve el ticket recibe 404 y su cliente, 403 (`SPLIT_NOT_ALLOWED`); un ticket descartado responde
+409 y uno en triage no es de nadie. El mensaje se nombra por el ticket al que pertenece: otro mensaje es 404 `MESSAGE_NOT_FOUND`; una nota
+interna o un mensaje público que no escribió el cliente es 422 `MESSAGE_NOT_SPLITTABLE`. Idempotente por (ticket, mensaje): dividir
+dos veces responde el ticket de la primera vez (201 y luego 200) sin escribir nada, también bajo carrera (índice único parcial). Un
+producto que no admite tickets lo rechaza (409). ADR-0035 no fija esos códigos ni que el producto deba admitir tickets: son decisiones
+de la implementación.
 
 **Estados archivados.** Se hizo lo que ADR-0027 define: las transiciones hacia un estado archivado no están disponibles y un
 ticket en un estado archivado conserva su categoría y sale por las aristas de su versión. Queda abierto cómo se migran los tickets
 de un estado archivado (ADR-0027 lo deja por definir; tampoco existe el consumidor de `products.status-archived`).
-
-**Un mensaje a un ticket `DISCARDED`.** El cliente que escribe recibe el 409 de un ticket que no se puede cambiar (ADR-0034 §8);
-ADR-0024 deja por definir qué hace un mensaje entrante a un ticket descartado. Queda abierto (revela el descarte al cliente).
 
 ### Identificadores (ADR-0018)
 
@@ -203,25 +237,29 @@ Reglas: al menos un estado por categoría y producto; un estado por defecto para
 los estados en uso no se borran, se archivan (con migración de tickets).
 
 Estados de sincronización que cada producto debe tener configurados: **"En revisión interna"**
-(categoría `ON_HOLD`, al abrir una derivación) y **"Pendiente de comunicar"** (categoría `OPEN`,
-al resolverse la derivación; el reloj del SLA corre porque la mesa de ayuda debe actuar).
+(categoría `ON_HOLD`, al abrir una derivación), **"Pendiente de comunicar"** (categoría `OPEN`,
+al resolverse la derivación; el reloj del SLA corre porque la mesa de ayuda debe actuar) y, desde ADR-0035,
+**"En progreso"** con el rol `REOPEN` (categoría `OPEN`): el estado al que un mensaje del cliente devuelve un ticket `SOLVED`.
+Se encuentran por rol, nunca por nombre.
 
 Modelado (ADR-0027): el catálogo de estados de un producto es un solo agregado (`StatusCatalog`); un
-estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización o es el último activo de
-su categoría. Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
-sobre cuál se editó. Los temas son únicos por nombre entre los activos de un producto.
+estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización (`INTERNAL_REVIEW`,
+`PENDING_COMMUNICATION`, `REOPEN`) o es el último activo de su categoría; un catálogo que no tiene exactamente un estado activo con
+cada rol, y el de `REOPEN` en la categoría `OPEN`, no se carga (un catálogo anterior a ADR-0035 no se rellena: no hay datos que
+migrar). Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
+sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas son únicos por nombre entre los activos de un producto.
 
 ### Valores iniciales de un producto (ADR-0020)
 
 `CreateProduct` siembra siete estados editables en nombre: Nuevo (`NEW`, por defecto), En
-progreso y Pendiente de comunicar (`OPEN`), Esperando cliente (`WAITING_CUSTOMER`), En revisión
+progreso (`OPEN`, con el rol `REOPEN`) y Pendiente de comunicar (`OPEN`), Esperando cliente (`WAITING_CUSTOMER`), En revisión
 interna (`ON_HOLD`), Resuelto (`SOLVED`) y Cerrado (`CLOSED`), y un flujo simple (versión 1):
 
 ```
 Nuevo → En progreso ⇄ Esperando cliente
 En progreso ⇄ En revisión interna → Pendiente de comunicar → En progreso | Resuelto
 En progreso → Resuelto            (validador: sin derivaciones abiertas)
-Resuelto → En progreso            (el cliente vuelve a escribir, o reapertura)
+Resuelto → En progreso            (reapertura manual; la del cliente no usa la arista: es una transición del sistema, ADR-0035)
 Resuelto → Cerrado                (manual en la Fase 1)
 ```
 
@@ -310,6 +348,10 @@ subdocumento `pii` del contacto y en los ids externos, para poder anonimizarlos 
 | Clasificar ticket de triage | `TriageTicket` (evento `TicketTriaged`) |
 | Descartar ticket / restaurar | `DiscardTicket` (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`; evento `TicketDiscarded`) / `RestoreDiscardedTicket` (`TicketRestored`) |
 | Cambiar estado | `TransitionTicket` (evento `TicketStatusChanged`) |
+| Reabrir ticket (un mensaje del cliente en un `SOLVED`) | `AddCustomerMessage` con el rol de sincronización `REOPEN` (evento `TicketReopened`, actor `SYSTEM`) |
+| Ticket de seguimiento (de un `CLOSED`) | ticket con `origin.kind = FOLLOW_UP` |
+| Dividir ticket | `SplitTicket` (ticket con `origin.kind = SPLIT`) |
+| Mis tickets | `ListMyTickets` (`GET /v1/me/tickets`) |
 | Lista de tickets (bandeja, cola) | `ListTickets` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
 | Equipo de triage | `triageTeamId` (ajuste de plataforma) |

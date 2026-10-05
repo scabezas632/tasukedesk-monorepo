@@ -140,8 +140,12 @@ Ready-to-copy examples are in the references listed at the end.
   (`{ createdAt: 1 }` where `state = 'PENDING_TRIAGE'`).
 - Inbound idempotency: partial unique index on `{ productId, source, externalId }` (ADR-0034: two products' backends choose
   their ids independently, so the product is part of the key).
+- Links between tickets (ADR-0035) are two PARTIAL unique indexes on `origin`: one follow-up per ticket (`origin.kind = FOLLOW_UP`) and one split per
+  message (`origin.kind = SPLIT`). They are the only race-free check: the loser's save answers `TicketAlreadyExistsError('FOLLOW_UP' | 'SPLIT')` inside a
+  transaction that MongoDB aborts, so the use case retries in a NEW transaction and reads the winner (a real-store test makes the loss certain).
 - Listings are keyset pages on `(createdAt, _id)` descending, and every list query shape has an index that ENDS in that order
-  (`productId`, `ownerTeamId`, `assigneeId`, `productId + statusCategory`; a test reads the indexes). The visibility scope is part
+  (`productId`, `ownerTeamId`, `assigneeId`, `productId + statusCategory`, and `contactId + productId` for the customer's own list; a test
+  reads the indexes and the plans). The visibility scope is part
   of the Mongo filter, never applied after reading a page. The list reader goes through the driver collection, because Mongoose
   cannot compare a BSON UUID with `$lt`, and returns a fixed projection (no message bodies, no contact address). The cursor is an
   opaque base64url value that carries a position, never authority. A read port with its own filter and projection (`TicketListReader`)

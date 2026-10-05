@@ -53,8 +53,9 @@ queda donde estaba y el estado no se mueve. Dividir dos veces el mismo mensaje r
 No se divide un ticket descartado ni uno en triage.
 
 ### 6. «Mis tickets»
-`GET /v1/tickets` también atiende al cliente: solo sus tickets, en el producto de su token, con la paginación del listado
-de agentes y los campos de la vista de cliente de ADR-0034 §6, sin mensajes. `companyScope` no amplía la lista hasta que
+`GET /v1/me/tickets` atiende al cliente (ruta propia para no romper el contrato de `/v1/tickets`, ADR-0016): solo sus tickets,
+en el producto de su token, con la paginación del listado de agentes y los campos de la vista de cliente de ADR-0034 §6, sin
+mensajes. `companyScope` no amplía la lista hasta que
 se defina. El estado visible para el cliente sigue pendiente (conflicto C14 de docs/11).
 
 ## Consecuencias

@@ -75,13 +75,28 @@ the tests and `docs/` in the same PR.
       another product see nothing and are told "not found". An actor that sees it but may not act gets a 403.
 - [x] Members of the owner team take a ticket; assigning another agent, or taking it from one, needs `SUPERVISOR`; the
       assignee always belongs to `ownerTeamId` (checked by the use case, after authorizing the actor).
-- [x] A `CLOSED` ticket accepts no message, note or assignment; a `SOLVED` one accepts the customer's message and stays `SOLVED`
-      (shipped behavior until ADR-0035 is built: then the message reopens it, see below).
-- [ ] ADR-0035: a customer message reopens a `SOLVED` ticket into the catalog's `REOPEN` status (system transition, no
-      workflow edge); on a `CLOSED` ticket it opens a linked follow-up (`origin.kind = FOLLOW_UP`) or joins the open one;
-      on a `DISCARDED` ticket the widget/API gets 409 `CONVERSATION_CLOSED` and nothing is stored.
-- [ ] ADR-0035: `SplitTicket` copies one `PUBLIC` customer message into a new linked ticket (`origin.kind = SPLIT`); the
-      original is untouched and splitting the same message twice answers the first ticket.
+- [x] A `CLOSED` ticket accepts no message, note or assignment (a customer message on it goes to a follow-up, see below); a `SOLVED` one
+      accepts the customer's message and is reopened by it (ADR-0035, below).
+- [x] ADR-0035: a customer message reopens a `SOLVED` ticket, in the same transaction, into the catalog's `REOPEN` status (found by role) in
+      category `OPEN`, as the `SYSTEM` (no workflow edge, condition or validator); the assignee, the owner team and the workflow version
+      stay; `ticket-reopened` names the ids, the categories and the message. A version that does not reference the status still reopens
+      and is reported (ids only, after the commit).
+- [x] ADR-0035: the `REOPEN` role has exactly one active holder, in category `OPEN`, and cannot be archived; a workflow version cannot be
+      published without referencing that status.
+- [x] ADR-0035: a customer message on a `CLOSED` ticket goes to the LAST ticket of its follow-up chain: added there when it is open (and
+      reopened when `SOLVED`), or a new ticket (`origin.kind = FOLLOW_UP` of that last ticket, same product/contact/source, number of its own,
+      the current level-1 team, the message as its first one) when it is `CLOSED` or the ticket has no follow-up; the closed ticket never changes.
+- [x] ADR-0035: a ticket has at most one follow-up (a partial unique index): the loser of a race is rolled back and adds its message to the
+      winner's; the answer names the ticket that received the message.
+- [x] ADR-0035: a customer message on a `DISCARDED` ticket (or a chain that ends in one) is 409 `CONVERSATION_CLOSED`, nothing is stored, and
+      nothing says that the ticket was discarded or why.
+- [x] ADR-0035: `SplitTicket` (whoever may add an internal note) copies one `PUBLIC` customer message into a new ticket (`origin.kind = SPLIT`,
+      same product/contact/source, the current level-1 team); the original is untouched and silent; splitting the same message twice answers
+      the first ticket (a partial unique index, also under a race); not for a `DISCARDED` or a triage ticket; an internal note or a message
+      that is not the customer's is refused.
+- [x] ADR-0035: `GET /v1/me/tickets` (a route of its own, so `GET /v1/tickets` stays the agents' and keeps its contract, ADR-0016) answers a customer
+      with their own tickets in the product of their token only (contact and product in the query; a company scope or a cursor do not widen it; the
+      filters of the agents are not parameters of the route; discarded tickets are not listed), without messages and without status.
 - [ ] ADR-0035: only the system notice for an email to a ticket discarded as `NOT_SUPPORT` reaches the customer outside
       `ReplyToCustomer`: fixed template, no ticket content, at most once per ticket, never for `SPAM` or `AUTOMATED`.
 - [x] The ticket number is reserved before the ticket's transaction, outside any transaction (`session: null`), and is never

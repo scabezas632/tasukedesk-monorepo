@@ -100,7 +100,7 @@ and workflow version 1:
 | Category | Seeded status | Role |
 |---|---|---|
 | `NEW` | Nuevo | Default `NEW` status |
-| `OPEN` | En progreso | |
+| `OPEN` | En progreso | Sync status `REOPEN`: where a customer message puts a `SOLVED` ticket back (ADR-0035) |
 | `OPEN` | Pendiente de comunicar | Sync status when an escalation is resolved (help desk must act, SLA runs) |
 | `WAITING_CUSTOMER` | Esperando cliente | |
 | `ON_HOLD` | En revisión interna | Sync status when an escalation opens |
@@ -109,11 +109,12 @@ and workflow version 1:
 
 Default transitions: Nuevo → En progreso; En progreso ⇄ Esperando cliente; En progreso ⇄ En
 revisión interna; En revisión interna → Pendiente de comunicar; Pendiente de comunicar → En
-progreso | Resuelto; En progreso → Resuelto; Resuelto → En progreso (customer writes again or
-manual reopen); Resuelto → Cerrado (manual in Phase 1; automatic close needs the scheduler and
+progreso | Resuelto; En progreso → Resuelto; Resuelto → En progreso (manual reopen; the customer's reopening
+is a system transition that uses no edge, ADR-0035); Resuelto → Cerrado (manual in Phase 1; automatic close needs the scheduler and
 automations). Every move into a `SOLVED` category status carries the "no open escalations"
-validator (golden rule 6). The two sync statuses are identified by role, not by name, and cannot
-be archived while they hold it.
+validator (golden rule 6). The three sync statuses (`INTERNAL_REVIEW`, `PENDING_COMMUNICATION`, `REOPEN`) are identified by role, not by name, and cannot
+be archived while they hold it. A catalog that does not have exactly one active holder of each role, with the `REOPEN` one in category
+`OPEN`, does not load (no backfill of catalogs from before ADR-0035: Phase 1 has no data).
 
 How it is modeled (ADR-0027), all in `products`:
 
@@ -171,7 +172,8 @@ ticket whose status category is `NEW` and that never had a public agent reply in
   state (`PENDING_TRIAGE`, or the `NEW` status it had; the product default if that was archived).
   Emits `TicketRestored`. The SLA still counts from creation.
 - Content purge of discarded tickets follows the Phase 4 retention policy (pending). Sender
-  blocklists are out of scope. Open: how an inbound message threaded to a `DISCARDED` ticket behaves.
+  blocklists are out of scope. A customer message on a `DISCARDED` ticket: widget and API get 409 `CONVERSATION_CLOSED` and nothing is
+  stored (ADR-0035 section 3); the email variant (stored, no reopening, one system notice for `NOT_SUPPORT`) is Phase 2.
 
 ## Ticketing core, slice 7a (ADR-0034)
 
@@ -194,9 +196,8 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   asks ticketing `TeamTicketOwnershipReader` back (`TicketStoreModule`, like `AgentStoreModule`, avoids a module cycle).
 - **HTTP**: `POST /v1/tickets`, `GET /v1/tickets/:id`, `POST /v1/tickets/:id/messages`, `POST /v1/tickets/:id/notes`. Where two kinds
   of caller share a route the header that is present picks the guard (`intake-guards.ts`): `X-API-Key`, `product-key`, else an agent token.
-- Decided in ADR-0035, not built yet: a customer message reopens a `SOLVED` ticket into the `REOPEN` status (system
-  transition), opens a linked follow-up for a `CLOSED` one and gets 409 `CONVERSATION_CLOSED` on a `DISCARDED` one;
-  `SplitTicket`; the customer's own ticket list. Until built, a `SOLVED` ticket stays `SOLVED` and a `CLOSED` one answers 409.
+- Built in slice 7c (ADR-0035, see below): reopening a `SOLVED` ticket, the follow-up of a `CLOSED` one, `CONVERSATION_CLOSED` on a
+  `DISCARDED` one, `SplitTicket` and the customer's own ticket list.
 - Left for later slices: triage, `companyScope`, text search and the Slack inbox.
 
 ## Transitions, discard and listings, slice 7b
@@ -222,6 +223,30 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   is `INVALID_TICKET_QUERY` naming the field only.
 - **HTTP**: `GET /v1/tickets`, `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions`, `POST /v1/tickets/:id/discard`,
   `POST /v1/tickets/:id/restore`. Events carry ids and codes only (no reason text, no contact, no ticket number).
+
+## Reopen, follow-up, split and my tickets, slice 7c (ADR-0035)
+
+- **Sync role `REOPEN`** (`products`): the seed gives it to "En progreso". `StatusCatalog.reopenStatusId()` finds it; `StatusDirectory.reopenStatusOf`
+  and `WorkflowDirectory.referencesStatus` are the ports ticketing asks. `Workflow.publish` refuses a version that does not reference that status as
+  the origin or the target of a transition (`REOPEN_STATUS_NOT_REFERENCED`, 422); a version published before the rule still reopens, and is reported.
+- **`Ticket.reopen`** (`SOLVED` to `OPEN`, system transition: no edge, condition or validator; assignee, owner team and workflow version stay) records
+  `ticketing.ticket-reopened` with actor `SYSTEM` (reason `customer-message`) and the id of the message that caused it. Only a `SOLVED` ticket reopens.
+- **`AddCustomerMessage`**: `SOLVED` adds the message and reopens in the same transaction; `CLOSED` goes to the LAST ticket of the follow-up chain (open:
+  add there, `SOLVED` there: reopen; `CLOSED` or none: a new ticket, `origin: FOLLOW_UP`, number of its own, the CURRENT level-1 team, the default `NEW` status
+  on the current workflow version, the message as its first one; a product that takes no tickets refuses it before a number is spent); `DISCARDED` (or a chain
+  ending in one) is `ConversationClosedError` (409 `CONVERSATION_CLOSED`, a fixed text, nothing stored, nothing said of the discard). It answers the ticket that
+  received the message (`CustomerMessageCreated { id, ticketId }`). The follow-up of a ticket is unique (partial unique index on `origin`): the loser of a
+  race is rolled back and reads the winner in a new transaction (3 attempts).
+- **`Ticket.origin`**: `null`, `{ kind: FOLLOW_UP, ticketId }` or `{ kind: SPLIT, ticketId, messageId }`; `ticket-opened` carries `originKind`,
+  `originTicketId` and `originMessageId` (flat, null when none; `originKind` is in the audit allowlist as a closed set).
+- **`SplitTicket`** (`POST /v1/tickets/:id/messages/:messageId/split`): whoever may add an internal note; one PUBLIC customer message becomes a new ticket
+  (`origin: SPLIT`, copy of the body, the original untouched and silent); idempotent per (ticket, message) by a partial unique index (201 then 200). Errors:
+  `SPLIT_NOT_ALLOWED` 403 (the customer), `MESSAGE_NOT_FOUND` 404, `MESSAGE_NOT_SPLITTABLE` 422 (internal note, not the customer's), a discarded ticket 409.
+- **`ListMyTickets`** (`GET /v1/me/tickets`, "mis tickets"): a route of its own so that `GET /v1/tickets` keeps the agents' `TicketList` (ADR-0016: no `oneOf`, no
+  `viewer`). Customers only (`ContactAuthGuard`; an agent token, a key or nothing is 401; the use case also refuses anyone else). Own tickets in the token's
+  product, scope in the query (index `{ contactId, productId, createdAt, _id }`), rows of `id`, `number`, `createdAt`, `origin` (kind and ticket) as
+  `CustomerTicketList`; no status (C14), no messages; no filters (the query is strict, so one is a 422); discarded tickets are not listed. The page size and the
+  cursor are validated by the same `pageOf` as the agents' list. SDK: `myTicketsList`.
 
 ## Status categories
 

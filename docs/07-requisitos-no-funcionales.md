@@ -27,8 +27,10 @@ prioridad, visibilidad, envíos y cancelaciones, con actor y fecha. Útil como e
 para controles de ISO 27001. Se deriva de los eventos de dominio persistidos en el outbox
 (proyección `audit_entries`), guarda ids de actor y hechos, nunca cuerpos de mensajes ni datos de
 contacto del cliente. La retención está pendiente (ADR-0021). Los cambios de estado, el
-descarte (con su motivo, que es un código cerrado y no texto libre) y la restauración quedan en
-esa proyección con actor y fecha.
+descarte (con su motivo, que es un código cerrado y no texto libre), la restauración y la reapertura de un ticket
+`SOLVED` por un mensaje del cliente (actor `SYSTEM`, con los ids del mensaje que la causó) quedan en
+esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o división) guarda el tipo de origen y los ids en su
+`TicketOpened`.
 
 ## Rendimiento de consultas
 
@@ -43,6 +45,8 @@ de más para saber si hay página siguiente sin contar el total.
 - Scheduler con reclamo atómico, seguro con varias réplicas.
 - Concurrencia optimista en agregados.
 - Idempotencia de ingreso por `{productId, source, externalId}` (ADR-0034).
+- Un seguimiento por ticket y una división por mensaje (ADR-0035): índices únicos parciales sobre `origin`, que son el único
+  control sin carrera. Quien pierde la carrera se revierte entera y lee al ganador en una transacción nueva (hasta tres intentos).
 
 ## Calidad
 

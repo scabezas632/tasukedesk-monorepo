@@ -29,6 +29,8 @@ clients are thin.
   `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions` (body: target status id), `POST /v1/tickets/:id/discard`
   (body: a reason code), `POST /v1/tickets/:id/restore`. Branch on the Problem `code` (`TRANSITION_NOT_ALLOWED`,
   `INVALID_TRANSITION`, `TICKET_NOT_RESTORABLE`, ...), never on the text.
+- A customer client lists its own tickets with `GET /v1/me/tickets` (`myTicketsList`: the same cursor pages, no filters, no status), never with
+  `GET /v1/tickets`, which is the agents' (ADR-0035 section 6, ADR-0016).
 - Consumers include product backends in Node, not only frontends (e.g. the iBuilder
   backoffice, ADR-0016). Published to a private package registry with semver; its major
   version follows breaking API changes. The API is versioned in the path (`/v1`), only
