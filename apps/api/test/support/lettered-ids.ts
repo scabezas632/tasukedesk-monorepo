@@ -1,0 +1,43 @@
+import { Agent } from '../../src/identity/domain/agent.js';
+import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
+import { ApiKey } from '../../src/identity/domain/api-key.js';
+import type { ApiKeyRepository } from '../../src/identity/domain/api-key.repository.js';
+import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
+import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
+import { API_KEY_REPOSITORY } from '../../src/identity/api-key.tokens.js';
+import type { TestApp } from './app.js';
+import { expectOk } from './result.js';
+
+/**
+ * Ids with letters in them, so that their upper case spelling is ANOTHER text for the same id (UUID text is case insensitive, and an id arrives in a path as the caller
+ * wrote it). The ids a fake generator hands out are counters, which have a letter only sometimes: a test of "any spelling of the id" that used one would pass without
+ * proving anything, and fail at random if it asserted that it had a letter. So the tests store what they need under these fixed ids.
+ */
+export const LETTERED_AGENT = '00000000-0000-7000-8000-00000000ab01';
+export const LETTERED_ADMIN = '00000000-0000-7000-8000-00000000ab02';
+export const LETTERED_KEY = '00000000-0000-7000-8000-00000000ab03';
+
+/** Stores an active agent under that id (through the real repository) and answers the headers of its access token. */
+export async function storeAgent(app: TestApp, id: string, options: { readonly platformAdmin?: boolean } = {}): Promise<Record<string, string>> {
+  const agent = Agent.fromSnapshot({ id, version: 0, displayName: 'Lettered Agent', email: null, active: true, platformAdmin: options.platformAdmin ?? false, identities: [], memberships: [] });
+  expectOk(await app.get<AgentRepository>(AGENT_REPOSITORY).save(agent));
+  return { Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(id)).accessToken}` };
+}
+
+/** Stores a key of a product under that id (through the real repository). Its secret is nobody's: it only has to exist, to be listed and revoked. */
+export async function storeApiKey(app: TestApp, id: string, productId: string, createdBy: string): Promise<void> {
+  const key = ApiKey.fromSnapshot({
+    id,
+    version: 0,
+    productId,
+    label: 'Lettered key',
+    scopes: ['tickets:read'],
+    prefix: 'ab'.repeat(8),
+    secretHash: 'cd'.repeat(32),
+    createdBy,
+    createdAt: new Date('2026-06-01T12:00:00.000Z'),
+    lastUsedAt: null,
+    revokedAt: null,
+  });
+  expectOk(await app.get<ApiKeyRepository>(API_KEY_REPOSITORY).save(key));
+}

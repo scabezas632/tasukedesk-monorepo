@@ -6,6 +6,7 @@ import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-t
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { LETTERED_AGENT, storeAgent } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
@@ -100,9 +101,11 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
 
   describe('the detail', () => {
     it('answers the agent as the contract says, found by any spelling of its id', async () => {
-      const res = await get(owner, w.ada.toUpperCase()).expect(200);
+      await storeAgent(w.app, LETTERED_AGENT); // an id with letters: its upper case is another text for the same id
+      const res = await get(owner, LETTERED_AGENT.toUpperCase()).expect(200);
       expect(agentSchema.parse(res.body)).toEqual(res.body);
-      expect(res.body).toMatchObject({ id: w.ada, displayName: 'Ada Lovelace', memberships: [{ productId: w.productA, role: 'AGENT' }] });
+      expect(res.body).toMatchObject({ id: LETTERED_AGENT, displayName: 'Lettered Agent', memberships: [] });
+      expect((await get(owner, w.ada).expect(200)).body).toMatchObject({ id: w.ada, displayName: 'Ada Lovelace', memberships: [{ productId: w.productA, role: 'AGENT' }] });
     });
 
     it.each([['an agent that does not exist', '00000000-0000-7000-8000-0000000000ee'], ['text that is not an id', 'ada@example.test']])('answers 404 AGENT_NOT_FOUND for %s, without repeating it', async (_, id) => {

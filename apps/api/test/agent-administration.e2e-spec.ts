@@ -8,6 +8,7 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { LETTERED_ADMIN, LETTERED_AGENT, storeAgent } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
@@ -139,9 +140,9 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     });
 
     it('finds the agent by any spelling of its id', async () => {
-      const id = await registered();
-      await link(owner, id.toUpperCase(), { provider: 'google', subject: 's-1' }).expect(204);
-      expect(await storedAgent(id)).toMatchObject({ identities: [{ provider: 'google', subject: 's-1' }] });
+      await storeAgent(w.app, LETTERED_AGENT); // an id with letters: its upper case is another text for the same id
+      await link(owner, LETTERED_AGENT.toUpperCase(), { provider: 'google', subject: 's-1' }).expect(204);
+      expect(await storedAgent(LETTERED_AGENT)).toMatchObject({ identities: [{ provider: 'google', subject: 's-1' }] });
     });
 
     it('lets a platform admin link another identity to its own account: it adds no privilege (ADR-0026)', async () => {
@@ -237,11 +238,6 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       expect(JSON.stringify(entries)).not.toContain('Sam Supervisor');
     });
 
-    it('finds the product by any spelling of its id and keeps the canonical one', async () => {
-      await grant(owner, w.sam, w.productB.toUpperCase(), { role: 'AGENT' }).expect(204);
-      expect(await rolesOf(w.sam)).toContainEqual({ productId: w.productB, role: 'AGENT' });
-    });
-
     it('revokes it: 204, and the agent leaves the teams of that product once the event is handled (a team member holds at least AGENT in the product, ADR-0017)', async () => {
       expect(await w.teamIdsOf(w.ada)).toEqual([w.helpDeskA]);
       await revoke(owner, w.ada, w.productA).expect(204);
@@ -290,7 +286,6 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       const events = await w.count('outbox');
       expect(w.problem(await grant(owner, w.root, w.productA, { role: 'PRODUCT_ADMIN' }).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
       expect(w.problem(await revoke(owner, w.root, w.productA).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
-      expect(w.problem(await grant(owner, w.root.toUpperCase(), w.productA, { role: 'AGENT' }).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED'); // another spelling of one's own id
       expect(await w.count('outbox')).toBe(events);
     });
 
@@ -359,7 +354,6 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       const events = await w.count('outbox');
       expect(w.problem(await mark(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
       expect(w.problem(await unmark(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
-      expect(w.problem(await unmark(owner, w.root.toUpperCase()).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
       expect(await w.count('outbox')).toBe(events);
       expect(await isAdmin(w.root)).toBe(true);
     });
@@ -431,7 +425,6 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     it('refuses a platform admin that deactivates themselves (403 SELF_ADMINISTRATION_NOT_ALLOWED), writing nothing', async () => {
       const events = await w.count('outbox');
       expect(w.problem(await deactivate(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
-      expect(w.problem(await deactivate(owner, w.root.toUpperCase()).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
       expect(await w.count('outbox')).toBe(events);
       await w.as(w.http.get('/v1/agents'), owner).expect(200);
     });
@@ -458,6 +451,25 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       await w.http.post(`/v1/agents/${w.ada}/deactivation`).expect(401);
       await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200);
     });
+  });
+
+  // ADR-0026: nobody administers themselves, and another spelling of one's own id is still one's own. The admin is stored under an id with letters in it, so that its upper
+  // case really is another text (the ids of the world are counters, which have a letter only sometimes).
+  it('bans every self administration whatever the spelling of the admin\'s own id: roles, mark and deactivation, writing nothing', async () => {
+    const self = await storeAgent(w.app, LETTERED_ADMIN, { platformAdmin: true });
+    const as = LETTERED_ADMIN.toUpperCase();
+    await w.dispatcher.drain();
+    const events = await w.count('outbox');
+    const attempts = [
+      () => w.as(w.http.put(`/v1/agents/${as}/roles/${w.productA}`), self).send({ role: 'PRODUCT_ADMIN' }),
+      () => w.as(w.http.delete(`/v1/agents/${as}/roles/${w.productA}`), self),
+      () => w.as(w.http.put(`/v1/agents/${as}/platform-admin`), self),
+      () => w.as(w.http.delete(`/v1/agents/${as}/platform-admin`), self),
+      () => w.as(w.http.post(`/v1/agents/${as}/deactivation`), self),
+    ];
+    for (const attempt of attempts) expect(w.problem(await attempt().expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+    expect(await w.count('outbox')).toBe(events);
+    await w.as(w.http.get('/v1/agents'), self).expect(200); // still an active platform admin
   });
 
   it('keeps the agent that links an identity out of the way of the rest: the use cases are the ones the seed and the tests use', async () => {
