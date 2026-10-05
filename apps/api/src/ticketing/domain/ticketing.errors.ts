@@ -149,7 +149,7 @@ export class TicketDiscardNotAllowedError extends DomainError {
 export class InvalidTicketQueryError extends DomainError {
   readonly code = 'INVALID_TICKET_QUERY';
   constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'assignee') {
-    super(`Invalid ticket query: `);
+    super(`Invalid ticket query: ${field}`);
   }
 }
 

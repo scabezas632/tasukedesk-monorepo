@@ -5,6 +5,7 @@ import {
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
+  InvalidTicketQueryError,
   MessageNotAllowedError,
   NoteNotAllowedError,
   OpenTicketNotAllowedError,
@@ -39,5 +40,11 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new ProductNotAcceptingTicketsError(PRODUCT), 'PRODUCT_NOT_ACCEPTING_TICKETS', `Product ${PRODUCT} does not take tickets`],
   ])('%s says only its fixed words', (error, code, message) => {
     expect([error.code, error.message]).toEqual([code, message]);
+  });
+
+  // The `detail` of the problem is the only thing that tells the caller which parameter to fix: it names the field and nothing of the value.
+  it.each(['limit', 'cursor', 'productId', 'ownerTeamId', 'statusCategory', 'assignee'] as const)('an invalid query names the field %s', (field) => {
+    const error = new InvalidTicketQueryError(field);
+    expect([error.code, error.message]).toEqual(['INVALID_TICKET_QUERY', `Invalid ticket query: ${field}`]);
   });
 });
