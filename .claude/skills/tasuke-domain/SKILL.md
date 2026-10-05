@@ -173,6 +173,31 @@ ticket whose status category is `NEW` and that never had a public agent reply in
 - Content purge of discarded tickets follows the Phase 4 retention policy (pending). Sender
   blocklists are out of scope. Open: how an inbound message threaded to a `DISCARDED` ticket behaves.
 
+## Ticketing core, slice 7a (ADR-0034)
+
+Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Phase 2):
+
+- **`Ticket`** (`ticketing/domain/ticket.ts`): product tickets only in this slice. `TicketState` is `PRODUCT { statusId,
+  workflowVersion }`, `PENDING_TRIAGE` or `DISCARDED`; the two system states are modelled and nothing reaches them yet. It stores
+  `contact` = `{ companyId, pii: { displayName, email } }` (docs/03 snapshot; personal data, never in an event, a log, the audit trail
+  or an API response) and counts messages of both visibilities. It does not know status categories: the use case reads the category
+  of its status (`StatusDirectory`) and hands it to `acceptMessage` / `assign`, which refuse `CLOSED` and `DISCARDED`.
+- **`Message`**: its own aggregate (`messages` collection), three factories only (customer message, opening message, internal note),
+  body under `pii.body`, at most 20000 characters. Never edited.
+- **Use cases**: `OpenTicket` (customer = `WEB`, API key with `tickets:create` = `API`; idempotent by
+  `{ productId, source, externalId }`; contact resolved and number reserved BEFORE the transaction), `AddCustomerMessage`,
+  `AddInternalNote`, `AssignTicket`, query `GetTicket` (customer view: PUBLIC messages only; agent view: everything, no address).
+- **`TicketAccessPolicy`**: who sees a ticket (owning contact in the token's product, `AGENT` of `ownerTeamId`, `SUPERVISOR`+ of the
+  product) and who may assign. Not visible = `TicketNotFoundError` (404); visible but not allowed = 403.
+- **Ports to other contexts** (`ticketing/application/ports`), implemented by the provider context and bound in its module:
+  `ProductIntakeDirectory`, `TopicDirectory`, `StatusDirectory`, `TeamDirectory` (products), `ContactDirectory` (contacts). Products
+  asks ticketing `TeamTicketOwnershipReader` back (`TicketStoreModule`, like `AgentStoreModule`, avoids a module cycle).
+- **HTTP**: `POST /v1/tickets`, `GET /v1/tickets/:id`, `POST /v1/tickets/:id/messages`, `POST /v1/tickets/:id/notes`. Where two kinds
+  of caller share a route the header that is present picks the guard (`intake-guards.ts`): `X-API-Key`, `product-key`, else an agent token.
+- Left for the next slice: transitions through the workflow (conditions, validators, reopening a `SOLVED` ticket on a customer
+  message, the follow-up ticket for `CLOSED`), triage, discard/restore, listings and the agent inbox, `companyScope`, an assignment
+  endpoint.
+
 ## Status categories
 
 Custom statuses always map to one fixed category:

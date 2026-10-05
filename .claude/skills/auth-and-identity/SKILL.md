@@ -240,6 +240,11 @@ createClient({ baseUrl, auth: { type: 'apiKey', key } });      // servers only
   | `AGENT` of another product | denied | denied | denied | denied | `ReplyNotAllowedError` |
   | `CONTACT` / `SERVICE` | denied | denied | denied | denied | `ReplyNotAllowedError` |
 
+  Ticket access in slice 7a (ADR-0034, `TicketAccessPolicy`): whoever may not **see** a ticket is told it does not exist (404),
+  so nobody learns which tickets exist; whoever sees it but may not do the action gets a 403 (`NOTE_NOT_ALLOWED`,
+  `MESSAGE_NOT_ALLOWED`, `ASSIGNMENT_NOT_ALLOWED`). The contact who opened a ticket sees it only with the token of the product it
+  belongs to; reassigning to another agent needs `SUPERVISOR`; the assignee always belongs to `ownerTeamId`.
+
   Discarding (ADR-0024), `DiscardTicket` / `RestoreDiscardedTicket`:
 
   | Actor | triage ticket | product ticket in category `NEW`, no public reply | any other product ticket |

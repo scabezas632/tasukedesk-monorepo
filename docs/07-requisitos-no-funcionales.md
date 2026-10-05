@@ -34,7 +34,7 @@ contacto del cliente. La retención está pendiente (ADR-0021).
   idempotentes.
 - Scheduler con reclamo atómico, seguro con varias réplicas.
 - Concurrencia optimista en agregados.
-- Idempotencia de ingreso por `{source, externalId}`.
+- Idempotencia de ingreso por `{productId, source, externalId}` (ADR-0034).
 
 ## Calidad
 

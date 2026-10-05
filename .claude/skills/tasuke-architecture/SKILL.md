@@ -138,7 +138,8 @@ Ready-to-copy examples are in the references listed at the end.
 - Compound indexes start with `productId`, e.g. `{ productId, status, priority, updatedAt }`.
   Tickets in triage have no `productId`, so the triage queue gets its own partial index
   (`{ createdAt: 1 }` where `state = 'PENDING_TRIAGE'`).
-- Inbound idempotency: unique index on `{ source, externalId }`.
+- Inbound idempotency: partial unique index on `{ productId, source, externalId }` (ADR-0034: two products' backends choose
+  their ids independently, so the product is part of the key).
 
 ## Events and async work
 

@@ -41,6 +41,19 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
   "Acceso"), opcional al crear. Lo administra `PRODUCT_ADMIN` y un tema en uso se archiva, no se
   borra. No es la categoría de estado (`StatusCategory`).
 
+### Ingreso, mensajes y acceso (ADR-0034)
+
+Decisiones de la slice 7a donde este documento no decía o era ambiguo (ADR en estado Propuesta):
+
+- Ingreso idempotente por `{ productId, source, externalId }`: un reintento responde el mismo ticket; un
+  cliente nunca recibe el ticket de otro. El producto y la fuente salen del actor, no del cuerpo.
+- La petición que abre el ticket es su primer mensaje `PUBLIC`, escrito por el contacto. `Ticket` no tiene
+  asunto. La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API.
+- El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
+- Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
+  no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
+- Un ticket `CLOSED` rechaza mensajes; uno `SOLVED` los recibe y no se reabre hasta que existan las transiciones.
+
 ### Identificadores (ADR-0018)
 
 - `id`: UUIDv7 generado en el dominio, guardado como BSON UUID. Se usa en rutas de la API,

@@ -33,8 +33,9 @@ Rules for every inbound adapter:
   to its channel and never forwards `detail`/`message` text: Slack shows an ephemeral message
   from the i18n key `errors.<code>`, email replies use a fixed template, consumers ack/nack per
   `outbox-inbox`. See `errors-and-results`.
-- **Be idempotent.** Use `externalId`; the unique index `{ source, externalId }` turns
-  retries into no-ops.
+- **Be idempotent.** Use `externalId`; the partial unique index `{ productId, source, externalId }` (ADR-0034) turns
+  retries into no-ops: the use case answers the ticket the first request opened (200 over HTTP) and writes nothing. A
+  customer is never answered the ticket of another customer who used the same id (409).
 - **Resolve the product** from the source: widget `productKey`, recipient mailbox,
   Slack channel configuration, API key. Widget and API requests whose product cannot be
   resolved are **rejected** (an `Err`), never triaged. Only the email adapter may leave the

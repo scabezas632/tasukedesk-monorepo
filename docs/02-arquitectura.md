@@ -89,7 +89,7 @@ que no contienen datos personales (regla de oro 7). Detalle en
   (ej. `IBU-1042`) mediante colección `counters` (`$inc` por prefijo; admite saltos, ADR-0018).
 - Los tickets en triage no tienen `productId`; la cola de triage tiene su propio índice.
 - Índices compuestos que comienzan por `productId`.
-- Idempotencia de ingreso con índice único `{ source, externalId }`.
+- Idempotencia de ingreso con índice único parcial `{ productId, source, externalId }` (ADR-0034).
 - Eventos de dominio persistidos en `outbox` en la misma transacción que el agregado, desde la
   Fase 1; por eso Mongo corre siempre como réplica set (desarrollo, CI y producción; ADR-0021,
   ADR-0022). Los eventos no se borran al publicarse.

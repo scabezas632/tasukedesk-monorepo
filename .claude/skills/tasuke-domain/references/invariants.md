@@ -59,6 +59,30 @@ the tests and `docs/` in the same PR.
 - [ ] Only email without a resolvable product (unmapped or multi-product recipients) goes to
       `PENDING_TRIAGE`; widget and API requests without a resolvable product are rejected.
 
+## Ticketing core, slice 7a (ADR-0034)
+- [x] The product and the source of a ticket come from the actor (customer: `WEB`, API key with `tickets:create`: `API`),
+      never from the body; any other actor cannot open one.
+- [x] A product that is inactive or has no level-1 team (or no statuses/workflow) rejects `OpenTicket` with
+      `ProductNotAcceptingTicketsError`; nothing is written, no contact is created and no number is spent.
+- [x] A ticket is opened in the product's default `NEW` status on its current workflow version, owned by its level-1 team,
+      and its first message is the request: `PUBLIC`, written by the contact, announced by `ticket-opened` only.
+- [x] A message is `PUBLIC` only when a customer wrote it and `INTERNAL` only when an agent did; no factory makes a public
+      agent message (that is `ReplyToCustomer`, golden rule 1).
+- [x] A customer-facing read asks the store for `PUBLIC` messages only, and shows no status, assignee, team, counter or time of
+      last activity.
+- [x] A ticket is seen by the contact who opened it (in the product of their token), by an `AGENT` of its `ownerTeamId` and by
+      `SUPERVISOR` or more of its product; a platform admin without a membership, a specialist, a service and an agent of
+      another product see nothing and are told "not found". An actor that sees it but may not act gets a 403.
+- [x] Members of the owner team take a ticket; assigning another agent, or taking it from one, needs `SUPERVISOR`; the
+      assignee always belongs to `ownerTeamId` (checked by the use case, after authorizing the actor).
+- [x] A `CLOSED` ticket accepts no message, note or assignment; a `SOLVED` one accepts the customer's message and stays `SOLVED`
+      (reopening is a transition, next slice).
+- [x] The ticket number is reserved before the ticket's transaction, outside any transaction (`session: null`), and is never
+      handed out twice; a ticket that is not saved leaves a gap.
+- [x] No event, log line, span, audit entry or API error carries a message body, the contact's name or address, the sender's
+      `externalId` or a ticket number; the contact snapshot and the body are stored under `pii`.
+- [x] A customer reads no internal note, whatever the request sends: the visibility is the route's, and a body that names one is refused.
+
 ## Numbering and triage (ADR-0018)
 - [ ] A ticket number is `{PREFIX}-{sequence}` and never changes once assigned, including after triage.
 - [ ] Product prefixes are 2-5 uppercase letters, unique and immutable; `TRI` cannot be a product prefix.
@@ -102,7 +126,8 @@ the tests and `docs/` in the same PR.
 
 ## Intake and integrations
 - [ ] Every inbound event maps to an identified actor or is rejected.
-- [ ] Inbound processing is idempotent by `{ source, externalId }`.
+- [x] Inbound processing is idempotent by `{ productId, source, externalId }` (ADR-0034): a retry answers the same ticket and
+      writes nothing, also when it lost a race for the key; a customer is never answered another customer's ticket.
 - [ ] Email replies are threaded via `In-Reply-To` / `References`.
 - [ ] Internal senders writing into a customer email thread are stored as internal notes.
 - [ ] Slack, Linear and internal notifications contain no customer email or phone.
