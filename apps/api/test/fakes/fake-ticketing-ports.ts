@@ -68,6 +68,19 @@ export class FakeStatusDirectory implements StatusDirectory {
     const key = `${productId}|${statusId}`;
     return Promise.resolve(this.categories.has(key) && !this.archived.has(key));
   }
+
+  private readonly reopen = new Map<string, { statusId: string; statusCategory: StatusCategory }>();
+
+  /** The status of the product that holds the REOPEN role (ADR-0035): OPEN by default, as the catalog's invariant says. A product that never set one has none. */
+  setReopen(productId: string, statusId: string, statusCategory: StatusCategory = 'OPEN'): void {
+    this.set(productId, statusId, statusCategory);
+    this.reopen.set(productId, { statusId, statusCategory });
+  }
+
+  reopenStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const found = this.reopen.get(productId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
 }
 
 /** Team members, set by the test. */
@@ -113,6 +126,20 @@ export class FakeWorkflowDirectory implements WorkflowDirectory {
   transitionOf(productId: string, workflowVersion: number, fromStatusId: string, toStatusId: string): Promise<Option<TransitionRule>> {
     const edge = this.edges.get(`${productId}|${workflowVersion}|${fromStatusId}|${toStatusId}`);
     return Promise.resolve(edge === undefined ? None : Some(edge));
+  }
+
+  private readonly referenced = new Set<string>();
+
+  /** The version references the status without a test having to add an edge for it (ADR-0035: a version published before the rule may not). */
+  reference(productId: string, workflowVersion: number, statusId: string): void {
+    this.referenced.add(`${productId}|${workflowVersion}|${statusId}`);
+  }
+
+  /** True when the test said so, or when an edge of that version starts or ends at the status. */
+  referencesStatus(productId: string, workflowVersion: number, statusId: string): Promise<boolean> {
+    const prefix = `${productId}|${workflowVersion}|`;
+    const byEdge = [...this.edges.keys()].some((key) => key.startsWith(prefix) && key.slice(prefix.length).split('|').includes(statusId));
+    return Promise.resolve(byEdge || this.referenced.has(`${prefix}${statusId}`));
   }
 }
 

@@ -152,6 +152,33 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
+  // ADR-0035: the status a customer message reopens a SOLVED ticket into is found by its ROLE (golden rule 5), with the category the ticket will keep.
+  describe('ProductsStatusDirectory.reopenStatusOf (AddCustomerMessage: where a SOLVED ticket goes back to)', () => {
+    it('answers the status that holds the REOPEN role and its category, whatever it is called', async () => {
+      const { productId, ids } = await seedProduct();
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.reopenStatusOf(productId)).unwrap()).toEqual({ statusId: ids.IN_PROGRESS, statusCategory: 'OPEN' });
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      expectOk(stored.renameStatus(ids.IN_PROGRESS, 'Reabierto', ctx()));
+      expectOk(await catalogs.save(stored));
+      expect((await directory.reopenStatusOf(productId)).unwrap().statusId).toBe(ids.IN_PROGRESS);
+    });
+
+    it('answers the status of THE product, and None for another product, a product without statuses and ids that are not ids, without asking the store', async () => {
+      const { productId } = await seedProduct();
+      const other = await seedProduct({ prefix: 'OTH' });
+      const bare = await seedProduct({ prefix: 'BAR', catalog: false });
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.reopenStatusOf(other.productId)).unwrap().statusId).toBe(other.ids.IN_PROGRESS);
+      expect((await directory.reopenStatusOf(productId)).unwrap().statusId).not.toBe(other.ids.IN_PROGRESS);
+      expect((await directory.reopenStatusOf(bare.productId)).isNone()).toBe(true);
+      expect((await directory.reopenStatusOf(GHOST)).isNone()).toBe(true);
+      expect((await directory.reopenStatusOf(productId.toUpperCase())).isSome()).toBe(true);
+      catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect((await directory.reopenStatusOf('not-a-uuid')).isNone()).toBe(true);
+    });
+  });
+
   describe('ProductsStatusDirectory.isActive (RestoreDiscardedTicket: the status a discarded ticket had still takes tickets)', () => {
     it('is true for an active status of the product, and false for an archived one, one of another product, an unknown one and ids that are not ids', async () => {
       const { productId, ids } = await seedProduct();
@@ -239,6 +266,41 @@ describe('what the products context offers ticketing', () => {
       await expect(directory().transitionOf(productId, 9, ids.NEW, ids.IN_PROGRESS)).rejects.toThrow(/workflow version/);
       const bare = await seedProduct({ prefix: 'BAR', catalog: false });
       await expect(directory().transitionOf(bare.productId, 1, bare.ids.NEW, bare.ids.IN_PROGRESS)).rejects.toThrow(/statuses/);
+    });
+
+    // ADR-0035: a ticket runs on one version, and the status a customer message reopens it into may not be in that version (a version published before
+    // the rule). Ticketing reopens it anyway and reports it, so it asks.
+    describe('referencesStatus (does the version a ticket runs on know the status it is reopened into?)', () => {
+      /** A version as one published before the rule: `Workflow.publish` refuses it now, so it is stored as a snapshot. */
+      const legacyVersion = async (productId: string, ids: Record<string, string>) => {
+        const v1 = (await workflows.findCurrent(productId)).unwrap().toSnapshot();
+        const transitions = [{ fromStatusId: ids.NEW as string, toStatusId: ids.WAITING_CUSTOMER as string, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] }, validators: [] }];
+        expectOk(await workflows.save(Workflow.fromSnapshot({ ...v1, id: ctx().nextId(), number: 2, version: 0, transitions })));
+      };
+
+      it('says whether the version has an edge from or to the status, as the version published it', async () => {
+        const { productId, ids } = await seedProduct();
+        await legacyVersion(productId, ids);
+        expect(await directory().referencesStatus(productId, 1, ids.IN_PROGRESS)).toBe(true);
+        expect(await directory().referencesStatus(productId, 1, ids.CLOSED)).toBe(true);
+        expect(await directory().referencesStatus(productId, 2, ids.IN_PROGRESS)).toBe(false);
+        expect(await directory().referencesStatus(productId, 2, ids.WAITING_CUSTOMER)).toBe(true); // the target of its only edge
+      });
+
+      it('says no for a status of another product and for ids that are not ids, without asking the store, and finds it whatever the letter case', async () => {
+        const { productId, ids } = await seedProduct();
+        const other = await seedProduct({ prefix: 'OTH' });
+        expect(await directory().referencesStatus(productId, 1, other.ids.IN_PROGRESS)).toBe(false);
+        expect(await directory().referencesStatus(productId.toUpperCase(), 1, ids.IN_PROGRESS.toUpperCase())).toBe(true);
+        workflows.findVersion = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+        expect(await directory().referencesStatus('not-a-uuid', 1, ids.IN_PROGRESS)).toBe(false);
+        expect(await directory().referencesStatus(productId, 1, 'en-progreso')).toBe(false);
+      });
+
+      it('treats a version that does not exist as a fault: a ticket cannot run on it', async () => {
+        const { productId, ids } = await seedProduct();
+        await expect(directory().referencesStatus(productId, 9, ids.IN_PROGRESS)).rejects.toThrow(/workflow version/);
+      });
     });
 
     it('knows exactly the validators the products context declares (a new one must be learned by ticketing before it is published)', () => {

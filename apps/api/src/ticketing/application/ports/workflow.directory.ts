@@ -42,4 +42,9 @@ export interface TransitionRule {
  */
 export interface WorkflowDirectory {
   transitionOf(productId: string, workflowVersion: number, fromStatusId: string, toStatusId: string): Promise<Option<TransitionRule>>;
+  /**
+   * Whether that VERSION has a transition from or to the status. A ticket reopened by a customer message goes to the status with the REOPEN role outside
+   * the edges (ADR-0035); a version published before the rule may not know it, and ticketing reopens the ticket anyway and reports it.
+   */
+  referencesStatus(productId: string, workflowVersion: number, statusId: string): Promise<boolean>;
 }

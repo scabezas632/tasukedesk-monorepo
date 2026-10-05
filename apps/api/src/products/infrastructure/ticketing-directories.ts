@@ -71,6 +71,18 @@ export class ProductsStatusDirectory implements StatusDirectory {
     return category === undefined ? None : Some(category);
   }
 
+  /** The status that holds the REOPEN role (ADR-0035), with its category: the catalog's invariants say it is exactly one, active and OPEN. */
+  async reopenStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return None;
+    const catalog = await this.catalogs.findByProduct(product);
+    if (catalog.isNone()) return None;
+    const statusId = catalog.unwrap().reopenStatusId();
+    const statusCategory = catalog.unwrap().categoryOf(statusId);
+    if (statusCategory === undefined) throw new Error(`The product ${product} has a reopen status its statuses do not have`); // the catalog's own invariant: a bug of ours
+    return Some({ statusId, statusCategory });
+  }
+
   /** The status exists in the product's catalog and was not archived: it takes new tickets. A ticket that was discarded in it can go back only if it still does (ADR-0024). */
   async isActive(productId: string, statusId: string): Promise<boolean> {
     const [product, status] = [canonicalUuid(productId), canonicalUuid(statusId)];
@@ -114,6 +126,19 @@ export class ProductsWorkflowDirectory implements WorkflowDirectory {
       // Assignable only while every validator of products is one that ticketing evaluates: a new one stops compiling here until it is learned.
       validators: edge.validators satisfies readonly TransitionValidatorName[],
     });
+  }
+
+  /**
+   * Whether the VERSION has an edge from or to the status: what "referencing" means for ADR-0027 (a status is not archived while the current version
+   * does) and for ADR-0035 (a version references the REOPEN status). Like `transitionOf`, a version a ticket runs on exists: if it does not, storage is not
+   * what we wrote.
+   */
+  async referencesStatus(productId: string, workflowVersion: number, statusId: string): Promise<boolean> {
+    const [product, status] = [canonicalUuid(productId), canonicalUuid(statusId)];
+    if (product === undefined || status === undefined) return false;
+    const version = await this.workflows.findVersion(product, workflowVersion);
+    if (version.isNone()) throw new Error(`The product ${product} has no workflow version ${workflowVersion}, which a ticket of it runs on`);
+    return version.unwrap().referencesStatus(status);
   }
 }
 

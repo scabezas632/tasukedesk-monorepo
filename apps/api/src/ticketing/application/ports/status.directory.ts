@@ -7,6 +7,11 @@ import type { Option } from '../../../shared/kernel/result.js';
  * archiving a status does not rewrite it. The products context implements it.
  */
 export interface StatusDirectory {
+  /**
+   * The status a customer message puts a SOLVED ticket back in (ADR-0035): the one that holds the product's REOPEN role, found by role and never by name,
+   * with its category (OPEN) so the ticket keeps the category it will be in. `None` for a product without statuses, an unknown one or an id that is not one.
+   */
+  reopenStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
   /** The category of the status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
   /** The status exists in the product and is ACTIVE: an archived or unknown one takes no new tickets, and a discarded ticket goes back only to one that does (ADR-0024). */
