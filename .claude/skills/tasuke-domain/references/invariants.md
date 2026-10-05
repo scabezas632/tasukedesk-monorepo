@@ -75,7 +75,8 @@ the tests and `docs/` in the same PR.
       another product see nothing and are told "not found". An actor that sees it but may not act gets a 403.
 - [x] Members of the owner team take a ticket; assigning another agent, or taking it from one, needs `SUPERVISOR`; the
       assignee always belongs to `ownerTeamId` (checked by the use case, after authorizing the actor).
-- [x] A `CLOSED` ticket accepts no message, note or assignment.
+- [x] A `CLOSED` ticket accepts no message, note or assignment; a `SOLVED` one accepts the customer's message and stays `SOLVED`
+      (shipped behavior until ADR-0035 is built: then the message reopens it, see below).
 - [ ] ADR-0035: a customer message reopens a `SOLVED` ticket into the catalog's `REOPEN` status (system transition, no
       workflow edge); on a `CLOSED` ticket it opens a linked follow-up (`origin.kind = FOLLOW_UP`) or joins the open one;
       on a `DISCARDED` ticket the widget/API gets 409 `CONVERSATION_CLOSED` and nothing is stored.
