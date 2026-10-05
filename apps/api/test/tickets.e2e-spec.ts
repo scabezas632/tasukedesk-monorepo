@@ -150,7 +150,7 @@ describe('tickets through the app: open and read', () => {
       const ticketId = await open();
       const res = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(who())).expect(200);
       expect(ticketViewSchema.parse(res.body)).toEqual(res.body);
-      expect(res.body).toMatchObject({ viewer: 'AGENT', id: ticketId, number: 'AAA-1', productId: w.productA, statusCategory: 'NEW', source: 'WEB', priority: 'NORMAL', messageCount: 3 });
+      expect(res.body).toMatchObject({ viewer: 'AGENT', id: ticketId, number: 'AAA-1', productId: w.productA, statusCategory: 'NEW', source: 'WEB', priority: 'NORMAL', messageCount: 3, discard: null });
       expect((res.body.messages as Array<{ visibility: string; body: string }>).map((m) => [m.visibility, m.body])).toEqual([['PUBLIC', SECRET_BODY], ['INTERNAL', SECRET_NOTE], ['PUBLIC', 'Any news?']]);
       expect(JSON.stringify(res.body)).not.toContain(SECRET_EMAIL);
     });

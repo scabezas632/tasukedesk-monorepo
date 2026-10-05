@@ -32,7 +32,13 @@ function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
     return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })) };
   }
-  return { ...view, createdAt: iso(view.createdAt), lastMessageAt: iso(view.lastMessageAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })) };
+  return {
+    ...view,
+    createdAt: iso(view.createdAt),
+    lastMessageAt: iso(view.lastMessageAt),
+    discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
+    messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })),
+  };
 }
 
 /**

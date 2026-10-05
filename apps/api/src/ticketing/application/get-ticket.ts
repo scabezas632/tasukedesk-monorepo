@@ -8,7 +8,7 @@ import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
-import type { TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -52,6 +52,8 @@ export interface AgentTicketView {
   readonly createdAt: Date;
   readonly lastMessageAt: Date;
   readonly messageCount: number;
+  /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
+  readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -103,8 +105,10 @@ export class GetTicket {
   private async agentView(ticket: Ticket): Promise<AgentTicketView> {
     const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
-    if (snapshot.state.type !== 'PRODUCT' || snapshot.productId === null || snapshot.ownerTeamId === null || category === undefined) {
-      throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see in this slice`); // the policy never lets an agent see one
+    // A discarded ticket is in no workflow (ADR-0024): the agent reads the place it had when it was discarded, and why and when.
+    const place = snapshot.state.type === 'PRODUCT' ? { ...snapshot.state, statusCategory: category } : snapshot.state.type === 'DISCARDED' ? snapshot.state.previous : undefined;
+    if (place === undefined || place.statusCategory === undefined || snapshot.productId === null || snapshot.ownerTeamId === null) {
+      throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     return {
       viewer: 'AGENT',
@@ -113,9 +117,9 @@ export class GetTicket {
       productId: snapshot.productId,
       ownerTeamId: snapshot.ownerTeamId,
       assigneeId: snapshot.assigneeId,
-      statusId: snapshot.state.statusId,
-      statusCategory: category,
-      workflowVersion: snapshot.state.workflowVersion,
+      statusId: place.statusId,
+      statusCategory: place.statusCategory,
+      workflowVersion: place.workflowVersion,
       priority: snapshot.priority,
       topicId: snapshot.topicId,
       source: snapshot.source,
@@ -123,6 +127,7 @@ export class GetTicket {
       createdAt: snapshot.createdAt,
       lastMessageAt: snapshot.lastMessageAt,
       messageCount: snapshot.messageCount,
+      discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       messages: thread.map((message: Message) => {
         const { id, visibility, author, body, createdAt } = message.toSnapshot();
         return { id, visibility, author, body, createdAt };

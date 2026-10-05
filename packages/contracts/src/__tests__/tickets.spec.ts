@@ -95,6 +95,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     createdAt: WHEN,
     lastMessageAt: WHEN,
     messageCount: 2,
+    discard: null,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN }],
   };
 
@@ -132,6 +133,30 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     ['a message visibility outside the two', { messages: [{ id: OTHER, visibility: 'PRIVATE', author: { type: 'AGENT', id: ID }, body: 'x', createdAt: WHEN }] }],
   ])('refuses an agent view with %s', (_, override) => {
     expect(agentTicketViewSchema.safeParse({ ...agentView, ...override }).success).toBe(false);
+  });
+
+  // ADR-0024: an agent that sees a discarded ticket reads why and when. The status is the one it had (a discarded ticket has no category of its own).
+  describe('a discarded ticket in the agent view', () => {
+    const discarded = { ...agentView, discard: { reason: 'NOT_SUPPORT', discardedAt: WHEN } };
+
+    it('carries why and when, and nothing else of the discard', () => {
+      expect(agentTicketViewSchema.parse(discarded)).toEqual(discarded);
+      expect(agentTicketViewSchema.parse({ ...discarded, discard: { ...discarded.discard, previous: { statusId: ID }, by: ID } }).discard).toEqual(discarded.discard);
+    });
+
+    it.each([
+      ['a reason outside the three', { reason: 'OTHER', discardedAt: WHEN }],
+      ['a reason in lower case', { reason: 'spam', discardedAt: WHEN }],
+      ['an instant that is not one', { reason: 'SPAM', discardedAt: 'yesterday' }],
+      ['no instant', { reason: 'SPAM' }],
+    ])('refuses %s', (_, discard) => {
+      expect(agentTicketViewSchema.safeParse({ ...agentView, discard }).success).toBe(false);
+    });
+
+    it('is told by `discard` being present: a ticket that is not discarded says null, and a view without the field is refused', () => {
+      expect(agentTicketViewSchema.safeParse(agentView).success).toBe(true);
+      expect(agentTicketViewSchema.safeParse({ ...agentView, discard: undefined }).success).toBe(false);
+    });
   });
 
   it('refuses a customer view that names an author that is neither the customer nor the support', () => {

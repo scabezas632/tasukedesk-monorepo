@@ -151,6 +151,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         createdAt: new Date('2026-06-01T12:00:00.000Z'),
         lastMessageAt: new Date('2026-06-01T12:10:00.000Z'),
         messageCount: 3,
+        discard: null,
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z') },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z') },
@@ -158,6 +159,29 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         ],
       });
       expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // not even the agent reads the address here: golden rule 7, minimal personal data
+    });
+  });
+
+  // ADR-0024: a discarded ticket is in no workflow, so there is no status to show: the agent reads the one it had, and why and when it was discarded.
+  describe('a discarded ticket', () => {
+    const discard = async (): Promise<void> => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      clock.advance({ minutes: 1 });
+      expectOk(ticket.discard('SPAM', contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) })));
+      expectOk(await tickets.save(ticket));
+    };
+
+    it('shows the agent that it was discarded, why and when, with the status it had and its category', async () => {
+      await discard();
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view).toMatchObject({ viewer: 'AGENT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 2, discard: { reason: 'SPAM', discardedAt: clock.now() } }); // the status and category it had when it was discarded
+    });
+
+    it('keeps showing the customer their ticket and its PUBLIC messages, and nothing of the discard (they are not told)', async () => {
+      await discard();
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(view.viewer).toBe('CONTACT');
+      expect(JSON.stringify(view)).not.toMatch(/discard|SPAM|reason/i);
     });
   });
 

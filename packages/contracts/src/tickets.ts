@@ -10,6 +10,8 @@ const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /** Slack is not an intake source: ADR-0033 is only a proposal. */
 const source = z.enum(['WEB', 'EMAIL', 'API']);
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+/** Why a ticket is discarded (ADR-0024): the same closed set as the event. */
+const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 
 /**
  * Who a product backend opens a ticket for: an address and, when it has one, a name. PERSONAL DATA, so it only ever reaches the
@@ -91,6 +93,11 @@ export const agentTicketViewSchema = z
     createdAt: instant,
     lastMessageAt: instant,
     messageCount: z.number().int().min(0),
+    /**
+     * Why and when the ticket was discarded (ADR-0024), `null` when it is not. A discarded ticket is in no workflow, so `statusId`,
+     * `statusCategory` and `workflowVersion` above are the ones it had when it was discarded.
+     */
+    discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
     messages: z.array(
       z.object({
         id,
