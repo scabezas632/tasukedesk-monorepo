@@ -84,6 +84,18 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect(await world.repository.findByTicket(id.toUpperCase())).toHaveLength(1);
     });
 
+    // A store keeps an id as the value it is, not as the text it was written in: a message whose ticket id was spelled in capitals (a
+    // snapshot that was not built by a factory) is found by every spelling of that ticket, and hands the canonical one back.
+    it('finds a message stored with another spelling of its ticket id, and hands the id back in canonical text', async () => {
+      const id = '00000000-0000-7000-8000-0000000000ab';
+      const message = customer('shouted', id);
+      expectOk(await world.repository.save(Message.fromSnapshot({ ...message.toSnapshot(), ticketId: id.toUpperCase() })));
+      for (const spelling of [id, id.toUpperCase()]) {
+        const [found] = await world.repository.findByTicket(spelling);
+        expect(found?.toSnapshot().ticketId, spelling).toBe(id);
+      }
+    });
+
     it('records the event of the message with it, once', async () => {
       expectOk(await world.repository.save(customer('x')));
       expect(await world.outboxRows()).toBe(1); // customer-message-added

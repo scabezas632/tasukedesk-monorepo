@@ -147,6 +147,38 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       it('lets many tickets without an external id coexist (the widget does not always send one)', async () => {
         for (let i = 0; i < 3; i += 1) expectOk(await world.repository.save(aTicket()));
       });
+
+      // ADR-0034 §1: a ticket in triage has no product, and its key is (no product, EMAIL, the Message-ID of the mail).
+      it('keys a ticket in triage by no product, its source and its external id: a second one with the same key is refused', async () => {
+        const inTriage = (sequenceOverride: number, externalId: string): Ticket =>
+          Ticket.fromSnapshot({
+            ...aTicket().toSnapshot(),
+            id: ctx.nextId(),
+            number: `TRI-${sequenceOverride}`,
+            version: 0,
+            productId: null,
+            ownerTeamId: null,
+            state: { type: 'PENDING_TRIAGE' },
+            source: 'EMAIL',
+            externalId,
+          });
+        expectOk(await world.repository.save(inTriage(1, '<msg-1@mail.example.com>')));
+        const rows = await world.outboxRows();
+        const rival = inTriage(2, '<msg-1@mail.example.com>');
+        expect(expectErr(await world.repository.save(rival), TicketAlreadyExistsError).reason).toBe('EXTERNAL_ID');
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+        expect(await world.outboxRows()).toBe(rows);
+        expectOk(await world.repository.save(inTriage(3, '<msg-2@mail.example.com>'))); // another Message-ID is another ticket
+        expectOk(await world.repository.save(aTicket({ source: 'API', externalId: '<msg-1@mail.example.com>' }))); // and a product ticket is another key
+      });
+    });
+
+    // The ticket number comes from a counter that never hands out the same value twice: a clash is a bug of the counter, not a business
+    // outcome, so it is a fault (a rejected promise, as a driver's error is) and never an `Err` a caller could retry.
+    it('treats a repeated ticket number as a fault, a rejected promise, never as an outcome', async () => {
+      const number = expectOk(TicketNumber.of('IBU', 4242));
+      expectOk(await world.repository.save(aTicket({ number })));
+      await expect(world.repository.save(aTicket({ number }))).rejects.toBeInstanceOf(Error);
     });
   });
 }

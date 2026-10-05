@@ -16,7 +16,8 @@ export class InMemoryMessageRepository implements MessageRepository {
   save(message: Message): Promise<Result<void, ConcurrencyError>> {
     const snapshot = message.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Message', snapshot.id)));
-    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    // The Mongo repository keeps the id as a BSON UUID, so any spelling of the ticket is the same ticket and the text it hands back is canonical.
+    this.rows.set(snapshot.id, { ...snapshot, ticketId: canonicalUuid(snapshot.ticketId) ?? snapshot.ticketId, version: snapshot.version + 1 });
     this.outbox.push(...message.pullEvents());
     return Promise.resolve(Ok(undefined));
   }

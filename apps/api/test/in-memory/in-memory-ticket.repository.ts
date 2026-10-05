@@ -9,6 +9,8 @@ import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 
 const sameKey = (row: TicketSnapshot, key: ExternalTicketKey): boolean => row.productId === key.productId && row.source === key.source && row.externalId === key.externalId;
+/** The unique index of intake: (product, source, external id) of the tickets that have an external id. A ticket in triage has no product, and `null` is a value of the key. */
+const sameIntakeKey = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.externalId !== null && a.externalId === b.externalId && a.productId === b.productId && a.source === b.source;
 
 /** Same contract as the Mongo repository, including the unique key of idempotent intake and the canonical spelling of ids. */
 export class InMemoryTicketRepository implements TicketRepository {
@@ -32,10 +34,9 @@ export class InMemoryTicketRepository implements TicketRepository {
     const snapshot = ticket.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Ticket', snapshot.id)));
     const others = [...this.rows.values()].filter((r) => r.id !== snapshot.id);
-    if (snapshot.externalId !== null && snapshot.productId !== null && others.some((r) => sameKey(r, { productId: snapshot.productId as string, source: snapshot.source, externalId: snapshot.externalId as string }))) {
-      return Promise.resolve(Err(new TicketAlreadyExistsError('EXTERNAL_ID')));
-    }
-    if (others.some((r) => r.number === snapshot.number)) throw new Error('E11000 duplicate key: ticket number'); // a fault, as in the Mongo repository
+    if (others.some((r) => sameIntakeKey(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('EXTERNAL_ID')));
+    // A fault is a rejected promise, as a driver's error is, never an exception thrown before there is a promise.
+    if (others.some((r) => r.number === snapshot.number)) return Promise.reject(new Error('E11000 duplicate key: ticket number'));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...ticket.pullEvents());
     return Promise.resolve(Ok(undefined));
