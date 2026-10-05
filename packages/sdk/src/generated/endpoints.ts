@@ -11,9 +11,11 @@ import type {
   MessageCreated,
   OpenTicketRequest,
   ReadinessStatus,
+  TicketList,
   TicketMessageRequest,
   TicketOpened,
-  TicketView
+  TicketView,
+  TicketsListParams
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
@@ -84,6 +86,34 @@ export const getReadinessReadyUrl = () => {
 export const readinessReady = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ReadinessStatus> => {
 
   return tasukeFetch<ReadinessStatus>(getReadinessReadyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTicketsListUrl = (params?: TicketsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/tickets?${stringifiedParams}` : `/v1/tickets`
+}
+
+export const ticketsList = async (params?: TicketsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketList> => {
+
+  return tasukeFetch<TicketList>(getTicketsListUrl(params),
   {
     ...options,
     method: 'GET'

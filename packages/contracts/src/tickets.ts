@@ -111,6 +111,51 @@ export const agentTicketViewSchema = z
   .meta({ id: 'AgentTicketView' });
 export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
 
+/**
+ * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
+ * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
+ * see, which the API decides. A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not
+ * given). The order is fixed (newest first) and `cursor` is whatever the previous page answered as `nextCursor`. STRICT: a parameter
+ * nobody declared is refused, not ignored.
+ */
+export const listTicketsQuerySchema = z.strictObject({
+  productId: id.optional(),
+  ownerTeamId: id.optional(),
+  statusCategory: statusCategory.optional(),
+  assignee: z.union([id, z.literal('me'), z.literal('unassigned')]).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  cursor: z.string().min(1).max(200).optional(),
+}); // no component of its own: the document expands the properties of a query schema into the parameters of the operation
+export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
+
+/**
+ * What an agent reads of a ticket in a list (golden rule 7): its facts and the requester WITHOUT an address, which the API does not even
+ * read for a list. A discarded ticket and one in triage are not listed (a discarded one has no category and is counted apart, ADR-0024).
+ */
+export const ticketListItemSchema = z
+  .object({
+    id,
+    number: z.string(),
+    productId: id,
+    ownerTeamId: id,
+    assigneeId: id.nullable(),
+    statusId: id,
+    statusCategory,
+    priority,
+    topicId: id.nullable(),
+    source,
+    contact: z.object({ contactId: id, displayName: z.string(), companyId: id.nullable() }),
+    createdAt: instant,
+    lastMessageAt: instant,
+    messageCount: z.number().int().min(0),
+  })
+  .meta({ id: 'TicketListItem' });
+export type TicketListItem = z.infer<typeof ticketListItemSchema>;
+
+/** One page of `GET /v1/tickets`: the tickets, newest first, and where the next page begins (`null` when this one was the last). */
+export const ticketListSchema = z.object({ items: z.array(ticketListItemSchema), nextCursor: z.string().nullable() }).meta({ id: 'TicketList' });
+export type TicketList = z.infer<typeof ticketListSchema>;
+
 /** `GET /v1/tickets/:id`: the customer's view or the agent's, told apart by `viewer`. */
 export const ticketViewSchema = z.discriminatedUnion('viewer', [customerTicketViewSchema, agentTicketViewSchema]).meta({ id: 'TicketView' });
 export type TicketView = z.infer<typeof ticketViewSchema>;

@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
-import { messageCreatedSchema, openTicketRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketViewSchema } from '@tasuke/contracts';
-import type { MessageCreated, OpenTicketRequest, TicketMessageRequest, TicketOpened, TicketView as WireTicketView } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketViewSchema } from '@tasuke/contracts';
+import type { ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketView as WireTicketView } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -15,6 +15,7 @@ import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
+import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard, TicketActor } from './intake-guards.js';
 
@@ -54,6 +55,7 @@ export class TicketsController {
     private readonly getTicket: GetTicket,
     private readonly addCustomerMessage: AddCustomerMessage,
     private readonly addInternalNote: AddInternalNote,
+    private readonly listTickets: ListTickets,
   ) {}
 
   /**
@@ -82,6 +84,29 @@ export class TicketsController {
     );
     response.status(opened.created ? 201 : 200);
     return { id: opened.ticketId, number: opened.number };
+  }
+
+  /**
+   * The tickets an agent may see, newest first, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by
+   * status category. What an agent may see is decided in the query, and the filters only take tickets away from it.
+   */
+  @Get()
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketListSchema)
+  @ApiProblems(401, 403, 422, 500, 503)
+  async list(@Query({ schema: listTicketsQuerySchema }) query: WireListTicketsQuery, @CurrentActor() actor: AgentActorRef): Promise<WireTicketList> {
+    const page = orProblem(
+      await this.listTickets.execute({
+        actor,
+        ...(query.productId === undefined ? {} : { productId: query.productId }),
+        ...(query.ownerTeamId === undefined ? {} : { ownerTeamId: query.ownerTeamId }),
+        ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
+        ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      }),
+    );
+    return { items: page.items.map((row) => ({ ...row, createdAt: iso(row.createdAt), lastMessageAt: iso(row.lastMessageAt) })), nextCursor: page.nextCursor };
   }
 
   /** The customer who owns the ticket reads it with its PUBLIC messages; an agent of the product reads it with every message. Anyone else gets a 404. */

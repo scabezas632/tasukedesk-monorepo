@@ -41,6 +41,7 @@ describe('generateOpenApi', () => {
 
     it.each([
       ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '409', '422', '500', '503']],
+      ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500', '503']],
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
@@ -49,6 +50,15 @@ describe('generateOpenApi', () => {
       expect(operation.operationId).toBe(operationId);
       for (const status of successes) expect(media(operation, status), `${status}`).toEqual(['application/json']);
       for (const status of failures) expect(media(operation, status), `${status}`).toEqual(['application/problem+json']);
+    });
+
+    // A client generated from the document must be able to ask for a page and to narrow it: the filters are query parameters of the operation.
+    it('documents the filters and the page of the list as query parameters, all of them optional', async () => {
+      const { paths } = await documentOf();
+      const operation = paths['/v1/tickets']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
+      expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
+        [['assignee', false], ['cursor', false], ['limit', false], ['ownerTeamId', false], ['productId', false], ['statusCategory', false]],
+      );
     });
 
     it('names the shapes: the request bodies refuse unknown keys, and a ticket is told as the customer\'s view or the agent\'s', async () => {

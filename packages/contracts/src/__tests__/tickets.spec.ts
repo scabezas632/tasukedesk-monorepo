@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   agentTicketViewSchema,
   customerTicketViewSchema,
+  listTicketsQuerySchema,
   messageCreatedSchema,
   openTicketRequestSchema,
+  ticketListSchema,
   ticketMessageRequestSchema,
   ticketOpenedSchema,
   ticketViewSchema,
@@ -156,6 +158,96 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('is told by `discard` being present: a ticket that is not discarded says null, and a view without the field is refused', () => {
       expect(agentTicketViewSchema.safeParse(agentView).success).toBe(true);
       expect(agentTicketViewSchema.safeParse({ ...agentView, discard: undefined }).success).toBe(false);
+    });
+  });
+
+  // GET /v1/tickets (docs/04 "Consultas"): query strings are text, the page is bounded, and what a row says is an allowlist.
+  describe('the list of tickets (GET /v1/tickets)', () => {
+    describe('listTicketsQuerySchema', () => {
+      it('takes no filter at all: the first page of everything the agent sees', () => {
+        expect(listTicketsQuerySchema.parse({})).toEqual({});
+      });
+
+      it('takes the filters as the text of a query string, and a limit as a number', () => {
+        expect(listTicketsQuerySchema.parse({ productId: ID, ownerTeamId: OTHER, statusCategory: 'OPEN', assignee: ID, limit: '50', cursor: 'abc_-1' })).toEqual({
+          productId: ID,
+          ownerTeamId: OTHER,
+          statusCategory: 'OPEN',
+          assignee: ID,
+          limit: 50,
+          cursor: 'abc_-1',
+        });
+      });
+
+      it.each([['me'], ['unassigned'], [ID]])('takes the assignee %s: an agent, the agent who asks, or nobody', (assignee) => {
+        expect(listTicketsQuerySchema.parse({ assignee }).assignee).toBe(assignee);
+      });
+
+      it.each([
+        ['an assignee that is neither', { assignee: 'ada' }],
+        ['an assignee in capitals', { assignee: 'ME' }],
+        ['a product that is not an id', { productId: 'ibu' }],
+        ['a team that is not an id', { ownerTeamId: 'help-desk' }],
+        ['a status category outside the six', { statusCategory: 'DISCARDED' }],
+        ['a status category in lower case', { statusCategory: 'open' }],
+        ['a limit of zero', { limit: '0' }],
+        ['a limit over a hundred', { limit: '101' }],
+        ['a limit that is not a whole number', { limit: '2.5' }],
+        ['a limit that is not a number', { limit: 'many' }],
+        ['an empty limit', { limit: '' }],
+        ['an empty cursor', { cursor: '' }],
+        ['a cursor of more than 200 characters', { cursor: 'a'.repeat(201) }],
+        ['a parameter nobody declared', { statusId: ID }],
+        ['a sort order: the order of the list is fixed', { sort: 'asc' }],
+      ])('refuses %s', (_, query) => {
+        expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
+      });
+
+      it('takes a limit of 1 and of 100, the bounds of a page', () => {
+        expect(listTicketsQuerySchema.parse({ limit: '1' }).limit).toBe(1);
+        expect(listTicketsQuerySchema.parse({ limit: '100' }).limit).toBe(100);
+      });
+    });
+
+    const item = {
+      id: ID,
+      number: 'IBU-1',
+      productId: ID,
+      ownerTeamId: OTHER,
+      assigneeId: null,
+      statusId: OTHER,
+      statusCategory: 'OPEN',
+      priority: 'NORMAL',
+      topicId: null,
+      source: 'API',
+      contact: { contactId: OTHER, displayName: 'Jane Doe', companyId: null },
+      createdAt: WHEN,
+      lastMessageAt: WHEN,
+      messageCount: 2,
+    };
+
+    it('lists tickets as the facts of each ticket and where the next page begins, null on the last', () => {
+      expect(ticketListSchema.parse({ items: [item], nextCursor: 'abc' })).toEqual({ items: [item], nextCursor: 'abc' });
+      expect(ticketListSchema.parse({ items: [], nextCursor: null })).toEqual({ items: [], nextCursor: null });
+      expect(ticketListSchema.safeParse({ items: [item] }).success).toBe(false);
+    });
+
+    // A response schema is an allowlist (golden rules 2 and 7): the address of the requester, the messages and the counters of the
+    // customer view never ride along, however the use case changes later.
+    it('strips what a row does not declare: an address, a message, the external id', () => {
+      const leaky = { ...item, contact: { ...item.contact, email: 'jane@acme.example.com' }, messages: [{ body: 'x' }], externalId: 'order-17', email: 'jane@acme.example.com' };
+      const parsed = ticketListSchema.parse({ items: [leaky], nextCursor: null });
+      expect(parsed.items[0]).toEqual(item);
+      expect(JSON.stringify(parsed)).not.toMatch(/jane@acme|order-17/);
+    });
+
+    it.each([
+      ['a status category outside the six', { statusCategory: 'DISCARDED' }],
+      ['a priority outside the four', { priority: 'CRITICAL' }],
+      ['a source that is not an intake source', { source: 'SLACK' }],
+      ['a ticket without an owner team (triage is not listed)', { ownerTeamId: null }],
+    ])('refuses a row with %s', (_, override) => {
+      expect(ticketListSchema.safeParse({ items: [{ ...item, ...override }], nextCursor: null }).success).toBe(false);
     });
   });
 

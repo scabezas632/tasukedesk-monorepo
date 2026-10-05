@@ -22,10 +22,24 @@ export type { AccessToken, ExchangeTokenRequest } from './auth.js';
 export {
   agentTicketViewSchema,
   customerTicketViewSchema,
+  listTicketsQuerySchema,
   messageCreatedSchema,
   openTicketRequestSchema,
+  ticketListItemSchema,
+  ticketListSchema,
   ticketMessageRequestSchema,
   ticketOpenedSchema,
   ticketViewSchema,
 } from './tickets.js';
-export type { AgentTicketView, CustomerTicketView, MessageCreated, OpenTicketRequest, TicketMessageRequest, TicketOpened, TicketView } from './tickets.js';
+export type {
+  AgentTicketView,
+  CustomerTicketView,
+  ListTicketsQuery,
+  MessageCreated,
+  OpenTicketRequest,
+  TicketList,
+  TicketListItem,
+  TicketMessageRequest,
+  TicketOpened,
+  TicketView,
+} from './tickets.js';
