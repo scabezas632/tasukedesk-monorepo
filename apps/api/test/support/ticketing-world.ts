@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { problemDetailsSchema } from '@tasuke/contracts';
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTVerifyGetKey } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
@@ -69,6 +69,8 @@ export function ticketingWorld() {
   let http: ReturnType<typeof request>;
   let connection: Connection;
   let dispatcher: InProcessEventDispatcher;
+  /** While true, the key sets of the products cannot be fetched (a timeout): the customers of every product get a 503 instead of being authenticated. */
+  let keysDown = false;
   let audit: AuditEntryRepository;
   let keyA: TestKey;
   let keyB: TestKey;
@@ -101,7 +103,7 @@ export function ticketingWorld() {
       clock,
       ids: new FakeIdGenerator(),
       agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
-      customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (uri) => keySets[uri] as JWTVerifyGetKey),
+      customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (uri) => (...args) => (keysDown ? Promise.reject(new errors.JWKSTimeout()) : (keySets[uri] as JWTVerifyGetKey)(...args))),
     });
     http = request(testApp.app.getHttpServer());
     connection = testApp.get<Connection>(MONGO_CONNECTION);
@@ -114,6 +116,7 @@ export function ticketingWorld() {
   });
   beforeEach(async () => {
     clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // a test never starts at the instant the one before left behind
+    keysDown = false;
     await Promise.all(
       ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topics', 'status_catalogs', 'workflows', 'outbox', 'inbox', 'audit_entries'].map((name) =>
         connection.collection(name).deleteMany({}),
@@ -163,6 +166,10 @@ export function ticketingWorld() {
     get root() { return data.root; },
     get bob() { return data.bob; },
     keyB: () => keyB,
+    /** The key sets of the products stop answering until the next test. */
+    takeKeysDown: (): void => {
+      keysDown = true;
+    },
     ISSUER_B,
     /** The headers of a customer of a product: the `product-key` of the widget and the token their product signed. */
     customer: async (claims: Record<string, unknown> = {}, productKey = data.productA, key: 'A' | 'B' = 'A'): Promise<Headers> => ({

@@ -13,7 +13,10 @@ const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SO
 
 /**
  * Who a product backend opens a ticket for: an address and, when it has one, a name. PERSONAL DATA, so it only ever reaches the
- * contacts context. A customer on the widget sends none: their token says who they are.
+ * contacts context. A customer on the widget sends none: their token says who they are. Only the length of the address is checked
+ * here, on purpose: what an address is belongs to the contacts domain (`normalizeEmail`), which refuses a malformed one with a 422
+ * `INVALID_TICKET_DATA` before anything is written, and a second validator on the wire would disagree with it (internationalized
+ * domains, plus tags). The two lengths are tied together by a test of the API.
  */
 const requester = z.strictObject({ email: z.string().min(3).max(254), displayName: z.string().min(1).max(200).optional() });
 
