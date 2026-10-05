@@ -70,6 +70,14 @@ export class ProductsStatusDirectory implements StatusDirectory {
     const category = catalog.unwrap().categoryOf(status);
     return category === undefined ? None : Some(category);
   }
+
+  /** The status exists in the product's catalog and was not archived: it takes new tickets. A ticket that was discarded in it can go back only if it still does (ADR-0024). */
+  async isActive(productId: string, statusId: string): Promise<boolean> {
+    const [product, status] = [canonicalUuid(productId), canonicalUuid(statusId)];
+    if (product === undefined || status === undefined) return false;
+    const catalog = await this.catalogs.findByProduct(product);
+    return catalog.isSome() && catalog.unwrap().activeCategoryOf(status) !== undefined;
+  }
 }
 
 /**

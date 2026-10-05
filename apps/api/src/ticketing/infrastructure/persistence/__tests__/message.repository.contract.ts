@@ -96,6 +96,34 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       }
     });
 
+    // ADR-0024: a ticket that ever had a public answer from an agent, in any delivery state, is not spam. No factory makes such a message
+    // before `ReplyToCustomer` (Phase 2, golden rule 1), so the tests store the shape it will have.
+    describe('hasPublicAgentMessage (a ticket that an agent answered in public)', () => {
+      const agentPublic = (ticketId = TICKET): Message =>
+        Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now() });
+
+      it('is true when an agent wrote a public message on the ticket, whatever came after it', async () => {
+        expectOk(await world.repository.save(agentPublic()));
+        expectOk(await world.repository.save(customer('thanks')));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(true);
+      });
+
+      it('is false when there is nothing, only what the customer wrote, or only internal notes: an agent talking to the team is not an answer', async () => {
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+        expectOk(await world.repository.save(customer('hello')));
+        expectOk(await world.repository.save(note('internal')));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+      });
+
+      it('is about that ticket only, whatever the spelling of its id, and false for a value that is not an id', async () => {
+        const id = '00000000-0000-7000-8000-0000000000ab';
+        expectOk(await world.repository.save(agentPublic(id)));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+        expect(await world.repository.hasPublicAgentMessage(id.toUpperCase())).toBe(true);
+        expect(await world.repository.hasPublicAgentMessage('not-a-uuid')).toBe(false);
+      });
+    });
+
     it('records the event of the message with it, once', async () => {
       expectOk(await world.repository.save(customer('x')));
       expect(await world.outboxRows()).toBe(1); // customer-message-added

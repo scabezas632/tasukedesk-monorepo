@@ -87,6 +87,32 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, contact(CONTACT), platformAdmin]) expect(policy.viewerOf(actor, triage).isNone()).toBe(true);
   });
 
+  // ADR-0024, ADR-0025: the members of the OWNER team of the ticket with at least AGENT in the product. Seeing the ticket is not enough:
+  // a SUPERVISOR outside the team sees it and does not discard it, like they do not take it for themselves.
+  describe('canDiscard (discard and restore: members of the owner team, at least AGENT in the product)', () => {
+    it.each([
+      ['an AGENT of the owner team', helpDeskAgent, true],
+      ['a SUPERVISOR in the owner team', supervisorInside, true],
+      ['a PRODUCT_ADMIN in the owner team', agent(GRACE, 'PRODUCT_ADMIN', [TEAM]), true],
+      ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to discard', supervisorOutside, false],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
+      ['an AGENT of a specialist team', specialist, false],
+      ['a member of the owner team without a role in the product: a team member always has one, and without it they see nothing', agent(ADA, null, [TEAM]), false],
+      ['a platform admin without a membership', platformAdmin, false],
+      ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
+      ['the contact who opened the ticket', contact(CONTACT), false],
+      ['a service', service, false],
+      ['the system', system, false],
+    ])('%s: %s', (_, actor, allowed) => {
+      expect(policy.canDiscard(actor, ticket())).toBe(allowed);
+    });
+
+    it('is no for a ticket in triage, whoever asks: that branch belongs to the triage team, which is not built yet', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canDiscard(actor, triage)).toBe(false);
+    });
+  });
+
   describe('canAssign (docs/04: members take a ticket; reassigning to another agent needs SUPERVISOR)', () => {
     it.each([
       ['an AGENT takes an unassigned ticket', helpDeskAgent, null, ADA, true],

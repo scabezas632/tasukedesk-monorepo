@@ -48,14 +48,25 @@ export class FakeTopicDirectory implements TopicDirectory {
 /** Categories of statuses per product, set by the test. A status that was never set belongs to no product. */
 export class FakeStatusDirectory implements StatusDirectory {
   private readonly categories = new Map<string, StatusCategory>();
+  private readonly archived = new Set<string>();
 
   set(productId: string, statusId: string, category: StatusCategory): void {
     this.categories.set(`${productId}|${statusId}`, category);
   }
 
+  /** The status was archived: it still has its category (a ticket may sit in it) but takes no new tickets. */
+  archive(productId: string, statusId: string): void {
+    this.archived.add(`${productId}|${statusId}`);
+  }
+
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>> {
     const category = this.categories.get(`${productId}|${statusId}`);
     return Promise.resolve(category === undefined ? None : Some(category));
+  }
+
+  isActive(productId: string, statusId: string): Promise<boolean> {
+    const key = `${productId}|${statusId}`;
+    return Promise.resolve(this.categories.has(key) && !this.archived.has(key));
   }
 }
 

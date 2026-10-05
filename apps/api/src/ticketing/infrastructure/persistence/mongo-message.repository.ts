@@ -7,7 +7,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { Message } from '../../domain/message.js';
 import type { MessageAuthor } from '../../domain/message.js';
 import type { MessageRepository } from '../../domain/message.repository.js';
-import type { MessageVisibility } from '../../domain/ticket-vocabulary.js';
+import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { MessageDoc } from './message.schema.js';
 
 const toAggregate = (doc: MessageDoc): Message =>
@@ -38,6 +38,13 @@ export class MongoMessageRepository implements MessageRepository {
       pii: { body: s.body },
     };
     return this.writer.saveAggregate(this.model, message, { aggregateType: 'Message', document });
+  }
+
+  async hasPublicAgentMessage(ticketId: string): Promise<boolean> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return false; // BSON UUIDs would throw on it
+    // The ticket is the prefix of the thread's index, so this reads the messages of one ticket only.
+    return (await this.model.exists({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': 'AGENT' })) !== null;
   }
 
   async findByTicket(ticketId: string, options: { readonly visibility?: MessageVisibility } = {}): Promise<readonly Message[]> {

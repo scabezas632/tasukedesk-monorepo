@@ -152,6 +152,26 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
+  describe('ProductsStatusDirectory.isActive (RestoreDiscardedTicket: the status a discarded ticket had still takes tickets)', () => {
+    it('is true for an active status of the product, and false for an archived one, one of another product, an unknown one and ids that are not ids', async () => {
+      const { productId, ids } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      const extra = expectOk(stored.addStatus({ name: 'Extra', category: 'OPEN' }, ctx()));
+      expectOk(stored.archiveStatus(extra, ctx()));
+      expectOk(await catalogs.save(stored));
+      const other = await seedProduct({ prefix: 'OTH' });
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect(await directory.isActive(productId, ids.NEW)).toBe(true);
+      expect(await directory.isActive(productId.toUpperCase(), ids.NEW.toUpperCase())).toBe(true);
+      expect(await directory.isActive(productId, extra)).toBe(false); // archived: it takes no new tickets
+      expect(await directory.isActive(productId, other.ids.NEW)).toBe(false);
+      expect(await directory.isActive(productId, GHOST)).toBe(false);
+      catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.isActive('not-a-uuid', ids.NEW)).toBe(false);
+      expect(await directory.isActive(productId, 'nuevo')).toBe(false);
+    });
+  });
+
   describe('ProductsWorkflowDirectory (TransitionTicket: the edge of the version a ticket runs on)', () => {
     const directory = () => new ProductsWorkflowDirectory(workflows, catalogs);
     const noConditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };

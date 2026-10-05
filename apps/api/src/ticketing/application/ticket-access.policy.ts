@@ -32,6 +32,18 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Discard and restore (ADR-0024, ADR-0025): the members of the ticket's OWNER team, with at least `AGENT` in the product. It asks
+   * for the team of THE ticket, never the product's help desk looked up now. Seeing the ticket is not enough: a `SUPERVISOR` outside
+   * the team sees it and does not discard it, as they do not take it for themselves. A ticket in triage has its own branch (the triage
+   * team), which does not exist yet, so nobody discards it here.
+   */
+  canDiscard(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type !== 'AGENT') return false;
+    const viewer = this.viewerOf(actor, ticket); // an agent that sees it has a role in its product, so at least AGENT
+    return viewer.isSome() && viewer.unwrap() === 'AGENT' && actor.teamIds.includes(ticket.ownerTeamId as string);
+  }
+
+  /**
    * "Cambiar estado" (docs/04, ADR-0017): an agent that sees the ticket makes the transitions its conditions allow. They all must hold:
    * at least the role asked for in the product (a role includes the ones below it), only the assignee, members of some of the
    * teams named. No role replaces a membership the transition asks for, and none of them skips a condition: a `SUPERVISOR` outside

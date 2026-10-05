@@ -15,4 +15,10 @@ export interface MessageRepository {
    * customer reads is asked for as `PUBLIC`, and the store never hands the internal notes over for it (golden rule 2).
    */
   findByTicket(ticketId: string, options?: { readonly visibility?: MessageVisibility }): Promise<readonly Message[]>;
+  /**
+   * Whether an AGENT wrote a PUBLIC message on the ticket, in any delivery state (a cancelled reply counts: ADR-0024). Such a ticket has been
+   * answered and is not spam. Any spelling of a valid ticket id finds them; a value that is not an id has none. Nothing creates such a
+   * message before `ReplyToCustomer` (Phase 2, golden rule 1); the question is asked now so that the rule holds the day it can be true.
+   */
+  hasPublicAgentMessage(ticketId: string): Promise<boolean>;
 }

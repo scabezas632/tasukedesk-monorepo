@@ -9,4 +9,6 @@ import type { Option } from '../../../shared/kernel/result.js';
 export interface StatusDirectory {
   /** The category of the status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
+  /** The status exists in the product and is ACTIVE: an archived or unknown one takes no new tickets, and a discarded ticket goes back only to one that does (ADR-0024). */
+  isActive(productId: string, statusId: string): Promise<boolean>;
 }
