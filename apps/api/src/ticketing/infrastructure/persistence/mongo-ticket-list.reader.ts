@@ -20,8 +20,11 @@ type Clause = Record<string, unknown>;
  * The scope is part of it, never a filter on the rows it returns: a ticket is visible when its product is one the agent supervises (every team of
  * it) or one they have a role in and its OWNER team is one of theirs (the rule of `TicketAccessPolicy.viewerOf`; the contract of the reader runs it
  * against the policy). Only product tickets in a workflow are listed: a discarded one has no category and is counted apart (ADR-0024), and one in
- * triage has no product. The filters only add conditions, so they can only take tickets away. The keyset is `(createdAt, _id)` descending: the
- * tickets that come after the cursor in the order of the list.
+ * triage has no product. A document that says `PRODUCT` and lacks what a row is made of (a product, an owner team, a status and its category: storage
+ * we did not write) is not selected, so that it cannot fail the page of the others and the page still has `limit` rows when there are that many.
+ * The filters only add conditions, so they can only take tickets away. The keyset is `(createdAt, _id)` descending: the tickets that come after the
+ * cursor in the order of the list. A cursor whose id is not an id answers nothing, like a filter that is not one: the use case only hands over a cursor
+ * it decoded, and the reader does not depend on that.
  */
 export function ticketListFilter(criteria: TicketListCriteria): Clause | undefined {
   const { scope } = criteria;
@@ -30,7 +33,10 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
   if (scope.memberProductIds.length > 0 && scope.teamIds.length > 0) visible.push({ productId: { $in: scope.memberProductIds.map(toBinary) }, ownerTeamId: { $in: scope.teamIds.map(toBinary) } });
   if (visible.length === 0) return undefined;
 
-  const clauses: Clause[] = [{ state: 'PRODUCT' }, visible.length === 1 ? (visible[0] as Clause) : { $or: visible }];
+  const clauses: Clause[] = [
+    { state: 'PRODUCT', ownerTeamId: { $type: 'binData' }, statusId: { $type: 'binData' }, statusCategory: { $type: 'string' } }, // what `rowOf` needs; the scope asks for the product
+    visible.length === 1 ? (visible[0] as Clause) : { $or: visible },
+  ];
   const [productId, ownerTeamId] = [criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId), criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId)];
   if ((criteria.productId !== undefined && productId === undefined) || (criteria.ownerTeamId !== undefined && ownerTeamId === undefined)) return undefined;
   if (productId !== undefined) clauses.push({ productId: toBinary(productId) });
@@ -43,7 +49,9 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
     clauses.push({ assigneeId: toBinary(assignee) });
   }
   if (criteria.after !== undefined) {
-    const { createdAt, id } = criteria.after;
+    const { createdAt } = criteria.after;
+    const id = canonicalUuid(criteria.after.id);
+    if (id === undefined) return undefined;
     clauses.push({ $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: toBinary(id) } }] });
   }
   return { $and: clauses };

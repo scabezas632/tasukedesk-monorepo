@@ -183,6 +183,12 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await page({ ownerTeamId: 'help-desk' })).toEqual([]);
         expect(await page({ assignee: { agentId: 'ada' } })).toEqual([]);
       });
+
+      // The use case only hands over a cursor it decoded, so this is defense in depth: a reader must never throw on what it is handed.
+      it('answers nothing for a cursor whose id is not an id, never a fault', async () => {
+        await seed({ minutes: 1 });
+        expect(await page({ after: { createdAt: new Date(T0 + 3_600_000), id: 'not-a-uuid' } })).toEqual([]);
+      });
     });
 
     it('lists tickets in a workflow only: not a discarded ticket (counted apart, ADR-0024) and not one in triage', async () => {

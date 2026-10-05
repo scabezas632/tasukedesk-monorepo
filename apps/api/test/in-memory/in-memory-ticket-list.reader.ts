@@ -37,6 +37,7 @@ export class InMemoryTicketListReader implements TicketListReader {
     const assignee = criteria.assignee === undefined || criteria.assignee === 'UNASSIGNED' ? criteria.assignee : canonicalUuid(criteria.assignee.agentId);
     if ((criteria.productId !== undefined && product === undefined) || (criteria.ownerTeamId !== undefined && team === undefined) || assignee === undefined && criteria.assignee !== undefined) return Promise.resolve([]);
     const { after } = criteria;
+    if (after !== undefined && canonicalUuid(after.id) === undefined) return Promise.resolve([]); // a cursor whose id is not an id answers nothing, like the store
     const rows = this.tickets
       .snapshots()
       .filter((s) => s.state.type === 'PRODUCT' && canSeeInScope(criteria.scope, s))

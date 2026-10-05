@@ -7,6 +7,7 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
@@ -88,7 +89,43 @@ describe('MongoTicketListReader', () => {
       const scope: TicketVisibilityScope = { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [TEAM_1] };
       expect(ticketListFilter({ scope: { supervisedProductIds: [], memberProductIds: [], teamIds: [] }, limit: 5 })).toBeUndefined();
       expect(ticketListFilter({ scope: { supervisedProductIds: [], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 })).toBeUndefined(); // a role, but no team and no supervision: nothing is theirs
-      for (const bad of [{ productId: 'ibu' }, { ownerTeamId: 'help-desk' }, { assignee: { agentId: 'ada' } }]) expect(ticketListFilter({ scope, limit: 5, ...bad })).toBeUndefined();
+      for (const bad of [{ productId: 'ibu' }, { ownerTeamId: 'help-desk' }, { assignee: { agentId: 'ada' } }, { after: { createdAt: new Date(0), id: 'not-a-uuid' } }]) expect(ticketListFilter({ scope, limit: 5, ...bad })).toBeUndefined();
+    });
+
+    // The rows of a page are the documents the query returns, and `rowOf` needs a product, an owner team and a status with its category. A
+    // document that has `state: PRODUCT` and lacks one of them (storage we did not write) must not fail the whole page: the query does not select it.
+    it.each([
+      ['no status', { statusId: null }],
+      ['no status category', { statusCategory: null }],
+      ['no owner team', { ownerTeamId: null }],
+      ['no product', { productId: null }],
+    ])('lists the other tickets when one document is a product ticket with %s, instead of failing the page', async (_, damage) => {
+      await reset();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const open = async (sequence: number): Promise<string> => {
+        const ticket = expectOk(
+          Ticket.open(
+            {
+              number: expectOk(TicketNumber.of('IBU', sequence)),
+              productId: PRODUCT_A,
+              ownerTeamId: TEAM_1,
+              statusId: STATUS_NEW,
+              workflowVersion: 1,
+              source: 'API',
+              contactId: CONTACT,
+              contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+              firstMessageId: ctx.nextId(),
+            },
+            ctx,
+          ),
+        );
+        expectOk(await repository.save(ticket));
+        return ticket.id;
+      };
+      const [good, damaged] = [await open(1), await open(2)];
+      await tickets.collection.updateOne({ _id: toBinary(damaged) }, { $set: damage });
+      const rows = await reader.page({ scope: { supervisedProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] }, limit: 5 });
+      expect(rows.map((r) => r.id)).toEqual([good]);
     });
   });
 
