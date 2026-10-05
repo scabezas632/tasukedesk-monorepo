@@ -5,11 +5,9 @@ import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import type { TeamTicketOwnershipReader } from '../../application/ports/team-ticket-ownership.reader.js';
 import { Product } from '../../domain/product.js';
 import { Team } from '../../domain/team.js';
 import { CustomerIdentityDirectory } from '../customer-identity.directory.js';
-import { NoTicketsYetOwnershipReader } from '../no-tickets-yet-ownership.reader.js';
 import { ProductExistenceDirectory } from '../product-existence.directory.js';
 import { TeamMembershipDirectory } from '../team-membership.directory.js';
 
@@ -111,13 +109,6 @@ describe('what the products context offers the rest of the system', () => {
       expect((await directory.findByProductKey('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
       products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect((await directory.findByProductKey('not-a-uuid')).isNone()).toBe(true);
-    });
-  });
-
-  describe('NoTicketsYetOwnershipReader (placeholder until slice 7 brings tickets)', () => {
-    it('answers that no team owns tickets', async () => {
-      const reader: TeamTicketOwnershipReader = new NoTicketsYetOwnershipReader();
-      expect(await reader.ownsTickets('00000000-0000-7000-8000-0000000000aa')).toBe(false);
     });
   });
 });

@@ -10,7 +10,7 @@ export const TOPIC_MODEL = Symbol('TopicModel');
 export const TOPIC_REPOSITORY = Symbol('TopicRepository');
 /** `AgentProductAccessQuery`: implemented by the identity context (its `AgentStoreModule` provides it). */
 export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
-/** `TeamTicketOwnershipReader`: `NoTicketsYetOwnershipReader` until slice 7 (ticketing) replaces it. */
+/** `TeamTicketOwnershipReader`: implemented by the ticketing context (`TicketTeamOwnershipReader`, from its `TicketStoreModule`). */
 export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */
 export const TEAM_MEMBERSHIP_DIRECTORY = Symbol('TeamMembershipDirectory');

@@ -22,7 +22,7 @@ export class FakeAgentProductAccess implements AgentProductAccessQuery {
   }
 }
 
-/** Teams that own tickets, set by the test (ticketing arrives in slice 7). */
+/** Teams that own tickets, set by the test (the real reader is the ticketing context's, over the tickets collection). */
 export class FakeTeamTicketOwnership implements TeamTicketOwnershipReader {
   readonly owners = new Set<string>();
 

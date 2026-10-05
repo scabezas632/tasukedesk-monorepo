@@ -25,8 +25,8 @@ export type ChangeTeamLevelError =
 
 /**
  * ADR-0025: moving a team to level 1 while the product has a help desk is `HelpDeskAlreadyExistsError`, and a help desk
- * that owns tickets cannot leave level 1 (`TeamOwnsTicketsError`). Ticketing arrives in slice 7; until then the ownership
- * port answers false. Under a race the repository's unique index returns the same `HelpDeskAlreadyExistsError`.
+ * that owns tickets cannot leave level 1 (`TeamOwnsTicketsError`; the ticketing context answers whether it does, through the
+ * ownership port). Under a race the repository's unique index returns the same `HelpDeskAlreadyExistsError`.
  */
 export class ChangeTeamLevel {
   constructor(

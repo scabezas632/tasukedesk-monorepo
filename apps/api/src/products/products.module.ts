@@ -4,6 +4,8 @@ import { productsEventSchemas, productsStatusEventSchemas, productsTopicEventSch
 import type { Connection, Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -32,7 +34,6 @@ import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
 import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
-import { NoTicketsYetOwnershipReader } from './infrastructure/no-tickets-yet-ownership.reader.js';
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
 import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.repository.js';
 import { ProductSchema } from './infrastructure/persistence/product.schema.js';
@@ -98,11 +99,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
  * (`product-configuration.providers.ts`), all seeded by `CreateProduct`. No HTTP endpoints yet: the use cases are exported
  * for the admin API of a later slice. It serves two ports of the identity context (`TEAM_MEMBERSHIP_DIRECTORY`,
  * `PRODUCT_EXISTENCE_DIRECTORY`, bound there) and one of the contacts context (`CUSTOMER_IDENTITY_DIRECTORY`: how a product
- * verifies its customers) and asks one of identity (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`);
- * no context imports another's domain. Slice 7 replaces `TEAM_TICKET_OWNERSHIP_READER`.
+ * verifies its customers), four of the ticketing context (`TICKET_*_DIRECTORY`: intake, topics, status categories, team
+ * members) and asks one of identity (`AGENT_PRODUCT_ACCESS`, from `AgentStoreModule`) and one of ticketing
+ * (`TEAM_TICKET_OWNERSHIP_READER`, from `TicketStoreModule`); no context imports another's domain.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (connection: Connection) => connection.model<ProductDoc>('Product', ProductSchema), inject: [MONGO_CONNECTION] },
     { provide: TEAM_MODEL, useFactory: (connection: Connection) => connection.model<TeamDoc>('Team', TeamSchema), inject: [MONGO_CONNECTION] },
@@ -116,7 +118,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (model: Model<TeamDoc>, writer: AggregateWriter) => new MongoTeamRepository(model, writer),
       inject: [TEAM_MODEL, AGGREGATE_WRITER],
     },
-    { provide: TEAM_TICKET_OWNERSHIP_READER, useFactory: () => new NoTicketsYetOwnershipReader() },
+    // Implemented by the ticketing context (its `TicketStoreModule`): a help desk that owns tickets cannot change level (ADR-0025).
+    { provide: TEAM_TICKET_OWNERSHIP_READER, useExisting: TICKET_TEAM_OWNERSHIP_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     { provide: CUSTOMER_IDENTITY_DIRECTORY, useFactory: (products: ProductRepository) => new CustomerIdentityDirectory(products), inject: [PRODUCT_REPOSITORY] },
