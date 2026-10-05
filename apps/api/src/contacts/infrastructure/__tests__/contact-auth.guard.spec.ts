@@ -50,7 +50,7 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     expect(request.tasukeContact).toEqual({ type: 'CONTACT', contactId: CONTACT, productId: PRODUCT, companyScope: false });
   });
 
-  // R3-guard-conflict-path-untested: a resolution that lost a race and kept losing is handed back (ADR-0032) as the conflict
+  // A resolution that lost a race and kept losing is handed back (ADR-0032) as the conflict
   // it is, not as a bad credential (401) and not as a success with a half-resolved contact.
   it.each([
     ['a duplicate address that persisted', new ContactAlreadyExistsError('EMAIL')],

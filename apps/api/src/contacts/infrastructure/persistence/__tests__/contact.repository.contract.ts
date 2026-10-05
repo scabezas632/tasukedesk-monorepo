@@ -98,12 +98,26 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
 
       // UUID text is case insensitive: another spelling of a product id is the same product, so the same identity (the store
       // compares the BSON value; a repository that compared text would answer "unknown" and let a contact be created twice).
-      it('finds the contact whatever the letter case of the product id, and finds nobody for a value that is not an id', async () => {
+      it('finds the contact whatever the letter case of the product id', async () => {
         const jane = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
         expectOk(await world.repository.save(jane));
         expect(PRODUCT.toUpperCase()).not.toBe(PRODUCT); // the id has letters: the two spellings differ
         expect((await world.repository.findByIdentity({ productId: PRODUCT.toUpperCase(), externalUserId: 'u-1' })).unwrap().id).toBe(jane.id);
-        expect((await world.repository.findByIdentity({ productId: 'not-a-uuid', externalUserId: 'u-1' })).isNone()).toBe(true);
+      });
+
+      // No contact can hold an identity whose product is not an id (the aggregate refuses it), so what a lookup with one proves is that the
+      // store does not choke on it: the Mongo driver throws on a BSON UUID built from such text, and the answer is "nobody", never a fault.
+      // The user id is one a stored contact does have, so a store that compared the text of the other half alone could not pass.
+      it.each([
+        ['text that is not a UUID', 'not-a-uuid'],
+        ['an empty string', ''],
+        ['a UUID with a blank around it', ` ${PRODUCT} `],
+        ['a UUID in braces', `{${PRODUCT}}`],
+        ['a UUID with a prefix', `urn:uuid:${PRODUCT}`],
+        ['a UUID cut short', PRODUCT.slice(0, -1)],
+      ])('finds nobody, and does not fail, for a product that is %s', async (_, productId) => {
+        expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
+        expect((await world.repository.findByIdentity({ productId, externalUserId: 'u-1' })).isNone()).toBe(true);
       });
 
       it('lets the same external user id exist in two products: it is the product\'s own id, unique per product only', async () => {

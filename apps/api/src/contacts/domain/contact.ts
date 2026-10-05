@@ -39,17 +39,17 @@ const MAX_NAME = 200;
 const MAX_IDENTITIES = 20;
 const MAX_EXTERNAL_USER_ID = 255;
 /** Control characters (Cc) and Unicode's line and paragraph separators (Zl, Zp: U+2028, U+2029): none is a character of a name, all of them break a line. */
-const CONTROL_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const CONTROL_OR_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 /** A name as it is kept and measured: no surrounding blanks, in one Unicode form. `undefined` when it cannot be a display name. */
 export function cleanDisplayName(raw: string): string | undefined {
   const name = raw.trim().normalize('NFC');
-  return name === '' || name.length > MAX_NAME || CONTROL_CHARACTER.test(name) ? undefined : name; // a line break would travel into message headers
+  return name === '' || name.length > MAX_NAME || CONTROL_OR_SEPARATOR.test(name) ? undefined : name; // a line break would travel into message headers
 }
 
 export function isValidExternalIdentity(identity: ExternalIdentity): boolean {
   const { productId, externalUserId } = identity;
-  return isCanonicalUuid(productId) && externalUserId !== '' && externalUserId.length <= MAX_EXTERNAL_USER_ID && !CONTROL_CHARACTER.test(externalUserId);
+  return isCanonicalUuid(productId) && externalUserId !== '' && externalUserId.length <= MAX_EXTERNAL_USER_ID && !CONTROL_OR_SEPARATOR.test(externalUserId);
 }
 
 /**
