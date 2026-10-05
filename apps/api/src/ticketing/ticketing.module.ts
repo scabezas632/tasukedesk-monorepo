@@ -35,6 +35,7 @@ import type { TicketNumberSequence } from './application/ports/ticket-number-seq
 import type { TopicDirectory } from './application/ports/topic.directory.js';
 import type { WorkflowDirectory } from './application/ports/workflow.directory.js';
 import { RestoreDiscardedTicket } from './application/restore-discarded-ticket.js';
+import { SplitTicket } from './application/split-ticket.js';
 import { TicketAccessPolicy } from './application/ticket-access.policy.js';
 import { TransitionTicket } from './application/transition-ticket.js';
 import type { MessageRepository } from './domain/message.repository.js';
@@ -127,6 +128,20 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       ],
     },
     {
+      provide: SplitTicket,
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        policy: TicketAccessPolicy,
+        intake: ProductIntakeDirectory,
+        numbers: TicketNumberSequence,
+        contacts: ContactDirectory,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: AssignTicket,
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, teams: TeamDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new AssignTicket(tickets, statuses, teams, policy, uow, contexts),
@@ -168,6 +183,6 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, SplitTicket, AssignTicket, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

@@ -128,6 +128,30 @@ export class TicketNotDiscardableError extends DomainError {
   }
 }
 
+/** An agent splits a ticket they may add an internal note to (ADR-0035 section 5): the customer who owns it knows it exists, so they are refused instead of told "not found". */
+export class SplitNotAllowedError extends DomainError {
+  readonly code = 'SPLIT_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot split this ticket');
+  }
+}
+
+/** The message a split names is not a message of that ticket. The message never repeats the id: it is whatever the caller typed. */
+export class MessageNotFoundError extends DomainError {
+  readonly code = 'MESSAGE_NOT_FOUND';
+  constructor() {
+    super('Message not found');
+  }
+}
+
+/** Only a PUBLIC message the customer wrote is split into a ticket (ADR-0035 section 5): not an internal note (golden rule 2), not what an agent said. */
+export class MessageNotSplittableError extends DomainError {
+  readonly code = 'MESSAGE_NOT_SPLITTABLE';
+  constructor(readonly reason: 'NOT_PUBLIC' | 'NOT_FROM_CUSTOMER') {
+    super(`The message cannot be split into a ticket: ${reason}`);
+  }
+}
+
 /**
  * What a customer who writes on a conversation that cannot take messages is told (ADR-0035 section 3): the ticket was DISCARDED, or the follow-up chain of
  * a CLOSED ticket ends in a discarded one. The message is NOT stored (the customer still has the text, and the widget offers a new conversation) and nothing
