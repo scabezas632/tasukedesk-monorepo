@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Agent } from '../../domain/agent.js';
 import {
   AgentNotFoundError,
   IdentityAlreadyLinkedError,
@@ -24,6 +25,8 @@ import { RevokeProductRole } from '../revoke-product-role.js';
 import { SetPlatformAdmin } from '../set-platform-admin.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+/** An id with letters in it: its upper case spelling is another text for the same id. */
+const LETTERS = '00000000-0000-7000-8000-00000000abcd';
 
 describe('identity use cases', () => {
   let agents: InMemoryAgentRepository;
@@ -151,6 +154,37 @@ describe('identity use cases', () => {
     await uses.link.execute({ actor: admin, agentId: id, provider: 'google', subject: 's-1' });
     expectOk(await uses.deactivate.execute({ actor: admin, agentId: id }));
     expect((await agents.findActive('google', 's-1')).isNone()).toBe(true);
+  });
+
+  // The id of the agent a platform admin acts on arrives as text in a path. UUID text is case insensitive, and a value that is not an id must never reach a store whose
+  // ids are BSON UUIDs (it would throw: a 500 for a typing mistake). Like `loadCompany` and `loadContact`, the load helper is where that is decided.
+  describe('the id of the agent is the caller\'s text', () => {
+    const store = async (): Promise<void> => {
+      expectOk(await agents.save(Agent.fromSnapshot({ id: LETTERS, version: 0, displayName: 'Ada', email: null, active: true, platformAdmin: false, identities: [], memberships: [] })));
+      // Another active platform admin, so that the mark and the activity of the agent above can change (the last one is protected, ADR-0026).
+      expectOk(await agents.save(Agent.fromSnapshot({ id: '00000000-0000-7000-8000-00000000abce', version: 0, displayName: 'Root', email: null, active: true, platformAdmin: true, identities: [], memberships: [] })));
+      agents.outbox.length = 0;
+    };
+
+    it('finds the agent by any spelling of its id, in every use case that loads one', async () => {
+      await store();
+      const upper = LETTERS.toUpperCase();
+      expectOk(await uses.link.execute({ actor: admin, agentId: upper, provider: 'google', subject: 's-1' }));
+      expectOk(await uses.grant.execute({ actor: admin, agentId: upper, productId: PRODUCT, role: 'AGENT' }));
+      expectOk(await uses.revoke.execute({ actor: admin, agentId: upper, productId: PRODUCT }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, platformAdmin: true }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, platformAdmin: false }));
+      expectOk(await uses.deactivate.execute({ actor: admin, agentId: upper }));
+      expect((await agents.findById(LETTERS)).unwrap().toSnapshot()).toMatchObject({ active: false, platformAdmin: false, identities: [{ provider: 'google', subject: 's-1' }] });
+    });
+
+    it.each([['an e-mail address', 'ada@example.test'], ['a name', 'Ada Lovelace'], ['an empty id', ''], ['a number', '42']])('answers "not found" for %s without asking the store, and does not repeat it', async (_, typed) => {
+      const find = vi.spyOn(agents, 'findById');
+      const refused = expectErr(await uses.link.execute({ actor: admin, agentId: typed, provider: 'google', subject: 's-1' }), AgentNotFoundError);
+      expect(find).not.toHaveBeenCalled();
+      expect(refused.message).not.toContain(typed === '' ? 'never-empty' : typed);
+      expect(agents.outbox).toEqual([]);
+    });
   });
 
   describe('authorization (the policy runs in the use case, before anything is loaded or written)', () => {
