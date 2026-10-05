@@ -128,6 +128,9 @@ describe('generateOpenApi', () => {
       ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'put', 'agentsGrantRole', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'delete', 'agentsRevokeRole', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/platform-admin', 'put', 'agentsMarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/platform-admin', 'delete', 'agentsUnmarkPlatformAdmin', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/agents/{id}/deactivation', 'post', 'agentsDeactivate', '204', null, ['401', '403', '404', '409', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;

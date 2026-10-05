@@ -8,12 +8,14 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetAgent } from '../../application/get-agent.js';
+import { DeactivateAgent } from '../../application/deactivate-agent.js';
 import { GrantProductRole } from '../../application/grant-product-role.js';
 import { LinkAgentIdentity } from '../../application/link-agent-identity.js';
 import { ListAgents } from '../../application/list-agents.js';
 import type { AgentRow } from '../../application/ports/agent.reader.js';
 import { RegisterAgent } from '../../application/register-agent.js';
 import { RevokeProductRole } from '../../application/revoke-product-role.js';
+import { SetPlatformAdmin } from '../../application/set-platform-admin.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 
 /** The id of an agent in a path. Any text up to a bound: what is not an agent's id is "not found" (404), the same as an id that does not exist. */
@@ -40,6 +42,8 @@ export class AgentsController {
     private readonly linkAgentIdentity: LinkAgentIdentity,
     private readonly grantProductRole: GrantProductRole,
     private readonly revokeProductRole: RevokeProductRole,
+    private readonly setPlatformAdmin: SetPlatformAdmin,
+    private readonly deactivateAgent: DeactivateAgent,
   ) {}
 
   /**
@@ -117,5 +121,42 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async revokeRole(@Param({ schema: rolePath }) path: RolePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.revokeProductRole.execute({ actor, agentId: path.id, productId: path.productId }));
+  }
+
+  /**
+   * ADR-0017: the agent is a platform admin (creates products, administers agents and API keys; it does NOT see tickets without a membership). Idempotent: a mark that
+   * is already there writes nothing. It applies at once, token or no token. Nobody changes their own mark (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026).
+   */
+  @Put(':id/platform-admin')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent is a platform admin' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async markPlatformAdmin(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.setPlatformAdmin.execute({ actor, agentId: path.id, platformAdmin: true }));
+  }
+
+  /**
+   * The agent is not a platform admin any more. Idempotent. The last ACTIVE platform admin keeps the mark (409 `LAST_PLATFORM_ADMIN`, ADR-0026): through this route it is
+   * out of reach, because the actor is an active admin and cannot be the target, so the rule guards every other way in. 403 on oneself.
+   */
+  @Delete(':id/platform-admin')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent is not a platform admin' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async unmarkPlatformAdmin(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.setPlatformAdmin.execute({ actor, agentId: path.id, platformAdmin: false }));
+  }
+
+  /**
+   * Offboarding (ADR-0017): the agent is inactive. Its token stops working at once (the agent is loaded at every request) and its identities no longer exchange; it
+   * leaves its teams once the event is handled. Idempotent. Nobody deactivates themselves (403, ADR-0026) and the last active platform admin is protected (409).
+   * Reactivating is not offered yet.
+   */
+  @Post(':id/deactivation')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent is inactive' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async deactivate(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.deactivateAgent.execute({ actor, agentId: path.id }));
   }
 }

@@ -314,6 +314,152 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     });
   });
 
+  describe('the platform admin mark', () => {
+    const mark = (who: Headers, id: string) => w.as(w.http.put(`/v1/agents/${id}/platform-admin`), who);
+    const unmark = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/platform-admin`), who);
+    const isAdmin = async (id: string): Promise<boolean> => ((await w.as(w.http.get(`/v1/agents/${id}`), owner).expect(200)).body as { platformAdmin: boolean }).platformAdmin;
+
+    it('grants it: 204 with nothing in the body, and the agent administers at once, with the same token (the token carries no roles, golden rule 9)', async () => {
+      await w.as(w.http.get('/v1/agents'), w.agent(w.ada)).expect(403);
+      const res = await mark(owner, w.ada).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect(await isAdmin(w.ada)).toBe(true);
+      await w.as(w.http.get('/v1/agents'), w.agent(w.ada)).expect(200);
+    });
+
+    it('takes it away from another platform admin, who is refused at once; a platform admin without a membership still sees no ticket (ADR-0017)', async () => {
+      await mark(owner, w.ada).expect(204);
+      await unmark(w.agent(w.ada), w.root).expect(204);
+      expect(((await w.as(w.http.get(`/v1/agents/${w.root}`), w.agent(w.ada)).expect(200)).body as { platformAdmin: boolean }).platformAdmin).toBe(false);
+      await w.as(w.http.get('/v1/agents'), owner).expect(403); // root's own token: it is loaded at every request
+      await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200); // ada sees the tickets of her teams, as before: the mark adds nothing
+    });
+
+    it('is idempotent both ways: nothing is written for what already holds', async () => {
+      await mark(owner, w.ada).expect(204);
+      await unmark(owner, w.sam).expect(204); // not an admin: nothing to take away
+      await w.dispatcher.drain();
+      const events = await w.count('outbox');
+      await mark(owner, w.ada).expect(204);
+      await unmark(owner, w.sam).expect(204);
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it('audits the grant and the removal with the ids and the acting admin, and nothing else', async () => {
+      await mark(owner, w.ada).expect(204);
+      await unmark(w.agent(w.ada), w.root).expect(204);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Agent', w.ada)).filter((e) => e.eventType.startsWith('identity.platform-admin'));
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([['identity.platform-admin-granted', { agentId: w.ada }, { type: 'AGENT', id: w.root }]]);
+      expect((await w.audit.listByAggregate('Agent', w.root)).filter((e) => e.eventType === 'identity.platform-admin-revoked').map((e) => [e.facts, e.actor])).toEqual([[{ agentId: w.root }, { type: 'AGENT', id: w.ada }]]);
+    });
+
+    // ADR-0026: nobody changes their own mark: a platform admin cannot give it back to themselves after losing it, nor drop it.
+    it('refuses a platform admin that changes their own mark (403 SELF_ADMINISTRATION_NOT_ALLOWED), whatever the spelling of their id, writing nothing', async () => {
+      const events = await w.count('outbox');
+      expect(w.problem(await mark(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await unmark(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await unmark(owner, w.root.toUpperCase()).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(await w.count('outbox')).toBe(events);
+      expect(await isAdmin(w.root)).toBe(true);
+    });
+
+    it('answers 404 AGENT_NOT_FOUND for an agent that does not exist or is not an id, without repeating it', async () => {
+      for (const id of ['00000000-0000-7000-8000-0000000000ee', 'ada%40example.test']) {
+        const res = await mark(owner, id).expect(404);
+        expect(w.problem(res).code).toBe('AGENT_NOT_FOUND');
+        expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+        expect(w.problem(await unmark(owner, id).expect(404)).code).toBe('AGENT_NOT_FOUND');
+      }
+    });
+
+    it('refuses every agent that is not a platform admin (a PRODUCT_ADMIN included): INSUFFICIENT_ROLE before anything is looked up', async () => {
+      for (const who of await outsiders()) {
+        expect(w.problem(await mark(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect(w.problem(await unmark(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect((await mark(who, '00000000-0000-7000-8000-0000000000ee').expect(403)).status).toBe(403);
+      }
+      expect(await isAdmin(w.grace)).toBe(false);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await mark(await w.customer(), w.ada).expect(401);
+      await unmark(w.service(w.serviceKeyA), w.ada).expect(401);
+      await w.http.put(`/v1/agents/${w.ada}/platform-admin`).expect(401);
+      await w.http.delete(`/v1/agents/${w.ada}/platform-admin`).expect(401);
+      expect(await isAdmin(w.ada)).toBe(false);
+    });
+  });
+
+  describe('deactivating an agent (offboarding, ADR-0017)', () => {
+    const deactivate = (who: Headers, id: string) => w.as(w.http.post(`/v1/agents/${id}/deactivation`), who);
+
+    it('deactivates: 204 with nothing in the body, the agent is listed as inactive and its token stops working at once', async () => {
+      await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200);
+      const res = await deactivate(owner, w.ada).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect((await w.as(w.http.get(`/v1/agents/${w.ada}`), owner).expect(200)).body).toMatchObject({ id: w.ada, active: false });
+      const refused = await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(401); // the same token: the agent is loaded at every request
+      expect(w.problem(refused)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    });
+
+    it('takes the agent out of its teams once the event is handled, and audits the deactivation with the acting admin', async () => {
+      expect(await w.teamIdsOf(w.ada)).toEqual([w.helpDeskA]);
+      await deactivate(owner, w.ada).expect(204);
+      await w.dispatcher.drain();
+      expect(await w.teamIdsOf(w.ada)).toEqual([]);
+      expect((await w.audit.listByAggregate('Agent', w.ada)).filter((e) => e.eventType === 'identity.agent-deactivated').map((e) => [e.facts, e.actor])).toEqual([[{ agentId: w.ada }, { type: 'AGENT', id: w.root }]]);
+    });
+
+    it('is idempotent: deactivating an inactive agent writes nothing', async () => {
+      await deactivate(owner, w.ada).expect(204);
+      await w.dispatcher.drain();
+      const events = await w.count('outbox');
+      await deactivate(owner, w.ada).expect(204);
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it('lets a platform admin deactivate another platform admin while one remains active (ADR-0026)', async () => {
+      await w.as(w.http.put(`/v1/agents/${w.ada}/platform-admin`), owner).expect(204);
+      await deactivate(w.agent(w.ada), w.root).expect(204);
+      await w.as(w.http.get('/v1/agents'), owner).expect(401); // root is out: its own token does not work any more
+      await w.as(w.http.get('/v1/agents'), w.agent(w.ada)).expect(200);
+    });
+
+    // ADR-0026: nobody deactivates themselves. (The protection of the last admin is a rule of the use case: over HTTP the actor is an active admin and the target another
+    // one, so at least two are active; `identity.e2e-spec.ts` runs it inside the real transaction.)
+    it('refuses a platform admin that deactivates themselves (403 SELF_ADMINISTRATION_NOT_ALLOWED), writing nothing', async () => {
+      const events = await w.count('outbox');
+      expect(w.problem(await deactivate(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await deactivate(owner, w.root.toUpperCase()).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(await w.count('outbox')).toBe(events);
+      await w.as(w.http.get('/v1/agents'), owner).expect(200);
+    });
+
+    it('answers 404 AGENT_NOT_FOUND for an agent that does not exist or is not an id, without repeating it', async () => {
+      for (const id of ['00000000-0000-7000-8000-0000000000ee', 'ada%40example.test']) {
+        const res = await deactivate(owner, id).expect(404);
+        expect(w.problem(res).code).toBe('AGENT_NOT_FOUND');
+        expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+      }
+    });
+
+    it('refuses every agent that is not a platform admin (a PRODUCT_ADMIN included): INSUFFICIENT_ROLE before anything is looked up', async () => {
+      for (const who of await outsiders()) {
+        expect(w.problem(await deactivate(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect((await deactivate(who, '00000000-0000-7000-8000-0000000000ee').expect(403)).status).toBe(403);
+      }
+      await w.as(w.http.get('/v1/tickets'), w.agent(w.grace)).expect(200); // still active
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await deactivate(await w.customer(), w.ada).expect(401);
+      await deactivate(w.service(w.serviceKeyA), w.ada).expect(401);
+      await w.http.post(`/v1/agents/${w.ada}/deactivation`).expect(401);
+      await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200);
+    });
+  });
+
   it('keeps the agent that links an identity out of the way of the rest: the use cases are the ones the seed and the tests use', async () => {
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Via use case' }));
     expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: 'via-use-case' }));

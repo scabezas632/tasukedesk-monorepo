@@ -119,6 +119,27 @@ export const agentsGet = async (id: string, options?: Parameters<typeof tasukeFe
 
 
 
+export const getAgentsDeactivateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${id}/deactivation`
+}
+
+export const agentsDeactivate = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsDeactivateUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getAgentsLinkIdentityUrl = (id: string,) => {
 
 
@@ -150,6 +171,48 @@ return tasukeFetch<void>(getAgentsLinkIdentityUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(linkIdentityRequest)
+  }
+);}
+
+
+
+export const getAgentsUnmarkPlatformAdminUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${id}/platform-admin`
+}
+
+export const agentsUnmarkPlatformAdmin = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsUnmarkPlatformAdminUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getAgentsMarkPlatformAdminUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${id}/platform-admin`
+}
+
+export const agentsMarkPlatformAdmin = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsMarkPlatformAdminUrl(id),
+  {
+    ...options,
+    method: 'PUT'
+
+
   }
 );}
 
