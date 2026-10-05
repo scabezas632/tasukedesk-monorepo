@@ -22,6 +22,13 @@ describe('tickets through the app: assignment', () => {
     expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ assigneeId: w.ada });
   });
 
+  it('answers who it is assigned to as the use case says it, in the canonical spelling, when the agent was named in upper case', async () => {
+    const ticketId = await open();
+    const res = await assign(ticketId, w.agent(w.ada), { agentId: w.ada.toUpperCase() }).expect(200);
+    expect(res.body).toEqual({ assigneeId: w.ada });
+    expect(await w.stored(ticketId)).toMatchObject({ assigneeId: toBinary(w.ada) });
+  });
+
   it('is idempotent: taking a ticket one already has answers 200 and writes nothing more', async () => {
     const ticketId = await open();
     await assign(ticketId, w.agent(w.ada), { agentId: w.ada }).expect(200);

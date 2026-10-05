@@ -22,6 +22,11 @@ export interface AssignTicketCommand {
   readonly correlationId?: string;
 }
 
+/** Who the ticket is assigned to now: the id the agent was found by, in its canonical spelling, which is what an adapter answers (never the text it was asked with). */
+export interface AssignTicketResult {
+  readonly assigneeId: string;
+}
+
 export type AssignTicketError =
   | TicketNotFoundError
   | AssignmentNotAllowedError
@@ -48,9 +53,9 @@ export class AssignTicket {
     private readonly contexts: DomainContextFactory,
   ) {}
 
-  async execute(command: AssignTicketCommand): Promise<Result<void, AssignTicketError>> {
+  async execute(command: AssignTicketCommand): Promise<Result<AssignTicketResult, AssignTicketError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<void, AssignTicketError>> => {
+    return this.unitOfWork.run(async (): Promise<Result<AssignTicketResult, AssignTicketError>> => {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
@@ -63,8 +68,9 @@ export class AssignTicket {
 
       const assigned = ticket.assign(assigneeId, await categoryOfTicket(this.statuses, ticket), ctx);
       if (assigned.isErr()) return assigned;
-      if (ticket.peekEvents().length === 0) return Ok(undefined); // already the assignee
-      return this.tickets.save(ticket);
+      if (ticket.peekEvents().length === 0) return Ok({ assigneeId }); // already the assignee: nothing to write, and the same answer
+      const saved = await this.tickets.save(ticket);
+      return saved.isErr() ? saved : Ok({ assigneeId });
     });
   }
 }

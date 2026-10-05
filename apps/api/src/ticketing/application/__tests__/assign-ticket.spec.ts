@@ -85,6 +85,12 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
     expect(tickets.outbox[0]?.correlationId).toBe('corr-5');
   });
 
+  // What the HTTP route answers is what the use case says: the id it found the agent by, in its canonical spelling, never the text the caller typed.
+  it('answers who the ticket is assigned to, in the canonical spelling, whatever the spelling of the id it was asked with', async () => {
+    expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA.toUpperCase() }))).toEqual({ assigneeId: ADA });
+    expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA.toUpperCase() }))).toEqual({ assigneeId: ADA }); // already the assignee: nothing written, the same answer
+  });
+
   it('is idempotent: taking a ticket one already has writes nothing', async () => {
     expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA }));
     tickets.outbox.length = 0;

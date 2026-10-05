@@ -146,8 +146,7 @@ export class TicketsController {
   @ApiOk(ticketAssignmentSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
   async assign(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: assignTicketRequestSchema }) body: AssignTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketAssignment> {
-    orProblem(await this.assignTicket.execute({ actor, ticketId: path.id, assigneeId: body.agentId }));
-    return { assigneeId: body.agentId.toLowerCase() }; // the use case found the agent by any spelling of the id: the canonical one is what it answers
+    return orProblem(await this.assignTicket.execute({ actor, ticketId: path.id, assigneeId: body.agentId })); // the use case found the agent by any spelling of the id: the canonical one is what it answers
   }
 
   /**
