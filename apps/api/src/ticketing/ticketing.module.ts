@@ -20,6 +20,7 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
 import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
+import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
 import { OpenTicket } from './application/open-ticket.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
@@ -30,6 +31,7 @@ import type { TeamDirectory } from './application/ports/team.directory.js';
 import type { TicketNumberSequence } from './application/ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './application/ports/topic.directory.js';
 import type { WorkflowDirectory } from './application/ports/workflow.directory.js';
+import { RestoreDiscardedTicket } from './application/restore-discarded-ticket.js';
 import { TicketAccessPolicy } from './application/ticket-access.policy.js';
 import { TransitionTicket } from './application/transition-ticket.js';
 import type { MessageRepository } from './domain/message.repository.js';
@@ -106,6 +108,18 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: DiscardTicket,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new DiscardTicket(tickets, messages, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RestoreDiscardedTicket,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, intake: ProductIntakeDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new RestoreDiscardedTicket(tickets, statuses, intake, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: GetTicket,
       useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy) => new GetTicket(tickets, messages, statuses, policy),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy],
@@ -116,6 +130,6 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, TransitionTicket, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, AssignTicket, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, GetTicket],
 })
 export class TicketingModule {}
