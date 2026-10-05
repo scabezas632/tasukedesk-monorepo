@@ -89,6 +89,14 @@ que no contienen datos personales (regla de oro 7). Detalle en
   (ej. `IBU-1042`) mediante colección `counters` (`$inc` por prefijo; admite saltos, ADR-0018).
 - Los tickets en triage no tienen `productId`; la cola de triage tiene su propio índice.
 - Índices compuestos que comienzan por `productId`.
+- Listados de tickets (slice 7b): paginación por cursor sobre `(createdAt, _id)` descendente y
+  un índice por forma de consulta, cada uno terminado en ese orden: `productId`, `ownerTeamId`,
+  `assigneeId` y `productId + statusCategory`. El alcance de visibilidad se aplica dentro de la
+  consulta, nunca después de leer la página. La lectura usa el driver (Mongoose no compara
+  UUID con `$lt`) y devuelve una proyección fija, sin cuerpos de mensajes.
+- El ticket de producto guarda la categoría de estado desnormalizada (`statusCategory`) para
+  filtrar y para evaluar las reglas sin consultar el catálogo; un ticket descartado guarda
+  `discard` (motivo, fecha y lugar previo) y no tiene estado de flujo.
 - Idempotencia de ingreso con índice único parcial `{ productId, source, externalId }` (ADR-0034).
 - Eventos de dominio persistidos en `outbox` en la misma transacción que el agregado, desde la
   Fase 1; por eso Mongo corre siempre como réplica set (desarrollo, CI y producción; ADR-0021,

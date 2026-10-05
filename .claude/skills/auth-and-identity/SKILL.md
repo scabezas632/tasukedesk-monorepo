@@ -245,6 +245,14 @@ createClient({ baseUrl, auth: { type: 'apiKey', key } });      // servers only
   `MESSAGE_NOT_ALLOWED`, `ASSIGNMENT_NOT_ALLOWED`). The contact who opened a ticket sees it only with the token of the product it
   belongs to; reassigning to another agent needs `SUPERVISOR`; the assignee always belongs to `ownerTeamId`.
 
+  Slice 7b, same policy class: `canTransition` takes the conditions of the workflow edge (`minimumRole`, `assigneeOnly`, `teamIds`)
+  and ALL of them must hold, so a `SUPERVISOR` outside the owner team or not assigned is refused (`TRANSITION_NOT_ALLOWED`, 403) and
+  no role skips a condition; `canDiscard` (discard and restore) is the owner team's `AGENT` or above, others who see the ticket get
+  `TICKET_DISCARD_NOT_ALLOWED`; `listScopeOf` turns the actor into a visibility scope (teams where they have a role, products where
+  they supervise) that the list applies inside its query, and an actor with no scope gets `TICKET_LIST_NOT_ALLOWED`. The routes
+  authenticate with the agent guard only (customers and API keys do not transition, discard or list agent queues), and the guard
+  produces the `ActorRef`; every decision above is made by the use case.
+
   Discarding (ADR-0024), `DiscardTicket` / `RestoreDiscardedTicket`:
 
   | Actor | triage ticket | product ticket in category `NEW`, no public reply | any other product ticket |

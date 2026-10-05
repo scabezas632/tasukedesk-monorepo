@@ -21,6 +21,14 @@ clients are thin.
   localize through `code` and i18n, never by parsing `title` or `detail` (see `errors-and-results`).
 - Two auth modes: `bearer` (`getToken` callback; Nuxt BFF, widget, product fronts) and
   `apiKey` (server-to-server only, never bundled for browsers). See `auth-and-identity`.
+- `createClient({ productKey })` sends the `product-key` header of a customer client in every call, next to the bearer token (the
+  widget's way to name the product that verifies the token, ADR-0023). Bearer auth only: with an API key, or a blank key, it throws a
+  `TypeError` at construction. A call that sets its own `product-key` header keeps it. The header name is written in the SDK and in
+  the API; a test of the API reads the SDK file and fails when the two drift (as for `X-API-Key`).
+- Ticket endpoints an agent client uses: `GET /v1/tickets` (cursor pages: pass the `nextCursor` of the last page, never build one),
+  `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions` (body: target status id), `POST /v1/tickets/:id/discard`
+  (body: a reason code), `POST /v1/tickets/:id/restore`. Branch on the Problem `code` (`TRANSITION_NOT_ALLOWED`,
+  `INVALID_TRANSITION`, `TICKET_NOT_RESTORABLE`, ...), never on the text.
 - Consumers include product backends in Node, not only frontends (e.g. the iBuilder
   backoffice, ADR-0016). Published to a private package registry with semver; its major
   version follows breaking API changes. The API is versioned in the path (`/v1`), only

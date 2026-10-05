@@ -76,12 +76,35 @@ the tests and `docs/` in the same PR.
 - [x] Members of the owner team take a ticket; assigning another agent, or taking it from one, needs `SUPERVISOR`; the
       assignee always belongs to `ownerTeamId` (checked by the use case, after authorizing the actor).
 - [x] A `CLOSED` ticket accepts no message, note or assignment; a `SOLVED` one accepts the customer's message and stays `SOLVED`
-      (reopening is a transition, next slice).
+      (reopening on a customer message is a later slice).
 - [x] The ticket number is reserved before the ticket's transaction, outside any transaction (`session: null`), and is never
       handed out twice; a ticket that is not saved leaves a gap.
 - [x] No event, log line, span, audit entry or API error carries a message body, the contact's name or address, the sender's
       `externalId` or a ticket number; the contact snapshot and the body are stored under `pii`.
 - [x] A customer reads no internal note, whatever the request sends: the visibility is the route's, and a body that names one is refused.
+
+## Transitions, discard and listings, slice 7b
+- [x] A ticket moves only along an edge of ITS workflow version, to a status that is not archived; the version of the ticket never
+      changes by a transition (`INVALID_TRANSITION`).
+- [x] Every condition of the edge holds (`minimumRole`, `assigneeOnly`, `teamIds`); no role skips one, and a `SUPERVISOR` outside the
+      owner team is refused. Whoever does not see the ticket is told "not found".
+- [x] A ticket with open escalations does not move to a status of category `SOLVED` (golden rule 6, validator `NO_OPEN_ESCALATIONS`
+      through a port; the Phase 1 adapter finds none).
+- [x] The product ticket stores the category of its status and a transition updates both together; filters and rules read the
+      category, never a status name.
+- [x] A `CLOSED`, discarded or triage ticket does not move.
+- [x] A ticket is discarded only in a `NEW` category status, without any public agent message (cancelled replies count), with a
+      reason of the closed set; the status, the workflow version and the assignee stay as they were.
+- [x] A discarded ticket is restored within 30 days (the 30th day counts) to the status it had, or to the product's default `NEW` on
+      the current workflow version if that one was archived; it never goes back to a status that no longer exists.
+- [x] The discard record is `null` when absent, never missing; the reason is a code, not free text, and no event, log or audit entry
+      carries free text.
+- [x] A discarded ticket is in no listing and accepts no message, note, assignment or transition.
+- [x] The listing applies the visibility scope inside the query (never after reading a page) and answers exactly what `viewerOf`
+      answers for the same ticket; pages are keyset pages on `(createdAt, _id)` descending: a tie of instants breaks by id, no row is
+      lost or repeated across the page that splits it, and a ticket that is assigned or answered keeps its place.
+- [x] A cursor is opaque and carries no authority: a forged or foreign one is refused or only walks the same visible rows.
+- [x] Every list query shape is served by an index that ends in the sort order of the page.
 
 ## Numbering and triage (ADR-0018)
 - [ ] A ticket number is `{PREFIX}-{sequence}` and never changes once assigned, including after triage.

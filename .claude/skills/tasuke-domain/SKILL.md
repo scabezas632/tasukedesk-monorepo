@@ -194,9 +194,32 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   asks ticketing `TeamTicketOwnershipReader` back (`TicketStoreModule`, like `AgentStoreModule`, avoids a module cycle).
 - **HTTP**: `POST /v1/tickets`, `GET /v1/tickets/:id`, `POST /v1/tickets/:id/messages`, `POST /v1/tickets/:id/notes`. Where two kinds
   of caller share a route the header that is present picks the guard (`intake-guards.ts`): `X-API-Key`, `product-key`, else an agent token.
-- Left for the next slice: transitions through the workflow (conditions, validators, reopening a `SOLVED` ticket on a customer
-  message, the follow-up ticket for `CLOSED`), triage, discard/restore, listings and the agent inbox, `companyScope`, an assignment
-  endpoint.
+- Left for later slices: reopening a `SOLVED` ticket on a customer message and the follow-up ticket for `CLOSED` (the customer's
+  message on a `SOLVED` ticket still leaves it `SOLVED`), triage, `companyScope`, text search and the Slack inbox.
+
+## Transitions, discard and listings, slice 7b
+
+- **`Ticket.transitionTo(move, ctx)`** changes status inside the ticket's own workflow version (a ticket keeps its version) and
+  records `ticketing.ticket-status-changed`. The product ticket stores the **category** of its status (`statusCategory`,
+  denormalized) next to `statusId`: listings and rules read the category, never a status name (golden rule 5).
+- **`TransitionTicket`**: sees the ticket (404 otherwise), loads the workflow version of the ticket (`WorkflowDirectory`), finds the
+  edge (`INVALID_TRANSITION`: `NOT_IN_WORKFLOW`, `STATUS_ARCHIVED`), checks the conditions with `TicketAccessPolicy.canTransition`
+  (`TRANSITION_NOT_ALLOWED`; `minimumRole`, `assigneeOnly` and `teamIds` ALL hold, no role skips one) and runs the validators
+  (`NO_OPEN_ESCALATIONS` through `OpenEscalationsReader`, `TRANSITION_VALIDATION_FAILED`; golden rule 6). A `CLOSED`, discarded or
+  triage ticket does not move (`TICKET_NOT_MODIFIABLE`). Post-actions do not exist yet.
+- **`DiscardTicket` / `RestoreDiscardedTicket`** (ADR-0024) for product tickets: reason `SPAM | AUTOMATED | NOT_SUPPORT`; only in a
+  `NEW` category status with no public agent message (`TICKET_NOT_DISCARDABLE`: `NOT_NEW`, `HAS_PUBLIC_REPLY`, `ALREADY_DISCARDED`,
+  `PENDING_TRIAGE`); members of the ticket's `ownerTeamId` (`TICKET_DISCARD_NOT_ALLOWED` for the ones who see it and may not). The
+  ticket keeps a `discard` record (`reason`, `discardedAt`, previous place; `null`, never absent). Restore is allowed up to 30 days
+  after the discard (the 30th day counts, `TICKET_NOT_RESTORABLE`: `NOT_DISCARDED`, `WINDOW_EXPIRED`), back to the status it had, or
+  the product's default `NEW` on the current workflow version when that status was archived meanwhile (ADR-0027).
+- **`ListTickets`** (`GET /v1/tickets`): the visibility of `GetTicket` expressed as data (`TicketVisibilityScope`), applied inside
+  the query and checked against `canSee` by a parity test; discarded tickets are left out. Filters: status, status category,
+  assignee, team. Keyset pagination on `(createdAt, _id)` descending with an opaque unsigned cursor, 25 per page (1 to 100), one row
+  more than asked to know if there is a next page. Whoever has no scope gets `TICKET_LIST_NOT_ALLOWED`; a bad filter, size or cursor
+  is `INVALID_TICKET_QUERY` naming the field only.
+- **HTTP**: `GET /v1/tickets`, `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions`, `POST /v1/tickets/:id/discard`,
+  `POST /v1/tickets/:id/restore`. Events carry ids and codes only (no reason text, no contact, no ticket number).
 
 ## Status categories
 

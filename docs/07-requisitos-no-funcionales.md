@@ -26,7 +26,15 @@ Timeline inmutable por ticket y derivación: cambios de estado, asignación, equ
 prioridad, visibilidad, envíos y cancelaciones, con actor y fecha. Útil como evidencia
 para controles de ISO 27001. Se deriva de los eventos de dominio persistidos en el outbox
 (proyección `audit_entries`), guarda ids de actor y hechos, nunca cuerpos de mensajes ni datos de
-contacto del cliente. La retención está pendiente (ADR-0021).
+contacto del cliente. La retención está pendiente (ADR-0021). Los cambios de estado, el
+descarte (con su motivo, que es un código cerrado y no texto libre) y la restauración quedan en
+esa proyección con actor y fecha.
+
+## Rendimiento de consultas
+
+Los listados paginan por cursor opaco (25 por página, máximo 100), nunca por desplazamiento;
+cada forma de consulta tiene un índice que termina en el orden de la página, y se lee una fila
+de más para saber si hay página siguiente sin contar el total.
 
 ## Confiabilidad
 

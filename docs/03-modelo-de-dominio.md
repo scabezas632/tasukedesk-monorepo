@@ -19,9 +19,11 @@
 ## Ticket
 
 Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ownerTeamId`
-(vacío = ticket en triage), `assigneeId`, `statusId`, `workflowVersion`, `priority`, `topicId` (opcional), `source`,
+(vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`; no cambia nunca
+porque la categoría de un estado es fija), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs`,
-`firstResponseAt`, `lastMessageAt`, `messageCount`, `version`.
+`firstResponseAt`, `lastMessageAt`, `messageCount`, `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
+instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo.
 
 ### Equipo dueño (ADR-0025)
 
@@ -52,7 +54,61 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
 - Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.
-- Un ticket `CLOSED` rechaza mensajes; uno `SOLVED` los recibe y no se reabre hasta que existan las transiciones.
+- Un ticket `CLOSED` rechaza mensajes; uno `SOLVED` los recibe y **no se reabre** (ver «Mensajes de un cliente en `SOLVED` y
+  `CLOSED`», en «Transiciones, descarte y listados»).
+
+### Transiciones, descarte y listados (slice 7b)
+
+Decisiones donde este documento y los ADR no decían o eran ambiguos. No hay un ADR nuevo: ninguna cambia uno vigente.
+
+**Cambiar estado (`TransitionTicket`).** El flujo que decide es la **versión** que el ticket tiene (ADR-0027): publicar una
+versión nueva no lo toca. En este orden, para que nadie aprenda lo que no debe: quien no ve el ticket recibe 404 (el cliente
+dueño recibe 403: el estado es de la mesa de ayuda); un ticket `CLOSED`, `DISCARDED` o en triage no se mueve (409); la versión
+tiene la arista hacia ese estado y el estado destino no fue archivado después (409 `INVALID_TRANSITION`: ADR-0027 deja intactas
+las versiones ya publicadas y pide que ticketing trate como no disponible una transición hacia un estado archivado; un ticket que
+ya está en un estado archivado sí puede salir por las aristas de su versión); las **condiciones** de la arista valen para el actor
+(403); y los **validadores** pasan (409). Las condiciones se cumplen todas y **ningún rol las salta**: un `SUPERVISOR` fuera del
+equipo dueño ve el ticket, pero solo lo mueve por una arista que no nombre equipos. El estado se pide por id, nunca por nombre ni
+por categoría (regla de oro 5). El validador `NO_OPEN_ESCALATIONS` (regla de oro 6) pregunta a un puerto
+(`OpenEscalationsReader`); hasta la Fase 3 el adaptador responde que no hay derivaciones abiertas, y el contexto de derivaciones
+lo reemplazará sin tocar el caso de uso. Un validador que ticketing no sabe evaluar es un fallo, nunca uno que pasa. Evento
+`TicketStatusChanged` (`from` y `to` son las **categorías**; los estados van por id) y entrada de auditoría.
+
+**Descartar y restaurar (ADR-0024).** Solo un ticket de producto en una categoría `NEW` y que ningún agente respondió en
+público (en cualquier estado de entrega: aún no hay respuestas de agente, y la consulta ya existe para cuando las haya), por los
+miembros del `ownerTeamId` con al menos `AGENT`. Un `SUPERVISOR` fuera del equipo ve el ticket y no lo descarta (403). La rama de
+triage del ADR espera a que exista el equipo de triage: un ticket en triage no es de nadie aquí. El ticket descartado no sale en
+los listados (se cuenta aparte) y el agente que lo ve lee el motivo y el instante en `discard`; el estado que muestra es el que
+tenía. Restaurar: dentro de los 30 días desde el descarte (30 días exactos es dentro); vuelve al estado `NEW` que tenía, con la
+versión de flujo en la que estaba, si ese estado sigue admitiendo tickets. Si se archivó, el ADR manda al `NEW` por defecto del
+producto y no dice con qué versión del flujo: el estado por defecto pertenece al grafo vigente y quizá no al antiguo (un ticket
+puesto ahí con una versión vieja no podría salir), así que corre en la versión **vigente**, como el ticket que sale de triage
+(ADR-0018). Si el producto no admite tickets en ese momento, lo dice (409).
+
+**Listados (`ListTickets`, `GET /v1/tickets`).** Solo para agentes. Lo que un agente puede ver es la regla de
+`TicketAccessPolicy.viewerOf` escrita como dato (`TicketVisibilityScope`: los productos donde es `SUPERVISOR` o más, los
+productos donde tiene algún rol y sus equipos) y **forma parte de la consulta**: lo que no puede ver no se lee, nada se filtra
+después. Un test la compara con `viewerOf` para cada actor y cada ticket. Filtros (solo quitan tickets): producto, equipo dueño,
+categoría de estado, asignado (un agente, `me` o `unassigned`). Orden fijo: `(createdAt, id)`, más nuevo primero, que ninguna
+escritura cambia, así que un ticket que se asigna o se responde entre dos páginas no mueve las páginas (paginación por claves).
+Páginas de 1 a 100 (25 por defecto); el cursor es texto opaco, sin firmar a propósito (quien lo edita solo elige dónde empezar:
+lo que ve lo decide la consulta). Cada fila lleva los hechos del ticket y el solicitante sin correo, que el almacén ni siquiera
+lee. Índices (todos terminan en el orden de la lista): por producto, por equipo dueño (ADR-0025), por asignado y por producto
+y categoría. Un cliente no tiene «mis tickets»: ni docs/05 ni ADR-0023 ni ADR-0032 lo definen.
+
+**Mensajes de un cliente en `SOLVED` y `CLOSED`.** Siguen como en ADR-0034 §8: `SOLVED` los recibe y no se reabre, `CLOSED` los
+rechaza (409). Los documentos no lo definen sin ambigüedad: ADR-0020 dice que `Resuelto → En progreso` cubre «el cliente vuelve
+a escribir» solo para el flujo por defecto (un flujo propio puede no tener esa arista ni ese estado), docs/05 pone «cliente
+responde en `WAITING_CUSTOMER` → pasa a `OPEN`» entre las automatizaciones de la Fase 4, no se dice si las condiciones del flujo
+valen para una transición del sistema (no tiene rol, asignado ni equipo) y nada define el ticket de seguimiento de un `CLOSED`
+(vínculo, número, qué se copia). Queda abierto.
+
+**Estados archivados.** Se hizo lo que ADR-0027 define: las transiciones hacia un estado archivado no están disponibles y un
+ticket en un estado archivado conserva su categoría y sale por las aristas de su versión. Queda abierto cómo se migran los tickets
+de un estado archivado (ADR-0027 lo deja por definir; tampoco existe el consumidor de `products.status-archived`).
+
+**Un mensaje a un ticket `DISCARDED`.** El cliente que escribe recibe el 409 de un ticket que no se puede cambiar (ADR-0034 §8);
+ADR-0024 deja por definir qué hace un mensaje entrante a un ticket descartado. Queda abierto (revela el descarte al cliente).
 
 ### Identificadores (ADR-0018)
 
@@ -89,7 +145,7 @@ casillas de producto a la vez. Widget y API sin producto resoluble se rechazan.
 - `DiscardTicket` exige un motivo (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`) y solo aplica a un ticket en
   `PENDING_TRIAGE` (equipo de triage) o a un ticket de producto en categoría `NEW` sin respuesta
   pública de agente alguna (equipo dueño `ownerTeamId`, rol `AGENT` o superior).
-- El ticket nunca se borra y el cliente no recibe aviso. Se emite `TicketDiscarded` (auditado).
+- El ticket nunca se borra y el cliente no recibe aviso. Se emite `TicketDiscarded` (auditado, con el motivo y el estado anterior).
 - `RestoreDiscardedTicket`: mismos roles, hasta 30 días después; vuelve al estado anterior. El SLA
   sigue contando desde la creación. La purga del contenido sigue la retención de la Fase 4.
 
@@ -178,7 +234,8 @@ Cada transición tiene:
   derivaciones abiertas para pasar a `SOLVED`).
 - **Post-acciones**: asignar, notificar, cambiar prioridad, enviar encuesta.
 
-Los flujos se versionan; el ticket guarda la versión con la que opera.
+Los flujos se versionan; el ticket guarda la versión con la que opera. `ticketing` evalúa condiciones y validadores al mover un
+ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen todavía.
 
 ## Mensajes y visibilidad
 
@@ -249,6 +306,8 @@ subdocumento `pii` del contacto y en los ids externos, para poder anonimizarlos 
 | Cola de triage | `PENDING_TRIAGE` (estado de sistema, ticket sin producto) |
 | Clasificar ticket de triage | `TriageTicket` (evento `TicketTriaged`) |
 | Descartar ticket / restaurar | `DiscardTicket` (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`; evento `TicketDiscarded`) / `RestoreDiscardedTicket` (`TicketRestored`) |
+| Cambiar estado | `TransitionTicket` (evento `TicketStatusChanged`) |
+| Lista de tickets (bandeja, cola) | `ListTickets` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
 | Equipo de triage | `triageTeamId` (ajuste de plataforma) |
 | Número de ticket | `TicketNumber` (`{PREFIJO}-{secuencia}`, prefijo reservado `TRI`) |

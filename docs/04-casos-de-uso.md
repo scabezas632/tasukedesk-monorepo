@@ -9,19 +9,19 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 | Abrir ticket (`OpenTicket`) | Cliente, sistema externo, agente, adaptador de correo | Idempotente por `{productId, source, externalId}` (ADR-0034); resuelve contacto; asigna número `{PREFIJO}-{secuencia}`; fija `ownerTeamId` con el equipo de nivel 1 del producto (ADR-0025); sin ese equipo se rechaza. Sin producto resoluble: el correo va a triage (número `TRI-`), widget y API se rechazan |
 | Agregar mensaje del cliente (`AddCustomerMessage`) | Cliente | Hilado por correo; si el ticket está `CLOSED`, abre ticket de seguimiento (mientras ese ticket no exista, un `CLOSED` rechaza el mensaje con 409, ADR-0034) |
 | Clasificar ticket de triage (`TriageTicket`) | Miembros del equipo de triage (`triageTeamId`, al menos `AGENT`) | Recibe el producto y fija `ownerTeamId` con su equipo de nivel 1 (ADR-0025); el SLA corre desde la creación; conserva el número `TRI-`; emite `TicketTriaged` (ADR-0018) |
-| Descartar ticket (`DiscardTicket`) | Triage: miembros del equipo de triage. Producto: miembros del `ownerTeamId` del ticket (al menos `AGENT`) | Motivo obligatorio (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`); solo en `PENDING_TRIAGE` o categoría `NEW` sin respuesta pública previa; no se borra ni se avisa al cliente; se excluye del SLA y las métricas; emite `TicketDiscarded` (ADR-0024) |
-| Restaurar ticket descartado (`RestoreDiscardedTicket`) | Mismos roles | Hasta 30 días después; vuelve al estado anterior; el SLA cuenta desde la creación (ADR-0024) |
+| Descartar ticket (`DiscardTicket`, `POST /v1/tickets/:id/discard`) | Triage: miembros del equipo de triage. Producto: miembros del `ownerTeamId` del ticket (al menos `AGENT`) | Motivo obligatorio (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`); solo en `PENDING_TRIAGE` o categoría `NEW` sin respuesta pública previa; no se borra ni se avisa al cliente; se excluye del SLA, las métricas y los listados; emite `TicketDiscarded` (ADR-0024). Implementado para el ticket de producto; la rama de triage espera al equipo de triage |
+| Restaurar ticket descartado (`RestoreDiscardedTicket`, `POST /v1/tickets/:id/restore`) | Mismos roles | Hasta 30 días después (30 días exactos es dentro); vuelve al estado `NEW` que tenía y a su versión de flujo; si se archivó, al `NEW` por defecto del producto con la versión vigente del flujo; el SLA cuenta desde la creación (ADR-0024) |
 
 ## Mesa de ayuda
 
 | Caso de uso | Reglas clave |
 |---|---|
-| Tomar / asignar ticket (`AssignTicket`) | Miembros del `ownerTeamId` del ticket; el asignado debe pertenecer a ese equipo; reasignar a otro agente requiere `SUPERVISOR`. Cambiar `ownerTeamId` no existe hoy (futuro, con varias mesas de ayuda) |
+| Tomar / asignar ticket (`AssignTicket`, `PUT /v1/tickets/:id/assignee`) | Miembros del `ownerTeamId` del ticket; el asignado debe pertenecer a ese equipo; reasignar a otro agente requiere `SUPERVISOR`. Cambiar `ownerTeamId` no existe hoy (futuro, con varias mesas de ayuda) |
 | Responder al cliente (`ReplyToCustomer`) | Solo miembros del `ownerTeamId` del ticket (regla de oro 1); crea mensaje `SCHEDULED` con ventana de deshacer |
 | Cancelar envío (`CancelReplyDelivery`) | Solo el autor, solo mientras `SCHEDULED`; reabre el texto para edición |
 | Enviar ahora (`SendReplyNow`) | Adelanta `sendAt`; mismo mecanismo de reclamo |
 | Agregar nota interna (`AddInternalNote`) | Cualquier agente (`AGENT` o superior) con acceso al ticket |
-| Cambiar estado (`TransitionTicket`) | Según flujo: condiciones, validadores, post-acciones |
+| Cambiar estado (`TransitionTicket`, `POST /v1/tickets/:id/transitions`) | Según la versión del flujo del ticket: la arista, el estado destino no archivado, las condiciones (rol mínimo, solo el asignado, equipos; todas, sin salto por rol) y los validadores (`NO_OPEN_ESCALATIONS`); las post-acciones no existen todavía. Quien no ve el ticket recibe 404; un `CLOSED`, descartado o en triage no se mueve. Un mensaje del cliente en `SOLVED` o `CLOSED` no mueve el ticket (ver docs/03) |
 | Cambiar prioridad / tema | Auditado |
 | Derivar ticket (`EscalateTicket`) | Equipo destino del mismo producto y de nivel 2 o superior; motivo y resumen obligatorios |
 | Vincular a derivación existente (`LinkTicketToEscalation`) | Misma derivación para varios clientes |
@@ -67,6 +67,13 @@ clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-002
 
 Bandeja personal (App Home de Slack y panel), cola por equipo, cola de "pendiente de
 comunicar", búsqueda e historial, timeline de auditoría, estadísticas.
+
+`ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por estado,
+categoría de estado, asignado y equipo, orden por creación descendente y paginación por
+cursor opaco (25 por página, de 1 a 100). El alcance de visibilidad se aplica en la propia
+consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); los tickets
+descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
+distingue de uno inexistente. La búsqueda de texto y el historial siguen pendientes.
 
 ## Estadísticas
 
