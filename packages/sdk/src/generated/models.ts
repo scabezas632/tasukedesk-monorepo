@@ -383,7 +383,30 @@ export interface TicketOpened {
   number: string;
 }
 
+export type TicketTransitionStatusCategory = typeof TicketTransitionStatusCategory[keyof typeof TicketTransitionStatusCategory];
+
+
+export const TicketTransitionStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export interface TicketTransition {
+  statusCategory: TicketTransitionStatusCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+}
+
 export type TicketView = CustomerTicketView | AgentTicketView;
+
+export interface TransitionTicketRequest {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+}
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];
 

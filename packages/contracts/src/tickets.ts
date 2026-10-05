@@ -112,6 +112,18 @@ export const agentTicketViewSchema = z
 export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
 
 /**
+ * `POST /v1/tickets/:id/transitions` (docs/04 "Cambiar estado"): the status the ticket is asked to move to, by id: golden rule 5 (a name
+ * is whatever an admin typed; a category is not a status). Whether it may is the workflow of the version the ticket runs on: its edge,
+ * its conditions and its validators. STRICT: nothing else rides along.
+ */
+export const transitionTicketRequestSchema = z.strictObject({ statusId: id }).meta({ id: 'TransitionTicketRequest' });
+export type TransitionTicketRequest = z.infer<typeof transitionTicketRequestSchema>;
+
+/** Where the ticket is after a transition (or after a restore): the status and its category. */
+export const ticketTransitionSchema = z.object({ statusId: id, statusCategory }).meta({ id: 'TicketTransition' });
+export type TicketTransition = z.infer<typeof ticketTransitionSchema>;
+
+/**
  * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket"): the agent the ticket goes to, which is the agent who asks to take it.
  * Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a transition, not by an assignment.
  */

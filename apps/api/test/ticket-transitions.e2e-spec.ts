@@ -1,3 +1,4 @@
+import { ticketTransitionSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { PublishWorkflowVersion } from '../src/products/application/publish-workflow-version.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
@@ -67,6 +68,45 @@ describe('tickets through the app: transitions', () => {
     expectOk(await move(ada, oldTicket, status.IN_PROGRESS)); // version 1: any agent
     expectErr(await move(ada, newTicket, status.IN_PROGRESS), TransitionNotAllowedError); // version 2: SUPERVISOR
     expectOk(await move(await agentOf(w.sam, 'SUPERVISOR', []), newTicket, status.IN_PROGRESS));
+  });
+
+  describe('POST /v1/tickets/:id/transitions', () => {
+    const post = (ticketId: string, who: Record<string, string>, body: Record<string, unknown>) => w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), who).send(body);
+
+    it('moves the ticket along its workflow: 200 with the status it is in and its category, and the agent view says so', async () => {
+      const [ticketId, status] = [await openTicket(), await statuses()];
+      const res = await post(ticketId, w.agent(w.ada), { statusId: status.IN_PROGRESS }).expect(200);
+      expect(ticketTransitionSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({ statusId: status.IN_PROGRESS, statusCategory: 'OPEN' });
+      expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ statusId: status.IN_PROGRESS, statusCategory: 'OPEN' });
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN', version: 2 });
+    });
+
+    it('answers a transition the workflow does not have with a 409 that names no status, writing nothing', async () => {
+      const [ticketId, status] = [await openTicket(), await statuses()];
+      const res = await post(ticketId, w.agent(w.ada), { statusId: status.CLOSED }).expect(409);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_TRANSITION' });
+      expect(JSON.stringify(res.body)).not.toContain(status.CLOSED);
+      expect(await w.stored(ticketId)).toMatchObject({ version: 1, statusCategory: 'NEW' });
+    });
+
+    it('answers 403 when the conditions of the transition do not hold, and 404 to whoever does not see the ticket', async () => {
+      const [ticketId, status] = [await openTicket(), await statuses()];
+      await w.app.get(PublishWorkflowVersion).execute({ actor: adminOf(w.productA), productId: w.productA, basedOnVersion: 1, transitions: [{ fromStatusId: status.NEW, toStatusId: status.IN_PROGRESS, conditions: { minimumRole: 'SUPERVISOR' } }] });
+      const onV2 = await openTicket();
+      expect(w.problem(await post(onV2, w.agent(w.ada), { statusId: status.IN_PROGRESS }).expect(403)).code).toBe('TRANSITION_NOT_ALLOWED');
+      await post(onV2, w.agent(w.sam), { statusId: status.IN_PROGRESS }).expect(200);
+      for (const who of [w.grace, w.root, w.bob]) expect(w.problem(await post(ticketId, w.agent(who), { statusId: status.IN_PROGRESS }).expect(404)).code).toBe('TICKET_NOT_FOUND');
+      await post(ticketId, await w.customer(), { statusId: status.IN_PROGRESS }).expect(401); // a customer token is not an agent's
+    });
+
+    it('answers 409 for a CLOSED ticket, and 422 for a body that is not a status id or that carries more', async () => {
+      const [ticketId, status] = [await openTicket(), await statuses()];
+      expect(w.problem(await post(ticketId, w.agent(w.ada), { statusId: 'En progreso' }).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(w.problem(await post(ticketId, w.agent(w.ada), { statusId: status.IN_PROGRESS, teamId: status.NEW }).expect(422)).code).toBe('VALIDATION_FAILED');
+      for (const to of [status.IN_PROGRESS, status.SOLVED, status.CLOSED]) await post(ticketId, w.agent(w.ada), { statusId: to }).expect(200);
+      expect(w.problem(await post(ticketId, w.agent(w.ada), { statusId: status.IN_PROGRESS }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
+    });
   });
 
   it('records ticket-status-changed with ids and categories, and the audit trail keeps them: no status name, no address, no number', async () => {

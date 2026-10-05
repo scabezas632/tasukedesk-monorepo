@@ -16,8 +16,10 @@ import type {
   TicketList,
   TicketMessageRequest,
   TicketOpened,
+  TicketTransition,
   TicketView,
-  TicketsListParams
+  TicketsListParams,
+  TransitionTicketRequest
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
@@ -285,5 +287,41 @@ return tasukeFetch<MessageCreated>(getTicketsAddNoteUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(ticketMessageRequest)
+  }
+);}
+
+
+
+export const getTicketsTransitionUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${id}/transitions`
+}
+
+export const ticketsTransition = async (id: string,
+    transitionTicketRequest: TransitionTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketTransition> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(transitionTicketRequest)
   }
 );}

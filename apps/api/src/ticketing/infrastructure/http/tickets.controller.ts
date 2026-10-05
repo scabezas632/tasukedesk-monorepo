@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketViewSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketView as WireTicketView } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { assignTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -18,6 +18,7 @@ import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
+import { TransitionTicket } from '../../application/transition-ticket.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard, TicketActor } from './intake-guards.js';
 
 /** The id of a ticket in a path. Any text up to a bound: what is not a ticket's id is "not found" (404), the same as an id that does not exist. */
@@ -58,6 +59,7 @@ export class TicketsController {
     private readonly addInternalNote: AddInternalNote,
     private readonly listTickets: ListTickets,
     private readonly assignTicket: AssignTicket,
+    private readonly transitionTicket: TransitionTicket,
   ) {}
 
   /**
@@ -142,6 +144,21 @@ export class TicketsController {
   async assign(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: assignTicketRequestSchema }) body: AssignTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketAssignment> {
     orProblem(await this.assignTicket.execute({ actor, ticketId: path.id, assigneeId: body.agentId }));
     return { assigneeId: body.agentId.toLowerCase() }; // the use case found the agent by any spelling of the id: the canonical one is what it answers
+  }
+
+  /**
+   * "Cambiar estado" (docs/04): an agent that sees the ticket moves it to another status, if the workflow of the version it runs on has that
+   * edge, the conditions of the edge hold for them and its validators pass. The status is asked for by id (golden rule 5). 409 when it is not a
+   * transition the version has, when a validator refuses it or when the ticket cannot change (CLOSED, discarded); 403 when the conditions do
+   * not hold; 404 to whoever does not see the ticket.
+   */
+  @Post(':id/transitions')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketTransitionSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  async transition(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: transitionTicketRequestSchema }) body: TransitionTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
+    return orProblem(await this.transitionTicket.execute({ actor, ticketId: path.id, toStatusId: body.statusId }));
   }
 
   /** An agent that sees the ticket leaves an INTERNAL note on it. */

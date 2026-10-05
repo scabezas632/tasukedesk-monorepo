@@ -8,9 +8,11 @@ import {
   openTicketRequestSchema,
   ticketListSchema,
   ticketAssignmentSchema,
+  ticketTransitionSchema,
   ticketMessageRequestSchema,
   ticketOpenedSchema,
   ticketViewSchema,
+  transitionTicketRequestSchema,
 } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
@@ -160,6 +162,27 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('is told by `discard` being present: a ticket that is not discarded says null, and a view without the field is refused', () => {
       expect(agentTicketViewSchema.safeParse(agentView).success).toBe(true);
       expect(agentTicketViewSchema.safeParse({ ...agentView, discard: undefined }).success).toBe(false);
+    });
+  });
+
+  describe('moving a ticket (POST /v1/tickets/:id/transitions)', () => {
+    it('takes the status the ticket goes to, as an id, and nothing else: the workflow decides whether it may', () => {
+      expect(transitionTicketRequestSchema.parse({ statusId: ID })).toEqual({ statusId: ID });
+    });
+
+    it.each([
+      ['no status', {}],
+      ['a status that is not an id: statuses are asked for by id, never by name', { statusId: 'En progreso' }],
+      ['a category instead of a status', { statusId: 'OPEN' }],
+      ['a status that is null', { statusId: null }],
+      ['a workflow version or a team next to the status', { statusId: ID, workflowVersion: 2, teamId: OTHER }],
+    ])('refuses %s', (_, body) => {
+      expect(transitionTicketRequestSchema.safeParse(body).success).toBe(false);
+    });
+
+    it('answers where the ticket is now: the status and its category, nothing else', () => {
+      expect(ticketTransitionSchema.parse({ statusId: ID, statusCategory: 'SOLVED', name: 'Resuelto' })).toEqual({ statusId: ID, statusCategory: 'SOLVED' });
+      expect(ticketTransitionSchema.safeParse({ statusId: ID, statusCategory: 'DISCARDED' }).success).toBe(false);
     });
   });
 

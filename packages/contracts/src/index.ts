@@ -31,7 +31,9 @@ export {
   ticketListSchema,
   ticketMessageRequestSchema,
   ticketOpenedSchema,
+  ticketTransitionSchema,
   ticketViewSchema,
+  transitionTicketRequestSchema,
 } from './tickets.js';
 export type {
   AgentTicketView,
@@ -45,5 +47,7 @@ export type {
   TicketListItem,
   TicketMessageRequest,
   TicketOpened,
+  TicketTransition,
   TicketView,
+  TransitionTicketRequest,
 } from './tickets.js';
