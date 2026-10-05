@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -14,10 +14,12 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
+import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
 import { ListTickets } from '../../application/list-tickets.js';
 import { OpenTicket } from '../../application/open-ticket.js';
+import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
 import { TransitionTicket } from '../../application/transition-ticket.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard, TicketActor } from './intake-guards.js';
 
@@ -60,6 +62,8 @@ export class TicketsController {
     private readonly listTickets: ListTickets,
     private readonly assignTicket: AssignTicket,
     private readonly transitionTicket: TransitionTicket,
+    private readonly discardTicket: DiscardTicket,
+    private readonly restoreTicket: RestoreDiscardedTicket,
   ) {}
 
   /**
@@ -159,6 +163,36 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
   async transition(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: transitionTicketRequestSchema }) body: TransitionTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
     return orProblem(await this.transitionTicket.execute({ actor, ticketId: path.id, toStatusId: body.statusId }));
+  }
+
+  /**
+   * ADR-0024: the members of the owner team discard a ticket that is spam, an automatic mail or not a request for support, with one of three
+   * reasons. It leaves every workflow, is never deleted and the customer is not told. 409 when somebody worked on it (it is not in a status of
+   * category NEW) or an agent answered it in public, or when it is already discarded; 403 to one who sees the ticket and may not (a supervisor
+   * outside the team); 404 to whoever does not see it.
+   */
+  @Post(':id/discard')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketDiscardSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  async discard(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: discardTicketRequestSchema }) body: DiscardTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketDiscard> {
+    const { reason, discardedAt } = orProblem(await this.discardTicket.execute({ actor, ticketId: path.id, reason: body.reason }));
+    return { reason, discardedAt: iso(discardedAt) };
+  }
+
+  /**
+   * ADR-0024: the same people give a discarded ticket back to the workflow, within 30 days of the discard: to the NEW status it had, or to the
+   * product's default NEW status if that one was archived since. 200 answers the status it is in. 409 when it is not discarded or the 30 days
+   * are over, or when the status it had was archived and the product takes no tickets; 403 and 404 as for the discard.
+   */
+  @Post(':id/restore')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketTransitionSchema)
+  @ApiProblems(401, 403, 404, 409, 500, 503)
+  async restore(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
+    return orProblem(await this.restoreTicket.execute({ actor, ticketId: path.id }));
   }
 
   /** An agent that sees the ticket leaves an INTERNAL note on it. */

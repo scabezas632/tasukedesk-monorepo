@@ -3,11 +3,13 @@ import {
   agentTicketViewSchema,
   assignTicketRequestSchema,
   customerTicketViewSchema,
+  discardTicketRequestSchema,
   listTicketsQuerySchema,
   messageCreatedSchema,
   openTicketRequestSchema,
   ticketListSchema,
   ticketAssignmentSchema,
+  ticketDiscardSchema,
   ticketTransitionSchema,
   ticketMessageRequestSchema,
   ticketOpenedSchema,
@@ -162,6 +164,26 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('is told by `discard` being present: a ticket that is not discarded says null, and a view without the field is refused', () => {
       expect(agentTicketViewSchema.safeParse(agentView).success).toBe(true);
       expect(agentTicketViewSchema.safeParse({ ...agentView, discard: undefined }).success).toBe(false);
+    });
+  });
+
+  describe('discarding a ticket (POST /v1/tickets/:id/discard)', () => {
+    it.each([['SPAM'], ['AUTOMATED'], ['NOT_SUPPORT']])('takes the reason %s and nothing else', (reason) => {
+      expect(discardTicketRequestSchema.parse({ reason })).toEqual({ reason });
+    });
+
+    it.each([
+      ['no reason: it is mandatory', {}],
+      ['a reason outside the three', { reason: 'OTHER' }],
+      ['a reason in lower case', { reason: 'spam' }],
+      ['a free text next to the reason: the audit trail keeps the reason, and no one writes text there', { reason: 'SPAM', note: 'it was spam' }],
+    ])('refuses %s', (_, body) => {
+      expect(discardTicketRequestSchema.safeParse(body).success).toBe(false);
+    });
+
+    it('answers why and when, and nothing else', () => {
+      expect(ticketDiscardSchema.parse({ reason: 'SPAM', discardedAt: WHEN, by: ID })).toEqual({ reason: 'SPAM', discardedAt: WHEN });
+      expect(ticketDiscardSchema.safeParse({ reason: 'SPAM', discardedAt: 'yesterday' }).success).toBe(false);
     });
   });
 

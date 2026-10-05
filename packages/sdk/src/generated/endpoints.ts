@@ -7,12 +7,14 @@
 import type {
   AccessToken,
   AssignTicketRequest,
+  DiscardTicketRequest,
   ExchangeTokenRequest,
   HealthStatus,
   MessageCreated,
   OpenTicketRequest,
   ReadinessStatus,
   TicketAssignment,
+  TicketDiscard,
   TicketList,
   TicketMessageRequest,
   TicketOpened,
@@ -220,6 +222,42 @@ return tasukeFetch<TicketAssignment>(getTicketsAssignUrl(id),
 
 
 
+export const getTicketsDiscardUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${id}/discard`
+}
+
+export const ticketsDiscard = async (id: string,
+    discardTicketRequest: DiscardTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketDiscard> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketDiscard>(getTicketsDiscardUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(discardTicketRequest)
+  }
+);}
+
+
+
 export const getTicketsAddMessageUrl = (id: string,) => {
 
 
@@ -287,6 +325,27 @@ return tasukeFetch<MessageCreated>(getTicketsAddNoteUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(ticketMessageRequest)
+  }
+);}
+
+
+
+export const getTicketsRestoreUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${id}/restore`
+}
+
+export const ticketsRestore = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketTransition> => {
+
+  return tasukeFetch<TicketTransition>(getTicketsRestoreUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

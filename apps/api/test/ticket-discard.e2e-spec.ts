@@ -1,11 +1,17 @@
+import { ticketDiscardSchema, ticketTransitionSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { AddStatus } from '../src/products/application/add-status.js';
 import { ArchiveStatus } from '../src/products/application/archive-status.js';
 import { SetDefaultNewStatus } from '../src/products/application/set-default-new-status.js';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import { RestoreDiscardedTicket } from '../src/ticketing/application/restore-discarded-ticket.js';
+import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { TicketDiscardNotAllowedError, TicketNotRestorableError } from '../src/ticketing/domain/ticketing.errors.js';
 import { adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 import { expectErr, expectOk } from './support/result.js';
@@ -94,6 +100,63 @@ describe('tickets through the app: discard and restore', () => {
     expectOk(await w.app.get(ArchiveStatus).execute({ actor: admin, productId: w.productA, statusId: added }));
     expect(expectOk(await restore(await ada(), ticketId))).toEqual({ statusId: seeded, statusCategory: 'NEW' });
     expect(await w.stored(ticketId)).toMatchObject({ state: 'PRODUCT', statusId: toBinary(seeded), statusCategory: 'NEW', workflowVersion: 1 });
+  });
+
+  describe('over HTTP: POST /v1/tickets/:id/discard and /restore', () => {
+    const post = (ticketId: string, action: 'discard' | 'restore', who: Record<string, string>, body?: Record<string, unknown>) => {
+      const req = w.as(w.http.post(`/v1/tickets/${ticketId}/${action}`), who);
+      return body === undefined ? req : req.send(body);
+    };
+
+    it('discards a ticket for a reason: 200 with why and when, and the list of the agent no longer shows it', async () => {
+      const ticketId = await openTicket();
+      const res = await post(ticketId, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(200);
+      expect(ticketDiscardSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({ reason: 'SPAM', discardedAt: w.clock.now().toISOString() });
+      expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ discard: { reason: 'SPAM' } });
+      expect(((await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]); // counted apart: not in the queues
+    });
+
+    it('restores it: 200 with the status it went back to, and the list shows it again', async () => {
+      const ticketId = await openTicket();
+      const before = await agentView(ticketId);
+      await post(ticketId, 'discard', w.agent(w.ada), { reason: 'NOT_SUPPORT' }).expect(200);
+      const res = await post(ticketId, 'restore', w.agent(w.ada)).expect(200);
+      expect(ticketTransitionSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({ statusId: before['statusId'], statusCategory: 'NEW' });
+      expect(((await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toHaveLength(1);
+    });
+
+    it('refuses the restore after the 30 days with a 409, with a token that is still valid', async () => {
+      const ticketId = await openTicket();
+      await post(ticketId, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(200);
+      w.clock.advance({ minutes: 30 * 24 * 60, milliseconds: 1 });
+      const fresh = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(w.ada)).accessToken}` }; // the one of the world expired weeks ago
+      const res = await post(ticketId, 'restore', fresh).expect(409);
+      expect(w.problem(res).code).toBe('TICKET_NOT_RESTORABLE');
+      expect(await w.stored(ticketId)).toMatchObject({ state: 'DISCARDED' });
+    });
+
+    it('is for the members of the owner team: a supervisor outside it is refused (403), and a specialist, a platform admin and another product\'s agent are told it does not exist', async () => {
+      const ticketId = await openTicket();
+      expect(w.problem(await post(ticketId, 'discard', w.agent(w.sam), { reason: 'SPAM' }).expect(403)).code).toBe('TICKET_DISCARD_NOT_ALLOWED');
+      for (const who of [w.grace, w.root, w.bob]) expect(w.problem(await post(ticketId, 'discard', w.agent(who), { reason: 'SPAM' }).expect(404)).code).toBe('TICKET_NOT_FOUND');
+      await post(ticketId, 'discard', await w.customer(), { reason: 'SPAM' }).expect(401);
+      await post(ticketId, 'discard', w.service(w.serviceKeyA), { reason: 'SPAM' }).expect(401);
+      expect(await w.stored(ticketId)).toMatchObject({ state: 'PRODUCT' });
+    });
+
+    it('answers 409 for a ticket somebody worked on, one already discarded and one not discarded to restore, and 422 for a reason that is not one of three', async () => {
+      const [ticketId, status] = [await openTicket(), await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)];
+      const open = status.unwrap().toSnapshot().statuses.find((s) => s.category === 'OPEN' && s.syncRole === null)?.id as string;
+      expect(w.problem(await post(ticketId, 'restore', w.agent(w.ada)).expect(409)).code).toBe('TICKET_NOT_RESTORABLE');
+      for (const body of [{}, { reason: 'OTHER' }, { reason: 'SPAM', note: 'text' }]) expect(w.problem(await post(ticketId, 'discard', w.agent(w.ada), body).expect(422)).code).toBe('VALIDATION_FAILED');
+      await w.app.get(TransitionTicket).execute({ actor: await ada(), ticketId, toStatusId: open });
+      expect(w.problem(await post(ticketId, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(409)).code).toBe('TICKET_NOT_DISCARDABLE');
+      const other = await openTicket();
+      await post(other, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(200);
+      expect(w.problem(await post(other, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(409)).code).toBe('TICKET_NOT_DISCARDABLE');
+    });
   });
 
   it('refuses a supervisor outside the owner team: they see the ticket, and it is not theirs to discard', async () => {

@@ -112,6 +112,17 @@ export const agentTicketViewSchema = z
 export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
 
 /**
+ * `POST /v1/tickets/:id/discard` (ADR-0024): why a ticket is discarded, one of three words. Mandatory, and no free text next to it: the audit
+ * trail keeps the reason, and a note somebody types is text the trail does not keep. STRICT.
+ */
+export const discardTicketRequestSchema = z.strictObject({ reason: discardReason }).meta({ id: 'DiscardTicketRequest' });
+export type DiscardTicketRequest = z.infer<typeof discardTicketRequestSchema>;
+
+/** Why and when the ticket was discarded. Restoring answers a `TicketTransition`: the status it went back to. */
+export const ticketDiscardSchema = z.object({ reason: discardReason, discardedAt: instant }).meta({ id: 'TicketDiscard' });
+export type TicketDiscard = z.infer<typeof ticketDiscardSchema>;
+
+/**
  * `POST /v1/tickets/:id/transitions` (docs/04 "Cambiar estado"): the status the ticket is asked to move to, by id: golden rule 5 (a name
  * is whatever an admin typed; a category is not a status). Whether it may is the workflow of the version the ticket runs on: its edge,
  * its conditions and its validators. STRICT: nothing else rides along.
