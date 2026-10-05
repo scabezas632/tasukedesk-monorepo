@@ -86,6 +86,7 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
   let addInternalNote: AddInternalNote;
   let clock: FakeClock;
   let statuses: FakeStatusDirectory;
+  let logger: FakeAppLogger;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -109,10 +110,11 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
     const ticketRepository = new MongoTicketRepository(tickets, writer);
     messages = new FailingMessages(new MongoMessageRepository(messageDocs, writer));
     statuses = new FakeStatusDirectory();
+    logger = new FakeAppLogger();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     statuses.setReopen(PRODUCT, REOPEN);
     const policy = new TicketAccessPolicy();
-    addCustomerMessage = new AddCustomerMessage(ticketRepository, messages, statuses, policy, unitOfWork, contexts, new FakeWorkflowDirectory(), new FakeAppLogger(), followUpPorts(new FakeIdGenerator()));
+    addCustomerMessage = new AddCustomerMessage(ticketRepository, messages, statuses, policy, unitOfWork, contexts, new FakeWorkflowDirectory(), logger, followUpPorts(new FakeIdGenerator()));
     addInternalNote = new AddInternalNote(ticketRepository, messages, statuses, policy, unitOfWork, contexts);
 
     const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
@@ -176,13 +178,18 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
       else await expect(attempt).rejects.toThrow('the store went away');
       expect(await written()).toEqual(before);
       expect(before.ticket).toMatchObject({ statusId: new mongo.UUID(STATUS), statusCategory: 'SOLVED' });
+      // The workflow directory of this suite does not reference the REOPEN status, so a reopening that committed WOULD be reported: a rolled back one is not.
+      expect(logger.warnings).toEqual([]);
     });
 
     it('is reopened, with its message and both events, once the store works: the retry finds nothing in the way', async () => {
       messages.mode = 'ERR';
       expectErr(await addCustomerMessage.execute({ actor: customer, ticketId, body: 'Still broken' }), ConcurrencyError);
+      expect(logger.warnings).toEqual([]);
       messages.mode = 'WORKS';
       expectOk(await addCustomerMessage.execute({ actor: customer, ticketId, body: 'Still broken' }));
+      // The control of the empty logger above: the committed reopening is reported, once, with ids only.
+      expect(logger.warnings).toEqual([{ event: 'ticket_reopened_outside_its_workflow', fields: { ticketId, productId: PRODUCT, workflowVersion: 1 } }]);
       expect(await stored()).toMatchObject({ statusId: new mongo.UUID(REOPEN), statusCategory: 'OPEN', workflowVersion: 1, version: 2, messageCount: 2 });
       expect((await outbox.find({}).sort({ occurredAt: 1 }).lean()).map((e) => [e.type, e.actor.type]).sort()).toEqual([
         ['ticketing.customer-message-added', 'CONTACT'],

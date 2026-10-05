@@ -192,12 +192,20 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         expect(logger.warnings).toEqual([]);
       });
 
-      it('writes nothing when the ticket cannot be saved (a concurrent modification): it stays SOLVED, with no message and no event', async () => {
+      // The report is made after the commit, so a reopening that was rolled back reports nothing. It only means something when the report WOULD be made: the
+      // version of the ticket does not reference the status (the unaware directory), as in the test above. With the aware directory of this suite the logger is empty
+      // whatever the use case does, and an `afterCommit` that ran at once would pass unnoticed.
+      it('writes nothing when the ticket cannot be saved (a concurrent modification): it stays SOLVED, with no message, no event and no report of a reopening that did not happen', async () => {
         await solve();
-        vi.spyOn(tickets, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Ticket', ticketId)));
-        expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }), ConcurrencyError);
+        const unaware = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, new FakeWorkflowDirectory(), logger, followUpPorts(ids));
+        const save = vi.spyOn(tickets, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Ticket', ticketId)));
+        expectErr(await unaware.execute({ actor: customer(), ticketId, body: 'hola' }), ConcurrencyError);
         expect((await snapshot()).state).toMatchObject({ statusId: STATUS, statusCategory: 'SOLVED' });
         expect([messages.outbox, tickets.outbox, logger.warnings]).toEqual([[], [], []]);
+        // The control: the same use case, once the store works, does report it (so the empty logger above is the rollback's doing).
+        save.mockRestore();
+        expectOk(await unaware.execute({ actor: customer(), ticketId, body: 'hola' }));
+        expect(logger.warnings.map((w) => w.event)).toEqual(['ticket_reopened_outside_its_workflow']);
       });
 
       it('is a fault, not an outcome, when the product has no status with the REOPEN role: its catalog cannot be like that', async () => {
