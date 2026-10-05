@@ -4,6 +4,7 @@ import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
+import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_EXTERNAL, SECRET_NAME, SECRET_NOTE, ticketingWorld } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 
@@ -42,6 +43,57 @@ describe('tickets through the app: messages, notes, events and the audit trail',
       const closed = catalog.statuses.find((s) => s.category === 'CLOSED')?.id as string;
       await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { statusId: toBinary(closed) } });
       expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'hola' }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
+    });
+  });
+
+  // ADR-0035 §1, through the real wiring: the products context finds the REOPEN status by role, the ticket and the message are one transaction, and the audit trail keeps the move.
+  describe('a customer message on a SOLVED ticket reopens it (ADR-0035)', () => {
+    const catalogOf = async () => (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+    /** Opens a ticket as the customer, takes it as Ada and solves it through the real transitions: NEW, then the status with the REOPEN role, then SOLVED. */
+    const solvedTicket = async (): Promise<{ ticketId: string; reopen: string; solved: string }> => {
+      const [ticketId, catalog] = [await openAsCustomer(), await catalogOf()];
+      const [reopen, solved] = [catalog.statuses.find((s) => s.syncRole === 'REOPEN')?.id as string, catalog.statuses.find((s) => s.category === 'SOLVED')?.id as string];
+      const actor = await adaActor();
+      expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId, assigneeId: w.ada }));
+      for (const toStatusId of [reopen, solved]) expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId, toStatusId }));
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED' });
+      return { ticketId, reopen, solved };
+    };
+
+    it('adds the message and puts the ticket back in "En progreso" (the status with the REOPEN role), OPEN, with its assignee and team: 201 as for any message', async () => {
+      const { ticketId, reopen } = await solvedTicket();
+      const res = await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Still broken' }).expect(201);
+      expect(res.body).toEqual({ id: expect.any(String) });
+      expect(await w.stored(ticketId)).toMatchObject({ statusId: toBinary(reopen), statusCategory: 'OPEN', workflowVersion: 1, assigneeId: toBinary(w.ada), ownerTeamId: toBinary(w.helpDeskA), messageCount: 2 });
+      expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ statusId: reopen, statusCategory: 'OPEN', assigneeId: w.ada });
+    });
+
+    it('moves it once: a second message on the reopened ticket is an ordinary one', async () => {
+      const { ticketId } = await solvedTicket();
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Still broken' }).expect(201);
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'And again' }).expect(201);
+      expect(await w.count('outbox', { type: 'ticketing.ticket-reopened' })).toBe(1);
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN', messageCount: 3 });
+    });
+
+    it('records ticket-reopened as the system and the audit trail keeps ids and categories: no status name, no body, no address, no number', async () => {
+      const { ticketId, reopen, solved } = await solvedTicket();
+      const messageId = ((await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+      await w.dispatcher.drain();
+      const trail = (await w.audit.listByAggregate('Ticket', ticketId)).filter((e) => e.eventType === 'ticketing.ticket-reopened');
+      expect(trail.map((e) => [e.facts, e.actor])).toEqual([
+        [{ ticketId, productId: w.productA, fromStatusId: solved, toStatusId: reopen, from: 'SOLVED', to: 'OPEN', messageId }, { type: 'SYSTEM', id: 'customer-message' }],
+      ]);
+      const everything = JSON.stringify([await w.connection.collection('outbox').find({}).toArray(), await w.connection.collection('audit_entries').find({}).toArray()]);
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-1', 'En progreso', 'Resuelto', 'Canary']) expect(everything, secret).not.toContain(secret);
+    });
+
+    it('does not reopen it for anybody but its customer: another customer is told it does not exist and nothing changes', async () => {
+      const { ticketId } = await solvedTicket();
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer(JOHN)).send({ body: 'x' }).expect(404);
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED', messageCount: 1 });
+      expect(await w.count('outbox', { type: 'ticketing.ticket-reopened' })).toBe(0);
     });
   });
 

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeStatusDirectory, FakeWorkflowDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -23,6 +24,7 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const REOPEN = '00000000-0000-7000-8000-0000000000c3'; // the status of the product that holds the REOPEN role (ADR-0035)
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const JOHN = '00000000-0000-7000-8000-0000000000ca';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
@@ -44,6 +46,8 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
   let tickets: InMemoryTicketRepository;
   let messages: InMemoryMessageRepository;
   let statuses: FakeStatusDirectory;
+  let workflows: FakeWorkflowDirectory;
+  let logger: FakeAppLogger;
   let addCustomerMessage: AddCustomerMessage;
   let addInternalNote: AddInternalNote;
   let ticketId: string;
@@ -56,8 +60,12 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     messages = new InMemoryMessageRepository();
     statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.NEW);
+    statuses.setReopen(PRODUCT, REOPEN);
+    workflows = new FakeWorkflowDirectory();
+    workflows.reference(PRODUCT, 1, REOPEN);
+    logger = new FakeAppLogger();
     const uow = new InMemoryUnitOfWork();
-    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts);
+    addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, workflows, logger);
     addInternalNote = new AddInternalNote(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts);
     const opened = expectOk(
       Ticket.open(
@@ -105,15 +113,115 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId: ticketId.toUpperCase(), body: 'hola' }));
     });
 
-    // A SOLVED ticket takes the message and stays SOLVED: moving it back to work is a transition (the workflow is evaluated in the next slice).
-    it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD, StatusCategory.SOLVED])(
+    // A message moves nothing, except on a SOLVED ticket (ADR-0035, below).
+    it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD])(
       'takes a message on a ticket of category %s and does not move it',
       async (category) => {
         statuses.set(PRODUCT, STATUS, category);
         expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }));
         expect((await snapshot()).state).toEqual({ type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }); // a message moves nothing: the status and its category stay
+        expect(tickets.outbox).toEqual([]);
       },
     );
+
+    // ADR-0035 §1: the customer's "sigue sin andar" reopens the ticket, in the same transaction, as the system and outside the edges of the workflow.
+    describe('on a SOLVED ticket (ADR-0035: the message is added and the ticket goes back to OPEN, as the system)', () => {
+      const SOLVED_STATE = { type: 'PRODUCT', statusId: STATUS, statusCategory: 'SOLVED', workflowVersion: 1 } as const;
+      /** The stored ticket is moved to SOLVED the way a transition would leave it (the status in the catalog and the ticket's own copy of its category), assigned to Ada. */
+      const solve = async (): Promise<void> => {
+        statuses.set(PRODUCT, STATUS, StatusCategory.SOLVED);
+        const stored = (await tickets.findById(ticketId)).unwrap();
+        expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), state: SOLVED_STATE, assigneeId: ADA })));
+        tickets.outbox.length = 0;
+      };
+
+      it('adds the message and moves the ticket to the status with the REOPEN role, in category OPEN, on the workflow version it runs on', async () => {
+        await solve();
+        clock.advance({ minutes: 2 });
+        const { messageId } = expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: SECRET_BODY, correlationId: 'corr-7' }));
+        expect((await snapshot()).state).toEqual({ type: 'PRODUCT', statusId: REOPEN, statusCategory: 'OPEN', workflowVersion: 1 });
+        expect((await messages.findByTicket(ticketId, { visibility: 'PUBLIC' })).map((m) => m.id)).toContain(messageId);
+        expect(await snapshot()).toMatchObject({ messageCount: 2, lastMessageAt: clock.now() });
+      });
+
+      it('keeps the assignee and the owner team', async () => {
+        await solve();
+        expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'sigue sin andar' }));
+        expect(await snapshot()).toMatchObject({ assigneeId: ADA, ownerTeamId: TEAM, productId: PRODUCT });
+      });
+
+      it('records ticket-reopened as the SYSTEM, in the correlation of the message, naming the message by id, and the message keeps the customer as its actor', async () => {
+        await solve();
+        const { messageId } = expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: SECRET_BODY, correlationId: 'corr-7' }));
+        expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
+          ['ticketing.ticket-reopened', { type: 'SYSTEM', id: 'customer-message' }, 'corr-7', { ticketId, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REOPEN, from: 'SOLVED', to: 'OPEN', workflowVersion: 1, messageId }],
+        ]);
+        expect(messages.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.customer-message-added', { type: 'CONTACT', id: JANE }, 'corr-7']]);
+      });
+
+      it('goes through no edge, condition or validator of the workflow: the version need not have an edge from SOLVED, and no escalation is asked about', async () => {
+        await solve(); // the fake workflow has no edge at all
+        expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }));
+        expect((await snapshot()).state).toMatchObject({ statusId: REOPEN });
+      });
+
+      it('finds the status by the role the product gave it, whatever it is called: it asks the directory, and moves to what it answers', async () => {
+        await solve();
+        const other = '00000000-0000-7000-8000-0000000000c4';
+        statuses.setReopen(PRODUCT, other);
+        expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }));
+        expect((await snapshot()).state).toMatchObject({ statusId: other, statusCategory: 'OPEN' });
+      });
+
+      // Versions published before the rule may not know the status: the ticket is reopened anyway (the customer is not to pay for it) and it is reported.
+      it('reopens it anyway when the workflow version it runs on does not reference that status, and reports it once the transaction committed, with ids only', async () => {
+        await solve();
+        const unaware = new FakeWorkflowDirectory(); // knows no edge: version 1 does not reference the status
+        const uow = new InMemoryUnitOfWork();
+        const withoutRule = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), uow, contexts, unaware, logger);
+        expectOk(await withoutRule.execute({ actor: customer(), ticketId, body: SECRET_BODY }));
+        expect((await snapshot()).state).toMatchObject({ statusId: REOPEN, statusCategory: 'OPEN' });
+        expect(logger.warnings).toEqual([{ event: 'ticket_reopened_outside_its_workflow', fields: { ticketId, productId: PRODUCT, workflowVersion: 1 } }]);
+      });
+
+      it('does not report a ticket whose version knows the status, and reports nothing when the message was refused', async () => {
+        await solve();
+        expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId, body: '' }), InvalidMessageDataError);
+        expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }));
+        expect(logger.warnings).toEqual([]);
+      });
+
+      it('writes nothing when the ticket cannot be saved (a concurrent modification): it stays SOLVED, with no message and no event', async () => {
+        await solve();
+        vi.spyOn(tickets, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Ticket', ticketId)));
+        expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }), ConcurrencyError);
+        expect((await snapshot()).state).toMatchObject({ statusId: STATUS, statusCategory: 'SOLVED' });
+        expect([messages.outbox, tickets.outbox, logger.warnings]).toEqual([[], [], []]);
+      });
+
+      it('is a fault, not an outcome, when the product has no status with the REOPEN role: its catalog cannot be like that', async () => {
+        await solve();
+        const bare = new FakeStatusDirectory();
+        bare.set(PRODUCT, STATUS, StatusCategory.SOLVED);
+        const broken = new AddCustomerMessage(tickets, messages, bare, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, logger);
+        await expect(broken.execute({ actor: customer(), ticketId, body: 'hola' })).rejects.toThrow(/reopen status/);
+      });
+
+      it('does not let anybody but the customer who owns it write: another contact, a service and an agent do not reopen it', async () => {
+        await solve();
+        expectErr(await addCustomerMessage.execute({ actor: customer(JOHN), ticketId, body: 'x' }), TicketNotFoundError);
+        expectErr(await addCustomerMessage.execute({ actor: service, ticketId, body: 'x' }), TicketNotFoundError);
+        expectErr(await addCustomerMessage.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'x' }), MessageNotAllowedError);
+        expect((await snapshot()).state).toMatchObject({ statusCategory: 'SOLVED' });
+      });
+
+      it('never puts the body, the address or the name in the event or the report', async () => {
+        await solve();
+        expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: SECRET_BODY }));
+        const text = JSON.stringify([tickets.outbox, logger.warnings]);
+        for (const secret of ['4242', '8765', 'jane@', SECRET_BODY, 'Jane Doe']) expect(text).not.toContain(secret);
+      });
+    });
 
     it('refuses a message on a CLOSED ticket (a follow-up ticket is not built yet), writing nothing', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
