@@ -133,6 +133,19 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
       expect(expectErr(await run(ada), TicketNotRestorableError).reason).toBe('WINDOW_EXPIRED');
       await stillDiscarded();
     });
+
+    // The window is the ticket's own fact, so it is answered before the product is asked anything: an expired ticket whose status was archived and whose
+    // product takes no tickets is expired, not "the product does not take tickets" (which would hide that no restore could ever have worked).
+    it('is answered before the directories are read: expired, with its status archived and the product closed to tickets, it is still WINDOW_EXPIRED', async () => {
+      at(30 * DAY + 1);
+      statuses.archive(PRODUCT, HAD);
+      intake.withdraw(PRODUCT);
+      const askedStatuses = vi.spyOn(statuses, 'isActive');
+      const askedIntake = vi.spyOn(intake, 'intakeFor');
+      expect(expectErr(await run(ada), TicketNotRestorableError).reason).toBe('WINDOW_EXPIRED');
+      expect([askedStatuses, askedIntake].map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
+      await stillDiscarded();
+    });
   });
 
   describe('who may (golden rule 9): the members of the owner team; whoever does not see the ticket is told it does not exist', () => {

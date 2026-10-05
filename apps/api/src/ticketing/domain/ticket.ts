@@ -320,9 +320,8 @@ export class Ticket extends AggregateRoot<string> {
    * creation instant (so the SLA still counts from the creation) stay.
    */
   restore(place: ProductPlace, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotRestorableError> {
-    const current = this.state.state;
-    if (current.type !== TicketStateType.DISCARDED) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
-    if (ctx.now.getTime() - current.discardedAt.getTime() > RESTORE_WINDOW_MS) return Err(new TicketNotRestorableError('WINDOW_EXPIRED'));
+    const restorable = this.restorable(ctx);
+    if (restorable.isErr()) return restorable;
     if (!isCanonicalUuid(place.statusId)) return invalid('statusId');
     if (place.statusCategory !== StatusCategory.NEW) return invalid('statusCategory');
     if (!Number.isSafeInteger(place.workflowVersion) || place.workflowVersion < 1) return invalid('workflowVersion');
@@ -330,6 +329,18 @@ export class Ticket extends AggregateRoot<string> {
     this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: place.statusId, statusCategory: place.statusCategory, workflowVersion: place.workflowVersion } };
     this.record(eventOf(TICKET_RESTORED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, statusId: place.statusId, workflowVersion: place.workflowVersion }, ctx));
     return Ok(undefined);
+  }
+
+  /**
+   * Whether the ticket may be given back to the workflow at `ctx.now`: it is discarded and the 30 days of ADR-0024 have not passed. These are
+   * facts of the ticket alone, so a use case asks them BEFORE it asks the products context where the ticket would go: an expired ticket is
+   * expired, whatever its old status or its product have become. Answers where it was discarded from, which is what choosing the place needs.
+   */
+  restorable(ctx: DomainContext): Result<DiscardInfo, TicketNotRestorableError> {
+    const info = this.discardInfo();
+    if (info === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
+    if (ctx.now.getTime() - info.discardedAt.getTime() > RESTORE_WINDOW_MS) return Err(new TicketNotRestorableError('WINDOW_EXPIRED'));
+    return Ok(info);
   }
 
   /** Why, when and from where the ticket was discarded, as a copy; `undefined` for a ticket that is not discarded. */

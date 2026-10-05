@@ -64,9 +64,9 @@ export class RestoreDiscardedTicket {
       if (this.access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
       if (!this.access.canDiscard(command.actor, ticket)) return Err(new TicketDiscardNotAllowedError());
 
-      const discard = ticket.discardInfo();
-      if (discard === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
-      const place = await this.placeFor(ticket.productId as string, discard.previous);
+      const restorable = ticket.restorable(ctx); // the ticket's own facts (discarded, inside the window) come before anything the products context is asked
+      if (restorable.isErr()) return restorable;
+      const place = await this.placeFor(ticket.productId as string, restorable.unwrap().previous);
       if (place.isErr()) return place;
       const restored = ticket.restore(place.unwrap(), ctx);
       if (restored.isErr()) return restored;
