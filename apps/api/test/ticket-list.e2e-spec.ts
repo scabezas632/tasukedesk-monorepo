@@ -19,12 +19,12 @@ describe('tickets through the app: the list', () => {
 
   const open = async (key = w.serviceKeyA): Promise<string> =>
     ((await w.as(w.http.post('/v1/tickets'), w.service(key)).send({ body: SECRET_BODY, requester: { email: SECRET_EMAIL, displayName: SECRET_NAME } }).expect(201)).body as { id: string }).id;
-  /** Opens `count` tickets of product A, a minute apart (an agent token of the world lasts longer than the test), oldest first. */
-  const openMany = async (count: number): Promise<string[]> => {
+  /** Opens `count` tickets of product A, `step` apart (an agent token lasts 15 minutes, so a long run uses short steps), oldest first. */
+  const openMany = async (count: number, step: { minutes?: number; seconds?: number } = { minutes: 1 }): Promise<string[]> => {
     const made: string[] = [];
     for (let i = 0; i < count; i += 1) {
       made.push(await open());
-      w.clock.advance({ minutes: 1 });
+      w.clock.advance(step);
     }
     return made;
   };
@@ -117,7 +117,7 @@ describe('tickets through the app: the list', () => {
       let cursor: string | null = null;
       const sizes: number[] = [];
       for (let guard = 0; guard < 6; guard += 1) {
-        const page: Page = await pageOf(w.agent(w.ada), `?limit=2${cursor === null ? '' : `&cursor=${cursor}`}`);
+        const page: Page = await pageOf(w.agent(w.ada), `?limit=2${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`);
         sizes.push(page.items.length);
         seen.push(...idsOf(page));
         cursor = page.nextCursor;
@@ -132,12 +132,15 @@ describe('tickets through the app: the list', () => {
       const first = await pageOf(w.agent(w.ada), '?limit=1');
       expect(idsOf(first)).toEqual([made[2]]);
       expectOk(await w.app.get(AssignTicket).execute({ actor: await adaActor(), ticketId: made[0] as string, assigneeId: w.ada }));
-      expect(idsOf(await pageOf(w.agent(w.ada), `?limit=10&cursor=${first.nextCursor as string}`))).toEqual([made[1], made[0]]);
+      expect(idsOf(await pageOf(w.agent(w.ada), `?limit=10&cursor=${encodeURIComponent(first.nextCursor as string)}`))).toEqual([made[1], made[0]]);
     });
 
-    it('are 25 tickets by default and no more than 100', async () => {
-      await openMany(2);
-      expect((await pageOf(w.agent(w.ada))).items).toHaveLength(2);
+    it('are 25 tickets by default, with a cursor to the rest, and no more than 100', async () => {
+      const made = await openMany(26, { seconds: 1 });
+      const first = await pageOf(w.agent(w.ada));
+      expect(first.items).toHaveLength(25); // nobody asked for a size
+      expect(first.nextCursor).not.toBeNull();
+      expect(idsOf(await pageOf(w.agent(w.ada), `?cursor=${encodeURIComponent(first.nextCursor as string)}`))).toEqual([made[0]]); // the 26th, which is the oldest
       expect(w.problem(await list(w.agent(w.ada), '?limit=101').expect(422)).code).toBe('VALIDATION_FAILED');
     });
   });
@@ -159,7 +162,7 @@ describe('tickets through the app: the list', () => {
 
     it('answers 422 INVALID_TICKET_QUERY for a cursor that is not one the API made, naming no value', async () => {
       const res = await list(w.agent(w.ada), '?cursor=bm90IGEgY3Vyc29y').expect(422);
-      expect(w.problem(res)).toMatchObject({ code: 'INVALID_TICKET_QUERY', status: 422 });
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_TICKET_QUERY', status: 422, detail: 'Invalid ticket query: cursor' }); // it names the parameter to fix
       expect(JSON.stringify(res.body)).not.toContain('bm90IGEgY3Vyc29y');
     });
   });
