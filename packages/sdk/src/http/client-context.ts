@@ -1,6 +1,12 @@
 /** Header carrying a service API key. Server-to-server only: never bundle a key for browsers. */
 export const API_KEY_HEADER = 'X-API-Key';
 
+/**
+ * Header carrying the `product-key` of the widget: the product a customer's token is verified for (ADR-0023). It must equal
+ * `PRODUCT_KEY_HEADER` of the API (`product-key.header.ts`, a test of the API fails when the two drift).
+ */
+export const PRODUCT_KEY_HEADER = 'product-key';
+
 export type TasukeAuth =
   /** Agent or customer token: Nuxt BFF, widget, product fronts. `getToken` runs on every request. */
   | { readonly type: 'bearer'; readonly getToken: () => string | Promise<string> }
@@ -11,6 +17,12 @@ export interface TasukeClientOptions {
   /** Origin (and optional prefix) of the API, for example `https://desk.example.com`. */
   readonly baseUrl: string;
   readonly auth: TasukeAuth;
+  /**
+   * The `product-key` of the product a customer talks to, sent in every call next to their bearer token: the widget's way to say which
+   * product's keys verify the token (ADR-0023). Only with `bearer` auth: an API key belongs to its product by itself. A call that sets its
+   * own `product-key` header keeps it.
+   */
+  readonly productKey?: string;
   /** Custom `fetch` (tests, proxies, polyfills). Defaults to the global one at call time. */
   readonly fetch?: typeof fetch;
 }
@@ -18,6 +30,7 @@ export interface TasukeClientOptions {
 export interface ClientContext {
   readonly baseUrl: string;
   readonly auth: TasukeAuth;
+  readonly productKey?: string;
   readonly fetch: typeof fetch;
 }
 

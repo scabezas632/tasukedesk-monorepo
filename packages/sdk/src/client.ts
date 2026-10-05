@@ -11,9 +11,14 @@ export type TasukeClient = { [K in keyof Endpoints as Endpoints[K] extends AnyFu
  * of the returned object; failures are exceptions (`TasukeApiError`, `TasukeNetworkError`).
  */
 export function createClient(options: TasukeClientOptions): TasukeClient {
+  if (options.productKey !== undefined) {
+    if (options.auth.type !== 'bearer') throw new TypeError('productKey goes with bearer auth: an API key belongs to its product by itself');
+    if (options.productKey.trim() === '') throw new TypeError('productKey cannot be blank');
+  }
   const context: ClientContext = {
     baseUrl: options.baseUrl,
     auth: options.auth,
+    ...(options.productKey === undefined ? {} : { productKey: options.productKey }),
     fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
   };
   const client: Record<string, unknown> = {};

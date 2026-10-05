@@ -105,6 +105,44 @@ describe('createClient', () => {
     });
   });
 
+  // The widget talks as a customer: the token their product signed and the `product-key` of that product (ADR-0023). The key belongs to
+  // the client, not to each call, so the call sites of a front never have to remember it.
+  describe('productKey (the widget and the customer calls)', () => {
+    const customer = (productKey: string | undefined, fetchMock: FetchMock) =>
+      createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 'tok-1' }, ...(productKey === undefined ? {} : { productKey }), fetch: fetchMock });
+
+    it('sends it in the product-key header on every call, with the bearer token', async () => {
+      const fetchMock = mockFetch();
+      const client = customer('acme-widget', fetchMock);
+      await client.healthLive();
+      await client.healthLive();
+      for (const call of fetchMock.mock.calls) {
+        const headers = new Headers(call[1]?.headers);
+        expect([headers.get('product-key'), headers.get('authorization')]).toEqual(['acme-widget', 'Bearer tok-1']);
+      }
+    });
+
+    it('sends nothing when there is none: a front that is not a widget (the admin panel) names no product', async () => {
+      const fetchMock = mockFetch();
+      await customer(undefined, fetchMock).healthLive();
+      expect(lastCall(fetchMock).headers.has('product-key')).toBe(false);
+    });
+
+    it('lets a call name another one for itself: the header of the call is the more specific', async () => {
+      const fetchMock = mockFetch();
+      await customer('acme-widget', fetchMock).healthLive({ headers: { 'product-key': 'other-product' } });
+      expect(lastCall(fetchMock).headers.get('product-key')).toBe('other-product');
+    });
+
+    it('is refused with an API key: a key belongs to a product by itself, and a server never sends a widget key', () => {
+      expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, productKey: 'acme-widget' })).toThrow(/bearer/);
+    });
+
+    it('is refused when it is blank, since a blank header would be taken for a client that named no product', () => {
+      for (const productKey of ['', '   ']) expect(() => customer(productKey, mockFetch())).toThrow(/productKey/);
+    });
+  });
+
   describe('apiKey auth', () => {
     it('sends the key in the X-API-Key header and no Authorization header', async () => {
       const fetchMock = mockFetch();
