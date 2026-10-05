@@ -78,6 +78,16 @@ const CONTROL_OR_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 const invalid = (field: TicketField): Result<never, InvalidTicketDataError> => Err(new InvalidTicketDataError(field));
 
 /**
+ * The sender's id for a request in the one form a ticket keeps it, or `undefined` when it cannot be an id: trimmed, not empty, at
+ * most 200 characters, with no control character and no line or paragraph separator. The key of idempotent intake is looked up
+ * with it before a ticket is built, so the use case and `open` agree on what the same id is.
+ */
+export function cleanExternalId(raw: string): string | undefined {
+  const id = raw.trim();
+  return id === '' || id.length > MAX_EXTERNAL_ID || CONTROL_OR_SEPARATOR.test(id) ? undefined : id;
+}
+
+/**
  * The customer-facing case (docs/03). The help desk owns it (`ownerTeamId`, ADR-0025), it runs on one version of its product's
  * workflow, and its status, assignee and counters are all it keeps: messages are their own aggregate in their own collection,
  * and the ticket only counts them. This slice opens tickets, counts messages and assigns them; moving a ticket between statuses
@@ -105,8 +115,12 @@ export class Ticket extends AggregateRoot<string> {
     const priority = input.priority ?? DEFAULT_PRIORITY;
     if (!isTicketPriority(priority)) return invalid('priority');
     if (!isTicketSource(input.source)) return invalid('source');
-    const externalId = input.externalId === undefined || input.externalId === null ? null : input.externalId.trim();
-    if (externalId !== null && (externalId === '' || externalId.length > MAX_EXTERNAL_ID || CONTROL_OR_SEPARATOR.test(externalId))) return invalid('externalId');
+    let externalId: string | null = null;
+    if (input.externalId !== undefined && input.externalId !== null) {
+      const cleaned = cleanExternalId(input.externalId);
+      if (cleaned === undefined) return invalid('externalId');
+      externalId = cleaned;
+    }
     const { displayName, email, companyId } = input.contact;
     const named = displayName.trim() !== '' && displayName.length <= MAX_NAME;
     const addressed = email.trim() !== '' && email.length <= MAX_EMAIL;
@@ -155,6 +169,11 @@ export class Ticket extends AggregateRoot<string> {
 
   static fromSnapshot(snapshot: TicketSnapshot): Ticket {
     return new Ticket(copy(snapshot));
+  }
+
+  /** `{PREFIX}-{sequence}`: for people, never a reference between aggregates. */
+  get number(): string {
+    return this.state.number;
   }
 
   get productId(): string | null {

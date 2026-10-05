@@ -1,0 +1,111 @@
+import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
+import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
+import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
+import type { TeamDirectory } from '../../src/ticketing/application/ports/team.directory.js';
+import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
+import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
+import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
+import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+import type { StatusCategory } from '../../src/shared/kernel/status-category.js';
+
+/** Products that take tickets, set by the test. A product that was never offered (or was withdrawn) takes none. */
+export class FakeProductIntakeDirectory implements ProductIntakeDirectory {
+  private readonly intakes = new Map<string, ProductIntake>();
+
+  offer(intake: ProductIntake): void {
+    this.intakes.set(intake.productId, intake);
+  }
+
+  withdraw(productId: string): void {
+    this.intakes.delete(productId);
+  }
+
+  intakeFor(productId: string): Promise<Option<ProductIntake>> {
+    const intake = this.intakes.get(productId);
+    return Promise.resolve(intake === undefined ? None : Some(intake));
+  }
+}
+
+/** Active topics per product, set by the test. */
+export class FakeTopicDirectory implements TopicDirectory {
+  private readonly active = new Set<string>();
+  readonly asked: string[] = [];
+
+  allow(productId: string, topicId: string): void {
+    this.active.add(`${productId}|${topicId}`);
+  }
+
+  isActiveTopicOf(productId: string, topicId: string): Promise<boolean> {
+    this.asked.push(topicId);
+    return Promise.resolve(this.active.has(`${productId}|${topicId}`));
+  }
+}
+
+/** Categories of statuses per product, set by the test. A status that was never set belongs to no product. */
+export class FakeStatusDirectory implements StatusDirectory {
+  private readonly categories = new Map<string, StatusCategory>();
+
+  set(productId: string, statusId: string, category: StatusCategory): void {
+    this.categories.set(`${productId}|${statusId}`, category);
+  }
+
+  categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>> {
+    const category = this.categories.get(`${productId}|${statusId}`);
+    return Promise.resolve(category === undefined ? None : Some(category));
+  }
+}
+
+/** Team members, set by the test. */
+export class FakeTeamDirectory implements TeamDirectory {
+  private readonly members = new Set<string>();
+
+  add(teamId: string, agentId: string): void {
+    this.members.add(`${teamId}|${agentId}`);
+  }
+
+  hasMember(teamId: string, agentId: string): Promise<boolean> {
+    return Promise.resolve(this.members.has(`${teamId}|${agentId}`));
+  }
+}
+
+export interface FakeContact {
+  readonly contactId: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly companyId?: string | null;
+}
+
+/** The contacts context as ticketing sees it: it finds or creates by address, remembers the calls and can be made to fail. */
+export class FakeContactDirectory implements ContactDirectory {
+  readonly resolveCalls: Array<{ actor: ActorRef; requester: RequesterClaims }> = [];
+  private readonly byEmail = new Map<string, FakeContact>();
+  private readonly byId = new Map<string, FakeContact>();
+  private failure: ResolveRequesterError | undefined;
+
+  constructor(private readonly ids: IdGenerator) {}
+
+  add(contact: FakeContact): FakeContact {
+    this.byEmail.set(contact.email.toLowerCase(), contact);
+    this.byId.set(contact.contactId, contact);
+    return contact;
+  }
+
+  failWith(error: ResolveRequesterError | undefined): void {
+    this.failure = error;
+  }
+
+  resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
+    this.resolveCalls.push({ actor: command.actor, requester: command.requester });
+    if (this.failure !== undefined) return Promise.resolve(Err(this.failure));
+    const email = command.requester.email.trim().toLowerCase();
+    const known = this.byEmail.get(email) ?? this.add({ contactId: this.ids.next(), email, displayName: command.requester.displayName ?? email.split('@')[0] ?? email });
+    return Promise.resolve(Ok({ contactId: known.contactId }));
+  }
+
+  snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {
+    const contact = this.byId.get(contactId);
+    return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null }));
+  }
+}

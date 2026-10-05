@@ -41,6 +41,11 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** How many tickets are stored: what a request that was refused must not change. */
+  get size(): number {
+    return this.rows.size;
+  }
+
   /** What the ticketing context answers products' "does this team own tickets?" (the in-memory twin of the Mongo reader). */
   ownerTeamIds(): ReadonlySet<string> {
     return new Set([...this.rows.values()].flatMap((r) => (r.ownerTeamId === null ? [] : [r.ownerTeamId])));

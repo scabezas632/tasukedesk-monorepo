@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { Ticket } from '../ticket.js';
+import { cleanExternalId, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
 import { InvalidTicketDataError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -218,9 +218,24 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(ticket.toSnapshot().createdAt.getFullYear()).toBe(2026);
     });
 
-    it('exposes what the policies read: product, owner team, contact, assignee, state', () => {
+    it('exposes what the policies read: product, owner team, contact, assignee, state, number', () => {
       const ticket = loaded({ assigneeId: AGENT });
-      expect([ticket.productId, ticket.ownerTeamId, ticket.contactId, ticket.assigneeId, ticket.ticketState]).toEqual([PRODUCT, TEAM, CONTACT, AGENT, { type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 }]);
+      expect([ticket.productId, ticket.ownerTeamId, ticket.contactId, ticket.assigneeId, ticket.ticketState, ticket.number]).toEqual([PRODUCT, TEAM, CONTACT, AGENT, { type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 }, 'IBU-1042']);
+    });
+  });
+
+  // The key of idempotent intake is looked up before a ticket is built, so the use case cleans the id the same way `open` does.
+  describe('cleanExternalId (what the sender chose, in the one form a ticket keeps it)', () => {
+    it.each([
+      ['  ext-1  ', 'ext-1'],
+      ['<CAF=abc@mail.example.com>', '<CAF=abc@mail.example.com>'],
+      ['x'.repeat(200), 'x'.repeat(200)],
+    ])('turns %j into %j', (raw, expected) => {
+      expect(cleanExternalId(raw)).toBe(expected);
+    });
+
+    it.each([[''], ['   '], ['x'.repeat(201)], ['a\nb'], ['a\u0000b'], ['a\u2029b']])('refuses %j', (raw) => {
+      expect(cleanExternalId(raw)).toBeUndefined();
     });
   });
 });

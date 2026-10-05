@@ -33,7 +33,7 @@ export const MAX_MESSAGE_BODY = 20_000;
 const invalid = (field: ConstructorParameters<typeof InvalidMessageDataError>[0]): Result<never, InvalidMessageDataError> => Err(new InvalidMessageDataError(field));
 
 /** The body is kept exactly as it was sent (an e-mail quotes, a person indents). Only an empty one and a NUL are refused. */
-const validBody = (body: string): boolean => body.trim() !== '' && body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
+export const isAcceptableMessageBody = (body: string): boolean => body.trim() !== '' && body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
 
 /**
  * A message of a ticket (docs/03): `PUBLIC` is what the customer sees, `INTERNAL` is a note that never leaves through a
@@ -102,7 +102,7 @@ export class Message extends AggregateRoot<string> {
     if (!isCanonicalUuid(input.ticketId)) return invalid('ticketId');
     if (input.productId !== undefined && !isCanonicalUuid(input.productId)) return invalid('productId');
     if (!isCanonicalUuid(input.authorId)) return invalid('authorId');
-    if (!validBody(input.body)) return invalid('body');
+    if (!isAcceptableMessageBody(input.body)) return invalid('body');
     return Ok(new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now }));
   }
 }

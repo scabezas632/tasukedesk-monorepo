@@ -1,0 +1,327 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { InsufficientScopeError } from '../../../identity/domain/api-key.errors.js';
+import type { ActorRef, Scope } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
+import {
+  InvalidMessageDataError,
+  InvalidTicketDataError,
+  OpenTicketNotAllowedError,
+  ProductNotAcceptingTicketsError,
+  RequesterConflictError,
+  TicketAlreadyExistsError,
+  TopicNotAvailableError,
+} from '../../domain/ticketing.errors.js';
+import { OpenTicket } from '../open-ticket.js';
+import type { OpenTicketCommand } from '../open-ticket.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const OTHER_STATUS = '00000000-0000-7000-8000-0000000000c2';
+const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const JOHN = '00000000-0000-7000-8000-0000000000ca';
+const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const KEY = '00000000-0000-7000-8000-0000000000a9';
+const OTHER_KEY = '00000000-0000-7000-8000-0000000000a8';
+const SECRET_EMAIL = 'jane.doe@acme.example.com';
+const SECRET_NAME = 'Jane Doe';
+const SECRET_BODY = 'Please call me on +56 9 1234 5678 about my invoice';
+const SECRET_EXTERNAL = 'order-canary-17';
+
+const service = (productId = PRODUCT, scopes: readonly Scope[] = ['tickets:create'], apiKeyId = KEY): ActorRef => ({ type: 'SERVICE', productId, apiKeyId, scopes });
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const agent: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] };
+
+describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let numbers: InMemoryTicketNumberSequence;
+  let intake: FakeProductIntakeDirectory;
+  let topics: FakeTopicDirectory;
+  let contacts: FakeContactDirectory;
+  let open: OpenTicket;
+  const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+  const ids = new FakeIdGenerator();
+
+  beforeEach(() => {
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    numbers = new InMemoryTicketNumberSequence();
+    intake = new FakeProductIntakeDirectory();
+    topics = new FakeTopicDirectory();
+    contacts = new FakeContactDirectory(ids);
+    intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 3 });
+    intake.offer({ productId: OTHER_PRODUCT, prefix: 'OTH', ownerTeamId: OTHER_TEAM, statusId: OTHER_STATUS, workflowVersion: 1 });
+    contacts.add({ contactId: JANE, email: SECRET_EMAIL, displayName: SECRET_NAME, companyId: COMPANY });
+    contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
+    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
+  });
+
+  const command = (override: Partial<OpenTicketCommand> = {}): OpenTicketCommand => ({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, ...override });
+  const ticketOf = async (ticketId: string) => (await tickets.findById(ticketId)).unwrap();
+
+  describe('a product backend with an API key (source API)', () => {
+    it('opens a ticket in the default NEW status of the product, on its current workflow version, owned by its help desk', async () => {
+      const result = expectOk(await open.execute(command({ correlationId: 'corr-1' })));
+      expect(result).toEqual({ ticketId: expect.any(String), number: 'IBU-1', created: true });
+      expect((await ticketOf(result.ticketId)).toSnapshot()).toMatchObject({
+        number: 'IBU-1',
+        productId: PRODUCT,
+        ownerTeamId: TEAM,
+        assigneeId: null,
+        state: { type: 'PRODUCT', statusId: STATUS, workflowVersion: 3 },
+        priority: 'NORMAL',
+        topicId: null,
+        source: 'API',
+        externalId: null,
+        contactId: JANE,
+        contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: COMPANY },
+        createdAt: clock.now(),
+        firstResponseAt: null,
+        lastMessageAt: clock.now(),
+        messageCount: 1,
+      });
+      expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.ticket-opened', { type: 'SERVICE', id: KEY }, 'corr-1']]);
+    });
+
+    it('stores the request as the first message: PUBLIC, written by the contact (not by the key), exactly as sent', async () => {
+      const { ticketId } = expectOk(await open.execute(command()));
+      const [first] = await messages.findByTicket(ticketId);
+      expect(first?.toSnapshot()).toMatchObject({ ticketId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: SECRET_BODY, createdAt: clock.now() });
+      expect(messages.outbox).toEqual([]); // ticket-opened already names it: it is not announced a second time
+      expect(tickets.outbox[0]?.payload).toMatchObject({ messageId: first?.id });
+    });
+
+    it('finds or creates the contact from the address the caller gave (the API never updates a contact), and the ticket remembers it as it is', async () => {
+      const { ticketId } = expectOk(await open.execute(command({ requester: { email: ' NEW.Person@Example.com ', displayName: 'New Person' } })));
+      expect(contacts.resolveCalls).toEqual([{ actor: service(), requester: { email: ' NEW.Person@Example.com ', displayName: 'New Person' } }]);
+      expect((await ticketOf(ticketId)).toSnapshot().contact).toEqual({ displayName: 'New Person', email: 'new.person@example.com', companyId: null });
+    });
+
+    it('takes the topic when it is an active topic of the product, and the priority when it is one of the four', async () => {
+      topics.allow(PRODUCT, TOPIC);
+      const { ticketId } = expectOk(await open.execute(command({ topicId: TOPIC.toUpperCase(), priority: 'HIGH' })));
+      expect((await ticketOf(ticketId)).toSnapshot()).toMatchObject({ topicId: TOPIC, priority: 'HIGH' });
+    });
+
+    it('numbers each product with its own prefix and counter', async () => {
+      const numbersOf = [
+        expectOk(await open.execute(command())).number,
+        expectOk(await open.execute(command())).number,
+        expectOk(await open.execute(command({ actor: service(OTHER_PRODUCT, ['tickets:create'], OTHER_KEY) }))).number,
+        expectOk(await open.execute(command())).number,
+      ];
+      expect(numbersOf).toEqual(['IBU-1', 'IBU-2', 'OTH-1', 'IBU-3']);
+    });
+
+    it('needs the scope tickets:create, and the key opens tickets only in its own product', async () => {
+      expectErr(await open.execute(command({ actor: service(PRODUCT, ['tickets:read']) })), InsufficientScopeError);
+      expectErr(await open.execute(command({ actor: service(PRODUCT, []) })), InsufficientScopeError);
+      const { ticketId } = expectOk(await open.execute(command({ actor: service(OTHER_PRODUCT, ['tickets:create'], OTHER_KEY) })));
+      expect((await ticketOf(ticketId)).productId).toBe(OTHER_PRODUCT); // the product comes from the key, never from the body
+    });
+
+    it('needs to know who it is for: an address, or the request is invalid', async () => {
+      expect(expectErr(await open.execute({ actor: service(), body: SECRET_BODY }), InvalidTicketDataError).field).toBe('contact');
+      expect(contacts.resolveCalls).toEqual([]);
+    });
+  });
+
+  describe('a customer of the product (source WEB)', () => {
+    it('opens a ticket for the contact the guard already resolved, without resolving anybody', async () => {
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY }));
+      expect(contacts.resolveCalls).toEqual([]);
+      expect((await ticketOf(ticketId)).toSnapshot()).toMatchObject({ source: 'WEB', contactId: JANE, productId: PRODUCT, contact: { displayName: SECRET_NAME, companyId: COMPANY } });
+      const [first] = await messages.findByTicket(ticketId);
+      expect(first?.toSnapshot().author).toEqual({ type: 'CONTACT', id: JANE });
+    });
+
+    it('opens it in the product of their token, and a requester sent along is ignored (the token says who they are)', async () => {
+      const { ticketId } = expectOk(await open.execute({ actor: customer(JOHN, OTHER_PRODUCT), body: 'hola', requester: { email: SECRET_EMAIL } }));
+      expect((await ticketOf(ticketId)).toSnapshot()).toMatchObject({ productId: OTHER_PRODUCT, contactId: JOHN, number: 'OTH-1' });
+      expect(contacts.resolveCalls).toEqual([]);
+    });
+  });
+
+  describe('who may open a ticket (golden rule 3: every adapter translates to a command with an identified actor)', () => {
+    it.each<[string, ActorRef]>([
+      ['an agent', agent],
+      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ])('refuses %s: tickets come from customers and from the backends of a product', async (_, actor) => {
+      expectErr(await open.execute(command({ actor })), OpenTicketNotAllowedError);
+      expect(tickets.size).toBe(0);
+      expect(contacts.resolveCalls).toEqual([]);
+    });
+  });
+
+  describe('a product that takes no tickets (ADR-0020: it needs its level-1 team)', () => {
+    it('is refused with a domain error, writing nothing, resolving nobody and not spending a number', async () => {
+      intake.withdraw(PRODUCT);
+      expect(expectErr(await open.execute(command()), ProductNotAcceptingTicketsError).message).toContain(PRODUCT);
+      expect(tickets.size).toBe(0);
+      expect(contacts.resolveCalls).toEqual([]);
+      intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1 });
+      expect(expectOk(await open.execute(command())).number).toBe('IBU-1'); // the refused request took no number
+    });
+  });
+
+  describe('what is refused before anything is written', () => {
+    const nothingWasDone = async (): Promise<void> => {
+      expect(tickets.size).toBe(0);
+      expect(contacts.resolveCalls).toEqual([]); // no contact is created for a request that was never going to open a ticket
+      expect(await numbers.next('IBU')).toBe(1); // and no number is spent
+    };
+
+    it.each([
+      ['an empty body', { body: '' }],
+      ['a body of blanks', { body: '  \n ' }],
+      ['a body over the maximum', { body: 'x'.repeat(20_001) }],
+    ])('refuses %s', async (_, override) => {
+      expectErr(await open.execute(command(override)), InvalidMessageDataError);
+      await nothingWasDone();
+    });
+
+    it.each([
+      ['a priority outside the four', { priority: 'CRITICAL' }, 'priority'],
+      ['a topic that is not an id', { topicId: 'billing' }, 'topicId'],
+      ['an external id that is blank', { externalId: '   ' }, 'externalId'],
+      ['an external id over 200 characters', { externalId: 'x'.repeat(201) }, 'externalId'],
+    ])('refuses %s', async (_, override, field) => {
+      expect(expectErr(await open.execute(command(override)), InvalidTicketDataError).field).toBe(field);
+      await nothingWasDone();
+    });
+
+    it('refuses a topic that is not an active topic of THE product (archived, unknown, or another product\'s)', async () => {
+      topics.allow(OTHER_PRODUCT, TOPIC); // an active topic, of another product
+      expectErr(await open.execute(command({ topicId: TOPIC })), TopicNotAvailableError);
+      expectErr(await open.execute(command({ topicId: '00000000-0000-7000-8000-0000000000f2' })), TopicNotAvailableError);
+      await nothingWasDone();
+    });
+
+    it('hands the invalid address of the requester back as invalid ticket data, writing nothing', async () => {
+      contacts.failWith(new InvalidTicketDataError('contact'));
+      expect(expectErr(await open.execute(command()), InvalidTicketDataError).field).toBe('contact');
+      contacts.failWith(undefined);
+      expect(tickets.size).toBe(0);
+      expect(await numbers.next('IBU')).toBe(1);
+    });
+
+    it.each([
+      ['a requester that could not be settled', new RequesterConflictError()],
+      ['a concurrent modification of the contact', new ConcurrencyError('Contact', JANE)],
+    ])('hands %s back for the 409 problem, writing nothing and spending no number', async (_, error) => {
+      contacts.failWith(error);
+      const result = await open.execute(command());
+      expect(result.isErr() && result.unwrapErr()).toBe(error);
+      contacts.failWith(undefined);
+      expect(tickets.size).toBe(0);
+      expect(await numbers.next('IBU')).toBe(1);
+    });
+  });
+
+  // ADR-0018: the number is reserved BEFORE the transaction and not rolled back: a ticket that is not saved leaves a gap, which is expected.
+  it('leaves a gap in the numbers when the ticket could not be saved, and does not compensate for it', async () => {
+    const real = tickets.save.bind(tickets);
+    vi.spyOn(tickets, 'save').mockImplementationOnce(() => Promise.resolve(Err(new ConcurrencyError('Ticket', 'x'))));
+    expectErr(await open.execute(command()), ConcurrencyError);
+    expect(tickets.size).toBe(0);
+    vi.spyOn(tickets, 'save').mockImplementation(real);
+    expect(expectOk(await open.execute(command())).number).toBe('IBU-2'); // IBU-1 was spent by the request that failed
+  });
+
+  it('hands back the error of the message when it could not be saved, so the transaction rolls back with the ticket', async () => {
+    vi.spyOn(messages, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Message', 'x')));
+    expectErr(await open.execute(command()), ConcurrencyError);
+  });
+
+  describe('idempotent by {product, source, externalId} (docs/04: a retry is not a second ticket)', () => {
+    it('answers the same ticket to the same request again, writing nothing, resolving nobody and spending no number', async () => {
+      const first = expectOk(await open.execute(command({ externalId: SECRET_EXTERNAL })));
+      const callsBefore = contacts.resolveCalls.length;
+      const events = tickets.outbox.length;
+      const again = expectOk(await open.execute(command({ externalId: SECRET_EXTERNAL })));
+      expect(again).toEqual({ ticketId: first.ticketId, number: 'IBU-1', created: false });
+      expect(contacts.resolveCalls).toHaveLength(callsBefore);
+      expect(tickets.outbox).toHaveLength(events);
+      expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+      expect(expectOk(await open.execute(command())).number).toBe('IBU-2'); // the replay took no number
+    });
+
+    it('finds the same request whatever blanks surround the id', async () => {
+      const first = expectOk(await open.execute(command({ externalId: SECRET_EXTERNAL })));
+      expect(expectOk(await open.execute(command({ externalId: `  ${SECRET_EXTERNAL}  ` }))).ticketId).toBe(first.ticketId);
+    });
+
+    it('answers the replay even when the request would be refused now (the topic was archived since)', async () => {
+      topics.allow(PRODUCT, TOPIC);
+      const first = expectOk(await open.execute(command({ externalId: 'ext-topic', topicId: TOPIC })));
+      const archivedLater = new FakeTopicDirectory(); // knows no active topic
+      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids));
+      expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
+    });
+
+    it('scopes the key to the product: the same id from another product\'s backend is another ticket, never the first one', async () => {
+      const first = expectOk(await open.execute(command({ externalId: 'shared-17' })));
+      const other = expectOk(await open.execute(command({ actor: service(OTHER_PRODUCT, ['tickets:create'], OTHER_KEY), externalId: 'shared-17' })));
+      expect(other.ticketId).not.toBe(first.ticketId);
+      expect(other.created).toBe(true);
+    });
+
+    it('scopes the key to the source: the same id through the widget is another ticket', async () => {
+      const api = expectOk(await open.execute(command({ externalId: 'ext-1' })));
+      const web = expectOk(await open.execute({ actor: customer(), body: 'hola', externalId: 'ext-1' }));
+      expect(web.ticketId).not.toBe(api.ticketId);
+    });
+
+    it('does not hand a customer the ticket of ANOTHER customer who used the same id: that is a conflict, not a replay', async () => {
+      const first = expectOk(await open.execute({ actor: customer(JANE), body: 'hola', externalId: 'ext-1' }));
+      expect(expectOk(await open.execute({ actor: customer(JANE), body: 'hola', externalId: 'ext-1' })).ticketId).toBe(first.ticketId); // the same customer retrying
+      expect(expectErr(await open.execute({ actor: customer(JOHN), body: 'hola', externalId: 'ext-1' }), TicketAlreadyExistsError).reason).toBe('EXTERNAL_ID');
+    });
+
+    // Two requests that both found the key free and both open a ticket: the unique index lets one win, the other rolled back
+    // and finds the winner in a fresh read instead of failing a request that is, after all, a retry.
+    it('answers the winner to the request that lost the race for the key', async () => {
+      const real = tickets.save.bind(tickets);
+      let winner = '';
+      vi.spyOn(tickets, 'save').mockImplementationOnce(async (ticket) => {
+        const other = expectOk(await open.execute(command({ externalId: 'ext-race' })));
+        winner = other.ticketId;
+        return real(ticket); // the key is taken now: the in-memory index says so
+      });
+      const result = expectOk(await open.execute(command({ externalId: 'ext-race' })));
+      expect(result).toEqual({ ticketId: winner, number: expect.any(String), created: false });
+      expect(tickets.size).toBe(1);
+    });
+
+    it('hands the conflict back when the key is taken by a ticket that cannot be found (it cannot be a retry)', async () => {
+      vi.spyOn(tickets, 'save').mockResolvedValue(Err(new TicketAlreadyExistsError('EXTERNAL_ID')));
+      expectErr(await open.execute(command({ externalId: 'ext-ghost' })), TicketAlreadyExistsError);
+    });
+  });
+
+  // Golden rule 7: events and errors carry ids and facts; the requester, the body and the sender's id are personal data.
+  it('never puts the address, the name, the body or the external id in an event or in an error', async () => {
+    const ok = expectOk(await open.execute(command({ externalId: SECRET_EXTERNAL })));
+    expect(ok).toEqual({ ticketId: expect.any(String), number: 'IBU-1', created: true });
+    const failures = [
+      expectErr(await open.execute(command({ body: '', externalId: SECRET_EXTERNAL })), InvalidMessageDataError),
+      expectErr(await open.execute(command({ topicId: TOPIC, externalId: 'x' })), TopicNotAvailableError),
+    ];
+    const text = JSON.stringify([tickets.outbox, messages.outbox, failures.map((f) => [f.message, f.code])]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, 'Jane', SECRET_BODY, 'call me', SECRET_EXTERNAL, 'canary']) expect(text).not.toContain(secret);
+  });
+});

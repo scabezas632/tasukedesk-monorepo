@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { MAX_MESSAGE_BODY, Message } from '../message.js';
+import { isAcceptableMessageBody, MAX_MESSAGE_BODY, Message } from '../message.js';
 import { InvalidMessageDataError } from '../ticketing.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
@@ -92,6 +92,18 @@ describe('Message (docs/03: public or internal; the body is personal data and ne
       expect(expectErr(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body }, ctx()), InvalidMessageDataError).field).toBe('body');
       expect(expectErr(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body }, ctx()), InvalidMessageDataError).field).toBe('body');
       expect(expectErr(Message.openingMessage({ id: FIRST, ticketId: TICKET, contactId: CONTACT, body }, ctx()), InvalidMessageDataError).field).toBe('body');
+    });
+
+    // The use case that opens a ticket checks the body before it resolves a contact (a write): the same rule, asked without building a message.
+    it.each([
+      ['a body', 'hola', true],
+      ['a body of exactly the maximum', 'x'.repeat(MAX_MESSAGE_BODY), true],
+      ['an empty body', '', false],
+      ['a body of blanks', ' \n ', false],
+      ['a body over the maximum', 'x'.repeat(MAX_MESSAGE_BODY + 1), false],
+      ['a body with a NUL character', 'a\u0000b', false],
+    ])('answers whether %s is acceptable', (_, body, expected) => {
+      expect(isAcceptableMessageBody(body)).toBe(expected);
     });
 
     it('never echoes the body in the error', () => {

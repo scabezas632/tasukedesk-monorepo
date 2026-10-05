@@ -1,0 +1,198 @@
+import type { InsufficientScopeError } from '../../identity/domain/api-key.errors.js';
+import { requireScopes } from '../../identity/application/require-scopes.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { isAcceptableMessageBody, Message } from '../domain/message.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import { cleanExternalId, Ticket } from '../domain/ticket.js';
+import { TicketNumber } from '../domain/ticket-number.js';
+import type { ExternalTicketKey, TicketRepository } from '../domain/ticket.repository.js';
+import { DEFAULT_PRIORITY, isTicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import {
+  InvalidMessageDataError,
+  InvalidTicketDataError,
+  OpenTicketNotAllowedError,
+  ProductNotAcceptingTicketsError,
+  TicketAlreadyExistsError,
+  TopicNotAvailableError,
+} from '../domain/ticketing.errors.js';
+import type { RequesterConflictError } from '../domain/ticketing.errors.js';
+import type { ContactDirectory, RequesterClaims } from './ports/contact.directory.js';
+import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
+import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
+import type { TopicDirectory } from './ports/topic.directory.js';
+
+export interface OpenTicketCommand {
+  /** Who runs it: a customer of the product (the widget) or its backend with an API key that holds `tickets:create`. The product comes from here, never from the body. */
+  readonly actor: ActorRef;
+  /** The request, which is the first message of the ticket (PUBLIC, written by the requester). Personal data. */
+  readonly body: string;
+  /** The sender's own id for this request: a retry with the same one answers the same ticket (docs/04). */
+  readonly externalId?: string;
+  /** An ACTIVE topic of the product. */
+  readonly topicId?: string;
+  /** One of LOW, NORMAL, HIGH, URGENT; NORMAL by default. */
+  readonly priority?: string;
+  /** Who a backend opens the ticket for. Required for a service; a customer is the requester and this is ignored. Personal data. */
+  readonly requester?: RequesterClaims;
+  readonly correlationId?: string;
+}
+
+export interface OpenTicketResult {
+  readonly ticketId: string;
+  /** `{PREFIX}-{sequence}`. */
+  readonly number: string;
+  /** False when the request had been made before: the ticket of that request is answered and nothing is written. */
+  readonly created: boolean;
+}
+
+export type OpenTicketError =
+  | InsufficientScopeError
+  | OpenTicketNotAllowedError
+  | ProductNotAcceptingTicketsError
+  | TopicNotAvailableError
+  | InvalidTicketDataError
+  | InvalidMessageDataError
+  | RequesterConflictError
+  | TicketAlreadyExistsError
+  | ConcurrencyError;
+
+interface Origin {
+  readonly productId: string;
+  readonly source: TicketSource;
+}
+
+/**
+ * Opens a ticket (docs/04, ADR-0018, ADR-0020, ADR-0025). The adapter only translates a request into this command with an
+ * identified actor (golden rule 3): a customer of the widget (source WEB) or a product's backend with its key (source API). Email
+ * has no adapter yet. What it does, in this order:
+ *
+ * 1. Authorizes the actor and takes the product from it. Checks everything it can check without writing anything: the body, the
+ *    priority, the topic's spelling and the sender's id, so that a request that cannot open a ticket never creates a contact or
+ *    spends a number.
+ * 2. Asks the products context whether the product takes tickets (ADR-0020), which team owns them (ADR-0025) and where they
+ *    start. A product without its level-1 team is refused.
+ * 3. Idempotency: a request that was made before (same product, source and external id) answers the ticket it opened, writing
+ *    nothing. A customer cannot be answered the ticket of another customer who used the same id: that is a conflict.
+ * 4. Resolves the contact (an API caller names one; the contacts context finds or creates it) BEFORE the transaction: its own
+ *    unit of work must be the outermost one (ADR-0032).
+ * 5. Reserves the number BEFORE the transaction too: it is not rolled back with the ticket, so a ticket that is not saved leaves
+ *    a gap, which is expected (ADR-0018).
+ * 6. Saves the ticket and its first message in one transaction. Under a race for the same key the unique index lets one win; the
+ *    loser's transaction is rolled back and it answers the winner, since it is a retry.
+ */
+export class OpenTicket {
+  constructor(
+    private readonly tickets: TicketRepository,
+    private readonly messages: MessageRepository,
+    private readonly numbers: TicketNumberSequence,
+    private readonly intake: ProductIntakeDirectory,
+    private readonly topics: TopicDirectory,
+    private readonly contacts: ContactDirectory,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly contexts: DomainContextFactory,
+  ) {}
+
+  async execute(command: OpenTicketCommand): Promise<Result<OpenTicketResult, OpenTicketError>> {
+    const origin = this.originOf(command.actor);
+    if (origin.isErr()) return origin;
+    const { productId, source } = origin.unwrap();
+
+    // Nothing below writes until the transaction: refuse what can be refused first.
+    if (!isAcceptableMessageBody(command.body)) return Err(new InvalidMessageDataError('body'));
+    const priority = command.priority ?? DEFAULT_PRIORITY;
+    if (!isTicketPriority(priority)) return Err(new InvalidTicketDataError('priority'));
+    const topicId = command.topicId === undefined ? undefined : canonicalUuid(command.topicId);
+    if (command.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketDataError('topicId'));
+    const externalId = command.externalId === undefined ? undefined : cleanExternalId(command.externalId);
+    if (command.externalId !== undefined && externalId === undefined) return Err(new InvalidTicketDataError('externalId'));
+    if (command.actor.type === 'SERVICE' && command.requester === undefined) return Err(new InvalidTicketDataError('contact'));
+
+    const ready = await this.intake.intakeFor(productId);
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
+    const product = ready.unwrap();
+
+    const key: ExternalTicketKey | undefined = externalId === undefined ? undefined : { productId, source, externalId };
+    if (key !== undefined) {
+      const earlier = await this.tickets.findByExternalId(key);
+      if (earlier.isSome()) return this.replayOf(command.actor, earlier.unwrap());
+    }
+    if (topicId !== undefined && !(await this.topics.isActiveTopicOf(productId, topicId))) return Err(new TopicNotAvailableError());
+
+    let contactId: string;
+    if (command.actor.type === 'CONTACT') {
+      contactId = command.actor.contactId;
+    } else {
+      const resolved = await this.contacts.resolve({ actor: command.actor, requester: command.requester as RequesterClaims, correlationId: command.correlationId });
+      if (resolved.isErr()) return resolved;
+      contactId = resolved.unwrap().contactId;
+    }
+    const snapshot = await this.contacts.snapshotOf(contactId);
+    if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId')); // the actor names a contact that does not exist
+    const number = TicketNumber.of(product.prefix, await this.numbers.next(product.prefix));
+    if (number.isErr()) return number;
+
+    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    // The driver re-runs the callback after a transient error: the aggregates (ids, state, pending events) are built per attempt.
+    const saved = await this.unitOfWork.run(async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | ConcurrencyError>> => {
+      const firstMessageId = ctx.nextId();
+      const opened = Ticket.open(
+        {
+          number: number.unwrap(),
+          productId,
+          ownerTeamId: product.ownerTeamId,
+          statusId: product.statusId,
+          workflowVersion: product.workflowVersion,
+          source,
+          priority,
+          topicId: topicId ?? null,
+          externalId: externalId ?? null,
+          contactId,
+          contact: snapshot.unwrap(),
+          firstMessageId,
+        },
+        ctx,
+      );
+      if (opened.isErr()) return opened;
+      const ticket = opened.unwrap();
+      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.body }, ctx);
+      if (first.isErr()) return first;
+      const savedTicket = await this.tickets.save(ticket);
+      if (savedTicket.isErr()) return savedTicket;
+      const savedMessage = await this.messages.save(first.unwrap());
+      if (savedMessage.isErr()) return savedMessage;
+      return Ok({ ticketId: ticket.id, number: ticket.number });
+    });
+
+    if (saved.isErr()) {
+      // Lost the race for the key: the transaction was rolled back, so the winner is read in a fresh one and this request is its retry.
+      if (key !== undefined && saved.unwrapErr() instanceof TicketAlreadyExistsError) {
+        const winner = await this.tickets.findByExternalId(key);
+        if (winner.isSome()) return this.replayOf(command.actor, winner.unwrap());
+      }
+      return saved;
+    }
+    return Ok({ ...saved.unwrap(), created: true });
+  }
+
+  /** Who may open a ticket, and where and how it comes in. A service must hold `tickets:create` (golden rule 9: the use case asks, not only the guard). */
+  private originOf(actor: ActorRef): Result<Origin, InsufficientScopeError | OpenTicketNotAllowedError> {
+    if (actor.type === 'CONTACT') return Ok({ productId: actor.productId, source: TicketSource.WEB });
+    if (actor.type === 'SERVICE') {
+      const scoped = requireScopes(actor, ['tickets:create']);
+      return scoped.isErr() ? scoped : Ok({ productId: actor.productId, source: TicketSource.API });
+    }
+    return Err(new OpenTicketNotAllowedError());
+  }
+
+  /** The ticket an earlier request opened. A customer is only answered their own: the id is theirs to choose, so another's would be a leak. */
+  private replayOf(actor: ActorRef, earlier: Ticket): Result<OpenTicketResult, TicketAlreadyExistsError> {
+    if (actor.type === 'CONTACT' && earlier.contactId !== actor.contactId) return Err(new TicketAlreadyExistsError('EXTERNAL_ID'));
+    return Ok({ ticketId: earlier.id, number: earlier.number, created: false });
+  }
+}
