@@ -9,16 +9,17 @@ import { InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER } from '../../contacts.tokens.js';
+import { PRODUCT_KEY_HEADER } from './product-key.header.js';
 
 /** The CONTACT `ActorRef` the guard leaves on the request (the framework request object is not typed here). */
 export type ContactActor = Extract<ActorRef, { type: 'CONTACT' }>;
 
 /** Where the guard leaves the actor. A key of its own: an agent guard never reads it and this one never reads the agent's. */
-const ACTOR_KEY = 'tasukeContact';
+export const CONTACT_ACTOR_KEY = 'tasukeContact';
 
 interface AuthenticatedRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  [ACTOR_KEY]?: ContactActor;
+  [CONTACT_ACTOR_KEY]?: ContactActor;
 }
 
 /** RFC 9110 requires every 401 to challenge; RFC 6750: the bare scheme. */
@@ -57,7 +58,7 @@ export class ContactAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const productKey = request.headers['product-key'];
+    const productKey = request.headers[PRODUCT_KEY_HEADER.toLowerCase()];
     if (typeof productKey !== 'string' || !PRODUCT_KEY.test(productKey)) return this.reject('INVALID_PRODUCT_KEY');
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
@@ -98,7 +99,7 @@ export class ContactAuthGuard implements CanActivate {
     }
     const { contactId, companyId } = resolved.unwrap();
     // The scope is the product's word AND a company to scope to: a company-wide view of nothing is no view at all.
-    request[ACTOR_KEY] = { type: 'CONTACT', contactId, productId, companyScope: claims.companyScope && companyId !== null };
+    request[CONTACT_ACTOR_KEY] = { type: 'CONTACT', contactId, productId, companyScope: claims.companyScope && companyId !== null };
     return true;
   }
 
@@ -109,11 +110,11 @@ export class ContactAuthGuard implements CanActivate {
 }
 
 /** The CONTACT actor `ContactAuthGuard` left on the request, if it ran: for a guard that chooses between mechanisms (it composes the guards, it never authenticates by itself). */
-export const contactActorOf = (request: unknown): ContactActor | undefined => (request as AuthenticatedRequest)[ACTOR_KEY];
+export const contactActorOf = (request: unknown): ContactActor | undefined => (request as AuthenticatedRequest)[CONTACT_ACTOR_KEY];
 
 /** The authenticated customer's `ActorRef`. Only valid on routes protected by `ContactAuthGuard`. */
 export const CurrentContact = createParamDecorator((_: unknown, context: ExecutionContext): ContactActor => {
-  const actor = context.switchToHttp().getRequest<AuthenticatedRequest>()[ACTOR_KEY];
+  const actor = context.switchToHttp().getRequest<AuthenticatedRequest>()[CONTACT_ACTOR_KEY];
   if (actor === undefined) throw new Error('CurrentContact used on a route without ContactAuthGuard');
   return actor;
 });

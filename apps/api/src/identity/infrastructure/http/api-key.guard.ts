@@ -11,7 +11,7 @@ import type { AuthenticationFailureReason } from '../../domain/identity.errors.j
 import { API_KEY_HEADER } from './api-key.header.js';
 
 /** Where the guard leaves the SERVICE `ActorRef` on the request (the framework request object is not typed here). */
-const SERVICE_KEY = 'tasukeService';
+export const SERVICE_ACTOR_KEY = 'tasukeService';
 const REQUIRED_SCOPES = 'tasuke:required-scopes';
 /** RFC 9110 requires every 401 to carry a challenge; there is no registered scheme for a header key. */
 const API_KEY_CHALLENGE = { 'WWW-Authenticate': 'ApiKey' } as const;
@@ -19,7 +19,7 @@ const API_KEY_CHALLENGE = { 'WWW-Authenticate': 'ApiKey' } as const;
 interface ServiceRequest {
   /** Node joins repeated request headers with ", " (only `set-cookie` is ever an array), so a value is a string. */
   readonly headers: Readonly<Record<string, string | undefined>>;
-  [SERVICE_KEY]?: ServiceActorRef;
+  [SERVICE_ACTOR_KEY]?: ServiceActorRef;
 }
 
 /**
@@ -49,7 +49,7 @@ export class ApiKeyGuard implements CanActivate {
     const authenticated = await this.authenticate.execute(presented);
     if (authenticated.isErr()) return this.reject(authenticated.unwrapErr().reason);
     const actor = authenticated.unwrap();
-    request[SERVICE_KEY] = actor;
+    request[SERVICE_ACTOR_KEY] = actor;
 
     const required = this.reflector.getAllAndOverride<readonly Scope[] | undefined>(REQUIRED_SCOPES, [context.getHandler(), context.getClass()]) ?? [];
     const allowed = requireScopes(actor, required);
@@ -67,14 +67,14 @@ export class ApiKeyGuard implements CanActivate {
 }
 
 /** The SERVICE actor `ApiKeyGuard` left on the request, if it ran: for a guard that chooses between mechanisms (it composes the guards, it never authenticates by itself). */
-export const serviceActorOf = (request: unknown): ServiceActorRef | undefined => (request as ServiceRequest)[SERVICE_KEY];
+export const serviceActorOf = (request: unknown): ServiceActorRef | undefined => (request as ServiceRequest)[SERVICE_ACTOR_KEY];
 
 /** The scopes a route needs: the key must hold ALL of them (403 `INSUFFICIENT_SCOPE` otherwise). Works with `ApiKeyGuard`. */
 export const RequireScopes = (...scopes: readonly Scope[]): MethodDecorator & ClassDecorator => SetMetadata(REQUIRED_SCOPES, scopes);
 
 /** The authenticated service's `ActorRef`. Only valid on routes protected by `ApiKeyGuard`. */
 export const CurrentService = createParamDecorator((_: unknown, context: ExecutionContext): ServiceActorRef => {
-  const actor = context.switchToHttp().getRequest<ServiceRequest>()[SERVICE_KEY];
+  const actor = context.switchToHttp().getRequest<ServiceRequest>()[SERVICE_ACTOR_KEY];
   if (actor === undefined) throw new Error('CurrentService used on a route without ApiKeyGuard');
   return actor;
 });

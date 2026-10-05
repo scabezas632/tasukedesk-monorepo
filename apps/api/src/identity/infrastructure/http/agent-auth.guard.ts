@@ -11,11 +11,11 @@ import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../identity.tokens.js';
 import { AGENT_TOKEN_SIGNING_KEY_VARIABLE } from '../config/agent-auth.config.js';
 
 /** Where the guard leaves the `ActorRef` on the request (the framework request object is not typed here). */
-const ACTOR_KEY = 'tasukeActor';
+export const AGENT_ACTOR_KEY = 'tasukeActor';
 
 interface AuthenticatedRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  [ACTOR_KEY]?: AgentActorRef;
+  [AGENT_ACTOR_KEY]?: AgentActorRef;
 }
 
 /** RFC 9110 requires every 401 to challenge; RFC 6750: a request without credentials gets the bare scheme. */
@@ -65,7 +65,7 @@ export class AgentAuthGuard implements CanActivate {
     const agent = await this.agents.findById(verified.unwrap());
     const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap()) : undefined;
     if (actor === undefined || actor.isNone()) return this.reject('AGENT_UNAVAILABLE'); // unknown and inactive look alike
-    request[ACTOR_KEY] = actor.unwrap();
+    request[AGENT_ACTOR_KEY] = actor.unwrap();
     return true;
   }
 
@@ -76,11 +76,11 @@ export class AgentAuthGuard implements CanActivate {
 }
 
 /** The agent actor `AgentAuthGuard` left on the request, if it ran: for a guard that chooses between mechanisms (it composes the guards, it never authenticates by itself). */
-export const agentActorOf = (request: unknown): AgentActorRef | undefined => (request as AuthenticatedRequest)[ACTOR_KEY];
+export const agentActorOf = (request: unknown): AgentActorRef | undefined => (request as AuthenticatedRequest)[AGENT_ACTOR_KEY];
 
 /** The authenticated agent's `ActorRef`. Only valid on routes protected by `AgentAuthGuard`. */
 export const CurrentActor = createParamDecorator((_: unknown, context: ExecutionContext): AgentActorRef => {
-  const actor = context.switchToHttp().getRequest<AuthenticatedRequest>()[ACTOR_KEY];
+  const actor = context.switchToHttp().getRequest<AuthenticatedRequest>()[AGENT_ACTOR_KEY];
   if (actor === undefined) throw new Error('CurrentActor used on a route without AgentAuthGuard');
   return actor;
 });

@@ -1,6 +1,7 @@
 import { createParamDecorator, Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { ContactAuthGuard, contactActorOf } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { PRODUCT_KEY_HEADER } from '../../../contacts/infrastructure/http/product-key.header.js';
 import { AgentAuthGuard, agentActorOf } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard, serviceActorOf } from '../../../identity/infrastructure/http/api-key.guard.js';
 import { API_KEY_HEADER } from '../../../identity/infrastructure/http/api-key.header.js';
@@ -16,6 +17,9 @@ interface RequestWithActors {
 
 const requestOf = (context: ExecutionContext): RequestWithActors => context.switchToHttp().getRequest<RequestWithActors>();
 
+/** Whether the request carries the header (Node lower-cases the names of the headers it receives). */
+const carries = (request: RequestWithActors, header: string): boolean => request.headers[header.toLowerCase()] !== undefined;
+
 /**
  * The actor a route that two kinds of caller share was authenticated as. Only valid on a route protected by one of the guards
  * of this file: they authenticate (golden rules 3, 9, 10) and the use cases authorize.
@@ -28,6 +32,20 @@ export const ticketActorOf = (request: unknown): ActorRef => {
 
 /** `@TicketActor()`: the authenticated actor of a route protected by `ServiceOrContactGuard` or `ContactOrAgentGuard`. */
 export const TicketActor = createParamDecorator((_: unknown, context: ExecutionContext): ActorRef => ticketActorOf(requestOf(context)));
+
+/**
+ * Runs the guard that was chosen and, when it lets the request in, leaves the actor it authenticated under the key of this file. A
+ * guard that says yes has left an actor: one that did not is a bug, and a route that went on without it would run a use case with
+ * nobody to authorize, so it is a fault and never a request that passes.
+ */
+async function authenticateWith(guard: CanActivate, actorOf: (request: unknown) => ActorRef | undefined, context: ExecutionContext): Promise<boolean> {
+  if (!(await guard.canActivate(context))) return false;
+  const request = requestOf(context);
+  const actor = actorOf(request);
+  if (actor === undefined) throw new Error('The guard that authenticated the request left no actor');
+  request[TICKET_ACTOR_KEY] = actor;
+  return true;
+}
 
 /**
  * `POST /v1/tickets` is shared by a product's backend (an API key) and a customer (the token their product signed, with the
@@ -43,14 +61,8 @@ export class ServiceOrContactGuard implements CanActivate {
     @Inject(ContactAuthGuard) private readonly contact: ContactAuthGuard,
   ) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = requestOf(context);
-    const byKey = request.headers[API_KEY_HEADER.toLowerCase()] !== undefined;
-    if (!(await (byKey ? this.service : this.contact).canActivate(context))) return false;
-    const actor = byKey ? serviceActorOf(request) : contactActorOf(request);
-    if (actor === undefined) throw new Error('The guard that authenticated the request left no actor');
-    request[TICKET_ACTOR_KEY] = actor;
-    return true;
+  canActivate(context: ExecutionContext): Promise<boolean> {
+    return carries(requestOf(context), API_KEY_HEADER) ? authenticateWith(this.service, serviceActorOf, context) : authenticateWith(this.contact, contactActorOf, context);
   }
 }
 
@@ -67,13 +79,7 @@ export class ContactOrAgentGuard implements CanActivate {
     @Inject(AgentAuthGuard) private readonly agent: AgentAuthGuard,
   ) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = requestOf(context);
-    const asCustomer = request.headers['product-key'] !== undefined;
-    if (!(await (asCustomer ? this.contact : this.agent).canActivate(context))) return false;
-    const actor = asCustomer ? contactActorOf(request) : agentActorOf(request);
-    if (actor === undefined) throw new Error('The guard that authenticated the request left no actor');
-    request[TICKET_ACTOR_KEY] = actor;
-    return true;
+  canActivate(context: ExecutionContext): Promise<boolean> {
+    return carries(requestOf(context), PRODUCT_KEY_HEADER) ? authenticateWith(this.contact, contactActorOf, context) : authenticateWith(this.agent, agentActorOf, context);
   }
 }
