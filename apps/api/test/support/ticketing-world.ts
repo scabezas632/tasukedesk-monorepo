@@ -113,6 +113,7 @@ export function ticketingWorld() {
     await testApp.close();
   });
   beforeEach(async () => {
+    clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // a test never starts at the instant the one before left behind
     await Promise.all(
       ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topics', 'status_catalogs', 'workflows', 'outbox', 'inbox', 'audit_entries'].map((name) =>
         connection.collection(name).deleteMany({}),
