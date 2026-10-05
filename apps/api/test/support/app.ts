@@ -11,16 +11,18 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXTERNAL_TOKEN_VERIFIER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER } from '../../src/identity/identity.tokens.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import type { AgentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
+import { UnlimitedRateLimiter } from '../fakes/fake-rate-limiter.js';
 import { uriForDatabase } from './mongo-uri.js';
 import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
 import { DEFAULT_DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
+import type { RateLimiter } from '../../src/shared/application/rate-limiter.js';
 import type { Clock } from '../../src/shared/kernel/clock.js';
 import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
 
@@ -52,6 +54,8 @@ export interface TestAppOptions {
   readonly agentAuth?: AgentAuthConfig;
   /** Replaces the verifier built from `agentAuth.providers` (tests verify against local keys: no network). */
   readonly externalTokenVerifier?: ExternalTokenVerifier;
+  /** The limiter of `POST /v1/auth/exchange`. Left out: nobody is limited (a file that exchanges many tokens would otherwise meet a window that never ends on a fake clock). */
+  readonly exchangeRateLimiter?: RateLimiter;
   /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
   readonly customerTokenVerifier?: CustomerTokenVerifier;
   /**
@@ -79,6 +83,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
+  builder = builder.overrideProvider(EXCHANGE_RATE_LIMITER).useValue(options.exchangeRateLimiter ?? new UnlimitedRateLimiter());
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);

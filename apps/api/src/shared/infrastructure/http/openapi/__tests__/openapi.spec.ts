@@ -9,6 +9,7 @@ import { configureApp } from '../../../../../configure-app.js';
 import { ApiNoContent } from '../api-no-content.decorator.js';
 import { ApiOk } from '../api-ok.decorator.js';
 import { ApiProblems } from '../api-problems.decorator.js';
+import { ApiRateLimited } from '../api-rate-limited.decorator.js';
 import { createOpenApiDocument, serializeOpenApi, sortKeysDeep } from '../create-openapi-document.js';
 
 const widgetSchema = z.object({ id: z.string(), size: z.number() }).meta({ id: 'Widget' });
@@ -40,6 +41,14 @@ class WidgetsController {
   @ApiProblems(404)
   remove(): void {
     // a command with nothing to answer
+  }
+
+  @Post('knock')
+  @ApiOk(widgetSchema)
+  @ApiProblems(401)
+  @ApiRateLimited()
+  knock(): never {
+    throw new Error('not called');
   }
 }
 
@@ -110,6 +119,18 @@ describe('OpenAPI document', () => {
 
   it('keeps success responses on application/json', () => {
     expect(Object.keys(responses('/v1/widgets', 'post')['201']?.content ?? {})).toEqual(['application/json']);
+  });
+
+  // RFC 6585: a door that counts says so. The 429 is a problem like every failure, and it tells the client when to come back (RFC 9110 `Retry-After`, whole seconds).
+  describe('ApiRateLimited', () => {
+    it('documents a 429 as a problem with the Retry-After header, next to the problems of the route', () => {
+      const knock = responses('/v1/widgets/knock', 'post') as Record<string, { content?: Record<string, { schema: unknown }>; headers?: Record<string, { description?: string; schema?: unknown }> }>;
+      expect(Object.keys(knock).sort()).toEqual(['200', '401', '429']);
+      expect(Object.keys(knock['429']?.content ?? {})).toEqual(['application/problem+json']);
+      expect(knock['429']?.content?.['application/problem+json']?.schema).toEqual({ $ref: '#/components/schemas/ProblemDetails' });
+      expect(knock['429']?.headers?.['Retry-After']).toMatchObject({ schema: { type: 'integer', minimum: 1 } });
+      expect(knock['429']?.headers?.['Retry-After']?.description).toContain('seconds');
+    });
   });
 
   // A command that has nothing to say (a role granted, an agent deactivated) answers 204: the document says so, with no body, and the route really sends none.

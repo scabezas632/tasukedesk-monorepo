@@ -14,6 +14,7 @@ import {
   LastPlatformAdminError,
   MembershipAlreadyExistsError,
   MembershipNotFoundError,
+  RateLimitedError,
   SelfAdministrationNotAllowedError,
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
@@ -104,6 +105,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LastPlatformAdminError, 409, 'Last platform admin'],
   [AuthenticationFailedError, 401, 'Authentication failed'],
   [TokenExchangeDisabledError, 404, 'Token exchange disabled'],
+  [RateLimitedError, 429, 'Too many requests'],
   [IdentityProviderUnavailableError, 503, 'Identity provider unavailable'],
   [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],
   [ApiKeyNotFoundError, 404, 'API key not found'],

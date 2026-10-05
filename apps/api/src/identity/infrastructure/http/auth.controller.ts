@@ -1,16 +1,18 @@
-import { Body, Controller, Header, HttpCode, Logger, Post } from '@nestjs/common';
+import { Body, Controller, Header, HttpCode, Logger, Post, UseGuards } from '@nestjs/common';
 import { accessTokenSchema, exchangeTokenRequestSchema } from '@tasuke/contracts';
 import type { AccessToken, ExchangeTokenRequest } from '@tasuke/contracts';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { ApiRateLimited } from '../../../shared/infrastructure/http/openapi/api-rate-limited.decorator.js';
 import { ExchangeAgentToken } from '../../application/exchange-agent-token.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
+import { ExchangeRateLimitGuard } from './exchange-rate-limit.guard.js';
 
 /**
- * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Not rate limited yet
- * (a later slice, with the other edge protections). Answers 404 when the deployment configured no agent
+ * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Rate limited per client (docs/07; `EXCHANGE_RATE_LIMIT`),
+ * before the body is read or anything is verified: a 429 with `Retry-After`. Answers 404 when the deployment configured no agent
  * identity provider or signing key: the feature does not exist there, and 503 would read as a transient outage. A 503
  * is reserved for a configured provider whose key set cannot be fetched (retry later).
  */
@@ -21,10 +23,12 @@ export class AuthController {
   constructor(private readonly exchangeAgentToken: ExchangeAgentToken) {}
 
   @Post('exchange')
+  @UseGuards(ExchangeRateLimitGuard)
   @HttpCode(200)
   @Header('Cache-Control', 'no-store') // RFC 6749 5.1: a token response is never cached
   @ApiOk(accessTokenSchema, { description: `A Tasuke agent access token, valid for ${AGENT_TOKEN_TTL_SECONDS / 60} minutes` })
   @ApiProblems(401, 404, 422, 500, 503)
+  @ApiRateLimited()
   async exchange(@Body({ schema: exchangeTokenRequestSchema }) body: ExchangeTokenRequest): Promise<AccessToken> {
     const result = await this.exchangeAgentToken.execute({ subjectToken: body.subjectToken });
     if (result.isErr()) {

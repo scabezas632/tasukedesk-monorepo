@@ -103,6 +103,17 @@ export class AuthenticationFailedError extends DomainError {
   }
 }
 
+/**
+ * A client knocked on the token exchange more often than the door allows: 429, with `Retry-After` (RFC 6585, RFC 9110). The message is constant and names nobody (the client is
+ * an address, which is personal data and is never repeated); `retryAfterSeconds` is the header's value and is never part of the problem's text.
+ */
+export class RateLimitedError extends DomainError {
+  readonly code = 'RATE_LIMITED';
+  constructor(readonly retryAfterSeconds: number) {
+    super('Too many requests');
+  }
+}
+
 /** No agent identity provider or signing key is configured: the endpoint does not exist in this deployment. */
 export class TokenExchangeDisabledError extends DomainError {
   readonly code = 'TOKEN_EXCHANGE_DISABLED';

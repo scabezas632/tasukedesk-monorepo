@@ -11,3 +11,5 @@ export const PRODUCT_EXISTENCE_QUERY = Symbol('ProductExistenceQuery');
 export const AGENT_TOKENS = Symbol('AgentTokens');
 /** `JoseExternalTokenVerifier`, or `undefined` when no agent identity provider is configured. */
 export const EXTERNAL_TOKEN_VERIFIER = Symbol('ExternalTokenVerifier');
+/** `RateLimiter` of `POST /v1/auth/exchange`: how often one client may knock (`InMemoryRateLimiter`, per process). */
+export const EXCHANGE_RATE_LIMITER = Symbol('ExchangeRateLimiter');

@@ -124,6 +124,8 @@ describe('generateOpenApi', () => {
     it.each<[string, string, string, string, string | null, string[]]>([
       ['/v1/agents', 'get', 'agentsList', '200', 'AgentList', ['401', '403', '422', '500']],
       ['/v1/agents/{id}', 'get', 'agentsGet', '200', 'Agent', ['401', '403', '404', '422', '500']],
+      // The door counts its callers (docs/07): a 429 with Retry-After, additive (oasdiff: a response added).
+      ['/v1/auth/exchange', 'post', 'authExchange', '200', 'AccessToken', ['401', '404', '422', '429', '500', '503']],
       // A new path (ADR-0016): who is calling. 503 only because a customer's product whose key set cannot be fetched is one, as on every route of the customer.
       ['/v1/me', 'get', 'meGet', '200', 'Me', ['401', '500', '503']],
       ['/v1/agents', 'post', 'agentsRegister', '201', 'AgentCreated', ['401', '403', '422', '500']],
@@ -169,6 +171,12 @@ describe('generateOpenApi', () => {
       expect(Object.keys((components.schemas['ApiKeyCreated'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'key']);
       const referencing = Object.entries(paths).flatMap(([path, item]) => Object.entries(item).filter(([, operation]) => JSON.stringify(operation).includes('ApiKeyCreated')).map(([method]) => `${method} ${path}`));
       expect(referencing).toEqual(['post /v1/api-keys']);
+    });
+
+    // RFC 6585 / RFC 9110: the 429 of the token exchange says when to come back, and the document says that it does.
+    it('documents the Retry-After header of the 429 of the token exchange, in whole seconds', async () => {
+      const operation = (await documentOf()).paths['/v1/auth/exchange']?.['post'] as unknown as { responses: Record<string, { headers?: Record<string, { schema: unknown }> }> };
+      expect(operation.responses['429']?.headers?.['Retry-After']?.schema).toEqual({ type: 'integer', minimum: 1 });
     });
 
     // A discriminated answer is fine on a NEW route (nothing existing is wrapped, ADR-0016): the agent's and the customer's are told apart by `kind`, and neither has an e-mail.

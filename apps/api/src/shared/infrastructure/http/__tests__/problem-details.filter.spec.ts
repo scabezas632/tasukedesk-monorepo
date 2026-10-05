@@ -3,7 +3,7 @@ import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { IdentityProviderUnavailableError } from '../../../../identity/domain/identity.errors.js';
+import { IdentityProviderUnavailableError, RateLimitedError } from '../../../../identity/domain/identity.errors.js';
 import { ConcurrencyError } from '../../../kernel/domain-error.js';
 import { classifyException, ProblemDetailsFilter, RETRY_AFTER_SECONDS } from '../problem-details.filter.js';
 import { DomainProblemException, ValidationProblemException } from '../problem-exceptions.js';
@@ -74,6 +74,17 @@ describe('ProblemDetailsFilter', () => {
     const { filter, args, setHeader } = harness();
     filter.catch(new DomainProblemException(new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT'), { 'Retry-After': '5' }), args);
     expect(setHeader.mock.calls.filter(([, name]) => name === 'Retry-After')).toEqual([[expect.anything(), 'Retry-After', '5']]);
+  });
+
+  // RFC 6585 / RFC 9110: a 429 says when to come back. The wait is the guard's own (what is left of the client's window), so the filter writes what the problem carries.
+  it('answers a rate limited client with a 429 and the Retry-After it carries, naming nobody', () => {
+    const { filter, args, reply, setHeader } = harness();
+    filter.catch(new DomainProblemException(new RateLimitedError(37), { 'Retry-After': '37' }), args);
+    const [, body, status] = reply.mock.calls[0] as [unknown, Record<string, unknown>, number];
+    expect(status).toBe(429);
+    expect(body).toMatchObject({ status: 429, code: 'RATE_LIMITED', title: 'Too many requests', detail: 'Too many requests' });
+    expect(setHeader.mock.calls.filter(([, name]) => name === 'Retry-After')).toEqual([[expect.anything(), 'Retry-After', '37']]);
+    expect(JSON.stringify(body)).not.toContain('37'); // the wait is the header's, not part of the problem
   });
 
   it('adds the trace id when a source provides one', () => {
