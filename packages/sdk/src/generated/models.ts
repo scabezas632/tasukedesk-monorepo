@@ -21,6 +21,41 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+export type AgentIdentitiesItem = {
+  provider: string;
+};
+
+export type AgentMembershipsItemRole = typeof AgentMembershipsItemRole[keyof typeof AgentMembershipsItemRole];
+
+
+export const AgentMembershipsItemRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export type AgentMembershipsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  role: AgentMembershipsItemRole;
+};
+
+export interface Agent {
+  active: boolean;
+  displayName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  identities: AgentIdentitiesItem[];
+  memberships: AgentMembershipsItem[];
+  platformAdmin: boolean;
+}
+
+export interface AgentList {
+  items: Agent[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export type AgentTicketViewContact = {
   /**
      * @nullable
@@ -505,6 +540,23 @@ export interface ValidationProblemDetails {
   traceId?: string;
   type: string;
 }
+
+export type AgentsListParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
 
 export type MyTicketsListParams = {
 /**

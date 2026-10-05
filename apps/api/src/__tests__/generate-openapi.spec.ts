@@ -111,6 +111,39 @@ describe('generateOpenApi', () => {
     });
   });
 
+  // ADR-0016: inside /v1 the API only grows, so the administration of identity is new paths. The agents' routes are the platform admins': they need an agent token, so
+  // they promise no 503 (a store that fails is a 500) and every failure is a problem.
+  describe('the identity operations (ADR-0016, ADR-0017)', () => {
+    interface Operation {
+      operationId: string;
+      responses: Record<string, { content?: Record<string, { schema: { $ref?: string } }> }>;
+    }
+    const documentOf = async () => JSON.parse(await generateOpenApi()) as { paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, unknown> } };
+
+    it.each([
+      ['/v1/agents', 'get', 'agentsList', 'AgentList', ['401', '403', '422', '500']],
+      ['/v1/agents/{id}', 'get', 'agentsGet', 'Agent', ['401', '403', '404', '422', '500']],
+    ])('documents %s %s as %s: it answers %s as JSON and promises exactly the failures %j, all of them problems', async (path, method, operationId, schema, failures) => {
+      const { paths, components } = await documentOf();
+      const operation = paths[path]?.[method] as Operation;
+      expect(operation.operationId).toBe(operationId);
+      expect(operation.responses['200']?.content?.['application/json']?.schema.$ref).toBe(`#/components/schemas/${schema}`);
+      expect(components.schemas).toHaveProperty(schema);
+      expect(Object.keys(operation.responses).filter((status) => status !== '200').sort()).toEqual([...failures].sort());
+      for (const status of failures) expect(Object.keys(operation.responses[status]?.content ?? {}), status).toEqual(['application/problem+json']);
+    });
+
+    it('documents the filter and the page of the list as query parameters, all of them optional', async () => {
+      const operation = (await documentOf()).paths['/v1/agents']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
+      expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual([['cursor', false], ['limit', false], ['productId', false]]);
+    });
+
+    it('never declares the e-mail or the subject at a provider in what an agent is', async () => {
+      const agent = (await documentOf()).components.schemas['Agent'] as { properties: Record<string, unknown> };
+      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'displayName', 'id', 'identities', 'memberships', 'platformAdmin']);
+    });
+  });
+
   it('needs neither a database nor MONGODB_URI', async () => {
     const saved = process.env['MONGODB_URI'];
     delete process.env['MONGODB_URI'];

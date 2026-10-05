@@ -6,6 +6,9 @@
  */
 import type {
   AccessToken,
+  Agent,
+  AgentList,
+  AgentsListParams,
   AssignTicketRequest,
   CustomerMessageCreated,
   CustomerTicketList,
@@ -28,6 +31,55 @@ import type {
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
+export const getAgentsListUrl = (params?: AgentsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/agents?${stringifiedParams}` : `/v1/agents`
+}
+
+export const agentsList = async (params?: AgentsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentList> => {
+
+  return tasukeFetch<AgentList>(getAgentsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAgentsGetUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${id}`
+}
+
+export const agentsGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Agent> => {
+
+  return tasukeFetch<Agent>(getAgentsGetUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getAuthExchangeUrl = () => {
 
 

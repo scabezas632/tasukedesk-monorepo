@@ -41,6 +41,7 @@ import { createAgentTokens, createExternalTokenVerifier } from './infrastructure
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
+import { AgentsController } from './infrastructure/http/agents.controller.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
@@ -68,7 +69,7 @@ const ADMINISTRATION_USE_CASES: readonly AdministrationUseCase[] = [RegisterAgen
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
-  controllers: [AuthController],
+  controllers: [AuthController, AgentsController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
