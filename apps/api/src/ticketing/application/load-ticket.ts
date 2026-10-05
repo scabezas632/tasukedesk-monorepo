@@ -11,7 +11,7 @@ import type { StatusDirectory } from './ports/status.directory.js';
 export async function loadTicket(tickets: TicketRepository, ticketId: string): Promise<Result<Ticket, TicketNotFoundError>> {
   const id = canonicalUuid(ticketId);
   const found = id === undefined ? undefined : await tickets.findById(id);
-  return found?.isSome() === true ? Ok(found.unwrap()) : Err(new TicketNotFoundError(ticketId));
+  return found?.isSome() === true ? Ok(found.unwrap()) : Err(new TicketNotFoundError());
 }
 
 /**

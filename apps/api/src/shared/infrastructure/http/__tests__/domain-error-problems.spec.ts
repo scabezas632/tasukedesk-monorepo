@@ -131,7 +131,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketNotModifiableError('CLOSED'), 409, 'Ticket not modifiable', 'TICKET_NOT_MODIFIABLE'],
     [new InvalidMessageDataError('body'), 422, 'Invalid message data', 'INVALID_MESSAGE_DATA'],
     [new TicketAlreadyExistsError('EXTERNAL_ID'), 409, 'Ticket already exists', 'TICKET_ALREADY_EXISTS'],
-    [new TicketNotFoundError('00000000-0000-7000-8000-0000000000a1'), 404, 'Ticket not found', 'TICKET_NOT_FOUND'],
+    [new TicketNotFoundError(), 404, 'Ticket not found', 'TICKET_NOT_FOUND'],
     [new OpenTicketNotAllowedError(), 403, 'Open ticket not allowed', 'OPEN_TICKET_NOT_ALLOWED'],
     [new MessageNotAllowedError(), 403, 'Message not allowed', 'MESSAGE_NOT_ALLOWED'],
     [new NoteNotAllowedError(), 403, 'Note not allowed', 'NOTE_NOT_ALLOWED'],

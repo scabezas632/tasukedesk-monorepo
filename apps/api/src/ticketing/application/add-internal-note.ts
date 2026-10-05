@@ -48,7 +48,7 @@ export class AddInternalNote {
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
       const viewer = this.access.viewerOf(command.actor, ticket);
-      if (viewer.isNone()) return Err(new TicketNotFoundError(command.ticketId));
+      if (viewer.isNone()) return Err(new TicketNotFoundError());
       if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new NoteNotAllowedError());
 
       const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId as string, agentId: command.actor.agentId, body: command.body }, ctx);

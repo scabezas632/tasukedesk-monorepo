@@ -55,7 +55,7 @@ export class AssignTicket {
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
       const viewer = this.access.viewerOf(command.actor, ticket);
-      if (viewer.isNone()) return Err(new TicketNotFoundError(command.ticketId));
+      if (viewer.isNone()) return Err(new TicketNotFoundError());
       const assigneeId = canonicalUuid(command.assigneeId);
       if (assigneeId === undefined) return Err(new InvalidTicketDataError('assigneeId'));
       if (!this.access.canAssign(command.actor, ticket, assigneeId)) return Err(new AssignmentNotAllowedError());

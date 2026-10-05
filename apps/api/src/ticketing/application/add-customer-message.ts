@@ -49,7 +49,7 @@ export class AddCustomerMessage {
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
       const viewer = this.access.viewerOf(command.actor, ticket);
-      if (viewer.isNone()) return Err(new TicketNotFoundError(command.ticketId));
+      if (viewer.isNone()) return Err(new TicketNotFoundError());
       if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
 
       const message = Message.customerMessage({ ticketId: ticket.id, productId: command.actor.productId, contactId: command.actor.contactId, body: command.body }, ctx);

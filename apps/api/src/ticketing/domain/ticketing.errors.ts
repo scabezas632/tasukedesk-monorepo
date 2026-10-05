@@ -33,13 +33,13 @@ export class InvalidMessageDataError extends DomainError {
 }
 
 /**
- * "Not found" is also what an actor that may not see the ticket is told, so that nobody learns which tickets exist (the id of the
- * ticket is the caller's own input and not personal data).
+ * "Not found" is also what an actor that may not see the ticket is told, so that nobody learns which tickets exist. The message
+ * does not repeat the id: the id in a path is text the caller typed (anything up to a bound), so it can be an address or a name.
  */
 export class TicketNotFoundError extends DomainError {
   readonly code = 'TICKET_NOT_FOUND';
-  constructor(ticketId: string) {
-    super(`Ticket ${ticketId} does not exist`);
+  constructor() {
+    super('Ticket not found');
   }
 }
 

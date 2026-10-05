@@ -81,7 +81,7 @@ export class GetTicket {
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
     const viewer = this.access.viewerOf(query.actor, ticket);
-    if (viewer.isNone()) return Err(new TicketNotFoundError(query.ticketId));
+    if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() === 'CONTACT') return Ok(await this.customerView(ticket));
     return Ok(await this.agentView(ticket));
   }

@@ -141,7 +141,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     });
 
     it.each([['an unknown ticket', '00000000-0000-7000-8000-0000000000ff'], ['an id that is not a UUID', 'IBU-1']])('does not find %s', async (_, id) => {
-      expect(expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId: id, body: 'hola' }), TicketNotFoundError).message).toContain(id);
+      expect(expectErr(await addCustomerMessage.execute({ actor: customer(), ticketId: id, body: 'hola' }), TicketNotFoundError).message).not.toContain(id); // what the caller typed is not repeated: it can be an address
     });
 
     it.each([['an empty body', ''], ['a body of blanks', '  \n '], ['a body over the maximum', 'x'.repeat(20_001)], ['a NUL character', 'a\u0000b']])('refuses %s, writing nothing', async (_, body) => {
