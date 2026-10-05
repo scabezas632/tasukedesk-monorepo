@@ -29,6 +29,8 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new InvalidTicketDataError('contact'), 'INVALID_TICKET_DATA', 'Invalid ticket data: contact'],
     [new InvalidMessageDataError('body'), 'INVALID_MESSAGE_DATA', 'Invalid message data: body'],
     [new TicketAlreadyExistsError('EXTERNAL_ID'), 'TICKET_ALREADY_EXISTS', 'A ticket already exists for that external id'],
+    [new TicketAlreadyExistsError('FOLLOW_UP'), 'TICKET_ALREADY_EXISTS', 'A follow-up ticket already exists for that ticket'],
+    [new TicketAlreadyExistsError('SPLIT'), 'TICKET_ALREADY_EXISTS', 'A ticket already exists for that message'],
     [new TicketNotModifiableError('CLOSED'), 'TICKET_NOT_MODIFIABLE', 'The ticket cannot be changed: CLOSED'],
     [new TicketNotReopenableError('NOT_SOLVED'), 'TICKET_NOT_REOPENABLE', 'The ticket cannot be reopened: NOT_SOLVED'],
     [new OpenTicketNotAllowedError(), 'OPEN_TICKET_NOT_ALLOWED', 'This actor cannot open tickets'],

@@ -201,6 +201,84 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       });
     });
 
+    // ADR-0035: a ticket born from another one keeps where it came from, and the store itself says there is one follow-up per ticket and one split per message
+    // (unique keys, the only race-free check): the rival of a concurrent pair is refused and reads the winner.
+    describe('where a ticket came from (ADR-0035)', () => {
+      const FROM = '00000000-0000-7000-8000-0000000000a1';
+      const OTHER_FROM = '00000000-0000-7000-8000-0000000000a2';
+      const MESSAGE_1 = '00000000-0000-7000-8000-0000000000d1';
+      const MESSAGE_2 = '00000000-0000-7000-8000-0000000000d2';
+      const followUp = (ticketId = FROM) => aTicket({ origin: { kind: 'FOLLOW_UP', ticketId } });
+      const split = (messageId = MESSAGE_1, ticketId = FROM) => aTicket({ origin: { kind: 'SPLIT', ticketId, messageId } });
+
+      it('persists and reloads the origin of a follow-up and of a split, and null for a ticket that has none', async () => {
+        const [a, b, c] = [followUp(), split(), aTicket()];
+        for (const ticket of [a, b, c]) expectOk(await world.repository.save(ticket));
+        expect((await stored(a)).toSnapshot().origin).toEqual({ kind: 'FOLLOW_UP', ticketId: FROM });
+        expect((await stored(b)).toSnapshot().origin).toEqual({ kind: 'SPLIT', ticketId: FROM, messageId: MESSAGE_1 });
+        expect((await stored(c)).toSnapshot().origin).toBeNull();
+      });
+
+      it('writes the origin into ticket-opened by id, once', async () => {
+        const ticket = split();
+        expectOk(await world.repository.save(ticket));
+        expect(await world.outboxRows()).toBe(1);
+        expect(ticket.peekEvents()).toEqual([]); // pulled by the save
+      });
+
+      it('finds the follow-up of a ticket, and nobody for a ticket that has none, one that is not an id or one that only has a split', async () => {
+        const ticket = followUp();
+        expectOk(await world.repository.save(ticket));
+        expectOk(await world.repository.save(split(MESSAGE_1, OTHER_FROM)));
+        expect((await world.repository.findFollowUpOf(FROM)).unwrap().id).toBe(ticket.id);
+        expect((await world.repository.findFollowUpOf(FROM.toUpperCase())).unwrap().id).toBe(ticket.id);
+        expect((await world.repository.findFollowUpOf(OTHER_FROM)).isNone()).toBe(true); // a split is not a follow-up
+        expect((await world.repository.findFollowUpOf('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+        expect((await world.repository.findFollowUpOf('IBU-1042')).isNone()).toBe(true);
+      });
+
+      it('finds the split of a message of a ticket, and nobody for another message, another ticket or an id that is not one', async () => {
+        const ticket = split(MESSAGE_1);
+        expectOk(await world.repository.save(ticket));
+        expectOk(await world.repository.save(followUp(OTHER_FROM)));
+        expect((await world.repository.findSplitOf(FROM, MESSAGE_1)).unwrap().id).toBe(ticket.id);
+        expect((await world.repository.findSplitOf(FROM.toUpperCase(), MESSAGE_1.toUpperCase())).unwrap().id).toBe(ticket.id);
+        expect((await world.repository.findSplitOf(FROM, MESSAGE_2)).isNone()).toBe(true);
+        expect((await world.repository.findSplitOf(OTHER_FROM, MESSAGE_1)).isNone()).toBe(true);
+        expect((await world.repository.findSplitOf('IBU-1042', MESSAGE_1)).isNone()).toBe(true);
+        expect((await world.repository.findSplitOf(FROM, 'm1')).isNone()).toBe(true);
+      });
+
+      it('refuses a second follow-up of the same ticket, writing nothing of it', async () => {
+        expectOk(await world.repository.save(followUp()));
+        const rows = await world.outboxRows();
+        const rival = followUp();
+        expect(expectErr(await world.repository.save(rival), TicketAlreadyExistsError).reason).toBe('FOLLOW_UP');
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+        expect(await world.outboxRows()).toBe(rows);
+      });
+
+      it('refuses a second split of the same message of the same ticket, but not of another message or of another ticket', async () => {
+        expectOk(await world.repository.save(split(MESSAGE_1)));
+        const rows = await world.outboxRows();
+        expect(expectErr(await world.repository.save(split(MESSAGE_1)), TicketAlreadyExistsError).reason).toBe('SPLIT');
+        expect(await world.outboxRows()).toBe(rows);
+        expectOk(await world.repository.save(split(MESSAGE_2)));
+        expectOk(await world.repository.save(split(MESSAGE_1, OTHER_FROM)));
+      });
+
+      it('lets a follow-up and a split of the same ticket coexist, and each ticket have its own follow-up', async () => {
+        expectOk(await world.repository.save(followUp(FROM)));
+        expectOk(await world.repository.save(split(MESSAGE_1, FROM)));
+        expectOk(await world.repository.save(followUp(OTHER_FROM)));
+      });
+
+      it('does not mistake the origin for the key of idempotent intake: tickets that came from the same one have no external id in common', async () => {
+        expectOk(await world.repository.save(aTicket({ origin: { kind: 'SPLIT', ticketId: FROM, messageId: MESSAGE_1 }, externalId: 'ext-1' })));
+        expect(expectErr(await world.repository.save(aTicket({ externalId: 'ext-1' })), TicketAlreadyExistsError).reason).toBe('EXTERNAL_ID');
+      });
+    });
+
     // The ticket number comes from a counter that never hands out the same value twice: a clash is a bug of the counter, not a business
     // outcome, so it is a fault (a rejected promise, as a driver's error is) and never an `Err` a caller could retry.
     it('treats a repeated ticket number as a fault, a rejected promise, never as an outcome', async () => {

@@ -143,7 +143,7 @@ describe('tickets through the app: messages, notes, events and the audit trail',
 
       const ticket = await w.audit.listByAggregate('Ticket', ticketId);
       expect(ticket.map((e) => [e.eventType, e.facts])).toEqual([
-        ['ticketing.ticket-opened', { ticketId, productId: w.productA, ownerTeamId: w.helpDeskA, statusId: expect.any(String), priority: 'NORMAL', source: 'API', contactId: expect.any(String), topicId: null, messageId: expect.any(String) }],
+        ['ticketing.ticket-opened', { ticketId, productId: w.productA, ownerTeamId: w.helpDeskA, statusId: expect.any(String), priority: 'NORMAL', source: 'API', contactId: expect.any(String), topicId: null, messageId: expect.any(String), originKind: null, originTicketId: null, originMessageId: null }],
         ['ticketing.ticket-assigned', { ticketId, productId: w.productA, from: null, to: w.ada }],
       ]);
       expect(ticket[0]?.actor).toMatchObject({ type: 'SERVICE' });

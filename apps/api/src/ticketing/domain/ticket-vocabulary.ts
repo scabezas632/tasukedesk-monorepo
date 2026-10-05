@@ -72,6 +72,21 @@ export type DiscardReason = (typeof DiscardReason)[keyof typeof DiscardReason];
 export const DISCARD_REASONS: readonly DiscardReason[] = Object.freeze([DiscardReason.SPAM, DiscardReason.AUTOMATED, DiscardReason.NOT_SUPPORT]);
 export const isDiscardReason = (value: string): value is DiscardReason => (DISCARD_REASONS as readonly string[]).includes(value);
 
+/**
+ * Where a ticket came from, when it was born from another one (ADR-0035): the follow-up a customer message opens on a CLOSED ticket, and the
+ * ticket an agent splits out of one PUBLIC message of a thread. Ids only: the origin never carries a word of the conversation.
+ */
+export const TicketOriginKind = {
+  FOLLOW_UP: 'FOLLOW_UP',
+  SPLIT: 'SPLIT',
+} as const;
+export type TicketOriginKind = (typeof TicketOriginKind)[keyof typeof TicketOriginKind];
+export const TICKET_ORIGIN_KINDS: readonly TicketOriginKind[] = Object.freeze([TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT]);
+
+export type TicketOrigin =
+  | { readonly kind: 'FOLLOW_UP'; readonly ticketId: string }
+  | { readonly kind: 'SPLIT'; readonly ticketId: string; readonly messageId: string };
+
 export type TicketState =
   | ({ readonly type: 'PRODUCT' } & ProductPlace)
   | { readonly type: 'PENDING_TRIAGE' }

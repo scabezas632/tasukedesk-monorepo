@@ -79,6 +79,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         firstResponseAt: null,
         lastMessageAt: clock.now(),
         messageCount: 1,
+        origin: null,
       });
     });
 
@@ -90,9 +91,50 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     it('records one event of ids and closed sets, stamped with the actor and the correlation', () => {
       const ticket = aTicket({ topicId: TOPIC });
       expect(eventsOf(ticket)).toEqual([
-        ['ticketing.ticket-opened', { ticketId: ticket.id, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE }],
+        ['ticketing.ticket-opened', { ticketId: ticket.id, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE, originKind: null, originTicketId: null, originMessageId: null }],
       ]);
       expect(ticket.peekEvents()[0]).toMatchObject({ aggregateType: 'Ticket', aggregateId: ticket.id, productId: PRODUCT, actor: { type: 'SERVICE' }, correlationId: 'corr-1' });
+    });
+
+    // ADR-0035: a ticket that was born from another one says so (a follow-up of a CLOSED ticket, or a message split out of a thread), by ids.
+    describe('where it came from (ADR-0035)', () => {
+      const FROM = '00000000-0000-7000-8000-0000000000a1';
+      const FROM_MESSAGE = '00000000-0000-7000-8000-0000000000d9';
+
+      it('has no origin when it was opened by a request of its own', () => {
+        expect(aTicket().toSnapshot().origin).toBeNull();
+        expect(aTicket().origin).toBeNull();
+      });
+
+      it('is a follow-up of the ticket it continues, and ticket-opened says so by id', () => {
+        const ticket = aTicket({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } });
+        expect(ticket.toSnapshot().origin).toEqual({ kind: 'FOLLOW_UP', ticketId: FROM });
+        expect(ticket.peekEvents()[0]?.payload).toMatchObject({ originKind: 'FOLLOW_UP', originTicketId: FROM, originMessageId: null });
+      });
+
+      it('is a split of one message of another ticket, and ticket-opened names the ticket and the message', () => {
+        const ticket = aTicket({ origin: { kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE } });
+        expect(ticket.toSnapshot().origin).toEqual({ kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE });
+        expect(ticket.peekEvents()[0]?.payload).toMatchObject({ originKind: 'SPLIT', originTicketId: FROM, originMessageId: FROM_MESSAGE });
+      });
+
+      it.each([
+        ['a ticket that is not an id', { kind: 'FOLLOW_UP', ticketId: 'IBU-1' }],
+        ['a split without the message', { kind: 'SPLIT', ticketId: FROM }],
+        ['a split with a message that is not an id', { kind: 'SPLIT', ticketId: FROM, messageId: 'm1' }],
+        ['a follow-up that names a message', { kind: 'FOLLOW_UP', ticketId: FROM, messageId: FROM_MESSAGE }],
+        ['a kind that is not one', { kind: 'DUPLICATE', ticketId: FROM }],
+      ])('refuses %s, recording nothing', (_, origin) => {
+        expect(expectErr(Ticket.open(input({ origin: origin as never }), ctx()), InvalidTicketDataError).field).toBe('origin');
+      });
+
+      it('keeps its origin through a snapshot, and hands out a copy of it', () => {
+        const ticket = aTicket({ origin: { kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE } });
+        const snapshot = ticket.toSnapshot();
+        (snapshot.origin as { ticketId: string }).ticketId = 'tampered';
+        expect(ticket.toSnapshot().origin).toEqual({ kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE });
+        expect(Ticket.fromSnapshot(ticket.toSnapshot()).origin).toEqual({ kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE });
+      });
     });
 
     // Golden rule 7: the event is ids and facts. The snapshot of the contact is personal data and lives in the ticket only.

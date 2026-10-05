@@ -11,9 +11,9 @@ import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
-import type { TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
-import { isDiscardReason, TicketStateType } from '../../domain/ticket-vocabulary.js';
-import { TICKET_EXTERNAL_ID_INDEX_KEY } from './ticket.schema.js';
+import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
+import { isDiscardReason, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
@@ -36,6 +36,18 @@ function stateOf(doc: TicketDoc): TicketState {
   throw new Error(`The ticket ${fromBinary(doc._id)} is in a state that is not one of the model's: ${doc.state}`); // storage we did not write: a fault, never an outcome
 }
 
+/** A ticket stored before ADR-0035 has no `origin` field: that is no origin, not a fault. One that says something else than the model's kinds is storage we did not write. */
+function originOf(doc: TicketDoc): TicketOrigin | null {
+  const origin = doc.origin ?? null;
+  if (origin === null) return null;
+  if (origin.kind === TicketOriginKind.FOLLOW_UP) return { kind: TicketOriginKind.FOLLOW_UP, ticketId: fromBinary(origin.ticketId) };
+  if (origin.kind === TicketOriginKind.SPLIT && origin.messageId !== null && origin.messageId !== undefined) return { kind: TicketOriginKind.SPLIT, ticketId: fromBinary(origin.ticketId), messageId: fromBinary(origin.messageId) };
+  throw new Error(`The ticket ${fromBinary(doc._id)} has an origin that is not one of the model's: ${origin.kind}`);
+}
+
+const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
+  origin === null ? null : { kind: origin.kind, ticketId: toBinary(origin.ticketId), messageId: origin.kind === TicketOriginKind.SPLIT ? toBinary(origin.messageId) : null };
+
 const toAggregate = (doc: TicketDoc): Ticket =>
   Ticket.fromSnapshot({
     id: fromBinary(doc._id),
@@ -55,6 +67,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     firstResponseAt: doc.firstResponseAt,
     lastMessageAt: doc.lastMessageAt,
     messageCount: doc.messageCount,
+    origin: originOf(doc),
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
@@ -84,8 +97,14 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
     firstResponseAt: s.firstResponseAt,
     lastMessageAt: s.lastMessageAt,
     messageCount: s.messageCount,
+    // Null, never absent: an update that left the field out would keep what the document had.
+    origin: originDocOf(s.origin),
   };
 }
+
+/** The filters repeat the one of the partial unique index that serves them: without it the planner cannot prove the index covers the query and scans. */
+export const followUpFilter = (ticketId: string) => ({ 'origin.kind': TicketOriginKind.FOLLOW_UP, 'origin.ticketId': toBinary(ticketId) });
+export const splitFilter = (ticketId: string, messageId: string) => ({ 'origin.kind': TicketOriginKind.SPLIT, 'origin.ticketId': toBinary(ticketId), 'origin.messageId': toBinary(messageId) });
 
 /** The filter repeats the one of the partial unique index that serves it: without it the planner cannot prove the index covers the query and scans (checked with explain). */
 export const externalIdFilter = (key: ExternalTicketKey) => ({
@@ -114,13 +133,29 @@ export class MongoTicketRepository implements TicketRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async findFollowUpOf(ticketId: string): Promise<Option<Ticket>> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return None;
+    const doc = await this.model.findOne(followUpFilter(id)).lean<TicketDoc>().exec();
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async findSplitOf(ticketId: string, messageId: string): Promise<Option<Ticket>> {
+    const [ticket, message] = [canonicalUuid(ticketId), canonicalUuid(messageId)];
+    if (ticket === undefined || message === undefined) return None;
+    const doc = await this.model.findOne(splitFilter(ticket, message)).lean<TicketDoc>().exec();
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     try {
       return await this.writer.saveAggregate(this.model, ticket, { aggregateType: 'Ticket', document: toDocument(ticket.toSnapshot()) });
     } catch (error) {
-      // The writer rethrows violations of indexes other than _id: only this repository knows what the key of intake means. A repeated
-      // number is not translated: the counter never repeats one, so it is a bug, and no caller could do better than fail.
+      // The writer rethrows violations of indexes other than _id: only this repository knows what the keys of intake, of a follow-up and of a split mean.
+      // A repeated number is not translated: the counter never repeats one, so it is a bug, and no caller could do better than fail.
       if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_EXTERNAL_ID_INDEX_KEY) as [string, string, string]))) return Err(new TicketAlreadyExistsError('EXTERNAL_ID'));
+      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_FOLLOW_UP_INDEX_KEY) as [string, string]))) return Err(new TicketAlreadyExistsError('FOLLOW_UP'));
+      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_SPLIT_INDEX_KEY) as [string, string, string]))) return Err(new TicketAlreadyExistsError('SPLIT'));
       throw error;
     }
   }

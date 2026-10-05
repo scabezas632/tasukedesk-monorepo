@@ -17,9 +17,11 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
+import type { TicketOrigin } from '../../../domain/ticket-vocabulary.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
-import { externalIdFilter, MongoTicketRepository } from '../mongo-ticket.repository.js';
+import { externalIdFilter, followUpFilter, MongoTicketRepository, splitFilter } from '../mongo-ticket.repository.js';
 import { COMPANY, CONTACT, PRODUCT, STATUS, TEAM, ticketRepositoryContract } from './ticket.repository.contract.js';
 
 const CANARY_EMAIL = 'canary-ticket@example.test';
@@ -52,7 +54,7 @@ describe('MongoTicketRepository', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two tickets never share an id
   const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
   let sequence = 1000;
-  const aTicket = (externalId?: string, sequenceOverride?: number): Ticket => {
+  const aTicket = (externalId?: string, sequenceOverride?: number, origin?: TicketOrigin): Ticket => {
     sequence += 1;
     return expectOk(
       Ticket.open(
@@ -67,11 +69,14 @@ describe('MongoTicketRepository', () => {
           contact: { displayName: CANARY_NAME, email: CANARY_EMAIL, companyId: COMPANY },
           firstMessageId: system().nextId(),
           ...(externalId === undefined ? {} : { externalId }),
+          ...(origin === undefined ? {} : { origin }),
         },
         system(),
       ),
     );
   };
+
+  const aTicketFrom = (origin: TicketOrigin): Ticket => aTicket(undefined, undefined, origin);
 
   // Retention (Ley 21.719, Phase 4, ADR-0021): the anonymizer clears the snapshot of the contact in one place.
   it('keeps the personal data of the contact under `contact.pii`, so one update can clear it, and nowhere else', async () => {
@@ -142,8 +147,54 @@ describe('MongoTicketRepository', () => {
     const unique = indexes.filter((i) => i.unique === true && i.name !== '_id_');
     expect(unique.find((i) => 'number' in (i.key as object))).toBeDefined();
     expect(unique.find((i) => 'externalId' in (i.key as object))).toMatchObject({ key: { productId: 1, source: 1, externalId: 1 }, partialFilterExpression: { externalId: { $type: 'string' } } });
-    expect(unique).toHaveLength(2);
+    // ADR-0035: one follow-up per ticket and one split per message, each a PARTIAL unique index on its own kind of origin (a ticket without one is in neither).
+    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ 'origin.kind': 1, 'origin.ticketId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
+    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'SPLIT' } });
+    expect(unique).toHaveLength(4);
     expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ownerTeamId: 1, createdAt: -1, _id: -1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
+  });
+
+  // The lookups of the chain of follow-ups and of a split go through the unique index that serves them, never a scan of the collection.
+  it('looks the follow-up of a ticket, and the split of a message, up through their unique indexes, never a scan', async () => {
+    await reset();
+    const [from, message] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000d1'];
+    for (const filter of [followUpFilter(from), splitFilter(from, message)]) {
+      const plan = JSON.stringify(await tickets.find(filter).explain('queryPlanner'));
+      expect(plan).toContain('IXSCAN');
+      expect(plan).not.toContain('COLLSCAN');
+    }
+  });
+
+  // The follow-up of a CLOSED ticket is opened by a customer message, and two messages can arrive at once; a split can be asked twice at once. No
+  // read-then-write check can stop that: only the unique index does, and the loser comes back as the specific error with nothing left behind.
+  it.each([
+    ['follow-ups of the same ticket', 'FOLLOW_UP' as const, () => ({ kind: 'FOLLOW_UP' as const, ticketId: '00000000-0000-7000-8000-0000000000a1' })],
+    ['splits of the same message', 'SPLIT' as const, () => ({ kind: 'SPLIT' as const, ticketId: '00000000-0000-7000-8000-0000000000a1', messageId: '00000000-0000-7000-8000-0000000000d1' })],
+  ])('lets exactly one of two concurrent %s succeed, and leaves one ticket and its event', async (_, reason, origin) => {
+    for (let round = 0; round < 5; round += 1) {
+      await reset();
+      const results = await Promise.all([repository.save(aTicketFrom(origin())), repository.save(aTicketFrom(origin()))]);
+      expect(results.filter((r) => r.isOk())).toHaveLength(1);
+      expect(expectErr(results.find((r) => r.isErr()) as never, TicketAlreadyExistsError).reason).toBe(reason);
+      expect(await tickets.countDocuments({})).toBe(1);
+      expect(await outbox.countDocuments({})).toBe(1);
+    }
+  });
+
+  it('loads a ticket stored before ADR-0035, with no origin field at all, as a ticket without an origin', async () => {
+    await reset();
+    const ticket = aTicket('ext-legacy');
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { origin: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot().origin).toBeNull();
+  });
+
+  it('treats an origin of a kind that is not the model\'s as storage it did not write: a fault, never an outcome', async () => {
+    await reset();
+    const ticket = aTicket('ext-odd');
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $set: { origin: { kind: 'DUPLICATE', ticketId: toBinary(ticket.id), messageId: null } } });
+    await expect(repository.findById(ticket.id)).rejects.toThrow(/origin that is not one of the model/);
   });
 
   it('looks a ticket up by its key through the unique index, never a scan', async () => {

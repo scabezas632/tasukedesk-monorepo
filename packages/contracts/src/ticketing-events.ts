@@ -11,6 +11,8 @@ const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SO
 /** Why a ticket was discarded (ADR-0024): a closed set, so that the audit trail can keep it. */
 const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 const workflowVersion = z.number().int().min(1);
+/** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
+const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 
 /**
  * Payload contract of the ticketing events (outbox, ADR-0021). Strict on purpose: a message body, a contact's name or
@@ -31,6 +33,15 @@ export const ticketingEventSchemas = {
     contactId: id,
     topicId: id.nullable(),
     messageId: id,
+    /**
+     * Where the ticket came from when it was born from another one (ADR-0035), by id: a follow-up names the ticket it continues, a split that
+     * ticket and the message. Flat keys, so that the audit trail keeps them (`originKind` is a closed set, the two others are ids). All null for
+     * a ticket opened by a request of its own. Optional on the wire only so that an event written before ADR-0035 is still valid when it is read
+     * to be dispatched: the model always writes the three.
+     */
+    originKind: originKind.nullable().optional(),
+    originTicketId: id.nullable().optional(),
+    originMessageId: id.nullable().optional(),
   }),
   'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('PUBLIC') }),
   'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('INTERNAL') }),

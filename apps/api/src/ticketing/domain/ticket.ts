@@ -6,8 +6,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
-import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { DiscardReason, ProductPlace, TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketStateType } from './ticket-vocabulary.js';
+import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketSource, TicketState } from './ticket-vocabulary.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
@@ -47,6 +47,8 @@ export interface TicketSnapshot {
   lastMessageAt: Date;
   /** Messages of both visibilities. A customer never sees this number: it would tell them how many internal notes there are. */
   messageCount: number;
+  /** Set when the ticket was born from another one (a follow-up of a CLOSED ticket, a message split out of a thread: ADR-0035); `null` for the rest. Ids only. */
+  origin: TicketOrigin | null;
 }
 
 /** Where a ticket goes when it moves: a status of its product and the category of that status, which the caller read (the aggregate does not know the catalog). */
@@ -78,6 +80,8 @@ export interface OpenTicketInput {
   readonly contact: TicketContactSnapshot;
   /** The request that opens a ticket is its first message; the id is known here because the event names it. */
   readonly firstMessageId: string;
+  /** The ticket this one continues or was split from (ADR-0035); none for a ticket opened by a request of its own. */
+  readonly origin?: TicketOrigin | null;
 }
 
 export const TICKET_OPENED = 'ticketing.ticket-opened';
@@ -106,6 +110,20 @@ const invalid = (field: TicketField): Result<never, InvalidTicketDataError> => E
 export function cleanExternalId(raw: string): string | undefined {
   const id = raw.trim();
   return id === '' || id.length > MAX_EXTERNAL_ID || CONTROL_OR_SEPARATOR.test(id) ? undefined : id;
+}
+
+/**
+ * The origin in the one form a ticket keeps it, or `undefined` when it cannot be one: a follow-up names the ticket it continues, a split names that
+ * ticket and the message, both by id, and nothing else rides along (`null` is no origin). A copy: the caller's object is never kept.
+ */
+function cleanOrigin(raw: TicketOrigin | null): TicketOrigin | null | undefined {
+  if (raw === null) return null;
+  const { kind, ticketId } = raw as { kind: string; ticketId: unknown; messageId?: unknown };
+  const messageId = (raw as { messageId?: unknown }).messageId;
+  if (typeof ticketId !== 'string' || !isCanonicalUuid(ticketId)) return undefined;
+  if (kind === TicketOriginKind.FOLLOW_UP) return messageId === undefined ? { kind: TicketOriginKind.FOLLOW_UP, ticketId } : undefined;
+  if (kind === TicketOriginKind.SPLIT) return typeof messageId === 'string' && isCanonicalUuid(messageId) ? { kind: TicketOriginKind.SPLIT, ticketId, messageId } : undefined;
+  return undefined;
 }
 
 /**
@@ -146,6 +164,8 @@ export class Ticket extends AggregateRoot<string> {
     const named = displayName.trim() !== '' && displayName.length <= MAX_NAME;
     const addressed = email.trim() !== '' && email.length <= MAX_EMAIL;
     if (!named || !addressed || (companyId !== null && !isCanonicalUuid(companyId))) return invalid('contact');
+    const origin = cleanOrigin(input.origin ?? null);
+    if (origin === undefined) return invalid('origin');
 
     const ticket = new Ticket({
       id: ctx.nextId(),
@@ -166,6 +186,7 @@ export class Ticket extends AggregateRoot<string> {
       firstResponseAt: null,
       lastMessageAt: ctx.now,
       messageCount: 1,
+      origin,
     });
     ticket.record(
       eventOf(
@@ -182,6 +203,9 @@ export class Ticket extends AggregateRoot<string> {
           contactId: input.contactId,
           topicId,
           messageId: input.firstMessageId,
+          originKind: origin === null ? null : origin.kind,
+          originTicketId: origin === null ? null : origin.ticketId,
+          originMessageId: origin?.kind === TicketOriginKind.SPLIT ? origin.messageId : null,
         },
         ctx,
       ),
@@ -216,6 +240,11 @@ export class Ticket extends AggregateRoot<string> {
 
   get ticketState(): TicketState {
     return { ...this.state.state };
+  }
+
+  /** The ticket this one continues or was split from (ADR-0035), as a copy; `null` for a ticket opened by a request of its own. */
+  get origin(): TicketOrigin | null {
+    return this.state.origin === null ? null : { ...this.state.origin };
   }
 
   /**
@@ -401,6 +430,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     ...snapshot,
     state: copyState(snapshot.state),
     contact: { ...snapshot.contact },
+    origin: snapshot.origin === null ? null : { ...snapshot.origin },
     createdAt: new Date(snapshot.createdAt),
     firstResponseAt: snapshot.firstResponseAt === null ? null : new Date(snapshot.firstResponseAt),
     lastMessageAt: new Date(snapshot.lastMessageAt),

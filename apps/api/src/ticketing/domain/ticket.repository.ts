@@ -21,10 +21,17 @@ export interface TicketRepository {
   /** The ticket that request opened, compared exactly (the id is the sender's). `None` for a product that is not an id. */
   findByExternalId(key: ExternalTicketKey): Promise<Option<Ticket>>;
   /**
+   * The follow-up of a ticket (ADR-0035): the ticket whose origin is a FOLLOW_UP of it. There is at most one, which a unique key guarantees, so a CLOSED
+   * ticket and the follow-ups after it are a chain. Any spelling of a valid id finds it; a value that is not an id has none.
+   */
+  findFollowUpOf(ticketId: string): Promise<Option<Ticket>>;
+  /** The ticket an agent split out of that message of that ticket (ADR-0035), if they did: at most one per message, which a unique key guarantees. A value that is not an id has none. */
+  findSplitOf(ticketId: string, messageId: string): Promise<Option<Ticket>>;
+  /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
-   * `Err(TicketAlreadyExistsError)` when another ticket has the key: the unique index decides, so two concurrent openings cannot
-   * both succeed. Inside a larger unit of work the duplicate aborts that transaction (MongoDB does not let it continue), so the
-   * caller reads the winner in a NEW one (`OpenTicket`).
+   * `Err(TicketAlreadyExistsError)` when another ticket has the key (the external id of intake, the ticket a follow-up continues, the message a split
+   * copies): the unique index decides, so two concurrent writers cannot both succeed. Inside a larger unit of work the duplicate aborts that transaction
+   * (MongoDB does not let it continue), so the caller reads the winner in a NEW one (`OpenTicket`, `AddCustomerMessage`, `SplitTicket`).
    */
   save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>>;
 }

@@ -4,7 +4,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
-  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason';
+  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -14,13 +14,15 @@ export class InvalidTicketDataError extends DomainError {
 }
 
 /**
- * One ticket per product, source and external id (docs/04: intake is idempotent). Raised by the repository, whose unique index is
- * the only race-free check; the message never carries the external id (it is whatever the sender chose).
+ * One ticket per product, source and external id (docs/04: intake is idempotent), one follow-up per ticket and one split per message (ADR-0035).
+ * Raised by the repository, whose unique indexes are the only race-free check; the message never carries the external id (it is whatever the sender chose).
  */
 export class TicketAlreadyExistsError extends DomainError {
   readonly code = 'TICKET_ALREADY_EXISTS';
-  constructor(readonly reason: 'EXTERNAL_ID') {
-    super('A ticket already exists for that external id');
+  constructor(readonly reason: 'EXTERNAL_ID' | 'FOLLOW_UP' | 'SPLIT') {
+    super(
+      reason === 'EXTERNAL_ID' ? 'A ticket already exists for that external id' : reason === 'FOLLOW_UP' ? 'A follow-up ticket already exists for that ticket' : 'A ticket already exists for that message',
+    );
   }
 }
 

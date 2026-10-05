@@ -32,6 +32,34 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     expect(ticketingEventSchemas[type].safeParse(valid[type]).success).toBe(true);
   });
 
+  // ADR-0035: ticket-opened says where a ticket came from, by id, in flat keys (the audit trail keeps scalars: `originKind` is a closed set and the two ids end in `Id`).
+  describe('ticket-opened and where the ticket came from (ADR-0035)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-opened'];
+    const opened = valid['ticketing.ticket-opened'];
+    const FROM_TICKET = '00000000-0000-7000-8000-0000000000a2';
+
+    it('accepts a follow-up (the ticket it continues), a split (that ticket and the message) and no origin at all', () => {
+      expect(schema.safeParse({ ...opened, originKind: 'FOLLOW_UP', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);
+      expect(schema.safeParse({ ...opened, originKind: 'SPLIT', originTicketId: FROM_TICKET, originMessageId: MESSAGE }).success).toBe(true);
+      expect(schema.safeParse({ ...opened, originKind: null, originTicketId: null, originMessageId: null }).success).toBe(true);
+    });
+
+    // The outbox mapper validates an event again when it is read to be dispatched: one persisted before ADR-0035 has no such keys and must still pass.
+    it('still accepts the payload of an event written before the origin existed', () => {
+      expect(schema.safeParse(opened).success).toBe(true);
+    });
+
+    it.each([
+      ['a kind that is not one', { originKind: 'DUPLICATE', originTicketId: FROM_TICKET }],
+      ['a kind in lower case', { originKind: 'follow_up', originTicketId: FROM_TICKET }],
+      ['a ticket that is not an id', { originKind: 'FOLLOW_UP', originTicketId: 'IBU-1042' }],
+      ['a message that is not an id', { originKind: 'SPLIT', originTicketId: FROM_TICKET, originMessageId: 'sigue sin andar' }],
+      ['free text where the kind goes', { originKind: 'Jane Doe <jane@example.test> wrote: please call me' }],
+    ])('refuses %s', (_, override) => {
+      expect(schema.safeParse({ ...opened, ...override }).success).toBe(false);
+    });
+  });
+
   it('accepts a ticket without a topic, and an assignment that replaces an assignee or fills an empty seat', () => {
     expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse({ ...valid['ticketing.ticket-opened'], topicId: null }).success).toBe(true);
     expect(ticketingEventSchemas['ticketing.ticket-assigned'].safeParse({ ...valid['ticketing.ticket-assigned'], from: AGENT }).success).toBe(true);

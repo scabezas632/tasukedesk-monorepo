@@ -42,7 +42,21 @@ export interface TicketDoc extends VersionedDoc {
   firstResponseAt: Date | null;
   lastMessageAt: Date;
   messageCount: number;
+  /**
+   * Where the ticket came from (ADR-0035): `FOLLOW_UP` (the ticket it continues) or `SPLIT` (that ticket and the message it copies; the message is
+   * null for a follow-up). `null`, never absent, for a ticket opened by a request of its own. Ids and a closed word: nothing personal.
+   */
+  origin: { kind: string; ticketId: Binary; messageId: Binary | null } | null;
 }
+
+const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
+  {
+    kind: { type: String, required: true },
+    ticketId: { type: Schema.Types.UUID, required: true },
+    messageId: { type: Schema.Types.UUID, required: false, default: null },
+  },
+  { _id: false },
+);
 
 const PiiSchema = new Schema<TicketDoc['contact']['pii']>(
   {
@@ -102,6 +116,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     firstResponseAt: { type: Date, required: false, default: null },
     lastMessageAt: { type: Date, required: true },
     messageCount: { type: Number, required: true },
+    origin: { type: OriginSchema, required: false, default: null },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -113,6 +128,14 @@ TicketSchema.index({ number: 1 }, { unique: true });
 // backends choose their ids independently. A ticket in triage has no product, and its key is (null, EMAIL, Message-ID).
 export const TICKET_EXTERNAL_ID_INDEX_KEY = { productId: 1, source: 1, externalId: 1 } as const;
 TicketSchema.index(TICKET_EXTERNAL_ID_INDEX_KEY, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
+// ADR-0035: a ticket has at most one follow-up, and a message is split into at most one ticket. Two PARTIAL unique indexes, one per kind of origin, so
+// that tickets without an origin (the vast majority) are not in them and a split and a follow-up of the same ticket do not collide. They are the only
+// race-free check: two customer messages that open a follow-up of the same CLOSED ticket at once, or two agents that split the same message, cannot both
+// succeed, and the loser reads the winner. They also serve the lookups of the chain (`findFollowUpOf`) and of a split (`findSplitOf`).
+export const TICKET_FOLLOW_UP_INDEX_KEY = { 'origin.kind': 1, 'origin.ticketId': 1 } as const;
+TicketSchema.index(TICKET_FOLLOW_UP_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
+export const TICKET_SPLIT_INDEX_KEY = { 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 } as const;
+TicketSchema.index(TICKET_SPLIT_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'SPLIT' } });
 // The list of tickets (docs/04 "Consultas"): the newest tickets of what an agent may see, in the order `(createdAt, _id)` descending, which no
 // write changes. Every index ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.
 // By product (a supervisor's scope and the filter of a product), by owner team (an agent's scope, the queue of a team; ADR-0025: "los índices de

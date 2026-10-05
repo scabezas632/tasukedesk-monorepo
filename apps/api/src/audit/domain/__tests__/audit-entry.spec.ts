@@ -48,6 +48,13 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // ADR-0035: where a ticket came from is kept as ids and one closed word (FOLLOW_UP or SPLIT). `originKind` is a privacy decision of this list: the
+  // contract of the only event that declares it (ticket-opened) bounds it to the two words, which the contract keys gate checks.
+  it('keeps where a ticket came from: the kind of origin, the ticket and the message (ids and a closed set), and nothing around them', () => {
+    const payload = { ticketId: 't-1', originKind: 'SPLIT', originTicketId: 't-0', originMessageId: 'm-0', originNote: 'the customer wrote please call me', origin: { kind: 'SPLIT' } };
+    expect(factsOf(payload)).toEqual({ ticketId: 't-1', originKind: 'SPLIT', originTicketId: 't-0', originMessageId: 'm-0' });
+  });
+
   // The reason a ticket was discarded is one of three words (ADR-0024) and the trail must keep it ("Emite TicketDiscarded ... que queda
   // en la auditoría"). The allowlist is by key name and global, so the contract of EVERY event that declares `reason` has to bound it:
   // the contract keys gate fails on a free text one.

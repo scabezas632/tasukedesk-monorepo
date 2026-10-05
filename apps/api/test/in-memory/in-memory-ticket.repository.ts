@@ -12,6 +12,10 @@ const sameKey = (row: TicketSnapshot, key: ExternalTicketKey): boolean => row.pr
 /** The unique index of intake: (product, source, external id) of the tickets that have an external id. A ticket in triage has no product, and `null` is a value of the key. */
 const sameIntakeKey = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.externalId !== null && a.externalId === b.externalId && a.productId === b.productId && a.source === b.source;
 
+const sameFollowUp = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin?.kind === 'FOLLOW_UP' && b.origin?.kind === 'FOLLOW_UP' && a.origin.ticketId === b.origin.ticketId;
+const sameSplit = (a: TicketSnapshot, b: TicketSnapshot): boolean =>
+  a.origin?.kind === 'SPLIT' && b.origin?.kind === 'SPLIT' && a.origin.ticketId === b.origin.ticketId && a.origin.messageId === b.origin.messageId;
+
 /** Same contract as the Mongo repository, including the unique key of idempotent intake and the canonical spelling of ids. */
 export class InMemoryTicketRepository implements TicketRepository {
   private readonly rows = new Map<string, TicketSnapshot>();
@@ -30,11 +34,26 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
   }
 
+  findFollowUpOf(ticketId: string): Promise<Option<Ticket>> {
+    const id = canonicalUuid(ticketId);
+    const row = id === undefined ? undefined : [...this.rows.values()].find((r) => r.origin?.kind === 'FOLLOW_UP' && r.origin.ticketId === id);
+    return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
+  }
+
+  findSplitOf(ticketId: string, messageId: string): Promise<Option<Ticket>> {
+    const [ticket, message] = [canonicalUuid(ticketId), canonicalUuid(messageId)];
+    const row = ticket === undefined || message === undefined ? undefined : [...this.rows.values()].find((r) => r.origin?.kind === 'SPLIT' && r.origin.ticketId === ticket && r.origin.messageId === message);
+    return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
+  }
+
   save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     const snapshot = ticket.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Ticket', snapshot.id)));
     const others = [...this.rows.values()].filter((r) => r.id !== snapshot.id);
     if (others.some((r) => sameIntakeKey(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('EXTERNAL_ID')));
+    // The unique keys of a follow-up (one per ticket) and of a split (one per message of a ticket), as the partial indexes of the Mongo store say.
+    if (others.some((r) => sameFollowUp(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('FOLLOW_UP')));
+    if (others.some((r) => sameSplit(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('SPLIT')));
     // A fault is a rejected promise, as a driver's error is, never an exception thrown before there is a promise.
     if (others.some((r) => r.number === snapshot.number)) return Promise.reject(new Error('E11000 duplicate key: ticket number'));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
