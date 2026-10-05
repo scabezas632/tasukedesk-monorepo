@@ -6,6 +6,12 @@ const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /** Where a ticket came from (docs/03). Slack is not an intake source: ADR-0033 is only a proposal. */
 const source = z.enum(['WEB', 'EMAIL', 'API']);
 
+/** The categories of status (ADR-0002, golden rule 5): what an event says of a status, never its name. */
+const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+/** Why a ticket was discarded (ADR-0024): a closed set, so that the audit trail can keep it. */
+const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
+const workflowVersion = z.number().int().min(1);
+
 /**
  * Payload contract of the ticketing events (outbox, ADR-0021). Strict on purpose: a message body, a contact's name or
  * address, a ticket number and the sender's `externalId` are text somebody wrote, so a key that is not listed here makes the
@@ -30,4 +36,14 @@ export const ticketingEventSchemas = {
   'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('INTERNAL') }),
   /** `from` is the previous assignee, `null` when the ticket had none. There is no event for removing an assignee yet. */
   'ticketing.ticket-assigned': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
+  /**
+   * A ticket moved along its workflow (docs/04, ADR-0027). The two statuses by id, and `from` and `to` are their CATEGORIES (the same
+   * pair the audit trail keeps for any change of state): analytics and automations work on categories, never on names (golden rule 5).
+   * `workflowVersion` is the version the ticket runs on, which does not change when it moves.
+   */
+  'ticketing.ticket-status-changed': z.strictObject({ ticketId: id, productId: id, fromStatusId: id, toStatusId: id, from: statusCategory, to: statusCategory, workflowVersion }),
+  /** The ticket left the workflow for the system state `DISCARDED` (ADR-0024): why, and the status it was in. The customer is not told. */
+  'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id, reason: discardReason, previousStatusId: id }),
+  /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
+  'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
 } as const;

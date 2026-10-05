@@ -5,6 +5,7 @@ const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const OTHER_STATUS = '00000000-0000-7000-8000-0000000000c2';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
@@ -15,6 +16,9 @@ const valid = {
   'ticketing.customer-message-added': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' },
   'ticketing.internal-note-added': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL' },
   'ticketing.ticket-assigned': { ticketId: TICKET, productId: PRODUCT, from: null, to: AGENT },
+  'ticketing.ticket-status-changed': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 },
+  'ticketing.ticket-discarded': { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS },
+  'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -61,6 +65,46 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
   it('fixes the visibility of each message event: a customer message is PUBLIC and a note is INTERNAL, nothing else', () => {
     expect(ticketingEventSchemas['ticketing.customer-message-added'].safeParse({ ...valid['ticketing.customer-message-added'], visibility: 'INTERNAL' }).success).toBe(false);
     expect(ticketingEventSchemas['ticketing.internal-note-added'].safeParse({ ...valid['ticketing.internal-note-added'], visibility: 'PUBLIC' }).success).toBe(false);
+  });
+
+  // The audit trail keeps `from` and `to` (the categories here) and every key that ends in `Id`; all of them are closed sets or ids.
+  describe('ticket-status-changed (ids of the two statuses, their categories, the workflow version: never a status name)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-status-changed'];
+    const event = valid['ticketing.ticket-status-changed'];
+
+    it.each([['NEW'], ['OPEN'], ['WAITING_CUSTOMER'], ['ON_HOLD'], ['SOLVED'], ['CLOSED']])('takes %s as a category on either side', (category) => {
+      expect(schema.safeParse({ ...event, from: category, to: category }).success).toBe(true);
+    });
+
+    it.each([
+      ['a category outside the fixed set', { to: 'DONE' }],
+      ['a category in lower case', { from: 'open' }],
+      ['the name of a status instead of a category', { to: 'En progreso' }],
+      ['a status id that is not a UUID', { toStatusId: 'En progreso' }],
+      ['a workflow version of zero', { workflowVersion: 0 }],
+      ['a missing target', { toStatusId: undefined }],
+    ])('refuses %s', (_, override) => {
+      expect(schema.safeParse({ ...event, ...override }).success).toBe(false);
+    });
+  });
+
+  describe('ticket-discarded (the reason is one of the three of ADR-0024 and the status the ticket had; no free text)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-discarded'];
+    const event = valid['ticketing.ticket-discarded'];
+
+    it.each([['SPAM'], ['AUTOMATED'], ['NOT_SUPPORT']])('takes the reason %s', (reason) => {
+      expect(schema.safeParse({ ...event, reason }).success).toBe(true);
+    });
+
+    it.each([['spam'], ['OTHER'], ['a customer wrote please call me'], ['']])('refuses the reason %j: it is a closed set, and the audit trail keeps it', (reason) => {
+      expect(schema.safeParse({ ...event, reason }).success).toBe(false);
+    });
+  });
+
+  it('ticket-restored says which status the ticket went back to and on which workflow version, and refuses a version of zero', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-restored'];
+    expect(schema.safeParse(valid['ticketing.ticket-restored']).success).toBe(true);
+    expect(schema.safeParse({ ...valid['ticketing.ticket-restored'], workflowVersion: 0 }).success).toBe(false);
   });
 
   it('refuses an assignment to nobody: unassigning is not an event of this slice', () => {

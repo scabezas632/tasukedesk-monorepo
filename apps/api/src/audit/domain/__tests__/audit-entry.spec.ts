@@ -48,6 +48,17 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // The reason a ticket was discarded is one of three words (ADR-0024) and the trail must keep it ("Emite TicketDiscarded ... que queda
+  // en la auditoría"). The allowlist is by key name and global, so the contract of EVERY event that declares `reason` has to bound it:
+  // the contract keys gate fails on a free text one.
+  it('keeps the reason of a discard, the statuses a ticket moved between and their categories (ids and closed sets)', () => {
+    const payload = {
+      ticketId: 't-1', productId: 'p-1', reason: 'SPAM', previousStatusId: 's-1', fromStatusId: 's-1', toStatusId: 's-2', from: 'NEW', to: 'OPEN', workflowVersion: 2,
+      comment: 'it was spam', summary: 'x',
+    };
+    expect(factsOf(payload)).toEqual({ ticketId: 't-1', productId: 'p-1', reason: 'SPAM', previousStatusId: 's-1', fromStatusId: 's-1', toStatusId: 's-2', from: 'NEW', to: 'OPEN' });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });
