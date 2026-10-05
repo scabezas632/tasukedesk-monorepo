@@ -64,6 +64,21 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
   it('accepts a body of exactly the maximum', () => {
     expect(openTicketRequestSchema.safeParse({ body: 'x'.repeat(20_000) }).success).toBe(true);
   });
+
+  // The domain keeps an id, a name and an address trimmed, so the wire measures them trimmed and hands the trimmed text on (a test of the API ties the limits to the domain's).
+  it('measures the external id, the name and the address without their padding, and hands them on trimmed', () => {
+    const parsed = openTicketRequestSchema.parse({ body: ' x ', externalId: ` ${'x'.repeat(200)} `, requester: { email: '  jane@acme.example.com\n', displayName: ` ${'n'.repeat(200)}\t` } });
+    expect(parsed.body).toBe(' x '); // a body is kept exactly as it was written
+    expect([parsed.externalId, parsed.requester?.email, parsed.requester?.displayName]).toEqual(['x'.repeat(200), 'jane@acme.example.com', 'n'.repeat(200)]);
+  });
+
+  it.each([
+    ['an external id of blanks', { body: 'x', externalId: '   ' }],
+    ['a requester name of blanks', { body: 'x', requester: { email: 'j@a.example.com', displayName: '  ' } }],
+    ['an address of blanks', { body: 'x', requester: { email: '     ' } }],
+  ])('refuses %s: nothing is left once it is trimmed', (_, body) => {
+    expect(openTicketRequestSchema.safeParse(body).success).toBe(false);
+  });
 });
 
 describe('ticketMessageRequestSchema (a customer message, an internal note)', () => {

@@ -18,21 +18,23 @@ const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
  * contacts context. A customer on the widget sends none: their token says who they are. Only the length of the address is checked
  * here, on purpose: what an address is belongs to the contacts domain (`normalizeEmail`), which refuses a malformed one with a 422
  * `INVALID_TICKET_DATA` before anything is written, and a second validator on the wire would disagree with it (internationalized
- * domains, plus tags). The two lengths are tied together by a test of the API.
+ * domains, plus tags). The two lengths are tied together by a test of the API. The domain trims what it keeps (and keeps a name in NFC), so
+ * the wire measures the TRIMMED text too: 200 characters padded with blanks are 200 characters, not a request refused for its length. The
+ * document still says `maxLength` of the value itself, which is what a client may rely on.
  */
-const requester = z.strictObject({ email: z.string().min(3).max(254), displayName: z.string().min(1).max(200).optional() });
+const requester = z.strictObject({ email: z.string().trim().min(3).max(254), displayName: z.string().trim().normalize('NFC').min(1).max(200).optional() });
 
 /**
  * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
  * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
- * being quietly ignored. `externalId` is the sender's own id for the request: a retry with the same one answers the same ticket.
- * A backend must name the `requester`; for a customer it is not read.
+ * being quietly ignored. `externalId` is the sender's own id for the request: a retry with the same one answers the same ticket (it is
+ * trimmed, as the domain keeps it). A backend must name the `requester`; for a customer it is not read.
  */
 export const openTicketRequestSchema = z
   .strictObject({
     body,
-    externalId: z.string().min(1).max(200).optional(),
+    externalId: z.string().trim().min(1).max(200).optional(),
     topicId: id.optional(),
     requester: requester.optional(),
   })
