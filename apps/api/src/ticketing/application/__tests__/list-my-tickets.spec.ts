@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Ticket } from '../../domain/ticket.js';
+import type { TicketSnapshot } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
+import { ListMyTickets } from '../list-my-tickets.js';
+import type { ListMyTicketsQuery } from '../list-my-tickets.js';
+import { decodeTicketCursor, encodeTicketCursor } from '../ticket-cursor.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000cd';
+const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
+
+const jane = (override: Partial<Extract<ActorRef, { type: 'CONTACT' }>> = {}): ActorRef => ({ type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false, ...override });
+
+// ADR-0035 section 6: "mis tickets". The customer lists their own tickets, in the product of their token, with the pagination of the agents' list and the facts of their
+// view of a ticket without the messages: no status (conflict C14), assignee, team, counter or last activity. The scope is in the QUERY, and it is the actor's.
+describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)', () => {
+  let tickets: InMemoryTicketRepository;
+  let reader: InMemoryTicketListReader;
+  let list: ListMyTickets;
+  const ids = new FakeIdGenerator();
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  let sequence = 0;
+
+  const seed = async (override: Partial<TicketSnapshot> & { minutes?: number } = {}): Promise<string> => {
+    sequence += 1;
+    const { minutes = sequence, ...rest } = override;
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', sequence)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'API',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: ctx.nextId(),
+        },
+        ctx,
+      ),
+    );
+    const snapshot: TicketSnapshot = { ...opened.toSnapshot(), version: 0, createdAt: new Date(T0 + minutes * 60_000), ...rest };
+    expectOk(await tickets.save(Ticket.fromSnapshot(snapshot)));
+    return snapshot.id;
+  };
+  const run = (actor: ActorRef, query: Omit<ListMyTicketsQuery, 'actor'> = {}) => list.execute({ actor, ...query });
+
+  beforeEach(() => {
+    tickets = new InMemoryTicketRepository();
+    reader = new InMemoryTicketListReader(tickets);
+    list = new ListMyTickets(reader);
+  });
+
+  it('answers them newest first as the customer reads a ticket (id, number, when it was opened) and where it came from', async () => {
+    const [older, newer] = [await seed({ minutes: 1 }), await seed({ minutes: 2, origin: { kind: 'FOLLOW_UP', ticketId: '00000000-0000-7000-8000-0000000000a1' } })];
+    const page = expectOk(await run(jane()));
+    expect(page.items.map((i) => i.id)).toEqual([newer, older]);
+    expect(page.nextCursor).toBeNull();
+    expect(page.items[0]).toEqual({ id: newer, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 120_000), origin: { kind: 'FOLLOW_UP', ticketId: '00000000-0000-7000-8000-0000000000a1' } });
+    expect(page.items[1]).toMatchObject({ origin: null });
+    expect(JSON.stringify(page)).not.toMatch(/jane@acme|Jane|statusId|statusCategory|assigneeId|ownerTeamId|messageCount|lastMessageAt/);
+  });
+
+  it('only the tickets of that contact in that product: another customer\'s, and their own in another product, are never read', async () => {
+    const [own] = [await seed(), await seed({ contactId: OTHER_CONTACT }), await seed({ productId: OTHER_PRODUCT })];
+    expect(expectOk(await run(jane())).items.map((i) => i.id)).toEqual([own]);
+    expect(expectOk(await run(jane({ productId: OTHER_PRODUCT }))).items).toHaveLength(1);
+    expect(expectOk(await run(jane({ contactId: OTHER_CONTACT }))).items).toHaveLength(1);
+  });
+
+  it('does not widen the list for a company scope: it is the customer\'s own tickets until the scope is defined', async () => {
+    const own = await seed();
+    await seed({ contactId: OTHER_CONTACT });
+    expect(expectOk(await run(jane({ companyScope: true }))).items.map((i) => i.id)).toEqual([own]);
+  });
+
+  it('asks the store for the contact and the product of the actor, one ticket more than a page, and for nothing the customer typed', async () => {
+    const asked = vi.spyOn(reader, 'pageOfContact');
+    await run(jane(), { limit: 10 });
+    expect(asked.mock.calls[0]?.[0]).toEqual({ contactId: JANE, productId: PRODUCT, limit: 11 });
+  });
+
+  it('pages like the agents\' list: 25 by default, a cursor to the rest, none on the last page, and every ticket once', async () => {
+    for (let i = 0; i < 27; i += 1) await seed({ minutes: i });
+    const first = expectOk(await run(jane()));
+    expect(first.items).toHaveLength(25);
+    expect(first.nextCursor).not.toBeNull();
+    const second = expectOk(await run(jane(), { cursor: first.nextCursor as string }));
+    expect(second.items).toHaveLength(2);
+    expect(second.nextCursor).toBeNull();
+    expect(new Set([...first.items, ...second.items].map((i) => i.id)).size).toBe(27);
+    const last = first.items[24]!;
+    expect(decodeTicketCursor(first.nextCursor as string).unwrap()).toEqual({ createdAt: last.createdAt, id: last.id });
+  });
+
+  it.each([[0], [101], [1.5], [Number.NaN]])('refuses a limit of %s, and a cursor that is not one the API made, reading nothing', async (limit) => {
+    const asked = vi.spyOn(reader, 'pageOfContact');
+    expect(expectErr(await run(jane(), { limit }), InvalidTicketQueryError).field).toBe('limit');
+    expect(expectErr(await run(jane(), { cursor: 'not a cursor' }), InvalidTicketQueryError).field).toBe('cursor');
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('does not let a cursor of one\'s own widen what the customer sees', async () => {
+    await seed({ contactId: OTHER_CONTACT });
+    const own = await seed();
+    const farFuture = encodeTicketCursor({ createdAt: new Date(T0 + 365 * 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff' });
+    expect(expectOk(await run(jane(), { cursor: farFuture })).items.map((i) => i.id)).toEqual([own]);
+  });
+
+  // Golden rule 9: the policy is in the use case. The guard of the route lets in a customer only, and this is the second wall: nobody else has "my tickets".
+  it.each<[string, ActorRef]>([
+    ['an agent', { type: 'AGENT', agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM] }],
+    ['a service, even with tickets:read', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
+    ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+  ])('refuses %s: "my tickets" are a customer\'s, and nothing is read', async (_, actor) => {
+    await seed();
+    const asked = vi.spyOn(reader, 'pageOfContact');
+    expectErr(await run(actor), TicketListNotAllowedError);
+    expect(asked).not.toHaveBeenCalled();
+  });
+});

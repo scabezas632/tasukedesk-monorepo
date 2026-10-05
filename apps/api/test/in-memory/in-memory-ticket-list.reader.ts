@@ -1,4 +1,4 @@
-import type { TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketRow, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -23,6 +23,13 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
     messageCount: snapshot.messageCount,
   };
 };
+
+const customerRowOf = (snapshot: TicketSnapshot): CustomerTicketRow => ({
+  id: snapshot.id,
+  number: snapshot.number,
+  createdAt: snapshot.createdAt,
+  origin: snapshot.origin === null ? null : { kind: snapshot.origin.kind, ticketId: snapshot.origin.ticketId },
+});
 
 /**
  * The same contract as the Mongo list reader, over the rows of the in-memory ticket repository: the scope and the filters decide which
@@ -49,5 +56,19 @@ export class InMemoryTicketListReader implements TicketListReader {
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
       .slice(0, criteria.limit);
     return Promise.resolve(rows.map(rowOf));
+  }
+
+  /** The customer's pages: the contact and the product decide which tickets are rows at all, and a value that is not an id answers nothing, like the store. */
+  pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]> {
+    const [contact, product] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
+    const { after } = criteria;
+    if (contact === undefined || product === undefined || (after !== undefined && canonicalUuid(after.id) === undefined)) return Promise.resolve([]);
+    const rows = this.tickets
+      .snapshots()
+      .filter((s) => s.state.type === 'PRODUCT' && s.contactId === contact && s.productId === product)
+      .filter((s) => after === undefined || s.createdAt.getTime() < after.createdAt.getTime() || (s.createdAt.getTime() === after.createdAt.getTime() && s.id < after.id))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+      .slice(0, criteria.limit);
+    return Promise.resolve(rows.map(customerRowOf));
   }
 }

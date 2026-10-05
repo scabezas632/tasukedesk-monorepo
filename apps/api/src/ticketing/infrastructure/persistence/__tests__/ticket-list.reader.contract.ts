@@ -198,6 +198,124 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       expect(await page()).toEqual([visible]);
     });
 
+    // ADR-0035 section 6: the customer lists their own tickets. The scope is the contact AND the product of their token, in the query; the facts are the customer's
+    // (ADR-0034 section 6): no status, assignee, team, counters, last activity or message; and where a ticket came from, by id.
+    describe('pageOfContact: the tickets of a customer, in the product of their token', () => {
+      const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000cd';
+      const FROM = '00000000-0000-7000-8000-0000000000a1';
+      const FROM_MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+      const mine = async (criteria: Partial<Parameters<TicketListReader['pageOfContact']>[0]> = {}) =>
+        world.reader.pageOfContact({ contactId: CONTACT, productId: PRODUCT_A, limit: 50, ...criteria });
+      const idsOf = async (criteria: Partial<Parameters<TicketListReader['pageOfContact']>[0]> = {}): Promise<string[]> => (await mine(criteria)).map((row) => row.id);
+
+      it('answers the tickets of the contact newest first, as the id, the number, when it was opened and where it came from: nothing else', async () => {
+        const [first, second] = [await seed({ minutes: 1 }), await seed({ minutes: 2, origin: { kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE } })];
+        const rows = await mine();
+        expect(rows.map((r) => r.id)).toEqual([second, first]);
+        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null });
+        expect(rows[0]?.origin).toEqual({ kind: 'SPLIT', ticketId: FROM }); // the ticket it came from, by id: not the message
+        expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt`));
+      });
+
+      it('says a follow-up came from the ticket it continues', async () => {
+        const followUp = await seed({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } });
+        expect((await mine())[0]).toMatchObject({ id: followUp, origin: { kind: 'FOLLOW_UP', ticketId: FROM } });
+      });
+
+      it('never answers the tickets of another contact, nor those of the same contact in another product: the token of a product opens nothing of another', async () => {
+        const own = await seed();
+        await seed({ contactId: OTHER_CONTACT });
+        await seed({ productId: PRODUCT_B });
+        expect(await idsOf()).toEqual([own]);
+        expect(await idsOf({ contactId: OTHER_CONTACT })).toHaveLength(1);
+        expect(await idsOf({ productId: PRODUCT_B })).toHaveLength(1);
+        expect(await idsOf({ contactId: '00000000-0000-7000-8000-0000000000ce' })).toEqual([]);
+      });
+
+      it('lists tickets in a workflow only, whatever their category (CLOSED and SOLVED too): not a discarded ticket (ADR-0024) and not one in triage', async () => {
+        const [fresh, solved, closed] = [
+          await seed({ minutes: 1 }),
+          await seed({ minutes: 2, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'SOLVED', workflowVersion: 1 } }),
+          await seed({ minutes: 3, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'CLOSED', workflowVersion: 1 } }),
+        ];
+        await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } });
+        await seed({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
+        expect(await idsOf()).toEqual([closed, solved, fresh]);
+      });
+
+      it('is the rule of the policy for every contact and ticket: whoever the policy shows a ticket to as its customer sees it in the list when it is in a workflow, and nobody else', async () => {
+        for (const [contactId, productId] of [[CONTACT, PRODUCT_A], [CONTACT, PRODUCT_B], [OTHER_CONTACT, PRODUCT_A]] as const) await seed({ contactId, productId });
+        const all = world.tickets;
+        const actors: ActorRef[] = [
+          { type: 'CONTACT', contactId: CONTACT, productId: PRODUCT_A, companyScope: false },
+          { type: 'CONTACT', contactId: CONTACT, productId: PRODUCT_B, companyScope: true }, // a company scope does not widen it
+          { type: 'CONTACT', contactId: OTHER_CONTACT, productId: PRODUCT_A, companyScope: false },
+          { type: 'CONTACT', contactId: OTHER_CONTACT, productId: PRODUCT_B, companyScope: false },
+        ];
+        for (const actor of actors) {
+          const { contactId, productId } = actor as { contactId: string; productId: string };
+          const listed = new Set(await idsOf({ contactId, productId }));
+          const seeAll = scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []));
+          const tickets = await world.reader.page({ scope: seeAll, limit: 50 });
+          const expected = new Set<string>();
+          for (const row of tickets) if (policy.viewerOf(actor, (await all.findById(row.id)).unwrap()).isSome()) expected.add(row.id);
+          expect(listed).toEqual(expected);
+        }
+      });
+
+      describe('keyset pagination on (createdAt, id), newest first', () => {
+        it('walks the whole list page by page: every ticket once, in the same order as one big page', async () => {
+          for (let i = 0; i < 7; i += 1) await seed({ minutes: i });
+          const whole = await idsOf();
+          const collected: string[] = [];
+          let after: TicketListCriteria['after'];
+          for (let guard = 0; guard < 10; guard += 1) {
+            const rows = await mine({ limit: 3, ...(after === undefined ? {} : { after }) });
+            if (rows.length === 0) break;
+            collected.push(...rows.map((r) => r.id));
+            const last = rows[rows.length - 1];
+            after = { createdAt: last!.createdAt, id: last!.id };
+          }
+          expect(collected).toEqual(whole);
+          expect(new Set(collected).size).toBe(7);
+        });
+
+        it('breaks a tie of instants by id, descending, without losing or repeating a ticket across the page that splits the tie', async () => {
+          for (let i = 0; i < 5; i += 1) await seed({ minutes: 10 });
+          const whole = await idsOf();
+          expect(whole).toEqual([...whole].sort().reverse());
+          const first = await mine({ limit: 2 });
+          const last = first[1]!;
+          const second = await mine({ limit: 10, after: { createdAt: last.createdAt, id: last.id } });
+          expect([...first.map((r) => r.id), ...second.map((r) => r.id)]).toEqual(whole);
+        });
+
+        it('is not moved by what happens to the tickets between pages: one that is assigned or answered keeps its place', async () => {
+          const [oldest, middle, newest] = [await seed({ minutes: 1 }), await seed({ minutes: 2 }), await seed({ minutes: 3 })];
+          const first = await mine({ limit: 1 });
+          expect(first.map((r) => r.id)).toEqual([newest]);
+          const moved = (await world.tickets.findById(oldest)).unwrap();
+          expectOk(moved.assign(ADA, 'NEW', ctx));
+          expectOk(moved.acceptMessage('NEW', ctx));
+          expectOk(await world.tickets.save(moved));
+          expect((await mine({ limit: 10, after: { createdAt: first[0]!.createdAt, id: first[0]!.id } })).map((r) => r.id)).toEqual([middle, oldest]);
+        });
+
+        it('answers at most `limit` rows, and fewer when there are fewer', async () => {
+          for (let i = 0; i < 4; i += 1) await seed();
+          expect(await mine({ limit: 3 })).toHaveLength(3);
+          expect(await mine({ limit: 50 })).toHaveLength(4);
+        });
+      });
+
+      it('answers nothing for a contact or a product that is not an id, and for a cursor whose id is not one, never a fault', async () => {
+        await seed();
+        expect(await idsOf({ contactId: 'jane' })).toEqual([]);
+        expect(await idsOf({ productId: 'ibu' })).toEqual([]);
+        expect(await idsOf({ after: { createdAt: new Date(T0 + 3_600_000), id: 'not-a-uuid' } })).toEqual([]);
+      });
+    });
+
     describe('keyset pagination on (createdAt, id), newest first', () => {
       it('walks the whole list page by page: every ticket once, in the same order as one big page', async () => {
         for (let i = 0; i < 7; i += 1) await seed({ minutes: i });

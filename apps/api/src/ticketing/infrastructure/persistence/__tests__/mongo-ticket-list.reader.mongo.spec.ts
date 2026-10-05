@@ -14,10 +14,10 @@ import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outb
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
-import type { TicketListCriteria, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, TicketListCriteria, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
-import { MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, ticketListFilter } from '../mongo-ticket-list.reader.js';
+import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, ticketListFilter } from '../mongo-ticket-list.reader.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
@@ -172,8 +172,70 @@ describe('MongoTicketListReader', () => {
         { ownerTeamId: 1, createdAt: -1, _id: -1 },
         { assigneeId: 1, createdAt: -1, _id: -1 },
         { productId: 1, statusCategory: 1, createdAt: -1, _id: -1 },
+        { contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
       ]) expect(keys).toContain(JSON.stringify(key));
       expect(keys).not.toContain(JSON.stringify({ ownerTeamId: 1 }));
+    });
+  });
+
+  // ADR-0035 section 6: the customer's pages read through an index that starts with the two equalities and ends in the order of the page, so the planner reads the
+  // customer's tickets in order and stops at the limit: never a scan and never a sort of what it found.
+  describe('my tickets: the query of the customer is answered by an index, in order, and reads what a customer may see', () => {
+    const CONTACT_ID = '00000000-0000-7000-8000-0000000000c9';
+    const plan = async (criteria: Omit<ContactTicketListCriteria, 'limit'>): Promise<string> => {
+      const filter = contactTicketListFilter({ ...criteria, limit: 25 });
+      expect(filter).toBeDefined();
+      const explained = (await tickets.collection.find(filter as object, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+      return JSON.stringify(explained.queryPlanner.winningPlan);
+    };
+
+    it.each<[string, Omit<ContactTicketListCriteria, 'limit'>]>([
+      ['the first page', { contactId: CONTACT_ID, productId: PRODUCT_A }],
+      ['the second page', { contactId: CONTACT_ID, productId: PRODUCT_A, after: { createdAt: new Date('2026-06-01T12:30:00.000Z'), id: '00000000-0000-7000-8000-000000000100' } }],
+    ])('%s: an index scan, no collection scan and no sort stage', async (_, criteria) => {
+      await reset();
+      const text = await plan(criteria);
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
+      expect(text).not.toContain('"stage":"SORT"');
+      expect(text).toContain('contactId_1_productId_1_createdAt_-1__id_-1');
+    });
+
+    it('answers no query at all for a contact, a product or a cursor that is not an id', () => {
+      const ok = { contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 };
+      expect(contactTicketListFilter(ok)).toBeDefined();
+      for (const bad of [{ contactId: 'jane' }, { productId: 'ibu' }, { after: { createdAt: new Date(0), id: 'not-a-uuid' } }]) expect(contactTicketListFilter({ ...ok, ...bad })).toBeUndefined();
+    });
+
+    it('does not read the contact snapshot, the status or the counters: the projection leaves them out and the rows have none', async () => {
+      await reset();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      expectOk(
+        await repository.save(
+          expectOk(
+            Ticket.open(
+              {
+                number: expectOk(TicketNumber.of('IBU', 1)),
+                productId: PRODUCT_A,
+                ownerTeamId: TEAM_1,
+                statusId: STATUS_NEW,
+                workflowVersion: 1,
+                source: 'API',
+                contactId: CONTACT_ID,
+                contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+                firstMessageId: ctx.nextId(),
+              },
+              ctx,
+            ),
+          ),
+        ),
+      );
+      const asked = vi.spyOn(tickets.collection, 'find');
+      const rows = await reader.pageOfContact({ contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 });
+      expect(rows).toHaveLength(1);
+      expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: CUSTOMER_TICKET_LIST_PROJECTION });
+      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin']);
+      expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|statusId|messageCount`));
     });
   });
 });

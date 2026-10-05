@@ -145,3 +145,6 @@ TicketSchema.index({ productId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ ownerTeamId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ assigneeId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ productId: 1, statusCategory: 1, createdAt: -1, _id: -1 });
+// "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
+// the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
+TicketSchema.index({ contactId: 1, productId: 1, createdAt: -1, _id: -1 });

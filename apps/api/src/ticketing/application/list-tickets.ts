@@ -7,6 +7,7 @@ import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ti
 import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import { decodeTicketCursor, encodeTicketCursor } from './ticket-cursor.js';
+import type { TicketCursor } from './ticket-cursor.js';
 
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;
@@ -33,6 +34,15 @@ export interface TicketPage {
 }
 
 export type ListTicketsError = TicketListNotAllowedError | InvalidTicketQueryError;
+
+/** The size of a page (1 to 100, 25 by default) and where it starts: the two things the list of the agents and "my tickets" of a customer share. */
+export function pageOf(query: { readonly limit?: number; readonly cursor?: string }): Result<{ limit: number; after: TicketCursor | undefined }, InvalidTicketQueryError> {
+  const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) return Err(new InvalidTicketQueryError('limit'));
+  if (query.cursor === undefined) return Ok({ limit, after: undefined });
+  const cursor = decodeTicketCursor(query.cursor);
+  return cursor.isNone() ? Err(new InvalidTicketQueryError('cursor')) : Ok({ limit, after: cursor.unwrap() });
+}
 
 /**
  * "Consultas" of docs/04 (the personal inbox, the queue of a team): the tickets an agent may see, newest first, a page at a time. What an agent
@@ -62,14 +72,9 @@ export class ListTickets {
   }
 
   private criteriaOf(query: ListTicketsQuery, agentId: string): Result<Omit<TicketListCriteria, 'scope'>, InvalidTicketQueryError> {
-    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) return Err(new InvalidTicketQueryError('limit'));
-    let after: TicketListCriteria['after'];
-    if (query.cursor !== undefined) {
-      const cursor = decodeTicketCursor(query.cursor);
-      if (cursor.isNone()) return Err(new InvalidTicketQueryError('cursor'));
-      after = cursor.unwrap();
-    }
+    const paged = pageOf(query);
+    if (paged.isErr()) return paged;
+    const { limit, after } = paged.unwrap();
     const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
     if (query.productId !== undefined && productId === undefined) return Err(new InvalidTicketQueryError('productId'));
     const ownerTeamId = query.ownerTeamId === undefined ? undefined : canonicalUuid(query.ownerTeamId);

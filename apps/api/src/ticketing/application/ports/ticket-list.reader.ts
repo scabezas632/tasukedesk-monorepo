@@ -1,5 +1,5 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import type { TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketCursor } from '../ticket-cursor.js';
 
 /**
@@ -56,10 +56,45 @@ export interface TicketListRow {
 }
 
 /**
+ * Which tickets a customer lists (ADR-0035 section 6): their own, in the product of their token. Both come from the actor and are part of the QUERY: a company
+ * scope does not widen it, a cursor of one's own cannot, and no filter of an agent applies (the status of a ticket is not the customer's to see: conflict C14).
+ */
+export interface ContactTicketListCriteria {
+  readonly contactId: string;
+  readonly productId: string;
+  readonly after?: TicketCursor;
+  readonly limit: number;
+}
+
+/** Where a ticket came from, by the id of the ticket only: the customer needs to know which conversation it continues, not which message of it was split. */
+export interface CustomerTicketOrigin {
+  readonly kind: TicketOriginKind;
+  readonly ticketId: string;
+}
+
+/**
+ * What a customer reads of a ticket in their list: ADR-0034 section 6 without the messages. The customer's view of a ticket has an id, a number and the
+ * instant it was opened; and no status, assignee, team, counter or time of the last activity (each would tell them how many internal notes there are, or when
+ * one was added). The origin is the one addition (ADR-0035): which ticket this one continues or was split from.
+ */
+export interface CustomerTicketRow {
+  readonly id: string;
+  readonly number: string;
+  readonly createdAt: Date;
+  readonly origin: CustomerTicketOrigin | null;
+}
+
+/**
  * The read side of the ticket list. The scope is part of the query, never a filter on the rows it returns: what the agent may not see
  * is never read. The order is `(createdAt, id)` newest first, which no write changes, so a page is the same page whatever happens to
  * the tickets meanwhile. It answers at most `limit` rows, as many as there are when fewer.
  */
 export interface TicketListReader {
   page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]>;
+  /**
+   * The same pages for the customer: their own tickets in the product of their token, in a workflow (a discarded ticket is in no list, ADR-0024, and one in
+   * triage has no product), newest first, as `CustomerTicketRow`s. The contact and the product are the query's, so the tickets of another customer, or of the
+   * same customer in another product, are never read. An id that is not an id answers nothing.
+   */
+  pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]>;
 }

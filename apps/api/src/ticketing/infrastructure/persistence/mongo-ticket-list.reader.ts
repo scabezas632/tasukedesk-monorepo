@@ -1,9 +1,9 @@
 import type { Model } from 'mongoose';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { TicketListCriteria, TicketListReader, TicketListRow } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketRow, TicketListCriteria, TicketListReader, TicketListRow } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import type { TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /** The order of the list: newest first, the id breaking a tie of instants. Both never change, so a page is the same page whatever happens to the tickets. */
@@ -77,8 +77,46 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
   };
 };
 
+/** What the store reads of a ticket for the customer's list: the id, the number, the instant and the origin. The contact snapshot, the status, the counters and the rest are never read. */
+export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1 } as const;
+
+/**
+ * The query of a page of a customer's tickets (ADR-0035 section 6), or `undefined` when nothing can match (a contact, a product or a cursor that is not an id,
+ * which the BSON conversion would throw on). The contact AND the product are the query's, never a filter on its rows: a ticket is the customer's when it is theirs
+ * and in the product of their token, which is `TicketAccessPolicy.viewerOf` for a contact (a contract test checks it against the policy). Only product tickets
+ * in a workflow are listed: a discarded one is in no list (ADR-0024) and one in triage has no product. The keyset is `(createdAt, _id)` descending.
+ */
+export function contactTicketListFilter(criteria: ContactTicketListCriteria): Clause | undefined {
+  const [contactId, productId] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
+  if (contactId === undefined || productId === undefined) return undefined;
+  const clauses: Clause[] = [{ contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT' }];
+  if (criteria.after !== undefined) {
+    const { createdAt } = criteria.after;
+    const id = canonicalUuid(criteria.after.id);
+    if (id === undefined) return undefined;
+    clauses.push({ $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: toBinary(id) } }] });
+  }
+  return { $and: clauses };
+}
+
+const customerRowOf = (doc: TicketDoc): CustomerTicketRow => ({
+  id: fromBinary(doc._id),
+  number: doc.number,
+  createdAt: doc.createdAt,
+  // A ticket stored before ADR-0035 has no `origin` field: that is no origin.
+  origin: doc.origin === undefined || doc.origin === null ? null : { kind: doc.origin.kind as TicketOriginKind, ticketId: fromBinary(doc.origin.ticketId) },
+});
+
 export class MongoTicketListReader implements TicketListReader {
   constructor(private readonly tickets: Model<TicketDoc>) {}
+
+  async pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]> {
+    const filter = contactTicketListFilter(criteria);
+    if (filter === undefined) return [];
+    // The driver's collection, like `page`: Mongoose cannot compare a BSON UUID with `$lt`, and the keyset needs it on `_id`.
+    const docs = await this.tickets.collection.find(filter, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: criteria.limit }).toArray();
+    return (docs as unknown as TicketDoc[]).map(customerRowOf);
+  }
 
   async page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
     const filter = ticketListFilter(criteria);
