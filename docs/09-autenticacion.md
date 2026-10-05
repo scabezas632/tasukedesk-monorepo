@@ -32,6 +32,21 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
   de token en como máximo 15 minutos; el acceso por Slack (por correo verificado) se corta al
   desactivar el agente, lo que siempre debe hacerse.
 
+**Intercambio de tokens** (`POST /v1/auth/exchange`, ADR-0016): el token de un proveedor configurado se cambia por un token de
+agente de Tasuke de 15 minutos, sin refresh. Cuenta a sus llamadores (60 peticiones por 60 segundos por dirección; 429 con
+`Retry-After`, antes de leer el cuerpo ni verificar nada; ver [07](07-requisitos-no-funcionales.md)) y deja su rastro en la
+auditoría: `identity.token-exchanged` (agente y proveedor) cuando entra un agente activo, e `identity.token-exchange-rejected`
+(proveedor y razón cerrada) cuando el proveedor respaldó una identidad que ningún agente activo tiene; un token que no verifica
+solo se registra con una razón constante. Nunca el token, el sujeto ni los claims. El evento se registra antes de emitir el token.
+La rotación de la clave que firma estos tokens (`kid`) no está construida: hay una sola clave.
+
+**Quién llama:** `GET /v1/me` dice quién es el agente (nombre, si está activo, marca de plataforma, roles por producto y equipos,
+todo cargado de Tasuke para esa petición) o el cliente (su nombre y el producto de su token). Una API key no es una persona: 401.
+
+**Administración:** crear agentes, vincular identidades, otorgar y revocar roles de producto, dar y quitar la marca de plataforma y
+desactivar agentes se hace por la API (`/v1/agents`, ver [04](04-casos-de-uso.md)), solo con el token de un `PLATFORM_ADMIN`;
+nadie administra sus propios roles ni se desactiva a sí mismo (ADR-0026).
+
 ## Panel (Nuxt como BFF)
 
 El servidor de Nuxt hace el login y guarda la sesión en una cookie cifrada `httpOnly`. El
@@ -59,3 +74,10 @@ sin redirecciones y con un tope de 64 KiB.
 
 API keys por producto con permisos acotados, guardadas hasheadas, rotables y revocables.
 Nunca se usan desde el navegador.
+
+Se administran por la API (`/v1/api-keys`, ver [04](04-casos-de-uso.md)), solo con el token de un `PLATFORM_ADMIN`: ni un
+`PRODUCT_ADMIN` del producto ni una API key (con los alcances que tenga) las crean, leen o revocan. La clave en claro
+(`tsk_<prefijo>_<secreto>`) aparece **solo** en la respuesta 201 de la creación, que no se guarda en cachés (`no-store`): se guarda
+únicamente su hash, y el listado muestra el prefijo, nunca el secreto ni el hash; no está en un evento, en la auditoría ni en un
+log. Una clave perdida se revoca y se reemplaza (rotar es crear la nueva, cambiar al llamador y revocar la vieja); revocada, deja
+de autenticar de inmediato con el mismo 401 genérico.

@@ -10,6 +10,10 @@ mensajes públicos entrantes del cliente.
   dependencias entre capas (ADR-0022).
 - Autenticación: proveedor de usuarios del producto, sesión BFF en Nuxt, API keys, token JWT del
   cliente firmado por el producto (ADR-0023).
+- Administración de identidad por la API (agentes, roles, marca de plataforma y claves de API), `GET /v1/me` y el intercambio de
+  tokens auditado y con límite de tasa; el panel que la consume, y la API de productos, equipos y flujos, vienen después.
+  Pendientes de decisión: compartir los contadores del límite entre réplicas, rotar la clave que firma los tokens de agente y si un
+  `PRODUCT_ADMIN` puede leer los agentes de su producto.
 - `products`: producto con valores iniciales (estados, flujo simple, prioridades; ADR-0020), equipos con
   `level` (nivel 1 = mesa de ayuda, ADR-0019), estados con categorías, temas.
 - Outbox: eventos persistidos en la misma transacción que el agregado, con despachador en proceso

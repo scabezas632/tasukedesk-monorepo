@@ -94,6 +94,10 @@ que no contienen datos personales (regla de oro 7). Detalle en
   `assigneeId` y `productId + statusCategory`. El alcance de visibilidad se aplica dentro de la
   consulta, nunca después de leer la página. La lectura usa el driver (Mongoose no compara
   UUID con `$lt`) y devuelve una proyección fija, sin cuerpos de mensajes.
+- Listados de agentes y de claves de API (slice 8a): páginas por clave sobre `_id` (UUIDv7), el más nuevo primero, con el cursor y
+  los límites compartidos (25 por defecto, de 1 a 100) y una lectura con su propia proyección, que no lee el correo del agente, el
+  sujeto de una identidad ni el hash de una clave. El filtro por producto tiene un índice que termina en ese orden
+  (`memberships.productId + _id` para los agentes, `productId + _id` para las claves).
 - El ticket de producto guarda la categoría de estado desnormalizada (`statusCategory`) para
   filtrar y para evaluar las reglas sin consultar el catálogo; un ticket descartado guarda
   `discard` (motivo, fecha y lugar previo) y no tiene estado de flujo.
@@ -119,7 +123,15 @@ varias réplicas sin duplicados. No se usan delays del broker (ver ADR-0006).
 ## Auditoría
 
 El timeline de auditoría es una proyección (`audit_entries`, contexto `audit`) alimentada por los
-eventos del outbox, solo de escritura incremental. Detalle y retención pendiente en ADR-0021.
+eventos del outbox, solo de escritura incremental. Detalle y retención pendiente en ADR-0021. Lo que no cambia
+ningún agregado (el intercambio de tokens, ADR-0016) registra sus eventos con un `EventRecorder`, que escribe en el
+outbox con versión de agregado 0 y valida el contrato del evento antes de escribir.
+
+## Límite de tasa
+
+El intercambio de tokens (`POST /v1/auth/exchange`), el único endpoint que cualquiera alcanza antes de autenticarse, cuenta a sus
+llamadores: un guard con el puerto `RateLimiter` (adaptador en memoria, ventana fija por dirección de cliente, por proceso). Ver
+[07](07-requisitos-no-funcionales.md). Compartir los contadores entre réplicas es una decisión de despliegue que no está tomada.
 
 ## Lectura y estadísticas
 

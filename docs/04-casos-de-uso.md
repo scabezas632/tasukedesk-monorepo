@@ -64,10 +64,46 @@ Contactos (ADR-0032): `ResolveContact` (interno, la cadena de resolución de doc
 producto que conoce al contacto. `PRODUCT_ADMIN` también configura cómo el producto verifica a sus
 clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-0023).
 
+### Administración de identidad por la API (slice 8a)
+
+Es la primera API que necesita el panel (ADR-0016: el panel es un cliente más). Va por HTTP, solo con el token de acceso
+de un agente y solo para `PLATFORM_ADMIN`: el guard solo autentica y la política del caso de uso decide (regla de oro 9). Un
+cliente, una API key y la falta de credenciales reciben 401; cualquier otro agente, incluido un `PRODUCT_ADMIN`, recibe 403
+`INSUFFICIENT_ROLE` **antes** de que se consulte nada, de modo que nadie descubre qué agentes, productos o claves existen. El
+id de la ruta puede escribirse con cualquier combinación de mayúsculas; lo que no es un id es 404 (o el error de datos del
+caso) sin repetir lo escrito. Los comandos sin nada que contar responden 204 sin cuerpo.
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `GET /v1/agents` | `ListAgents` | 200, página de `Agent` | Filtro `productId` (agentes con algún rol en el producto); páginas por cursor (25 por defecto, de 1 a 100), el más nuevo primero. Lista también a los inactivos. 422 `INVALID_LIST_QUERY` para un cursor que la API no hizo |
+| `GET /v1/agents/:id` | `GetAgent` | 200 `Agent` | 404 `AGENT_NOT_FOUND` |
+| `POST /v1/agents` | `RegisterAgent` | 201 `{ id }` | Cuerpo estricto: `displayName` y, opcional, `email`. Nunca `platformAdmin`, roles ni identidades (ADR-0017: el primer administrador sale de la semilla de despliegue). El correo no se devuelve, ni se audita ni se registra |
+| `POST /v1/agents/:id/identities` | `LinkAgentIdentity` | 204 | `{ provider, subject }`. Una identidad pertenece a un solo agente (409 `IDENTITY_ALREADY_LINKED`, también si es del propio agente). Vincular otra identidad a la propia cuenta se permite (ADR-0026) |
+| `PUT /v1/agents/:id/roles/:productId` | `GrantProductRole` | 204 | `{ role }` (`AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`). Otorga el rol o lo cambia; el mismo rol no escribe nada. El producto debe existir (422 `INVALID_AGENT_DATA`, campo `productId`). Nadie cambia sus propios roles (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026) |
+| `DELETE /v1/agents/:id/roles/:productId` | `RevokeProductRole` | 204 | 404 `MEMBERSHIP_NOT_FOUND` si no tenía rol. El agente sale de los equipos de ese producto cuando se procesa el evento (un miembro de equipo tiene al menos `AGENT` en su producto) |
+| `PUT` y `DELETE /v1/agents/:id/platform-admin` | `SetPlatformAdmin` | 204 | Idempotente. Nadie cambia su propia marca. El último `PLATFORM_ADMIN` activo está protegido (409 `LAST_PLATFORM_ADMIN`, ADR-0026); por esta ruta no se alcanza, porque quien actúa es un administrador activo distinto del objetivo, así que la regla cubre las demás vías |
+| `POST /v1/agents/:id/deactivation` | `DeactivateAgent` | 204 | Idempotente. Rige de inmediato (el agente se carga en cada petición): su token deja de servir y su identidad ya no intercambia; sale de sus equipos al procesarse el evento. Nadie se desactiva a sí mismo. Reactivar no se ofrece todavía |
+| `GET /v1/api-keys` | `ListApiKeys` | 200, página de `ApiKey` | Filtro `productId`, mismo cursor. Dice producto, etiqueta, alcances, prefijo, quién la creó y cuándo, y cuándo se usó por última vez (resolución de un minuto) y se revocó. Nunca el secreto ni su hash |
+| `POST /v1/api-keys` | `CreateApiKey` | 201 `{ id, key }`, `Cache-Control: no-store` | `{ productId, label, scopes }` (de uno a tres alcances del catálogo cerrado). La clave en claro (`tsk_<prefijo>_<secreto>`) existe **solo** en esta respuesta: se guarda solo su hash y no se muestra, audita ni registra jamás. El prefijo y el secreto los pone el sistema (el cuerpo es estricto). El producto debe existir (422 `INVALID_API_KEY_DATA`) |
+| `POST /v1/api-keys/:id/revocation` | `RevokeApiKey` | 204 | Idempotente. La clave deja de autenticar de inmediato y sigue en la lista con su fecha de revocación. 404 `API_KEY_NOT_FOUND` |
+| `GET /v1/me` | `GetMe` | 200 `Me` | Quién llama (ver «Consultas») |
+
+Fuera de esta slice: productos, equipos, estados, flujos, temas, empresas y contactos por HTTP (slice 8b); el panel y el widget
+(8c y 8d).
+
 ## Consultas
 
 Bandeja personal (App Home de Slack y panel), cola por equipo, cola de "pendiente de
 comunicar", búsqueda e historial, timeline de auditoría, estadísticas.
+
+**Quién llama** (`GetMe`, `GET /v1/me`, slice 8a): ruta nueva, así que su respuesta distingue por `kind` sin envolver nada que
+ya existía (ADR-0016). Un agente (token de Tasuke) recibe `AGENT` con su nombre, si está activo, la marca de plataforma, su rol
+en cada producto y los ids de sus equipos; todo lo que Tasuke tiene para **esa** petición (regla de oro 9), nunca leído del
+token, por lo que un rol otorgado o un equipo nuevo se ven en la siguiente llamada con el mismo token. Un cliente (token de su
+producto y `product-key`) recibe `CONTACT` con su nombre y el producto de su token, y nada más: sin correo ni empresa. El
+encabezado presente decide el guard: `product-key` es del cliente; un token de agente con `product-key`, o uno de cliente sin
+él, es 401, y una API key (que va en `X-API-Key`) también (no es una persona). Si el JWKS del producto no responde, 503 como en
+toda ruta del cliente.
 
 `ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por producto,
 equipo dueño, categoría de estado y asignado (nunca por nombre de estado: regla de oro 5), orden por creación descendente y paginación por

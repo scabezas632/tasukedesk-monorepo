@@ -314,6 +314,42 @@ token actualizan un contacto, un token no toma el correo de otro contacto y un c
 empresa. Los eventos llevan solo ids (y el dominio de una empresa). Los datos personales viven aparte, en el
 subdocumento `pii` del contacto y en los ids externos, para poder anonimizarlos después (Ley 21.719, Fase 4).
 
+## Agentes y claves de API: lectura y administración (slice 8a)
+
+Decisiones donde este documento y los ADR no decían o eran ambiguos. No hay un ADR nuevo: ninguna cambia uno vigente. Las
+rutas están en [04](04-casos-de-uso.md).
+
+- **Lo que se lee de un agente.** Su id, su nombre, si está activo, la marca `platformAdmin`, su rol en cada producto y **de qué
+  proveedores** tiene identidad. No su correo (se guarda solo para mapear usuarios de Slack, ADR-0017) ni el sujeto de una
+  identidad (opaco y posiblemente personal): el almacén ni siquiera los lee, y el esquema de respuesta es una lista blanca que no
+  los declara (regla de oro 7). De una clave de API se lee el producto, la etiqueta, los alcances, el prefijo que la identifica,
+  quién la creó y cuándo, cuándo se usó por última vez (resolución de un minuto) y cuándo se revocó; nunca el secreto ni su hash
+  (regla de oro 10).
+- **Orden y páginas.** Los listados de agentes y de claves van por id, el más nuevo primero: el id es UUIDv7 (orden de creación) y
+  ninguna escritura lo cambia, así que una página es la misma página pase lo que pase entre dos lecturas. El cursor es opaco y sin
+  firmar (solo elige dónde empezar: lo que se ve lo decide la consulta); cada página pide una fila de más para saber si hay
+  siguiente. Con filtro de producto, un índice que empieza en el producto (o en el rol, para los agentes) y termina en ese orden;
+  sin filtro, `_id` al revés. Un test lee los planes con datos (no con la colección vacía). Un límite o un cursor que no pueden
+  existir son 422 `INVALID_LIST_QUERY`, que nombra el campo y nunca el valor.
+- **Quién lee.** Solo `PLATFORM_ADMIN` (ADR-0017 le da la administración de agentes y claves). Que un `PRODUCT_ADMIN` pueda leer
+  los agentes de **su** producto (por ejemplo, para añadirlos a un equipo) no lo dice ningún documento: queda rechazado hasta que se
+  decida; no se resolvió aquí.
+- **Un rol se tiene en un producto que existe.** `GrantProductRole` lo pregunta al contexto de productos por un puerto, igual que
+  `CreateApiKey`, y después de la política (así solo un administrador de plataforma averigua qué productos hay). Antes podía
+  guardarse un rol de un producto inexistente y, con un id que no es UUID, el almacén fallaba. Revocar encuentra el rol con
+  cualquier escritura del id del producto.
+- **Los ids llegan como texto.** Un id de agente, de producto o de clave en la ruta se acepta con cualquier combinación de mayúsculas
+  (el texto de un UUID no distingue) y un valor que no es un id nunca llega al almacén, cuyos ids son UUID BSON: es «no existe» (o
+  el error de datos del caso) sin repetir lo escrito, que puede ser un correo. Es lo que ya hacían `loadCompany` y `loadContact`.
+- **Eventos sin agregado.** El intercambio de tokens (ADR-0016) no cambia ningún agregado, así que registra sus propios eventos con
+  un `EventRecorder` (la misma escritura del outbox, versión de agregado 0, con el contrato del evento validado antes de escribir):
+  `identity.token-exchanged` (`agentId`, `provider`; actor el agente) cuando entra un agente activo e
+  `identity.token-exchange-rejected` (`provider` y la razón cerrada `AGENT_UNAVAILABLE`; actor el sistema) cuando el proveedor
+  respaldó una identidad que ningún agente activo tiene: así se ve a una persona dada de baja que intenta volver. Ni el token ni el
+  sujeto ni los claims van en ellos. Un token que **no** verifica no se audita: no prueba a nadie y cada intento sería una fila de un
+  outbox que no se purga (ADR-0021); queda en el log con una razón constante y limitado por tasa. El evento se registra antes de
+  emitir el token y, si no se puede registrar, no se entrega ninguno.
+
 ## Glosario español → código
 
 | Español | Código |
@@ -353,6 +389,10 @@ subdocumento `pii` del contacto y en los ids externos, para poder anonimizarlos 
 | Dividir ticket | `SplitTicket` (ticket con `origin.kind = SPLIT`) |
 | Mis tickets | `ListMyTickets` (`GET /v1/me/tickets`) |
 | Lista de tickets (bandeja, cola) | `ListTickets` |
+| Listar / ver agentes | `ListAgents` / `GetAgent` (`GET /v1/agents`, `GET /v1/agents/:id`) |
+| Listar claves de API | `ListApiKeys` (`GET /v1/api-keys`) |
+| Quién llama | `GetMe` (`GET /v1/me`) |
+| Intercambio de token, auditado | `identity.token-exchanged`, `identity.token-exchange-rejected` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
 | Equipo de triage | `triageTeamId` (ajuste de plataforma) |
 | Número de ticket | `TicketNumber` (`{PREFIJO}-{secuencia}`, prefijo reservado `TRI`) |

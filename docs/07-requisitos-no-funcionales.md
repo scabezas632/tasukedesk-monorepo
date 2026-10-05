@@ -9,6 +9,17 @@
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).
+- **Límite de tasa del intercambio de tokens** (`POST /v1/auth/exchange`, el único endpoint que cualquiera alcanza antes de
+  autenticarse y cuyo intento puede costar la descarga de un JWKS): 60 peticiones por 60 segundos por dirección de cliente
+  (constante `EXCHANGE_RATE_LIMIT`). Pasado el límite, 429 con `Retry-After` (los segundos que quedan de su ventana; RFC 6585 y
+  RFC 9110), declarado en el OpenAPI, decidido **antes** de leer el cuerpo o verificar el token, de modo que una petición
+  rechazada no cuesta nada. Cuenta todo intento, sea cual sea su resultado. Límites honestos del diseño: una ventana fija deja
+  gastar el doble del límite en el borde entre dos ventanas; cada proceso cuenta por su cuenta (N réplicas dejan pasar N veces el
+  límite; compartir los contadores es una decisión de despliegue, no tomada); la tabla de clientes está acotada (10.000), por lo que
+  una inundación desde muchas direcciones no hace crecer el proceso a costa de olvidar clientes; y tras un proxy inverso la
+  dirección es la del proxy mientras la app no esté configurada para confiar en él (`trust proxy`, ajuste de despliegue que no se
+  construyó). La dirección es dato personal: decide a quién se cuenta y no se repite, ni en el problema ni en el log (un evento
+  constante dice que ocurrió). El límite es una constante; no se lee del entorno.
 
 ## Privacidad y datos personales
 
@@ -30,13 +41,20 @@ contacto del cliente. La retención está pendiente (ADR-0021). Los cambios de e
 descarte (con su motivo, que es un código cerrado y no texto libre), la restauración y la reapertura de un ticket
 `SOLVED` por un mensaje del cliente (actor `SYSTEM`, con los ids del mensaje que la causó) quedan en
 esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o división) guarda el tipo de origen y los ids en su
-`TicketOpened`.
+`TicketOpened`. También quedan: toda concesión, cambio y revocación de rol, de la marca `platformAdmin`, la creación y desactivación
+de agentes, la vinculación de identidades (solo el proveedor), la creación y revocación de claves de API (id, producto, prefijo,
+sin etiqueta, secreto ni hash) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
+activo e `identity.token-exchange-rejected` (proveedor y una razón cerrada) cuando el proveedor respaldó una identidad que ningún
+agente activo tiene. Un token que no verifica **no** se audita (no prueba a nadie y cada intento sería una fila de un outbox que no
+se purga): se registra con una razón constante y está limitado por tasa. Ni el token, ni el sujeto, ni los claims, ni el correo
+ni el nombre del agente van en un evento.
 
 ## Rendimiento de consultas
 
 Los listados paginan por cursor opaco (25 por página, máximo 100), nunca por desplazamiento;
 cada forma de consulta tiene un índice que termina en el orden de la página, y se lee una fila
-de más para saber si hay página siguiente sin contar el total.
+de más para saber si hay página siguiente sin contar el total. Los de agentes y claves de API (slice 8a) van por id, el más nuevo
+primero, y un test lee los planes sobre datos y comprueba cuántos documentos examina el filtro por producto.
 
 ## Confiabilidad
 
@@ -60,4 +78,5 @@ de más para saber si hay página siguiente sin contar el total.
 
 Logs estructurados con `ticketId`, `escalationId`, `productId` y `correlationId`;
 métricas de colas (profundidad, DLQ), latencia de entrega de respuestas, tareas
-programadas atrasadas y errores de integraciones.
+programadas atrasadas y errores de integraciones. Los fallos del intercambio de tokens y los rechazos por tasa se registran con una
+razón constante (`token_exchange_failed reason=...`, `token_exchange_rate_limited`), nunca el token, el sujeto ni la dirección.
