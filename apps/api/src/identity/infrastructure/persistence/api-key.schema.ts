@@ -37,4 +37,6 @@ export const ApiKeySchema = new Schema<ApiKeyDoc>(
 
 // The lookup of every authenticated request. Unique: a second key with the same prefix would make authentication ambiguous.
 ApiKeySchema.index({ prefix: 1 }, { unique: true });
-ApiKeySchema.index({ productId: 1 });
+// The list of keys (newest first by id): the keys of a product start from their product and end in the order of the page; the whole list reads `_id` backwards. It
+// replaces the index by product alone, which this one serves as a prefix.
+ApiKeySchema.index({ productId: 1, _id: -1 });

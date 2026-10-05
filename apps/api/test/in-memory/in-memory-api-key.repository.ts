@@ -31,6 +31,11 @@ export class InMemoryApiKeyRepository implements ApiKeyRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** Everything stored, for the in-memory read model (the reader of the API keys is built over it). */
+  snapshots(): ApiKeySnapshot[] {
+    return [...this.rows.values()].map((row) => ApiKey.fromSnapshot(row).toSnapshot());
+  }
+
   touchLastUsed(id: string, at: Date, olderThan: Date): Promise<void> {
     const row = this.rows.get(id);
     if (row !== undefined && (row.lastUsedAt === null || row.lastUsedAt <= olderThan)) {

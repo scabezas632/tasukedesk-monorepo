@@ -12,15 +12,18 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ApiKeyAdministrationPolicy } from './application/api-key-administration.policy.js';
 import { AuthenticateApiKey } from './application/authenticate-api-key.js';
 import { CreateApiKey } from './application/create-api-key.js';
+import { ListApiKeys } from './application/list-api-keys.js';
+import type { ApiKeyReader } from './application/ports/api-key.reader.js';
 import type { ApiKeySecrets } from './application/ports/api-key-secrets.js';
 import type { ProductExistenceQuery } from './application/ports/product-existence.query.js';
 import { RevokeApiKey } from './application/revoke-api-key.js';
 import type { ApiKeyRepository } from './domain/api-key.repository.js';
-import { API_KEY_MODEL, API_KEY_REPOSITORY, API_KEY_SECRETS } from './api-key.tokens.js';
+import { API_KEY_MODEL, API_KEY_READER, API_KEY_REPOSITORY, API_KEY_SECRETS } from './api-key.tokens.js';
 import { PRODUCT_EXISTENCE_QUERY } from './identity.tokens.js';
 import { CryptoApiKeySecrets } from './infrastructure/crypto-api-key-secrets.js';
 import { ApiKeySchema } from './infrastructure/persistence/api-key.schema.js';
 import type { ApiKeyDoc } from './infrastructure/persistence/api-key.schema.js';
+import { MongoApiKeyReader } from './infrastructure/persistence/mongo-api-key.reader.js';
 import { MongoApiKeyRepository } from './infrastructure/persistence/mongo-api-key.repository.js';
 
 /** What the identity module provides for service API keys, kept out of the module to keep it readable. */
@@ -39,6 +42,13 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
       new CreateApiKey(keys, secrets, products, policy, uow, contexts),
     inject: [API_KEY_REPOSITORY, API_KEY_SECRETS, PRODUCT_EXISTENCE_QUERY, ApiKeyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
+  // The read side: the list of the platform admins (the policy of the use case decides who reads; the hash of a secret is not read).
+  { provide: API_KEY_READER, useFactory: (model: Model<ApiKeyDoc>) => new MongoApiKeyReader(model), inject: [API_KEY_MODEL] },
+  {
+    provide: ListApiKeys,
+    useFactory: (reader: ApiKeyReader, policy: ApiKeyAdministrationPolicy) => new ListApiKeys(reader, policy),
+    inject: [API_KEY_READER, ApiKeyAdministrationPolicy],
+  },
   {
     provide: RevokeApiKey,
     useFactory: (keys: ApiKeyRepository, policy: ApiKeyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RevokeApiKey(keys, policy, uow, contexts),
@@ -56,4 +66,4 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
 ];
 
 /** Exported for the modules whose controllers use `ApiKeyGuard`, and for the admin endpoints of a later slice. */
-export const API_KEY_EXPORTS = [CreateApiKey, RevokeApiKey, AuthenticateApiKey, API_KEY_REPOSITORY];
+export const API_KEY_EXPORTS = [CreateApiKey, RevokeApiKey, ListApiKeys, AuthenticateApiKey, API_KEY_REPOSITORY];
