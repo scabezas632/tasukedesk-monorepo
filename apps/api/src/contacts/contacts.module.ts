@@ -33,7 +33,9 @@ import {
   CUSTOMER_IDENTITY_LOOKUP,
   CUSTOMER_TOKEN_VERIFIER,
   FREE_EMAIL_PROVIDERS,
+  TICKET_CONTACT_DIRECTORY,
 } from './contacts.tokens.js';
+import { ContactsDirectory } from './infrastructure/contacts-directory.js';
 import { CompanySchema } from './infrastructure/persistence/company.schema.js';
 import type { CompanyDoc } from './infrastructure/persistence/company.schema.js';
 import { ContactSchema } from './infrastructure/persistence/contact.schema.js';
@@ -101,6 +103,8 @@ class ContactsEventRegistration implements OnModuleInit {
         new LinkContactToCompany(contacts, companies, policy, uow, contexts),
       inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, ContactAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // What the ticketing context asks of this one (port in `ticketing/application/ports`): the contact an API caller names.
+    { provide: TICKET_CONTACT_DIRECTORY, useFactory: (resolve: ResolveContact, contacts: ContactRepository) => new ContactsDirectory(resolve, contacts), inject: [ResolveContact, CONTACT_REPOSITORY] },
     // Customer authentication (ADR-0023): how a product verifies its customers comes from the products context.
     { provide: CUSTOMER_IDENTITY_LOOKUP, useExisting: CUSTOMER_IDENTITY_DIRECTORY },
     { provide: CUSTOMER_TOKEN_VERIFIER, useFactory: (clock: Clock) => new JoseCustomerTokenVerifier(clock), inject: [CLOCK] },
@@ -109,6 +113,7 @@ class ContactsEventRegistration implements OnModuleInit {
   exports: [
     ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
+    TICKET_CONTACT_DIRECTORY,
   ],
 })
 export class ContactsModule {}
