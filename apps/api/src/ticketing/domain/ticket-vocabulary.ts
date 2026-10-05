@@ -1,3 +1,5 @@
+import type { StatusCategory } from '../../shared/kernel/status-category.js';
+
 /**
  * Priority (ADR-0020): a fixed set, not configurable per product, because SLA targets are set per priority (ADR-0019) and
  * need a stable set to report on. `NORMAL` is the default. The event contracts mirror it (a test fails when they diverge).
@@ -37,7 +39,9 @@ export const MESSAGE_VISIBILITIES: readonly MessageVisibility[] = Object.freeze(
 export const isMessageVisibility = (value: string): value is MessageVisibility => (MESSAGE_VISIBILITIES as readonly string[]).includes(value);
 
 /**
- * What a ticket is "in". A product ticket is in a status of its product's workflow (and runs on one version of it, docs/03).
+ * What a ticket is "in". A product ticket is in a status of its product's workflow (and runs on one version of it, docs/03) and
+ * keeps the CATEGORY of that status next to its id: the category of a status never changes (golden rule 5), so the copy cannot go
+ * stale, and it is what listings filter by and what analytics will read without asking the products context.
  * The two system states live outside any workflow and have no status category (ADR-0018, ADR-0024), so SLA, analytics and
  * automations skip them explicitly. `DISCARDED` is modelled so that the data and the code that read tickets know it exists;
  * the use cases that put a ticket there (and what it keeps: the reason, the state it came from) arrive with `DiscardTicket`.
@@ -50,6 +54,6 @@ export const TicketStateType = {
 export type TicketStateType = (typeof TicketStateType)[keyof typeof TicketStateType];
 
 export type TicketState =
-  | { readonly type: 'PRODUCT'; readonly statusId: string; readonly workflowVersion: number }
+  | { readonly type: 'PRODUCT'; readonly statusId: string; readonly statusCategory: StatusCategory; readonly workflowVersion: number }
   | { readonly type: 'PENDING_TRIAGE' }
   | { readonly type: 'DISCARDED' };

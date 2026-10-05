@@ -111,7 +111,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       async (category) => {
         statuses.set(PRODUCT, STATUS, category);
         expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'hola' }));
-        expect((await snapshot()).state).toEqual({ type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 });
+        expect((await snapshot()).state).toEqual({ type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }); // a message moves nothing: the status and its category stay
       },
     );
 

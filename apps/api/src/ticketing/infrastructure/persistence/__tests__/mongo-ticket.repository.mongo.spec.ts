@@ -85,6 +85,23 @@ describe('MongoTicketRepository', () => {
     expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary|ext-pii/i); // and no event carries it
   });
 
+  it('stores the category of the status next to its id, as text', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ state: 'PRODUCT', statusCategory: 'NEW' });
+  });
+
+  // A product ticket without the category of its status is storage we did not write (a ticket of before the category was kept, or a
+  // manual edit): a fault that names the ticket's state, never a ticket that is quietly in no category.
+  it.each([['missing', null], ['outside the fixed set', 'DONE']])('refuses to load a product ticket whose stored category is %s', async (_, statusCategory) => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $set: { statusCategory } });
+    await expect(repository.findById(ticket.id)).rejects.toThrow(/not one of the model's/);
+  });
+
   it('stores every id as a BSON UUID (binary subtype 4), never as text', async () => {
     await reset();
     const ticket = aTicket();

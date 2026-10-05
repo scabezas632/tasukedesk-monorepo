@@ -5,6 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
+import { isStatusCategory } from '../../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
@@ -19,8 +20,8 @@ const optionalId = (binary: TicketDoc['productId']): string | null => (binary ==
 const optionalBinary = (id: string | null): TicketDoc['productId'] => (id === null ? null : toBinary(id));
 
 function stateOf(doc: TicketDoc): TicketState {
-  if (doc.state === TicketStateType.PRODUCT && doc.statusId !== null && doc.workflowVersion !== null) {
-    return { type: TicketStateType.PRODUCT, statusId: fromBinary(doc.statusId), workflowVersion: doc.workflowVersion };
+  if (doc.state === TicketStateType.PRODUCT && doc.statusId !== null && doc.statusCategory !== null && isStatusCategory(doc.statusCategory) && doc.workflowVersion !== null) {
+    return { type: TicketStateType.PRODUCT, statusId: fromBinary(doc.statusId), statusCategory: doc.statusCategory, workflowVersion: doc.workflowVersion };
   }
   if (doc.state === TicketStateType.PENDING_TRIAGE) return { type: TicketStateType.PENDING_TRIAGE };
   if (doc.state === TicketStateType.DISCARDED) return { type: TicketStateType.DISCARDED };
@@ -58,6 +59,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
     assigneeId: optionalBinary(s.assigneeId),
     state: s.state.type,
     statusId: product === undefined ? null : toBinary(product.statusId),
+    statusCategory: product === undefined ? null : product.statusCategory,
     workflowVersion: product === undefined ? null : product.workflowVersion,
     priority: s.priority,
     topicId: optionalBinary(s.topicId),

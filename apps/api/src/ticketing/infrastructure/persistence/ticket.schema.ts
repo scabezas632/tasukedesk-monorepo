@@ -21,6 +21,8 @@ export interface TicketDoc extends VersionedDoc {
   /** `PRODUCT`, `PENDING_TRIAGE` or `DISCARDED` (TicketStateType); the two ids below exist only for `PRODUCT`. */
   state: string;
   statusId: Binary | null;
+  /** The category of `statusId`, kept next to it (it never changes): what listings filter by. Only for `PRODUCT`, like the two others. */
+  statusCategory: string | null;
   workflowVersion: number | null;
   priority: string;
   topicId: Binary | null;
@@ -63,6 +65,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     assigneeId: { type: Schema.Types.UUID, required: false, default: null },
     state: { type: String, required: true },
     statusId: { type: Schema.Types.UUID, required: false, default: null },
+    statusCategory: { type: String, required: false, default: null },
     workflowVersion: { type: Number, required: false, default: null },
     priority: { type: String, required: true },
     topicId: { type: Schema.Types.UUID, required: false, default: null },

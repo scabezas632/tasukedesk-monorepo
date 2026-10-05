@@ -133,7 +133,8 @@ export class Ticket extends AggregateRoot<string> {
       productId: input.productId,
       ownerTeamId: input.ownerTeamId,
       assigneeId: null,
-      state: { type: TicketStateType.PRODUCT, statusId: input.statusId, workflowVersion: input.workflowVersion },
+      // The default status of a product is a `NEW` status by the invariant of its catalog (ADR-0020, ADR-0027).
+      state: { type: TicketStateType.PRODUCT, statusId: input.statusId, statusCategory: StatusCategory.NEW, workflowVersion: input.workflowVersion },
       priority,
       topicId,
       source: input.source,

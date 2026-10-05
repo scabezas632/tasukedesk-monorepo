@@ -59,7 +59,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         productId: PRODUCT,
         ownerTeamId: TEAM,
         assigneeId: null,
-        state: { type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 },
+        state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 },
         priority: 'NORMAL',
         topicId: TOPIC,
         source: 'API',
@@ -239,7 +239,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
 
     it('exposes what the policies read: product, owner team, contact, assignee, state, number', () => {
       const ticket = loaded({ assigneeId: AGENT });
-      expect([ticket.productId, ticket.ownerTeamId, ticket.contactId, ticket.assigneeId, ticket.ticketState, ticket.number]).toEqual([PRODUCT, TEAM, CONTACT, AGENT, { type: 'PRODUCT', statusId: STATUS, workflowVersion: 1 }, 'IBU-1042']);
+      expect([ticket.productId, ticket.ownerTeamId, ticket.contactId, ticket.assigneeId, ticket.ticketState, ticket.number]).toEqual([PRODUCT, TEAM, CONTACT, AGENT, { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }, 'IBU-1042']);
     });
   });
 
