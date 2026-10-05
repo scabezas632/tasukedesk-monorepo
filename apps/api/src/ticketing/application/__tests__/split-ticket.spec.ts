@@ -316,6 +316,18 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       nothingWritten();
     });
 
+    // ADR-0018: the number is asked of the counter before the transaction and is not given back when the transaction is refused, so the attempt that lost has SPENT one.
+    // The sequence has a gap, which is expected and not a bug: only the refusals that are decided before the counter is asked spend nothing (the tests above).
+    it('spends a number on the attempt that lost the race: the sequence has a gap, and no ticket has that number', async () => {
+      const winner = expectOk(await run(agent(GRACE, 'SUPERVISOR', [])));
+      expect(winner.number).toBe('IBU-1');
+      vi.spyOn(tickets, 'findSplitOf').mockImplementationOnce(() => Promise.resolve(None)); // the loser read before the winner was committed
+      vi.spyOn(tickets, 'save').mockImplementationOnce(() => Promise.resolve(Err(new TicketAlreadyExistsError('SPLIT'))));
+      expect(expectOk(await run(ada))).toEqual({ ticketId: winner.ticketId, number: 'IBU-1', created: false }); // it answers the winner's number, not the one it spent
+      expect(tickets.snapshots().map((t) => t.number).sort()).toEqual(['IBU-1', 'IBU-700']); // no ticket has IBU-2
+      expect(await numbers.next('IBU')).toBe(3); // it went to the attempt that lost
+    });
+
     it('gives up after a few attempts, handing the refusal back', async () => {
       const save = vi.spyOn(tickets, 'save').mockResolvedValue(Err(new TicketAlreadyExistsError('SPLIT')));
       expect(expectErr(await run(ada), TicketAlreadyExistsError).reason).toBe('SPLIT');

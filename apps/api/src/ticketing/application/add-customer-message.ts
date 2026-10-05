@@ -69,7 +69,11 @@ export interface FollowUpDependencies {
 
 /** The actor of the transition that reopens a SOLVED ticket (ADR-0035): the system, not the customer, whose own event is the message. */
 const REOPEN_ACTOR: ActorRef = { type: 'SYSTEM', reason: 'customer-message' };
-/** A request that loses the race for the follow-up of a CLOSED ticket reads the winner and adds its message there: once is enough, a few are allowed. */
+/**
+ * A request that loses the race for the follow-up of a CLOSED ticket reads the winner and adds its message there: once is enough, a few are allowed. Only the refusal
+ * of the key of the follow-up is retried here: a write conflict between two transactions is not a `ConcurrencyError` (the store throws it as a TransientTransactionError
+ * and the unit of work re-runs the transaction), and a real-store test pins it.
+ */
 const MAX_ATTEMPTS = 3;
 /** No chain of follow-ups is this long: a longer one is a loop in the data, which is a fault and never a conversation without an end. */
 const MAX_CHAIN = 1000;

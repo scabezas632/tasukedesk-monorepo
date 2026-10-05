@@ -7,6 +7,7 @@ import { FakeContactDirectory, FakeProductIntakeDirectory } from '../../../../te
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
+import { Rendezvous } from '../../../../test/support/rendezvous.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../shared/infrastructure/persistence/event-schema-registry.js';
@@ -118,6 +119,40 @@ describe('a split that loses the race for the same message (real replica set)', 
     expect(loser).toEqual({ ticketId: winner.ticketId, number: winner.number, created: false });
     expect(await tickets.countDocuments({ 'origin.kind': 'SPLIT' })).toBe(1);
     expect([await tickets.countDocuments({}), await messageDocs.countDocuments({}), await outbox.countDocuments({})]).toEqual([tickets1, messages1, events1]); // the loser left nothing behind
+  });
+
+  // The use case retries only the refusal of the key of a split (`TicketAlreadyExistsError`), and not a `ConcurrencyError`: a WriteConflict or any other
+  // TransientTransactionError does not reach it as one. The store THROWS it (a MongoServerError with the label), the unit of work lets it through and the driver re-runs
+  // the whole transaction, which reads the winner this time. Both writers are made to read before either writes, so the conflict is certain.
+  it('re-runs a transaction that hits a write conflict: the store throws it, it is never returned as an Err, so the use case has no conflict to retry', async () => {
+    const meeting = new Rendezvous(2);
+    const read = repository.findSplitOf.bind(repository);
+    const reads = vi.spyOn(repository, 'findSplitOf').mockImplementation(async (ticketId, id) => {
+      const found = await read(ticketId, id);
+      await meeting.wait(); // both have read "no split yet" before either writes
+      return found;
+    });
+    const write = repository.save.bind(repository);
+    const outcomes: string[] = [];
+    vi.spyOn(repository, 'save').mockImplementation(async (ticket) => {
+      try {
+        const result = await write(ticket);
+        outcomes.push(result.isOk() ? 'OK' : `ERR ${result.unwrapErr().code}`);
+        return result;
+      } catch (error) {
+        outcomes.push(`THROWN ${(error as { hasErrorLabel?: (label: string) => boolean }).hasErrorLabel?.('TransientTransactionError') === true ? 'TransientTransactionError' : String(error)}`);
+        throw error;
+      }
+    });
+
+    const [a, b] = await Promise.all([split.execute({ actor: ada, ticketId: originalId, messageId }), split.execute({ actor: ada, ticketId: originalId, messageId })]);
+
+    expect(expectOk(a).ticketId).toBe(expectOk(b).ticketId);
+    expect([expectOk(a).created, expectOk(b).created].filter(Boolean)).toHaveLength(1);
+    expect(outcomes).toContain('THROWN TransientTransactionError'); // how the conflict surfaces
+    expect(outcomes.filter((outcome) => outcome.startsWith('ERR'))).toEqual([]); // and never as an Err: not a ConcurrencyError, nor the refusal of the key
+    expect(reads.mock.calls.length).toBeGreaterThan(2); // the driver ran the transaction again
+    expect(await tickets.countDocuments({ 'origin.kind': 'SPLIT' })).toBe(1);
   });
 
   it('lets two agents split the same message at once: one ticket between them, the same answer to both', async () => {

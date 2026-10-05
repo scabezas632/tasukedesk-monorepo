@@ -70,10 +70,14 @@ const MAX_ATTEMPTS = 3;
  * The new ticket has the same product, contact and source as the original, the CURRENT level-1 team as owner (ADR-0025) and the default NEW status of the product on
  * its current workflow version, a number of its own, a copy of the body as its first message (PUBLIC, written by the contact) and `origin: SPLIT` naming the ticket and
  * the message. The original is untouched: the message stays where it was, its status does not move and it records no event (`ticket-opened` of the new ticket is
- * what is announced, with the agent as its actor). Like `OpenTicket`, everything that can be refused is refused before a number is spent.
+ * what is announced, with the agent as its actor). Like `OpenTicket`, everything the use case can refuse by itself is refused before a number is spent.
  *
  * Idempotent per ticket and message: splitting the same message again answers the ticket the first split made, writing nothing. The store's unique key makes that
- * hold under a race: the loser is refused inside its transaction (which MongoDB aborts), and reads the winner in a new one.
+ * hold under a race: the loser is refused inside its transaction (which MongoDB aborts), and reads the winner in a new one. That refusal comes after the number was
+ * asked of the counter, which is not given back (ADR-0018 accepts gaps), so the attempt that loses a race DOES spend one and the sequence skips it.
+ *
+ * Only the refusal of the key of a split is retried. A write conflict between two transactions is not a `ConcurrencyError`: the store throws it (a
+ * TransientTransactionError) and the unit of work re-runs the whole transaction, which then reads the winner; a real-store test pins both.
  */
 export class SplitTicket {
   constructor(

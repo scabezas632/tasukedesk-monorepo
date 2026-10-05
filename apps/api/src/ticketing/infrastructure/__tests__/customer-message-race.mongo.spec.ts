@@ -8,6 +8,7 @@ import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, 
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
+import { Rendezvous } from '../../../../test/support/rendezvous.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -140,5 +141,63 @@ describe('a customer message that loses the race for the follow-up of a CLOSED t
     expect(await outbox.countDocuments({ type: 'ticketing.customer-message-added' })).toBe(1); // the loser's message, announced once, on the winner
     expect(await outbox.countDocuments({})).toBe(events + 1);
     expect((await repository.findById(winner.id)).unwrap().toSnapshot()).toMatchObject({ messageCount: 2 });
+  });
+
+  // The use case retries only the refusal of the follow-up key. A conflict between two transactions is not a `ConcurrencyError` either: the store THROWS it (a
+  // MongoServerError labelled TransientTransactionError), the unit of work lets it through and the driver runs the whole transaction again, which reads what the
+  // winner committed. Both requests are made to read before either writes, so the conflict is certain, and the saves are watched to see how it surfaces.
+  describe('two customer messages at once: a write conflict is re-run by the driver and never returned as an Err', () => {
+    const watch = (read: 'findById' | 'findFollowUpOf'): { outcomes: string[]; reads: { mock: { calls: unknown[] } } } => {
+      const meeting = new Rendezvous(2);
+      const original = (repository[read] as (id: string) => Promise<unknown>).bind(repository);
+      const reads = vi.spyOn(repository, read).mockImplementation(async (id: string) => {
+        const found = await original(id);
+        await meeting.wait(); // both have read the same state before either writes
+        return found as never;
+      });
+      const write = repository.save.bind(repository);
+      const outcomes: string[] = [];
+      vi.spyOn(repository, 'save').mockImplementation(async (ticket) => {
+        try {
+          const result = await write(ticket);
+          outcomes.push(result.isOk() ? 'OK' : `ERR ${result.unwrapErr().code}`);
+          return result;
+        } catch (error) {
+          outcomes.push(`THROWN ${(error as { hasErrorLabel?: (label: string) => boolean }).hasErrorLabel?.('TransientTransactionError') === true ? 'TransientTransactionError' : String(error)}`);
+          throw error;
+        }
+      });
+      return { outcomes, reads };
+    };
+
+    it('on an open ticket (a stale version): both messages are added, the counter counts both', async () => {
+      const open = await store(NEW_STATUS, StatusCategory.NEW);
+      const { outcomes, reads } = watch('findById');
+      const [a, b] = await Promise.all([
+        addCustomerMessage.execute({ actor: customer, ticketId: open.id, body: 'first' }),
+        addCustomerMessage.execute({ actor: customer, ticketId: open.id, body: 'second' }),
+      ]);
+      expectOk(a);
+      expectOk(b);
+      expect(outcomes).toContain('THROWN TransientTransactionError');
+      expect(outcomes.filter((outcome) => outcome.startsWith('ERR'))).toEqual([]); // not a ConcurrencyError, which the use case would not retry
+      expect(reads.mock.calls.length).toBeGreaterThan(2);
+      expect((await repository.findById(open.id)).unwrap().toSnapshot()).toMatchObject({ messageCount: 3, version: 3 });
+      expect(await messageDocs.countDocuments({ ticketId: toBinary(open.id) })).toBe(2);
+    });
+
+    it('on a CLOSED ticket (the key of the follow-up): one follow-up between them, both messages in it', async () => {
+      const { outcomes, reads } = watch('findFollowUpOf');
+      const [a, b] = await Promise.all([
+        addCustomerMessage.execute({ actor: customer, ticketId: closedId, body: 'first' }),
+        addCustomerMessage.execute({ actor: customer, ticketId: closedId, body: 'second' }),
+      ]);
+      expect(expectOk(a).ticketId).toBe(expectOk(b).ticketId);
+      expect(outcomes).toContain('THROWN TransientTransactionError');
+      expect(outcomes.filter((outcome) => outcome.startsWith('ERR'))).toEqual([]);
+      expect(reads.mock.calls.length).toBeGreaterThan(2);
+      expect(await tickets.countDocuments({ 'origin.kind': 'FOLLOW_UP' })).toBe(1);
+      expect((await repository.findById(expectOk(a).ticketId)).unwrap().toSnapshot()).toMatchObject({ messageCount: 2 });
+    });
   });
 });
