@@ -63,7 +63,7 @@ Decisiones donde este documento y los ADR no decían o eran ambiguos. No hay un 
 
 **Cambiar estado (`TransitionTicket`).** El flujo que decide es la **versión** que el ticket tiene (ADR-0027): publicar una
 versión nueva no lo toca. En este orden, para que nadie aprenda lo que no debe: quien no ve el ticket recibe 404 (el cliente
-dueño recibe 403: el estado es de la mesa de ayuda); un ticket `CLOSED`, `DISCARDED` o en triage no se mueve (409); la versión
+dueño no transiciona: la ruta solo acepta agentes y su token recibe 401, y el caso de uso lo rechaza con 403); un ticket `CLOSED`, `DISCARDED` o en triage no se mueve (409); la versión
 tiene la arista hacia ese estado y el estado destino no fue archivado después (409 `INVALID_TRANSITION`: ADR-0027 deja intactas
 las versiones ya publicadas y pide que ticketing trate como no disponible una transición hacia un estado archivado; un ticket que
 ya está en un estado archivado sí puede salir por las aristas de su versión); las **condiciones** de la arista valen para el actor
