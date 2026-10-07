@@ -142,7 +142,15 @@ El registro de empresas es compartido por todos los productos, así que lo lleva
 | `GET /v1/companies/:companyId` | `GetCompany` | 200 `Company` | 404 `COMPANY_NOT_FOUND` (también para un valor que no es un id, sin repetirlo) |
 | `POST /v1/companies/:companyId/domains` | `AddCompanyDomain` | 204 | `{ domain }` tal como lo escribe el administrador (`@acme.example.com` y las mayúsculas valen): se guarda normalizado y el que ya tiene no escribe nada. 409 `COMPANY_DOMAIN_TAKEN` si es de otra empresa; 422 `FREE_EMAIL_DOMAIN_NOT_ALLOWED` para un proveedor gratuito de correo e `INVALID_COMPANY_DATA` (el campo, nunca el valor) para lo que no es un nombre DNS simple |
 
-Todavía sin rutas HTTP: vincular un contacto a una empresa (sigue en esta slice); el panel y el widget (8c y 8d).
+#### Contactos (ADR-0032)
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `PUT /v1/products/:productId/contacts/:contactId/company` | `LinkContactToCompany` | 204 | `PRODUCT_ADMIN` de un producto que **conoce** al contacto (un token del producto lo identificó); el administrador de plataforma sin membresía, no (403 `CONTACT_ADMINISTRATION_NOT_ALLOWED`, que responde antes de leer nada). `{ companyId }` con el id de una empresa, o `null` para desvincular; la misma empresa no escribe nada. 404 `CONTACT_NOT_FOUND` para un contacto que no existe, que el producto no conoce (el de otro producto o el conocido solo por correo) o un valor que no es un id, sin repetirlo; 404 `COMPANY_NOT_FOUND`. El cambio se audita con los ids de las dos empresas, nunca con el correo ni el nombre |
+
+No hay rutas para **leer ni listar contactos**: su correo y su nombre son datos personales y ningún documento dice que un administrador pueda verlos (ADR-0032 deja la lectura fuera). Quien vincula necesita el id del contacto y el de la empresa; el registro de empresas lo lee solo el administrador de plataforma (arriba).
+
+Todavía sin rutas HTTP: lo que el panel y el widget necesiten además (8c y 8d).
 
 ## Consultas
 

@@ -3,8 +3,10 @@ import { StatusCatalog } from '../../src/products/domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../../src/products/domain/status-catalog.repository.js';
 import { Team } from '../../src/products/domain/team.js';
 import { Company } from '../../src/contacts/domain/company.js';
+import { Contact } from '../../src/contacts/domain/contact.js';
+import type { ContactRepository } from '../../src/contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../../src/contacts/domain/company.repository.js';
-import { COMPANY_REPOSITORY } from '../../src/contacts/contacts.tokens.js';
+import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../../src/contacts/contacts.tokens.js';
 import { Topic } from '../../src/products/domain/topic.js';
 import type { TopicRepository } from '../../src/products/domain/topic.repository.js';
 import { Workflow } from '../../src/products/domain/workflow.js';
@@ -36,6 +38,7 @@ export const LETTERED_ADMIN = '00000000-0000-7000-8000-00000000ab02';
 export const LETTERED_KEY = '00000000-0000-7000-8000-00000000ab03';
 export const LETTERED_PRODUCT = '00000000-0000-7000-8000-00000000ab04';
 export const LETTERED_TEAM = '00000000-0000-7000-8000-00000000ab05';
+export const LETTERED_CONTACT = '00000000-0000-7000-8000-00000000ab09';
 export const LETTERED_COMPANY = '00000000-0000-7000-8000-00000000ab08';
 export const LETTERED_TOPIC = '00000000-0000-7000-8000-00000000ab07';
 export const LETTERED_STATUS = '00000000-0000-7000-8000-00000000ab06';
@@ -101,4 +104,10 @@ export async function storeTopic(app: TestApp, id: string, productId: string, na
 /** Stores a company under that id (through the real repository). */
 export async function storeCompany(app: TestApp, id: string, name: string, domains: string[] = []): Promise<void> {
   expectOk(await app.get<CompanyRepository>(COMPANY_REPOSITORY).save(Company.fromSnapshot({ id, version: 0, name, domains })));
+}
+
+/** Stores a contact under that id (through the real repository), known in the product it names (an identity of that product), or in none when the product is `null`. */
+export async function storeContact(app: TestApp, id: string, productId: string | null, email: string, companyId: string | null = null): Promise<void> {
+  const identities = productId === null ? [] : [{ productId, externalUserId: `user-of-${id}` }];
+  expectOk(await app.get<ContactRepository>(CONTACT_REPOSITORY).save(Contact.fromSnapshot({ id, version: 0, email, displayName: 'Jane Doe', companyId, identities })));
 }

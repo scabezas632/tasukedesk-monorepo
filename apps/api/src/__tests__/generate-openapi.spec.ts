@@ -226,6 +226,7 @@ describe('generateOpenApi', () => {
       ['/v1/companies', 'get', 'companiesList', '200', 'CompanyList', ['401', '403', '422', '500']],
       ['/v1/companies/{companyId}', 'get', 'companiesRead', '200', 'Company', ['401', '403', '404', '422', '500']],
       ['/v1/companies/{companyId}/domains', 'post', 'companiesAddDomain', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/contacts/{contactId}/company', 'put', 'contactsLinkCompany', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members', 'post', 'teamsAddMember', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members/{agentId}', 'delete', 'teamsRemoveMember', '204', null, ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/level', 'put', 'teamsChangeLevel', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -244,7 +245,7 @@ describe('generateOpenApi', () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     it('never declares the URL of the key set in what a product is', async () => {

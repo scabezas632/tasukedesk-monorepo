@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ContactsModule } from './contacts.module.js';
 import { CompaniesController } from './infrastructure/http/companies.controller.js';
+import { ContactsController } from './infrastructure/http/contacts.controller.js';
 
 /**
  * The HTTP side of the contacts context (ADR-0016, ADR-0032): the controllers of the configuration API. They authenticate with the guards of the identity context, which
@@ -9,6 +10,6 @@ import { CompaniesController } from './infrastructure/http/companies.controller.
  */
 @Module({
   imports: [IdentityModule, ContactsModule],
-  controllers: [CompaniesController],
+  controllers: [CompaniesController, ContactsController],
 })
 export class ContactsHttpModule {}
