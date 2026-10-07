@@ -38,6 +38,8 @@ import type {
   ProductsListParams,
   ReadinessStatus,
   RegisterAgentRequest,
+  RenameStatusRequest,
+  SetDefaultNewStatusRequest,
   StatusCatalog,
   StatusCreated,
   Team,
@@ -630,6 +632,42 @@ return tasukeFetch<void>(getProductsConfigureIdentityUrl(productId),
 
 
 
+export const getStatusesSetDefaultUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/default-new-status`
+}
+
+export const statusesSetDefault = async (productId: string,
+    setDefaultNewStatusRequest: SetDefaultNewStatusRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getStatusesSetDefaultUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setDefaultNewStatusRequest)
+  }
+);}
+
+
+
 export const getStatusesReadUrl = (productId: string,) => {
 
 
@@ -682,6 +720,67 @@ return tasukeFetch<StatusCreated>(getStatusesAddUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(addStatusRequest)
+  }
+);}
+
+
+
+export const getStatusesArchiveUrl = (productId: string,
+    statusId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/statuses/${statusId}/archive`
+}
+
+export const statusesArchive = async (productId: string,
+    statusId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getStatusesArchiveUrl(productId,statusId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getStatusesRenameUrl = (productId: string,
+    statusId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/statuses/${statusId}/name`
+}
+
+export const statusesRename = async (productId: string,
+    statusId: string,
+    renameStatusRequest: RenameStatusRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getStatusesRenameUrl(productId,statusId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renameStatusRequest)
   }
 );}
 

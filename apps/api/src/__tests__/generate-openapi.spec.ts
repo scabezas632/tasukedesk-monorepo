@@ -212,6 +212,9 @@ describe('generateOpenApi', () => {
       ['/v1/teams/{teamId}', 'get', 'teamsGet', '200', 'Team', ['401', '403', '404', '422', '500']],
       ['/v1/products/{productId}/statuses', 'get', 'statusesRead', '200', 'StatusCatalog', ['401', '403', '404', '422', '500']],
       ['/v1/products/{productId}/statuses', 'post', 'statusesAdd', '201', 'StatusCreated', ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/statuses/{statusId}/name', 'put', 'statusesRename', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/statuses/{statusId}/archive', 'post', 'statusesArchive', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/default-new-status', 'put', 'statusesSetDefault', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members', 'post', 'teamsAddMember', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members/{agentId}', 'delete', 'teamsRemoveMember', '204', null, ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/level', 'put', 'teamsChangeLevel', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -230,7 +233,7 @@ describe('generateOpenApi', () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     it('never declares the URL of the key set in what a product is', async () => {

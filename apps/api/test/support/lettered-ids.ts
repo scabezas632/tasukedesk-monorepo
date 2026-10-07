@@ -13,6 +13,7 @@ import type { AgentTokenIssuer } from '../../src/identity/application/ports/agen
 import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
 import { API_KEY_REPOSITORY } from '../../src/identity/api-key.tokens.js';
 import type { TestApp } from './app.js';
+import type { StatusCategory } from '../../src/shared/kernel/status-category.js';
 import { DefaultDomainContextFactory } from '../../src/shared/kernel/domain-context.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
@@ -28,6 +29,7 @@ export const LETTERED_ADMIN = '00000000-0000-7000-8000-00000000ab02';
 export const LETTERED_KEY = '00000000-0000-7000-8000-00000000ab03';
 export const LETTERED_PRODUCT = '00000000-0000-7000-8000-00000000ab04';
 export const LETTERED_TEAM = '00000000-0000-7000-8000-00000000ab05';
+export const LETTERED_STATUS = '00000000-0000-7000-8000-00000000ab06';
 
 /** Stores an active agent under that id (through the real repository) and answers the headers of its access token. */
 export async function storeAgent(app: TestApp, id: string, options: { readonly platformAdmin?: boolean } = {}): Promise<Record<string, string>> {
@@ -65,8 +67,10 @@ export async function storeTeam(app: TestApp, id: string, productId: string, lev
   expectOk(await app.get<TeamRepository>(TEAM_REPOSITORY).save(Team.fromSnapshot({ id, version: 0, productId, name: 'Lettered Team', level, members })));
 }
 
-/** Stores the seven default statuses of a product under that id (through the real repository); the ids of the statuses are the world's counter, which has no letters. */
-export async function storeCatalog(app: TestApp, productId: string): Promise<void> {
+/** Stores the seven default statuses of a product under that id (through the real repository), plus the statuses it is given (ids with letters: the world's counter has none). */
+export async function storeCatalog(app: TestApp, productId: string, extra: ReadonlyArray<{ readonly id: string; readonly name: string; readonly category: StatusCategory }> = []): Promise<void> {
   const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
-  expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(StatusCatalog.seed(productId, ctx).catalog));
+  const seeded = StatusCatalog.seed(productId, ctx).catalog.toSnapshot();
+  const statuses = [...seeded.statuses, ...extra.map((status) => ({ ...status, archived: false, syncRole: null }))];
+  expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(StatusCatalog.fromSnapshot({ ...seeded, statuses })));
 }

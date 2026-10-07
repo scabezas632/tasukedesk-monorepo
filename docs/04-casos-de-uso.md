@@ -115,7 +115,13 @@ flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 
 | `GET /v1/products/:productId/statuses` | `GetStatusCatalog` | 200 `StatusCatalog` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista); 404 `PRODUCT_NOT_FOUND`. El catálogo es un solo agregado por producto y pequeño, así que no se pagina: todos los estados (los archivados también) con id, nombre, categoría, si está archivado y su rol de sincronización, y cuál es el `NEW` por defecto. Sin versión |
 | `POST /v1/products/:productId/statuses` | `AddStatus` | 201 `{ id }` | `PRODUCT_ADMIN` del producto. `{ name, category }`, cuerpo estricto: la categoría es una de las seis fijas (regla de oro 5), el estado nace activo, sin rol de sincronización y sin ser el por defecto; 409 `STATUS_NAME_TAKEN` si un estado activo ya tiene el nombre (sin distinguir mayúsculas). El nombre es texto libre y no se audita |
 
-Todavía sin rutas HTTP: renombrar, archivar y el `NEW` por defecto de los estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `PUT /v1/products/:productId/statuses/:statusId/name` | `RenameStatus` | 204 | `PRODUCT_ADMIN` del producto. `{ name }`: cambia solo el nombre (la categoría y el rol de sincronización, nunca); el mismo nombre no escribe nada; 409 `STATUS_NAME_TAKEN` o `STATUS_ARCHIVED`; 404 `STATUS_NOT_FOUND` (también para un estado de otro producto o un valor que no es un id, sin repetirlo) |
+| `POST /v1/products/:productId/statuses/:statusId/archive` | `ArchiveStatus` | 204 | `PRODUCT_ADMIN` del producto. Los estados no se borran y archivar es idempotente. 409 `STATUS_ARCHIVE_NOT_ALLOWED` para el `NEW` por defecto, uno con rol de sincronización (`REOPEN` incluido) y el último activo de una categoría; 409 `STATUS_REFERENCED_BY_WORKFLOW` si la versión vigente del flujo lo usa (ADR-0027) |
+| `PUT /v1/products/:productId/default-new-status` | `SetDefaultNewStatus` | 204 | `PRODUCT_ADMIN` del producto. `{ statusId }`: el `NEW` activo que recibe los tickets nuevos; el mismo no escribe nada; 422 `INVALID_STATUS_DATA` si no es de categoría `NEW`, 409 `STATUS_ARCHIVED`, 404 `STATUS_NOT_FOUND` |
+
+Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id de un estado es un 404 y no se repite en el error.
+
+Todavía sin rutas HTTP: flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 
