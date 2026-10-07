@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-03
+- Modificada por: [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (Slack pasa a ser un adaptador opcional y el panel el espacio de trabajo completo; lo decidido aquí para Slack sigue vigente cuando está activo)
 
 ## Contexto
 Se busca que la mesa de ayuda no tenga que salir de Slack.

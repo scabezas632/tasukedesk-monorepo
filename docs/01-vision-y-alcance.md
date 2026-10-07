@@ -4,8 +4,8 @@
 
 Construir **Tasuke Desk** (助け, "ayuda"), una mesa de ayuda **interna** para una empresa con varios productos,
 que permita a cada producto gestionar sus tickets con sus propios equipos, flujos,
-canales de ingreso y notificaciones, y que los agentes puedan trabajar principalmente
-desde Slack.
+canales de ingreso y notificaciones, y que los agentes puedan trabajar desde el panel
+o, si la instalación lo activa, también desde Slack.
 
 El primer despliegue es el uso interno de la empresa; además, Tasuke Desk se piensa como producto open source autohospedable con un servicio gestionado pagado (ver [12 Modelo de producto](12-modelo-de-producto.md) y [ADR-0028](adr/0028-producto-open-source-servicio-gestionado.md)).
 
@@ -17,8 +17,9 @@ El primer despliegue es el uso interno de la empresa; además, Tasuke Desk se pi
 - **La mesa de ayuda es dueña de la comunicación con el cliente.** Los equipos
   especialistas (Tecnología, Onboarding, etc.) trabajan sobre derivaciones internas y
   nunca responden directamente al cliente.
-- **Slack como interfaz principal de trabajo** de los agentes; el panel queda para
-  configuración, estadísticas, búsqueda de historial y casos complejos.
+- **El panel es el espacio de trabajo completo** de los agentes y los administradores; Slack es una
+  integración opcional hacia los mismos casos de uso y ningún caso de uso puede exigirla
+  ([ADR-0037](adr/0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md)).
 - **Hexagonal, DDD y TDD** en el backend (NestJS + MongoDB).
 
 ## Actores
@@ -39,7 +40,7 @@ Los roles y permisos cubren solo la ticketera (ADR-0017); los del backoffice no 
 1. Tickets separados por **producto**, con equipos, temas, flujos, SLA, respuestas
    rápidas y reglas de notificación propias.
 2. **Múltiples fuentes de ingreso**: UI dentro del sistema (widget), correo y API. Slack no es
-   una fuente de ingreso: cada ticket crea su hilo en Slack y desde ahí se puede responder.
+   una fuente de ingreso: si Slack está activo, cada ticket crea su hilo y desde ahí se puede responder.
 3. **Mensajes públicos y notas internas** en cada ticket.
 4. **Identificación del solicitante** por usuario del sistema o por correo
    (persona y empresa, por dominio).
@@ -47,8 +48,8 @@ Los roles y permisos cubren solo la ticketera (ADR-0017); los del backoffice no 
 6. **Derivación** desde la mesa de ayuda a equipos especialistas, con redirección entre
    equipos y solicitudes de información.
 7. **Respuestas rápidas** con variables.
-8. **Respuesta al cliente desde Slack**, con **envío diferido** y opción de deshacer.
-9. **Notificaciones a Slack por producto**, con un hilo por ticket.
+8. **Respuesta al cliente desde el panel y, si está activo, desde Slack**, con **envío diferido** y opción de deshacer.
+9. **Notificaciones a Slack por producto** (integración opcional), con un hilo por ticket.
 10. **Estadísticas** por producto, equipo, canal y agente.
 11. **Auditoría** completa de cambios.
 

@@ -71,14 +71,16 @@ clients are thin.
   pages call Nuxt server routes, which call the API through the SDK. No tokens in the browser.
 - Runs as an SPA (`ssr: false`, ADR-0012): Nitro stays only as the BFF (server routes,
   session, auth middleware); no server-side rendering.
-- Scope: product configuration (teams, workflow editor, statuses, topics, SLA,
-  business hours, notification rules, delayed-send window, intake sources), canned
-  responses, ticket search and history, analytics dashboards, complex cases.
+- Scope: the complete agent and admin workspace (ADR-0037): the inbox and tickets, product
+  configuration (teams, workflow editor, statuses, topics, SLA, business hours,
+  notification rules, delayed-send window, intake sources), canned responses, ticket
+  search and history, analytics dashboards, complex cases. No use case may require Slack.
 - Tasuke-only (ADR-0015): no company backoffice features (maintenance scripts, sales or
   success KPIs, product data). Those live in a separate app that consumes `@tasuke/sdk` like
   any other client; Tasuke roles and permissions never model them.
-- Agents' daily work happens mostly in Slack; keep panel flows consistent with Slack
-  actions (same use cases, same wording).
+- Slack is an optional integration (ADR-0037): keep panel flows consistent with Slack
+  actions where Slack is enabled (same use cases, same wording), and never make a flow
+  depend on it (new or assigned tickets must also be visible in the panel or by email).
 - Permissions come from the API (the user's products/teams/roles); the UI hides what is
   not allowed, but the API is the authority.
 - Delayed send in the panel: toast with countdown, Undo and Send now.

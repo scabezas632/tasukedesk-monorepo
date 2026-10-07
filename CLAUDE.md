@@ -5,8 +5,8 @@ packages (`@tasuke/*`), Web Components (`<tasuke-*>`), exchanges and token audie
 
 Internal, multi-product support ticketing system. The help desk owns all customer
 communication; other teams (Technology, Onboarding, ...) work on internal escalations.
-Agents work mainly from Slack; the Nuxt admin panel is for configuration, analytics,
-history search and complex cases. The ticketing core is framework-agnostic: any UI
+The Nuxt admin panel is the complete workspace (inbox, tickets, configuration, analytics,
+history search); Slack is an optional integration, never a requirement (ADR-0037). The ticketing core is framework-agnostic: any UI
 consumes it through the TypeScript SDK or the Web Components widget.
 
 ## Language rules (non-negotiable)
@@ -30,7 +30,7 @@ consumes it through the TypeScript SDK or the Web Components widget.
 | Scheduling | Mongo-backed scheduler (`scheduled_tasks` collection), NOT broker delays |
 | Admin panel | Nuxt 4.5 |
 | Client libraries | `@tasuke/sdk` (framework-agnostic TS), `@tasuke/widget` (Lit Web Components) |
-| Integrations | Slack (primary agent UI), inbound/outbound email, Linear, public API |
+| Integrations | Slack (optional integration; the panel is the complete workspace), inbound/outbound email, Linear, public API |
 | Auth | Agents: pluggable identity providers (Google Workspace OIDC; product users bridge initially). Customers: product-signed JWT. Services: product API keys |
 
 ## Repository layout

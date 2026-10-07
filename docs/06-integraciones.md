@@ -4,7 +4,11 @@ Principio: las integraciones son adaptadores. Solo traducen hacia casos de uso c
 actor identificado, y desde eventos de dominio hacia el exterior. Nunca contienen
 reglas de negocio.
 
-## Slack (interfaz principal de los agentes)
+## Slack (integración opcional de los agentes)
+
+Slack es un adaptador opcional: el panel es el espacio de trabajo completo y ningún caso de uso exige Slack
+([ADR-0037](adr/0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md)). Cuando está activo, rige lo siguiente
+([ADR-0005](adr/0005-slack-interfaz-principal.md)).
 
 - **Un hilo por ticket** en el canal del producto; **un hilo por derivación** en el canal
   del equipo destino. Las actualizaciones de la derivación también se reflejan en el hilo

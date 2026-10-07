@@ -24,6 +24,9 @@ mensajes públicos entrantes del cliente.
 - `audit`: auditoría como proyección de los eventos del outbox (ADR-0021).
 - `contacts`: cadena de resolución de contacto.
 - Ingreso por API y widget básico; SDK generado.
+- Panel de administración como espacio de trabajo completo, sin depender de Slack
+  ([ADR-0037](adr/0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md)): bandeja que se
+  refresca sola, ticket, notas internas y configuración.
 
 **Punto de decisión antes de la Fase 2:** decidir [ADR-0030](adr/0030-workspace-multi-tenant.md)
 (multi-tenancy) y [ADR-0031](adr/0031-perfiles-de-instalacion.md) (perfiles de instalación) antes de
@@ -35,7 +38,9 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
   siempre el original completo), remitente con el nombre del agente y prueba de que una persona en
   copia que responde al correo original se hila por `References`. El número fuera del asunto no se
   incorpora: ver conflicto C10 en [11 §5](11-oportunidades-y-paridad.md).
-- `ReplyToCustomer` con envío diferido y scheduler.
+- `ReplyToCustomer` con envío diferido y scheduler, disponible **en el panel y en Slack** (ADR-0037).
+- Notificaciones dentro del panel (tickets nuevos y asignados) para los agentes que no usan Slack;
+  las notificaciones push de una PWA vienen después (Fase 6).
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
 - Respuestas rápidas.
@@ -45,7 +50,7 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
 
 ## Fase 3 — Derivaciones
 - Agregado `Escalation` (con instantánea del nivel): derivar, tomar, solicitar información, resolver, redirigir,
-  devolver, vincular varios tickets.
+  devolver, vincular varios tickets. Se operan **en el panel y en Slack** (ADR-0037).
 - Sincronización con estados del ticket; validador de `SOLVED`.
 - Canales de Slack por equipo; App Home.
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
@@ -80,6 +85,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Importadores desde Zendesk, Freshdesk y Help Scout.
 - Usuarios máquina como tipo de actor propio, distinto de las API keys de servicio.
 - Tarjetas de contexto en modo push: el producto envía el contexto a Tasuke; ver conflicto C11.
+- PWA instalable con notificaciones push para los agentes, además de las del panel (ADR-0037).
 - Paleta de comandos (Cmd+K) y atajos de teclado en el panel.
 - Emojis configurables por producto (emoji → acción).
 - IA con la API key del propio usuario, desactivada por defecto; ver conflicto C15.

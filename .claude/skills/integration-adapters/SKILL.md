@@ -75,9 +75,9 @@ Rules for every inbound adapter:
 - Inbound mail from an internal sender who is not help desk, inside a customer thread,
   becomes an internal note and is never forwarded.
 
-## Slack — primary agent interface
+## Slack — optional agent integration
 
-Slack is a full inbound adapter (agents work from it) and an outbound notifier.
+Slack is an OPTIONAL inbound adapter and outbound notifier (ADR-0037): the panel is the complete workspace and no use case may require Slack. When it is enabled, everything below holds.
 
 - **One Slack thread per ticket.** Store `slackThreadTs` on the ticket; updates go to the
   thread. Escalations post to the target team's channel, also one thread each.
