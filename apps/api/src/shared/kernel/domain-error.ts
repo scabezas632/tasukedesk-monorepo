@@ -17,3 +17,14 @@ export class ConcurrencyError extends DomainError {
     super(`${aggregate} ${id} was modified concurrently`);
   }
 }
+
+/**
+ * A list asked for a page that cannot exist (a limit out of range, a cursor the API did not make, a filter that is not an id). Names the field, never the value. One error for
+ * the lists of every context, so a client reads one stable code (`INVALID_LIST_QUERY`) whichever list it asked.
+ */
+export class InvalidListQueryError extends DomainError {
+  readonly code = 'INVALID_LIST_QUERY';
+  constructor(readonly field: 'limit' | 'cursor' | 'productId') {
+    super(`Invalid list query: ${field}`);
+  }
+}

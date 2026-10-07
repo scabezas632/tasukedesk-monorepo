@@ -1,0 +1,73 @@
+import type { Model } from 'mongoose';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { ProductListCriteria, ProductReader, ProductRow } from '../../application/ports/product.reader.js';
+import type { ProductDoc } from './product.schema.js';
+
+/** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the products. */
+export const PRODUCT_LIST_SORT = { _id: -1 } as const;
+
+/** What the store reads of a product: what an administrator sees. The version and the like are not read; of the key set only what the host is computed from. */
+export const PRODUCT_LIST_PROJECTION = { name: 1, prefix: 1, active: 1, 'customerIdentity.issuer': 1, 'customerIdentity.jwksUri': 1, 'customerIdentity.algorithms': 1 } as const;
+
+type Clause = Record<string, unknown>;
+
+/**
+ * The query of a page, or `undefined` when nothing can match (a product or a cursor that is not an id, which the BSON conversion would throw on). The products it is
+ * limited to (possibly none) and the keyset (`_id` descending: the products older than the cursor) share the one `_id` clause, so the `_id` index answers both.
+ */
+export function productListFilter(criteria: ProductListCriteria): Clause | undefined {
+  const idClause: Clause = {};
+  if (criteria.productIds !== undefined) {
+    const ids = criteria.productIds.map(canonicalUuid);
+    if (ids.some((id) => id === undefined)) return undefined;
+    idClause['$in'] = ids.map((id) => toBinary(id as string));
+  }
+  if (criteria.after !== undefined) {
+    const after = canonicalUuid(criteria.after);
+    if (after === undefined) return undefined;
+    idClause['$lt'] = toBinary(after);
+  }
+  return Object.keys(idClause).length === 0 ? {} : { _id: idClause };
+}
+
+/** The host of the key set: an administrator recognizes the key set by it, and the rest of the URL (a query string can hold a secret) never leaves the store's reader. */
+const hostOf = (uri: string): string => {
+  try {
+    return new URL(uri).host;
+  } catch {
+    return 'unknown'; // a stored URL is validated at configuration, so this is a corrupt document; the row still reads
+  }
+};
+
+const rowOf = (doc: ProductDoc): ProductRow => ({
+  id: fromBinary(doc._id),
+  name: doc.name,
+  prefix: doc.prefix,
+  active: doc.active,
+  customerIdentity:
+    doc.customerIdentity === null || doc.customerIdentity === undefined
+      ? null
+      : { issuer: doc.customerIdentity.issuer, jwksHost: hostOf(doc.customerIdentity.jwksUri), algorithms: [...doc.customerIdentity.algorithms] },
+});
+
+export class MongoProductReader implements ProductReader {
+  constructor(private readonly products: Model<ProductDoc>) {}
+
+  async page(criteria: ProductListCriteria): Promise<readonly ProductRow[]> {
+    const filter = productListFilter(criteria);
+    if (filter === undefined) return [];
+    // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
+    const docs = await this.products.collection.find(filter, { projection: PRODUCT_LIST_PROJECTION, sort: PRODUCT_LIST_SORT, limit: criteria.limit }).toArray();
+    return (docs as unknown as ProductDoc[]).map(rowOf);
+  }
+
+  async findById(id: string): Promise<Option<ProductRow>> {
+    const canonical = canonicalUuid(id);
+    if (canonical === undefined) return None; // BSON UUIDs would throw on it
+    const doc = (await this.products.collection.findOne({ _id: toBinary(canonical) } as never, { projection: PRODUCT_LIST_PROJECTION })) as unknown as ProductDoc | null;
+    return doc === null ? None : Some(rowOf(doc));
+  }
+}

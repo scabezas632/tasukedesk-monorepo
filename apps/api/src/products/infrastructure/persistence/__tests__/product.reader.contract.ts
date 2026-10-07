@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import type { ProductReader } from '../../../application/ports/product.reader.js';
+import { Product } from '../../../domain/product.js';
+import type { ProductRepository } from '../../../domain/product.repository.js';
+
+export interface ProductReaderWorld {
+  readonly reader: ProductReader;
+  readonly repository: ProductRepository;
+  reset(): Promise<void>;
+}
+
+/** What follows the host in the URL of a key set: a query string can carry a secret, so it must never be read back. */
+export const SECRET_QUERY = 'api_key=jwks-canary-123';
+
+/** The suite both the in-memory and the Mongo product reader must pass (tdd-workflow, contract tests). */
+export function productReaderContract(make: () => Promise<ProductReaderWorld>): void {
+  let world: ProductReaderWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+
+  /** Stores a product; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
+  const seed = async (name: string, prefix: string, identity?: { issuer: string; jwksUri: string; algorithms?: string[] }): Promise<string> => {
+    const product = expectOk(Product.create({ name, prefix }, ctx));
+    if (identity !== undefined) expectOk(product.configureCustomerIdentity(identity, ctx));
+    expectOk(await world.repository.save(product));
+    return product.id;
+  };
+  const idsOf = async (criteria: { productIds?: readonly string[]; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
+
+  describe('ProductReader contract', () => {
+    it('lists the products newest first, a page at a time, each one once', async () => {
+      const [a, b, c, d, e] = [await seed('A', 'AAA'), await seed('B', 'BBB'), await seed('C', 'CCC'), await seed('D', 'DDD'), await seed('E', 'EEE')];
+      expect(await idsOf({ limit: 2 })).toEqual([e, d]);
+      expect(await idsOf({ limit: 2, after: d })).toEqual([c, b]);
+      expect(await idsOf({ limit: 2, after: b })).toEqual([a]);
+      expect(await idsOf({ limit: 10 })).toEqual([e, d, c, b, a]);
+      expect(await idsOf({ limit: 10, after: a })).toEqual([]);
+    });
+
+    it('answers the same page whatever is created between two pages: the order is the id, which no write changes', async () => {
+      const [a, b, c] = [await seed('A', 'AAA'), await seed('B', 'BBB'), await seed('C', 'CCC')];
+      const first = await idsOf({ limit: 1 });
+      await seed('Newer', 'NEW');
+      expect(first).toEqual([c]);
+      expect(await idsOf({ limit: 5, after: c })).toEqual([b, a]);
+    });
+
+    it('narrows to the products it is told to, and never widens the list; an empty set of products is an empty list', async () => {
+      const [a, b, c] = [await seed('A', 'AAA'), await seed('B', 'BBB'), await seed('C', 'CCC')];
+      expect(await idsOf({ productIds: [a, c], limit: 10 })).toEqual([c, a]);
+      expect(await idsOf({ productIds: [a, c], limit: 1, after: c })).toEqual([a]);
+      expect(await idsOf({ productIds: [b, '00000000-0000-7000-8000-0000000000ee'], limit: 10 })).toEqual([b]);
+      expect(await idsOf({ productIds: [], limit: 10 })).toEqual([]);
+    });
+
+    it('says what a product is, and how it verifies its customers without the URL of its keys', async () => {
+      const plain = await seed('Plain', 'PLN');
+      const configured = await seed('Billing', 'BIL', { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/.well-known/jwks.json?${SECRET_QUERY}`, algorithms: ['ES256', 'RS256'] });
+      const rows = await world.reader.page({ limit: 10 });
+      expect(rows).toEqual([
+        { id: configured, name: 'Billing', prefix: 'BIL', active: true, customerIdentity: { issuer: 'https://login.billing.example', jwksHost: 'keys.billing.example', algorithms: ['ES256', 'RS256'] } },
+        { id: plain, name: 'Plain', prefix: 'PLN', active: true, customerIdentity: null },
+      ]);
+      expect(JSON.stringify(rows)).not.toMatch(/jwks-canary|well-known|api_key/);
+      expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['active', 'customerIdentity', 'id', 'name', 'prefix']);
+    });
+
+    it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {
+      await seed('A', 'AAA');
+      expect(await idsOf({ productIds: ['ada@example.test'], limit: 5 })).toEqual([]);
+      expect(await idsOf({ after: 'not-an-id', limit: 5 })).toEqual([]);
+    });
+
+    describe('findById', () => {
+      it('answers the row of the product, the same one the list shows', async () => {
+        const id = await seed('Billing', 'BIL', { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/jwks?${SECRET_QUERY}` });
+        const found = await world.reader.findById(id);
+        expect(found.unwrap()).toEqual((await world.reader.page({ limit: 1 }))[0]);
+      });
+
+      it('answers None for a product that does not exist and for text that is not an id', async () => {
+        await seed('Billing', 'BIL');
+        expect((await world.reader.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+        expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
+        expect((await world.reader.findById('')).isNone()).toBe(true);
+      });
+    });
+  });
+}

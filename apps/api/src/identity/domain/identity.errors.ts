@@ -46,13 +46,8 @@ export class MembershipNotFoundError extends DomainError {
   }
 }
 
-/** A list asked for a page that cannot exist (a limit out of range, a cursor the API did not make, a filter that is not an id). Names the field, never the value. */
-export class InvalidListQueryError extends DomainError {
-  readonly code = 'INVALID_LIST_QUERY';
-  constructor(readonly field: 'limit' | 'cursor' | 'productId') {
-    super(`Invalid list query: ${field}`);
-  }
-}
+/** A list asked for a page that cannot exist: one error for the lists of every context (the kernel's), kept importable from here. */
+export { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 
 export class InsufficientRoleError extends DomainError {
   readonly code = 'INSUFFICIENT_ROLE';

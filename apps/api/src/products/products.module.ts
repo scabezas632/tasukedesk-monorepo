@@ -32,6 +32,7 @@ import type { StatusCatalogRepository } from './domain/status-catalog.repository
 import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
+import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
 import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
@@ -166,6 +167,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
     },
     ...PRODUCT_CONFIGURATION_PROVIDERS,
+    ...PRODUCT_READ_PROVIDERS,
     // What the ticketing context asks of this one (ports in `ticketing/application/ports`): readiness, topics, status categories, team members.
     {
       provide: TICKET_INTAKE_DIRECTORY,
@@ -189,6 +191,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY,
     ...PRODUCT_CONFIGURATION_EXPORTS,
+    ...PRODUCT_READ_EXPORTS,
   ],
 })
 export class ProductsModule {}

@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { encodeIdCursor } from '../../../shared/application/page-query.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
+import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
+import { Product } from '../../domain/product.js';
+import { GetProduct } from '../get-product.js';
+import { ListProducts } from '../list-products.js';
+import { ProductReadPolicy } from '../product-read.policy.js';
+
+const admin: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
+  type: 'AGENT',
+  agentId: '00000000-0000-7000-8000-00000000ad02',
+  platformAdmin: false,
+  memberships: memberships.map(([productId, role]) => ({ productId, role })),
+  teamIds: [],
+});
+
+/**
+ * Reading the products (ADR-0017): the platform admin knows which products exist (it creates them and grants their roles), a PRODUCT_ADMIN reads the products it runs, and
+ * nobody else reads any. The docs do not say who reads the configuration of a product, so the narrowest rule that works applies: the one that may change it, plus the
+ * administrator of the platform. The policy answers before the store is asked, so "not found" is no oracle for outsiders.
+ */
+describe('reading the products: ListProducts and GetProduct', () => {
+  let repository: InMemoryProductRepository;
+  let reader: InMemoryProductReader;
+  let list: ListProducts;
+  let get: GetProduct;
+  let ctx: ReturnType<DefaultDomainContextFactory['create']>;
+
+  beforeEach(() => {
+    repository = new InMemoryProductRepository();
+    reader = new InMemoryProductReader(repository);
+    const policy = new ProductReadPolicy();
+    list = new ListProducts(reader, policy);
+    get = new GetProduct(reader, policy);
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const seed = async (name: string, prefix: string): Promise<string> => {
+    const product = expectOk(Product.create({ name, prefix }, ctx));
+    expectOk(await repository.save(product));
+    return product.id;
+  };
+
+  describe('who may', () => {
+    it.each<[string, ActorRef]>([
+      ['a customer', { type: 'CONTACT', contactId: 'c', productId: '00000000-0000-7000-8000-0000000000aa', companyScope: false }],
+      ['a service, whatever its scopes', { type: 'SERVICE', productId: '00000000-0000-7000-8000-0000000000aa', apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ])('refuses %s, before the store is asked', async (_, actor) => {
+      const id = await seed('Billing', 'BIL');
+      const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findById')];
+      expectErr(await list.execute({ actor }), ProductAdministrationNotAllowedError);
+      expectErr(await get.execute({ actor, productId: id }), ProductAdministrationNotAllowedError);
+      for (const spy of asked) expect(spy).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR']])('refuses %s of the product to read it: reading its configuration is the administrator\'s', async (_, role) => {
+      const id = await seed('Billing', 'BIL');
+      const asked = vi.spyOn(reader, 'findById');
+      expect(expectErr(await get.execute({ actor: agentWith([id, role]), productId: id }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('refuses the PRODUCT_ADMIN of another product, before the store is asked, whether the product exists or not', async () => {
+      const [mine, other] = [await seed('Mine', 'MIN'), await seed('Other', 'OTH')];
+      const asked = vi.spyOn(reader, 'findById');
+      expectErr(await get.execute({ actor: agentWith([mine, 'PRODUCT_ADMIN']), productId: other }), ProductAdministrationNotAllowedError);
+      expectErr(await get.execute({ actor: agentWith([mine, 'PRODUCT_ADMIN']), productId: '00000000-0000-7000-8000-0000000000ee' }), ProductAdministrationNotAllowedError);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ListProducts', () => {
+    it('answers every product to the platform admin, newest first, a page at a time, with a cursor to the rest and none after the last page', async () => {
+      const [a, b, c] = [await seed('A', 'AAA'), await seed('B', 'BBB'), await seed('C', 'CCC')];
+      const first = expectOk(await list.execute({ actor: admin, limit: 2 }));
+      expect(first.items.map((row) => row.id)).toEqual([c, b]);
+      expect(first.nextCursor).toBe(encodeIdCursor(b));
+      const second = expectOk(await list.execute({ actor: admin, limit: 2, ...(first.nextCursor === null ? {} : { cursor: first.nextCursor }) }));
+      expect(second.items.map((row) => row.id)).toEqual([a]);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it('answers only the products a PRODUCT_ADMIN runs, never one where it holds a lesser role', async () => {
+      const [a, b, c] = [await seed('A', 'AAA'), await seed('B', 'BBB'), await seed('C', 'CCC')];
+      const page = expectOk(await list.execute({ actor: agentWith([a, 'PRODUCT_ADMIN'], [b, 'SUPERVISOR'], [c, 'PRODUCT_ADMIN']) }));
+      expect(page.items.map((row) => row.id)).toEqual([c, a]);
+    });
+
+    it('answers an empty page, without asking the store, to an agent that runs no product', async () => {
+      const a = await seed('A', 'AAA');
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectOk(await list.execute({ actor: agentWith([a, 'AGENT']) }))).toEqual({ items: [], nextCursor: null });
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('tells what a product is: its name, prefix, whether it is active and how it verifies its customers, never the URL of its keys', async () => {
+      const id = await seed('Billing', 'BIL');
+      const [row] = expectOk(await list.execute({ actor: admin })).items;
+      expect(row).toEqual({ id, name: 'Billing', prefix: 'BIL', active: true, customerIdentity: null });
+    });
+
+    it.each([
+      ['a limit of zero', { limit: 0 }, 'limit'],
+      ['a limit over 100', { limit: 101 }, 'limit'],
+      ['a limit that is not a whole number', { limit: 1.5 }, 'limit'],
+      ['a cursor the API did not make', { cursor: 'not-a-cursor' }, 'cursor'],
+    ] as const)('refuses %s naming the field and never the value', async (_, query, field) => {
+      const refused = expectErr(await list.execute({ actor: admin, ...query }), InvalidListQueryError);
+      expect(refused.field).toBe(field);
+      expect(refused.message).not.toContain('not-a-cursor');
+    });
+  });
+
+  describe('GetProduct', () => {
+    it('answers the product to a platform admin without a membership and to the PRODUCT_ADMIN of it, in any spelling of its id', async () => {
+      const id = await seed('Billing', 'BIL');
+      expect(expectOk(await get.execute({ actor: admin, productId: id })).id).toBe(id);
+      expect(expectOk(await get.execute({ actor: agentWith([id, 'PRODUCT_ADMIN']), productId: id })).name).toBe('Billing');
+      expect(expectOk(await get.execute({ actor: admin, productId: id.toUpperCase() })).id).toBe(id);
+    });
+
+    it('answers ProductNotFoundError to a platform admin for a product that does not exist or a value that is not an id, without asking the store about the latter', async () => {
+      await seed('Billing', 'BIL');
+      expectErr(await get.execute({ actor: admin, productId: '00000000-0000-7000-8000-0000000000ee' }), ProductNotFoundError);
+      const asked = vi.spyOn(reader, 'findById');
+      const refused = expectErr(await get.execute({ actor: admin, productId: 'ada@example.test' }), ProductNotFoundError);
+      expect(refused.message).not.toContain('ada@example.test');
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+});

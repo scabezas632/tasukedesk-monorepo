@@ -1,6 +1,8 @@
 export const PRODUCT_MODEL = Symbol('ProductModel');
 export const TEAM_MODEL = Symbol('TeamModel');
 export const PRODUCT_REPOSITORY = Symbol('ProductRepository');
+/** `MongoProductReader`: the read side of the products (list and detail for the administrators). */
+export const PRODUCT_READER = Symbol('ProductReader');
 export const TEAM_REPOSITORY = Symbol('TeamRepository');
 export const STATUS_CATALOG_MODEL = Symbol('StatusCatalogModel');
 export const STATUS_CATALOG_REPOSITORY = Symbol('StatusCatalogRepository');

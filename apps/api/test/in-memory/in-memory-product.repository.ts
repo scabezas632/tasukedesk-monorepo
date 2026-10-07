@@ -28,6 +28,11 @@ export class InMemoryProductRepository implements ProductRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** Everything stored, for the in-memory read model (the reader of the products is built over it). */
+  snapshots(): ProductSnapshot[] {
+    return [...this.rows.values()].map((row) => Product.fromSnapshot(row).toSnapshot());
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;
