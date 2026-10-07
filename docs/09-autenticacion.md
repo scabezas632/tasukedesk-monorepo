@@ -33,8 +33,8 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
   desactivar el agente, lo que siempre debe hacerse.
 
 **Intercambio de tokens** (`POST /v1/auth/exchange`, ADR-0016): el token de un proveedor configurado se cambia por un token de
-agente de Tasuke de 15 minutos, sin refresh. Cuenta a sus llamadores (60 peticiones por 60 segundos por dirección; 429 con
-`Retry-After`, antes de leer el cuerpo ni verificar nada; ver [07](07-requisitos-no-funcionales.md)) y deja su rastro en la
+agente de Tasuke de 15 minutos, sin refresh. Cuenta a sus llamadores (el presupuesto de cada identidad verificada y un freno por dirección que solo cuenta
+los tokens que no verifican; 429 con `Retry-After`; ver [07](07-requisitos-no-funcionales.md)) y deja su rastro en la
 auditoría: `identity.token-exchanged` (agente y proveedor) cuando entra un agente activo, e `identity.token-exchange-rejected`
 (proveedor y razón cerrada) cuando el proveedor respaldó una identidad que ningún agente activo tiene; un token que no verifica
 solo se registra con una razón constante. Nunca el token, el sujeto ni los claims. El evento se registra antes de emitir el token.

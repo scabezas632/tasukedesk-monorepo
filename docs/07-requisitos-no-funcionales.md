@@ -9,17 +9,27 @@
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).
-- **Límite de tasa del intercambio de tokens** (`POST /v1/auth/exchange`, el único endpoint que cualquiera alcanza antes de
-  autenticarse y cuyo intento puede costar la descarga de un JWKS): 60 peticiones por 60 segundos por dirección de cliente
-  (constante `EXCHANGE_RATE_LIMIT`). Pasado el límite, 429 con `Retry-After` (los segundos que quedan de su ventana; RFC 6585 y
-  RFC 9110), declarado en el OpenAPI, decidido **antes** de leer el cuerpo o verificar el token, de modo que una petición
-  rechazada no cuesta nada. Cuenta todo intento, sea cual sea su resultado. Límites honestos del diseño: una ventana fija deja
-  gastar el doble del límite en el borde entre dos ventanas; cada proceso cuenta por su cuenta (N réplicas dejan pasar N veces el
-  límite; compartir los contadores es una decisión de despliegue, no tomada); la tabla de clientes está acotada (10.000), por lo que
+- **Límites del intercambio de tokens** (`POST /v1/auth/exchange`, el único endpoint que cualquiera alcanza antes de
+  autenticarse y cuyo intento puede costar la descarga de un JWKS). Quien llama es un servidor (el BFF del panel), así que
+  todos los inicios de sesión de todos los agentes llegan desde una sola dirección: por eso el presupuesto que importa es el de
+  la **identidad verificada** (proveedor y sujeto), que se cuenta cuando el proveedor ya respaldó el token (por defecto 30 por
+  60 segundos y por identidad; cada agente tiene el suyo, y una cuenta ajena del proveedor sin agente también gasta el suyo). La
+  dirección del cliente (IPv6 agrupada por /64) solo es un **freno a la basura**: cuenta únicamente los tokens que no verifican
+  (por defecto 600 por 60 segundos) y se decide antes de validar el cuerpo ni verificar nada, así que un token que verifica nunca
+  gasta presupuesto de dirección. Pasado cualquiera de los dos límites, 429 `RATE_LIMITED` con `Retry-After` (los segundos que
+  quedan de su ventana; RFC 6585 y RFC 9110), declarado en el OpenAPI. Qué es verdad con el cuerpo: en Express el middleware que
+  lee el cuerpo corre antes que los guards (un cuerpo que no es JSON es un 400 antes de llegar al freno), pero el freno de la
+  dirección se decide antes de validar el esquema del cuerpo y de verificar el token, de modo que una petición rechazada no cuesta
+  una verificación (un cuerpo con forma inválida es un 429, no un 422). Los números salen del entorno (opcionales, con valores
+  por defecto, y un valor mal formado falla el arranque nombrando solo la variable): `EXCHANGE_RATE_LIMIT_IDENTITY` y
+  `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS` (30 y 60), `EXCHANGE_RATE_LIMIT_ADDRESS` y
+  `EXCHANGE_RATE_LIMIT_ADDRESS_WINDOW_SECONDS` (600 y 60). Límites honestos del diseño: una ventana fija deja gastar el doble
+  del límite en el borde entre dos ventanas; cada proceso cuenta por su cuenta (N réplicas dejan pasar N veces el límite;
+  compartir los contadores es una decisión de despliegue, no tomada); las tablas de clientes están acotadas (10.000), por lo que
   una inundación desde muchas direcciones no hace crecer el proceso a costa de olvidar clientes; y tras un proxy inverso la
   dirección es la del proxy mientras la app no esté configurada para confiar en él (`trust proxy`, ajuste de despliegue que no se
-  construyó). La dirección es dato personal: decide a quién se cuenta y no se repite, ni en el problema ni en el log (un evento
-  constante dice que ocurrió). El límite es una constante; no se lee del entorno.
+  construyó). Ni la dirección ni el sujeto son datos que se repitan: deciden a quién se cuenta y no salen, ni en el problema ni en
+  el log (un evento constante dice qué puerta se cerró).
 
 ## Privacidad y datos personales
 
@@ -79,4 +89,4 @@ primero, y un test lee los planes sobre datos y comprueba cuántos documentos ex
 Logs estructurados con `ticketId`, `escalationId`, `productId` y `correlationId`;
 métricas de colas (profundidad, DLQ), latencia de entrega de respuestas, tareas
 programadas atrasadas y errores de integraciones. Los fallos del intercambio de tokens y los rechazos por tasa se registran con una
-razón constante (`token_exchange_failed reason=...`, `token_exchange_rate_limited`), nunca el token, el sujeto ni la dirección.
+razón constante (`token_exchange_failed reason=...`, `token_exchange_rate_limited scope=identity|address`), nunca el token, el sujeto ni la dirección.

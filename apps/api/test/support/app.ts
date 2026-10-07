@@ -11,7 +11,7 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER } from '../../src/identity/identity.tokens.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import type { AgentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
@@ -54,8 +54,10 @@ export interface TestAppOptions {
   readonly agentAuth?: AgentAuthConfig;
   /** Replaces the verifier built from `agentAuth.providers` (tests verify against local keys: no network). */
   readonly externalTokenVerifier?: ExternalTokenVerifier;
-  /** The limiter of `POST /v1/auth/exchange`. Left out: nobody is limited (a file that exchanges many tokens would otherwise meet a window that never ends on a fake clock). */
+  /** The per-address brake of `POST /v1/auth/exchange`. Left out: nobody is limited (a file that exchanges many tokens would otherwise meet a window that never ends on a fake clock). */
   readonly exchangeRateLimiter?: RateLimiter;
+  /** The per-verified-identity budget of `POST /v1/auth/exchange`. Left out: nobody is limited. */
+  readonly exchangeIdentityRateLimiter?: RateLimiter;
   /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
   readonly customerTokenVerifier?: CustomerTokenVerifier;
   /**
@@ -84,6 +86,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
   builder = builder.overrideProvider(EXCHANGE_RATE_LIMITER).useValue(options.exchangeRateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);

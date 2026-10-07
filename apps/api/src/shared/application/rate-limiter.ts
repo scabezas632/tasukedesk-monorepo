@@ -11,4 +11,6 @@ export interface RateLimitDecision {
  */
 export interface RateLimiter {
   consume(key: string): Promise<RateLimitDecision>;
+  /** What `consume(key)` would answer right now, counting nothing: for a brake that is asked before a request is looked at and only counts the requests that turn out to be bad. */
+  peek(key: string): Promise<RateLimitDecision>;
 }

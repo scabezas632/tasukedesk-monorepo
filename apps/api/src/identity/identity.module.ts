@@ -5,6 +5,7 @@ import type { ConfigType } from '@nestjs/config';
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -43,19 +44,20 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
-import { EXCHANGE_RATE_LIMIT } from './infrastructure/exchange-rate-limit.js';
+import { exchangeRateLimitConfig } from './infrastructure/config/exchange-rate-limit.config.js';
 import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
 import { ApiKeysController } from './infrastructure/http/api-keys.controller.js';
 import { CallerGuard } from './infrastructure/http/caller.guard.js';
 import { MeController } from './infrastructure/http/me.controller.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
+import { ExchangeAddressBrake } from './infrastructure/http/exchange-address-brake.js';
 import { ExchangeRateLimitGuard } from './infrastructure/http/exchange-rate-limit.guard.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
@@ -84,7 +86,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig)],
   controllers: [AuthController, AgentsController, ApiKeysController, MeController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -156,12 +158,29 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
     },
     {
       provide: ExchangeAgentToken,
-      useFactory: (verifier: ExternalTokenVerifier | undefined, agents: AgentByIdentityQuery, tokens: AgentTokenIssuer | undefined, events: EventRecorder, contexts: DomainContextFactory) =>
-        new ExchangeAgentToken(verifier, agents, tokens, events, contexts),
-      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (
+        verifier: ExternalTokenVerifier | undefined,
+        agents: AgentByIdentityQuery,
+        tokens: AgentTokenIssuer | undefined,
+        events: EventRecorder,
+        contexts: DomainContextFactory,
+        identityLimiter: RateLimiter,
+      ) => new ExchangeAgentToken(verifier, agents, tokens, events, contexts, identityLimiter),
+      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY, EXCHANGE_IDENTITY_RATE_LIMITER],
     },
-    // The door of the token exchange counts its callers (docs/07): per client address, in this process. Another adapter of the same port (a shared store) replaces it.
-    { provide: EXCHANGE_RATE_LIMITER, useFactory: (clock: Clock) => new InMemoryRateLimiter(clock, EXCHANGE_RATE_LIMIT), inject: [CLOCK] },
+    // The token exchange counts its callers (docs/07), in this process; another adapter of the same port (a shared store) replaces them. The budget of each verified identity, and a
+    // coarse brake per client address that counts only the tokens that did not verify. Numbers from the environment (`EXCHANGE_RATE_LIMIT_*`).
+    {
+      provide: EXCHANGE_IDENTITY_RATE_LIMITER,
+      useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.identity),
+      inject: [exchangeRateLimitConfig.KEY, CLOCK],
+    },
+    {
+      provide: EXCHANGE_RATE_LIMITER,
+      useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
+      inject: [exchangeRateLimitConfig.KEY, CLOCK],
+    },
+    ExchangeAddressBrake,
     ExchangeRateLimitGuard,
     ...API_KEY_PROVIDERS,
     IdentityEventRegistration,

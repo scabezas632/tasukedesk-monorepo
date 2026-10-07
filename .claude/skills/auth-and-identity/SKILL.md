@@ -177,8 +177,11 @@ person. Rules:
   vouched for an identity no active agent holds. The event is recorded BEFORE the token is issued and a failure to record propagates (no token nobody recorded).
   A token that does not verify is NOT audited (it proves nobody, and a row per attempt would grow an outbox that is never purged): a log line with a constant
   reason, and the rate limit. Never the token, the subject or a claim in an event or a log.
-- Built: the door is rate limited per client address (60 per 60 s, `EXCHANGE_RATE_LIMIT`, an in-memory fixed window per process; 429 + `Retry-After`, decided
-  before the body is read; see `nestjs`). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
+- Built: the door has two limits, in-memory fixed windows per process, 429 `RATE_LIMITED` + `Retry-After`, numbers from env (`EXCHANGE_RATE_LIMIT_IDENTITY`,
+  `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS`, `EXCHANGE_RATE_LIMIT_ADDRESS`, `EXCHANGE_RATE_LIMIT_ADDRESS_WINDOW_SECONDS`; defaults 30/60 s and 600/60 s; docs/07).
+  The budget is the VERIFIED identity's (provider + subject), consumed after the provider vouched for the token: the caller is the panel BFF, so a per-address budget would
+  cap every login. The address (IPv6 by /64) is only a brake on garbage: it counts the tokens that did not verify, decided before the body schema is validated or the token
+  verified (on Express the body parser runs before guards; see `nestjs`). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
 
 ## Customers: product-signed tokens
 

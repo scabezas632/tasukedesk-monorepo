@@ -1,9 +1,10 @@
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
+import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import { AuthenticationFailedError, RateLimitedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier, IssuedAgentToken } from './ports/agent-tokens.js';
@@ -13,7 +14,7 @@ export interface ExchangeAgentTokenCommand {
   readonly subjectToken: string;
 }
 
-export type ExchangeAgentTokenError = AuthenticationFailedError | IdentityProviderUnavailableError | TokenExchangeDisabledError;
+export type ExchangeAgentTokenError = AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError | TokenExchangeDisabledError;
 
 export const TOKEN_EXCHANGED = 'identity.token-exchanged';
 export const TOKEN_EXCHANGE_REJECTED = 'identity.token-exchange-rejected';
@@ -37,6 +38,8 @@ export class ExchangeAgentToken {
     private readonly issuer: AgentTokenIssuer | undefined,
     private readonly events: EventRecorder,
     private readonly contexts: DomainContextFactory,
+    /** The budget of each verified identity. Its keys are never logged or recorded: the subject is opaque and possibly personal. */
+    private readonly identityLimiter: RateLimiter,
   ) {}
 
   async execute(command: ExchangeAgentTokenCommand): Promise<Result<IssuedAgentToken, ExchangeAgentTokenError>> {
@@ -44,6 +47,9 @@ export class ExchangeAgentToken {
     const verified = await this.verifier.verify(command.subjectToken);
     if (verified.isErr()) return verified;
     const { provider, subject } = verified.unwrap();
+    // The budget is the verified identity's, not the caller's address: the caller is a server (the panel BFF) that logs every agent in. A provider slug has no `:`, so the key is unambiguous.
+    const budget = await this.identityLimiter.consume(`${provider}:${subject}`);
+    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
     const access = await this.agents.findActive(provider, subject);
     if (access.isNone()) {
       const ctx = this.contexts.create({ actor: { type: 'SYSTEM', reason: TOKEN_EXCHANGE_ACTOR_REASON } });

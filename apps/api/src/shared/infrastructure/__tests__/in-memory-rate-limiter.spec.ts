@@ -50,6 +50,26 @@ describe('InMemoryRateLimiter (a fixed window per client, kept in this process)'
     expect((await limiter.consume('b')).allowed).toBe(false);
   });
 
+  // `peek` is what a brake that only counts failures asks before the request is looked at: the same answer `consume` would give, counting nothing.
+  describe('peek', () => {
+    it('answers what consume would, without counting: a client that only peeks is never refused', async () => {
+      const { limiter } = make({ limit: 1 });
+      for (let i = 0; i < 5; i += 1) expect(await limiter.peek('a')).toEqual({ allowed: true, retryAfterSeconds: 0 });
+      expect(limiter.size).toBe(0); // nothing was kept for a client that was only asked about
+    });
+
+    it('refuses a client whose window is spent, saying how long to wait, and does not extend the window', async () => {
+      const { limiter, clock } = make({ limit: 2, windowSeconds: 60 });
+      await limiter.consume('a');
+      await limiter.consume('a');
+      clock.advance({ seconds: 20 });
+      expect(await limiter.peek('a')).toEqual({ allowed: false, retryAfterSeconds: 40 });
+      expect(await limiter.peek('a')).toEqual({ allowed: false, retryAfterSeconds: 40 });
+      clock.advance({ seconds: 40 });
+      expect(await limiter.peek('a')).toEqual({ allowed: true, retryAfterSeconds: 0 });
+    });
+  });
+
   // Anyone can come from a new address, so the table of clients is bounded: an attacker that sends from many addresses cannot make the process grow without end.
   describe('memory', () => {
     it('drops the clients whose window is over before it makes room by forgetting a live one', async () => {

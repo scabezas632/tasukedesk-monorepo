@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -8,7 +9,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
-import { AuthenticationFailedError, IdentityProviderUnavailableError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { ExchangeAgentToken } from '../exchange-agent-token.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
 
@@ -26,11 +27,13 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
   let recorder: InMemoryEventRecorder;
+  let identityLimiter: BudgetRateLimiter;
 
   beforeEach(() => {
     recorder = new InMemoryEventRecorder();
+    identityLimiter = new BudgetRateLimiter(2, 60);
   });
-  const exchange = (verifier: ExternalTokenVerifier | undefined, agents: InMemoryAgentRepository) => new ExchangeAgentToken(verifier, agents, issuer, recorder, contexts);
+  const exchange = (verifier: ExternalTokenVerifier | undefined, agents: InMemoryAgentRepository) => new ExchangeAgentToken(verifier, agents, issuer, recorder, contexts, identityLimiter);
 
   async function agentsWith(identity: boolean, active = true): Promise<{ agents: InMemoryAgentRepository; agentId: string }> {
     const agents = new InMemoryAgentRepository();
@@ -71,10 +74,61 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     expect(error.message).toBe('Authentication failed');
   });
 
+  // The BFF exchanges for every agent from one address: the budget is the verified identity's (provider + subject), counted after the provider vouched for it.
+  describe('the budget of a verified identity', () => {
+    it('refuses with a RateLimitedError (and the seconds to wait) once the identity spent its budget, without looking the agent up or issuing anything', async () => {
+      const { agents } = await agentsWith(true);
+      const issue = vi.spyOn(issuer, 'issue');
+      const use = exchange(new StubVerifier(Ok(IDENTITY)), agents);
+      expectOk(await use.execute({ subjectToken: 't' }));
+      expectOk(await use.execute({ subjectToken: 't' }));
+      issue.mockClear();
+      const limited = expectErr(await use.execute({ subjectToken: 't' }), RateLimitedError);
+      expect(limited.retryAfterSeconds).toBe(60);
+      expect(issue).not.toHaveBeenCalled();
+      issue.mockRestore();
+    });
+
+    it('gives every identity a budget of its own: one agent over its budget does not stop another, and the same subject of another provider is another identity', async () => {
+      const { agents } = await agentsWith(true);
+      const use = (identity: ExternalIdentity) => exchange(new StubVerifier(Ok(identity)), agents).execute({ subjectToken: 't' });
+      expectOk(await use(IDENTITY));
+      expectOk(await use(IDENTITY));
+      expectErr(await use(IDENTITY), RateLimitedError);
+      expectErr(await use({ provider: 'google', subject: 'sub-2' }), AuthenticationFailedError); // not limited: it is looked up (and unknown)
+      expectErr(await use({ provider: 'other', subject: 'sub-1' }), AuthenticationFailedError);
+    });
+
+    it('counts identities nobody holds as well, so an ordinary provider account cannot knock without limit', async () => {
+      const { agents } = await agentsWith(true);
+      const use = exchange(new StubVerifier(Ok({ provider: 'google', subject: 'stranger' })), agents);
+      expectErr(await use.execute({ subjectToken: 't' }), AuthenticationFailedError);
+      expectErr(await use.execute({ subjectToken: 't' }), AuthenticationFailedError);
+      expectErr(await use.execute({ subjectToken: 't' }), RateLimitedError);
+    });
+
+    it('spends nothing for a token that does not verify (that is the brake of the address, before the body)', async () => {
+      const { agents } = await agentsWith(true);
+      const bad = exchange(new StubVerifier(Err(new AuthenticationFailedError('BAD_SIGNATURE'))), agents);
+      for (let i = 0; i < 5; i += 1) expectErr(await bad.execute({ subjectToken: 't' }), AuthenticationFailedError);
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }));
+    });
+
+    it('lets the identity in again when the window is over', async () => {
+      const { agents } = await agentsWith(true);
+      const use = exchange(new StubVerifier(Ok(IDENTITY)), agents);
+      expectOk(await use.execute({ subjectToken: 't' }));
+      expectOk(await use.execute({ subjectToken: 't' }));
+      expectErr(await use.execute({ subjectToken: 't' }), RateLimitedError);
+      identityLimiter.reset();
+      expectOk(await use.execute({ subjectToken: 't' }));
+    });
+  });
+
   it('is disabled without a verifier or an issuer', async () => {
     const { agents } = await agentsWith(true);
     expectErr(await exchange(undefined, agents).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
-    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined, recorder, contexts).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
+    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined, recorder, contexts, identityLimiter).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
   });
 
   // ADR-0017 / auth-and-identity: "Audit records the agent". The audit trail is a projection of events (ADR-0021), so an exchange that is not an aggregate change records its own.

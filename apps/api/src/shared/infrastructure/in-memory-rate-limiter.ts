@@ -16,6 +16,9 @@ interface Window {
   endsAt: number;
 }
 
+/** The refusal of a client whose window is spent: the seconds left of it, rounded up and never 0. */
+const refusal = (window: Window, now: number): RateLimitDecision => ({ allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((window.endsAt - now) / 1000)) });
+
 /**
  * A fixed window per client, kept in this process: `limit` requests in each window of `windowSeconds`, counted from the client's FIRST request of the window. The window is
  * not extended by requests that were refused, so a client that keeps knocking waits no longer than one that stopped. Honest limits of the design: a client may spend `limit`
@@ -43,11 +46,18 @@ export class InMemoryRateLimiter implements RateLimiter {
     return this.windows.size;
   }
 
+  peek(key: string): Promise<RateLimitDecision> {
+    const now = this.clock.now().getTime();
+    const current = this.windows.get(key);
+    if (current !== undefined && now < current.endsAt && current.count >= this.options.limit) return Promise.resolve(refusal(current, now));
+    return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
+  }
+
   consume(key: string): Promise<RateLimitDecision> {
     const now = this.clock.now().getTime();
     const current = this.windows.get(key);
     if (current !== undefined && now < current.endsAt) {
-      if (current.count >= this.options.limit) return Promise.resolve({ allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((current.endsAt - now) / 1000)) });
+      if (current.count >= this.options.limit) return Promise.resolve(refusal(current, now));
       current.count += 1;
       return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
     }
