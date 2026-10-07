@@ -17,6 +17,7 @@ import type {
   ConfigureCustomerIdentityRequest,
   CreateApiKeyRequest,
   CreateProductRequest,
+  CreateTeamRequest,
   CustomerMessageCreated,
   CustomerTicketList,
   DiscardTicketRequest,
@@ -34,6 +35,10 @@ import type {
   ProductsListParams,
   ReadinessStatus,
   RegisterAgentRequest,
+  Team,
+  TeamCreated,
+  TeamList,
+  TeamsListParams,
   TicketAssignment,
   TicketDiscard,
   TicketList,
@@ -615,6 +620,93 @@ return tasukeFetch<void>(getProductsConfigureIdentityUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureCustomerIdentityRequest)
+  }
+);}
+
+
+
+export const getTeamsListUrl = (productId: string,
+    params?: TeamsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${productId}/teams?${stringifiedParams}` : `/v1/products/${productId}/teams`
+}
+
+export const teamsList = async (productId: string,
+    params?: TeamsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TeamList> => {
+
+  return tasukeFetch<TeamList>(getTeamsListUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTeamsCreateUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/teams`
+}
+
+export const teamsCreate = async (productId: string,
+    createTeamRequest: CreateTeamRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TeamCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TeamCreated>(getTeamsCreateUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createTeamRequest)
+  }
+);}
+
+
+
+export const getTeamsGetUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/teams/${teamId}`
+}
+
+export const teamsGet = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Team> => {
+
+  return tasukeFetch<Team>(getTeamsGetUrl(teamId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

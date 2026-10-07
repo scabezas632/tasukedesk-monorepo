@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsController } from './infrastructure/http/products.controller.js';
+import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { ProductsModule } from './products.module.js';
 
 /**
@@ -9,6 +10,6 @@ import { ProductsModule } from './products.module.js';
  */
 @Module({
   imports: [IdentityModule, ProductsModule],
-  controllers: [ProductsController],
+  controllers: [ProductsController, TeamsController],
 })
 export class ProductsHttpModule {}

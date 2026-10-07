@@ -104,7 +104,11 @@ flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 
 | `GET /v1/products/:productId` | `GetProduct` | 200 `Product` | Administrador de plataforma o `PRODUCT_ADMIN` del producto; 404 `PRODUCT_NOT_FOUND`. Dice nombre, prefijo, si está activo y cómo verifica a sus clientes: emisor, **host** de las claves y algoritmos; nunca la URL de las claves (su query puede llevar un secreto) |
 | `PUT /v1/products/:productId/customer-identity` | `ConfigureCustomerIdentity` | 204 | `PRODUCT_ADMIN` del producto (el administrador de plataforma sin membresía, no). `{ issuer, jwksUri, algorithms? }` (ADR-0023, ADR-0032): reemplaza lo configurado y la misma configuración no escribe nada. 422 `INVALID_CUSTOMER_IDENTITY` nombra el campo y nunca el valor; 409 `CUSTOMER_ISSUER_TAKEN` si otro producto usa el emisor. El cambio se audita sin su contenido |
 
-Todavía sin rutas HTTP: equipos, estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `POST /v1/products/:productId/teams` | `CreateTeam` | 201 `{ id }` | `PRODUCT_ADMIN` del producto. `{ name, level }`, cuerpo estricto: el nivel 1 es la mesa de ayuda, de la que un producto tiene exactamente una (409 `HELP_DESK_ALREADY_EXISTS`, ADR-0025), y 2 o más son especialistas sin límite. Nace sin miembros; el producto recibe tickets cuando tiene su equipo de nivel 1 |
+| `GET /v1/products/:productId/teams` | `ListTeams` | 200, página de `Team` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista). Cada equipo dice nombre, nivel, si es la mesa de ayuda y sus miembros **por id de agente**, nunca por nombre (los nombres los lee solo el administrador de plataforma). Mismo cursor, el más nuevo primero |
+| `GET /v1/teams/:teamId` | `GetTeam` | 200 `Team` | `PRODUCT_ADMIN` del producto del equipo; 404 `TEAM_NOT_FOUND`. Los equipos se leen y se cambian por su propio id (los casos de uso de equipos lo usan y de él sale el producto), así que el producto se resuelve leyendo el equipo primero: un ajeno distingue un equipo que existe de uno que no (dos ids imposibles de adivinar) |
+
+Todavía sin rutas HTTP: los miembros y el nivel de un equipo, estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

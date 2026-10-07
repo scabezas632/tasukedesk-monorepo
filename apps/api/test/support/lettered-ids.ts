@@ -1,6 +1,8 @@
 import { Product } from '../../src/products/domain/product.js';
+import { Team } from '../../src/products/domain/team.js';
+import type { TeamRepository } from '../../src/products/domain/team.repository.js';
 import type { ProductRepository } from '../../src/products/domain/product.repository.js';
-import { PRODUCT_REPOSITORY } from '../../src/products/products.tokens.js';
+import { PRODUCT_REPOSITORY, TEAM_REPOSITORY } from '../../src/products/products.tokens.js';
 import { Agent } from '../../src/identity/domain/agent.js';
 import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
 import { ApiKey } from '../../src/identity/domain/api-key.js';
@@ -20,6 +22,7 @@ export const LETTERED_AGENT = '00000000-0000-7000-8000-00000000ab01';
 export const LETTERED_ADMIN = '00000000-0000-7000-8000-00000000ab02';
 export const LETTERED_KEY = '00000000-0000-7000-8000-00000000ab03';
 export const LETTERED_PRODUCT = '00000000-0000-7000-8000-00000000ab04';
+export const LETTERED_TEAM = '00000000-0000-7000-8000-00000000ab05';
 
 /** Stores an active agent under that id (through the real repository) and answers the headers of its access token. */
 export async function storeAgent(app: TestApp, id: string, options: { readonly platformAdmin?: boolean } = {}): Promise<Record<string, string>> {
@@ -50,4 +53,9 @@ export async function storeApiKey(app: TestApp, id: string, productId: string, c
 export async function storeProduct(app: TestApp, id: string, prefix: string): Promise<void> {
   const product = Product.fromSnapshot({ id, version: 0, name: 'Lettered Product', prefix, active: true, customerIdentity: null });
   expectOk(await app.get<ProductRepository>(PRODUCT_REPOSITORY).save(product));
+}
+
+/** Stores a team of a product under that id (through the real repository), with the members it is given. */
+export async function storeTeam(app: TestApp, id: string, productId: string, level: number, members: string[] = []): Promise<void> {
+  expectOk(await app.get<TeamRepository>(TEAM_REPOSITORY).save(Team.fromSnapshot({ id, version: 0, productId, name: 'Lettered Team', level, members })));
 }
