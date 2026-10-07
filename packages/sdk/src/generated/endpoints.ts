@@ -6,6 +6,7 @@
  */
 import type {
   AccessToken,
+  AddCompanyDomainRequest,
   AddStatusRequest,
   AddTeamMemberRequest,
   AddTopicRequest,
@@ -18,8 +19,13 @@ import type {
   ApiKeysListParams,
   AssignTicketRequest,
   ChangeTeamLevelRequest,
+  CompaniesListParams,
+  Company,
+  CompanyCreated,
+  CompanyList,
   ConfigureCustomerIdentityRequest,
   CreateApiKeyRequest,
+  CreateCompanyRequest,
   CreateProductRequest,
   CreateTeamRequest,
   CustomerMessageCreated,
@@ -426,6 +432,126 @@ return tasukeFetch<AccessToken>(getAuthExchangeUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(exchangeTokenRequest)
+  }
+);}
+
+
+
+export const getCompaniesListUrl = (params?: CompaniesListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/companies?${stringifiedParams}` : `/v1/companies`
+}
+
+export const companiesList = async (params?: CompaniesListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyList> => {
+
+  return tasukeFetch<CompanyList>(getCompaniesListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCompaniesCreateUrl = () => {
+
+
+
+
+  return `/v1/companies`
+}
+
+export const companiesCreate = async (createCompanyRequest: CreateCompanyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CompanyCreated>(getCompaniesCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createCompanyRequest)
+  }
+);}
+
+
+
+export const getCompaniesReadUrl = (companyId: string,) => {
+
+
+
+
+  return `/v1/companies/${companyId}`
+}
+
+export const companiesRead = async (companyId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Company> => {
+
+  return tasukeFetch<Company>(getCompaniesReadUrl(companyId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCompaniesAddDomainUrl = (companyId: string,) => {
+
+
+
+
+  return `/v1/companies/${companyId}/domains`
+}
+
+export const companiesAddDomain = async (companyId: string,
+    addCompanyDomainRequest: AddCompanyDomainRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCompaniesAddDomainUrl(companyId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addCompanyDomainRequest)
   }
 );}
 

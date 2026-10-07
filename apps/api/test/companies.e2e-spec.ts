@@ -1,0 +1,241 @@
+import { companyCreatedSchema, companyListSchema, companySchema } from '@tasuke/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { LETTERED_COMPANY, storeCompany } from './support/lettered-ids.js';
+import { captureLogs } from './support/log-capture.js';
+import { UNKNOWN } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const SECRET_COMPANY_NAME = 'Secret company name';
+
+/**
+ * The registry of companies through the real app (ADR-0032): shared by every product, so it is kept and read by a PLATFORM_ADMIN and nobody else: a PRODUCT_ADMIN holds no role
+ * in it. The guard only authenticates; the use case authorizes (golden rule 9). Names and domains are not personal data, and the name is audited and logged nowhere.
+ */
+describe('companies through the app: /v1/companies', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  const logs = captureLogs();
+
+  beforeEach(() => {
+    logs.start();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const create = (who: Headers, body: unknown) => w.as(w.http.post('/v1/companies'), who).send(body as object);
+  const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/companies${query}`), who);
+  const read = (who: Headers, companyId: string) => w.as(w.http.get(`/v1/companies/${companyId}`), who);
+  const addDomain = (who: Headers, companyId: string, body: unknown) => w.as(w.http.post(`/v1/companies/${companyId}/domains`), who).send(body as object);
+  const storedCompany = (id: string) => w.connection.collection('companies').findOne({ _id: toBinary(id) });
+  const owner = () => world.owner;
+  const aCompany = async (name: string, ...domains: string[]): Promise<string> => {
+    const id = ((await create(owner(), { name }).expect(201)).body as { id: string }).id;
+    for (const domain of domains) await addDomain(owner(), id, { domain }).expect(204);
+    return id;
+  };
+  type Page = { items: Array<{ id: string; name: string; domains: string[] }>; nextCursor: string | null };
+  /** Everybody who is not a platform admin: a PRODUCT_ADMIN, a SUPERVISOR, an AGENT and the agent of another product. */
+  const notPlatformAdmins = async (): Promise<Headers[]> => [(await world.productAdminOf(w.productA)), w.agent(w.sam), w.agent(w.ada), w.agent(w.bob)];
+
+  describe('creating a company (PLATFORM_ADMIN)', () => {
+    it('adds a company to the registry: 201 with its id, with no domain yet', async () => {
+      const res = await create(owner(), { name: 'Acme Construcciones' }).expect(201);
+      expect(companyCreatedSchema.parse(res.body)).toEqual(res.body);
+      expect(await storedCompany((res.body as { id: string }).id)).toMatchObject({ name: 'Acme Construcciones', domains: [] });
+    });
+
+    it('trims the name as the domain keeps it, and audits the creation by id only, never the name', async () => {
+      const id = ((await create(owner(), { name: `  ${SECRET_COMPANY_NAME}  ` }).expect(201)).body as { id: string }).id;
+      expect(await storedCompany(id)).toMatchObject({ name: SECRET_COMPANY_NAME });
+      await w.dispatcher.drain();
+      const entries = await w.audit.listByAggregate('Company', id);
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([['contacts.company-created', { companyId: id }, { type: 'AGENT', id: w.root }]]);
+      logs.expectLive();
+      expect(JSON.stringify([entries, logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toContain(SECRET_COMPANY_NAME);
+    });
+
+    it('answers 409 COMPANY_NAME_TAKEN for a name another company has, whatever its letter case or accent form, writing nothing', async () => {
+      await aCompany('Construcción Acme');
+      const companies = await w.count('companies');
+      for (const name of ['construcción acme', 'CONSTRUCCIÓN ACME', 'Construcción Acme']) {
+        expect(w.problem(await create(owner(), { name }).expect(409))).toMatchObject({ code: 'COMPANY_NAME_TAKEN', status: 409 });
+      }
+      expect(await w.count('companies')).toBe(companies);
+    });
+
+    it.each([
+      ['no name', {}],
+      ['a blank name', { name: '   ' }],
+      ['a name over 200 characters', { name: 'x'.repeat(201) }],
+      ['domains in the body', { name: 'Acme', domains: ['acme.cl'] }],
+      ['an id in the body', { name: 'Acme', id: UNKNOWN }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), writing nothing', async (_, body) => {
+      const companies = await w.count('companies');
+      expect(w.problem(await create(owner(), body).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await w.count('companies')).toBe(companies);
+    });
+
+    it('refuses everybody who is not a PLATFORM_ADMIN (403), a PRODUCT_ADMIN included, writing nothing', async () => {
+      const companies = await w.count('companies');
+      for (const who of await notPlatformAdmins()) expect(w.problem(await create(who, { name: 'Acme' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      expect(await w.count('companies')).toBe(companies);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await create(await w.customer(), { name: 'Acme' }).expect(401);
+      await create(w.service(w.serviceKeyA), { name: 'Acme' }).expect(401);
+      await w.http.post('/v1/companies').send({ name: 'Acme' }).expect(401);
+    });
+  });
+
+  describe('adding a domain (PLATFORM_ADMIN)', () => {
+    it('gives the company the domain in its normalized form: 204, and audited with the company and the domain', async () => {
+      const id = await aCompany('Acme');
+      await addDomain(owner(), id, { domain: '  @ACME.Example.com ' }).expect(204);
+      expect((await storedCompany(id))?.['domains']).toEqual(['acme.example.com']);
+      await w.dispatcher.drain();
+      expect((await w.audit.listByAggregate('Company', id)).filter((e) => e.eventType === 'contacts.company-domain-added').map((e) => e.facts)).toEqual([{ companyId: id, domain: 'acme.example.com' }]);
+    });
+
+    it('is idempotent: a domain the company already has writes nothing, in any form', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      const outbox = await w.count('outbox');
+      await addDomain(owner(), id, { domain: 'ACME.example.com' }).expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+      expect((await storedCompany(id))?.['domains']).toEqual(['acme.example.com']);
+    });
+
+    it('answers 409 COMPANY_DOMAIN_TAKEN for a domain another company owns, writing nothing', async () => {
+      await aCompany('Acme', 'acme.example.com');
+      const other = await aCompany('Other');
+      expect(w.problem(await addDomain(owner(), other, { domain: 'acme.example.com' }).expect(409))).toMatchObject({ code: 'COMPANY_DOMAIN_TAKEN', status: 409 });
+      expect((await storedCompany(other))?.['domains']).toEqual([]);
+    });
+
+    it('answers 422 FREE_EMAIL_DOMAIN_NOT_ALLOWED for a free mailbox provider: it identifies nobody', async () => {
+      const id = await aCompany('Acme');
+      expect(w.problem(await addDomain(owner(), id, { domain: 'gmail.com' }).expect(422)).code).toBe('FREE_EMAIL_DOMAIN_NOT_ALLOWED');
+      expect((await storedCompany(id))?.['domains']).toEqual([]);
+    });
+
+    it('answers 422 INVALID_COMPANY_DATA, naming the field and never the value, for what is not a plain DNS name', async () => {
+      const id = await aCompany('Acme');
+      for (const domain of ['ada@example.test', 'acme.example.com/path', 'localhost', '10.0.0.1']) {
+        const res = await addDomain(owner(), id, { domain }).expect(422);
+        expect(w.problem(res)).toMatchObject({ code: 'INVALID_COMPANY_DATA', detail: 'Invalid company data: domain' });
+        expect(JSON.stringify(res.body)).not.toContain(domain);
+      }
+    });
+
+    it.each([
+      ['no domain', {}],
+      ['an empty domain', { domain: '' }],
+      ['a domain that is not text', { domain: 7 }],
+      ['a company in the body', { domain: 'acme.cl', companyId: UNKNOWN }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED)', async (_, body) => {
+      expect(w.problem(await addDomain(owner(), await aCompany('Acme'), body).expect(422)).code).toBe('VALIDATION_FAILED');
+    });
+
+    it('finds the company by any spelling of its id', async () => {
+      await storeCompany(w.app, LETTERED_COMPANY, 'Lettered'); // an id with letters: its upper case is another text for the same id
+      await addDomain(owner(), LETTERED_COMPANY.toUpperCase(), { domain: 'lettered.example.com' }).expect(204);
+      expect((await storedCompany(LETTERED_COMPANY))?.['domains']).toEqual(['lettered.example.com']);
+    });
+
+    it('answers 404 COMPANY_NOT_FOUND for a company that does not exist or is not an id, without repeating it', async () => {
+      expect(w.problem(await addDomain(owner(), UNKNOWN, { domain: 'acme.cl' }).expect(404))).toMatchObject({ code: 'COMPANY_NOT_FOUND', status: 404 });
+      const res = await addDomain(owner(), encodeURIComponent('ada@example.test'), { domain: 'acme.cl' }).expect(404);
+      expect(w.problem(res).code).toBe('COMPANY_NOT_FOUND');
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('refuses everybody who is not a PLATFORM_ADMIN (403), a PRODUCT_ADMIN included, changing nothing', async () => {
+      const id = await aCompany('Acme');
+      for (const who of await notPlatformAdmins()) expect(w.problem(await addDomain(who, id, { domain: 'acme.cl' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      expect((await storedCompany(id))?.['domains']).toEqual([]);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      const id = await aCompany('Acme');
+      await addDomain(await w.customer(), id, { domain: 'acme.cl' }).expect(401);
+      await addDomain(w.service(w.serviceKeyA), id, { domain: 'acme.cl' }).expect(401);
+      await w.http.post(`/v1/companies/${id}/domains`).send({ domain: 'acme.cl' }).expect(401);
+    });
+  });
+
+  describe('listing and reading the companies (PLATFORM_ADMIN)', () => {
+    it('lists the registry newest first as the schema says, with the domains of each', async () => {
+      const [a, b] = [await aCompany('Acme', 'acme.example.com', 'acme.cl'), await aCompany('Beta')];
+      const res = await list(owner()).expect(200);
+      expect(companyListSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({
+        items: [
+          { id: b, name: 'Beta', domains: [] },
+          { id: a, name: 'Acme', domains: ['acme.example.com', 'acme.cl'] },
+        ],
+        nextCursor: null,
+      });
+    });
+
+    it('answers an empty page for a registry with no company', async () => {
+      expect((await list(owner()).expect(200)).body).toEqual({ items: [], nextCursor: null });
+    });
+
+    it('pages by cursor: each company once, in order, and no cursor after the last page', async () => {
+      for (const name of ['A', 'B', 'C']) await aCompany(name);
+      const first = (await list(owner(), '?limit=2').expect(200)).body as Page;
+      expect(first.items.map((c) => c.name)).toEqual(['C', 'B']);
+      const second = (await list(owner(), `?limit=2&cursor=${encodeURIComponent(first.nextCursor as string)}`).expect(200)).body as Page;
+      expect(second.items.map((c) => c.name)).toEqual(['A']);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it.each([
+      ['a limit of zero', '?limit=0'],
+      ['a limit over 100', '?limit=101'],
+      ['a parameter nobody declared', '?name=acme'],
+    ])('refuses %s with a 422 VALIDATION_FAILED', async (_, query) => {
+      expect(w.problem(await list(owner(), query).expect(422))).toMatchObject({ status: 422, code: 'VALIDATION_FAILED' });
+    });
+
+    it('refuses a cursor the API did not make with a 422 INVALID_LIST_QUERY, without repeating it', async () => {
+      const res = await list(owner(), '?cursor=not-a-cursor').expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_LIST_QUERY', detail: 'Invalid list query: cursor' });
+      expect(JSON.stringify(res.body)).not.toContain('not-a-cursor');
+    });
+
+    it('reads a company by its id, in any spelling, as the list tells it', async () => {
+      await storeCompany(w.app, LETTERED_COMPANY, 'Lettered', ['lettered.example.com']);
+      const res = await read(owner(), LETTERED_COMPANY.toUpperCase()).expect(200);
+      expect(companySchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({ id: LETTERED_COMPANY, name: 'Lettered', domains: ['lettered.example.com'] });
+      expect(((await list(owner()).expect(200)).body as Page).items.find((c) => c.id === LETTERED_COMPANY)).toEqual(res.body);
+    });
+
+    it('answers 404 COMPANY_NOT_FOUND for a company that does not exist or is not an id, without repeating it', async () => {
+      expect(w.problem(await read(owner(), UNKNOWN).expect(404))).toMatchObject({ code: 'COMPANY_NOT_FOUND', status: 404 });
+      const res = await read(owner(), encodeURIComponent('ada@example.test')).expect(404);
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('refuses everybody who is not a PLATFORM_ADMIN (403), a PRODUCT_ADMIN included, before it is known whether the company exists', async () => {
+      const id = await aCompany('Acme');
+      for (const who of await notPlatformAdmins()) {
+        expect(w.problem(await list(who).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+        expect(w.problem(await read(who, id).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+        expect((await read(who, UNKNOWN).expect(403)).status).toBe(403);
+      }
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      const id = await aCompany('Acme');
+      await list(await w.customer()).expect(401);
+      await read(w.service(w.serviceKeyA), id).expect(401);
+      await w.http.get('/v1/companies').expect(401);
+      await w.http.get(`/v1/companies/${id}`).expect(401);
+    });
+  });
+});

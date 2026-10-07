@@ -131,7 +131,18 @@ Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id
 | `PUT /v1/topics/:topicId/name` | `RenameTopic` | 204 | `PRODUCT_ADMIN` del producto del tema (el tema se lee primero: de él sale el producto). `{ name }`; los tickets conservan el mismo id; el mismo nombre no escribe nada; 409 `TOPIC_NAME_TAKEN` o `TOPIC_ARCHIVED`; 404 `TOPIC_NOT_FOUND` |
 | `POST /v1/topics/:topicId/archive` | `ArchiveTopic` | 204 | `PRODUCT_ADMIN` del producto del tema. Los temas no se borran (los tickets siguen apuntándoles) y archivar es idempotente; 404 `TOPIC_NOT_FOUND` |
 
-Todavía sin rutas HTTP: empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+#### Empresas (ADR-0032)
+
+El registro de empresas es compartido por todos los productos, así que lo lleva y lo lee **solo el administrador de plataforma** (la marca, leída de Tasuke): ningún rol de producto lo representa, `PRODUCT_ADMIN` incluido, y un 403 `COMPANY_ADMINISTRATION_NOT_ALLOWED` no dice si la empresa existe. Nombres y dominios no son datos personales ni contenido de tickets.
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `POST /v1/companies` | `CreateCompany` | 201 `{ id }` | `{ name }`, cuerpo estricto (hasta 200 caracteres, en NFC); 409 `COMPANY_NAME_TAKEN` si otra empresa tiene el nombre (sin distinguir mayúsculas, blancos ni la forma de los acentos). Nace sin dominios. El nombre es texto libre y no se audita |
+| `GET /v1/companies` | `ListCompanies` | 200, página de `Company` | El registro, la más nueva primero, con los dominios de cada una. Mismo cursor |
+| `GET /v1/companies/:companyId` | `GetCompany` | 200 `Company` | 404 `COMPANY_NOT_FOUND` (también para un valor que no es un id, sin repetirlo) |
+| `POST /v1/companies/:companyId/domains` | `AddCompanyDomain` | 204 | `{ domain }` tal como lo escribe el administrador (`@acme.example.com` y las mayúsculas valen): se guarda normalizado y el que ya tiene no escribe nada. 409 `COMPANY_DOMAIN_TAKEN` si es de otra empresa; 422 `FREE_EMAIL_DOMAIN_NOT_ALLOWED` para un proveedor gratuito de correo e `INVALID_COMPANY_DATA` (el campo, nunca el valor) para lo que no es un nombre DNS simple |
+
+Todavía sin rutas HTTP: vincular un contacto a una empresa (sigue en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

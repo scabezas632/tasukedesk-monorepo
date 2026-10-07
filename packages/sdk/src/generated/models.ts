@@ -21,6 +21,14 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+export interface AddCompanyDomainRequest {
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  domain: string;
+}
+
 export type AddStatusRequestCategory = typeof AddStatusRequestCategory[keyof typeof AddStatusRequestCategory];
 
 
@@ -330,6 +338,24 @@ export interface ChangeTeamLevelRequest {
   level: number;
 }
 
+export interface Company {
+  domains: string[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+}
+
+export interface CompanyCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface CompanyList {
+  items: Company[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export type ConfigureCustomerIdentityRequestAlgorithmsItem = typeof ConfigureCustomerIdentityRequestAlgorithmsItem[keyof typeof ConfigureCustomerIdentityRequestAlgorithmsItem];
 
 
@@ -395,6 +421,14 @@ export interface CreateApiKeyRequest {
      * @maxItems 3
      */
   scopes: CreateApiKeyRequestScopesItem[];
+}
+
+export interface CreateCompanyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
 }
 
 export interface CreateProductRequest {
@@ -1102,6 +1136,19 @@ export type ApiKeysListParams = {
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 productId?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type CompaniesListParams = {
 /**
  * @minimum 1
  * @maximum 100
