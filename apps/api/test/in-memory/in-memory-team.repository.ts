@@ -36,6 +36,11 @@ export class InMemoryTeamRepository implements TeamRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** Everything stored, for the in-memory read model (the reader of the teams is built over it). */
+  snapshots(): TeamSnapshot[] {
+    return [...this.rows.values()].map((row) => Team.fromSnapshot(row).toSnapshot());
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;

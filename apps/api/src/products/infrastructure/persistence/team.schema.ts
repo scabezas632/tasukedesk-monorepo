@@ -28,7 +28,9 @@ export const TeamSchema = new Schema<TeamDoc>(
 // to level 1, impossible (a read-then-write check cannot): the loser fails with a duplicate key.
 export const HELP_DESK_INDEX_KEY = { productId: 1, level: 1 } as const;
 TeamSchema.index(HELP_DESK_INDEX_KEY, { unique: true, partialFilterExpression: { level: 1 } });
-// Teams of a product, by name (the admin's list; compound indexes start with productId).
+// Teams of a product, by name (compound indexes start with productId).
 TeamSchema.index({ productId: 1, name: 1 });
+// The list of the teams of a product, newest first: keyset pages on the id, so the index ends in the order of the page (a page reads in order and stops at the limit).
+TeamSchema.index({ productId: 1, _id: -1 });
 // Which teams an agent belongs to: read on every authenticated request (ActorRef.teamIds).
 TeamSchema.index({ members: 1 });

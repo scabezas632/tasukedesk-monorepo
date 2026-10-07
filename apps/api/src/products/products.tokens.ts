@@ -3,6 +3,8 @@ export const TEAM_MODEL = Symbol('TeamModel');
 export const PRODUCT_REPOSITORY = Symbol('ProductRepository');
 /** `MongoProductReader`: the read side of the products (list and detail for the administrators). */
 export const PRODUCT_READER = Symbol('ProductReader');
+/** `MongoTeamReader`: the read side of the teams (the list of a product and the detail of a team, for its PRODUCT_ADMIN). */
+export const TEAM_READER = Symbol('TeamReader');
 export const TEAM_REPOSITORY = Symbol('TeamRepository');
 export const STATUS_CATALOG_MODEL = Symbol('StatusCatalogModel');
 export const STATUS_CATALOG_REPOSITORY = Symbol('StatusCatalogRepository');
