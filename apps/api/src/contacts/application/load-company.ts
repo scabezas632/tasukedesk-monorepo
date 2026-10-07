@@ -12,5 +12,5 @@ import type { CompanyRepository } from '../domain/company.repository.js';
 export async function loadCompany(companies: CompanyRepository, companyId: string): Promise<Result<Company, CompanyNotFoundError>> {
   const id = canonicalUuid(companyId);
   const found = id === undefined ? undefined : await companies.findById(id);
-  return found?.isSome() === true ? Ok(found.unwrap()) : Err(new CompanyNotFoundError(companyId));
+  return found?.isSome() === true ? Ok(found.unwrap()) : Err(new CompanyNotFoundError(id ?? 'unknown'));
 }

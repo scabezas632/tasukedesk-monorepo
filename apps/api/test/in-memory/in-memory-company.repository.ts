@@ -39,6 +39,11 @@ export class InMemoryCompanyRepository implements CompanyRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** What is stored, as snapshots: the source of the in-memory reader. */
+  snapshots(): CompanySnapshot[] {
+    return [...this.rows.values()].map((row) => ({ ...row, domains: [...row.domains] }));
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;

@@ -182,6 +182,22 @@ describe('company and contact administration (docs/04)', () => {
       expect(contacts.outbox).toEqual([]);
     });
 
+    // What the caller typed in a path or a body is not an id of anybody: the error that says it does not exist never repeats it (an address could be typed there).
+    it('does not repeat what is not an id in the "not found" it answers', async () => {
+      const [contactId, companyId] = [await aContact('jane@acme.example.com', PRODUCT), await aCompany()];
+      const typed = 'ada@example.test';
+      expect(expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId: typed, companyId }), ContactNotFoundError).message).not.toContain(typed);
+      expect(expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId: typed }), CompanyNotFoundError).message).not.toContain(typed);
+      expect(expectErr(await addDomain.execute({ actor: PLATFORM_ADMIN, companyId: typed, domain: 'acme.example.com' }), CompanyNotFoundError).message).not.toContain(typed);
+    });
+
+    it('says the canonical id of a contact or a company that does not exist, whatever the spelling it was asked with', async () => {
+      const companyId = await aCompany();
+      const ghost = '00000000-0000-7000-8000-00000000ee0a';
+      expect(expectErr(await addDomain.execute({ actor: PLATFORM_ADMIN, companyId: ghost.toUpperCase(), domain: 'acme.example.com' }), CompanyNotFoundError).message).toContain(ghost);
+      expect(expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId: ghost.toUpperCase(), companyId }), ContactNotFoundError).message).toContain(ghost);
+    });
+
     it('does not let the admin of another product reach the contact, by claiming the other product or by asking for their own', async () => {
       const [contactId, companyId] = [await aContact('jane@acme.example.com', PRODUCT), await aCompany()];
       const stranger = agent(OTHER_PRODUCT, 'PRODUCT_ADMIN');

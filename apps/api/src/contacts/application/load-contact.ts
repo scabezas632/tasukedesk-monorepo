@@ -9,5 +9,5 @@ import type { ContactRepository } from '../domain/contact.repository.js';
 export async function loadContact(contacts: ContactRepository, contactId: string): Promise<Result<Contact, ContactNotFoundError>> {
   const id = canonicalUuid(contactId);
   const found = id === undefined ? undefined : await contacts.findById(id);
-  return found?.isSome() === true ? Ok(found.unwrap()) : Err(new ContactNotFoundError(contactId));
+  return found?.isSome() === true ? Ok(found.unwrap()) : Err(new ContactNotFoundError(id ?? 'unknown'));
 }

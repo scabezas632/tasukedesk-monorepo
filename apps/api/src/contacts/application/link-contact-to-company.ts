@@ -51,7 +51,7 @@ export class LinkContactToCompany {
       const loaded = await loadContact(this.contacts, command.contactId);
       if (loaded.isErr()) return loaded;
       const contact = loaded.unwrap();
-      if (!contact.isKnownIn(productId)) return Err(new ContactNotFoundError(command.contactId));
+      if (!contact.isKnownIn(productId)) return Err(new ContactNotFoundError(contact.id));
       let companyId: string | null = null;
       if (command.companyId !== null) {
         const company = await loadCompany(this.companies, command.companyId);

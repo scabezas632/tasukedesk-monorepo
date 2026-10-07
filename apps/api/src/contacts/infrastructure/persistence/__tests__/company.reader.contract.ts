@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import type { CompanyReader } from '../../../application/ports/company.reader.js';
+import { Company } from '../../../domain/company.js';
+import type { CompanyRepository } from '../../../domain/company.repository.js';
+import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
+
+export interface CompanyReaderWorld {
+  readonly reader: CompanyReader;
+  readonly repository: CompanyRepository;
+  reset(): Promise<void>;
+}
+
+/** The suite both the in-memory and the Mongo company reader must pass (tdd-workflow, contract tests). */
+export function companyReaderContract(make: () => Promise<CompanyReaderWorld>): void {
+  let world: CompanyReaderWorld;
+  let ctx: DomainContext;
+  const providers = new StaticFreeEmailProviders();
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+
+  /** Stores a company; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
+  const seed = async (name: string, ...domains: string[]): Promise<string> => {
+    const company = expectOk(Company.create({ name }, ctx));
+    for (const domain of domains) expectOk(company.addDomain(domain, providers, ctx));
+    expectOk(await world.repository.save(company));
+    return company.id;
+  };
+  const idsOf = async (criteria: { after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
+
+  describe('CompanyReader contract', () => {
+    it('lists the companies newest first, a page at a time, each one once', async () => {
+      const [a, b, c, d, e] = [await seed('A'), await seed('B'), await seed('C'), await seed('D'), await seed('E')];
+      expect(await idsOf({ limit: 2 })).toEqual([e, d]);
+      expect(await idsOf({ limit: 2, after: d })).toEqual([c, b]);
+      expect(await idsOf({ limit: 2, after: b })).toEqual([a]);
+      expect(await idsOf({ limit: 10 })).toEqual([e, d, c, b, a]);
+      expect(await idsOf({ limit: 10, after: a })).toEqual([]);
+    });
+
+    it('answers the same page whatever is created between two pages: the order is the id, which no write changes', async () => {
+      const [a, b, c] = [await seed('A'), await seed('B'), await seed('C')];
+      expect(await idsOf({ limit: 1 })).toEqual([c]);
+      await seed('Newer');
+      expect(await idsOf({ limit: 5, after: c })).toEqual([b, a]);
+    });
+
+    it('says what a company is: its name and its normalized domains, and nothing else', async () => {
+      const acme = await seed('Acme Construcciones', 'acme.example.com', 'acme.cl');
+      const empty = await seed('Sin dominios');
+      const rows = await world.reader.page({ limit: 10 });
+      expect(rows).toEqual([
+        { id: empty, name: 'Sin dominios', domains: [] },
+        { id: acme, name: 'Acme Construcciones', domains: ['acme.example.com', 'acme.cl'] },
+      ]);
+      expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['domains', 'id', 'name']);
+    });
+
+    it('answers nothing, instead of failing, for a cursor that is not an id (the store has UUIDs and would throw)', async () => {
+      await seed('A');
+      expect(await idsOf({ after: 'not-an-id', limit: 5 })).toEqual([]);
+    });
+
+    describe('findById', () => {
+      it('answers the row of the company, the same one the list shows', async () => {
+        const id = await seed('Acme', 'acme.example.com');
+        expect((await world.reader.findById(id)).unwrap()).toEqual((await world.reader.page({ limit: 1 }))[0]);
+      });
+
+      it('answers None for a company that does not exist and for text that is not an id', async () => {
+        await seed('A');
+        expect((await world.reader.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+        expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
+        expect((await world.reader.findById('')).isNone()).toBe(true);
+      });
+    });
+  });
+}

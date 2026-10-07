@@ -20,7 +20,10 @@ import { AddCompanyDomain } from './application/add-company-domain.js';
 import { CompanyAdministrationPolicy } from './application/company-administration.policy.js';
 import { ContactAdministrationPolicy } from './application/contact-administration.policy.js';
 import { CreateCompany } from './application/create-company.js';
+import { GetCompany } from './application/get-company.js';
 import { LinkContactToCompany } from './application/link-contact-to-company.js';
+import { ListCompanies } from './application/list-companies.js';
+import type { CompanyReader } from './application/ports/company.reader.js';
 import { ResolveContact } from './application/resolve-contact.js';
 import type { CompanyRepository } from './domain/company.repository.js';
 import type { ContactRepository } from './domain/contact.repository.js';
@@ -28,6 +31,7 @@ import { StaticFreeEmailProviders } from './domain/free-email-providers.js';
 import type { FreeEmailProviders } from './domain/free-email-providers.js';
 import {
   COMPANY_MODEL,
+  COMPANY_READER,
   COMPANY_REPOSITORY,
   CONTACT_MODEL,
   CONTACT_PROFILE_DIRECTORY,
@@ -43,6 +47,7 @@ import { CompanySchema } from './infrastructure/persistence/company.schema.js';
 import type { CompanyDoc } from './infrastructure/persistence/company.schema.js';
 import { ContactSchema } from './infrastructure/persistence/contact.schema.js';
 import type { ContactDoc } from './infrastructure/persistence/contact.schema.js';
+import { MongoCompanyReader } from './infrastructure/persistence/mongo-company.reader.js';
 import { MongoCompanyRepository } from './infrastructure/persistence/mongo-company.repository.js';
 import { JoseCustomerTokenVerifier } from './infrastructure/jose-customer-token.verifier.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
@@ -100,6 +105,18 @@ class ContactsEventRegistration implements OnModuleInit {
         new AddCompanyDomain(companies, providers, policy, uow, contexts),
       inject: [COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // The read side of the registry (platform admins read it: `CompanyAdministrationPolicy`).
+    { provide: COMPANY_READER, useFactory: (model: Model<CompanyDoc>) => new MongoCompanyReader(model), inject: [COMPANY_MODEL] },
+    {
+      provide: ListCompanies,
+      useFactory: (reader: CompanyReader, policy: CompanyAdministrationPolicy) => new ListCompanies(reader, policy),
+      inject: [COMPANY_READER, CompanyAdministrationPolicy],
+    },
+    {
+      provide: GetCompany,
+      useFactory: (reader: CompanyReader, policy: CompanyAdministrationPolicy) => new GetCompany(reader, policy),
+      inject: [COMPANY_READER, CompanyAdministrationPolicy],
+    },
     {
       provide: LinkContactToCompany,
       useFactory: (contacts: ContactRepository, companies: CompanyRepository, policy: ContactAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
@@ -116,7 +133,7 @@ class ContactsEventRegistration implements OnModuleInit {
     ContactsEventRegistration,
   ],
   exports: [
-    ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
+    ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
     TICKET_CONTACT_DIRECTORY, CONTACT_PROFILE_DIRECTORY,
   ],
