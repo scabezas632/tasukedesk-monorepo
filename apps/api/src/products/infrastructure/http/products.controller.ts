@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { createProductRequestSchema, productCreatedSchema, productSchema } from '@tasuke/contracts';
-import type { CreateProductRequest, Product, ProductCreated } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
+import type { CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -9,6 +9,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProduct } from '../../application/get-product.js';
+import { ListProducts } from '../../application/list-products.js';
 import type { ProductRow } from '../../application/ports/product.reader.js';
 
 /** The id of a product in a path. Any text up to a bound: what is not a product's id is "not found" (404), the same as an id that does not exist. */
@@ -27,6 +28,7 @@ const toWire = (row: ProductRow): Product => ({ ...row, customerIdentity: row.cu
 export class ProductsController {
   constructor(
     private readonly createProduct: CreateProduct,
+    private readonly listProducts: ListProducts,
     private readonly getProduct: GetProduct,
   ) {}
 
@@ -41,6 +43,22 @@ export class ProductsController {
   async create(@Body({ schema: createProductRequestSchema }) body: CreateProductRequest, @CurrentActor() actor: AgentActorRef): Promise<ProductCreated> {
     const { productId } = orProblem(await this.createProduct.execute({ actor, name: body.name, prefix: body.prefix }));
     return { id: productId };
+  }
+
+  /** The products the caller may read, newest first, a page at a time: every product for a platform admin, the products it runs for a PRODUCT_ADMIN, none for anybody else. */
+  @Get()
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productListSchema)
+  @ApiProblems(401, 422, 500)
+  async list(@Query({ schema: listProductsQuerySchema }) query: ListProductsQuery, @CurrentActor() actor: AgentActorRef): Promise<ProductList> {
+    const page = orProblem(
+      await this.listProducts.execute({
+        actor,
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      }),
+    );
+    return { items: page.items.map(toWire), nextCursor: page.nextCursor };
   }
 
   /**

@@ -21,8 +21,8 @@ export { accessTokenSchema, exchangeTokenRequestSchema } from './auth.js';
 export type { AccessToken, ExchangeTokenRequest } from './auth.js';
 export { agentCreatedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, meSchema, registerAgentRequestSchema } from './identity.js';
 export type { Agent, AgentCreated, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, Me, RegisterAgentRequest } from './identity.js';
-export { createProductRequestSchema, productCreatedSchema, productSchema } from './products.js';
-export type { CreateProductRequest, Product, ProductCreated } from './products.js';
+export { createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from './products.js';
+export type { CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from './products.js';
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,

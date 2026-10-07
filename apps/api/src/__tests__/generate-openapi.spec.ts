@@ -204,6 +204,7 @@ describe('generateOpenApi', () => {
 
     it.each<[string, string, string, string, string | null, string[]]>([
       ['/v1/products', 'post', 'productsCreate', '201', 'ProductCreated', ['401', '403', '409', '422', '500']],
+      ['/v1/products', 'get', 'productsList', '200', 'ProductList', ['401', '422', '500']],
       ['/v1/products/{productId}', 'get', 'productsGet', '200', 'Product', ['401', '403', '404', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();

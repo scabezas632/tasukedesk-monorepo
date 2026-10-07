@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createProductRequestSchema, productCreatedSchema, productSchema } from '../index.js';
+import { createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
@@ -29,7 +29,22 @@ describe('productSchema (what an administrator reads of a product)', () => {
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(productSchema)?.id).toBe('Product');
+    expect(z.globalRegistry.get(productListSchema)?.id).toBe('ProductList');
     expect(z.globalRegistry.get(productCreatedSchema)?.id).toBe('ProductCreated');
+  });
+});
+
+describe('productListSchema and listProductsQuerySchema (GET /v1/products)', () => {
+  it('is a page: the products, and where the next one begins (null on the last)', () => {
+    expect(productListSchema.parse({ items: [aProduct], nextCursor: null })).toEqual({ items: [aProduct], nextCursor: null });
+    expect(productListSchema.parse({ items: [], nextCursor: 'abc' }).nextCursor).toBe('abc');
+    expect(productListSchema.safeParse({ items: [aProduct] }).success).toBe(false);
+  });
+
+  it('reads the page from the query string (text) and refuses what nobody declared', () => {
+    expect(listProductsQuerySchema.parse({ limit: '10', cursor: 'abc' })).toEqual({ limit: 10, cursor: 'abc' });
+    expect(listProductsQuerySchema.parse({})).toEqual({});
+    for (const query of [{ limit: '0' }, { limit: '101' }, { limit: '1.5' }, { cursor: '' }, { productId: ID }]) expect(listProductsQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(false);
   });
 });
 

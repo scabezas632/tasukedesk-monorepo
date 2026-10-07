@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
 
@@ -17,6 +18,14 @@ export const productSchema = z
   })
   .meta({ id: 'Product' });
 export type Product = z.infer<typeof productSchema>;
+
+/** The page of `GET /v1/products`: the products the caller may read, newest first. STRICT: a parameter nobody declared is refused, not ignored. */
+export const listProductsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
+export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>;
+
+/** One page of `GET /v1/products`: the products, newest first, and where the next page begins (`null` when this one was the last). */
+export const productListSchema = z.object({ items: z.array(productSchema), nextCursor: z.string().nullable() }).meta({ id: 'ProductList' });
+export type ProductList = z.infer<typeof productListSchema>;
 
 /**
  * `POST /v1/products` (ADR-0017, ADR-0018): a platform admin creates a product with a name and an immutable prefix of two to five capital letters, which numbers its

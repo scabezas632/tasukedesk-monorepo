@@ -100,9 +100,10 @@ flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 
 | Ruta | Caso de uso | Respuesta | Reglas clave |
 |---|---|---|---|
 | `POST /v1/products` | `CreateProduct` | 201 `{ id }` | Solo `PLATFORM_ADMIN` (403 `PRODUCT_ADMINISTRATION_NOT_ALLOWED` a los demás, `PRODUCT_ADMIN` incluido). `{ name, prefix }`, cuerpo estricto; el prefijo son de 2 a 5 letras mayúsculas, único e inmutable (409 `PRODUCT_PREFIX_TAKEN`; `TRI` está reservado: 422 `INVALID_PRODUCT_DATA`). Nace con sus siete estados y la versión 1 del flujo en la misma transacción; recibe tickets cuando tiene su equipo de nivel 1 |
+| `GET /v1/products` | `ListProducts` | 200, página de `Product` | Todos los productos para el administrador de plataforma; para otro agente, los productos donde es `PRODUCT_ADMIN` (una página vacía si no administra ninguno). Cursor opaco, 25 por defecto, de 1 a 100, el más nuevo primero. 422 `INVALID_LIST_QUERY` para un cursor que la API no hizo |
 | `GET /v1/products/:productId` | `GetProduct` | 200 `Product` | Administrador de plataforma o `PRODUCT_ADMIN` del producto; 404 `PRODUCT_NOT_FOUND`. Dice nombre, prefijo, si está activo y cómo verifica a sus clientes: emisor, **host** de las claves y algoritmos; nunca la URL de las claves (su query puede llevar un secreto) |
 
-Todavía sin rutas HTTP: la lista de productos, cómo verifica un producto a sus clientes, equipos, estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+Todavía sin rutas HTTP: cómo verifica un producto a sus clientes, equipos, estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

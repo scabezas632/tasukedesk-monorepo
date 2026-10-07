@@ -1,4 +1,4 @@
-import { productCreatedSchema, productSchema } from '@tasuke/contracts';
+import { productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -25,6 +25,7 @@ describe('products through the app: /v1/products', () => {
   });
 
   const create = (who: Headers, body: unknown) => w.as(w.http.post('/v1/products'), who).send(body as object);
+  const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/products${query}`), who);
   const read = (who: Headers, id: string) => w.as(w.http.get(`/v1/products/${id}`), who);
   const body = (overrides: Record<string, unknown> = {}) => ({ name: 'Billing', prefix: 'BIL', ...overrides });
   const storedProduct = (id: string) => w.connection.collection('products').findOne({ _id: toBinary(id) });
@@ -92,7 +93,44 @@ describe('products through the app: /v1/products', () => {
     });
   });
 
-  describe('reading a product', () => {
+  describe('listing and reading', () => {
+    it('lists every product to a platform admin, newest first, as the schema says', async () => {
+      const res = await list(owner()).expect(200);
+      expect(productListSchema.parse(res.body)).toEqual(res.body);
+      const page = res.body as { items: Array<{ id: string; prefix: string }>; nextCursor: string | null };
+      expect(page.items.map((p) => p.prefix)).toEqual(['CCC', 'BBB', 'AAA']);
+      expect(page.nextCursor).toBeNull();
+    });
+
+    it('lists only the products a PRODUCT_ADMIN runs, and nothing to an agent that runs none', async () => {
+      const adminOfA = await world.productAdminOf(w.productA);
+      expect(((await list(adminOfA).expect(200)).body as { items: Array<{ id: string }> }).items.map((p) => p.id)).toEqual([w.productA]);
+      expect(((await list(w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
+      expect(((await list(w.agent(w.sam)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
+    });
+
+    it('pages by cursor: each product once, in order, and no cursor after the last page', async () => {
+      const first = (await list(owner(), '?limit=2').expect(200)).body as { items: Array<{ prefix: string }>; nextCursor: string };
+      expect(first.items.map((p) => p.prefix)).toEqual(['CCC', 'BBB']);
+      const second = (await list(owner(), `?limit=2&cursor=${encodeURIComponent(first.nextCursor)}`).expect(200)).body as { items: Array<{ prefix: string }>; nextCursor: string | null };
+      expect(second.items.map((p) => p.prefix)).toEqual(['AAA']);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it.each([
+      ['a limit of zero', '?limit=0'],
+      ['a limit over 100', '?limit=101'],
+      ['a parameter nobody declared', '?productId=x'],
+    ])('refuses %s with a 422 VALIDATION_FAILED', async (_, query) => {
+      expect(w.problem(await list(owner(), query).expect(422))).toMatchObject({ status: 422, code: 'VALIDATION_FAILED' });
+    });
+
+    it('refuses a cursor the API did not make with a 422 INVALID_LIST_QUERY, without repeating it', async () => {
+      const res = await list(owner(), '?cursor=not-a-cursor').expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_LIST_QUERY', detail: 'Invalid list query: cursor' });
+      expect(JSON.stringify(res.body)).not.toContain('not-a-cursor');
+    });
+
     it('reads a product, to a platform admin without a membership and to the PRODUCT_ADMIN of it, telling the host of the keys and never their URL', async () => {
       const expected = { id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: { issuer: 'https://auth.acme.example.com', jwksHost: 'keys.acme.example.com', algorithms: ['RS256', 'ES256', 'EdDSA'] } };
       const res = await read(owner(), w.productA).expect(200);
@@ -122,9 +160,9 @@ describe('products through the app: /v1/products', () => {
     });
 
     it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
-      await read(await w.customer(), w.productA).expect(401);
+      await list(await w.customer()).expect(401);
       await read(w.service(w.serviceKeyA), w.productA).expect(401);
-      await w.http.get(`/v1/products/${w.productA}`).expect(401);
+      await w.http.get('/v1/products').expect(401);
     });
   });
 });

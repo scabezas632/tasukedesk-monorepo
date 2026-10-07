@@ -544,6 +544,12 @@ export interface ProductCreated {
   id: string;
 }
 
+export interface ProductList {
+  items: Product[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export type ReadinessStatusStatus = typeof ReadinessStatusStatus[keyof typeof ReadinessStatusStatus];
 
 
@@ -775,6 +781,19 @@ cursor?: string;
 };
 
 export type MyTicketsListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type ProductsListParams = {
 /**
  * @minimum 1
  * @maximum 100
