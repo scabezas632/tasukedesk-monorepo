@@ -230,6 +230,18 @@ the tests and `docs/` in the same PR.
 - [x] Agent and API key lists are keyset pages on `_id` (newest first), served by an index that ends in `_id`; a limit or a
       cursor out of range is a 422 `INVALID_LIST_QUERY`.
 
+## Configuration administration, slice 8b
+- [x] Teams, statuses, workflow versions and topics are read and changed by the `PRODUCT_ADMIN` of the product, and nobody else (the platform mark without a membership is refused);
+      the policy answers before any store is read. Companies are kept and read by `PLATFORM_ADMIN` only; a contact is linked to a company by the `PRODUCT_ADMIN` of a product that knows it.
+- [x] No route lists or reads a contact, and none answers an address or a name (personal data, golden rule 7); a team is told by agent ids, never by names.
+- [x] The default NEW status, a status that holds a sync role (REOPEN included) and the last active status of a category are never archived; neither is a status the current workflow
+      version points at (409). A new status is never a default or a sync status.
+- [x] Publishing a workflow version needs the version it edited to be the current one (409 otherwise), points only at active statuses of the product, carries the open-escalations
+      validator on every way into SOLVED (golden rule 6), references the REOPEN status and names only teams of the product. Published versions are never rewritten.
+- [x] A help desk is level 1 and a product has exactly one (409); moving a help desk that owns tickets is refused (409).
+- [x] Every id a caller types (path or body) is accepted in any letter case and a value that is not an id is "not found" without being repeated; the free texts of the configuration
+      (names of statuses, topics, companies, teams) are in no event, audit entry or log.
+
 ## Auditing and events (ADR-0021)
 - [ ] Every status, assignment, team, priority and visibility-relevant change produces an
       immutable audit entry with actor and timestamp.

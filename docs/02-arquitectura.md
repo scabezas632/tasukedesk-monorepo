@@ -98,6 +98,14 @@ que no contienen datos personales (regla de oro 7). Detalle en
   los límites compartidos (25 por defecto, de 1 a 100) y una lectura con su propia proyección, que no lee el correo del agente, el
   sujeto de una identidad ni el hash de una clave. El filtro por producto tiene un índice que termina en ese orden
   (`memberships.productId + _id` para los agentes, `productId + _id` para las claves).
+- Listados de la configuración (slice 8b): productos, equipos, temas y empresas son páginas por clave sobre `_id` (el más nuevo primero, mismo cursor y mismos límites que los
+  de 8a), cada uno con su puerto de lectura y su proyección (`ProductReader`, `TeamReader`, `TopicReader`, `CompanyReader`); el filtro por producto tiene un índice que
+  empieza en el producto y termina en `_id` (`productId + _id` en equipos y temas), y el registro de empresas, que no tiene producto, usa el índice del id. Las versiones del
+  flujo van por **número de versión** (el orden del dominio, que guarda el índice único `productId + number` que ya protege la publicación), con un cursor que lleva ese
+  número; la lista no trae las aristas (una versión puede tener mil) y una versión se lee entera por su número. El catálogo de estados es un solo agregado por producto y
+  pequeño: se lee por su repositorio, sin página. Ningún contacto se lista ni se lee: su correo y su nombre son datos personales. Los controladores de la configuración viven
+  en `ProductsHttpModule` y `ContactsHttpModule` (el contexto de identidad importa a los módulos de dominio por sus puertos, así que un controlador que usa sus guards no puede
+  estar en ellos sin un ciclo).
 - El ticket de producto guarda la categoría de estado desnormalizada (`statusCategory`) para
   filtrar y para evaluar las reglas sin consultar el catálogo; un ticket descartado guarda
   `discard` (motivo, fecha y lugar previo) y no tiene estado de flujo.

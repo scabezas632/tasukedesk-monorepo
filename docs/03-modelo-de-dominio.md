@@ -342,6 +342,24 @@ rutas están en [04](04-casos-de-uso.md).
 - **Los ids llegan como texto.** Un id de agente, de producto o de clave en la ruta se acepta con cualquier combinación de mayúsculas
   (el texto de un UUID no distingue) y un valor que no es un id nunca llega al almacén, cuyos ids son UUID BSON: es «no existe» (o
   el error de datos del caso) sin repetir lo escrito, que puede ser un correo. Es lo que ya hacían `loadCompany` y `loadContact`.
+
+## Configuración por la API (slice 8b)
+
+Decisiones donde los documentos no decían. No hay un ADR nuevo: ninguna cambia uno vigente. Las rutas están en [04](04-casos-de-uso.md).
+
+- **Quién lee la configuración.** Quien puede cambiarla: `PRODUCT_ADMIN` del producto (equipos, estados, versiones del flujo, temas). La marca de plataforma sin
+  membresía no la lee (ADR-0017) y un rol menor tampoco. Los productos los leen además los administradores de plataforma, que los crean y otorgan sus roles, y el
+  registro de empresas es solo de ellos (compartido por todos los productos: ningún rol de producto lo representa). La política responde antes de leer nada, así que un 403
+  no dice si el producto existe; un equipo o un tema se leen por su propio id y de ellos sale el producto, así que ahí un ajeno distingue lo que existe de lo que no (dos ids
+  imposibles de adivinar).
+- **Qué se ve.** Los equipos dicen sus miembros por id de agente, nunca por nombre (los nombres los lee solo el administrador de plataforma). Del cliente de un producto se
+  ve el emisor, el **host** de las claves y los algoritmos, nunca la URL (su query puede llevar un secreto). Los temas se listan con los archivados, marcados. Los contactos
+  no se leen ni se listan: ningún documento dice que un administrador pueda ver su correo o su nombre; solo se vinculan a una empresa.
+- **Los ids llegan como texto**, en cualquier capitalización, también en los cuerpos (un estado, un equipo, un agente, una empresa); un valor que no es un id es «no existe» sin
+  repetirlo y sin llegar al almacén. Las aristas de una versión del flujo se normalizan igual antes de validarlas.
+- **Versiones del flujo.** Publicar es el caso de uso de siempre: el grafo completo y la versión que se editó; si ya no es la vigente, 409. Los límites del cable son los del
+  dominio (mil aristas; 100 caracteres en el nombre de un estado, un tema o un equipo y 200 en el de una empresa) salvo uno que el cable pone y el dominio no: a lo sumo 100 equipos por arista.
+- **Nombres.** Los de estados, temas, empresas y equipos son texto libre del administrador: se miden en NFC y sin blancos en los bordes, y no van a eventos, auditoría ni logs.
 - **Eventos sin agregado.** El intercambio de tokens (ADR-0016) no cambia ningún agregado, así que registra su propio evento con
   un `EventRecorder` (la misma escritura del outbox, versión de agregado 0, con el contrato del evento validado antes de escribir):
   `identity.token-exchanged` (`agentId`, `provider`; actor el agente) cuando entra un agente activo. Ni el token ni el sujeto ni los

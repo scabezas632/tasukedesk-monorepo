@@ -39,6 +39,14 @@ clients are thin.
   show it to the admin and keep it nowhere (it is never listed again). Branch on the Problem `code` (`SELF_ADMINISTRATION_NOT_ALLOWED`, `IDENTITY_ALREADY_LINKED`,
   `INVALID_AGENT_DATA`, `MEMBERSHIP_NOT_FOUND`, `INVALID_LIST_QUERY`...), never on the text. `authExchange` (servers only) may answer 429 `RATE_LIMITED` with a
   `Retry-After` header (whole seconds): wait that long. Agents and keys never show an e-mail or a secret: do not ask for them.
+- The configuration the panel edits (slice 8b), all for the `PRODUCT_ADMIN` of the product unless said (a 403 `PRODUCT_ADMINISTRATION_NOT_ALLOWED` for anyone else, the platform admin without
+  a membership included): `productsList` / `productsGet` (platform admins and the product's admins) / `productsCreate` (platform admin) / `productsConfigureIdentity`; `teamsList` / `teamsGet` /
+  `teamsCreate` / `teamsAddMember` / `teamsRemoveMember` / `teamsChangeLevel` (members are agent ids: names come from `agentsGet`, platform admins only); `statusesRead` (the whole catalog and
+  `defaultNewStatusId`) / `statusesAdd` / `statusesRename` / `statusesArchive` / `statusesSetDefault`; `workflowsList` (summaries) / `workflowsRead` (one version in full, by number) /
+  `workflowsPublish` (the COMPLETE graph and `basedOnVersion`: 409 `CONCURRENT_MODIFICATION` means refetch); `topicsList` (archived ones flagged) / `topicsAdd` / `topicsRename` /
+  `topicsArchive`; and for platform admins `companiesList` / `companiesRead` / `companiesCreate` / `companiesAddDomain`. `contactsLinkCompany` (`PRODUCT_ADMIN` of a product that knows the contact)
+  links a contact by id; there is NO way to list or read contacts (personal data): do not design a screen that needs their address or name. Commands answer 204 (refetch); branch on the
+  Problem `code` (`STATUS_ARCHIVE_NOT_ALLOWED`, `STATUS_REFERENCED_BY_WORKFLOW`, `HELP_DESK_ALREADY_EXISTS`, `TEAM_OWNS_TICKETS`, `SOLVED_TRANSITION_REQUIRES_VALIDATOR`, `REOPEN_STATUS_NOT_REFERENCED`...), never on the text.
 - Consumers include product backends in Node, not only frontends (e.g. the iBuilder
   backoffice, ADR-0016). Published to a private package registry with semver; its major
   version follows breaking API changes. The API is versioned in the path (`/v1`), only
