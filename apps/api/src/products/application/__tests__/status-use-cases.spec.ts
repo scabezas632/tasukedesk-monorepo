@@ -189,6 +189,50 @@ describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
     });
   });
 
+  // The ids of the HTTP routes arrive as the caller typed them: UUID text is case insensitive, so any spelling of an id is that id. The ids a fake generator hands out have no
+  // letters, so these tests store statuses under ids WITH letters, whose upper case is another text.
+  describe('the ids of the caller are any spelling of an id', () => {
+    const LETTERED_NEW = '00000000-0000-7000-8000-00000000ab20';
+    const LETTERED_OPEN = '00000000-0000-7000-8000-00000000ab21';
+    beforeEach(async () => {
+      const stored = (await catalogs.findByProduct(PRODUCT)).unwrap().toSnapshot();
+      const extra = [
+        { id: LETTERED_NEW, name: 'Lettered new', category: 'NEW' as const, archived: false, syncRole: null },
+        { id: LETTERED_OPEN, name: 'Lettered open', category: 'OPEN' as const, archived: false, syncRole: null },
+      ];
+      expectOk(await catalogs.save(StatusCatalog.fromSnapshot({ ...stored, statuses: [...stored.statuses, ...extra] })));
+      catalogs.outbox.length = 0;
+    });
+
+    it('AddStatus finds the product by any spelling of its id', async () => {
+      const { statusId } = expectOk(await add.execute({ actor: admin, productId: PRODUCT.toUpperCase(), name: 'Extra', category: 'OPEN' }));
+      expect((await snapshot()).statuses.at(-1)?.id).toBe(statusId);
+    });
+
+    it('RenameStatus, ArchiveStatus and SetDefaultNewStatus find the product and the status by any spelling of their ids', async () => {
+      expectOk(await rename.execute({ actor: admin, productId: PRODUCT.toUpperCase(), statusId: LETTERED_OPEN.toUpperCase(), name: 'Renamed' }));
+      expectOk(await setDefault.execute({ actor: admin, productId: PRODUCT.toUpperCase(), statusId: LETTERED_NEW.toUpperCase() }));
+      expectOk(await archive.execute({ actor: admin, productId: PRODUCT.toUpperCase(), statusId: LETTERED_OPEN.toUpperCase() }));
+      const after = await snapshot();
+      expect(after.defaultNewStatusId).toBe(LETTERED_NEW);
+      expect(after.statuses.find((s) => s.id === LETTERED_OPEN)).toMatchObject({ name: 'Renamed', archived: true });
+    });
+
+    it('a product that is not an id is "not found" for a product admin who holds a role in it: the store is not asked and the error does not repeat it', async () => {
+      const asked = vi.spyOn(catalogs, 'findByProduct');
+      const odd = adminOf('ada@example.test');
+      for (const result of [
+        await add.execute({ actor: odd, productId: 'ada@example.test', name: 'Extra', category: 'OPEN' }),
+        await rename.execute({ actor: odd, productId: 'ada@example.test', statusId: GHOST, name: 'Extra' }),
+        await archive.execute({ actor: odd, productId: 'ada@example.test', statusId: GHOST }),
+        await setDefault.execute({ actor: odd, productId: 'ada@example.test', statusId: GHOST }),
+      ]) {
+        expect(expectErr(result, ProductNotFoundError).message).not.toContain('ada@example.test');
+      }
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
   it('hands a concurrency conflict back instead of overwriting the other admin', async () => {
     vi.spyOn(catalogs, 'save').mockResolvedValue(Err(new ConcurrencyError('StatusCatalog', PRODUCT)));
     expectErr(await add.execute({ actor: admin, productId: PRODUCT, name: 'Extra', category: 'OPEN' }), ConcurrencyError);

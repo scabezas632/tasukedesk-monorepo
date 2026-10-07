@@ -4,6 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import { StatusReferencedByWorkflowError } from '../domain/status.errors.js';
 import type { StatusArchiveNotAllowedError, StatusNotFoundError } from '../domain/status.errors.js';
@@ -43,19 +44,22 @@ export class ArchiveStatus {
   ) {}
 
   async execute(command: ArchiveStatusCommand): Promise<Result<void, ArchiveStatusError>> {
-    const allowed = this.policy.check(command.actor, command.productId);
+    // Ids are canonical (lower case) text inside: another spelling of the same id is the same id, and a value that is not an id never passes the policy's comparison or the store.
+    const productId = canonicalUuid(command.productId) ?? command.productId;
+    const statusId = canonicalUuid(command.statusId) ?? command.statusId;
+    const allowed = this.policy.check(command.actor, productId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, ArchiveStatusError>> => {
-      const loaded = await loadStatusCatalog(this.catalogs, command.productId);
+      const loaded = await loadStatusCatalog(this.catalogs, productId);
       if (loaded.isErr()) return loaded;
       const catalog = loaded.unwrap();
-      const wasActive = catalog.activeCategoryOf(command.statusId) !== undefined; // an archived status is history: archiving it again changes nothing
-      const archived = catalog.archiveStatus(command.statusId, ctx);
+      const wasActive = catalog.activeCategoryOf(statusId) !== undefined; // an archived status is history: archiving it again changes nothing
+      const archived = catalog.archiveStatus(statusId, ctx);
       if (archived.isErr()) return archived;
       if (wasActive) {
-        const current = await this.workflows.findCurrent(command.productId);
-        if (current.isSome() && current.unwrap().referencesStatus(command.statusId)) return Err(new StatusReferencedByWorkflowError());
+        const current = await this.workflows.findCurrent(productId);
+        if (current.isSome() && current.unwrap().referencesStatus(statusId)) return Err(new StatusReferencedByWorkflowError());
       }
       return this.catalogs.save(catalog);
     });

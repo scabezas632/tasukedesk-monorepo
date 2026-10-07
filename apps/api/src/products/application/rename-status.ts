@@ -3,6 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { InvalidStatusDataError, StatusArchivedError, StatusNameTakenError, StatusNotFoundError } from '../domain/status.errors.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
@@ -30,14 +31,17 @@ export class RenameStatus {
   ) {}
 
   async execute(command: RenameStatusCommand): Promise<Result<void, RenameStatusError>> {
-    const allowed = this.policy.check(command.actor, command.productId);
+    // Ids are canonical (lower case) text inside: another spelling of the same id is the same id, and a value that is not an id never passes the policy's comparison or the store.
+    const productId = canonicalUuid(command.productId) ?? command.productId;
+    const statusId = canonicalUuid(command.statusId) ?? command.statusId;
+    const allowed = this.policy.check(command.actor, productId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, RenameStatusError>> => {
-      const loaded = await loadStatusCatalog(this.catalogs, command.productId);
+      const loaded = await loadStatusCatalog(this.catalogs, productId);
       if (loaded.isErr()) return loaded;
       const catalog = loaded.unwrap();
-      const renamed = catalog.renameStatus(command.statusId, command.name, ctx);
+      const renamed = catalog.renameStatus(statusId, command.name, ctx);
       if (renamed.isErr()) return renamed;
       return this.catalogs.save(catalog);
     });
