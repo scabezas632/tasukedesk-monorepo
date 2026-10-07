@@ -72,6 +72,24 @@ describe('PublishWorkflowVersion (ADR-0002, ADR-0017, ADR-0020: every change cre
     ]);
   });
 
+  // The ids of the HTTP route arrive as the caller typed them: UUID text is case insensitive, so any spelling of an id is that id, and the version keeps the canonical one.
+  it('takes the product, the statuses and the teams by any spelling of their ids, and stores the canonical ones', async () => {
+    const loud = (id: string): string => id.toUpperCase();
+    const transitions = [
+      { fromStatusId: loud(ids.NEW), toStatusId: loud(ids.IN_PROGRESS), conditions: { minimumRole: 'SUPERVISOR' as const, teamIds: [loud(ownTeam)] } },
+      { fromStatusId: loud(ids.IN_PROGRESS), toStatusId: loud(ids.SOLVED), validators: ['NO_OPEN_ESCALATIONS'] },
+    ];
+    expectOk(await publish.execute({ actor: admin, productId: loud(PRODUCT), basedOnVersion: 1, transitions }));
+    const stored = (await workflows.findCurrent(PRODUCT)).unwrap().toSnapshot();
+    expect(stored.productId).toBe(PRODUCT);
+    expect(stored.transitions.map((t) => [t.fromStatusId, t.toStatusId, t.conditions.teamIds])).toEqual([[ids.NEW, ids.IN_PROGRESS, [ownTeam]], [ids.IN_PROGRESS, ids.SOLVED, []]]);
+  });
+
+  it('answers a product that is not an id as a product that does not exist, to an admin who holds a role in it, without repeating it', async () => {
+    const refused = expectErr(await publish.execute({ actor: adminOf('ada@example.test'), productId: 'ada@example.test', basedOnVersion: 1, transitions: [edge('NEW', 'IN_PROGRESS')] }), ProductNotFoundError);
+    expect(refused.message).not.toContain('ada@example.test');
+  });
+
   it('accepts conditions on teams of the product', async () => {
     expectOk(await publish.execute({ actor: admin, productId: PRODUCT, basedOnVersion: 1, transitions: [edge('NEW', 'IN_PROGRESS', { conditions: { minimumRole: 'SUPERVISOR', teamIds: [ownTeam] } })] }));
   });

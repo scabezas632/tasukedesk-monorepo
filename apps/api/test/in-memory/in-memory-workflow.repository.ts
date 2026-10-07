@@ -33,6 +33,11 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** What is stored, as snapshots: the source of the in-memory reader. */
+  snapshots(): WorkflowSnapshot[] {
+    return [...this.rows.values()].map((row) => Workflow.fromSnapshot(row).toSnapshot());
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;

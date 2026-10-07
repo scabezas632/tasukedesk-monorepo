@@ -4,6 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
@@ -15,6 +16,21 @@ import type { TransitionInput } from '../domain/workflow.js';
 import type { WorkflowRepository } from '../domain/workflow.repository.js';
 import { loadStatusCatalog } from './load-status-catalog.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const canonical = (value: unknown): unknown => (typeof value === 'string' ? (canonicalUuid(value) ?? value) : value);
+
+/**
+ * Ids are canonical (lower case) text inside: another spelling of the same id is the same id. A transition arrives as the caller typed it, so its ids are brought to the canonical
+ * spelling here; anything that is not an id (or not even the right shape) is left as it is for the aggregate to refuse, which it does without repeating it.
+ */
+function canonicalTransition(raw: TransitionInput): TransitionInput {
+  const input: unknown = raw;
+  if (!isObject(input)) return raw;
+  const conditions = input.conditions;
+  const canonicalConditions = isObject(conditions) && Array.isArray(conditions.teamIds) ? { ...conditions, teamIds: (conditions.teamIds as unknown[]).map(canonical) } : conditions;
+  return { ...input, fromStatusId: canonical(input.fromStatusId), toStatusId: canonical(input.toStatusId), ...(conditions === undefined ? {} : { conditions: canonicalConditions }) } as unknown as TransitionInput;
+}
 
 export interface PublishWorkflowVersionCommand {
   readonly actor: ActorRef;
@@ -47,24 +63,25 @@ export class PublishWorkflowVersion {
   ) {}
 
   async execute(command: PublishWorkflowVersionCommand): Promise<Result<{ number: number }, PublishWorkflowVersionError>> {
-    const allowed = this.policy.check(command.actor, command.productId);
+    const productId = canonicalUuid(command.productId) ?? command.productId;
+    const allowed = this.policy.check(command.actor, productId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<{ number: number }, PublishWorkflowVersionError>> => {
-      const catalog = await loadStatusCatalog(this.catalogs, command.productId);
+      const catalog = await loadStatusCatalog(this.catalogs, productId);
       if (catalog.isErr()) return catalog;
-      const current = await this.workflows.findCurrent(command.productId);
-      if (current.isNone()) return Err(new ProductNotFoundError(command.productId)); // every product is born with version 1
-      if (current.unwrap().number !== command.basedOnVersion) return Err(new ConcurrencyError('Workflow', command.productId));
+      const current = await this.workflows.findCurrent(productId);
+      if (current.isNone()) return Err(new ProductNotFoundError(productId)); // every product is born with version 1
+      if (current.unwrap().number !== command.basedOnVersion) return Err(new ConcurrencyError('Workflow', productId));
 
-      const published = Workflow.publish({ productId: command.productId, basedOn: command.basedOnVersion, transitions: command.transitions }, catalog.unwrap(), ctx);
+      const published = Workflow.publish({ productId: productId, basedOn: command.basedOnVersion, transitions: Array.isArray(command.transitions) ? command.transitions.map(canonicalTransition) : command.transitions }, catalog.unwrap(), ctx);
       if (published.isErr()) return published;
       const workflow = published.unwrap();
       // Conditions name teams by id: a team of another product (or none) would make a transition that nobody can run, or that the wrong people can.
       const teamIds = new Set(workflow.toSnapshot().transitions.flatMap((t) => t.conditions.teamIds));
       for (const teamId of teamIds) {
         const team = await this.teams.findById(teamId);
-        if (team.isNone() || team.unwrap().productId !== command.productId) return Err(new InvalidWorkflowDataError('conditions'));
+        if (team.isNone() || team.unwrap().productId !== productId) return Err(new InvalidWorkflowDataError('conditions'));
       }
       const saved = await this.workflows.save(workflow);
       if (saved.isErr()) return saved;

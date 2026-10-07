@@ -35,3 +35,11 @@ export class SolvedTransitionRequiresValidatorError extends DomainError {
     super('A transition into a SOLVED status needs the NO_OPEN_ESCALATIONS validator');
   }
 }
+
+/** A version number that was never published for the product (or is not a number). The message names nothing of what was asked. */
+export class WorkflowVersionNotFoundError extends DomainError {
+  readonly code = 'WORKFLOW_VERSION_NOT_FOUND';
+  constructor() {
+    super('The workflow version does not exist in this product');
+  }
+}

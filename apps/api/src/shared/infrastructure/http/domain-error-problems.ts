@@ -44,7 +44,7 @@ import {
   StatusNotFoundError,
   StatusReferencedByWorkflowError,
 } from '../../../products/domain/status.errors.js';
-import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../products/domain/workflow.errors.js';
+import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError, WorkflowVersionNotFoundError } from '../../../products/domain/workflow.errors.js';
 import { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, TopicNotFoundError } from '../../../products/domain/topic.errors.js';
 import {
   HelpDeskAlreadyExistsError,
@@ -134,6 +134,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TransitionStatusNotAvailableError, 422, 'Transition status not available'],
   [SolvedTransitionRequiresValidatorError, 422, 'Solved transition requires validator'],
   [ReopenStatusNotReferencedError, 422, 'Reopen status not referenced'],
+  [WorkflowVersionNotFoundError, 404, 'Workflow version not found'],
   [TopicNotFoundError, 404, 'Topic not found'],
   [InvalidTopicDataError, 422, 'Invalid topic data'],
   [TopicNameTakenError, 409, 'Topic name taken'],

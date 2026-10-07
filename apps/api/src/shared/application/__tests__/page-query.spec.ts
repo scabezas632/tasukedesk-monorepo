@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PAGE_SIZE, decodeIdCursor, encodeIdCursor, MAX_PAGE_SIZE, pageBounds, pageOf } from '../page-query.js';
+import { DEFAULT_PAGE_SIZE, decodeIdCursor, decodeNumberCursor, encodeIdCursor, encodeNumberCursor, MAX_PAGE_SIZE, numberPageBounds, numberPageOf, pageBounds, pageOf } from '../page-query.js';
 
 const ID = '0192f4c2-7a10-7c3b-8d4e-5f6a7b8c9d0e';
 
@@ -53,5 +53,46 @@ describe('the page of a list', () => {
     expect(pageOf(rows, 2)).toEqual({ items: [{ id: 'c' }, { id: 'b' }], nextCursor: encodeIdCursor('b') });
     expect(pageOf(rows, 3)).toEqual({ items: rows, nextCursor: null });
     expect(pageOf([], 3)).toEqual({ items: [], nextCursor: null });
+  });
+});
+
+// Some lists are ordered by a number the domain assigns and a unique index guards (the versions of a workflow), not by the id: the cursor carries that number.
+describe('the cursor of a list ordered by a number', () => {
+  const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+  it('carries the number of the last row and nothing else, as opaque base64url text', () => {
+    const cursor = encodeNumberCursor(7);
+    expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(decodeNumberCursor(cursor).unwrap()).toBe(7);
+  });
+
+  it.each([
+    ['an empty text', ''],
+    ['text that is not base64url', 'not a cursor!'],
+    ['text that is not JSON', Buffer.from('nope').toString('base64url')],
+    ['a cursor of ids', encodeIdCursor(ID)],
+    ['a JSON value that is not a one element list', encode({ number: 3 })],
+    ['a list of two', encode([3, 4])],
+    ['zero', encode([0])],
+    ['a negative number', encode([-1])],
+    ['a number that is not whole', encode([1.5])],
+    ['a number that is not safe', encode([Number.MAX_SAFE_INTEGER + 2])],
+    ['a number as text', encode(['3'])],
+    ['a text over the bound', 'A'.repeat(201)],
+  ])('is none for %s', (_, text) => {
+    expect(decodeNumberCursor(text).isNone()).toBe(true);
+  });
+
+  it('is asked for like any page: 25 rows by default, the bounds of the limit, and the number of a cursor it made', () => {
+    expect(numberPageBounds({})).toEqual({ ok: true, limit: 25, after: undefined });
+    expect(numberPageBounds({ limit: 0 })).toEqual({ ok: false, field: 'limit' });
+    expect(numberPageBounds({ cursor: encodeNumberCursor(4) })).toEqual({ ok: true, limit: 25, after: 4 });
+    expect(numberPageBounds({ cursor: encodeIdCursor(ID) })).toEqual({ ok: false, field: 'cursor' });
+  });
+
+  it('cuts the rows to the limit and promises a next page only when there was one more row', () => {
+    const rows = [{ number: 3 }, { number: 2 }, { number: 1 }];
+    expect(numberPageOf(rows, 2)).toEqual({ items: [{ number: 3 }, { number: 2 }], nextCursor: encodeNumberCursor(2) });
+    expect(numberPageOf(rows, 3)).toEqual({ items: rows, nextCursor: null });
   });
 });
