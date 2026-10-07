@@ -148,21 +148,17 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       });
     });
 
+    // A verified identity that no active agent holds is logged (the controller does, with the provider and a constant reason), never audited: any ordinary account of the
+    // provider could otherwise grow an outbox that is never purged (ADR-0021). The error carries the provider (a configured slug) and nothing that identifies the person.
     it.each([
       ['no agent is linked to the identity', false, true],
       ['the agent is inactive', true, false],
-    ])('records token-exchange-rejected with the provider and the reason only, by the system, when %s: somebody the provider vouches for was refused', async (_, linked, active) => {
+    ])('records nothing when %s, and names the provider (never the subject) in the refusal so the log can', async (_, linked, active) => {
       const { agents } = await agentsWith(linked, active);
-      expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
-      expect(recorder.events).toHaveLength(1);
-      expect(recorder.events[0]).toMatchObject({
-        type: 'identity.token-exchange-rejected',
-        aggregateType: 'TokenExchange',
-        productId: null,
-        actor: { type: 'SYSTEM', id: 'token-exchange' },
-        payload: { provider: 'google', reason: 'AGENT_UNAVAILABLE' },
-      });
-      expect(Object.keys(recorder.events[0]?.payload ?? {}).sort()).toEqual(['provider', 'reason']); // not the subject: it is opaque and possibly personal
+      const error = expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
+      expect(recorder.events).toEqual([]);
+      expect(error.provider).toBe('google');
+      expect(JSON.stringify(error)).not.toContain('sub-1');
     });
 
     // A credential that did not verify proves nobody and costs the attacker nothing: an audit row for each would let anyone grow a store that is never purged (ADR-0021),
@@ -185,19 +181,37 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     it('never puts the token, the subject or a name in an event', async () => {
       const { agents } = await agentsWith(true);
       expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }));
-      expectErr(await exchange(new StubVerifier(Ok({ provider: 'google', subject: 'sub-unknown' })), agents).execute({ subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
       const text = JSON.stringify(recorder.events);
-      for (const secret of [SECRET_TOKEN, 'sub-1', 'sub-unknown', 'Ada']) expect(text).not.toContain(secret);
+      for (const secret of [SECRET_TOKEN, 'sub-1', 'Ada']) expect(text).not.toContain(secret);
     });
 
-    // The audit comes first: a token nobody recorded is never handed out (the store that holds the agents is the one that holds the outbox, so it is the same outage).
-    it('issues no token when the event cannot be recorded: the fault propagates', async () => {
+    // The token comes first, then the record: an event never claims a token that was never issued. If recording then fails the fault propagates and the token is never handed out
+    // (the store that holds the agents is the one that holds the outbox, so it is the same outage).
+    it('issues the token and then records the exchange', async () => {
+      const { agents } = await agentsWith(true);
+      const calls: string[] = [];
+      const issue = vi.spyOn(issuer, 'issue').mockImplementation((agentId) => {
+        calls.push(`issue:${recorder.events.length}`);
+        return Promise.resolve({ accessToken: `token-for-${agentId}`, expiresIn: 900 });
+      });
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }));
+      expect(calls).toEqual(['issue:0']); // nothing was recorded yet when the token was issued
+      expect(recorder.events).toHaveLength(1);
+      issue.mockRestore();
+    });
+
+    it('records nothing when the token cannot be issued: the fault propagates and no event claims a token that never existed', async () => {
+      const { agents } = await agentsWith(true);
+      const issue = vi.spyOn(issuer, 'issue').mockRejectedValue(new Error('the signing key is unusable'));
+      await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' })).rejects.toThrow('the signing key is unusable');
+      expect(recorder.events).toEqual([]);
+      issue.mockRestore();
+    });
+
+    it('hands out no token when the event cannot be recorded: the fault propagates', async () => {
       const { agents } = await agentsWith(true);
       recorder.failWith = new Error('the store went away');
-      const issue = vi.spyOn(issuer, 'issue');
       await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' })).rejects.toThrow('the store went away');
-      expect(issue).not.toHaveBeenCalled();
-      issue.mockRestore();
     });
   });
 });

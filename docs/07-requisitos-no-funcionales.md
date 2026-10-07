@@ -54,10 +54,12 @@ esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o divis
 `TicketOpened`. También quedan: toda concesión, cambio y revocación de rol, de la marca `platformAdmin`, la creación y desactivación
 de agentes, la vinculación de identidades (solo el proveedor), la creación y revocación de claves de API (id, producto, prefijo,
 sin etiqueta, secreto ni hash) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
-activo e `identity.token-exchange-rejected` (proveedor y una razón cerrada) cuando el proveedor respaldó una identidad que ningún
-agente activo tiene. Un token que no verifica **no** se audita (no prueba a nadie y cada intento sería una fila de un outbox que no
-se purga): se registra con una razón constante y está limitado por tasa. Ni el token, ni el sujeto, ni los claims, ni el correo
-ni el nombre del agente van en un evento.
+activo. Lo demás **no** se audita: un token que no verifica no prueba a nadie, y una identidad que el proveedor respaldó pero que
+ningún agente activo tiene es una cuenta del proveedor, no de Tasuke; cada intento sería una fila de un outbox que no se purga y
+cualquier cuenta corriente del proveedor podría hacerlo crecer. Esos casos se registran en el log con una razón constante (y el
+nombre del proveedor, un slug de configuración, nunca el sujeto ni una referencia suya: un hash de un correo se invierte con un
+diccionario) y están limitados por tasa. Ni el token, ni el sujeto, ni los claims, ni el correo ni el nombre del agente van en un
+evento.
 
 ## Rendimiento de consultas
 

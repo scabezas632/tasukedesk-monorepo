@@ -32,26 +32,11 @@ describe('identity.token-exchanged (an active agent was let in)', () => {
   });
 });
 
-describe('identity.token-exchange-rejected (an identity the provider vouched for was refused)', () => {
-  const schema = identityEventSchemas['identity.token-exchange-rejected'];
-
-  it('is the provider and why: a closed code, never text', () => {
-    expect(schema.parse({ provider: 'google', reason: 'AGENT_UNAVAILABLE' })).toEqual({ provider: 'google', reason: 'AGENT_UNAVAILABLE' });
-  });
-
-  it.each([
-    ['the subject: nobody is known to hold it', { subject: 'user-17' }],
-    ['a token', { token: 'a.b.c' }],
-    ['an agent (there is none)', { agentId: AGENT }],
-  ])('refuses %s', (_, extra) => {
-    expect(schema.safeParse({ provider: 'google', reason: 'AGENT_UNAVAILABLE', ...extra }).success).toBe(false);
-  });
-
-  it.each([
-    ['a reason that is free text', { provider: 'google', reason: 'Ada Lovelace is not linked' }],
-    ['a reason that is not one of the closed set', { provider: 'google', reason: 'BAD_SIGNATURE' }],
-    ['a provider that is not a slug', { provider: 'ada@example.test', reason: 'AGENT_UNAVAILABLE' }],
-  ])('refuses %s', (_, payload) => {
-    expect(schema.safeParse(payload).success).toBe(false);
+// A verified identity that no active agent holds is logged (a provider and a constant reason), never audited: the provider's accounts are not Tasuke's, so a row per
+// attempt would let any ordinary account of the provider grow an outbox that is never purged (ADR-0021). The event type does not exist.
+describe('identity.token-exchange-rejected', () => {
+  it('is not an event: a refused exchange is logged, not audited', () => {
+    expect(Object.keys(identityEventSchemas)).not.toContain('identity.token-exchange-rejected');
+    expect(Object.keys(identityEventSchemas)).toContain('identity.token-exchanged');
   });
 });

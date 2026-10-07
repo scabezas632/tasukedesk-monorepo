@@ -172,11 +172,12 @@ person. Rules:
 - The identity must be linked to an active `Agent`; roles come from Tasuke, never from claims.
 - Issued token: 15 min, no refresh token; callers exchange again. Audit records the agent.
 - Callers are servers only (BFF, backoffice backend); never call it from a browser.
-- Built (slice 8a): `ExchangeAgentToken` records its own audit events through an `EventRecorder` (the exchange changes no aggregate): `identity.token-exchanged`
-  (`agentId`, `provider`; actor the agent) and `identity.token-exchange-rejected` (`provider`, closed reason `AGENT_UNAVAILABLE`; actor `SYSTEM`) when the provider
-  vouched for an identity no active agent holds. The event is recorded BEFORE the token is issued and a failure to record propagates (no token nobody recorded).
-  A token that does not verify is NOT audited (it proves nobody, and a row per attempt would grow an outbox that is never purged): a log line with a constant
-  reason, and the rate limit. Never the token, the subject or a claim in an event or a log.
+- Built: `ExchangeAgentToken` records its own audit event through an `EventRecorder` (the exchange changes no aggregate): `identity.token-exchanged` (`agentId`,
+  `provider`; actor the agent) once an active agent was let in. The token is issued FIRST and the event recorded after, so the audit never claims a token that was
+  never issued; if recording fails the fault propagates and the token is not handed out. Nothing else is audited: a token that does not verify proves nobody, and an
+  identity the provider vouched for that no active agent holds is an account of the provider, not of Tasuke (a row per attempt would let anyone grow an outbox that is
+  never purged). Both are LOGGED with a constant reason (`token_exchange_failed reason=...`; the second also `provider=<slug>`, a configuration value) and rate limited.
+  Never the subject, a hash or reference of it (a hashed e-mail is reversible with a dictionary), the token or a claim in an event or a log.
 - Built: the door has two limits, in-memory fixed windows per process, 429 `RATE_LIMITED` + `Retry-After`, numbers from env (`EXCHANGE_RATE_LIMIT_IDENTITY`,
   `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS`, `EXCHANGE_RATE_LIMIT_ADDRESS`, `EXCHANGE_RATE_LIMIT_ADDRESS_WINDOW_SECONDS`; defaults 30/60 s and 600/60 s; docs/07).
   The budget is the VERIFIED identity's (provider + subject), consumed after the provider vouched for the token: the caller is the panel BFF, so a per-address budget would

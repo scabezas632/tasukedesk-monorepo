@@ -341,14 +341,15 @@ rutas están en [04](04-casos-de-uso.md).
 - **Los ids llegan como texto.** Un id de agente, de producto o de clave en la ruta se acepta con cualquier combinación de mayúsculas
   (el texto de un UUID no distingue) y un valor que no es un id nunca llega al almacén, cuyos ids son UUID BSON: es «no existe» (o
   el error de datos del caso) sin repetir lo escrito, que puede ser un correo. Es lo que ya hacían `loadCompany` y `loadContact`.
-- **Eventos sin agregado.** El intercambio de tokens (ADR-0016) no cambia ningún agregado, así que registra sus propios eventos con
+- **Eventos sin agregado.** El intercambio de tokens (ADR-0016) no cambia ningún agregado, así que registra su propio evento con
   un `EventRecorder` (la misma escritura del outbox, versión de agregado 0, con el contrato del evento validado antes de escribir):
-  `identity.token-exchanged` (`agentId`, `provider`; actor el agente) cuando entra un agente activo e
-  `identity.token-exchange-rejected` (`provider` y la razón cerrada `AGENT_UNAVAILABLE`; actor el sistema) cuando el proveedor
-  respaldó una identidad que ningún agente activo tiene: así se ve a una persona dada de baja que intenta volver. Ni el token ni el
-  sujeto ni los claims van en ellos. Un token que **no** verifica no se audita: no prueba a nadie y cada intento sería una fila de un
-  outbox que no se purga (ADR-0021); queda en el log con una razón constante y limitado por tasa. El evento se registra antes de
-  emitir el token y, si no se puede registrar, no se entrega ninguno.
+  `identity.token-exchanged` (`agentId`, `provider`; actor el agente) cuando entra un agente activo. Ni el token ni el sujeto ni los
+  claims van en él. Lo demás **no** se audita: un token que no verifica no prueba a nadie, y una identidad que el proveedor respaldó
+  pero que ningún agente activo tiene (por ejemplo una persona dada de baja que intenta volver) es una cuenta del proveedor, no de
+  Tasuke: cada intento sería una fila de un outbox que no se purga (ADR-0021) y cualquier cuenta del proveedor podría hacerlo
+  crecer. Ambos casos quedan en el log con una razón constante (el segundo, además, con el nombre del proveedor) y limitados por
+  tasa. El token se emite primero y el evento se registra después, de modo que la auditoría nunca afirma un token que no existió;
+  si no se puede registrar, el fallo se propaga y no se entrega ninguno.
 
 ## Glosario español → código
 
@@ -392,7 +393,7 @@ rutas están en [04](04-casos-de-uso.md).
 | Listar / ver agentes | `ListAgents` / `GetAgent` (`GET /v1/agents`, `GET /v1/agents/:id`) |
 | Listar claves de API | `ListApiKeys` (`GET /v1/api-keys`) |
 | Quién llama | `GetMe` (`GET /v1/me`) |
-| Intercambio de token, auditado | `identity.token-exchanged`, `identity.token-exchange-rejected` |
+| Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
 | Equipo de triage | `triageTeamId` (ajuste de plataforma) |
 | Número de ticket | `TicketNumber` (`{PREFIJO}-{secuencia}`, prefijo reservado `TRI`) |

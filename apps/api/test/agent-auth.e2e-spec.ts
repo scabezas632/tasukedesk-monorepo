@@ -102,7 +102,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
   // ADR-0021 ("Audit records the agent"): an exchange changes no aggregate, so it records its own events, which the audit trail projects. Ids and facts only.
   describe('the audit trail of the exchange', () => {
     const outbox = () => testApp.get<Connection>(MONGO_CONNECTION).collection('outbox');
-    const exchangeEvents = () => outbox().countDocuments({ type: { $in: ['identity.token-exchanged', 'identity.token-exchange-rejected'] } });
+    const exchangeEvents = () => outbox().countDocuments({ type: { $regex: '^identity\\.token-exchange' } });
     const audit = () => testApp.get<AuditEntryRepository>(AUDIT_ENTRY_REPOSITORY);
     const everythingStored = async (): Promise<string> =>
       JSON.stringify([await outbox().find().toArray(), await testApp.get<Connection>(MONGO_CONNECTION).collection('audit_entries').find().toArray(), lines]);
@@ -116,16 +116,15 @@ describe('agent authentication through the app (ADR-0016)', () => {
       expect(await everythingStored()).not.toMatch(new RegExp(`${SUBJECT}|${token}|Ada Lovelace|ada@example`));
     });
 
-    it('audits an identity the provider vouched for but no active agent holds: the provider and a closed reason, by the system, never the subject', async () => {
+    // The provider's accounts are not Tasuke's: any ordinary account could grow an outbox that is never purged, so an identity no active agent holds is LOGGED (the provider and a
+    // constant reason), never audited, and the log never names the subject.
+    it('logs, and does not audit, an identity the provider vouched for but no active agent holds: the provider and a constant reason, never the subject', async () => {
+      const before = await exchangeEvents();
       await exchange(await externalToken({ sub: 'nobody-linked' })).expect(401);
       expectOk(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }));
       await exchange(await externalToken()).expect(401); // the same identity, now of an inactive agent
-      await vi.waitFor(async () => expect(await audit().listByActor('SYSTEM', 'token-exchange')).toHaveLength(2));
-      const entries = await audit().listByActor('SYSTEM', 'token-exchange');
-      expect(entries.map((e) => [e.eventType, e.facts, e.aggregateType])).toEqual([
-        ['identity.token-exchange-rejected', { provider: 'google', reason: 'AGENT_UNAVAILABLE' }, 'TokenExchange'],
-        ['identity.token-exchange-rejected', { provider: 'google', reason: 'AGENT_UNAVAILABLE' }, 'TokenExchange'],
-      ]);
+      expect(await exchangeEvents()).toBe(before);
+      expect(lines.filter((line) => line === 'token_exchange_failed reason=AGENT_UNAVAILABLE provider=google')).toHaveLength(2);
       expect(await everythingStored()).not.toMatch(new RegExp(`nobody-linked|${SUBJECT}`));
     });
 

@@ -98,7 +98,11 @@ export type AuthenticationFailureReason =
  */
 export class AuthenticationFailedError extends DomainError {
   readonly code = 'AUTHENTICATION_FAILED';
-  constructor(readonly reason: AuthenticationFailureReason) {
+  constructor(
+    readonly reason: AuthenticationFailureReason,
+    /** The configured provider slug, when the provider vouched for the token (an identity no active agent holds): safe to log, never the subject. */
+    readonly provider?: string,
+  ) {
     super('Authentication failed');
   }
 }

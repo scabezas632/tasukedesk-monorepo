@@ -41,7 +41,7 @@ export class AuthController {
       const error = result.unwrapErr();
       // The caller learns nothing; operators get a constant reason code (never the token or the subject).
       if (error instanceof AuthenticationFailedError) {
-        this.logger.warn(`token_exchange_failed reason=${error.reason}`);
+        this.logger.warn(`token_exchange_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
         // A token that did not verify proves nobody: it is what the brake of the address counts. An identity the provider vouched for has the budget of its own.
         if (error.reason !== 'AGENT_UNAVAILABLE') await this.addressBrake.recordFailure(request.ip);
       }
