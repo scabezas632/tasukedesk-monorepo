@@ -1,0 +1,130 @@
+import { productCreatedSchema, productSchema } from '@tasuke/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { LETTERED_PRODUCT, storeProduct } from './support/lettered-ids.js';
+import { captureLogs } from './support/log-capture.js';
+import { UNKNOWN } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+/**
+ * The products through the real app (ADR-0017, ADR-0018, ADR-0023): who creates them, who reads them and who says how they verify their customers. The guard only
+ * authenticates; the use case authorizes (golden rule 9). What the answer says of the key set is its host, never its URL (its query string may hold a secret).
+ */
+describe('products through the app: /v1/products', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  const owner = (): Headers => world.owner;
+  const logs = captureLogs();
+
+  beforeEach(() => {
+    logs.start();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const create = (who: Headers, body: unknown) => w.as(w.http.post('/v1/products'), who).send(body as object);
+  const read = (who: Headers, id: string) => w.as(w.http.get(`/v1/products/${id}`), who);
+  const body = (overrides: Record<string, unknown> = {}) => ({ name: 'Billing', prefix: 'BIL', ...overrides });
+  const storedProduct = (id: string) => w.connection.collection('products').findOne({ _id: toBinary(id) });
+
+  describe('creating a product (platform admins only)', () => {
+    it('creates it: 201 with its id, born with its seven statuses and its first workflow, and readable at once', async () => {
+      const res = await create(owner(), body()).expect(201);
+      expect(productCreatedSchema.parse(res.body)).toEqual(res.body);
+      const { id } = res.body as { id: string };
+      expect(await storedProduct(id)).toMatchObject({ name: 'Billing', prefix: 'BIL', active: true, customerIdentity: null });
+      expect(await w.count('status_catalogs', { _id: toBinary(id) })).toBe(1);
+      expect(await w.count('workflows', { productId: toBinary(id) })).toBe(1);
+      expect((await read(owner(), id).expect(200)).body).toEqual({ id, name: 'Billing', prefix: 'BIL', active: true, customerIdentity: null });
+    });
+
+    it('trims the name as the domain keeps it', async () => {
+      const { id } = (await create(owner(), body({ name: '  Billing  ' })).expect(201)).body as { id: string };
+      expect(await storedProduct(id)).toMatchObject({ name: 'Billing' });
+    });
+
+    it('audits the creation with the ids and the prefix and the acting admin, never the name', async () => {
+      const { id } = (await create(owner(), body({ name: 'Secret product name' })).expect(201)).body as { id: string };
+      await w.dispatcher.drain();
+      const entries = await w.audit.listByAggregate('Product', id);
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([['products.product-created', { productId: id, prefix: 'BIL' }, { type: 'AGENT', id: w.root }]]);
+      logs.expectLive();
+      expect(JSON.stringify([entries, logs.lines])).not.toContain('Secret product name');
+    });
+
+    it('answers 409 PRODUCT_PREFIX_TAKEN for a prefix another product has, writing nothing', async () => {
+      const products = await w.count('products');
+      expect(w.problem(await create(owner(), body({ prefix: 'AAA' })).expect(409))).toMatchObject({ code: 'PRODUCT_PREFIX_TAKEN', status: 409 });
+      expect(await w.count('products')).toBe(products);
+    });
+
+    it('answers 422 INVALID_PRODUCT_DATA for the reserved prefix, naming the field', async () => {
+      expect(w.problem(await create(owner(), body({ prefix: 'TRI' })).expect(422))).toMatchObject({ code: 'INVALID_PRODUCT_DATA', detail: 'Invalid product data: prefix' });
+    });
+
+    it.each([
+      ['no name', { name: undefined }],
+      ['a blank name', { name: '   ' }],
+      ['a prefix in lower case', { prefix: 'bil' }],
+      ['a prefix of one letter', { prefix: 'B' }],
+      ['an id of one\'s choosing', { id: UNKNOWN }],
+      ['an active flag', { active: false }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), writing nothing', async (_, overrides) => {
+      const products = await w.count('products');
+      expect(w.problem(await create(owner(), body(overrides)).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await w.count('products')).toBe(products);
+    });
+
+    it('refuses every agent that is not a platform admin, a PRODUCT_ADMIN included (403 PRODUCT_ADMINISTRATION_NOT_ALLOWED), writing nothing', async () => {
+      const products = await w.count('products');
+      for (const who of [w.agent(w.ada), w.agent(w.sam), await world.productAdminOf(w.productA)]) {
+        expect(w.problem(await create(who, body({ prefix: 'NEW' })).expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED', status: 403 });
+      }
+      expect(await w.count('products')).toBe(products);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await create(await w.customer(), body()).expect(401);
+      await create(w.service(w.serviceKeyA), body()).expect(401);
+      await w.http.post('/v1/products').send(body()).expect(401);
+    });
+  });
+
+  describe('reading a product', () => {
+    it('reads a product, to a platform admin without a membership and to the PRODUCT_ADMIN of it, telling the host of the keys and never their URL', async () => {
+      const expected = { id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: { issuer: 'https://auth.acme.example.com', jwksHost: 'keys.acme.example.com', algorithms: ['RS256', 'ES256', 'EdDSA'] } };
+      const res = await read(owner(), w.productA).expect(200);
+      expect(productSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual(expected);
+      expect((await read(await world.productAdminOf(w.productA), w.productA).expect(200)).body).toEqual(expected);
+      expect(JSON.stringify(res.body)).not.toMatch(/jwks\.json|https:\/\/keys/);
+    });
+
+    it('finds the product by any spelling of its id', async () => {
+      await storeProduct(w.app, LETTERED_PRODUCT, 'LTR'); // an id with letters: its upper case is another text for the same id
+      expect((await read(owner(), LETTERED_PRODUCT.toUpperCase()).expect(200)).body).toMatchObject({ id: LETTERED_PRODUCT, prefix: 'LTR' });
+    });
+
+    it('answers 404 PRODUCT_NOT_FOUND to a platform admin for a product that does not exist or is not an id, without repeating it', async () => {
+      expect(w.problem(await read(owner(), UNKNOWN).expect(404))).toMatchObject({ code: 'PRODUCT_NOT_FOUND', status: 404 });
+      const res = await read(owner(), encodeURIComponent('ada@example.test')).expect(404);
+      expect(w.problem(res).code).toBe('PRODUCT_NOT_FOUND');
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('refuses an AGENT, a SUPERVISOR and a PRODUCT_ADMIN of another product (403) before it is known whether the product exists', async () => {
+      for (const who of [w.agent(w.ada), w.agent(w.sam), w.agent(w.bob), await world.productAdminOf(w.productB)]) {
+        expect(w.problem(await read(who, w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect((await read(who, UNKNOWN).expect(403)).status).toBe(403); // no oracle for the products that exist
+      }
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await read(await w.customer(), w.productA).expect(401);
+      await read(w.service(w.serviceKeyA), w.productA).expect(401);
+      await w.http.get(`/v1/products/${w.productA}`).expect(401);
+    });
+  });
+});

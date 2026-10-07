@@ -193,6 +193,43 @@ describe('generateOpenApi', () => {
     });
   });
 
+  // ADR-0016: inside /v1 the API only grows, so the administration of the configuration is new paths. Its routes are the agents': they need an agent token, so they promise no
+  // 503 (a store that fails is a 500) and every failure is a problem. A command with nothing to say answers 204 with no body (`schema` is null).
+  describe('the configuration operations (ADR-0016, ADR-0017)', () => {
+    interface Operation {
+      operationId: string;
+      responses: Record<string, { content?: Record<string, { schema: { $ref?: string } }> }>;
+    }
+    const documentOf = async () => JSON.parse(await generateOpenApi()) as { paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, { additionalProperties?: boolean }> } };
+
+    it.each<[string, string, string, string, string | null, string[]]>([
+      ['/v1/products', 'post', 'productsCreate', '201', 'ProductCreated', ['401', '403', '409', '422', '500']],
+      ['/v1/products/{productId}', 'get', 'productsGet', '200', 'Product', ['401', '403', '404', '422', '500']],
+    ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
+      const { paths, components } = await documentOf();
+      const operation = paths[path]?.[method] as Operation;
+      expect(operation.operationId).toBe(operationId);
+      if (schema === null) expect(operation.responses[status]?.content).toBeUndefined();
+      else {
+        expect(operation.responses[status]?.content?.['application/json']?.schema.$ref).toBe(`#/components/schemas/${schema}`);
+        expect(components.schemas).toHaveProperty(schema);
+      }
+      expect(Object.keys(operation.responses).filter((s) => s !== status).sort()).toEqual([...failures].sort());
+      for (const failure of failures) expect(Object.keys(operation.responses[failure]?.content ?? {}), failure).toEqual(['application/problem+json']);
+    });
+
+    it('names the request bodies and refuses unknown keys in them', async () => {
+      const { components } = await documentOf();
+      for (const name of ['CreateProductRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+    });
+
+    it('never declares the URL of the key set in what a product is', async () => {
+      const product = (await documentOf()).components.schemas['Product'] as unknown as { properties: { customerIdentity: { nullable: boolean; properties: Record<string, unknown> } } };
+      expect(product.properties.customerIdentity.nullable).toBe(true);
+      expect(Object.keys(product.properties.customerIdentity.properties).sort()).toEqual(['algorithms', 'issuer', 'jwksHost']);
+    });
+  });
+
   it('needs neither a database nor MONGODB_URI', async () => {
     const saved = process.env['MONGODB_URI'];
     delete process.env['MONGODB_URI'];

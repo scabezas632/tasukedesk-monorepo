@@ -1,0 +1,57 @@
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { createProductRequestSchema, productCreatedSchema, productSchema } from '@tasuke/contracts';
+import type { CreateProductRequest, Product, ProductCreated } from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { CreateProduct } from '../../application/create-product.js';
+import { GetProduct } from '../../application/get-product.js';
+import type { ProductRow } from '../../application/ports/product.reader.js';
+
+/** The id of a product in a path. Any text up to a bound: what is not a product's id is "not found" (404), the same as an id that does not exist. */
+export const productPath = z.object({ productId: z.string().min(1).max(100) });
+export type ProductPath = z.infer<typeof productPath>;
+
+/** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
+const toWire = (row: ProductRow): Product => ({ ...row, customerIdentity: row.customerIdentity === null ? null : { ...row.customerIdentity, algorithms: [...row.customerIdentity.algorithms] } });
+
+/**
+ * The products over HTTP (ADR-0016, ADR-0017, ADR-0023): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err` into a
+ * problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9): the platform admin
+ * creates products, and reads them with the PRODUCT_ADMIN of each. Nothing here knows a rule of the domain.
+ */
+@Controller({ path: 'products', version: '1' })
+export class ProductsController {
+  constructor(
+    private readonly createProduct: CreateProduct,
+    private readonly getProduct: GetProduct,
+  ) {}
+
+  /**
+   * ADR-0017: a platform admin creates a product with its name and its immutable prefix (ADR-0018). It is born with its seven statuses and its first workflow, in one
+   * transaction; it takes tickets once it has its level-1 team. 409 when the prefix is taken, 403 to any agent that is not a platform admin (a PRODUCT_ADMIN included).
+   */
+  @Post()
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productCreatedSchema, { status: 201, description: 'The product was created, with its statuses and its first workflow' })
+  @ApiProblems(401, 403, 409, 422, 500)
+  async create(@Body({ schema: createProductRequestSchema }) body: CreateProductRequest, @CurrentActor() actor: AgentActorRef): Promise<ProductCreated> {
+    const { productId } = orProblem(await this.createProduct.execute({ actor, name: body.name, prefix: body.prefix }));
+    return { id: productId };
+  }
+
+  /**
+   * One product: its name, prefix and how it verifies its customers (the host that publishes the keys, never their URL). A platform admin or the PRODUCT_ADMIN of it; 403 to
+   * anybody else before it is known whether the product exists. The id may be spelled in any case, and what is not a product's id is a 404.
+   */
+  @Get(':productId')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async get(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<Product> {
+    return toWire(orProblem(await this.getProduct.execute({ actor, productId: path.productId })));
+  }
+}

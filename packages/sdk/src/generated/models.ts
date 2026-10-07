@@ -328,6 +328,16 @@ export interface CreateApiKeyRequest {
   scopes: CreateApiKeyRequestScopesItem[];
 }
 
+export interface CreateProductRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** @pattern ^[A-Z]{2,5}$ */
+  prefix: string;
+}
+
 export interface CustomerMessageCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -508,6 +518,30 @@ export interface ProblemDetails {
   title: string;
   traceId?: string;
   type: string;
+}
+
+/**
+ * @nullable
+ */
+export type ProductCustomerIdentity = {
+  algorithms: string[];
+  issuer: string;
+  jwksHost: string;
+} | null;
+
+export interface Product {
+  active: boolean;
+  /** @nullable */
+  customerIdentity: ProductCustomerIdentity;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  prefix: string;
+}
+
+export interface ProductCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
 }
 
 export type ReadinessStatusStatus = typeof ReadinessStatusStatus[keyof typeof ReadinessStatusStatus];

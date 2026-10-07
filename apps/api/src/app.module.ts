@@ -15,6 +15,7 @@ import { SharedModule } from './shared/shared.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
 import { IdentityModule } from './identity/identity.module.js';
+import { ProductsHttpModule } from './products/products-http.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
 
@@ -28,6 +29,7 @@ import { TicketingModule } from './ticketing/ticketing.module.js';
     AuditModule,
     IdentityModule,
     ProductsModule,
+    ProductsHttpModule,
     ContactsModule,
     TicketingModule,
   ],

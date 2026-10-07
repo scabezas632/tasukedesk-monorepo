@@ -88,8 +88,21 @@ caso) sin repetir lo escrito. Los comandos sin nada que contar responden 204 sin
 | `POST /v1/api-keys/:id/revocation` | `RevokeApiKey` | 204 | Idempotente. La clave deja de autenticar de inmediato y sigue en la lista con su fecha de revocación. 404 `API_KEY_NOT_FOUND` |
 | `GET /v1/me` | `GetMe` | 200 `Me` | Quién llama (ver «Consultas») |
 
-Fuera de esta slice: productos, equipos, estados, flujos, temas, empresas y contactos por HTTP (slice 8b); el panel y el widget
-(8c y 8d).
+### Administración de la configuración por la API (slice 8b)
+
+Misma forma que la anterior: solo el token de acceso de un agente (el resto, 401), el guard solo autentica y la política del caso de uso
+decide (regla de oro 9), las rutas son nuevas (ADR-0016) y los comandos sin nada que contar responden 204. Los documentos no dicen quién
+lee la configuración de un producto, así que rige la regla más estrecha que funciona: **quien puede cambiarla** (`PRODUCT_ADMIN` del
+producto) y, para los productos mismos, el administrador de plataforma, que los crea y otorga sus roles. Un rol menor (`AGENT`,
+`SUPERVISOR`) no lee la configuración; la marca de plataforma sin membresía no configura un producto ni lee sus equipos, estados,
+flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 403 no dice si el producto existe.
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `POST /v1/products` | `CreateProduct` | 201 `{ id }` | Solo `PLATFORM_ADMIN` (403 `PRODUCT_ADMINISTRATION_NOT_ALLOWED` a los demás, `PRODUCT_ADMIN` incluido). `{ name, prefix }`, cuerpo estricto; el prefijo son de 2 a 5 letras mayúsculas, único e inmutable (409 `PRODUCT_PREFIX_TAKEN`; `TRI` está reservado: 422 `INVALID_PRODUCT_DATA`). Nace con sus siete estados y la versión 1 del flujo en la misma transacción; recibe tickets cuando tiene su equipo de nivel 1 |
+| `GET /v1/products/:productId` | `GetProduct` | 200 `Product` | Administrador de plataforma o `PRODUCT_ADMIN` del producto; 404 `PRODUCT_NOT_FOUND`. Dice nombre, prefijo, si está activo y cómo verifica a sus clientes: emisor, **host** de las claves y algoritmos; nunca la URL de las claves (su query puede llevar un secreto) |
+
+Todavía sin rutas HTTP: la lista de productos, cómo verifica un producto a sus clientes, equipos, estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 
