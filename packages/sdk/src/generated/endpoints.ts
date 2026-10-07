@@ -54,7 +54,10 @@ import type {
   TicketTransition,
   TicketView,
   TicketsListParams,
-  TransitionTicketRequest
+  TransitionTicketRequest,
+  WorkflowVersion,
+  WorkflowVersionList,
+  WorkflowsListParams
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
@@ -847,6 +850,59 @@ return tasukeFetch<TeamCreated>(getTeamsCreateUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(createTeamRequest)
+  }
+);}
+
+
+
+export const getWorkflowsListUrl = (productId: string,
+    params?: WorkflowsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${productId}/workflow-versions?${stringifiedParams}` : `/v1/products/${productId}/workflow-versions`
+}
+
+export const workflowsList = async (productId: string,
+    params?: WorkflowsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<WorkflowVersionList> => {
+
+  return tasukeFetch<WorkflowVersionList>(getWorkflowsListUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getWorkflowsReadUrl = (productId: string,
+    number: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/workflow-versions/${number}`
+}
+
+export const workflowsRead = async (productId: string,
+    number: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<WorkflowVersion> => {
+
+  return tasukeFetch<WorkflowVersion>(getWorkflowsReadUrl(productId,number),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

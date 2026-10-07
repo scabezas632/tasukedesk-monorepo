@@ -121,7 +121,10 @@ flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 
 
 Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id de un estado es un 404 y no se repite en el error.
 
-Todavía sin rutas HTTP: flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `GET /v1/products/:productId/workflow-versions` | `ListWorkflowVersions` | 200, página de `WorkflowVersionSummary` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista). Las versiones del flujo, la más nueva primero, con su número, cuándo se publicó y cuántas aristas tiene (no las aristas: una versión puede tener mil). Mismo cursor, que aquí lleva el número de la versión |
+| `GET /v1/products/:productId/workflow-versions/:number` | `GetWorkflowVersion` | 200 `WorkflowVersion` | `PRODUCT_ADMIN` del producto. La versión completa: cada arista con sus estados, condiciones (rol mínimo, solo el asignado, equipos) y validadores, todo por id. Lo que no es el número de una versión publicada (cero, con signo, con ceros, texto) es 404 `WORKFLOW_VERSION_NOT_FOUND`, sin repetirlo |
+
+Todavía sin rutas HTTP: publicar una versión del flujo, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

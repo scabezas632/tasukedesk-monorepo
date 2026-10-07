@@ -215,6 +215,8 @@ describe('generateOpenApi', () => {
       ['/v1/products/{productId}/statuses/{statusId}/name', 'put', 'statusesRename', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/statuses/{statusId}/archive', 'post', 'statusesArchive', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/default-new-status', 'put', 'statusesSetDefault', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/workflow-versions', 'get', 'workflowsList', '200', 'WorkflowVersionList', ['401', '403', '422', '500']],
+      ['/v1/products/{productId}/workflow-versions/{number}', 'get', 'workflowsRead', '200', 'WorkflowVersion', ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/members', 'post', 'teamsAddMember', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members/{agentId}', 'delete', 'teamsRemoveMember', '204', null, ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/level', 'put', 'teamsChangeLevel', '204', null, ['401', '403', '404', '409', '422', '500']],

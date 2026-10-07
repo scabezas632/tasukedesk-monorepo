@@ -2,9 +2,11 @@ import { Product } from '../../src/products/domain/product.js';
 import { StatusCatalog } from '../../src/products/domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../../src/products/domain/status-catalog.repository.js';
 import { Team } from '../../src/products/domain/team.js';
+import { Workflow } from '../../src/products/domain/workflow.js';
+import type { WorkflowRepository } from '../../src/products/domain/workflow.repository.js';
 import type { TeamRepository } from '../../src/products/domain/team.repository.js';
 import type { ProductRepository } from '../../src/products/domain/product.repository.js';
-import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY } from '../../src/products/products.tokens.js';
+import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, WORKFLOW_REPOSITORY } from '../../src/products/products.tokens.js';
 import { Agent } from '../../src/identity/domain/agent.js';
 import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
 import { ApiKey } from '../../src/identity/domain/api-key.js';
@@ -73,4 +75,13 @@ export async function storeCatalog(app: TestApp, productId: string, extra: Reado
   const seeded = StatusCatalog.seed(productId, ctx).catalog.toSnapshot();
   const statuses = [...seeded.statuses, ...extra.map((status) => ({ ...status, archived: false, syncRole: null }))];
   expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(StatusCatalog.fromSnapshot({ ...seeded, statuses })));
+}
+
+/** Stores the seven default statuses and the first version of the default flow of a product under that id (through the real repositories); answers the ids of the seven statuses. */
+export async function storeWorkflow(app: TestApp, productId: string): Promise<Record<string, string>> {
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const seeded = StatusCatalog.seed(productId, ctx);
+  expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(seeded.catalog));
+  expectOk(await app.get<WorkflowRepository>(WORKFLOW_REPOSITORY).save(Workflow.seedDefault(productId, seeded.ids, seeded.catalog, ctx)));
+  return { ...seeded.ids };
 }
