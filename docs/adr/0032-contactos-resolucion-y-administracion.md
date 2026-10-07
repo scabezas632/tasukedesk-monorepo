@@ -97,6 +97,8 @@ El anonimizador no existe todavía (Fase 4).
 - El claim `company` casa por nombre: una empresa renombrada deja de casar hasta que el producto lo actualice.
 - El vínculo hecho a mano puede ser reemplazado por el claim `company` en el siguiente inicio de sesión.
 - Quitar un dominio y una API de lectura quedan fuera de esta slice.
+- El registro de empresas lo lleva la plataforma, pero un `PRODUCT_ADMIN` de cualquier producto puede leerlo
+  ([ADR-0036](0036-lectura-de-agentes-y-empresas-para-product-admin.md)).
 
 ## Alternativas consideradas
 - **Empresa o contacto por producto:** aísla, pero duplica a quien escribe a varios productos y rompe la

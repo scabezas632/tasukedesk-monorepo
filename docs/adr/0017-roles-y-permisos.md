@@ -78,6 +78,8 @@ Las políticas usan helpers de dominio puros (`roleIn(actor, productId)` y
 - El primer `PLATFORM_ADMIN` se crea en el despliegue (semilla de configuración), no por la API.
 - Tasuke Desk gestiona el ciclo de vida de los agentes; el proveedor de identidad solo prueba
   quién es la persona.
+- La **lectura** de agentes no es administración: un `PRODUCT_ADMIN` lee los agentes de su producto
+  ([ADR-0036](0036-lectura-de-agentes-y-empresas-para-product-admin.md)); todo lo demás sigue siendo de plataforma.
 
 ## Alternativas consideradas
 - **Roles en claims del token externo:** riesgo de escalamiento de privilegios y acoplamiento

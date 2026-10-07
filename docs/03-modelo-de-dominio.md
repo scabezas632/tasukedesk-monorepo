@@ -352,7 +352,7 @@ Decisiones donde los documentos no decían. No hay un ADR nuevo: ninguna cambia 
   registro de empresas es solo de ellos (compartido por todos los productos: ningún rol de producto lo representa). La política responde antes de leer nada, así que un 403
   no dice si el producto existe; un equipo o un tema se leen por su propio id y de ellos sale el producto, así que ahí un ajeno distingue lo que existe de lo que no (dos ids
   imposibles de adivinar).
-- **Qué se ve.** Los equipos dicen sus miembros por id de agente, nunca por nombre (los nombres los lee solo el administrador de plataforma). Del cliente de un producto se
+- **Qué se ve.** Los equipos dicen sus miembros por id de agente, nunca por nombre (los nombres los lee el administrador de plataforma y, para los agentes de su producto, un `PRODUCT_ADMIN`: ADR-0036). Del cliente de un producto se
   ve el emisor, el **host** de las claves y los algoritmos, nunca la URL (su query puede llevar un secreto). Los temas se listan con los archivados, marcados. Los contactos
   no se leen ni se listan: ningún documento dice que un administrador pueda ver su correo o su nombre; solo se vinculan a una empresa.
 - **Los ids llegan como texto**, en cualquier capitalización, también en los cuerpos (un estado, un equipo, un agente, una empresa); un valor que no es un id es «no existe» sin

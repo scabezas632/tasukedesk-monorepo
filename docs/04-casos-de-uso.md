@@ -57,7 +57,8 @@ Administración de plataforma (`PLATFORM_ADMIN`): crear productos, crear y desac
 agentes y vincular sus identidades, otorgar y revocar roles de producto, gestionar
 proveedores de identidad y API keys, y configurar el equipo de triage (`triageTeamId`). No da
 acceso a los tickets. También lleva el registro de empresas (`CreateCompany`, `AddCompanyDomain`), que
-es compartido por todos los productos (ADR-0032).
+es compartido por todos los productos (ADR-0032). Leer agentes y empresas no es administración: un `PRODUCT_ADMIN`
+lee los agentes de su producto y las empresas (ADR-0036).
 
 Contactos (ADR-0032): `ResolveContact` (interno, la cadena de resolución de docs/03) y
 `LinkContactToCompany`, que vincula o desvincula un contacto de una empresa y exige `PRODUCT_ADMIN` de un
@@ -67,16 +68,17 @@ clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-002
 ### Administración de identidad por la API (slice 8a)
 
 Es la primera API que necesita el panel (ADR-0016: el panel es un cliente más). Va por HTTP, solo con el token de acceso
-de un agente y solo para `PLATFORM_ADMIN`: el guard solo autentica y la política del caso de uso decide (regla de oro 9). Un
-cliente, una API key y la falta de credenciales reciben 401; cualquier otro agente, incluido un `PRODUCT_ADMIN`, recibe 403
+de un agente y solo para `PLATFORM_ADMIN`, salvo la lectura de agentes, que también hace un `PRODUCT_ADMIN` con el alcance de la tabla
+(ADR-0036): el guard solo autentica y la política del caso de uso decide (regla de oro 9). Un
+cliente, una API key y la falta de credenciales reciben 401; cualquier otro agente recibe 403
 `INSUFFICIENT_ROLE` **antes** de que se consulte nada, de modo que nadie descubre qué agentes, productos o claves existen. El
 id de la ruta puede escribirse con cualquier combinación de mayúsculas; lo que no es un id es 404 (o el error de datos del
 caso) sin repetir lo escrito. Los comandos sin nada que contar responden 204 sin cuerpo.
 
 | Ruta | Caso de uso | Respuesta | Reglas clave |
 |---|---|---|---|
-| `GET /v1/agents` | `ListAgents` | 200, página de `Agent` | Filtro `productId` (agentes con algún rol en el producto); páginas por cursor (25 por defecto, de 1 a 100), el más nuevo primero. Lista también a los inactivos. 422 `INVALID_LIST_QUERY` para un cursor que la API no hizo |
-| `GET /v1/agents/:id` | `GetAgent` | 200 `Agent` | 404 `AGENT_NOT_FOUND` |
+| `GET /v1/agents` | `ListAgents` | 200, página de `Agent` | `PLATFORM_ADMIN` o `PRODUCT_ADMIN` (ADR-0036). Filtro `productId` (agentes con algún rol en el producto); páginas por cursor (25 por defecto, de 1 a 100), el más nuevo primero. Lista también a los inactivos. Para un `PRODUCT_ADMIN` el filtro es obligatorio (422 `INVALID_LIST_QUERY`, campo `productId`), debe ser un producto que administra (403 `INSUFFICIENT_ROLE`, exista o no) y cada agente trae solo sus roles en esos productos. 422 `INVALID_LIST_QUERY` para un cursor que la API no hizo |
+| `GET /v1/agents/:id` | `GetAgent` | 200 `Agent` | `PLATFORM_ADMIN` o `PRODUCT_ADMIN` (ADR-0036). 404 `AGENT_NOT_FOUND`, también para un `PRODUCT_ADMIN` ante un agente sin rol en sus productos (no se revela que existe); solo ve sus roles en esos productos |
 | `POST /v1/agents` | `RegisterAgent` | 201 `{ id }` | Cuerpo estricto: `displayName` y, opcional, `email`. Nunca `platformAdmin`, roles ni identidades (ADR-0017: el primer administrador sale de la semilla de despliegue). El correo no se devuelve, ni se audita ni se registra |
 | `POST /v1/agents/:id/identities` | `LinkAgentIdentity` | 204 | `{ provider, subject }`. Una identidad pertenece a un solo agente (409 `IDENTITY_ALREADY_LINKED`, también si es del propio agente). Vincular otra identidad a la propia cuenta se permite (ADR-0026) |
 | `PUT /v1/agents/:id/roles/:productId` | `GrantProductRole` | 204 | `{ role }` (`AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`). Otorga el rol o lo cambia; el mismo rol no escribe nada. El producto debe existir (422 `INVALID_AGENT_DATA`, campo `productId`). Nadie cambia sus propios roles (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026) |
@@ -133,13 +135,13 @@ Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id
 
 #### Empresas (ADR-0032)
 
-El registro de empresas es compartido por todos los productos, así que lo lleva y lo lee **solo el administrador de plataforma** (la marca, leída de Tasuke): ningún rol de producto lo representa, `PRODUCT_ADMIN` incluido, y un 403 `COMPANY_ADMINISTRATION_NOT_ALLOWED` no dice si la empresa existe. Nombres y dominios no son datos personales ni contenido de tickets.
+El registro de empresas es compartido por todos los productos, así que lo **lleva** (crea empresas y agrega dominios) **solo el administrador de plataforma** (la marca, leída de Tasuke): ningún rol de producto lo representa. Lo **lee** además un `PRODUCT_ADMIN` de cualquier producto, para elegir la empresa al vincular un contacto (ADR-0036). Para cualquier otro agente, un 403 `COMPANY_ADMINISTRATION_NOT_ALLOWED` no dice si la empresa existe. Nombres y dominios no son datos personales ni contenido de tickets.
 
 | Ruta | Caso de uso | Respuesta | Reglas clave |
 |---|---|---|---|
 | `POST /v1/companies` | `CreateCompany` | 201 `{ id }` | `{ name }`, cuerpo estricto (hasta 200 caracteres, en NFC); 409 `COMPANY_NAME_TAKEN` si otra empresa tiene el nombre (sin distinguir mayúsculas, blancos ni la forma de los acentos). Nace sin dominios. El nombre es texto libre y no se audita |
-| `GET /v1/companies` | `ListCompanies` | 200, página de `Company` | El registro, la más nueva primero, con los dominios de cada una. Mismo cursor |
-| `GET /v1/companies/:companyId` | `GetCompany` | 200 `Company` | 404 `COMPANY_NOT_FOUND` (también para un valor que no es un id, sin repetirlo) |
+| `GET /v1/companies` | `ListCompanies` | 200, página de `Company` | `PLATFORM_ADMIN` o `PRODUCT_ADMIN` de cualquier producto. El registro, la más nueva primero, con los dominios de cada una. Mismo cursor |
+| `GET /v1/companies/:companyId` | `GetCompany` | 200 `Company` | `PLATFORM_ADMIN` o `PRODUCT_ADMIN` de cualquier producto. 404 `COMPANY_NOT_FOUND` (también para un valor que no es un id, sin repetirlo) |
 | `POST /v1/companies/:companyId/domains` | `AddCompanyDomain` | 204 | `{ domain }` tal como lo escribe el administrador (`@acme.example.com` y las mayúsculas valen): se guarda normalizado y el que ya tiene no escribe nada. 409 `COMPANY_DOMAIN_TAKEN` si es de otra empresa; 422 `FREE_EMAIL_DOMAIN_NOT_ALLOWED` para un proveedor gratuito de correo e `INVALID_COMPANY_DATA` (el campo, nunca el valor) para lo que no es un nombre DNS simple |
 
 #### Contactos (ADR-0032)
@@ -148,7 +150,7 @@ El registro de empresas es compartido por todos los productos, así que lo lleva
 |---|---|---|---|
 | `PUT /v1/products/:productId/contacts/:contactId/company` | `LinkContactToCompany` | 204 | `PRODUCT_ADMIN` de un producto que **conoce** al contacto (un token del producto lo identificó); el administrador de plataforma sin membresía, no (403 `CONTACT_ADMINISTRATION_NOT_ALLOWED`, que responde antes de leer nada). `{ companyId }` con el id de una empresa, o `null` para desvincular; la misma empresa no escribe nada. 404 `CONTACT_NOT_FOUND` para un contacto que no existe, que el producto no conoce (el de otro producto o el conocido solo por correo) o un valor que no es un id, sin repetirlo; 404 `COMPANY_NOT_FOUND`. El cambio se audita con los ids de las dos empresas, nunca con el correo ni el nombre |
 
-No hay rutas para **leer ni listar contactos**: su correo y su nombre son datos personales y ningún documento dice que un administrador pueda verlos (ADR-0032 deja la lectura fuera). Quien vincula necesita el id del contacto y el de la empresa; el registro de empresas lo lee solo el administrador de plataforma (arriba).
+No hay rutas para **leer ni listar contactos**: su correo y su nombre son datos personales y ningún documento dice que un administrador pueda verlos (ADR-0032 deja la lectura fuera). Quien vincula necesita el id del contacto y el de la empresa; el registro de empresas lo lee el administrador de plataforma y cualquier `PRODUCT_ADMIN` (arriba).
 
 Todavía sin rutas HTTP: lo que el panel y el widget necesiten además (8c y 8d).
 
