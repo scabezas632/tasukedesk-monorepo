@@ -12,6 +12,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None } from '../../../shared/kernel/result.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../domain/product.errors.js';
+import { Product } from '../../domain/product.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -21,6 +22,7 @@ import {
   TeamNotFoundError,
   TeamOwnsTicketsError,
 } from '../../domain/team.errors.js';
+import { Team } from '../../domain/team.js';
 import { AddTeamMember } from '../add-team-member.js';
 import { ChangeTeamLevel } from '../change-team-level.js';
 import { CreateProduct } from '../create-product.js';
@@ -191,6 +193,55 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       const withProduct = actor.type === 'AGENT' ? { ...actor, memberships: actor.memberships.map((m) => (m.productId === '' ? { ...m, productId } : m)) } : actor;
       expectErr(await createTeam.execute({ actor: withProduct, productId, name: 'T', level: 2 }), ProductAdministrationNotAllowedError);
       expect(teams.outbox).toEqual([]);
+    });
+  });
+
+  // The ids of the HTTP routes arrive as the caller typed them: UUID text is case insensitive, so any spelling of an id is that id, and a value that is not an id never reaches
+  // a store of BSON UUIDs (it would throw) nor is repeated in the error.
+  describe('the ids of the caller are any spelling of an id', () => {
+    // The ids a fake generator hands out are counters, which have a letter only sometimes: the ids of these tests are stored under ids WITH letters, whose upper case is another text.
+    const LETTERED_PRODUCT = '00000000-0000-7000-8000-00000000ab10';
+    const LETTERED_TEAM = '00000000-0000-7000-8000-00000000ab11';
+    const LETTERED_AGENT = '00000000-0000-7000-8000-00000000ab12';
+    const letteredTeam = async (): Promise<void> => {
+      expectOk(await teams.save(Team.fromSnapshot({ id: LETTERED_TEAM, version: 0, productId, name: 'Lettered', level: 2, members: [] })));
+    };
+
+    it('CreateTeam finds the product by any spelling of its id, and the team keeps the canonical one', async () => {
+      expectOk(await products.save(Product.fromSnapshot({ id: LETTERED_PRODUCT, version: 0, name: 'Lettered', prefix: 'LET', active: true, customerIdentity: null })));
+      const team = expectOk(await createTeam.execute({ actor: adminOf(LETTERED_PRODUCT), productId: LETTERED_PRODUCT.toUpperCase(), name: 'Onboarding', level: 2 })).teamId;
+      expect((await teams.findById(team)).unwrap().toSnapshot().productId).toBe(LETTERED_PRODUCT);
+    });
+
+    it('ChangeTeamLevel, AddTeamMember and RemoveTeamMember find the team by any spelling of its id', async () => {
+      await letteredTeam();
+      access.give(ADA, productId, 'AGENT');
+      expectOk(await addMember.execute({ actor: productAdmin, teamId: LETTERED_TEAM.toUpperCase(), agentId: ADA }));
+      expectOk(await changeLevel.execute({ actor: productAdmin, teamId: LETTERED_TEAM.toUpperCase(), level: 3 }));
+      expectOk(await removeMember.execute({ actor: productAdmin, teamId: LETTERED_TEAM.toUpperCase(), agentId: ADA }));
+      expect((await teams.findById(LETTERED_TEAM)).unwrap().toSnapshot()).toMatchObject({ level: 3, members: [] });
+    });
+
+    it('AddTeamMember and RemoveTeamMember take the agent by any spelling of its id, and the team keeps the canonical one', async () => {
+      const team = await aTeam(2);
+      access.give(LETTERED_AGENT, productId, 'AGENT');
+      expectOk(await addMember.execute({ actor: productAdmin, teamId: team, agentId: LETTERED_AGENT.toUpperCase() }));
+      expect((await teams.findById(team)).unwrap().toSnapshot().members).toEqual([LETTERED_AGENT]);
+      expectErr(await addMember.execute({ actor: productAdmin, teamId: team, agentId: LETTERED_AGENT.toUpperCase() }), TeamMemberAlreadyExistsError);
+      expectOk(await removeMember.execute({ actor: productAdmin, teamId: team, agentId: LETTERED_AGENT.toUpperCase() }));
+      expect((await teams.findById(team)).unwrap().toSnapshot().members).toEqual([]);
+    });
+
+    it('a team that is not an id is "not found": the store is not asked and the error does not repeat it', async () => {
+      const asked = vi.spyOn(teams, 'findById');
+      for (const result of [
+        await changeLevel.execute({ actor: productAdmin, teamId: 'ada@example.test', level: 3 }),
+        await addMember.execute({ actor: productAdmin, teamId: 'ada@example.test', agentId: ADA }),
+        await removeMember.execute({ actor: productAdmin, teamId: 'ada@example.test', agentId: ADA }),
+      ]) {
+        expect(expectErr(result, TeamNotFoundError).message).not.toContain('ada@example.test');
+      }
+      expect(asked).not.toHaveBeenCalled();
     });
   });
 

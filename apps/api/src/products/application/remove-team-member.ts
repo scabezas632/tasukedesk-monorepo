@@ -3,6 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { HelpDeskAlreadyExistsError, TeamMemberNotFoundError, TeamNotFoundError } from '../domain/team.errors.js';
 import type { TeamRepository } from '../domain/team.repository.js';
@@ -35,7 +36,7 @@ export class RemoveTeamMember {
       const team = loaded.unwrap();
       const allowed = this.policy.check(command.actor, team.productId);
       if (allowed.isErr()) return allowed;
-      const removed = team.removeMember(command.agentId, ctx);
+      const removed = team.removeMember(canonicalUuid(command.agentId) ?? command.agentId, ctx);
       if (removed.isErr()) return removed;
       return this.teams.save(team);
     });

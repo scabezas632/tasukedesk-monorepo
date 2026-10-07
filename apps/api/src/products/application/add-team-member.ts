@@ -5,6 +5,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import { MemberNotInProductError } from '../domain/team.errors.js';
 import type { HelpDeskAlreadyExistsError, InvalidTeamDataError, TeamMemberAlreadyExistsError, TeamNotFoundError } from '../domain/team.errors.js';
@@ -43,9 +44,10 @@ export class AddTeamMember {
       if (allowed.isErr()) return allowed;
 
       // First, so that the agent id is a well-formed UUID before any adapter is asked about it (and a duplicate is a duplicate).
-      const added = team.addMember(command.agentId, ctx);
+      const agentId = canonicalUuid(command.agentId) ?? command.agentId; // any spelling of an id is that agent; what is not an id is refused by the team
+      const added = team.addMember(agentId, ctx);
       if (added.isErr()) return added;
-      const role = await this.agents.roleIn(command.agentId, team.productId);
+      const role = await this.agents.roleIn(agentId, team.productId);
       if (role.isNone() || !hasAtLeast(role.unwrap(), 'AGENT')) return Err(new MemberNotInProductError(team.productId));
       return this.teams.save(team);
     });
