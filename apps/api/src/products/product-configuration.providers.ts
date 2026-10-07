@@ -11,6 +11,7 @@ import { AddTopic } from './application/add-topic.js';
 import { ArchiveStatus } from './application/archive-status.js';
 import { ArchiveTopic } from './application/archive-topic.js';
 import { ConfigureCustomerIdentity } from './application/configure-customer-identity.js';
+import { GetStatusCatalog } from './application/get-status-catalog.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
 import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
 import { RenameStatus } from './application/rename-status.js';
@@ -88,6 +89,11 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, TOPIC_REPOSITORY, ...COMMON],
   },
   {
+    provide: GetStatusCatalog,
+    useFactory: (catalogs: StatusCatalogRepository, policy: Config['policy']) => new GetStatusCatalog(catalogs, policy),
+    inject: [STATUS_CATALOG_REPOSITORY, ProductConfigurationPolicy],
+  },
+  {
     provide: ConfigureCustomerIdentity,
     useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureCustomerIdentity(products, policy, uow, contexts),
     inject: [PRODUCT_REPOSITORY, ...COMMON],
@@ -102,5 +108,6 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, ConfigureCustomerIdentity,
+  GetStatusCatalog,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_REPOSITORY,
 ];

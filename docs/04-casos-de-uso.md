@@ -112,7 +112,10 @@ flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 
 | `DELETE /v1/teams/:teamId/members/:agentId` | `RemoveTeamMember` | 204 | `PRODUCT_ADMIN` del producto del equipo; 404 `TEAM_NOT_FOUND` o `TEAM_MEMBER_NOT_FOUND` |
 | `PUT /v1/teams/:teamId/level` | `ChangeTeamLevel` | 204 | `PRODUCT_ADMIN` del producto del equipo. `{ level }` (ADR-0025): el mismo nivel no escribe nada; pasar a 1 con mesa de ayuda existente es 409 `HELP_DESK_ALREADY_EXISTS`, y una mesa de ayuda con tickets no sale del nivel 1 (409 `TEAM_OWNS_TICKETS`) |
 
-Todavía sin rutas HTTP: estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `GET /v1/products/:productId/statuses` | `GetStatusCatalog` | 200 `StatusCatalog` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista); 404 `PRODUCT_NOT_FOUND`. El catálogo es un solo agregado por producto y pequeño, así que no se pagina: todos los estados (los archivados también) con id, nombre, categoría, si está archivado y su rol de sincronización, y cuál es el `NEW` por defecto. Sin versión |
+| `POST /v1/products/:productId/statuses` | `AddStatus` | 201 `{ id }` | `PRODUCT_ADMIN` del producto. `{ name, category }`, cuerpo estricto: la categoría es una de las seis fijas (regla de oro 5), el estado nace activo, sin rol de sincronización y sin ser el por defecto; 409 `STATUS_NAME_TAKEN` si un estado activo ya tiene el nombre (sin distinguir mayúsculas). El nombre es texto libre y no se audita |
+
+Todavía sin rutas HTTP: renombrar, archivar y el `NEW` por defecto de los estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

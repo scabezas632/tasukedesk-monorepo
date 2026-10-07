@@ -1,8 +1,10 @@
 import { Product } from '../../src/products/domain/product.js';
+import { StatusCatalog } from '../../src/products/domain/status-catalog.js';
+import type { StatusCatalogRepository } from '../../src/products/domain/status-catalog.repository.js';
 import { Team } from '../../src/products/domain/team.js';
 import type { TeamRepository } from '../../src/products/domain/team.repository.js';
 import type { ProductRepository } from '../../src/products/domain/product.repository.js';
-import { PRODUCT_REPOSITORY, TEAM_REPOSITORY } from '../../src/products/products.tokens.js';
+import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY } from '../../src/products/products.tokens.js';
 import { Agent } from '../../src/identity/domain/agent.js';
 import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
 import { ApiKey } from '../../src/identity/domain/api-key.js';
@@ -11,6 +13,9 @@ import type { AgentTokenIssuer } from '../../src/identity/application/ports/agen
 import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
 import { API_KEY_REPOSITORY } from '../../src/identity/api-key.tokens.js';
 import type { TestApp } from './app.js';
+import { DefaultDomainContextFactory } from '../../src/shared/kernel/domain-context.js';
+import { FakeClock } from '../fakes/fake-clock.js';
+import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { expectOk } from './result.js';
 
 /**
@@ -58,4 +63,10 @@ export async function storeProduct(app: TestApp, id: string, prefix: string): Pr
 /** Stores a team of a product under that id (through the real repository), with the members it is given. */
 export async function storeTeam(app: TestApp, id: string, productId: string, level: number, members: string[] = []): Promise<void> {
   expectOk(await app.get<TeamRepository>(TEAM_REPOSITORY).save(Team.fromSnapshot({ id, version: 0, productId, name: 'Lettered Team', level, members })));
+}
+
+/** Stores the seven default statuses of a product under that id (through the real repository); the ids of the statuses are the world's counter, which has no letters. */
+export async function storeCatalog(app: TestApp, productId: string): Promise<void> {
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(StatusCatalog.seed(productId, ctx).catalog));
 }

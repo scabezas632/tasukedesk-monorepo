@@ -21,6 +21,27 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+export type AddStatusRequestCategory = typeof AddStatusRequestCategory[keyof typeof AddStatusRequestCategory];
+
+
+export const AddStatusRequestCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export interface AddStatusRequest {
+  category: AddStatusRequestCategory;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
 export interface AddTeamMemberRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
@@ -625,6 +646,53 @@ export interface RegisterAgentRequest {
      * @maxLength 255
      */
   email?: string;
+}
+
+export type StatusCategory = typeof StatusCategory[keyof typeof StatusCategory];
+
+
+export const StatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type StatusSyncRole = typeof StatusSyncRole[keyof typeof StatusSyncRole] | null;
+
+
+export const StatusSyncRole = {
+  INTERNAL_REVIEW: 'INTERNAL_REVIEW',
+  PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
+  REOPEN: 'REOPEN',
+} as const;
+
+export interface Status {
+  archived: boolean;
+  category: StatusCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  /** @nullable */
+  syncRole: StatusSyncRole;
+}
+
+export interface StatusCatalog {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  defaultNewStatusId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  statuses: Status[];
+}
+
+export interface StatusCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
 }
 
 export interface Team {

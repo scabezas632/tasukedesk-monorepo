@@ -6,6 +6,7 @@
  */
 import type {
   AccessToken,
+  AddStatusRequest,
   AddTeamMemberRequest,
   Agent,
   AgentCreated,
@@ -37,6 +38,8 @@ import type {
   ProductsListParams,
   ReadinessStatus,
   RegisterAgentRequest,
+  StatusCatalog,
+  StatusCreated,
   Team,
   TeamCreated,
   TeamList,
@@ -622,6 +625,63 @@ return tasukeFetch<void>(getProductsConfigureIdentityUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureCustomerIdentityRequest)
+  }
+);}
+
+
+
+export const getStatusesReadUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/statuses`
+}
+
+export const statusesRead = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<StatusCatalog> => {
+
+  return tasukeFetch<StatusCatalog>(getStatusesReadUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getStatusesAddUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/statuses`
+}
+
+export const statusesAdd = async (productId: string,
+    addStatusRequest: AddStatusRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<StatusCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<StatusCreated>(getStatusesAddUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addStatusRequest)
   }
 );}
 
