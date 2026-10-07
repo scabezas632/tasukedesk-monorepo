@@ -232,6 +232,7 @@ describe('createApiKeyRequestSchema (POST /v1/api-keys: a key of one product wit
     ['a scope that is not in the catalog', { scopes: ['tickets:delete'] }],
     ['a scope in upper case', { scopes: ['TICKETS:READ'] }],
     ['more scopes than there are', { scopes: ['tickets:create', 'tickets:read', 'analytics:read', 'tickets:read'] }],
+    ['a scope twice', { scopes: ['tickets:read', 'tickets:read'] }],
     ['a blank label', { label: '   ' }],
     ['a label over 100 characters', { label: 'x'.repeat(101) }],
     ['a product that is not a UUID', { productId: 'ibu' }],

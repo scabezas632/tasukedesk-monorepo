@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { agentCreatedSchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
@@ -8,9 +7,10 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { LETTERED_ADMIN, LETTERED_AGENT, storeAgent } from './support/lettered-ids.js';
+import { LETTERED_ADMIN, LETTERED_AGENT, LETTERED_PRODUCT, storeAgent, storeProduct } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
+import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 
 const SECRET_EMAIL = 'canary.agent@example.test';
@@ -25,15 +25,13 @@ const SECRET_NAME = 'Canary Agent';
 describe('agent administration through the app: POST /v1/agents and POST /v1/agents/:id/identities', () => {
   const w = ticketingWorld();
   let owner: Headers; // a platform admin without a membership anywhere: the world's `root`, marked
-  const lines: string[] = [];
+  const logs = captureLogs();
 
   beforeEach(async () => {
     expectOk(await w.app.get(SetPlatformAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
     owner = w.agent(w.root);
     await w.dispatcher.drain();
-    lines.length = 0;
-    const record = (message: unknown): void => void lines.push(String(message));
-    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
+    logs.start();
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -50,7 +48,8 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
   };
   const outsiders = async (): Promise<Headers[]> => [w.agent(w.ada), w.agent(w.sam), w.agent(w.grace), w.agent(w.bob), await productAdmin()];
   const nothingElsePersonal = async (): Promise<void> => {
-    const everything = JSON.stringify([lines, await w.connection.collection('outbox').find().toArray(), await w.connection.collection('audit_entries').find().toArray()]);
+    logs.expectLive(); // these flows log nothing on purpose: what is proved is that the spies would have seen it
+    const everything = JSON.stringify([logs.lines, await w.connection.collection('outbox').find().toArray(), await w.connection.collection('audit_entries').find().toArray()]);
     expect(everything).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|${SECRET_NAME}`));
   };
 
@@ -254,6 +253,25 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
     });
 
+    // The same order on both routes: who is asked about (the agent in the path) is looked for before what is said about it (the product).
+    it('says the agent is not found before it judges the product, on both routes', async () => {
+      for (const product of ['00000000-0000-7000-8000-0000000000ee', 'iBuilder']) {
+        expect(w.problem(await grant(owner, '00000000-0000-7000-8000-0000000000dd', product, { role: 'AGENT' }).expect(404)).code).toBe('AGENT_NOT_FOUND');
+        expect(w.problem(await revoke(owner, '00000000-0000-7000-8000-0000000000dd', product).expect(404)).code).toBe('AGENT_NOT_FOUND');
+      }
+    });
+
+    it('finds the product by any spelling of its id, and the membership keeps the canonical one', async () => {
+      await storeProduct(w.app, LETTERED_PRODUCT, 'LTR'); // an id with letters: its upper case is another text for the same id
+      await grant(owner, w.sam, LETTERED_PRODUCT.toUpperCase(), { role: 'AGENT' }).expect(204);
+      expect(await rolesOf(w.sam)).toContainEqual({ productId: LETTERED_PRODUCT, role: 'AGENT' });
+      await grant(owner, w.sam, LETTERED_PRODUCT.toUpperCase(), { role: 'SUPERVISOR' }).expect(204); // the membership it holds is found by another spelling: a change, not a second grant
+      expect(await rolesOf(w.sam)).toContainEqual({ productId: LETTERED_PRODUCT, role: 'SUPERVISOR' });
+      expect((await rolesOf(w.sam)).filter((m) => m.productId.toLowerCase() === LETTERED_PRODUCT)).toHaveLength(1);
+      await revoke(owner, w.sam, LETTERED_PRODUCT.toUpperCase()).expect(204);
+      expect((await rolesOf(w.sam)).filter((m) => m.productId.toLowerCase() === LETTERED_PRODUCT)).toEqual([]);
+    });
+
     it('answers 404 AGENT_NOT_FOUND for an agent that does not exist or is not an id, on both routes', async () => {
       for (const id of ['00000000-0000-7000-8000-0000000000ee', 'ada%40example.test']) {
         expect(w.problem(await grant(owner, id, w.productA, { role: 'AGENT' }).expect(404)).code).toBe('AGENT_NOT_FOUND');
@@ -312,6 +330,9 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
   describe('the platform admin mark', () => {
     const mark = (who: Headers, id: string) => w.as(w.http.put(`/v1/agents/${id}/platform-admin`), who);
     const unmark = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/platform-admin`), who);
+    const openTicket = async (): Promise<string> =>
+      ((await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'My invoice is wrong', requester: { email: 'jane@acme.example.com' } }).expect(201)).body as { id: string }).id;
+    const ticketIdsOf = async (who: Headers): Promise<string[]> => ((await w.as(w.http.get('/v1/tickets'), who).expect(200)).body as { items: Array<{ id: string }> }).items.map((i) => i.id);
     const isAdmin = async (id: string): Promise<boolean> => ((await w.as(w.http.get(`/v1/agents/${id}`), owner).expect(200)).body as { platformAdmin: boolean }).platformAdmin;
 
     it('grants it: 204 with nothing in the body, and the agent administers at once, with the same token (the token carries no roles, golden rule 9)', async () => {
@@ -322,12 +343,24 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       await w.as(w.http.get('/v1/agents'), w.agent(w.ada)).expect(200);
     });
 
-    it('takes it away from another platform admin, who is refused at once; a platform admin without a membership still sees no ticket (ADR-0017)', async () => {
+    it('takes it away from another platform admin, who is refused at once; the mark adds no ticket to who held it (ADR-0017)', async () => {
+      const ticketId = await openTicket();
       await mark(owner, w.ada).expect(204);
+      expect(await ticketIdsOf(w.agent(w.ada))).toEqual([ticketId]); // ada reads the tickets of her team...
       await unmark(w.agent(w.ada), w.root).expect(204);
       expect(((await w.as(w.http.get(`/v1/agents/${w.root}`), w.agent(w.ada)).expect(200)).body as { platformAdmin: boolean }).platformAdmin).toBe(false);
       await w.as(w.http.get('/v1/agents'), owner).expect(403); // root's own token: it is loaded at every request
-      await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).expect(200); // ada sees the tickets of her teams, as before: the mark adds nothing
+      expect(await ticketIdsOf(w.agent(w.ada))).toEqual([ticketId]); // ...before the mark, with it and after the other admin lost theirs
+    });
+
+    // ADR-0017: the platform mark administers, it does not read tickets. `root` holds no role anywhere, so it is the admin without a membership.
+    it('gives a platform admin without a membership no ticket: the list is empty and a ticket of the world is not found', async () => {
+      const ticketId = await openTicket();
+      expect(((await w.as(w.http.get(`/v1/agents/${w.root}`), owner).expect(200)).body as { memberships: unknown[] }).memberships).toEqual([]);
+      expect(await isAdmin(w.root)).toBe(true);
+      expect(await ticketIdsOf(owner)).toEqual([]);
+      await w.as(w.http.get(`/v1/tickets/${ticketId}`), owner).expect(404);
+      expect(await ticketIdsOf(w.agent(w.ada))).toEqual([ticketId]); // the ticket exists: the empty list is the scope, not an empty world
     });
 
     it('is idempotent both ways: nothing is written for what already holds', async () => {

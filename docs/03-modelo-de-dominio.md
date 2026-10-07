@@ -328,7 +328,8 @@ rutas están en [04](04-casos-de-uso.md).
 - **Orden y páginas.** Los listados de agentes y de claves van por id, el más nuevo primero: el id es UUIDv7 (orden de creación) y
   ninguna escritura lo cambia, así que una página es la misma página pase lo que pase entre dos lecturas. El cursor es opaco y sin
   firmar (solo elige dónde empezar: lo que se ve lo decide la consulta); cada página pide una fila de más para saber si hay
-  siguiente. Con filtro de producto, un índice que empieza en el producto (o en el rol, para los agentes) y termina en ese orden;
+  siguiente. Con filtro de producto, un índice que empieza en el producto (`memberships.productId` en los agentes, `productId` en las claves) y termina en
+  `_id` descendente;
   sin filtro, `_id` al revés. Un test lee los planes con datos (no con la colección vacía). Un límite o un cursor que no pueden
   existir son 422 `INVALID_LIST_QUERY`, que nombra el campo y nunca el valor.
 - **Quién lee.** Solo `PLATFORM_ADMIN` (ADR-0017 le da la administración de agentes y claves). Que un `PRODUCT_ADMIN` pueda leer

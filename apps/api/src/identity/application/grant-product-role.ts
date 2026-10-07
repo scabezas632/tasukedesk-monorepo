@@ -41,12 +41,13 @@ export class GrantProductRole {
   async execute(command: GrantProductRoleCommand): Promise<Result<void, GrantProductRoleError>> {
     const allowed = this.policy.check(command.actor, 'GRANT_PRODUCT_ROLE', command.agentId);
     if (allowed.isErr()) return allowed;
-    const productId = canonicalUuid(command.productId);
-    if (productId === undefined || !(await this.products.exists(productId))) return Err(new InvalidAgentDataError('productId'));
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, GrantProductRoleError>> => {
       const loaded = await loadAgent(this.agents, command.agentId);
       if (loaded.isErr()) return loaded;
+      // The agent of the path is looked for before the product that is said about it, as RevokeProductRole does.
+      const productId = canonicalUuid(command.productId);
+      if (productId === undefined || !(await this.products.exists(productId))) return Err(new InvalidAgentDataError('productId'));
       const agent = loaded.unwrap();
       const hasRole = agent.toSnapshot().memberships.some((m) => m.productId === productId);
       const applied = hasRole ? agent.changeProductRole(productId, command.role, ctx) : agent.grantProductRole(productId, command.role, ctx);

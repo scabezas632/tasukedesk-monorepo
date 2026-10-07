@@ -121,6 +121,14 @@ describe('identity use cases', () => {
       expect(asked).not.toHaveBeenCalled();
     });
 
+    // The same order as RevokeProductRole: the agent of the path is looked for before the product that is said about it.
+    it('says the agent is not found before it judges the product, as revoking does', async () => {
+      for (const product of ['00000000-0000-7000-8000-0000000000bb', 'ada@example.test']) {
+        expectErr(await uses.grant.execute({ actor: admin, agentId: 'missing', productId: product, role: 'AGENT' }), AgentNotFoundError);
+        expectErr(await uses.revoke.execute({ actor: admin, agentId: 'missing', productId: product }), AgentNotFoundError);
+      }
+    });
+
     it('revoking finds the membership by any spelling of the product, and a value that is not an id is "no such role", not repeated', async () => {
       const id = await registerAgent();
       expectOk(await uses.grant.execute({ actor: admin, agentId: id, productId: PRODUCT, role: 'AGENT' }));

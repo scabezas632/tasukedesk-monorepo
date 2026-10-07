@@ -116,9 +116,12 @@ describe('who is calling through the app: GET /v1/me', () => {
     });
 
     it('refuses an agent token sent with a product-key (a 401): it is not a customer\'s token, and a customer token without one is not an agent\'s', async () => {
-      await me({ ...w.agent(w.ada), 'product-key': w.productA }).expect(401);
+      // Not interchangeable (golden rule 10): each door refuses with its own constant code (the customer's when a product-key is sent, the agent's when none is), and neither says what the token was.
+      const asCustomer = await me({ ...w.agent(w.ada), 'product-key': w.productA }).expect(401);
+      expect(w.problem(asCustomer)).toMatchObject({ status: 401, code: 'CUSTOMER_AUTHENTICATION_FAILED', detail: 'Authentication failed' });
       const { Authorization } = await w.customer();
-      await me({ Authorization: Authorization as string }).expect(401);
+      const asAgent = await me({ Authorization: Authorization as string }).expect(401);
+      expect(w.problem(asAgent)).toMatchObject({ status: 401, code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
     });
 
     it('refuses a token that is not one', async () => {

@@ -97,12 +97,21 @@ export const apiKeyListSchema = z.object({ items: z.array(apiKeySchema), nextCur
 export type ApiKeyList = z.infer<typeof apiKeyListSchema>;
 
 /**
- * `POST /v1/api-keys` (ADR-0016, ADR-0017): a key of ONE product, with one to three scopes of the closed catalog. STRICT on purpose: what the key looks like (its prefix and its
+ * `POST /v1/api-keys` (ADR-0016, ADR-0017): a key of ONE product, with one to three different scopes of the closed catalog. STRICT on purpose: what the key looks like (its prefix and its
  * secret) is the system's, so a client cannot choose it, and a key is revoked, never edited, so nothing else rides along (an expiry, for one). The label is free text a platform
  * admin chooses (what the key is for): trimmed as the domain keeps it, and the length tied to the domain's by a test.
  */
 export const createApiKeyRequestSchema = z
-  .strictObject({ productId: id, label: z.string().trim().min(1).max(100), scopes: z.array(apiKeyScope).min(1).max(apiKeyScope.options.length) })
+  .strictObject({
+    productId: id,
+    label: z.string().trim().min(1).max(100),
+    // A scope listed twice is a wrong request, not one to tidy: the domain refuses it too. (No JSON Schema keyword is emitted for this refinement.)
+    scopes: z
+      .array(apiKeyScope)
+      .min(1)
+      .max(apiKeyScope.options.length)
+      .refine((scopes) => new Set(scopes).size === scopes.length, { message: 'scopes must not repeat' }),
+  })
   .meta({ id: 'CreateApiKeyRequest' });
 export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
 

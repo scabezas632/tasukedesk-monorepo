@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { apiKeyCreatedSchema, apiKeyListSchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
@@ -10,6 +9,7 @@ import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.j
 import { LETTERED_KEY, storeApiKey } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
+import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 
 
@@ -21,15 +21,13 @@ import { expectOk } from './support/result.js';
 describe('API key administration through the app: /v1/api-keys', () => {
   const w = ticketingWorld();
   let owner: Headers; // a platform admin without a membership anywhere: the world's `root`, marked
-  const lines: string[] = [];
+  const logs = captureLogs();
 
   beforeEach(async () => {
     expectOk(await w.app.get(SetPlatformAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
     owner = w.agent(w.root);
     await w.dispatcher.drain();
-    lines.length = 0;
-    const record = (message: unknown): void => void lines.push(String(message));
-    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
+    logs.start();
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -96,8 +94,9 @@ describe('API key administration through the app: /v1/api-keys', () => {
         w.problem(await create(owner, body({ scopes: [] })).expect(422)),
         await w.connection.collection('outbox').find().toArray(),
         await w.connection.collection('audit_entries').find().toArray(),
-        lines,
+        logs.lines,
       ];
+      logs.expectCaptured();
       const text = JSON.stringify(afterwards);
       for (const secret of [key, secretOf(key), hash]) expect(text).not.toContain(secret);
       expect(text).not.toMatch(/tsk_/);
@@ -123,6 +122,7 @@ describe('API key administration through the app: /v1/api-keys', () => {
     it.each([
       ['no scopes', { scopes: [] }],
       ['a scope that is not in the catalog', { scopes: ['tickets:delete'] }],
+      ['a scope twice', { scopes: ['tickets:read', 'tickets:read'] }],
       ['a blank label', { label: '   ' }],
       ['a product that is not an id', { productId: 'ibuilder' }],
       ['a prefix of one\'s choosing', { prefix: '0123456789abcdef' }],
@@ -196,7 +196,7 @@ describe('API key administration through the app: /v1/api-keys', () => {
       expect(new Set(seen).size).toBe(7);
     });
 
-    it('says when a key was last used, with a minute\'s resolution, and when it was revoked', async () => {
+    it('says when a key was last used, with a minute\'s resolution', async () => {
       const { id, key } = await created();
       await opensTicketWith(key).expect(201);
       await vi.waitFor(async () => expect((await storedKey(id))?.['lastUsedAt']).toEqual(w.clock.now())); // the write is fire and forget

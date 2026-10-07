@@ -21,7 +21,11 @@ import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 /** The id of an agent in a path. Any text up to a bound: what is not an agent's id is "not found" (404), the same as an id that does not exist. */
 const agentPath = z.object({ id: z.string().min(1).max(100) });
 type AgentPath = z.infer<typeof agentPath>;
-/** The ids of an agent and of a product in a path: any text up to a bound, and what is not an id is refused by the use case (not repeated), as for an agent. */
+/**
+ * The ids of an agent and of a product in a path: any text up to a bound, and what is not an id is refused by the use case, never repeated. For an agent that is a 404
+ * AGENT_NOT_FOUND (checked first on both routes); for a product it is a 422 INVALID_AGENT_DATA naming `productId` when granting (a product that does not exist is the same
+ * 422) and a 404 MEMBERSHIP_NOT_FOUND when revoking (no membership can be in it).
+ */
 const rolePath = z.object({ id: z.string().min(1).max(100), productId: z.string().min(1).max(100) });
 type RolePath = z.infer<typeof rolePath>;
 

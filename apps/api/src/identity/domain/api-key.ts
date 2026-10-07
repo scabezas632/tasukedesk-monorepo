@@ -58,8 +58,8 @@ export class ApiKey extends AggregateRoot<string> {
     if (label === '' || label.length > MAX_LABEL) return Err(new InvalidApiKeyDataError('label'));
     if (!isCanonicalUuid(input.productId)) return Err(new InvalidApiKeyDataError('productId'));
     if (!isCanonicalUuid(input.createdBy)) return Err(new InvalidApiKeyDataError('createdBy'));
-    const scopes = [...new Set(input.scopes)];
-    if (scopes.length === 0 || !scopes.every(isScope)) return Err(new InvalidApiKeyDataError('scopes'));
+    const scopes = [...input.scopes];
+    if (scopes.length === 0 || !scopes.every(isScope) || new Set(scopes).size !== scopes.length) return Err(new InvalidApiKeyDataError('scopes'));
     if (!PREFIX.test(input.prefix)) return Err(new InvalidApiKeyDataError('prefix'));
     if (!SHA256_HEX.test(input.secretHash)) return Err(new InvalidApiKeyDataError('secretHash'));
     const key = new ApiKey({

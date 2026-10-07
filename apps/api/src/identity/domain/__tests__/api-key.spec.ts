@@ -48,8 +48,8 @@ describe('ApiKey', () => {
       expect(JSON.stringify(events)).not.toMatch(/iBuilder|a{64}/);
     });
 
-    it('trims the label and removes repeated scopes, keeping their order', () => {
-      const key = expectOk(ApiKey.issue(input({ label: '  Backoffice  ', scopes: ['tickets:read', 'tickets:create', 'tickets:read'] }), ctx));
+    it('trims the label and keeps the scopes in the order they were given', () => {
+      const key = expectOk(ApiKey.issue(input({ label: '  Backoffice  ', scopes: ['tickets:read', 'tickets:create'] }), ctx));
       expect(key.toSnapshot()).toMatchObject({ label: 'Backoffice', scopes: ['tickets:read', 'tickets:create'] });
     });
 
@@ -58,6 +58,7 @@ describe('ApiKey', () => {
       ['a label over 100 characters', { label: 'x'.repeat(101) }, 'label'],
       ['no scopes', { scopes: [] }, 'scopes'],
       ['a scope outside the closed set', { scopes: ['tickets:read', 'tickets:delete'] }, 'scopes'],
+      ['a scope twice (a request that lists one is wrong, not tidied)', { scopes: ['tickets:read', 'tickets:create', 'tickets:read'] }, 'scopes'],
       ['a product id that is not a UUID', { productId: 'product-1' }, 'productId'],
       ['a creator that is not a UUID', { createdBy: 'admin' }, 'createdBy'],
       ['no creator (what the use case passes for a non-agent actor)', { createdBy: '' }, 'createdBy'],
