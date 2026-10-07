@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   listWorkflowVersionsQuerySchema,
+  publishWorkflowVersionRequestSchema,
   workflowVersionListSchema,
+  workflowVersionPublishedSchema,
   workflowVersionSchema,
   workflowVersionSummarySchema,
 } from '../index.js';
@@ -52,6 +54,7 @@ describe('workflowVersionSchema and workflowVersionSummarySchema (what a PRODUCT
     expect(z.globalRegistry.get(workflowVersionSchema)?.id).toBe('WorkflowVersion');
     expect(z.globalRegistry.get(workflowVersionSummarySchema)?.id).toBe('WorkflowVersionSummary');
     expect(z.globalRegistry.get(workflowVersionListSchema)?.id).toBe('WorkflowVersionList');
+    expect(z.globalRegistry.get(workflowVersionPublishedSchema)?.id).toBe('WorkflowVersionPublished');
   });
 });
 
@@ -64,5 +67,45 @@ describe('workflowVersionListSchema and listWorkflowVersionsQuerySchema (GET /v1
   it('reads the page from the query string (text) and refuses what nobody declared: the product is the path\'s', () => {
     expect(listWorkflowVersionsQuerySchema.parse({ limit: '10', cursor: 'abc' })).toEqual({ limit: 10, cursor: 'abc' });
     for (const query of [{ limit: '0' }, { limit: '101' }, { cursor: '' }, { productId: PRODUCT }]) expect(listWorkflowVersionsQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(false);
+  });
+});
+
+describe('publishWorkflowVersionRequestSchema (POST /v1/products/:productId/workflow-versions, ADR-0020, ADR-0027)', () => {
+  const request = { basedOnVersion: 1, transitions: [{ fromStatusId: ID, toStatusId: OTHER }] };
+
+  it('takes the version the admin edited and the COMPLETE graph, each edge with optional conditions and validators', () => {
+    expect(publishWorkflowVersionRequestSchema.parse(request)).toEqual(request);
+    const full = { basedOnVersion: 3, transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { minimumRole: 'AGENT', assigneeOnly: false, teamIds: [PRODUCT] }, validators: ['NO_OPEN_ESCALATIONS'] }] };
+    expect(publishWorkflowVersionRequestSchema.parse(full)).toEqual(full);
+    expect(publishWorkflowVersionRequestSchema.parse({ ...request, transitions: [{ ...request.transitions[0], conditions: { minimumRole: null } }] }).transitions[0]?.conditions).toEqual({ minimumRole: null });
+  });
+
+  it('takes the ids in any letter case', () => {
+    const loud = { basedOnVersion: 1, transitions: [{ fromStatusId: ID.toUpperCase(), toStatusId: OTHER.toUpperCase(), conditions: { teamIds: [PRODUCT.toUpperCase()] } }] };
+    expect(publishWorkflowVersionRequestSchema.safeParse(loud).success).toBe(true);
+  });
+
+  // STRICT: the product is the path's, and a version is published whole: nothing else rides along (the number is the system's, one more than the one it is based on).
+  it.each([
+    ['no basis version', { basedOnVersion: undefined }],
+    ['a basis version of zero', { basedOnVersion: 0 }],
+    ['a basis version that is not a whole number', { basedOnVersion: 1.5 }],
+    ['a basis version that is text', { basedOnVersion: '1' }],
+    ['no edges', { transitions: [] }],
+    ['more than a thousand edges', { transitions: Array.from({ length: 1001 }, () => request.transitions[0]) }],
+    ['a number in the body', { number: 2 }],
+    ['a product in the body', { productId: PRODUCT }],
+    ['an edge with an id that is not a UUID', { transitions: [{ fromStatusId: 'new', toStatusId: OTHER }] }],
+    ['an edge with an extra key', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, name: 'x' }] }],
+    ['an edge with a role outside the roles of a product', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { minimumRole: 'ROOT' } }] }],
+    ['an edge with a condition nobody declared', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { onlyOnMondays: true } }] }],
+    ['an edge with more than a hundred teams', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { teamIds: Array.from({ length: 101 }, () => PRODUCT) } }] }],
+    ['an edge with a validator that does not exist', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, validators: ['ANY'] }] }],
+  ])('refuses %s', (_, change) => {
+    expect(publishWorkflowVersionRequestSchema.safeParse({ ...request, ...change }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(publishWorkflowVersionRequestSchema)?.id).toBe('PublishWorkflowVersionRequest');
   });
 });

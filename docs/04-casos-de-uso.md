@@ -124,7 +124,9 @@ Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id
 | `GET /v1/products/:productId/workflow-versions` | `ListWorkflowVersions` | 200, página de `WorkflowVersionSummary` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista). Las versiones del flujo, la más nueva primero, con su número, cuándo se publicó y cuántas aristas tiene (no las aristas: una versión puede tener mil). Mismo cursor, que aquí lleva el número de la versión |
 | `GET /v1/products/:productId/workflow-versions/:number` | `GetWorkflowVersion` | 200 `WorkflowVersion` | `PRODUCT_ADMIN` del producto. La versión completa: cada arista con sus estados, condiciones (rol mínimo, solo el asignado, equipos) y validadores, todo por id. Lo que no es el número de una versión publicada (cero, con signo, con ceros, texto) es 404 `WORKFLOW_VERSION_NOT_FOUND`, sin repetirlo |
 
-Todavía sin rutas HTTP: publicar una versión del flujo, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `POST /v1/products/:productId/workflow-versions` | `PublishWorkflowVersion` | 201 `{ number }` | `PRODUCT_ADMIN` del producto. `{ basedOnVersion, transitions }`, cuerpo estricto: el grafo **completo** (no un delta) y la versión que se editó; el número lo pone el sistema (la siguiente) y las versiones anteriores no se tocan (ADR-0020, ADR-0027). 409 `CONCURRENT_MODIFICATION` si esa ya no es la vigente (otro administrador publicó antes). 422: `TRANSITION_STATUS_NOT_AVAILABLE` (arista a un estado archivado o que no es del producto), `SOLVED_TRANSITION_REQUIRES_VALIDATOR` (todo camino a `SOLVED` lleva `NO_OPEN_ESCALATIONS`, regla de oro 6), `REOPEN_STATUS_NOT_REFERENCED` (la versión referencia el estado con rol `REOPEN`, ADR-0035), `INVALID_WORKFLOW_DATA` (grafo mal formado o equipos de otro producto). Cada arista admite como mucho 100 equipos (un tope del cable, no del dominio) |
+
+Todavía sin rutas HTTP: temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

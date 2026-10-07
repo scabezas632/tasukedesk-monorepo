@@ -1,6 +1,6 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
-import { listWorkflowVersionsQuerySchema, workflowVersionListSchema, workflowVersionSchema } from '@tasuke/contracts';
-import type { ListWorkflowVersionsQuery, WorkflowVersion, WorkflowVersionList } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema } from '@tasuke/contracts';
+import type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -9,7 +9,9 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetWorkflowVersion } from '../../application/get-workflow-version.js';
 import { ListWorkflowVersions } from '../../application/list-workflow-versions.js';
+import { PublishWorkflowVersion } from '../../application/publish-workflow-version.js';
 import type { WorkflowVersionRow, WorkflowVersionSummary } from '../../application/ports/workflow.reader.js';
+import type { TransitionInput } from '../../domain/workflow.js';
 import { productPath } from './products.controller.js';
 import type { ProductPath } from './products.controller.js';
 
@@ -25,6 +27,25 @@ const versionToWire = (row: WorkflowVersionRow): WorkflowVersion => ({
   transitions: row.transitions.map((t) => ({ ...t, conditions: { ...t.conditions, teamIds: [...t.conditions.teamIds] }, validators: [...t.validators] })) as WorkflowVersion['transitions'],
 });
 
+/** The command shape of an edge of the request: the keys the caller left out stay out (the domain tells "no condition" from "a condition that is undefined"). */
+const toTransition = (edge: PublishWorkflowVersionRequest['transitions'][number]): TransitionInput => {
+  const { conditions } = edge;
+  return {
+    fromStatusId: edge.fromStatusId,
+    toStatusId: edge.toStatusId,
+    ...(conditions === undefined
+      ? {}
+      : {
+          conditions: {
+            ...(conditions.minimumRole === undefined ? {} : { minimumRole: conditions.minimumRole }),
+            ...(conditions.assigneeOnly === undefined ? {} : { assigneeOnly: conditions.assigneeOnly }),
+            ...(conditions.teamIds === undefined ? {} : { teamIds: conditions.teamIds }),
+          },
+        }),
+    ...(edge.validators === undefined ? {} : { validators: edge.validators }),
+  };
+};
+
 /**
  * The versions of the flow of a product over HTTP (ADR-0002, ADR-0016, ADR-0017, ADR-0027): an adapter that translates a request into a command with an identified actor
  * (golden rule 3) and an `Err` into a problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may
@@ -35,6 +56,7 @@ export class WorkflowsController {
   constructor(
     private readonly listWorkflowVersions: ListWorkflowVersions,
     private readonly getWorkflowVersion: GetWorkflowVersion,
+    private readonly publishWorkflowVersion: PublishWorkflowVersion,
   ) {}
 
   /** The versions of the flow, newest first, a page at a time, each with how many edges it has. The PRODUCT_ADMIN of the product only: 403 to anybody else, whether the product exists or not. */
@@ -61,5 +83,20 @@ export class WorkflowsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async read(@Param({ schema: versionPath }) path: VersionPath, @CurrentActor() actor: AgentActorRef): Promise<WorkflowVersion> {
     return versionToWire(orProblem(await this.getWorkflowVersion.execute({ actor, productId: path.productId, number: path.number })));
+  }
+
+  /**
+   * ADR-0017, ADR-0020, ADR-0027: a PRODUCT_ADMIN publishes the NEXT version of the flow: the complete graph and the version it edited. 409 `CONCURRENT_MODIFICATION` when that is
+   * no longer the current version (another admin got there first). 422 when the graph breaks a rule: an edge at a status that is archived or not the product's
+   * (`TRANSITION_STATUS_NOT_AVAILABLE`), a way into SOLVED without the open-escalations validator (`SOLVED_TRANSITION_REQUIRES_VALIDATOR`, golden rule 6), no edge through the
+   * status that holds the REOPEN role (`REOPEN_STATUS_NOT_REFERENCED`, ADR-0035), or a malformed graph or teams of another product (`INVALID_WORKFLOW_DATA`). Earlier versions are
+   * never touched: tickets keep the one they were created with.
+   */
+  @Post(':productId/workflow-versions')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(workflowVersionPublishedSchema, { status: 201, description: 'The version was published' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async publish(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: publishWorkflowVersionRequestSchema }) body: PublishWorkflowVersionRequest, @CurrentActor() actor: AgentActorRef): Promise<WorkflowVersionPublished> {
+    return orProblem(await this.publishWorkflowVersion.execute({ actor, productId: path.productId, basedOnVersion: body.basedOnVersion, transitions: body.transitions.map(toTransition) }));
   }
 }

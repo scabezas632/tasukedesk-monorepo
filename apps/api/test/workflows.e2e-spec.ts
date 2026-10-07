@@ -1,8 +1,10 @@
-import { workflowVersionListSchema, workflowVersionSchema } from '@tasuke/contracts';
+import { workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ArchiveStatus } from '../src/products/application/archive-status.js';
 import { PublishWorkflowVersion } from '../src/products/application/publish-workflow-version.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { LETTERED_PRODUCT, storeProduct, storeWorkflow } from './support/lettered-ids.js';
 import { expectOk } from './support/result.js';
@@ -141,6 +143,145 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
       await read(await w.customer(), w.productA, 1).expect(401);
       await read(w.service(w.serviceKeyA), w.productA, 1).expect(401);
       await w.http.get(`/v1/products/${w.productA}/workflow-versions/1`).expect(401);
+    });
+  });
+
+  describe('publishing a version (PRODUCT_ADMIN of the product)', () => {
+    const publish = (who: Headers, productId: string, body: unknown) => w.as(w.http.post(`/v1/products/${productId}/workflow-versions`), who).send(body as object);
+    const named = async (productId: string) => {
+      const statuses = await statusIds(productId);
+      const id = (name: string) => statuses.find((s) => s.name === name)?.id as string;
+      return { nuevo: id('Nuevo'), progreso: id('En progreso'), espera: id('Esperando cliente'), resuelto: id('Resuelto'), cerrado: id('Cerrado'), statuses };
+    };
+    const body = async (overrides: Record<string, unknown> = {}) => {
+      const s = await named(w.productA);
+      return {
+        basedOnVersion: 3,
+        transitions: [
+          { fromStatusId: s.nuevo, toStatusId: s.progreso },
+          { fromStatusId: s.progreso, toStatusId: s.resuelto, validators: ['NO_OPEN_ESCALATIONS'], conditions: { minimumRole: 'SUPERVISOR', assigneeOnly: true } },
+        ],
+        ...overrides,
+      };
+    };
+    const currentNumber = async (productId = w.productA): Promise<number> => ((await list(await world.productAdminOf(productId), productId, '?limit=1').expect(200)).body as Page).items[0]?.number as number;
+
+    it('publishes the next version on top of the one the admin edited: 201 with its number; the version is stored whole, the older ones untouched, and it is audited with ids and numbers', async () => {
+      const admin = await world.agentWith(w.productA, 'PRODUCT_ADMIN');
+      const before = (await read(admin.headers, w.productA, 3).expect(200)).body;
+      const res = await publish(admin.headers, w.productA, await body()).expect(201);
+      expect(workflowVersionPublishedSchema.parse(res.body)).toEqual({ number: 4 });
+      const version = (await read(admin.headers, w.productA, 4).expect(200)).body as Version;
+      expect(version.transitions.map((t) => [t.validators, t.conditions])).toEqual([
+        [[], { minimumRole: null, assigneeOnly: false, teamIds: [] }],
+        [['NO_OPEN_ESCALATIONS'], { minimumRole: 'SUPERVISOR', assigneeOnly: true, teamIds: [] }],
+      ]);
+      expect((await read(admin.headers, w.productA, 3).expect(200)).body).toEqual(before);
+      expect(await currentNumber()).toBe(4);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Workflow', version.id));
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([
+        ['products.workflow-version-published', { productId: w.productA, workflowId: version.id, from: 3, to: 4 }, { type: 'AGENT', id: admin.id }],
+      ]);
+    });
+
+    it('accepts conditions on the teams of the product', async () => {
+      const s = await named(w.productA);
+      const team = fromBinary((await w.connection.collection('teams').findOne({ productId: toBinary(w.productA), level: 2 }))?._id as never);
+      await publish(await world.productAdminOf(w.productA), w.productA, await body({ transitions: [{ fromStatusId: s.nuevo, toStatusId: s.progreso, conditions: { teamIds: [team] } }] })).expect(201);
+      expect(((await read(await world.productAdminOf(w.productA), w.productA, 4).expect(200)).body as Version).transitions[0]?.conditions.teamIds).toEqual([team]);
+    });
+
+    it('takes every id in any spelling and stores the canonical one', async () => {
+      const s = await named(w.productA);
+      const loud = { basedOnVersion: 3, transitions: [{ fromStatusId: s.nuevo.toUpperCase(), toStatusId: s.progreso.toUpperCase() }] };
+      await publish(await world.productAdminOf(w.productA), w.productA.toUpperCase(), loud).expect(201);
+      const version = (await read(await world.productAdminOf(w.productA), w.productA, 4).expect(200)).body as Version;
+      expect([version.productId, version.transitions[0]?.fromStatusId, version.transitions[0]?.toStatusId]).toEqual([w.productA, s.nuevo, s.progreso]);
+    });
+
+    it('answers 409 CONCURRENT_MODIFICATION for a version based on one that is no longer the current one: the other admin got there first, and nothing is written', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      expect(w.problem(await publish(admin, w.productA, await body({ basedOnVersion: 2 })).expect(409))).toMatchObject({ code: 'CONCURRENT_MODIFICATION', status: 409 });
+      expect(w.problem(await publish(admin, w.productA, await body({ basedOnVersion: 9 })).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it('answers 422 SOLVED_TRANSITION_REQUIRES_VALIDATOR for a way into SOLVED without the open-escalations validator (golden rule 6), publishing nothing', async () => {
+      const s = await named(w.productA);
+      const res = await publish(await world.productAdminOf(w.productA), w.productA, await body({ transitions: [{ fromStatusId: s.nuevo, toStatusId: s.progreso }, { fromStatusId: s.progreso, toStatusId: s.resuelto }] })).expect(422);
+      expect(w.problem(res).code).toBe('SOLVED_TRANSITION_REQUIRES_VALIDATOR');
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it('answers 422 REOPEN_STATUS_NOT_REFERENCED for a version that does not reference the status with the REOPEN role (ADR-0035), publishing nothing', async () => {
+      const s = await named(w.productA);
+      expect(w.problem(await publish(await world.productAdminOf(w.productA), w.productA, await body({ transitions: [{ fromStatusId: s.nuevo, toStatusId: s.espera }] })).expect(422)).code).toBe('REOPEN_STATUS_NOT_REFERENCED');
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it('answers 422 TRANSITION_STATUS_NOT_AVAILABLE for an edge at a status that does not exist, one of another product and one that was archived', async () => {
+      const s = await named(w.productA);
+      const admin = await world.productAdminOf(w.productA);
+      const ofB = (await named(w.productB)).nuevo;
+      const spare = ((await w.as(w.http.post(`/v1/products/${w.productA}/statuses`), admin).send({ name: 'Temporal', category: 'OPEN' }).expect(201)).body as { id: string }).id;
+      expectOk(await w.app.get(ArchiveStatus).execute({ actor: adminOf(w.productA), productId: w.productA, statusId: spare }));
+      for (const target of [UNKNOWN, ofB, spare]) {
+        const res = await publish(admin, w.productA, await body({ transitions: [{ fromStatusId: s.nuevo, toStatusId: s.progreso }, { fromStatusId: s.progreso, toStatusId: target }] })).expect(422);
+        expect(w.problem(res).code).toBe('TRANSITION_STATUS_NOT_AVAILABLE');
+      }
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it('answers 422 INVALID_WORKFLOW_DATA for a team of another product or one that does not exist, an edge from a status to itself and an edge twice, publishing nothing', async () => {
+      const s = await named(w.productA);
+      const admin = await world.productAdminOf(w.productA);
+      const bTeam = fromBinary((await w.connection.collection('teams').findOne({ productId: toBinary(w.productB) }))?._id as never);
+      const edge = { fromStatusId: s.nuevo, toStatusId: s.progreso };
+      for (const transitions of [
+        [{ ...edge, conditions: { teamIds: [bTeam] } }],
+        [{ ...edge, conditions: { teamIds: [UNKNOWN] } }],
+        [{ fromStatusId: s.nuevo, toStatusId: s.nuevo }, edge],
+        [edge, edge],
+      ]) {
+        expect(w.problem(await publish(admin, w.productA, await body({ transitions })).expect(422)).code).toBe('INVALID_WORKFLOW_DATA');
+      }
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it.each([
+      ['no basis version', { basedOnVersion: undefined }],
+      ['a basis version of zero', { basedOnVersion: 0 }],
+      ['no edges', { transitions: [] }],
+      ['a number in the body', { number: 4 }],
+      ['a product in the body', { productId: UNKNOWN }],
+      ['an edge with an id that is not a UUID', { transitions: [{ fromStatusId: 'nuevo', toStatusId: UNKNOWN }] }],
+      ['an edge with a role outside the roles of a product', { transitions: [{ fromStatusId: UNKNOWN, toStatusId: UNKNOWN, conditions: { minimumRole: 'ROOT' } }] }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), publishing nothing', async (_, overrides) => {
+      expect(w.problem(await publish(await world.productAdminOf(w.productA), w.productA, await body(overrides)).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it('answers 404 PRODUCT_NOT_FOUND to a product admin of a product that has no catalog', async () => {
+      await storeProduct(w.app, LETTERED_PRODUCT, 'LTR');
+      const s = await named(w.productA);
+      expect(w.problem(await publish(await world.productAdminOf(LETTERED_PRODUCT), LETTERED_PRODUCT, { basedOnVersion: 1, transitions: [{ fromStatusId: s.nuevo, toStatusId: s.progreso }] }).expect(404)).code).toBe('PRODUCT_NOT_FOUND');
+    });
+
+    it('refuses everybody who is not a PRODUCT_ADMIN of the product (403), the platform admin without a membership included, publishing nothing', async () => {
+      const payload = await body();
+      for (const who of await world.notAdminsOfA()) {
+        expect(w.problem(await publish(who, w.productA, payload).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect((await publish(who, UNKNOWN, payload).expect(403)).status).toBe(403);
+      }
+      expect(await currentNumber()).toBe(3);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      const payload = await body();
+      await publish(await w.customer(), w.productA, payload).expect(401);
+      await publish(w.service(w.serviceKeyA), w.productA, payload).expect(401);
+      await w.http.post(`/v1/products/${w.productA}/workflow-versions`).send(payload).expect(401);
     });
   });
 });

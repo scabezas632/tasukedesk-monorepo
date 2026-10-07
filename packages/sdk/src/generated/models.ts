@@ -624,6 +624,59 @@ export interface ProductList {
   nextCursor: string | null;
 }
 
+/**
+ * @nullable
+ */
+export type PublishWorkflowVersionRequestTransitionsItemConditionsMinimumRole = typeof PublishWorkflowVersionRequestTransitionsItemConditionsMinimumRole[keyof typeof PublishWorkflowVersionRequestTransitionsItemConditionsMinimumRole] | null;
+
+
+export const PublishWorkflowVersionRequestTransitionsItemConditionsMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export type PublishWorkflowVersionRequestTransitionsItemConditions = {
+  assigneeOnly?: boolean;
+  /** @nullable */
+  minimumRole?: PublishWorkflowVersionRequestTransitionsItemConditionsMinimumRole;
+  /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  teamIds?: string[];
+};
+
+export type PublishWorkflowVersionRequestTransitionsItemValidatorsItem = typeof PublishWorkflowVersionRequestTransitionsItemValidatorsItem[keyof typeof PublishWorkflowVersionRequestTransitionsItemValidatorsItem];
+
+
+export const PublishWorkflowVersionRequestTransitionsItemValidatorsItem = {
+  NO_OPEN_ESCALATIONS: 'NO_OPEN_ESCALATIONS',
+} as const;
+
+export type PublishWorkflowVersionRequestTransitionsItem = {
+  conditions?: PublishWorkflowVersionRequestTransitionsItemConditions;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fromStatusId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  toStatusId: string;
+  /** @maxItems 10 */
+  validators?: PublishWorkflowVersionRequestTransitionsItemValidatorsItem[];
+};
+
+export interface PublishWorkflowVersionRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  basedOnVersion: number;
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     */
+  transitions: PublishWorkflowVersionRequestTransitionsItem[];
+}
+
 export type ReadinessStatusStatus = typeof ReadinessStatusStatus[keyof typeof ReadinessStatusStatus];
 
 
@@ -981,6 +1034,14 @@ export interface WorkflowVersionList {
   items: WorkflowVersionSummary[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export interface WorkflowVersionPublished {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
 }
 
 export type AgentsListParams = {
