@@ -663,6 +663,19 @@ export interface Product {
   prefix: string;
 }
 
+export interface ProductAgent {
+  active: boolean;
+  displayName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface ProductAgentList {
+  items: ProductAgent[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export interface ProductCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -1183,6 +1196,19 @@ cursor?: string;
 };
 
 export type ProductsListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type ProductAgentsListParams = {
 /**
  * @minimum 1
  * @maximum 100

@@ -12,7 +12,10 @@ import {
   linkIdentityRequestSchema,
   listAgentsQuerySchema,
   listApiKeysQuerySchema,
+  listProductAgentsQuerySchema,
   meSchema,
+  productAgentListSchema,
+  productAgentSchema,
   registerAgentRequestSchema,
 } from '../index.js';
 
@@ -280,5 +283,49 @@ describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
 
   it('is named, with a named component for each kind, for OpenAPI generation', () => {
     expect(z.globalRegistry.get(meSchema)?.id).toBe('Me');
+  });
+});
+
+// ADR-0038: the directory of the agents of a product, for everybody who works in it. A reduced view on purpose: `agentSchema` carries administration data.
+describe('productAgentSchema (what a member of a product reads of the agents of that product)', () => {
+  it('is the id, the display name and whether the agent is active, and nothing else', () => {
+    const member = { id: ID, displayName: 'Ada Lovelace', active: true };
+    expect(productAgentSchema.parse(member)).toEqual(member);
+    expect(productAgentSchema.parse({ ...member, active: false }).active).toBe(false);
+  });
+
+  it('strips everything an administrator reads: roles, the platform mark, identities, and the e-mail', () => {
+    const parsed = productAgentSchema.parse({ ...anAgent, email: 'ada@example.test', identities: [{ provider: 'google', subject: 'subject-123' }] });
+    expect(parsed).toEqual({ id: ID, displayName: 'Ada Lovelace', active: true });
+    expect(JSON.stringify(parsed)).not.toMatch(/ada@example|subject-123|google|SUPERVISOR|platformAdmin/);
+  });
+
+  it.each([
+    ['an id that is not a UUID', { id: 'ada' }],
+    ['a name that is not text', { displayName: 3 }],
+    ['an active mark that is not a flag', { active: 'yes' }],
+  ])('refuses %s', (_, change) => {
+    expect(productAgentSchema.safeParse({ id: ID, displayName: 'Ada', active: true, ...change }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(productAgentSchema)?.id).toBe('ProductAgent');
+    expect(z.globalRegistry.get(productAgentListSchema)?.id).toBe('ProductAgentList');
+  });
+});
+
+describe('productAgentListSchema and listProductAgentsQuerySchema (one page of GET /v1/products/:productId/agents)', () => {
+  it('is the agents and where the next page begins, null on the last', () => {
+    const member = { id: ID, displayName: 'Ada Lovelace', active: true };
+    expect(productAgentListSchema.parse({ items: [member], nextCursor: 'abc' })).toEqual({ items: [member], nextCursor: 'abc' });
+    expect(productAgentListSchema.safeParse({ items: [] }).success).toBe(false);
+  });
+
+  it('takes only a limit and a cursor: the product is the path\'s, and a parameter nobody declared is refused', () => {
+    expect(listProductAgentsQuerySchema.parse({ limit: '10', cursor: 'abc' })).toEqual({ limit: 10, cursor: 'abc' });
+    expect(listProductAgentsQuerySchema.parse({})).toEqual({});
+    expect(listProductAgentsQuerySchema.safeParse({ productId: PRODUCT }).success).toBe(false);
+    expect(listProductAgentsQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+    expect(listProductAgentsQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
   });
 });

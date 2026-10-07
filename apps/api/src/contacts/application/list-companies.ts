@@ -25,7 +25,7 @@ export type ListCompaniesError = CompanyAdministrationNotAllowedError | InvalidL
 
 /**
  * The registry of companies, newest first, a page at a time (ADR-0032, docs/04 "Administración de la configuración"): it is shared by every product, so it is read by whoever
- * keeps it, a platform admin, and by a PRODUCT_ADMIN of any product (`CompanyAdministrationPolicy.checkRead`, ADR-0036); a company's name and domains are not ticket content nor personal data. The policy decides before anything is
+ * keeps it, a platform admin, and by any agent that holds a role in some product (`CompanyAdministrationPolicy.checkRead`, ADR-0036); a company's name and domains are not ticket content nor personal data. The policy decides before anything is
  * read. The pages are keyset pages on the id, which no write changes. It writes nothing.
  */
 export class ListCompanies {

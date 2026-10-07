@@ -41,6 +41,8 @@ import type {
   MyTicketsListParams,
   OpenTicketRequest,
   Product,
+  ProductAgentList,
+  ProductAgentsListParams,
   ProductCreated,
   ProductList,
   ProductsListParams,
@@ -723,6 +725,36 @@ export const getProductsGetUrl = (productId: string,) => {
 export const productsGet = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Product> => {
 
   return tasukeFetch<Product>(getProductsGetUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductAgentsListUrl = (productId: string,
+    params?: ProductAgentsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${productId}/agents?${stringifiedParams}` : `/v1/products/${productId}/agents`
+}
+
+export const productAgentsList = async (productId: string,
+    params?: ProductAgentsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductAgentList> => {
+
+  return tasukeFetch<ProductAgentList>(getProductAgentsListUrl(productId,params),
   {
     ...options,
     method: 'GET'

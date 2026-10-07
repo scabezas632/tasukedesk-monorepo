@@ -221,20 +221,19 @@ describe('companies through the app: /v1/companies', () => {
       expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
     });
 
-    // ADR-0036: a PRODUCT_ADMIN of any product reads the registry (to link their contacts to a company); the rest of the agents are refused before the store is asked.
-    it('refuses everybody who is neither a PLATFORM_ADMIN nor a PRODUCT_ADMIN (403), before it is known whether the company exists', async () => {
+    // ADR-0036, ADR-0038: any agent that holds a role in some product reads the registry; an agent with no role is refused before the store is asked.
+    it('refuses an agent that holds no role anywhere (403), before it is known whether the company exists', async () => {
       const id = await aCompany('Acme');
-      for (const who of [w.agent(w.sam), w.agent(w.ada), w.agent(w.bob)]) {
+      for (const who of [await world.agentWithoutRole()]) {
         expect(w.problem(await list(who).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
         expect(w.problem(await read(who, id).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
         expect((await read(who, UNKNOWN).expect(403)).status).toBe(403);
       }
     });
 
-    it('lets a PRODUCT_ADMIN of any product list and read the companies, as a platform admin does', async () => {
+    it('lets an agent with any role in any product list and read the companies, as a platform admin does (ADR-0038)', async () => {
       const [a, b] = [await aCompany('Acme', 'acme.example.com'), await aCompany('Beta')];
-      for (const productId of [w.productA, w.productB]) {
-        const who = await world.productAdminOf(productId);
+      for (const who of [await world.productAdminOf(w.productA), await world.productAdminOf(w.productB), w.agent(w.ada), w.agent(w.sam), w.agent(w.bob)]) {
         const res = await list(who).expect(200);
         expect(companyListSchema.parse(res.body)).toEqual(res.body);
         expect((res.body as Page).items.map((c) => c.id)).toEqual([b, a]);
@@ -243,11 +242,12 @@ describe('companies through the app: /v1/companies', () => {
       }
     });
 
-    it('lets a PRODUCT_ADMIN read and nothing more: creating a company and adding a domain stay with the platform admins (ADR-0032)', async () => {
+    it('lets them read and nothing more: creating a company and adding a domain stay with the platform admins (ADR-0032)', async () => {
       const id = await aCompany('Acme');
-      const who = await world.productAdminOf(w.productA);
-      expect(w.problem(await create(who, { name: 'Gamma' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
-      expect(w.problem(await addDomain(who, id, { domain: 'acme.cl' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      for (const who of [await world.productAdminOf(w.productA), w.agent(w.sam), w.agent(w.ada)]) {
+        expect(w.problem(await create(who, { name: 'Gamma' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+        expect(w.problem(await addDomain(who, id, { domain: 'acme.cl' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      }
       expect(((await list(owner()).expect(200)).body as Page).items).toEqual([{ id, name: 'Acme', domains: [] }]);
     });
 

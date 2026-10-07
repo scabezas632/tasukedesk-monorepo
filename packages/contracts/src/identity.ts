@@ -35,6 +35,22 @@ export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
 export const agentListSchema = z.object({ items: z.array(agentSchema), nextCursor: z.string().nullable() }).meta({ id: 'AgentList' });
 export type AgentList = z.infer<typeof agentListSchema>;
 
+/**
+ * What a member of a product reads of the agents of that product (ADR-0038): who they are, by id and display name, and whether they are active (a deactivated agent still
+ * names the tickets it worked). NOT `agentSchema`: that one carries administration data (roles in every product, the platform mark, the providers it is linked at), which is
+ * not for a colleague. A response schema is an allowlist, so nothing else leaves, whatever a use case hands over.
+ */
+export const productAgentSchema = z.object({ id, displayName: z.string(), active: z.boolean() }).meta({ id: 'ProductAgent' });
+export type ProductAgent = z.infer<typeof productAgentSchema>;
+
+/** The page of `GET /v1/products/:productId/agents`: the product is the path's, so only the page is asked for. STRICT: a parameter nobody declared is refused. */
+export const listProductAgentsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListProductAgentsQuery = z.infer<typeof listProductAgentsQuerySchema>;
+
+/** One page of `GET /v1/products/:productId/agents`: the agents, newest first, and where the next page begins (`null` when this one was the last). */
+export const productAgentListSchema = z.object({ items: z.array(productAgentSchema), nextCursor: z.string().nullable() }).meta({ id: 'ProductAgentList' });
+export type ProductAgentList = z.infer<typeof productAgentListSchema>;
+
 /** The limit of every text the domain keeps of an agent (a name, an address, a subject); `apps/api/test/identity-contract-limits.spec.ts` ties it to the domain's. */
 const MAX_TEXT = 255;
 

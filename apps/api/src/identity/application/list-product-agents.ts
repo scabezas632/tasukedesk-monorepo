@@ -1,0 +1,56 @@
+import { pageBounds, pageOf } from '../../shared/application/page-query.js';
+import { roleIn } from '../../shared/kernel/actor-ref.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { InsufficientRoleError, InvalidListQueryError } from '../domain/identity.errors.js';
+import type { AgentReader } from './ports/agent.reader.js';
+
+export interface ListProductAgentsQuery {
+  readonly actor: ActorRef;
+  /** The caller's text: it arrives in a path. */
+  readonly productId: string;
+  /** Rows per page, 1 to 100; 25 when it is not given. */
+  readonly limit?: number;
+  /** Where the previous page ended: the `nextCursor` it answered. */
+  readonly cursor?: string;
+}
+
+/** What a member of a product reads of a colleague (ADR-0038): who they are and whether they work. Not an `AgentRow`: no roles, platform mark or providers. */
+export interface ProductAgentRow {
+  readonly id: string;
+  readonly displayName: string;
+  readonly active: boolean;
+}
+
+export interface ProductAgentPage {
+  readonly items: readonly ProductAgentRow[];
+  /** Where the next page begins, or `null` when this one was the last. */
+  readonly nextCursor: string | null;
+}
+
+export type ListProductAgentsError = InsufficientRoleError | InvalidListQueryError;
+
+/**
+ * The agents that hold a role in a product, as any member of that product reads them (ADR-0038, extending ADR-0036): a reduced directory (id, display name, active) so that the
+ * panel can put a name on the ids of the tickets, the teams and the messages. The administrators' view of an agent (`GET /v1/agents`) is untouched. The caller must hold a
+ * role in THIS product: the platform mark alone grants nothing (ADR-0017), a role elsewhere neither, and the check comes before anything is read so a product that does not
+ * exist is no oracle for outsiders. Deactivated agents are listed, marked inactive: the tickets they worked still name them. The pages are keyset pages on the id. It writes
+ * nothing and reads no personal data: the store hands over the whole `AgentRow` (never the e-mail) and this keeps three fields of it.
+ */
+export class ListProductAgents {
+  constructor(private readonly reader: AgentReader) {}
+
+  async execute(query: ListProductAgentsQuery): Promise<Result<ProductAgentPage, ListProductAgentsError>> {
+    const productId = canonicalUuid(query.productId) ?? query.productId;
+    const member = query.actor.type === 'AGENT' && roleIn(query.actor, productId).isSome();
+    if (!member) return Err(new InsufficientRoleError('AGENT'));
+    const bounds = pageBounds(query);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+
+    const rows = await this.reader.page({ productId, limit: bounds.limit + 1, ...(bounds.after === undefined ? {} : { after: bounds.after }) });
+    const page = pageOf(rows, bounds.limit);
+    return Ok({ items: page.items.map(({ id, displayName, active }) => ({ id, displayName, active })), nextCursor: page.nextCursor });
+  }
+}

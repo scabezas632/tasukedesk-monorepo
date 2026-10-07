@@ -28,6 +28,7 @@ import { GetMe } from './application/get-me.js';
 import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
 import { ListAgents } from './application/list-agents.js';
+import { ListProductAgents } from './application/list-product-agents.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
 import type { AgentReader } from './application/ports/agent.reader.js';
 import type { ContactProfileReader } from './application/ports/contact-profile.reader.js';
@@ -53,6 +54,7 @@ import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.co
 import { exchangeRateLimitConfig } from './infrastructure/config/exchange-rate-limit.config.js';
 import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
+import { ProductAgentsController } from './infrastructure/http/product-agents.controller.js';
 import { ApiKeysController } from './infrastructure/http/api-keys.controller.js';
 import { CallerGuard } from './infrastructure/http/caller.guard.js';
 import { MeController } from './infrastructure/http/me.controller.js';
@@ -87,7 +89,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig)],
-  controllers: [AuthController, AgentsController, ApiKeysController, MeController],
+  controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
@@ -110,6 +112,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
     },
     // The read side of the agents: the list and the detail of the platform admins (the policy of each use case decides who reads).
     { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
+    { provide: ListProductAgents, useFactory: (reader: AgentReader) => new ListProductAgents(reader), inject: [AGENT_READER] },
     {
       provide: ListAgents,
       useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new ListAgents(reader, policy),

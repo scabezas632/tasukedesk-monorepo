@@ -46,10 +46,12 @@ describe('reading the companies: ListCompanies and GetCompany', () => {
   };
 
   describe('who may', () => {
-    // ADR-0036: the registry is read by a PLATFORM_ADMIN and by a PRODUCT_ADMIN of any product (to link their contacts to a company); only the platform admins keep it.
+    // ADR-0036, ADR-0038: the registry is read by a PLATFORM_ADMIN and by any agent that holds a role in some product (a company is shared and is no personal data); only the platform admins keep it.
     it.each<[string, ActorRef]>([
       ['a PRODUCT_ADMIN of a product', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
       ['a PRODUCT_ADMIN among other roles', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: 'p-2', role: 'AGENT' }, { productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
+      ['a SUPERVISOR', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
+      ['an AGENT', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
     ])('lets %s list and read the companies', async (_, actor) => {
       const id = await seed('Acme', 'acme.example.com');
       expect(expectOk(await list.execute({ actor })).items.map((row) => row.id)).toEqual([id]);
@@ -57,8 +59,6 @@ describe('reading the companies: ListCompanies and GetCompany', () => {
     });
 
     it.each<[string, ActorRef]>([
-      ['a SUPERVISOR', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
-      ['an AGENT', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
       ['an agent without the platform mark', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [], teamIds: [] }],
       ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
       ['a service, whatever its scopes', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
@@ -66,7 +66,7 @@ describe('reading the companies: ListCompanies and GetCompany', () => {
     ])('refuses %s, before the store is asked', async (_, actor) => {
       const id = await seed('Acme');
       const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findById')];
-      expect(expectErr(await list.execute({ actor }), CompanyAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+      expect(expectErr(await list.execute({ actor }), CompanyAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
       expectErr(await get.execute({ actor, companyId: id }), CompanyAdministrationNotAllowedError);
       for (const spy of asked) expect(spy).not.toHaveBeenCalled();
     });
