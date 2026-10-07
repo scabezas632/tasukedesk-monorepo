@@ -345,14 +345,15 @@ rutas están en [04](04-casos-de-uso.md).
 
 ## Configuración por la API (slice 8b)
 
-Decisiones donde los documentos no decían. No hay un ADR nuevo: ninguna cambia uno vigente. Las rutas están en [04](04-casos-de-uso.md).
+Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo la lectura, que amplía [ADR-0038](adr/0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md). Las rutas están en [04](04-casos-de-uso.md).
 
-- **Quién lee la configuración.** Quien puede cambiarla: `PRODUCT_ADMIN` del producto (equipos, estados, versiones del flujo, temas). La marca de plataforma sin
-  membresía no la lee (ADR-0017) y un rol menor tampoco. Los productos los leen además los administradores de plataforma, que los crean y otorgan sus roles, y el
-  registro de empresas es solo de ellos (compartido por todos los productos: ningún rol de producto lo representa). La política responde antes de leer nada, así que un 403
+- **Quién lee la configuración.** Todo agente con un rol (`AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`) en el producto lee su configuración: producto, equipos, estados, versiones del flujo,
+  temas y los agentes que tienen un rol en él (ADR-0038). Cambiarla sigue siendo del `PRODUCT_ADMIN` del producto, y cómo verifica a sus clientes solo lo leen los administradores. La
+  marca de plataforma sin membresía no la lee (ADR-0017) y un rol en otro producto tampoco. Los productos los leen además los administradores de plataforma, que los crean y otorgan sus roles, y el
+  registro de empresas lo lee cualquier agente con un rol en algún producto (compartido por todos los productos y sin datos personales) y solo lo escribe el administrador de plataforma. La política responde antes de leer nada, así que un 403
   no dice si el producto existe; un equipo o un tema se leen por su propio id y de ellos sale el producto, así que ahí un ajeno distingue lo que existe de lo que no (dos ids
   imposibles de adivinar).
-- **Qué se ve.** Los equipos dicen sus miembros por id de agente, nunca por nombre (los nombres los lee el administrador de plataforma y, para los agentes de su producto, un `PRODUCT_ADMIN`: ADR-0036). Del cliente de un producto se
+- **Qué se ve.** Los equipos dicen sus miembros por id de agente, nunca por nombre (los nombres los lee un miembro del producto con `GET /v1/products/:productId/agents`, en una vista reducida de id, nombre y si está activo: ADR-0038; y los administradores, con la vista completa: ADR-0036). Del cliente de un producto se
   ve el emisor, el **host** de las claves y los algoritmos, nunca la URL (su query puede llevar un secreto). Los temas se listan con los archivados, marcados. Los contactos
   no se leen ni se listan: ningún documento dice que un administrador pueda ver su correo o su nombre; solo se vinculan a una empresa.
 - **Los ids llegan como texto**, en cualquier capitalización, también en los cuerpos (un estado, un equipo, un agente, una empresa); un valor que no es un id es «no existe» sin

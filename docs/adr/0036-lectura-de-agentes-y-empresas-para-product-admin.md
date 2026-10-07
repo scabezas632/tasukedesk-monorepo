@@ -3,6 +3,7 @@
 - Estado: Aceptada
 - Fecha: 2026-10-07
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles y permisos; la administración de agentes sigue siendo solo de plataforma), [ADR-0032](0032-contactos-resolucion-y-administracion.md) (el registro de empresas lo lleva la plataforma)
+- Extendida por: [ADR-0038](0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md) (todo miembro de un producto lee su configuración; los agentes, en una vista reducida)
 
 ## Contexto
 El panel de administración (ADR-0016: un cliente más de la API) tiene que dejar que un `PRODUCT_ADMIN` configure su producto

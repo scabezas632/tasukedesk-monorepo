@@ -231,8 +231,8 @@ the tests and `docs/` in the same PR.
       cursor out of range is a 422 `INVALID_LIST_QUERY`.
 
 ## Configuration administration, slice 8b
-- [x] Teams, statuses, workflow versions and topics are read and changed by the `PRODUCT_ADMIN` of the product, and nobody else (the platform mark without a membership is refused);
-      the policy answers before any store is read. Companies are kept and read by `PLATFORM_ADMIN` only; a contact is linked to a company by the `PRODUCT_ADMIN` of a product that knows it.
+- [x] Teams, statuses, workflow versions and topics are READ by every agent that holds a role in the product (ADR-0038) and CHANGED by its `PRODUCT_ADMIN` only (the platform mark without a membership is refused both ways);
+      the policy answers before any store is read. Companies are kept by `PLATFORM_ADMIN` only and read by it and by any agent with a role in some product; a contact is linked to a company by the `PRODUCT_ADMIN` of a product that knows it.
 - [x] No route lists or reads a contact, and none answers an address or a name (personal data, golden rule 7); a team is told by agent ids, never by names.
 - [x] The default NEW status, a status that holds a sync role (REOPEN included) and the last active status of a category are never archived; neither is a status the current workflow
       version points at (409). A new status is never a default or a sync status.

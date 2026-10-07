@@ -32,7 +32,7 @@ Systems are linked by the person's identity (issuer + subject), never by syncing
 |---|---|---|
 | `AGENT` | per product | See and operate the tickets of their teams; internal notes; transitions allowed by workflow conditions; take escalations of their team |
 | `SUPERVISOR` | per product | `AGENT` + see all teams of the product, reassign, receive escalations, product analytics |
-| `PRODUCT_ADMIN` | per product | `SUPERVISOR` + configure the product (teams, team levels and members, workflow, statuses, SLA and level targets, canned responses, notification rules, intake sources); reads the agents of its product and the registry of companies (ADR-0036) |
+| `PRODUCT_ADMIN` | per product | `SUPERVISOR` + configure the product (teams, team levels and members, workflow, statuses, SLA and level targets, canned responses, notification rules, intake sources); reads the agents of its product and the registry of companies (ADR-0036); every role of a product reads that product's configuration and its agents' directory (ADR-0038) |
 | `PLATFORM_ADMIN` | global flag (`platformAdmin`), not a product role | Create products; create/deactivate agents and link identities; grant/revoke product roles; manage identity providers and API keys; set `triageTeamId` (ADR-0018); keeps the registry of companies (ADR-0032). **Does not see ticket content** without a product membership. Reads every agent and company |
 
 - Roles are hierarchical; a membership is `{ productId, role }`, one per product.
@@ -238,6 +238,7 @@ All of it is the agents' (a Tasuke access token; a customer, an API key or no cr
 | Route | Use case | Who | Answers |
 |---|---|---|---|
 | `GET /v1/agents`, `GET /v1/agents/:id` | `ListAgents`, `GetAgent` | `PLATFORM_ADMIN`; a `PRODUCT_ADMIN` for the agents of a product they administer (ADR-0036) | pages by id newest first, filter `productId` (REQUIRED for a `PRODUCT_ADMIN`: 422 without it, 403 for a product that is not theirs); a `PRODUCT_ADMIN` gets 404 for an agent with no role in their products and sees only the roles there; never the e-mail or the subject (the store does not read them) |
+| `GET /v1/products/:productId/agents` | `ListProductAgents` | any agent with a role IN THAT product (ADR-0038); the platform mark alone and a role elsewhere get 403 `INSUFFICIENT_ROLE` | reduced view `{ id, displayName, active }` (never e-mail, identities, roles or platform mark); deactivated agents are listed, marked inactive; pages by id newest first, strict query (`limit`, `cursor`) |
 | `POST /v1/agents` | `RegisterAgent` | `PLATFORM_ADMIN` | 201 `{ id }`; strict body, no `platformAdmin`, roles or identities |
 | `POST /v1/agents/:id/identities` | `LinkAgentIdentity` | `PLATFORM_ADMIN` (own account allowed) | 204; 409 when the identity is taken |
 | `PUT` / `DELETE /v1/agents/:id/roles/:productId` | `GrantProductRole`, `RevokeProductRole` | `PLATFORM_ADMIN`, never on oneself | 204; the product must exist; revoking removes the agent from that product's teams (event) |
