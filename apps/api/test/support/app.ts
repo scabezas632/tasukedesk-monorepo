@@ -58,6 +58,8 @@ export interface TestAppOptions {
   readonly exchangeAddressRateLimiter?: RateLimiter;
   /** The per-verified-identity budget of `POST /v1/auth/exchange`. Left out: nobody is limited. */
   readonly exchangeIdentityRateLimiter?: RateLimiter;
+  /** The hops whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). Left out: none, whatever the process environment holds. */
+  readonly trustedProxies?: readonly string[];
   /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
   readonly customerTokenVerifier?: CustomerTokenVerifier;
   /**
@@ -93,7 +95,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   try {
-    configureApp(app);
+    configureApp(app, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
     await app.init();
   } catch (error) {
     // A failed boot (database down) must not leak the half-started app: its shutdown hooks release what opened.

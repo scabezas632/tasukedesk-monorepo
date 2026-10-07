@@ -159,7 +159,7 @@ middleware (raw body, request id) → guards (authenticate) → interceptors (be
   comes from one address) and a coarse brake per address (IPv6 by /64; `ExchangeAddressGuard` spends one unit per attempt up front through `ExchangeAddressBrake.admit`; the controller gives it back with `refund` when a token was issued: garbage, 503s and verified non-agents keep it). Both
   answer 429 + `Retry-After` and never log or repeat the address or the subject (personal data). On Express the body parser middleware runs BEFORE guards, so a guard cannot
   "not read the body": what the brake decides before is the schema validation of the body and the token verification. Limits per actor or API key id for the other
-  routes are not built; behind a reverse proxy the address is the proxy's until the app trusts it (`trust proxy`, not configured).
+  routes are not built; behind a reverse proxy the address is the proxy's until the app trusts it (`TRUSTED_PROXIES` becomes Express `trust proxy` in `configureApp`; unset trusts nobody; docs/07).
 - Reject browser `Origin` on API-key routes (see `auth-and-identity`).
 - Body size limits on JSON endpoints; attachments go through the upload path, not JSON.
 - Never log or return stack traces in production responses.

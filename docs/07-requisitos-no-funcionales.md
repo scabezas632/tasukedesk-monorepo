@@ -30,9 +30,25 @@
   del límite en el borde entre dos ventanas; cada proceso cuenta por su cuenta (N réplicas dejan pasar N veces el límite;
   compartir los contadores es una decisión de despliegue, no tomada); las tablas de clientes están acotadas (10.000), por lo que
   una inundación desde muchas direcciones no hace crecer el proceso a costa de olvidar clientes; y tras un proxy inverso la
-  dirección es la del proxy mientras la app no esté configurada para confiar en él (`trust proxy`, ajuste de despliegue que no se
-  construyó). Ni la dirección ni el sujeto son datos que se repitan: deciden a quién se cuenta y no salen, ni en el problema ni en
+  dirección es la del proxy mientras la app no confíe en él (ver el siguiente punto). Ni la dirección ni el sujeto son datos que se repitan: deciden a quién se cuenta y no salen, ni en el problema ni en
   el log (un evento constante dice qué puerta se cerró).
+- **Proxies de confianza y dirección del usuario final** (`TRUSTED_PROXIES`). *Riesgo operativo:* sin proxies de confianza, el
+  freno por dirección ve siempre la dirección del BFF, de modo que **todos los inicios de sesión del panel comparten un solo
+  freno**: una caída del proveedor de identidad (cada intento fallido gasta una unidad) o unas pocas cuentas abusivas del
+  proveedor pueden agotar las 600 unidades de la ventana y bloquear el inicio de sesión de todo el panel hasta que termine. Para
+  evitarlo, el BFF reenvía la dirección del usuario final en `X-Forwarded-For` y la API confía en los saltos configurados, de modo
+  que `request.ip` (y con él el freno y la devolución de la unidad en un inicio de sesión correcto) es la del usuario final.
+  *Configuración:* variable opcional `TRUSTED_PROXIES`, lista separada por comas de direcciones IPv4/IPv6, rangos CIDR
+  (`10.0.0.0/8`) o las palabras clave de Express `loopback`, `linklocal` y `uniquelocal`. Sin definir o en blanco no se confía en
+  ningún proxy (el comportamiento anterior: la dirección es la del socket); una entrada mal formada falla el arranque nombrando solo
+  la variable. Valores recomendados: en producción, la dirección o el rango del BFF o del balanceador que de verdad está delante de
+  la API (sin definir si la API se expone directamente); en desarrollo local con el BFF en la misma máquina, `loopback`. Con
+  varios saltos de confianza, Express lee `X-Forwarded-For` de derecha a izquierda y toma como cliente la primera dirección que
+  no es de confianza: lo que un cliente escriba a la izquierda no le da un presupuesto nuevo. *Advertencia:* un proxy de confianza
+  **debe** sobrescribir o añadir `X-Forwarded-For` correctamente (añadir la dirección que él ve al final de lo recibido, o
+  sustituirlo); si lo reenvía sin cuidado, o si se confía en un rango que alcanza a clientes, cualquiera puede falsificar su
+  dirección y esquivar el freno. Confiar en un proxy también hace que Express acepte de él `X-Forwarded-Proto` y
+  `X-Forwarded-Host`: configura solo saltos que controlas.
 
 ## Privacidad y datos personales
 

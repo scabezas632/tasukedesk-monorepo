@@ -182,7 +182,7 @@ person. Rules:
   `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS`, `EXCHANGE_RATE_LIMIT_ADDRESS`, `EXCHANGE_RATE_LIMIT_ADDRESS_WINDOW_SECONDS`; defaults 30/60 s and 600/60 s; docs/07).
   The budget is the VERIFIED identity's (provider + subject), consumed after the provider vouched for the token: the caller is the panel BFF, so a per-address budget would
   cap every login. The address (IPv6 by /64) is only a brake: every attempt spends one unit up front (atomic `consume`), decided before the body schema is validated or the token
-  verified, and the unit is refunded only when a token was issued (garbage, 503s and verified non-agents count; a login never does) (on Express the body parser runs before guards; see `nestjs`). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
+  verified, and the unit is refunded only when a token was issued (garbage, 503s and verified non-agents count; a login never does) (on Express the body parser runs before guards; see `nestjs`). The address is the end user's only when the hop in front of the API is trusted: optional `TRUSTED_PROXIES` (addresses, CIDR ranges, `loopback`/`linklocal`/`uniquelocal`; unset trusts nobody) becomes Express `trust proxy` in `configureApp`, so `request.ip` honors `X-Forwarded-For` from those hops only (docs/07). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
 
 ## Customers: product-signed tokens
 
