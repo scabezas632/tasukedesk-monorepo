@@ -181,8 +181,8 @@ person. Rules:
 - Built: the door has two limits, in-memory fixed windows per process, 429 `RATE_LIMITED` + `Retry-After`, numbers from env (`EXCHANGE_RATE_LIMIT_IDENTITY`,
   `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS`, `EXCHANGE_RATE_LIMIT_ADDRESS`, `EXCHANGE_RATE_LIMIT_ADDRESS_WINDOW_SECONDS`; defaults 30/60 s and 600/60 s; docs/07).
   The budget is the VERIFIED identity's (provider + subject), consumed after the provider vouched for the token: the caller is the panel BFF, so a per-address budget would
-  cap every login. The address (IPv6 by /64) is only a brake on garbage: it counts the tokens that did not verify, decided before the body schema is validated or the token
-  verified (on Express the body parser runs before guards; see `nestjs`). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
+  cap every login. The address (IPv6 by /64) is only a brake: every attempt spends one unit up front (atomic `consume`), decided before the body schema is validated or the token
+  verified, and the unit is refunded only when a token was issued (garbage, 503s and verified non-agents count; a login never does) (on Express the body parser runs before guards; see `nestjs`). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
 
 ## Customers: product-signed tokens
 

@@ -151,12 +151,12 @@ middleware (raw body, request id) → guards (authenticate) → interceptors (be
 ### Security
 - `helmet` for security headers (Express adapter), strict CORS per product
   (the widget is cross-origin: allowed origins come from product config, not `*`).
-- Rate limiting is a port (`RateLimiter` in `shared/application`: `consume(key)` answers allowed or the seconds to wait, `peek(key)` answers the same counting nothing)
+- Rate limiting is a port (`RateLimiter` in `shared/application`: `consume(key)` decides and counts in one step and answers allowed or the seconds to wait, `refund(key)` gives one unit back)
   with an in-memory adapter (`InMemoryRateLimiter`: a fixed window per key, bounded table, the injected `Clock`). `@nestjs/throttler` is **not** used: its timers cannot
   be driven by a fake clock and its storage choice (per-instance vs shared by the replicas) is an ADR matter, so a shared store is another adapter of the same port.
   Built for the token exchange only (`POST /v1/auth/exchange`), with two limits whose numbers come from validated env (`EXCHANGE_RATE_LIMIT_*`, see docs/07): the budget
   of each VERIFIED identity (provider + subject, consumed in `ExchangeAgentToken` after the provider vouched for the token: the caller is the panel BFF, so every login
-  comes from one address) and a coarse brake per address (IPv6 by /64; `ExchangeRateLimitGuard` peeks, the controller counts only the tokens that did not verify). Both
+  comes from one address) and a coarse brake per address (IPv6 by /64; `ExchangeAddressGuard` spends one unit per attempt up front through `ExchangeAddressBrake.admit`; the controller gives it back with `refund` when a token was issued: garbage, 503s and verified non-agents keep it). Both
   answer 429 + `Retry-After` and never log or repeat the address or the subject (personal data). On Express the body parser middleware runs BEFORE guards, so a guard cannot
   "not read the body": what the brake decides before is the schema validation of the body and the token verification. Limits per actor or API key id for the other
   routes are not built; behind a reverse proxy the address is the proxy's until the app trusts it (`trust proxy`, not configured).

@@ -14,17 +14,15 @@ export class BudgetRateLimiter implements RateLimiter {
   }
 
   consume(key: string): Promise<RateLimitDecision> {
-    const decision = this.peekOf(key);
-    if (decision.allowed) this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-    return Promise.resolve(decision);
+    const used = this.counts.get(key) ?? 0;
+    if (used >= this.limit) return Promise.resolve({ allowed: false, retryAfterSeconds: this.retryAfterSeconds });
+    this.counts.set(key, used + 1);
+    return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
   }
 
-  peek(key: string): Promise<RateLimitDecision> {
-    return Promise.resolve(this.peekOf(key));
-  }
-
-  private peekOf(key: string): RateLimitDecision {
-    return (this.counts.get(key) ?? 0) < this.limit ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: this.retryAfterSeconds };
+  refund(key: string): Promise<void> {
+    this.counts.set(key, Math.max(0, (this.counts.get(key) ?? 0) - 1));
+    return Promise.resolve();
   }
 }
 
@@ -34,7 +32,7 @@ export class UnlimitedRateLimiter implements RateLimiter {
     return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
   }
 
-  peek(): Promise<RateLimitDecision> {
-    return this.consume();
+  refund(): Promise<void> {
+    return Promise.resolve();
   }
 }

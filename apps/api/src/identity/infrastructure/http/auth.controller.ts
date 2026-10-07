@@ -10,12 +10,12 @@ import { ExchangeAgentToken } from '../../application/exchange-agent-token.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../../domain/identity.errors.js';
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
-import { ExchangeRateLimitGuard } from './exchange-rate-limit.guard.js';
+import { ExchangeAddressGuard } from './exchange-address.guard.js';
 
 /**
  * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Two limits (docs/07), both a 429 with `Retry-After`: the budget of each
- * VERIFIED identity (in `ExchangeAgentToken`, so every agent has its own whatever the address of the server) and a coarse brake per client address that only counts the
- * tokens that did not verify and is decided before the token is looked at. Answers 404 when the deployment configured no agent
+ * VERIFIED identity (in `ExchangeAgentToken`, so every agent has its own whatever the address of the server) and a coarse brake per client address that spends a unit
+ * per attempt before the token is looked at and gives it back only when a token was issued (`ExchangeAddressGuard`, `ExchangeAddressBrake`). Answers 404 when the deployment configured no agent
  * identity provider or signing key: the feature does not exist there, and 503 would read as a transient outage. A 503
  * is reserved for a configured provider whose key set cannot be fetched (retry later).
  */
@@ -29,7 +29,7 @@ export class AuthController {
   ) {}
 
   @Post('exchange')
-  @UseGuards(ExchangeRateLimitGuard)
+  @UseGuards(ExchangeAddressGuard)
   @HttpCode(200)
   @Header('Cache-Control', 'no-store') // RFC 6749 5.1: a token response is never cached
   @ApiOk(accessTokenSchema, { description: `A Tasuke agent access token, valid for ${AGENT_TOKEN_TTL_SECONDS / 60} minutes` })
@@ -42,8 +42,6 @@ export class AuthController {
       // The caller learns nothing; operators get a constant reason code (never the token or the subject).
       if (error instanceof AuthenticationFailedError) {
         this.logger.warn(`token_exchange_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
-        // A token that did not verify proves nobody: it is what the brake of the address counts. An identity the provider vouched for has the budget of its own.
-        if (error.reason !== 'AGENT_UNAVAILABLE') await this.addressBrake.recordFailure(request.ip);
       }
       if (error instanceof RateLimitedError) {
         this.logger.warn('token_exchange_rate_limited scope=identity'); // nothing about the identity
@@ -53,6 +51,9 @@ export class AuthController {
       if (error instanceof IdentityProviderUnavailableError) this.logger.warn(`token_exchange_provider_unavailable provider=${error.provider} reason=${error.reason}`);
     }
     const issued = orProblem(result);
+    // A token was issued: this was a login, not a knock. The guard spent a unit of the address before anything was verified; every other outcome (garbage, a provider outage, a
+    // verified identity no active agent holds, the budget of an identity) keeps it. The signal is the success itself, not a reason.
+    await this.addressBrake.refund(request.ip);
     return { accessToken: issued.accessToken, tokenType: 'Bearer', expiresIn: issued.expiresIn };
   }
 }

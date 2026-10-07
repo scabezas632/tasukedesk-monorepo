@@ -50,24 +50,46 @@ describe('InMemoryRateLimiter (a fixed window per client, kept in this process)'
     expect((await limiter.consume('b')).allowed).toBe(false);
   });
 
-  // `peek` is what a brake that only counts failures asks before the request is looked at: the same answer `consume` would give, counting nothing.
-  describe('peek', () => {
-    it('answers what consume would, without counting: a client that only peeks is never refused', async () => {
-      const { limiter } = make({ limit: 1 });
-      for (let i = 0; i < 5; i += 1) expect(await limiter.peek('a')).toEqual({ allowed: true, retryAfterSeconds: 0 });
-      expect(limiter.size).toBe(0); // nothing was kept for a client that was only asked about
+  // `refund` gives back the unit a request consumed up front, for a brake that spends one unit per attempt and returns it when the attempt turns out to be a good one.
+  describe('refund', () => {
+    it('gives back one unit of the current window, so a good request does not use up the allowance', async () => {
+      const { limiter } = make({ limit: 2 });
+      for (let i = 0; i < 10; i += 1) {
+        expect((await limiter.consume('a')).allowed).toBe(true);
+        await limiter.refund('a');
+      }
+      expect((await limiter.consume('a')).allowed).toBe(true);
+      expect((await limiter.consume('a')).allowed).toBe(true);
+      expect((await limiter.consume('a')).allowed).toBe(false);
     });
 
-    it('refuses a client whose window is spent, saying how long to wait, and does not extend the window', async () => {
-      const { limiter, clock } = make({ limit: 2, windowSeconds: 60 });
-      await limiter.consume('a');
+    it('does not move the end of the window, and never goes below zero', async () => {
+      const { limiter, clock } = make({ limit: 1, windowSeconds: 60 });
       await limiter.consume('a');
       clock.advance({ seconds: 20 });
-      expect(await limiter.peek('a')).toEqual({ allowed: false, retryAfterSeconds: 40 });
-      expect(await limiter.peek('a')).toEqual({ allowed: false, retryAfterSeconds: 40 });
-      clock.advance({ seconds: 40 });
-      expect(await limiter.peek('a')).toEqual({ allowed: true, retryAfterSeconds: 0 });
+      await limiter.refund('a');
+      await limiter.refund('a'); // more refunds than consumptions: nothing is owed
+      expect((await limiter.consume('a')).allowed).toBe(true);
+      expect(await limiter.consume('a')).toEqual({ allowed: false, retryAfterSeconds: 40 });
     });
+
+    it('ignores a client that is not being counted or whose window is over: nothing is kept for it', async () => {
+      const { limiter, clock } = make({ limit: 1 });
+      await limiter.refund('nobody');
+      expect(limiter.size).toBe(0);
+      await limiter.consume('a');
+      clock.advance({ seconds: 60 });
+      await limiter.refund('a'); // the unit belonged to a window that is gone
+      expect((await limiter.consume('a')).allowed).toBe(true);
+      expect((await limiter.consume('a')).allowed).toBe(false);
+    });
+  });
+
+  // The decision and the count are one step: a burst of requests that start before any of them is answered cannot get past the limit.
+  it('lets exactly `limit` of a concurrent burst through', async () => {
+    const { limiter } = make({ limit: 5 });
+    const decisions = await Promise.all(Array.from({ length: 50 }, () => limiter.consume('a')));
+    expect(decisions.filter((decision) => decision.allowed)).toHaveLength(5);
   });
 
   // Anyone can come from a new address, so the table of clients is bounded: an attacker that sends from many addresses cannot make the process grow without end.

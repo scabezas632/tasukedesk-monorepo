@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import type { ExternalIdentity, ExternalTokenVerifier } from '../src/identity/application/ports/agent-tokens.js';
-import { AuthenticationFailedError } from '../src/identity/domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../src/identity/domain/identity.errors.js';
 import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { Err, Ok } from '../src/shared/kernel/result.js';
@@ -26,16 +26,20 @@ const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', 
 /** The provider of the test: `agent:<name>` is a token of that subject, anything else does not verify. It counts how many times it was asked (a verification can cost a key set fetch). */
 class NamedVerifier implements ExternalTokenVerifier {
   calls = 0;
-  verify(token: string): Promise<Result<ExternalIdentity, AuthenticationFailedError>> {
+  /** While set, every verification waits for it: a burst of requests can be held in flight together. */
+  gate: Promise<void> | undefined;
+  async verify(token: string): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>> {
     this.calls += 1;
-    return Promise.resolve(token.startsWith('agent:') ? Ok({ provider: 'google', subject: token.slice('agent:'.length) }) : Err(new AuthenticationFailedError('BAD_SIGNATURE')));
+    await this.gate;
+    if (token.startsWith('down:')) return Err(new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT'));
+    return token.startsWith('agent:') ? Ok({ provider: 'google', subject: token.slice('agent:'.length) }) : Err(new AuthenticationFailedError('BAD_SIGNATURE'));
   }
 }
 
 /**
  * The limits of the token exchange (ADR-0016, golden rule 10; docs/07). The caller is a server (the panel BFF): every login of every agent comes from ONE address, so the budget
- * that matters is the verified identity's (provider + subject), counted after the provider vouched for it. The address only brakes garbage: it counts the attempts whose
- * token did not verify, and it is decided before the token is verified.
+ * that matters is the verified identity's (provider + subject), counted after the provider vouched for it. The address only brakes: it spends one unit per attempt BEFORE the
+ * token is verified and gives it back only when a token was issued, so garbage, provider outages and verified non-agents count and a login never does.
  */
 describe('limits of the token exchange through the app: POST /v1/auth/exchange', () => {
   let testApp: TestApp;
@@ -52,7 +56,7 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
       ids: new FakeIdGenerator(),
       agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
       externalTokenVerifier: verifier,
-      exchangeRateLimiter: new InMemoryRateLimiter(clock, { limit: ADDRESS_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 }),
+      exchangeAddressRateLimiter: new InMemoryRateLimiter(clock, { limit: ADDRESS_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 }),
       exchangeIdentityRateLimiter: new InMemoryRateLimiter(clock, { limit: IDENTITY_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 }),
     });
     http = request(testApp.app.getHttpServer());
@@ -115,6 +119,38 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
     expect(verifier.calls).toBe(verified);
   });
 
+  it('counts a provider outage (503) against the address too, so a flood that makes the provider fetch keys is braked', async () => {
+    for (let i = 0; i < ADDRESS_LIMIT; i += 1) await exchange('down:jwks').expect(503);
+    await exchange('down:jwks').expect(429);
+  });
+
+  it('counts a verified identity that no active agent holds against the address, with a distinct stranger each time', async () => {
+    for (let i = 0; i < ADDRESS_LIMIT; i += 1) await exchange(`agent:stranger-${i}`).expect(401);
+    await exchange('agent:stranger-x').expect(429);
+  });
+
+  it('spends the allowance only on what is not a login: successful logins in between give their unit back', async () => {
+    for (let i = 0; i < ADDRESS_LIMIT - 1; i += 1) await exchange('garbage').expect(401);
+    for (const name of ['ada', 'grace', 'alan', 'edsger', 'barbara', 'donald', 'linus', 'margaret']) await exchange(`agent:${name}`).expect(200);
+    await exchange('garbage').expect(401); // the last unit
+    await exchange('agent:ada').expect(429); // even an agent meets the shut door: the brake is decided before the token is looked at
+  });
+
+  it('cannot be outrun by a concurrent burst: attempts in flight together are counted when they arrive, not when they are answered', async () => {
+    let release: () => void = () => undefined;
+    verifier.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const burst = Array.from({ length: ADDRESS_LIMIT + 8 }, () => exchange('garbage').then((res) => res.status));
+    await vi.waitFor(() => expect(verifier.calls).toBeGreaterThanOrEqual(ADDRESS_LIMIT)); // the admitted ones are held at the verifier
+    release();
+    const statuses = await Promise.all(burst);
+    verifier.gate = undefined;
+    expect(verifier.calls).toBe(ADDRESS_LIMIT);
+    expect(statuses.filter((status) => status === 401)).toHaveLength(ADDRESS_LIMIT);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(8);
+  });
+
   it('lets the address knock again when its window is over', async () => {
     for (let i = 0; i < ADDRESS_LIMIT; i += 1) await exchange('garbage').expect(401);
     await exchange('garbage').expect(429);
@@ -131,6 +167,7 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
   it('names nobody: neither the problem nor the log carries an address, a subject or the token', async () => {
     for (let i = 0; i < IDENTITY_LIMIT; i += 1) await exchange('agent:secret-subject').expect(401);
     const identityRefusal = await exchange('agent:secret-subject').expect(429);
+    clock.advance({ seconds: WINDOW_SECONDS + 1 }); // the attempts above counted against the address too: the address part gets a window of its own
     for (let i = 0; i < ADDRESS_LIMIT; i += 1) await exchange('garbage.secret.token').expect(401);
     const addressRefusal = await exchange('garbage.secret.token').expect(429);
     const everything = JSON.stringify([identityRefusal.body, addressRefusal.body, lines]);

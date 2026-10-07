@@ -44,7 +44,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
@@ -58,7 +58,7 @@ import { CallerGuard } from './infrastructure/http/caller.guard.js';
 import { MeController } from './infrastructure/http/me.controller.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
 import { ExchangeAddressBrake } from './infrastructure/http/exchange-address-brake.js';
-import { ExchangeRateLimitGuard } from './infrastructure/http/exchange-rate-limit.guard.js';
+import { ExchangeAddressGuard } from './infrastructure/http/exchange-address.guard.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
 
@@ -176,12 +176,12 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
     },
     {
-      provide: EXCHANGE_RATE_LIMITER,
+      provide: EXCHANGE_ADDRESS_RATE_LIMITER,
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
     },
     ExchangeAddressBrake,
-    ExchangeRateLimitGuard,
+    ExchangeAddressGuard,
     ...API_KEY_PROVIDERS,
     IdentityEventRegistration,
   ],

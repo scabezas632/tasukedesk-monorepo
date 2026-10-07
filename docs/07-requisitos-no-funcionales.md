@@ -14,12 +14,15 @@
   todos los inicios de sesión de todos los agentes llegan desde una sola dirección: por eso el presupuesto que importa es el de
   la **identidad verificada** (proveedor y sujeto), que se cuenta cuando el proveedor ya respaldó el token (por defecto 30 por
   60 segundos y por identidad; cada agente tiene el suyo, y una cuenta ajena del proveedor sin agente también gasta el suyo). La
-  dirección del cliente (IPv6 agrupada por /64) solo es un **freno a la basura**: cuenta únicamente los tokens que no verifican
-  (por defecto 600 por 60 segundos) y se decide antes de validar el cuerpo ni verificar nada, así que un token que verifica nunca
-  gasta presupuesto de dirección. Pasado cualquiera de los dos límites, 429 `RATE_LIMITED` con `Retry-After` (los segundos que
+  dirección del cliente (IPv6 agrupada por /64) solo es un **freno**: cada intento gasta una unidad (por defecto 600 por 60
+  segundos) **antes** de validar el cuerpo ni verificar nada, de forma atómica (una ráfaga concurrente no puede pasar del límite
+  entre mirar y contar), y la unidad se **devuelve** solo cuando el intercambio termina con un token emitido. Así cuentan la
+  basura, las caídas del proveedor (503), las identidades verificadas que ningún agente activo tiene y el rechazo del presupuesto
+  de una identidad, y un inicio de sesión legítimo nunca gasta presupuesto de dirección (el BFF inicia las sesiones de muchos
+  agentes desde una dirección; solo lo acota el presupuesto de cada identidad). Pasado cualquiera de los dos límites, 429 `RATE_LIMITED` con `Retry-After` (los segundos que
   quedan de su ventana; RFC 6585 y RFC 9110), declarado en el OpenAPI. Qué es verdad con el cuerpo: en Express el middleware que
   lee el cuerpo corre antes que los guards (un cuerpo que no es JSON es un 400 antes de llegar al freno), pero el freno de la
-  dirección se decide antes de validar el esquema del cuerpo y de verificar el token, de modo que una petición rechazada no cuesta
+  dirección se gasta antes de validar el esquema del cuerpo y de verificar el token, de modo que una petición rechazada no cuesta
   una verificación (un cuerpo con forma inválida es un 429, no un 422). Los números salen del entorno (opcionales, con valores
   por defecto, y un valor mal formado falla el arranque nombrando solo la variable): `EXCHANGE_RATE_LIMIT_IDENTITY` y
   `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS` (30 y 60), `EXCHANGE_RATE_LIMIT_ADDRESS` y

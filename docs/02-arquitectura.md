@@ -140,7 +140,7 @@ outbox con versión de agregado 0 y valida el contrato del evento antes de escri
 El intercambio de tokens (`POST /v1/auth/exchange`), el único endpoint que cualquiera alcanza antes de autenticarse, cuenta a sus
 llamadores con el puerto `RateLimiter` (adaptador en memoria, ventana fija por clave, por proceso): el presupuesto de cada identidad
 verificada (en el caso de uso, porque quien llama es el BFF y todas las sesiones salen de una dirección) y un freno por dirección de
-cliente, en un guard, que solo cuenta los tokens que no verifican. Ver [07](07-requisitos-no-funcionales.md). Compartir los
+cliente, en un guard, que gasta una unidad por intento y la devuelve cuando se emite un token. Ver [07](07-requisitos-no-funcionales.md). Compartir los
 contadores entre réplicas es una decisión de despliegue que no está tomada.
 
 ## Lectura y estadísticas

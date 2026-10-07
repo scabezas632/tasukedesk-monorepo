@@ -46,13 +46,13 @@ export class InMemoryRateLimiter implements RateLimiter {
     return this.windows.size;
   }
 
-  peek(key: string): Promise<RateLimitDecision> {
-    const now = this.clock.now().getTime();
+  refund(key: string): Promise<void> {
     const current = this.windows.get(key);
-    if (current !== undefined && now < current.endsAt && current.count >= this.options.limit) return Promise.resolve(refusal(current, now));
-    return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
+    if (current !== undefined && this.clock.now().getTime() < current.endsAt && current.count > 0) current.count -= 1;
+    return Promise.resolve();
   }
 
+  /** Synchronous up to the returned promise: the check and the count are one step, so concurrent callers cannot interleave between them. */
   consume(key: string): Promise<RateLimitDecision> {
     const now = this.clock.now().getTime();
     const current = this.windows.get(key);

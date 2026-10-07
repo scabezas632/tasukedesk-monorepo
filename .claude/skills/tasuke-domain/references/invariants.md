@@ -225,7 +225,7 @@ the tests and `docs/` in the same PR.
 - [x] The token exchange records `identity.token-exchanged` for an active agent, as facts with ids only (no token, subject or claim),
       after the token was issued; an unauthenticated attempt, or a verified identity no active agent holds, records nothing (it is
       logged with a constant reason and the provider slug).
-- [x] The exchange is rate limited per verified identity and, as a brake on unverifiable tokens only, per client address (429 with
+- [x] The exchange is rate limited per verified identity and, as a brake that spends a unit per attempt and gives it back on a success, per client address (429 with
       `Retry-After`), declared in OpenAPI; the limiter tables are bounded.
 - [x] Agent and API key lists are keyset pages on `_id` (newest first), served by an index that ends in `_id`; a limit or a
       cursor out of range is a 422 `INVALID_LIST_QUERY`.

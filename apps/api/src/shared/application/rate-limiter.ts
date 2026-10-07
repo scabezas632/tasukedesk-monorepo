@@ -10,7 +10,11 @@ export interface RateLimitDecision {
  * that a shared store can implement it without changing the callers.
  */
 export interface RateLimiter {
+  /** Decides and counts in ONE step, so a burst of requests that start together cannot get past the limit between a check and a count. */
   consume(key: string): Promise<RateLimitDecision>;
-  /** What `consume(key)` would answer right now, counting nothing: for a brake that is asked before a request is looked at and only counts the requests that turn out to be bad. */
-  peek(key: string): Promise<RateLimitDecision>;
+  /**
+   * Gives back one unit that `consume(key)` spent, for a caller that spends up front and returns the unit once the request proves to be a good one. It only touches the window
+   * that is open now (a unit of a window that is over is gone with it), never takes the count below zero and never moves the end of the window.
+   */
+  refund(key: string): Promise<void>;
 }
