@@ -65,6 +65,16 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
       expect((res.body as Catalog).productId).toBe(LETTERED_PRODUCT);
     });
 
+    it('stores a hand-made catalog with ids of its own: they clash with the ids of no other catalog, as the world\'s counter guarantees', async () => {
+      await storeProduct(w.app, LETTERED_PRODUCT, 'LTR');
+      await storeCatalog(w.app, LETTERED_PRODUCT);
+      const lettered = (await catalogOf(LETTERED_PRODUCT)).statuses.map((s) => s.id);
+      const others = [...(await catalogOf(w.productA)).statuses, ...(await catalogOf(w.productB)).statuses].map((s) => s.id);
+      expect(lettered).toHaveLength(7);
+      expect(lettered.filter((id) => others.includes(id))).toEqual([]);
+      expect(lettered.filter((id) => id <= others.reduce((max, other) => (other > max ? other : max), ''))).toEqual([]); // the counter goes on from where the world left it: nothing the world made later can meet them
+    });
+
     it('answers 404 PRODUCT_NOT_FOUND to a product admin of a product that has no catalog', async () => {
       await storeProduct(w.app, LETTERED_PRODUCT, 'LTR');
       expect(w.problem(await read(await world.productAdminOf(LETTERED_PRODUCT), LETTERED_PRODUCT).expect(404))).toMatchObject({ code: 'PRODUCT_NOT_FOUND', status: 404 });
@@ -297,6 +307,17 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
         await archive(admin, w.productA, spare).expect(204);
         expect(w.problem(await setDefault(admin, w.productA, { statusId: spare }).expect(409)).code).toBe('STATUS_ARCHIVED');
         expect(w.problem(await setDefault(admin, w.productA, { statusId: UNKNOWN }).expect(404)).code).toBe('STATUS_NOT_FOUND');
+      });
+
+      it('refuses the NEW status of another product: 404 STATUS_NOT_FOUND, and the default of the product stays where it was', async () => {
+        const admin = await world.productAdminOf(w.productA);
+        const before = (await catalogOf(w.productA)).defaultNewStatusId;
+        const foreign = (await catalogOf(w.productB)).defaultNewStatusId;
+        expect((await catalogOf(w.productB)).statuses.find((s) => s.id === foreign)?.category).toBe('NEW');
+        expect((await catalogOf(w.productA)).statuses.some((s) => s.id === foreign)).toBe(false);
+        expect(w.problem(await setDefault(admin, w.productA, { statusId: foreign }).expect(404)).code).toBe('STATUS_NOT_FOUND');
+        expect((await catalogOf(w.productA)).defaultNewStatusId).toBe(before);
+        expect((await catalogOf(w.productB)).defaultNewStatusId).toBe(foreign);
       });
 
       it.each([

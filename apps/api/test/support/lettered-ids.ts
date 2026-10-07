@@ -25,7 +25,8 @@ import type { TestApp } from './app.js';
 import type { StatusCategory } from '../../src/shared/kernel/status-category.js';
 import { DefaultDomainContextFactory } from '../../src/shared/kernel/domain-context.js';
 import { FakeClock } from '../fakes/fake-clock.js';
-import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
+import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
+import { ID_GENERATOR } from '../../src/shared/shared.tokens.js';
 import { expectOk } from './result.js';
 
 /**
@@ -81,7 +82,7 @@ export async function storeTeam(app: TestApp, id: string, productId: string, lev
 
 /** Stores the seven default statuses of a product under that id (through the real repository), plus the statuses it is given (ids with letters: the world's counter has none). */
 export async function storeCatalog(app: TestApp, productId: string, extra: ReadonlyArray<{ readonly id: string; readonly name: string; readonly category: StatusCategory }> = []): Promise<void> {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), app.get<IdGenerator>(ID_GENERATOR)).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   const seeded = StatusCatalog.seed(productId, ctx).catalog.toSnapshot();
   const statuses = [...seeded.statuses, ...extra.map((status) => ({ ...status, archived: false, syncRole: null }))];
   expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(StatusCatalog.fromSnapshot({ ...seeded, statuses })));
@@ -89,7 +90,7 @@ export async function storeCatalog(app: TestApp, productId: string, extra: Reado
 
 /** Stores the seven default statuses and the first version of the default flow of a product under that id (through the real repositories); answers the ids of the seven statuses. */
 export async function storeWorkflow(app: TestApp, productId: string): Promise<Record<string, string>> {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), app.get<IdGenerator>(ID_GENERATOR)).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   const seeded = StatusCatalog.seed(productId, ctx);
   expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(seeded.catalog));
   expectOk(await app.get<WorkflowRepository>(WORKFLOW_REPOSITORY).save(Workflow.seedDefault(productId, seeded.ids, seeded.catalog, ctx)));

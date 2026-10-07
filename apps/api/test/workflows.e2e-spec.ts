@@ -108,7 +108,11 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
       const statuses = await statusIds(w.productA);
       const solved = statuses.find((s) => s.category === 'SOLVED')?.id;
       expect([version.productId, version.number, version.transitions.length]).toEqual([w.productA, 1, 11]);
-      expect(version.transitions.filter((t) => t.toStatusId === solved).every((t) => t.validators.includes('NO_OPEN_ESCALATIONS'))).toBe(true);
+      expect(solved).toBeDefined(); // without a SOLVED status the check below would hold for no edge at all
+      expect(version.transitions.length).toBeGreaterThan(0);
+      const intoSolved = version.transitions.filter((t) => t.toStatusId === solved);
+      expect(intoSolved.length).toBeGreaterThan(0);
+      expect(intoSolved.every((t) => t.validators.includes('NO_OPEN_ESCALATIONS'))).toBe(true);
       expect(version.transitions[0]).toEqual({ fromStatusId: statuses[0]?.id, toStatusId: statuses[1]?.id, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] }, validators: [] });
       expect(JSON.stringify(res.body)).not.toContain('"version"');
     });

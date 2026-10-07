@@ -165,8 +165,10 @@ describe('products through the app: /v1/products', () => {
 
     it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
       await list(await w.customer()).expect(401);
+      await read(await w.customer(), w.productA).expect(401);
       await read(w.service(w.serviceKeyA), w.productA).expect(401);
       await w.http.get('/v1/products').expect(401);
+      await w.http.get(`/v1/products/${w.productA}`).expect(401);
     });
   });
 
