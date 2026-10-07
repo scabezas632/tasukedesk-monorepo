@@ -24,7 +24,7 @@ const toWire = (row: CompanyRow): Company => ({ ...row, domains: [...row.domains
 /**
  * The registry of companies over HTTP (ADR-0016, ADR-0032): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err` into a
  * problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9): the registry is shared
- * by every product, so a PLATFORM_ADMIN keeps and reads it, and no product role stands for it. Nothing here knows a rule of the domain. The name of a company is free text:
+ * by every product, so a PLATFORM_ADMIN keeps it and reads it, a PRODUCT_ADMIN of any product reads it (ADR-0036), and no product role keeps it. Nothing here knows a rule of the domain. The name of a company is free text:
  * it is audited and logged nowhere.
  */
 @Controller({ path: 'companies', version: '1' })
@@ -46,7 +46,7 @@ export class CompaniesController {
     return { id: companyId };
   }
 
-  /** The registry, newest first, a page at a time, with the domains of each. Platform admins only: 403 for any other agent. */
+  /** The registry, newest first, a page at a time, with the domains of each. A platform admin or a PRODUCT_ADMIN of any product (ADR-0036): 403 for any other agent. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(companyListSchema)
@@ -62,7 +62,7 @@ export class CompaniesController {
     return { items: page.items.map(toWire), nextCursor: page.nextCursor };
   }
 
-  /** One company, by its id (any spelling; what is not a company's id is a 404). Platform admins only. */
+  /** One company, by its id (any spelling; what is not a company's id is a 404). A platform admin or a PRODUCT_ADMIN of any product (ADR-0036). */
   @Get(':companyId')
   @UseGuards(AgentAuthGuard)
   @ApiOk(companySchema)
