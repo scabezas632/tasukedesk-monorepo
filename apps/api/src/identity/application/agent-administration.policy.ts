@@ -2,6 +2,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { InsufficientRoleError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
+import { AgentReadScope } from './agent-read-scope.js';
 
 export const ADMINISTRATION_ACTIONS = [
   'REGISTER_AGENT',
@@ -10,13 +11,11 @@ export const ADMINISTRATION_ACTIONS = [
   'REVOKE_PRODUCT_ROLE',
   'SET_PLATFORM_ADMIN',
   'DEACTIVATE_AGENT',
-  'LIST_AGENTS',
-  'VIEW_AGENT',
 ] as const;
 export type AdministrationAction = (typeof ADMINISTRATION_ACTIONS)[number];
 
-/** The actions that need no target: the agent they act on does not exist yet (registering) or they act on none (listing). */
-type TargetlessAction = 'REGISTER_AGENT' | 'LIST_AGENTS';
+/** The actions that need no target: the agent they act on does not exist yet (registering). */
+type TargetlessAction = 'REGISTER_AGENT';
 
 /** Actions that widen or remove access: nobody performs them on their own agent (decision after ADR-0017). */
 const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
@@ -33,9 +32,11 @@ const sameAgent = (a: string, b: string): boolean => a.trim().toLowerCase() === 
 
 /**
  * Pure (ADR-0017): only PLATFORM_ADMIN administers agents, and never its own roles. Roles come from Tasuke, not tokens.
- * Reading them (listing, viewing one) is administration too. Every action but those with no target (registering, listing) needs
- * its target: the types demand it and, should a caller get around them, the missing target is treated as oneself (fail closed)
- * instead of skipping the self check.
+ * Every action but registering needs its target: the types demand it and, should a caller get around them, the missing target is
+ * treated as oneself (fail closed) instead of skipping the self check.
+ *
+ * READING the agents is not administration (ADR-0036): `readScope` says which agents the caller may read, all of them for a
+ * PLATFORM_ADMIN or those that hold a role in a product the caller administers for a PRODUCT_ADMIN.
  */
 export class AgentAdministrationPolicy {
   check(actor: ActorRef, action: TargetlessAction): Check;
@@ -46,5 +47,15 @@ export class AgentAdministrationPolicy {
       return Err(new SelfAdministrationNotAllowedError());
     }
     return Ok(undefined);
+  }
+
+  /** Which agents the caller may read (ADR-0036). Reading adds no privilege, so there is no self ban; the roles are the actor's, loaded from Tasuke at every request. */
+  readScope(actor: ActorRef): Result<AgentReadScope, InsufficientRoleError> {
+    if (actor.type === 'AGENT') {
+      if (actor.platformAdmin) return Ok(AgentReadScope.unrestricted());
+      const administered = actor.memberships.filter((m) => m.role === 'PRODUCT_ADMIN').map((m) => m.productId);
+      if (administered.length > 0) return Ok(AgentReadScope.ofProducts(administered));
+    }
+    return Err(new InsufficientRoleError('PRODUCT_ADMIN'));
   }
 }

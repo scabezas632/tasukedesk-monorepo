@@ -44,15 +44,14 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
     it.each<[string, ActorRef]>([
       ['an AGENT', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
       ['a SUPERVISOR', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
-      ['a PRODUCT_ADMIN of the product', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
       ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
       ['a service, whatever its scopes', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
       ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
     ])('refuses %s, before the store is asked', async (_, actor) => {
       const id = await seed('Ada', PRODUCT);
       const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findById')];
-      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
-      expect(expectErr(await get.execute({ actor, agentId: id }), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
+      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
+      expect(expectErr(await get.execute({ actor, agentId: id }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
       for (const spy of asked) expect(spy).not.toHaveBeenCalled(); // so "not found" is no oracle for outsiders
     });
 
@@ -60,6 +59,53 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
       const id = await seed('Ada');
       expectOk(await list.execute({ actor: admin }));
       expectOk(await get.execute({ actor: { ...admin, agentId: id }, agentId: id }));
+    });
+  });
+
+  // ADR-0036: a PRODUCT_ADMIN reads the agents that hold a role in a product they administer, and nothing else of the platform.
+  describe('a PRODUCT_ADMIN', () => {
+    const productAdmin: ActorRef = { type: 'AGENT', agentId: 'pa', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    const seedBoth = async (): Promise<string> => {
+      const agent = expectOk(Agent.register({ displayName: 'Both' }, ctx));
+      expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
+      expectOk(agent.grantProductRole(OTHER_PRODUCT, 'SUPERVISOR', ctx));
+      expectOk(await repository.save(agent));
+      return agent.id;
+    };
+
+    it('must say which product to list: without a productId there is no scope (422 naming productId)', async () => {
+      await seed('Ada', PRODUCT);
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await list.execute({ actor: productAdmin }), InvalidListQueryError).field).toBe('productId');
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('lists the agents of their product, the id spelled however the caller did, and sees only the roles in their product', async () => {
+      const ada = await seed('Ada', PRODUCT);
+      await seed('Bob', OTHER_PRODUCT);
+      const both = await seedBoth();
+      const page = expectOk(await list.execute({ actor: productAdmin, productId: PRODUCT.toUpperCase() }));
+      expect(page.items.map((row) => row.id)).toEqual([both, ada]);
+      expect(page.items[0]?.memberships).toEqual([{ productId: PRODUCT, role: 'AGENT' }]); // the role in the other product is another tenant's
+    });
+
+    it('is refused a product they do not administer (403), whether or not it exists, before the store is asked', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      for (const productId of [OTHER_PRODUCT, '00000000-0000-7000-8000-0000000000cc']) {
+        expect(expectErr(await list.execute({ actor: productAdmin, productId }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
+      }
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('reads an agent that holds a role in their product, seeing only the roles there', async () => {
+      const both = await seedBoth();
+      expect(expectOk(await get.execute({ actor: productAdmin, agentId: both })).memberships).toEqual([{ productId: PRODUCT, role: 'AGENT' }]);
+    });
+
+    it.each(['an agent of another product', 'an agent with no role anywhere'])('does not find %s: 404, the same as an agent that does not exist', async (kind) => {
+      const id = kind === 'an agent of another product' ? await seed('Bob', OTHER_PRODUCT) : await seed('Nobody');
+      expectErr(await get.execute({ actor: productAdmin, agentId: id }), AgentNotFoundError);
+      expectErr(await get.execute({ actor: productAdmin, agentId: '00000000-0000-7000-8000-0000000000ff' }), AgentNotFoundError);
     });
   });
 

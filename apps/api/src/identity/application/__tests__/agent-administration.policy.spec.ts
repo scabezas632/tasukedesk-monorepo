@@ -65,22 +65,45 @@ describe('AgentAdministrationPolicy (role x action)', () => {
     expectOk(check(agent('admin', true), 'REGISTER_AGENT'));
   });
 
-  // Reading the agents is platform administration too (ADR-0017: only PLATFORM_ADMIN manages them). Whether a PRODUCT_ADMIN may read the agents of their own product
-  // is not settled by the docs, so it is refused here like any other administration of agents.
-  describe('reading the agents', () => {
-    it('is part of the administration: listing has no target, viewing names one', () => {
-      expect(ADMINISTRATION_ACTIONS).toEqual(expect.arrayContaining(['LIST_AGENTS', 'VIEW_AGENT']));
-      expectOk(check(agent('admin', true), 'LIST_AGENTS'));
-      expectOk(check(agent('admin', true), 'VIEW_AGENT', OTHER));
+  // Reading the agents (ADR-0036) is not an administration action: a PLATFORM_ADMIN reads them all, a PRODUCT_ADMIN reads those that hold a role in a product they administer.
+  describe('reading the agents (readScope)', () => {
+    const P1 = '00000000-0000-7000-8000-0000000000a1';
+    const P2 = '00000000-0000-7000-8000-0000000000a2';
+    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, platformAdmin: false, memberships, identities: [] });
+    const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', agentId: 'pa', platformAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
+
+    it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {
+      expect(ADMINISTRATION_ACTIONS).not.toContain('LIST_AGENTS');
+      expect(ADMINISTRATION_ACTIONS).not.toContain('VIEW_AGENT');
     });
 
-    it('is not banned on oneself: a read adds no privilege', () => {
-      expectOk(check(agent('admin', true), 'VIEW_AGENT', 'admin'));
-      expect(SELF_ACTIONS).not.toContain('VIEW_AGENT');
+    it('lets a platform admin read everything, unrestricted', () => {
+      const scope = expectOk(policy.readScope(agent('admin', true)));
+      expect([scope.unrestricted, scope.covers(P1), scope.sees(row([]))]).toEqual([true, true, true]);
+      expect(scope.view(row([{ productId: P2, role: 'AGENT' }])).memberships).toEqual([{ productId: P2, role: 'AGENT' }]);
     });
 
-    it.each(['LIST_AGENTS', 'VIEW_AGENT'] as const)('refuses %s to a PRODUCT_ADMIN, whatever the product', (action) => {
-      expect(expectErr(check(agent('a', false, 'PRODUCT_ADMIN'), action, OTHER), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
+    it('lets a PRODUCT_ADMIN read the agents of the products they administer, and only the roles in those products', () => {
+      const scope = expectOk(policy.readScope(productAdmin(P1)));
+      expect([scope.unrestricted, scope.covers(P1), scope.covers(P1.toUpperCase()), scope.covers(P2)]).toEqual([false, true, true, false]);
+      const both = row([{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'SUPERVISOR' }]);
+      expect([scope.sees(both), scope.sees(row([{ productId: P2, role: 'AGENT' }])), scope.sees(row([]))]).toEqual([true, false, false]);
+      expect(scope.view(both).memberships).toEqual([{ productId: P1, role: 'AGENT' }]);
+    });
+
+    it('does not take a role in the product to be the administration of it: only PRODUCT_ADMIN counts', () => {
+      expect(expectErr(policy.readScope({ type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: P1, role: 'SUPERVISOR' }], teamIds: [] }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
+    });
+
+    it.each<[string, ActorRef]>([
+      ['an agent without any role', agent('a', false)],
+      ['an AGENT', agent('a', false, 'AGENT')],
+      ['a SUPERVISOR', agent('a', false, 'SUPERVISOR')],
+      ['a contact', { type: 'CONTACT', contactId: 'c', productId: 'p-1', companyScope: false }],
+      ['a service', { type: 'SERVICE', productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:read'] }],
+      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ])('refuses %s', (_, actor) => {
+      expect(expectErr(policy.readScope(actor), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
     });
   });
 });

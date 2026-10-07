@@ -115,15 +115,90 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
     });
   });
 
-  // Whoever is not a platform admin is refused by the use case, on both routes, whatever their roles: the guard only authenticates (golden rule 9).
+  // The use case decides who reads, on both routes: the guard only authenticates (golden rule 9). A platform admin reads every agent; a PRODUCT_ADMIN the agents that hold a
+  // role in a product they administer (ADR-0036); everybody else is refused, whatever their roles.
   describe('who may', () => {
-    it('refuses every agent that is not a platform admin with a 403 INSUFFICIENT_ROLE, a PRODUCT_ADMIN included', async () => {
-      const { agentId: productAdmin } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Product Admin' }));
-      expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: productAdmin, productId: w.productA, role: 'PRODUCT_ADMIN' }));
-      for (const who of [w.agent(w.ada), w.agent(w.sam), w.agent(w.grace), w.agent(w.bob), await tokenOf(productAdmin)]) {
-        expect(w.problem(await list(who).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE', status: 403 });
+    it('refuses every agent that is no admin with a 403 INSUFFICIENT_ROLE', async () => {
+      for (const who of [w.agent(w.ada), w.agent(w.sam), w.agent(w.grace), w.agent(w.bob)]) {
+        expect(w.problem(await list(who, `?productId=${w.productA}`).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE', status: 403 });
         expect(w.problem(await get(who, w.ada).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE', status: 403 });
       }
+    });
+
+    describe('a PRODUCT_ADMIN of product A', () => {
+      let pa: Headers;
+      let paId: string;
+      let both: string; // an agent with a role in A and in B
+      beforeEach(async () => {
+        paId = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Product Admin' })).agentId;
+        expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: paId, productId: w.productA, role: 'PRODUCT_ADMIN' }));
+        both = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Both Products' })).agentId;
+        expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: both, productId: w.productA, role: 'AGENT' }));
+        expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: both, productId: w.productB, role: 'SUPERVISOR' }));
+        pa = await tokenOf(paId);
+      });
+
+      it('lists the agents of their product, and only the roles they hold there', async () => {
+        const page = await pageOf(pa, `?productId=${w.productA.toUpperCase()}`);
+        expect(page.items.map((i) => i.id)).toEqual([both, paId, w.sam, w.grace, w.ada]);
+        expect(page.items.find((i) => i.id === both)).toMatchObject({ memberships: [{ productId: w.productA, role: 'AGENT' }] }); // the SUPERVISOR role in B is not theirs to read
+        expect(JSON.stringify(page)).not.toContain(w.productB);
+      });
+
+      it('must say which product to list: 422 INVALID_LIST_QUERY naming productId', async () => {
+        const res = await list(pa).expect(422);
+        expect(w.problem(res)).toMatchObject({ code: 'INVALID_LIST_QUERY', status: 422 });
+        expect(JSON.stringify(res.body)).toContain('productId');
+      });
+
+      it('is refused a product they do not administer, one that is empty and one that does not exist alike: 403', async () => {
+        for (const productId of [w.productB, w.productEmpty, '00000000-0000-7000-8000-0000000000ee']) {
+          expect(w.problem(await list(pa, `?productId=${productId}`).expect(403))).toMatchObject({ code: 'INSUFFICIENT_ROLE', status: 403 });
+        }
+      });
+
+      it('pages through their product like a platform admin does', async () => {
+        const first = await pageOf(pa, `?productId=${w.productA}&limit=2`);
+        expect(first.items.map((i) => i.id)).toEqual([both, paId]);
+        const rest = await pageOf(pa, `?productId=${w.productA}&limit=10&cursor=${encodeURIComponent(first.nextCursor as string)}`);
+        expect(rest.items.map((i) => i.id)).toEqual([w.sam, w.grace, w.ada]);
+        expect(rest.nextCursor).toBeNull();
+      });
+
+      it('reads an agent of their product (any spelling of its id), as the contract says and without the roles elsewhere', async () => {
+        const res = await get(pa, both.toUpperCase()).expect(200);
+        expect(agentSchema.parse(res.body)).toEqual(res.body);
+        expect(res.body).toMatchObject({ id: both, memberships: [{ productId: w.productA, role: 'AGENT' }] });
+        await get(pa, w.ada).expect(200);
+      });
+
+      it('does not find an agent that holds no role in their product: 404 AGENT_NOT_FOUND, the same as for one that does not exist', async () => {
+        for (const id of [w.bob, w.root, '00000000-0000-7000-8000-0000000000ee']) {
+          expect(w.problem(await get(pa, id).expect(404))).toMatchObject({ code: 'AGENT_NOT_FOUND', status: 404 });
+        }
+      });
+
+      it('reads the products they administer, however many: a PRODUCT_ADMIN of A and B reads both', async () => {
+        expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: paId, productId: w.productB, role: 'PRODUCT_ADMIN' }));
+        expect((await pageOf(pa, `?productId=${w.productB}`)).items.map((i) => i.id)).toEqual([both, paId, w.bob]);
+        await get(pa, w.bob).expect(200);
+      });
+
+      it('reads, and nothing more: granting, revoking, the platform mark and deactivation stay with the platform admins', async () => {
+        const { agentId: target } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Target' }));
+        await w.as(w.http.put(`/v1/agents/${target}/roles/${w.productA}`), pa).send({ role: 'AGENT' }).expect(403);
+        await w.as(w.http.delete(`/v1/agents/${w.ada}/roles/${w.productA}`), pa).expect(403);
+        await w.as(w.http.put(`/v1/agents/${target}/platform-admin`), pa).expect(403);
+        await w.as(w.http.post(`/v1/agents/${w.ada}/deactivation`), pa).expect(403);
+        await w.as(w.http.post('/v1/agents'), pa).send({ displayName: 'Nope' }).expect(403);
+        expect((await get(owner, w.ada).expect(200)).body).toMatchObject({ active: true, memberships: [{ productId: w.productA, role: 'AGENT' }] });
+      });
+
+      it('says nothing personal: no e-mail, no subject at a provider', async () => {
+        expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId: w.ada, provider: 'google', subject: SECRET_SUBJECT }));
+        const text = JSON.stringify([(await list(pa, `?productId=${w.productA}`).expect(200)).body, (await get(pa, w.ada).expect(200)).body]);
+        expect(text).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}`));
+      });
     });
 
     it('does not tell an outsider whether an agent exists: the policy answers before the store is asked', async () => {

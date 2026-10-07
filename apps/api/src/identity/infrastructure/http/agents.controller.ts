@@ -33,7 +33,7 @@ type RolePath = z.infer<typeof rolePath>;
 const toWire = (row: AgentRow): Agent => ({ ...row, memberships: row.memberships.map((m) => ({ ...m })), identities: row.identities.map((i) => ({ ...i })) });
 
 /**
- * The administration of agents over HTTP (ADR-0016, ADR-0017): platform administration, so every route is an agent's (a Tasuke access token) and the use case decides
+ * The administration of agents over HTTP (ADR-0016, ADR-0017): platform administration (reading is open to a PRODUCT_ADMIN for the agents of their product, ADR-0036), so every route is an agent's (a Tasuke access token) and the use case decides
  * who may (golden rule 9): the guard only authenticates. An adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err`
  * into a problem (`orProblem`); nothing here knows a rule of the domain. What is read has no personal data: see `agentSchema`.
  */
@@ -76,7 +76,7 @@ export class AgentsController {
     orProblem(await this.linkAgentIdentity.execute({ actor, agentId: path.id, provider: body.provider, subject: body.subject }));
   }
 
-  /** The agents, newest first, a page at a time, optionally those that hold a role in a product. Platform admins only: 403 for any other agent. */
+  /** The agents, newest first, a page at a time, optionally those that hold a role in a product. A platform admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(agentListSchema)
@@ -93,7 +93,7 @@ export class AgentsController {
     return { items: page.items.map(toWire), nextCursor: page.nextCursor };
   }
 
-  /** One agent. Platform admins only; the id may be spelled in any case, and what is not an agent's id is a 404. */
+  /** One agent. A platform admin reads any; a PRODUCT_ADMIN one that holds a role in a product they administer, and only its roles there (ADR-0036); any other agent is a 404, as is an id that is not an agent's. The id may be spelled in any case. */
   @Get(':id')
   @UseGuards(AgentAuthGuard)
   @ApiOk(agentSchema)

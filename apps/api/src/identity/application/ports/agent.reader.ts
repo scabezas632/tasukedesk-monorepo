@@ -2,7 +2,7 @@ import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 
 /**
- * What a platform admin reads of an agent: who they are, whether they are active, the platform mark, their role in each product and WHICH providers they are
+ * What a platform admin (or a PRODUCT_ADMIN, for the agents of their product and cut to it: ADR-0036) reads of an agent: who they are, whether they are active, the platform mark, their role in each product and WHICH providers they are
  * linked at. Not the e-mail (personal data of the agent, kept only to map Slack users: ADR-0017) and not the subject at a provider (opaque and possibly personal:
  * `LinkedIdentity`), which the store does not even read.
  */
