@@ -108,7 +108,11 @@ flujo o temas (ADR-0017). La política responde antes de leer nada, así que un 
 | `GET /v1/products/:productId/teams` | `ListTeams` | 200, página de `Team` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista). Cada equipo dice nombre, nivel, si es la mesa de ayuda y sus miembros **por id de agente**, nunca por nombre (los nombres los lee solo el administrador de plataforma). Mismo cursor, el más nuevo primero |
 | `GET /v1/teams/:teamId` | `GetTeam` | 200 `Team` | `PRODUCT_ADMIN` del producto del equipo; 404 `TEAM_NOT_FOUND`. Los equipos se leen y se cambian por su propio id (los casos de uso de equipos lo usan y de él sale el producto), así que el producto se resuelve leyendo el equipo primero: un ajeno distingue un equipo que existe de uno que no (dos ids imposibles de adivinar) |
 
-Todavía sin rutas HTTP: los miembros y el nivel de un equipo, estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `POST /v1/teams/:teamId/members` | `AddTeamMember` | 204 | `PRODUCT_ADMIN` del producto del equipo. `{ agentId }`, cuerpo estricto, el id en cualquier capitalización. El agente tiene al menos `AGENT` en el producto: si no, 422 `MEMBER_NOT_IN_PRODUCT`, la misma respuesta para un agente que no existe o está inactivo (no se dice quién existe); 409 `TEAM_MEMBER_ALREADY_EXISTS` si ya pertenece |
+| `DELETE /v1/teams/:teamId/members/:agentId` | `RemoveTeamMember` | 204 | `PRODUCT_ADMIN` del producto del equipo; 404 `TEAM_NOT_FOUND` o `TEAM_MEMBER_NOT_FOUND` |
+| `PUT /v1/teams/:teamId/level` | `ChangeTeamLevel` | 204 | `PRODUCT_ADMIN` del producto del equipo. `{ level }` (ADR-0025): el mismo nivel no escribe nada; pasar a 1 con mesa de ayuda existente es 409 `HELP_DESK_ALREADY_EXISTS`, y una mesa de ayuda con tickets no sale del nivel 1 (409 `TEAM_OWNS_TICKETS`) |
+
+Todavía sin rutas HTTP: estados, flujos, temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

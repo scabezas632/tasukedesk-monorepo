@@ -6,6 +6,7 @@
  */
 import type {
   AccessToken,
+  AddTeamMemberRequest,
   Agent,
   AgentCreated,
   AgentList,
@@ -14,6 +15,7 @@ import type {
   ApiKeyList,
   ApiKeysListParams,
   AssignTicketRequest,
+  ChangeTeamLevelRequest,
   ConfigureCustomerIdentityRequest,
   CreateApiKeyRequest,
   CreateProductRequest,
@@ -705,6 +707,101 @@ export const teamsGet = async (teamId: string, options?: Parameters<typeof tasuk
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTeamsChangeLevelUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/teams/${teamId}/level`
+}
+
+export const teamsChangeLevel = async (teamId: string,
+    changeTeamLevelRequest: ChangeTeamLevelRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getTeamsChangeLevelUrl(teamId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeTeamLevelRequest)
+  }
+);}
+
+
+
+export const getTeamsAddMemberUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/teams/${teamId}/members`
+}
+
+export const teamsAddMember = async (teamId: string,
+    addTeamMemberRequest: AddTeamMemberRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getTeamsAddMemberUrl(teamId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addTeamMemberRequest)
+  }
+);}
+
+
+
+export const getTeamsRemoveMemberUrl = (teamId: string,
+    agentId: string,) => {
+
+
+
+
+  return `/v1/teams/${teamId}/members/${agentId}`
+}
+
+export const teamsRemoveMember = async (teamId: string,
+    agentId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getTeamsRemoveMemberUrl(teamId,agentId),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }

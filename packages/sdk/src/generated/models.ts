@@ -21,6 +21,11 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+export interface AddTeamMemberRequest {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+}
+
 export type AgentIdentitiesItem = {
   provider: string;
 };
@@ -286,6 +291,14 @@ export interface ApiKeyList {
 export interface AssignTicketRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
+}
+
+export interface ChangeTeamLevelRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  level: number;
 }
 
 export type ConfigureCustomerIdentityRequestAlgorithmsItem = typeof ConfigureCustomerIdentityRequestAlgorithmsItem[keyof typeof ConfigureCustomerIdentityRequestAlgorithmsItem];

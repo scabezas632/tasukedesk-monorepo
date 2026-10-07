@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
+/** A level: a whole number of at least 1; 1 is the help desk (ADR-0025). The domain bounds it the same way (`apps/api/test/teams-contract-limits.spec.ts`). */
+const level = z.number().int().min(1);
 
 /**
  * What a PRODUCT_ADMIN reads of a team (ADR-0017, ADR-0019): its name, its level (1 is the help desk, ADR-0025), whether it is the help desk, and who belongs to it BY AGENT
@@ -26,9 +28,23 @@ export type TeamList = z.infer<typeof teamListSchema>;
  * each one checked to hold a role in the product, so nothing else rides along. The name is trimmed as the domain keeps it; `apps/api/test/teams-contract-limits.spec.ts` ties
  * its limit to the domain's.
  */
-export const createTeamRequestSchema = z.strictObject({ name: z.string().trim().min(1).max(100), level: z.number().int().min(1) }).meta({ id: 'CreateTeamRequest' });
+export const createTeamRequestSchema = z.strictObject({ name: z.string().trim().min(1).max(100), level }).meta({ id: 'CreateTeamRequest' });
 export type CreateTeamRequest = z.infer<typeof createTeamRequestSchema>;
 
 /** What creating a team answers: its id. */
 export const teamCreatedSchema = z.object({ id }).meta({ id: 'TeamCreated' });
 export type TeamCreated = z.infer<typeof teamCreatedSchema>;
+
+/**
+ * `POST /v1/teams/:teamId/members` (ADR-0017): a PRODUCT_ADMIN adds an agent to the team. The agent must hold at least AGENT in the product of the team (422
+ * `MEMBER_NOT_IN_PRODUCT`: an agent that does not exist or is inactive is the same answer). STRICT: the team is the path's. The id is a UUID in any letter case.
+ */
+export const addTeamMemberRequestSchema = z.strictObject({ agentId: id }).meta({ id: 'AddTeamMemberRequest' });
+export type AddTeamMemberRequest = z.infer<typeof addTeamMemberRequestSchema>;
+
+/**
+ * `PUT /v1/teams/:teamId/level` (ADR-0025): a PRODUCT_ADMIN moves the team to another level. The level 1 is the help desk, of which a product has exactly one (409
+ * `HELP_DESK_ALREADY_EXISTS`), and a help desk that owns tickets cannot leave it (409 `TEAM_OWNS_TICKETS`). The same level writes nothing. STRICT.
+ */
+export const changeTeamLevelRequestSchema = z.strictObject({ level }).meta({ id: 'ChangeTeamLevelRequest' });
+export type ChangeTeamLevelRequest = z.infer<typeof changeTeamLevelRequestSchema>;

@@ -23,8 +23,8 @@ export { agentCreatedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, 
 export type { Agent, AgentCreated, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, Me, RegisterAgentRequest } from './identity.js';
 export { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from './products.js';
 export type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from './products.js';
-export { createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from './teams.js';
-export type { CreateTeamRequest, ListTeamsQuery, Team, TeamCreated, TeamList } from './teams.js';
+export { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from './teams.js';
+export type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, ListTeamsQuery, Team, TeamCreated, TeamList } from './teams.js';
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,

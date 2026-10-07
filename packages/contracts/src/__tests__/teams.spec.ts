@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from '../index.js';
+import { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -72,5 +72,47 @@ describe('createTeamRequestSchema (POST /v1/products/:productId/teams, ADR-0019,
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(createTeamRequestSchema)?.id).toBe('CreateTeamRequest');
+  });
+});
+
+describe('addTeamMemberRequestSchema (POST /v1/teams/:teamId/members, ADR-0017)', () => {
+  it('takes the id of the agent, in any letter case, and nothing else', () => {
+    expect(addTeamMemberRequestSchema.parse({ agentId: ID })).toEqual({ agentId: ID });
+    expect(addTeamMemberRequestSchema.parse({ agentId: ID.toUpperCase() }).agentId).toBe(ID.toUpperCase());
+  });
+
+  it.each([
+    ['no agent', {}],
+    ['an agent that is not a UUID', { agentId: 'ada@example.test' }],
+    ['an agent that is not text', { agentId: 7 }],
+    ['a team in the body', { agentId: ID, teamId: PRODUCT }],
+    ['a role in the body', { agentId: ID, role: 'AGENT' }],
+  ])('refuses %s', (_, request) => {
+    expect(addTeamMemberRequestSchema.safeParse(request).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(addTeamMemberRequestSchema)?.id).toBe('AddTeamMemberRequest');
+  });
+});
+
+describe('changeTeamLevelRequestSchema (PUT /v1/teams/:teamId/level, ADR-0025)', () => {
+  it('takes a level of 1 (the help desk) or more', () => {
+    expect(changeTeamLevelRequestSchema.parse({ level: 1 })).toEqual({ level: 1 });
+    expect(changeTeamLevelRequestSchema.parse({ level: 3 })).toEqual({ level: 3 });
+  });
+
+  it.each([
+    ['no level', {}],
+    ['a level of zero', { level: 0 }],
+    ['a level that is not a whole number', { level: 1.5 }],
+    ['a level that is text', { level: '2' }],
+    ['a name in the body', { level: 2, name: 'Other' }],
+  ])('refuses %s', (_, request) => {
+    expect(changeTeamLevelRequestSchema.safeParse(request).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(changeTeamLevelRequestSchema)?.id).toBe('ChangeTeamLevelRequest');
   });
 });
