@@ -3,6 +3,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsController } from './infrastructure/http/products.controller.js';
 import { StatusesController } from './infrastructure/http/statuses.controller.js';
 import { WorkflowsController } from './infrastructure/http/workflows.controller.js';
+import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { ProductsModule } from './products.module.js';
 
@@ -12,6 +13,6 @@ import { ProductsModule } from './products.module.js';
  */
 @Module({
   imports: [IdentityModule, ProductsModule],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, TopicsController],
 })
 export class ProductsHttpModule {}

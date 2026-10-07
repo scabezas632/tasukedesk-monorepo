@@ -2,11 +2,13 @@ import { Product } from '../../src/products/domain/product.js';
 import { StatusCatalog } from '../../src/products/domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../../src/products/domain/status-catalog.repository.js';
 import { Team } from '../../src/products/domain/team.js';
+import { Topic } from '../../src/products/domain/topic.js';
+import type { TopicRepository } from '../../src/products/domain/topic.repository.js';
 import { Workflow } from '../../src/products/domain/workflow.js';
 import type { WorkflowRepository } from '../../src/products/domain/workflow.repository.js';
 import type { TeamRepository } from '../../src/products/domain/team.repository.js';
 import type { ProductRepository } from '../../src/products/domain/product.repository.js';
-import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, WORKFLOW_REPOSITORY } from '../../src/products/products.tokens.js';
+import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, TOPIC_REPOSITORY, WORKFLOW_REPOSITORY } from '../../src/products/products.tokens.js';
 import { Agent } from '../../src/identity/domain/agent.js';
 import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
 import { ApiKey } from '../../src/identity/domain/api-key.js';
@@ -31,6 +33,7 @@ export const LETTERED_ADMIN = '00000000-0000-7000-8000-00000000ab02';
 export const LETTERED_KEY = '00000000-0000-7000-8000-00000000ab03';
 export const LETTERED_PRODUCT = '00000000-0000-7000-8000-00000000ab04';
 export const LETTERED_TEAM = '00000000-0000-7000-8000-00000000ab05';
+export const LETTERED_TOPIC = '00000000-0000-7000-8000-00000000ab07';
 export const LETTERED_STATUS = '00000000-0000-7000-8000-00000000ab06';
 
 /** Stores an active agent under that id (through the real repository) and answers the headers of its access token. */
@@ -84,4 +87,9 @@ export async function storeWorkflow(app: TestApp, productId: string): Promise<Re
   expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(seeded.catalog));
   expectOk(await app.get<WorkflowRepository>(WORKFLOW_REPOSITORY).save(Workflow.seedDefault(productId, seeded.ids, seeded.catalog, ctx)));
   return { ...seeded.ids };
+}
+
+/** Stores an active topic of a product under that id (through the real repository). */
+export async function storeTopic(app: TestApp, id: string, productId: string, name: string): Promise<void> {
+  expectOk(await app.get<TopicRepository>(TOPIC_REPOSITORY).save(Topic.fromSnapshot({ id, version: 0, productId, name, archived: false })));
 }

@@ -126,7 +126,12 @@ Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id
 
 | `POST /v1/products/:productId/workflow-versions` | `PublishWorkflowVersion` | 201 `{ number }` | `PRODUCT_ADMIN` del producto. `{ basedOnVersion, transitions }`, cuerpo estricto: el grafo **completo** (no un delta) y la versión que se editó; el número lo pone el sistema (la siguiente) y las versiones anteriores no se tocan (ADR-0020, ADR-0027). 409 `CONCURRENT_MODIFICATION` si esa ya no es la vigente (otro administrador publicó antes). 422: `TRANSITION_STATUS_NOT_AVAILABLE` (arista a un estado archivado o que no es del producto), `SOLVED_TRANSITION_REQUIRES_VALIDATOR` (todo camino a `SOLVED` lleva `NO_OPEN_ESCALATIONS`, regla de oro 6), `REOPEN_STATUS_NOT_REFERENCED` (la versión referencia el estado con rol `REOPEN`, ADR-0035), `INVALID_WORKFLOW_DATA` (grafo mal formado o equipos de otro producto). Cada arista admite como mucho 100 equipos (un tope del cable, no del dominio) |
 
-Todavía sin rutas HTTP: temas, empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
+| `POST /v1/products/:productId/topics` | `AddTopic` | 201 `{ id }` | `PRODUCT_ADMIN` del producto. `{ name }`, cuerpo estricto: la lista plana de temas del producto (ADR-0020); 409 `TOPIC_NAME_TAKEN` si un tema activo ya tiene el nombre (sin distinguir mayúsculas; uno archivado libera el suyo). El nombre es texto libre y no se audita |
+| `GET /v1/products/:productId/topics` | `ListTopics` | 200, página de `Topic` | `PRODUCT_ADMIN` del producto (403 a los demás aunque el producto no exista). Los temas, los archivados también y marcados como tales (no hay un filtro: los documentos no lo piden), el más nuevo primero. Mismo cursor |
+| `PUT /v1/topics/:topicId/name` | `RenameTopic` | 204 | `PRODUCT_ADMIN` del producto del tema (el tema se lee primero: de él sale el producto). `{ name }`; los tickets conservan el mismo id; el mismo nombre no escribe nada; 409 `TOPIC_NAME_TAKEN` o `TOPIC_ARCHIVED`; 404 `TOPIC_NOT_FOUND` |
+| `POST /v1/topics/:topicId/archive` | `ArchiveTopic` | 204 | `PRODUCT_ADMIN` del producto del tema. Los temas no se borran (los tickets siguen apuntándoles) y archivar es idempotente; 404 `TOPIC_NOT_FOUND` |
+
+Todavía sin rutas HTTP: empresas y contactos (siguen en esta slice); el panel y el widget (8c y 8d).
 
 ## Consultas
 

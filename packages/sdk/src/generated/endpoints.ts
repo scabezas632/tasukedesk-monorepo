@@ -8,6 +8,7 @@ import type {
   AccessToken,
   AddStatusRequest,
   AddTeamMemberRequest,
+  AddTopicRequest,
   Agent,
   AgentCreated,
   AgentList,
@@ -40,6 +41,7 @@ import type {
   ReadinessStatus,
   RegisterAgentRequest,
   RenameStatusRequest,
+  RenameTopicRequest,
   SetDefaultNewStatusRequest,
   StatusCatalog,
   StatusCreated,
@@ -55,6 +57,9 @@ import type {
   TicketTransition,
   TicketView,
   TicketsListParams,
+  TopicCreated,
+  TopicList,
+  TopicsListParams,
   TransitionTicketRequest,
   WorkflowVersion,
   WorkflowVersionList,
@@ -857,6 +862,72 @@ return tasukeFetch<TeamCreated>(getTeamsCreateUrl(productId),
 
 
 
+export const getTopicsListUrl = (productId: string,
+    params?: TopicsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${productId}/topics?${stringifiedParams}` : `/v1/products/${productId}/topics`
+}
+
+export const topicsList = async (productId: string,
+    params?: TopicsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TopicList> => {
+
+  return tasukeFetch<TopicList>(getTopicsListUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTopicsAddUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${productId}/topics`
+}
+
+export const topicsAdd = async (productId: string,
+    addTopicRequest: AddTopicRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TopicCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TopicCreated>(getTopicsAddUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addTopicRequest)
+  }
+);}
+
+
+
 export const getWorkflowsListUrl = (productId: string,
     params?: WorkflowsListParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1365,5 +1436,62 @@ return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(transitionTicketRequest)
+  }
+);}
+
+
+
+export const getTopicsArchiveUrl = (topicId: string,) => {
+
+
+
+
+  return `/v1/topics/${topicId}/archive`
+}
+
+export const topicsArchive = async (topicId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getTopicsArchiveUrl(topicId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getTopicsRenameUrl = (topicId: string,) => {
+
+
+
+
+  return `/v1/topics/${topicId}/name`
+}
+
+export const topicsRename = async (topicId: string,
+    renameTopicRequest: RenameTopicRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getTopicsRenameUrl(topicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renameTopicRequest)
   }
 );}

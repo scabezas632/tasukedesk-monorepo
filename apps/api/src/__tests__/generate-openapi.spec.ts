@@ -218,6 +218,10 @@ describe('generateOpenApi', () => {
       ['/v1/products/{productId}/workflow-versions', 'get', 'workflowsList', '200', 'WorkflowVersionList', ['401', '403', '422', '500']],
       ['/v1/products/{productId}/workflow-versions/{number}', 'get', 'workflowsRead', '200', 'WorkflowVersion', ['401', '403', '404', '422', '500']],
       ['/v1/products/{productId}/workflow-versions', 'post', 'workflowsPublish', '201', 'WorkflowVersionPublished', ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/topics', 'post', 'topicsAdd', '201', 'TopicCreated', ['401', '403', '404', '409', '422', '500']],
+      ['/v1/products/{productId}/topics', 'get', 'topicsList', '200', 'TopicList', ['401', '403', '422', '500']],
+      ['/v1/topics/{topicId}/name', 'put', 'topicsRename', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/topics/{topicId}/archive', 'post', 'topicsArchive', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members', 'post', 'teamsAddMember', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/teams/{teamId}/members/{agentId}', 'delete', 'teamsRemoveMember', '204', null, ['401', '403', '404', '422', '500']],
       ['/v1/teams/{teamId}/level', 'put', 'teamsChangeLevel', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -236,7 +240,7 @@ describe('generateOpenApi', () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     it('never declares the URL of the key set in what a product is', async () => {
