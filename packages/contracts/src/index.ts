@@ -25,6 +25,8 @@ export { configureCustomerIdentityRequestSchema, createProductRequestSchema, lis
 export type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from './products.js';
 export { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema, workflowVersionSummarySchema } from './workflows.js';
 export type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
+export { addTopicRequestSchema, listTopicsQuerySchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
+export type { AddTopicRequest, ListTopicsQuery, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
 export { addStatusRequestSchema, renameStatusRequestSchema, setDefaultNewStatusRequestSchema, statusCatalogSchema, statusCreatedSchema, statusSchema } from './statuses.js';
 export type { AddStatusRequest, RenameStatusRequest, SetDefaultNewStatusRequest, Status, StatusCatalog, StatusCreated } from './statuses.js';
 export { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, teamCreatedSchema, teamListSchema, teamSchema } from './teams.js';
