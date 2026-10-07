@@ -28,6 +28,11 @@ export class InMemoryTopicRepository implements TopicRepository {
     return Promise.resolve(Ok(undefined));
   }
 
+  /** What is stored, as snapshots: the source of the in-memory reader. */
+  snapshots(): TopicSnapshot[] {
+    return [...this.rows.values()].map((row) => ({ ...row }));
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;

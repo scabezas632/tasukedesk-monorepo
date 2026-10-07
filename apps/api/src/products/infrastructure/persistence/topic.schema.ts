@@ -29,3 +29,5 @@ export const TopicSchema = new Schema<TopicDoc>(
 // creations (or renames) of one name impossible: the loser fails with a duplicate key.
 export const TOPIC_NAME_INDEX_KEY = { productId: 1, nameKey: 1 } as const;
 TopicSchema.index(TOPIC_NAME_INDEX_KEY, { unique: true, partialFilterExpression: { archived: false } });
+// The list of the topics of a product, newest first: keyset pages on the id, so the index ends in the order of the page (a page reads in order and stops at the limit).
+TopicSchema.index({ productId: 1, _id: -1 });
