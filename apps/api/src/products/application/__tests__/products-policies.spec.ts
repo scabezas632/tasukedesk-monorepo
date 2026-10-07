@@ -4,6 +4,7 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductCreationPolicy } from '../product-creation.policy.js';
+import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 import { TeamAdministrationPolicy } from '../team-administration.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -63,6 +64,35 @@ describe.each([
 
   it('compares product ids as text, so a prefix or a case variant of the product id is another product', () => {
     const actor = agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] });
+    expectErr(policy.check(actor, PRODUCT.toUpperCase()), ProductAdministrationNotAllowedError);
+    expectErr(policy.check(actor, PRODUCT.slice(0, -1)), ProductAdministrationNotAllowedError);
+  });
+});
+
+// ADR-0038: reading the configuration of a product is open to everybody who holds a role in it; changing it is not (above).
+describe('ProductMemberReadPolicy (ADR-0038: any role in the product reads its configuration)', () => {
+  const policy = new ProductMemberReadPolicy();
+
+  it.each([
+    ['an AGENT of the product', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'allowed'],
+    ['a SUPERVISOR of the product', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'allowed'],
+    ['a PRODUCT_ADMIN of the product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['an AGENT of the product who is also a platform admin', agent({ platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'allowed'],
+    ['an AGENT of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'AGENT' }] }), 'denied'],
+    ['a PRODUCT_ADMIN of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
+    ['a platform admin without a membership (the mark gives no access to a product, ADR-0017)', agent({ platformAdmin: true }), 'denied'],
+    ['an agent without roles', agent(), 'denied'],
+    ['a service, whatever its scopes', service, 'denied'],
+    ['a contact', contact, 'denied'],
+    ['the system', system, 'denied'],
+  ])('%s is %s', (_, actor, expected) => {
+    const result = policy.check(actor, PRODUCT);
+    if (expected === 'allowed') expectOk(result);
+    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
+  });
+
+  it('compares product ids as text, so a prefix or a case variant of the product id is another product', () => {
+    const actor = agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] });
     expectErr(policy.check(actor, PRODUCT.toUpperCase()), ProductAdministrationNotAllowedError);
     expectErr(policy.check(actor, PRODUCT.slice(0, -1)), ProductAdministrationNotAllowedError);
   });

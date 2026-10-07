@@ -16,7 +16,7 @@ export interface GetProductQuery {
 export type GetProductError = ProductAdministrationNotAllowedError | ProductNotFoundError;
 
 /**
- * One product, as `ProductReadPolicy` lets the actor read it. The policy runs first, so "not found" is no oracle for outsiders; the id is the caller's text, so any spelling
+ * One product, as `ProductReadPolicy` lets the actor read it (how it verifies its customers only for its administrators, ADR-0038). The policy runs first, so "not found" is no oracle for outsiders; the id is the caller's text, so any spelling
  * of a valid id finds the product, a value that is not an id never reaches the store, and the error never repeats what was typed.
  */
 export class GetProduct {
@@ -30,6 +30,8 @@ export class GetProduct {
     const allowed = this.policy.check(query.actor, id ?? query.productId);
     if (allowed.isErr()) return allowed;
     const found = id === undefined ? undefined : await this.reader.findById(id);
-    return found?.isSome() === true ? Ok(found.unwrap()) : Err(new ProductNotFoundError(id ?? 'unknown'));
+    if (found?.isSome() !== true) return Err(new ProductNotFoundError(id ?? 'unknown'));
+    const row = found.unwrap();
+    return Ok(this.policy.readsCustomerIdentity(query.actor, row.id) ? row : { ...row, customerIdentity: null });
   }
 }

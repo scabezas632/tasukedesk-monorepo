@@ -8,7 +8,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { GetStatusCatalog } from '../get-status-catalog.js';
-import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
@@ -21,8 +21,7 @@ const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
 });
 
 /**
- * Reading the status catalog (ADR-0017, ADR-0027): the statuses are configuration of the product, so they are read by whoever may configure it, a PRODUCT_ADMIN of the
- * product. The catalog is one aggregate per product (never a list to page), so it is read through its repository; the policy answers before the store is asked.
+ * Reading the status catalog (ADR-0017, ADR-0027): the statuses are configuration of the product, so they are read by everybody who holds a role in the product (ADR-0038). The catalog is one aggregate per product (never a list to page), so it is read through its repository; the policy answers before the store is asked.
  */
 describe('reading the status catalog: GetStatusCatalog', () => {
   let catalogs: InMemoryStatusCatalogRepository;
@@ -30,7 +29,7 @@ describe('reading the status catalog: GetStatusCatalog', () => {
 
   beforeEach(async () => {
     catalogs = new InMemoryStatusCatalogRepository();
-    get = new GetStatusCatalog(catalogs, new ProductConfigurationPolicy());
+    get = new GetStatusCatalog(catalogs, new ProductMemberReadPolicy());
     const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'seed' } });
     expectOk(await catalogs.save(StatusCatalog.seed(PRODUCT, ctx).catalog));
   });
@@ -49,9 +48,11 @@ describe('reading the status catalog: GetStatusCatalog', () => {
     expect(expectOk(await get.execute({ actor: agentWith([PRODUCT, 'PRODUCT_ADMIN']), productId: PRODUCT.toUpperCase() })).productId).toBe(PRODUCT);
   });
 
+  it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR'], ['a PRODUCT_ADMIN', 'PRODUCT_ADMIN']])('answers the catalog to %s of the product (ADR-0038)', async (_, role) => {
+    expect(expectOk(await get.execute({ actor: agentWith([PRODUCT, role]), productId: PRODUCT })).statuses).toHaveLength(7);
+  });
+
   it.each<[string, ActorRef]>([
-    ['an AGENT of the product', agentWith([PRODUCT, 'AGENT'])],
-    ['a SUPERVISOR of the product', agentWith([PRODUCT, 'SUPERVISOR'])],
     ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
     ['a platform admin without a membership', { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] }],
     ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-00000000ad02', scopes: ['tickets:read'] }],

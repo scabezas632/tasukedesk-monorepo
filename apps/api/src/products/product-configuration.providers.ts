@@ -13,6 +13,7 @@ import { ArchiveTopic } from './application/archive-topic.js';
 import { ConfigureCustomerIdentity } from './application/configure-customer-identity.js';
 import { GetStatusCatalog } from './application/get-status-catalog.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
+import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
 import { RenameStatus } from './application/rename-status.js';
 import { RenameTopic } from './application/rename-topic.js';
@@ -90,8 +91,8 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: GetStatusCatalog,
-    useFactory: (catalogs: StatusCatalogRepository, policy: Config['policy']) => new GetStatusCatalog(catalogs, policy),
-    inject: [STATUS_CATALOG_REPOSITORY, ProductConfigurationPolicy],
+    useFactory: (catalogs: StatusCatalogRepository, policy: ProductMemberReadPolicy) => new GetStatusCatalog(catalogs, policy),
+    inject: [STATUS_CATALOG_REPOSITORY, ProductMemberReadPolicy],
   },
   {
     provide: ConfigureCustomerIdentity,

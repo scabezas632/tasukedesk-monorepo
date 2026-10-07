@@ -14,7 +14,7 @@ import { WorkflowVersionNotFoundError } from '../../domain/workflow.errors.js';
 import { Workflow } from '../../domain/workflow.js';
 import { GetWorkflowVersion } from '../get-workflow-version.js';
 import { ListWorkflowVersions } from '../list-workflow-versions.js';
-import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
@@ -28,8 +28,8 @@ const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
 const adminOfProduct = agentWith([PRODUCT, 'PRODUCT_ADMIN']);
 
 /**
- * Reading the workflow versions (ADR-0017, ADR-0027): the flow is configuration of the product, so it is read by whoever may configure it, a PRODUCT_ADMIN of the product.
- * The platform mark does not run a product it has no membership in, and AGENT and SUPERVISOR read no configuration. The policy answers before the store is asked.
+ * Reading the workflow versions (ADR-0017, ADR-0027): the flow is configuration of the product, so it is read by everybody who holds a role in the product (ADR-0038: tickets keep
+ * the version they were created with). The platform mark does not run a product it has no membership in. The policy answers before the store is asked.
  */
 describe('reading the workflow versions: ListWorkflowVersions and GetWorkflowVersion', () => {
   let repository: InMemoryWorkflowRepository;
@@ -41,7 +41,7 @@ describe('reading the workflow versions: ListWorkflowVersions and GetWorkflowVer
   beforeEach(() => {
     repository = new InMemoryWorkflowRepository();
     reader = new InMemoryWorkflowReader(repository);
-    const policy = new ProductConfigurationPolicy();
+    const policy = new ProductMemberReadPolicy();
     list = new ListWorkflowVersions(reader, policy);
     get = new GetWorkflowVersion(reader, policy);
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
@@ -58,9 +58,14 @@ describe('reading the workflow versions: ListWorkflowVersions and GetWorkflowVer
   };
 
   describe('who may', () => {
+    it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR']])('answers every version, in a list and by number, to %s of the product (ADR-0038)', async (_, role) => {
+      await seed(PRODUCT, 1);
+      const actor = agentWith([PRODUCT, role]);
+      expect(expectOk(await list.execute({ actor, productId: PRODUCT })).items.map((row) => row.number)).toEqual([2, 1]);
+      expect(expectOk(await get.execute({ actor, productId: PRODUCT, number: '1' })).number).toBe(1);
+    });
+
     it.each<[string, ActorRef]>([
-      ['an AGENT of the product', agentWith([PRODUCT, 'AGENT'])],
-      ['a SUPERVISOR of the product', agentWith([PRODUCT, 'SUPERVISOR'])],
       ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
       ['a platform admin without a membership', { type: 'AGENT', agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
       ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
@@ -68,7 +73,7 @@ describe('reading the workflow versions: ListWorkflowVersions and GetWorkflowVer
     ])('refuses %s, before the store is asked', async (_, actor) => {
       await seed();
       const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findVersion')];
-      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
       expectErr(await get.execute({ actor, productId: PRODUCT, number: '1' }), ProductAdministrationNotAllowedError);
       for (const spy of asked) expect(spy).not.toHaveBeenCalled();
     });

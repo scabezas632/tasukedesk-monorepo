@@ -13,7 +13,7 @@ import { TeamNotFoundError } from '../../domain/team.errors.js';
 import { Team } from '../../domain/team.js';
 import { GetTeam } from '../get-team.js';
 import { ListTeams } from '../list-teams.js';
-import { TeamAdministrationPolicy } from '../team-administration.policy.js';
+import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
@@ -28,8 +28,8 @@ const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
 const adminOfProduct = agentWith([PRODUCT, 'PRODUCT_ADMIN']);
 
 /**
- * Reading the teams (ADR-0017): teams are configuration of the product, so they are read by whoever may configure it: a PRODUCT_ADMIN of the product. The platform mark
- * does not run a product it has no membership in, and AGENT and SUPERVISOR read no configuration. The policy answers before the store is asked.
+ * Reading the teams (ADR-0017): teams are configuration of the product, so they are read by everybody who holds a role in it (ADR-0038). The platform mark
+ * does not run a product it has no membership in. The policy answers before the store is asked.
  */
 describe('reading the teams: ListTeams and GetTeam', () => {
   let repository: InMemoryTeamRepository;
@@ -41,7 +41,7 @@ describe('reading the teams: ListTeams and GetTeam', () => {
   beforeEach(() => {
     repository = new InMemoryTeamRepository();
     reader = new InMemoryTeamReader(repository);
-    const policy = new TeamAdministrationPolicy();
+    const policy = new ProductMemberReadPolicy();
     list = new ListTeams(reader, policy);
     get = new GetTeam(reader, policy);
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
@@ -55,8 +55,6 @@ describe('reading the teams: ListTeams and GetTeam', () => {
 
   describe('who may', () => {
     it.each<[string, ActorRef]>([
-      ['an AGENT of the product', agentWith([PRODUCT, 'AGENT'])],
-      ['a SUPERVISOR of the product', agentWith([PRODUCT, 'SUPERVISOR'])],
       ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
       ['a platform admin without a membership', { type: 'AGENT', agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
       ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
@@ -64,8 +62,15 @@ describe('reading the teams: ListTeams and GetTeam', () => {
     ])('refuses %s, before the store is asked about the product', async (_, actor) => {
       await seed('Mesa de ayuda', 1);
       const asked = vi.spyOn(reader, 'page');
-      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
       expect(asked).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR']])('answers the teams, in a list and by id, to %s of the product (ADR-0038)', async (_, role) => {
+      const id = await seed('Mesa de ayuda', 1, PRODUCT, [AGENT]);
+      const actor = agentWith([PRODUCT, role]);
+      expect(expectOk(await list.execute({ actor, productId: PRODUCT })).items.map((row) => row.id)).toEqual([id]);
+      expect(expectOk(await get.execute({ actor, teamId: id })).memberIds).toEqual([AGENT]);
     });
 
     it('refuses the same way a product that does not exist: it is no oracle for outsiders', async () => {
@@ -117,9 +122,9 @@ describe('reading the teams: ListTeams and GetTeam', () => {
       expect(found).toEqual({ id, productId: PRODUCT, name: 'Facturación', level: 2, helpDesk: false, memberIds: [AGENT] });
     });
 
-    it('refuses everybody who is not the PRODUCT_ADMIN of the product of the team, like every other action on a team (the team is read first: its product comes from it)', async () => {
+    it('refuses everybody who holds no role in the product of the team, like every other action on a team (the team is read first: its product comes from it)', async () => {
       const id = await seed('Facturación', 2);
-      for (const actor of [agentWith([PRODUCT, 'SUPERVISOR']), agentWith([OTHER, 'PRODUCT_ADMIN'])]) expectErr(await get.execute({ actor, teamId: id }), ProductAdministrationNotAllowedError);
+      for (const actor of [agentWith([OTHER, 'SUPERVISOR']), agentWith([OTHER, 'PRODUCT_ADMIN'])]) expectErr(await get.execute({ actor, teamId: id }), ProductAdministrationNotAllowedError);
     });
 
     it('answers TeamNotFoundError for a team that does not exist or a value that is not an id, without asking the store about the latter or repeating it', async () => {

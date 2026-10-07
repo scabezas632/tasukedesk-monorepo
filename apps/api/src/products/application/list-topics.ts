@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { TopicReader, TopicRow } from './ports/topic.reader.js';
-import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import type { ProductMemberReadPolicy } from './product-member-read.policy.js';
 
 export interface ListTopicsQuery {
   readonly actor: ActorRef;
@@ -28,13 +28,13 @@ export type ListTopicsError = ProductAdministrationNotAllowedError | InvalidList
 
 /**
  * The topics of a product, archived ones included, newest first, a page at a time (docs/04 "Administración de la configuración"): topics are configuration of the product, so
- * they are read by whoever may configure it, the PRODUCT_ADMIN of it. The policy decides before anything is read, so a product that does not exist is no oracle for outsiders;
+ * they are read by everybody who holds a role in the product (ADR-0038). The policy decides before anything is read, so a product that does not exist is no oracle for outsiders;
  * the id is the caller's text, so any spelling of a valid id finds the product. The pages are keyset pages on the id, which no write changes. It writes nothing.
  */
 export class ListTopics {
   constructor(
     private readonly reader: TopicReader,
-    private readonly policy: ProductConfigurationPolicy,
+    private readonly policy: ProductMemberReadPolicy,
   ) {}
 
   async execute(query: ListTopicsQuery): Promise<Result<TopicPage, ListTopicsError>> {

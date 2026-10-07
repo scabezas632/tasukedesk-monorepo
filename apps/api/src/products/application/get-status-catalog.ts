@@ -6,7 +6,7 @@ import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { StatusSnapshot } from '../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
-import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import type { ProductMemberReadPolicy } from './product-member-read.policy.js';
 
 export interface GetStatusCatalogQuery {
   readonly actor: ActorRef;
@@ -14,7 +14,7 @@ export interface GetStatusCatalogQuery {
   readonly productId: string;
 }
 
-/** What a PRODUCT_ADMIN reads of the catalog (ADR-0027): the statuses as they are, and which active NEW one takes new tickets. No version or other bookkeeping. */
+/** What a member of the product reads of the catalog (ADR-0027): the statuses as they are, and which active NEW one takes new tickets. No version or other bookkeeping. */
 export interface StatusCatalogView {
   readonly productId: string;
   readonly defaultNewStatusId: string;
@@ -24,14 +24,14 @@ export interface StatusCatalogView {
 export type GetStatusCatalogError = ProductAdministrationNotAllowedError | ProductNotFoundError;
 
 /**
- * The statuses of a product, as the PRODUCT_ADMIN of the product reads them (ADR-0017: whoever may configure a product reads its configuration). A catalog is ONE aggregate
+ * The statuses of a product, as anybody who holds a role in the product reads them (ADR-0038). A catalog is ONE aggregate
  * per product and always small, so there is no page to ask for: it is read through its repository. The policy answers before the store is asked, so a 403 says nothing about
  * whether the product exists; the id is the caller's text, so any spelling of an id finds the catalog and a value that is not an id never reaches the store.
  */
 export class GetStatusCatalog {
   constructor(
     private readonly catalogs: StatusCatalogRepository,
-    private readonly policy: ProductConfigurationPolicy,
+    private readonly policy: ProductMemberReadPolicy,
   ) {}
 
   async execute(query: GetStatusCatalogQuery): Promise<Result<StatusCatalogView, GetStatusCatalogError>> {

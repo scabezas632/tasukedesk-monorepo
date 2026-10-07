@@ -32,8 +32,15 @@ export function configurationWorld() {
     return { id: agentId, headers: await tokenOf(agentId) };
   };
 
+  /** A real, active agent that holds no role anywhere and is not a platform admin. */
+  const agentWithoutRole = async (): Promise<Headers> => {
+    const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Nobody' }));
+    return tokenOf(agentId);
+  };
+
   return {
     w,
+    agentWithoutRole,
     /** A platform admin with no membership: it creates products and registers companies, and runs no product's configuration (ADR-0017). */
     get owner(): Headers {
       return owner;
@@ -45,5 +52,10 @@ export function configurationWorld() {
      * and the platform admin without a membership. (The platform mark does not run a product it has no membership in.)
      */
     notAdminsOfA: async (): Promise<Headers[]> => [w.agent(w.ada), w.agent(w.sam), w.agent(w.bob), (await agentWith(w.productB, 'PRODUCT_ADMIN', 'Admin of B')).headers, owner],
+    /**
+     * Everybody who may NOT even READ the configuration of product A (ADR-0038: any role in A reads it): an AGENT of B, a PRODUCT_ADMIN of B and the platform admin without a
+     * membership (the mark gives no access to a product, ADR-0017).
+     */
+    notMembersOfA: async (): Promise<Headers[]> => [w.agent(w.bob), (await agentWith(w.productB, 'PRODUCT_ADMIN', 'Admin of B')).headers, owner],
   };
 }

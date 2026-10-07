@@ -163,8 +163,8 @@ describe('teams through the app: /v1/products/:productId/teams and /v1/teams/:te
       expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
     });
 
-    it('refuses everybody who is not a PRODUCT_ADMIN of the product of the team (403), as every other route on a team does', async () => {
-      for (const who of await world.notAdminsOfA()) {
+    it('refuses everybody who holds no role in the product of the team (403)', async () => {
+      for (const who of await world.notMembersOfA()) {
         expect(w.problem(await read(who, w.helpDeskA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect(w.problem(await list(who, w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await list(who, UNKNOWN).expect(403)).status).toBe(403); // no oracle for the products that exist

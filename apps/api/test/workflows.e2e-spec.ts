@@ -86,8 +86,8 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
       expect(((await list(await world.productAdminOf(LETTERED_PRODUCT), LETTERED_PRODUCT).expect(200)).body as Page).items).toEqual([]);
     });
 
-    it('refuses everybody who is not a PRODUCT_ADMIN of the product (403), the platform admin without a membership included, before it is known whether the product exists', async () => {
-      for (const who of await world.notAdminsOfA()) {
+    it('refuses everybody who holds no role in the product (403), the platform admin without a membership included, before it is known whether the product exists', async () => {
+      for (const who of await world.notMembersOfA()) {
         expect(w.problem(await list(who, w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await list(who, UNKNOWN).expect(403)).status).toBe(403);
       }
@@ -136,8 +136,8 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
       expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
     });
 
-    it('refuses everybody who is not a PRODUCT_ADMIN of the product (403), the platform admin without a membership included', async () => {
-      for (const who of await world.notAdminsOfA()) {
+    it('refuses everybody who holds no role in the product (403), the platform admin without a membership included', async () => {
+      for (const who of await world.notMembersOfA()) {
         expect(w.problem(await read(who, w.productA, 1).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await read(who, UNKNOWN, 1).expect(403)).status).toBe(403);
       }

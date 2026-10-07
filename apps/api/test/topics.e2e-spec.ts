@@ -153,8 +153,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       expect(((await list(await world.productAdminOf(LETTERED_PRODUCT), LETTERED_PRODUCT.toUpperCase()).expect(200)).body as Page).items.map((t) => t.id)).toEqual([LETTERED_TOPIC]);
     });
 
-    it('refuses everybody who is not a PRODUCT_ADMIN of the product (403), the platform admin without a membership included, before it is known whether the product exists', async () => {
-      for (const who of await world.notAdminsOfA()) {
+    it('refuses everybody who holds no role in the product (403), the platform admin without a membership included, before it is known whether the product exists', async () => {
+      for (const who of await world.notMembersOfA()) {
         expect(w.problem(await list(who, w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await list(who, UNKNOWN).expect(403)).status).toBe(403);
       }

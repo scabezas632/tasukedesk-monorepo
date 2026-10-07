@@ -5,7 +5,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import { WorkflowVersionNotFoundError } from '../domain/workflow.errors.js';
 import type { WorkflowReader, WorkflowVersionRow } from './ports/workflow.reader.js';
-import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import type { ProductMemberReadPolicy } from './product-member-read.policy.js';
 
 export interface GetWorkflowVersionQuery {
   readonly actor: ActorRef;
@@ -21,14 +21,14 @@ export type GetWorkflowVersionError = ProductAdministrationNotAllowedError | Wor
 const VERSION_NUMBER = /^[1-9]\d{0,14}$/;
 
 /**
- * One published version of the workflow, in full, as the PRODUCT_ADMIN of its product reads it. The policy decides before anything is read, so a product that does not exist is
+ * One published version of the workflow, in full, as anybody who holds a role in its product reads it (ADR-0038: a ticket keeps the version it was created with). The policy decides before anything is read, so a product that does not exist is
  * no oracle for outsiders; the product id and the number are the caller's text, so any spelling of a valid id finds the product and what is not an id or a number never reaches
  * the store, nor does the error repeat it.
  */
 export class GetWorkflowVersion {
   constructor(
     private readonly reader: WorkflowReader,
-    private readonly policy: ProductConfigurationPolicy,
+    private readonly policy: ProductMemberReadPolicy,
   ) {}
 
   async execute(query: GetWorkflowVersionQuery): Promise<Result<WorkflowVersionRow, GetWorkflowVersionError>> {

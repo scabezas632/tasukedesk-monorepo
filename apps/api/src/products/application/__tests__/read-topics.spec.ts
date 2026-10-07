@@ -11,7 +11,7 @@ import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import { Topic } from '../../domain/topic.js';
 import { ListTopics } from '../list-topics.js';
-import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
@@ -25,8 +25,8 @@ const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
 const adminOfProduct = agentWith([PRODUCT, 'PRODUCT_ADMIN']);
 
 /**
- * Reading the topics (ADR-0017, ADR-0020): topics are configuration of the product, so they are read by whoever may configure it: a PRODUCT_ADMIN of the product. The
- * platform mark does not run a product it has no membership in, and AGENT and SUPERVISOR read no configuration. The policy answers before the store is asked.
+ * Reading the topics (ADR-0017, ADR-0020): topics are configuration of the product, so they are read by everybody who holds a role in the product (ADR-0038). The
+ * platform mark does not run a product it has no membership in. The policy answers before the store is asked.
  */
 describe('reading the topics: ListTopics', () => {
   let repository: InMemoryTopicRepository;
@@ -37,7 +37,7 @@ describe('reading the topics: ListTopics', () => {
   beforeEach(() => {
     repository = new InMemoryTopicRepository();
     reader = new InMemoryTopicReader(repository);
-    list = new ListTopics(reader, new ProductConfigurationPolicy());
+    list = new ListTopics(reader, new ProductMemberReadPolicy());
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   });
   const seed = async (name: string, productId = PRODUCT, archived = false): Promise<string> => {
@@ -47,9 +47,12 @@ describe('reading the topics: ListTopics', () => {
     return topic.id;
   };
 
+  it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR']])('answers the topics, archived ones included, to %s of the product (ADR-0038)', async (_, role) => {
+    const [active, archived] = [await seed('Activo'), await seed('Archivado', PRODUCT, true)];
+    expect(expectOk(await list.execute({ actor: agentWith([PRODUCT, role]), productId: PRODUCT })).items.map((row) => row.id)).toEqual([archived, active]);
+  });
+
   it.each<[string, ActorRef]>([
-    ['an AGENT of the product', agentWith([PRODUCT, 'AGENT'])],
-    ['a SUPERVISOR of the product', agentWith([PRODUCT, 'SUPERVISOR'])],
     ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
     ['a platform admin without a membership', { type: 'AGENT', agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
     ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
@@ -57,7 +60,7 @@ describe('reading the topics: ListTopics', () => {
   ])('refuses %s, before the store is asked', async (_, actor) => {
     await seed('Facturación');
     const asked = vi.spyOn(reader, 'page');
-    expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_ADMIN');
+    expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
     expect(asked).not.toHaveBeenCalled();
   });
 

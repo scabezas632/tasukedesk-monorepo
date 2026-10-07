@@ -25,7 +25,7 @@ export type ListProductsError = ProductAdministrationNotAllowedError | InvalidLi
 
 /**
  * The products the actor may read (`ProductReadPolicy`), newest first, a page at a time (docs/04 "Administración de la configuración"): every product for a platform admin,
- * the products it runs for a PRODUCT_ADMIN. The policy decides before anything is read, an agent that runs nothing gets an empty page without the store being asked, and the
+ * the products where it holds a role for any other agent (ADR-0038), with how a product verifies its customers only in those it administers. The policy decides before anything is read, an agent that runs nothing gets an empty page without the store being asked, and the
  * pages are keyset pages on the id, which no write changes. It writes nothing.
  */
 export class ListProducts {
@@ -47,6 +47,7 @@ export class ListProducts {
       ...(bounds.after === undefined ? {} : { after: bounds.after }),
       ...(allowed.all ? {} : { productIds: allowed.productIds }),
     });
-    return Ok(pageOf(rows, bounds.limit));
+    const page = pageOf(rows, bounds.limit);
+    return Ok({ items: page.items.map((row) => (this.policy.readsCustomerIdentity(query.actor, row.id) ? row : { ...row, customerIdentity: null })), nextCursor: page.nextCursor });
   }
 }

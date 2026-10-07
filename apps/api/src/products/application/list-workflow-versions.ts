@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { WorkflowReader, WorkflowVersionSummary } from './ports/workflow.reader.js';
-import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import type { ProductMemberReadPolicy } from './product-member-read.policy.js';
 
 export interface ListWorkflowVersionsQuery {
   readonly actor: ActorRef;
@@ -28,13 +28,13 @@ export type ListWorkflowVersionsError = ProductAdministrationNotAllowedError | I
 
 /**
  * The versions of the workflow of a product, newest first, a page at a time (docs/04 "Administración de la configuración"): the flow is configuration of the product, so it
- * is read by whoever may configure it, the PRODUCT_ADMIN of it. The policy decides before anything is read, so a product that does not exist is no oracle for outsiders; the id
+ * is read by everybody who holds a role in the product (ADR-0038). The policy decides before anything is read, so a product that does not exist is no oracle for outsiders; the id
  * is the caller's text, so any spelling of a valid id finds the product. The pages are keyset pages on the number of the version. It writes nothing.
  */
 export class ListWorkflowVersions {
   constructor(
     private readonly reader: WorkflowReader,
-    private readonly policy: ProductConfigurationPolicy,
+    private readonly policy: ProductMemberReadPolicy,
   ) {}
 
   async execute(query: ListWorkflowVersionsQuery): Promise<Result<WorkflowVersionPage, ListWorkflowVersionsError>> {

@@ -106,11 +106,13 @@ describe('products through the app: /v1/products', () => {
       expect(page.nextCursor).toBeNull();
     });
 
-    it('lists only the products a PRODUCT_ADMIN runs, and nothing to an agent that runs none', async () => {
+    it('lists only the products where an agent holds a role, whatever the role (ADR-0038)', async () => {
       const adminOfA = await world.productAdminOf(w.productA);
-      expect(((await list(adminOfA).expect(200)).body as { items: Array<{ id: string }> }).items.map((p) => p.id)).toEqual([w.productA]);
-      expect(((await list(w.agent(w.ada)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
-      expect(((await list(w.agent(w.sam)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
+      const idsOf = async (who: Headers): Promise<string[]> => ((await list(who).expect(200)).body as { items: Array<{ id: string }> }).items.map((p) => p.id);
+      expect(await idsOf(adminOfA)).toEqual([w.productA]);
+      expect(await idsOf(w.agent(w.ada))).toEqual([w.productA]);
+      expect(await idsOf(w.agent(w.sam))).toEqual([w.productA]);
+      expect(await idsOf(w.agent(w.bob))).toEqual([w.productB]);
     });
 
     it('pages by cursor: each product once, in order, and no cursor after the last page', async () => {
@@ -156,8 +158,18 @@ describe('products through the app: /v1/products', () => {
       expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
     });
 
-    it('refuses an AGENT, a SUPERVISOR and a PRODUCT_ADMIN of another product (403) before it is known whether the product exists', async () => {
-      for (const who of [w.agent(w.ada), w.agent(w.sam), w.agent(w.bob), await world.productAdminOf(w.productB)]) {
+    it('reads a product to its AGENT and its SUPERVISOR without how it verifies its customers, which stays the administrators\' (ADR-0038)', async () => {
+      for (const who of [w.agent(w.ada), w.agent(w.sam)]) {
+        const res = await read(who, w.productA).expect(200);
+        expect(productSchema.parse(res.body)).toEqual(res.body);
+        expect(res.body).toEqual({ id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: null });
+      }
+      const listed = (await list(w.agent(w.ada)).expect(200)).body as { items: Array<{ customerIdentity: unknown }> };
+      expect(listed.items.map((p) => p.customerIdentity)).toEqual([null]);
+    });
+
+    it('refuses an agent of another product (403) before it is known whether the product exists', async () => {
+      for (const who of [w.agent(w.bob), await world.productAdminOf(w.productB)]) {
         expect(w.problem(await read(who, w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await read(who, UNKNOWN).expect(403)).status).toBe(403); // no oracle for the products that exist
       }
