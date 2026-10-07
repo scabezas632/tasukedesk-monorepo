@@ -288,6 +288,33 @@ export interface AssignTicketRequest {
   agentId: string;
 }
 
+export type ConfigureCustomerIdentityRequestAlgorithmsItem = typeof ConfigureCustomerIdentityRequestAlgorithmsItem[keyof typeof ConfigureCustomerIdentityRequestAlgorithmsItem];
+
+
+export const ConfigureCustomerIdentityRequestAlgorithmsItem = {
+  RS256: 'RS256',
+  ES256: 'ES256',
+  EdDSA: 'EdDSA',
+} as const;
+
+export interface ConfigureCustomerIdentityRequest {
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  algorithms?: ConfigureCustomerIdentityRequestAlgorithmsItem[];
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  issuer: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  jwksUri: string;
+}
+
 export type ContactMeKind = typeof ContactMeKind[keyof typeof ContactMeKind];
 
 

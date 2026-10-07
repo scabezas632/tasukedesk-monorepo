@@ -1,12 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
-import type { CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
+import type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { ConfigureCustomerIdentity } from '../../application/configure-customer-identity.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
@@ -22,7 +24,7 @@ const toWire = (row: ProductRow): Product => ({ ...row, customerIdentity: row.cu
 /**
  * The products over HTTP (ADR-0016, ADR-0017, ADR-0023): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err` into a
  * problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9): the platform admin
- * creates products, and reads them with the PRODUCT_ADMIN of each. Nothing here knows a rule of the domain.
+ * creates products, and reads them with the PRODUCT_ADMIN of each, who also says how the product verifies its customers. Nothing here knows a rule of the domain.
  */
 @Controller({ path: 'products', version: '1' })
 export class ProductsController {
@@ -30,6 +32,7 @@ export class ProductsController {
     private readonly createProduct: CreateProduct,
     private readonly listProducts: ListProducts,
     private readonly getProduct: GetProduct,
+    private readonly configureCustomerIdentity: ConfigureCustomerIdentity,
   ) {}
 
   /**
@@ -71,5 +74,30 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async get(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<Product> {
     return toWire(orProblem(await this.getProduct.execute({ actor, productId: path.productId })));
+  }
+
+  /**
+   * ADR-0023: the PRODUCT_ADMIN of the product says how it proves who its customers are: the issuer of their tokens, where the public keys are and which algorithms they
+   * are signed with. It replaces what was configured (the same configuration writes nothing). The change is audited without its content: never the issuer or the URL, which
+   * a rejection does not repeat either. 409 when another product already uses the issuer. The platform admin does not run a product it has no membership in (ADR-0017).
+   */
+  @Put(':productId/customer-identity')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product verifies its customers as configured' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureIdentity(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: configureCustomerIdentityRequestSchema }) body: ConfigureCustomerIdentityRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(
+      await this.configureCustomerIdentity.execute({
+        actor,
+        productId: path.productId,
+        issuer: body.issuer,
+        jwksUri: body.jwksUri,
+        ...(body.algorithms === undefined ? {} : { algorithms: body.algorithms }),
+      }),
+    );
   }
 }

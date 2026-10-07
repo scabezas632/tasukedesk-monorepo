@@ -206,6 +206,7 @@ describe('generateOpenApi', () => {
       ['/v1/products', 'post', 'productsCreate', '201', 'ProductCreated', ['401', '403', '409', '422', '500']],
       ['/v1/products', 'get', 'productsList', '200', 'ProductList', ['401', '422', '500']],
       ['/v1/products/{productId}', 'get', 'productsGet', '200', 'Product', ['401', '403', '404', '422', '500']],
+      ['/v1/products/{productId}/customer-identity', 'put', 'productsConfigureIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
@@ -221,7 +222,7 @@ describe('generateOpenApi', () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     it('never declares the URL of the key set in what a product is', async () => {

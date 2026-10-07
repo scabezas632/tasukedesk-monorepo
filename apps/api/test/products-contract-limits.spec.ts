@@ -1,5 +1,6 @@
-import { createProductRequestSchema } from '@tasuke/contracts';
+import { configureCustomerIdentityRequestSchema, createProductRequestSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
+import { CUSTOMER_TOKEN_ALGORITHMS, parseCustomerIdentity } from '../src/products/domain/customer-identity.js';
 import { Product } from '../src/products/domain/product.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
@@ -37,6 +38,40 @@ describe('the limits of the products contracts are the limits of the domain', ()
     it('prefix: the reserved one passes the wire and is the domain\'s to refuse (INVALID_PRODUCT_DATA)', () => {
       expect(wireCreates('Billing', 'TRI')).toBe(true);
       expect(creates('Billing', 'TRI')).toBe(false);
+    });
+  });
+
+  describe('customer identity', () => {
+    const identity = { issuer: 'https://login.billing.example', jwksUri: 'https://keys.billing.example/jwks.json' };
+    const parses = (change: Record<string, unknown>): boolean => parseCustomerIdentity({ ...identity, ...change }).isOk();
+    const wire = (change: Record<string, unknown>): boolean => configureCustomerIdentityRequestSchema.safeParse({ ...identity, ...change }).success;
+
+    it('issuer: 255 characters, and not one more; blank is refused by both', () => {
+      for (const [value, accepted, label] of [[text(255), true, '255'], [text(256), false, '256'], ['', false, 'blank']] as const) {
+        expect(parses({ issuer: value }), `domain ${label}`).toBe(accepted);
+        expect(wire({ issuer: value }), `contract ${label}`).toBe(accepted);
+      }
+    });
+
+    it('key set URL: 2048 characters, and not one more', () => {
+      const url = (length: number): string => `https://keys.billing.example/${text(length - 'https://keys.billing.example/'.length)}`;
+      for (const [value, accepted, label] of [[url(2048), true, '2048'], [url(2049), false, '2049']] as const) {
+        expect(parses({ jwksUri: value }), `domain ${label}`).toBe(accepted);
+        expect(wire({ jwksUri: value }), `contract ${label}`).toBe(accepted);
+      }
+    });
+
+    it('key set URL: the wire bounds the text and the domain decides what a URL may name (https, a public name, nothing inside)', () => {
+      for (const value of ['http://keys.billing.example/jwks', 'https://127.0.0.1/jwks', 'https://localhost/jwks', 'not a url']) {
+        expect(wire({ jwksUri: value }), `contract ${value}`).toBe(true);
+        expect(parses({ jwksUri: value }), `domain ${value}`).toBe(false);
+      }
+    });
+
+    it('algorithms: the closed catalog is the domain\'s: every one the wire names is allowed, and the domain allows no other', () => {
+      const wireCatalog = ['RS256', 'ES256', 'EdDSA', 'HS256', 'none', 'PS256'].filter((algorithm) => wire({ algorithms: [algorithm] }));
+      expect(wireCatalog.sort()).toEqual([...CUSTOMER_TOKEN_ALGORITHMS].sort());
+      for (const algorithm of CUSTOMER_TOKEN_ALGORITHMS) expect(parses({ algorithms: [algorithm] }), algorithm).toBe(true);
     });
   });
 });

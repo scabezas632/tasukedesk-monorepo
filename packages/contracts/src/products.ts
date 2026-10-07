@@ -40,3 +40,16 @@ export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 export const productCreatedSchema = z.object({ id }).meta({ id: 'ProductCreated' });
 export type ProductCreated = z.infer<typeof productCreatedSchema>;
 
+/** The asymmetric algorithms a product's customer tokens may use (ADR-0023); `apps/api/test/products-contract-limits.spec.ts` ties it to the domain's. */
+const customerTokenAlgorithm = z.enum(['RS256', 'ES256', 'EdDSA']);
+
+/**
+ * `PUT /v1/products/:productId/customer-identity` (ADR-0023, ADR-0032): how the product proves who its customers are, by a PRODUCT_ADMIN of it: the issuer of its tokens,
+ * where its public keys are and which algorithms it signs with (left out: all of them). It replaces what was configured. STRICT: a key of one's choosing is not part of it
+ * (ADR-0023 keeps the static key for products without a JWKS, which is not built). The wire only bounds the texts: what an issuer or a URL IS (https, a public name, nothing
+ * that points inside) belongs to the domain, which answers INVALID_CUSTOMER_IDENTITY naming the field and never the value.
+ */
+export const configureCustomerIdentityRequestSchema = z
+  .strictObject({ issuer: z.string().min(1).max(255), jwksUri: z.string().min(1).max(2048), algorithms: z.array(customerTokenAlgorithm).min(1).max(3).optional() })
+  .meta({ id: 'ConfigureCustomerIdentityRequest' });
+export type ConfigureCustomerIdentityRequest = z.infer<typeof configureCustomerIdentityRequestSchema>;

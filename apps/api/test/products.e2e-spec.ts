@@ -7,6 +7,8 @@ import { captureLogs } from './support/log-capture.js';
 import { UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
+const JWKS_SECRET = 'jwks-canary-123';
+
 /**
  * The products through the real app (ADR-0017, ADR-0018, ADR-0023): who creates them, who reads them and who says how they verify their customers. The guard only
  * authenticates; the use case authorizes (golden rule 9). What the answer says of the key set is its host, never its URL (its query string may hold a secret).
@@ -27,8 +29,10 @@ describe('products through the app: /v1/products', () => {
   const create = (who: Headers, body: unknown) => w.as(w.http.post('/v1/products'), who).send(body as object);
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/products${query}`), who);
   const read = (who: Headers, id: string) => w.as(w.http.get(`/v1/products/${id}`), who);
+  const configure = (who: Headers, id: string, body: unknown) => w.as(w.http.put(`/v1/products/${id}/customer-identity`), who).send(body as object);
   const body = (overrides: Record<string, unknown> = {}) => ({ name: 'Billing', prefix: 'BIL', ...overrides });
   const storedProduct = (id: string) => w.connection.collection('products').findOne({ _id: toBinary(id) });
+  const customerIdentity = { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/.well-known/jwks.json?token=${JWKS_SECRET}`, algorithms: ['ES256'] };
 
   describe('creating a product (platform admins only)', () => {
     it('creates it: 201 with its id, born with its seven statuses and its first workflow, and readable at once', async () => {
@@ -163,6 +167,78 @@ describe('products through the app: /v1/products', () => {
       await list(await w.customer()).expect(401);
       await read(w.service(w.serviceKeyA), w.productA).expect(401);
       await w.http.get('/v1/products').expect(401);
+    });
+  });
+
+  describe('how the product verifies its customers (PRODUCT_ADMIN of the product)', () => {
+    it('replaces the configuration: 204, and the product tells the new issuer, the host and the algorithms', async () => {
+      const adminOfA = await world.productAdminOf(w.productA);
+      const res = await configure(adminOfA, w.productA, customerIdentity).expect(204);
+      expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
+      expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({ customerIdentity: { issuer: 'https://login.billing.example', jwksHost: 'keys.billing.example', algorithms: ['ES256'] } });
+      expect(await storedProduct(w.productA)).toMatchObject({ customerIdentity: { jwksUri: customerIdentity.jwksUri } }); // the store keeps it: only the read model leaves it out
+    });
+
+    it('takes every allowed algorithm when none is given, and writes nothing for a configuration it already has', async () => {
+      const adminOfA = await world.productAdminOf(w.productA);
+      await configure(adminOfA, w.productA, { issuer: customerIdentity.issuer, jwksUri: customerIdentity.jwksUri }).expect(204);
+      expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({ customerIdentity: { algorithms: ['RS256', 'ES256', 'EdDSA'] } });
+      await w.dispatcher.drain();
+      const events = await w.count('outbox');
+      await configure(adminOfA, w.productA, { issuer: customerIdentity.issuer, jwksUri: customerIdentity.jwksUri }).expect(204);
+      expect(await w.count('outbox')).toBe(events);
+    });
+
+    it('audits that it changed, with the product and the acting admin, and never the issuer or the URL, in the audit trail or the log', async () => {
+      const adminOfA = await world.agentWith(w.productA, 'PRODUCT_ADMIN');
+      await configure(adminOfA.headers, w.productA, customerIdentity).expect(204);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Product', w.productA)).filter((e) => e.eventType === 'products.customer-identity-configured' && e.actor.id === adminOfA.id);
+      expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ productId: w.productA }, { type: 'AGENT', id: adminOfA.id }]]);
+      logs.expectLive();
+      expect(JSON.stringify([entries, logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toMatch(new RegExp(`login\\.billing|${JWKS_SECRET}`));
+    });
+
+    it.each([
+      ['a URL that is not https', { jwksUri: 'http://keys.billing.example/jwks.json' }, 'jwksUri'],
+      ['a URL that points inside', { jwksUri: `https://127.0.0.1/jwks.json?token=${JWKS_SECRET}` }, 'jwksUri'],
+      ['the issuer reserved for the agents of Tasuke', { issuer: 'tasuke' }, 'issuer'],
+    ])('answers 422 INVALID_CUSTOMER_IDENTITY for %s, naming the field and never the value, storing nothing', async (_, change, field) => {
+      const before = await storedProduct(w.productA);
+      const res = await configure(await world.productAdminOf(w.productA), w.productA, { ...customerIdentity, ...change }).expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_CUSTOMER_IDENTITY', detail: `Invalid customer identity: ${field}` });
+      logs.expectLive();
+      expect(JSON.stringify([res.body, logs.lines])).not.toMatch(new RegExp(`${JWKS_SECRET}|127\\.0\\.0\\.1`));
+      expect(await storedProduct(w.productA)).toEqual(before);
+    });
+
+    it('answers 409 CUSTOMER_ISSUER_TAKEN for an issuer another product uses, without repeating it', async () => {
+      const res = await configure(await world.productAdminOf(w.productA), w.productA, { ...customerIdentity, issuer: w.ISSUER_B }).expect(409);
+      expect(w.problem(res)).toMatchObject({ code: 'CUSTOMER_ISSUER_TAKEN', status: 409 });
+      expect(JSON.stringify(res.body)).not.toContain(w.ISSUER_B);
+    });
+
+    it.each([
+      ['no issuer', { issuer: undefined }],
+      ['an algorithm that is not asymmetric', { algorithms: ['HS256'] }],
+      ['a static key of one\'s choosing', { publicKey: 'MIIB' }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED)', async (_, overrides) => {
+      expect(w.problem(await configure(await world.productAdminOf(w.productA), w.productA, { ...customerIdentity, ...overrides }).expect(422)).code).toBe('VALIDATION_FAILED');
+    });
+
+    it('refuses everybody who is not a PRODUCT_ADMIN of the product (403), the platform admin without a membership included, before it is known whether the product exists', async () => {
+      const before = await storedProduct(w.productA);
+      for (const who of await world.notAdminsOfA()) {
+        expect(w.problem(await configure(who, w.productA, customerIdentity).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect((await configure(who, UNKNOWN, customerIdentity).expect(403)).status).toBe(403);
+      }
+      expect(await storedProduct(w.productA)).toEqual(before);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      await configure(await w.customer(), w.productA, customerIdentity).expect(401);
+      await configure(w.service(w.serviceKeyA), w.productA, customerIdentity).expect(401);
+      await w.http.put(`/v1/products/${w.productA}/customer-identity`).send(customerIdentity).expect(401);
     });
   });
 });

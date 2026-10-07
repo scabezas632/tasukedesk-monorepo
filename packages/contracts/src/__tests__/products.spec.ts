@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '../index.js';
+import { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
@@ -73,5 +73,37 @@ describe('createProductRequestSchema (POST /v1/products, ADR-0017, ADR-0018)', (
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(createProductRequestSchema)?.id).toBe('CreateProductRequest');
+  });
+});
+
+describe('configureCustomerIdentityRequestSchema (PUT /v1/products/:productId/customer-identity, ADR-0023)', () => {
+  const request = { issuer: 'https://login.billing.example', jwksUri: 'https://keys.billing.example/.well-known/jwks.json' };
+
+  it('takes the issuer and the key set URL, with the algorithms optional', () => {
+    expect(configureCustomerIdentityRequestSchema.parse(request)).toEqual(request);
+    expect(configureCustomerIdentityRequestSchema.parse({ ...request, algorithms: ['ES256', 'RS256', 'EdDSA'] }).algorithms).toEqual(['ES256', 'RS256', 'EdDSA']);
+  });
+
+  // The wire only bounds what the domain judges (what an issuer or a URL IS is the domain's call: INVALID_CUSTOMER_IDENTITY naming the field), but the algorithms are a
+  // closed catalog that a client is told in the document.
+  it.each([
+    ['a blank issuer', { issuer: '' }],
+    ['an issuer over 255 characters', { issuer: 'x'.repeat(256) }],
+    ['a URL over 2048 characters', { jwksUri: `https://keys.billing.example/${'x'.repeat(2048)}` }],
+    ['no URL', { jwksUri: undefined }],
+    ['no algorithms', { algorithms: [] }],
+    ['an algorithm that is not asymmetric', { algorithms: ['HS256'] }],
+    ['none as an algorithm', { algorithms: ['none'] }],
+    ['a key of one\'s choosing', { publicKey: 'MIIB...' }],
+  ])('refuses %s', (_, change) => {
+    expect(configureCustomerIdentityRequestSchema.safeParse({ ...request, ...change }).success).toBe(false);
+  });
+
+  it('lets a text that is not a URL through to the domain, which refuses it naming the field', () => {
+    expect(configureCustomerIdentityRequestSchema.safeParse({ ...request, jwksUri: 'not a url' }).success).toBe(true);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(configureCustomerIdentityRequestSchema)?.id).toBe('ConfigureCustomerIdentityRequest');
   });
 });
