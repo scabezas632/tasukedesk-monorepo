@@ -116,6 +116,23 @@ describe('the page of a company', () => {
     wrapper.unmount();
   });
 
+  it('puts the way back to the registry inside the frame of the page, above its title', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const back = wrapper.get('section.cfg nav [data-part="back"]');
+    expect(back.attributes('href')).toBe('/companies');
+    expect(back.text()).toBe(es.companies.back);
+    wrapper.unmount();
+  });
+
+  it('does not repeat the company in the contact cell of each row: the page is about it', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
+    wrapper.unmount();
+  });
+
   it('says which product the history is about and offers the way back to the registry', async () => {
     const wrapper = mountPage();
     await flushPromises();

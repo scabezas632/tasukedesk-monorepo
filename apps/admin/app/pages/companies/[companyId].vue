@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue';
 import type { Company, TicketList, TicketListItem } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
+import UiChip from '../../components/ui/UiChip.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { platformScreenState } from '../../utils/platform-screen';
@@ -69,17 +70,11 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
 
 <template>
   <div class="company">
-    <NuxtLink
-      class="company__back"
-      data-part="back"
-      to="/companies"
-    >
-      {{ t('companies.back') }}
-    </NuxtLink>
     <ConfigPage
       :title="shown?.name ?? t('config.companies.title')"
       :product-name="productName"
       audience="member"
+      :breadcrumb="{ label: t('companies.back'), to: '/companies' }"
       :state="screen.state"
       :code="screen.state === 'error' ? screen.code : undefined"
       @retry="retry"
@@ -92,14 +87,13 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
           v-if="(shown?.domains.length ?? 0) > 0"
           class="cfg-chips"
         >
-          <li
+          <UiChip
             v-for="domain in shown?.domains"
             :key="domain"
-            class="cfg-chip company__domain"
             data-part="domain"
           >
             {{ domain }}
-          </li>
+          </UiChip>
         </ul>
         <p
           v-else
@@ -155,6 +149,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
             view="inbox"
             sort="newest"
             :query="{}"
+            hide-company
           />
           <div class="company__more">
             <UiState
@@ -184,21 +179,8 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
 </template>
 
 <style scoped>
-.company__back {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
-  margin: var(--space-3) var(--space-4) 0;
-  color: var(--color-action);
-  font-weight: 600;
-}
-
 .company__domains {
   margin-bottom: var(--space-4);
-}
-
-.company__domain {
-  padding: 0 var(--space-2);
 }
 
 .company__history {

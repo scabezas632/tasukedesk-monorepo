@@ -48,6 +48,12 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
   });
 
+  // On the page of a company every row is of that company: saying it in each row only takes room from the subject.
+  it('leaves the company out of the contact cell when the page is already about it', () => {
+    expect(row({}, { hideCompany: true }).get('[data-part="contact"]').text()).toBe('Jane Customer');
+    expect(row({}).get('[data-part="contact"]').text()).toContain('Acme');
+  });
+
   it('shows the number, the status and its category', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');

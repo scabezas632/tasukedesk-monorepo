@@ -19,6 +19,27 @@ describe('the frame of a configuration screen', () => {
     expect(wrapper.find('[data-part="content"]').exists()).toBe(true);
   });
 
+  // The breadcrumb is part of the frame, above the title, in every state: a screen that failed to load still says where it is and the way up.
+  it('shows the way up inside the frame, above the title, in every state, when the screen has one', () => {
+    const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+    for (const state of ['ready', 'loading', 'error', 'forbidden'] as const) {
+      const wrapper = mount(ConfigPage, {
+        props: { title: 'Acme', productName: 'iBuilder', state, breadcrumb: { label: 'Empresas', to: '/companies' } },
+        slots: { default: '<p />' },
+        global: { stubs: { NuxtLink } },
+      });
+      const nav = wrapper.get('section.cfg nav');
+      expect(nav.attributes('aria-label')).toBe(es.config.breadcrumb);
+      expect(nav.get('[data-part="back"]').attributes('href')).toBe('/companies');
+      expect(nav.text()).toBe('Empresas');
+      expect(wrapper.get('section.cfg').element.firstElementChild).toBe(nav.element); // above the title
+    }
+  });
+
+  it('shows no breadcrumb when the screen has no way up', () => {
+    expect(make().find('nav').exists()).toBe(false);
+  });
+
   it('shows only a loading state while it loads: no content', () => {
     const wrapper = make({ state: 'loading' });
     expect(wrapper.text()).toContain(es.config.loading);

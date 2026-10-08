@@ -8,7 +8,7 @@ import UiSortHeader from '../ui/UiSortHeader.vue';
 import TicketRow from './TicketRow.vue';
 
 /** The inbox as a table: one row per ticket, the band first. Explicit roles keep the table a table when the phone layout restyles its cells. */
-defineProps<{ items: readonly TicketListItem[]; lookup: Lookup; now: number; selectedId: string | undefined; view: View; sort: Sort; query: LocationQueryRaw }>();
+withDefaults(defineProps<{ items: readonly TicketListItem[]; lookup: Lookup; now: number; selectedId: string | undefined; view: View; sort: Sort; query: LocationQueryRaw; hideCompany?: boolean }>(), { hideCompany: false });
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t } = useI18n();
 </script>
@@ -67,6 +67,7 @@ const { t } = useI18n();
         :lookup="lookup"
         :now="now"
         :selected="item.id === selectedId"
+        :hide-company="hideCompany"
         :to="{ path: `/${view}/${item.id}`, query }"
       />
     </tbody>

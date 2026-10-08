@@ -9,9 +9,9 @@ import TriageBand from '../tickets/TriageBand.vue';
 
 /**
  * One ticket in the inbox. The band leads (priority and waiting time); the number is the link that opens the ticket and its hit area stretches over the row. Names come from the
- * directory: an id the directory does not know reads as a dash, never as the id.
+ * directory: an id the directory does not know reads as a dash, never as the id. `hideCompany` leaves the company out of the contact cell on a page that is about one company.
  */
-const props = defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw }>();
+const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean }>(), { hideCompany: false });
 const { t } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
@@ -26,7 +26,7 @@ const assigneeText = computed(() => {
   return found.active ? found.displayName : `${found.displayName} ${t('inbox.row.inactive')}`;
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
-const contact = computed(() => (company.value === undefined ? props.item.contact.displayName : `${props.item.contact.displayName} · ${company.value}`));
+const contact = computed(() => (company.value === undefined || props.hideCompany ? props.item.contact.displayName : `${props.item.contact.displayName} · ${company.value}`));
 </script>
 
 <template>

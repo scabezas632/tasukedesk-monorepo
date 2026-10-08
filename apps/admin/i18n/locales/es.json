@@ -698,7 +698,8 @@
     "forbiddenMember": {
       "title": "Solo para quienes trabajan en un producto",
       "text": "Para ver esta pantalla hace falta un rol en algún producto. Pídele a un administrador de plataforma que te dé uno."
-    }
+    },
+    "breadcrumb": "Ruta de navegación"
   },
   "platform": {
     "toast": {

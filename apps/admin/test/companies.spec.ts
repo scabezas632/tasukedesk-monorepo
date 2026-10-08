@@ -16,6 +16,15 @@ test.describe('the companies', () => {
     const domain = `initech-${tag()}.test`;
     await signIn(page, agent);
 
+    await test.step('the rail says where the agent is in full, even on the screens of the platform that belong to no product', async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto('/companies');
+      const name = page.locator('[data-part="switcher-name"]');
+      await expect(name).toHaveText(message('shell.switcher.platform'));
+      const clipped = await name.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 1);
+      expect(clipped, 'the name of the place is cut').toBe(false);
+    });
+
     await test.step('the directory is in the rail, whatever the product', async () => {
       await page.locator('[data-part="directory-section"]').getByRole('link', { name: message('shell.directory.companies') }).click();
       await expect(page.getByRole('heading', { name: message('config.companies.title'), level: 1 })).toBeVisible();
@@ -25,6 +34,10 @@ test.describe('the companies', () => {
     await test.step('creates it', async () => {
       await page.getByRole('button', { name: message('config.companies.add') }).click();
       await dialog(page).getByLabel(message('config.name.label')).fill(name);
+      // The page behind a dialog is dimmed by the scrim token (resolved on the backdrop itself, which does not always inherit custom properties).
+      const scrim = await dialog(page).evaluate((element) => getComputedStyle(element, '::backdrop').backgroundColor);
+      expect(scrim).toMatch(/^rgba?\(/);
+      expect(scrim).not.toMatch(/, 0\)$|\/ 0\)$/); // not transparent
       await dialog(page).getByRole('button', { name: message('config.companies.createSubmit') }).click();
       await expect(toast(page, 'config.toast.companyCreated')).toBeVisible();
       await expect(companyRow(page, name)).toContainText(message('config.companies.noDomains'));

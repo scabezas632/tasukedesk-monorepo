@@ -698,7 +698,8 @@
     "forbiddenMember": {
       "title": "Only for people who work in a product",
       "text": "You need a role in some product to see this screen. Ask a platform administrator to give you one."
-    }
+    },
+    "breadcrumb": "Breadcrumb"
   },
   "platform": {
     "toast": {

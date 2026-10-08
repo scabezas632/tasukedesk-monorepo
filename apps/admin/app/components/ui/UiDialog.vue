@@ -65,8 +65,9 @@ watch(() => props.open, sync);
   box-shadow: var(--shadow-pop);
 }
 
+/* `::backdrop` does not inherit custom properties in older engines, where the token would be undefined: the fallback is made of a system color, no literal, and still dims the page. */
 .dialog::backdrop {
-  background: var(--color-scrim);
+  background: var(--color-scrim, color-mix(in srgb, CanvasText 50%, transparent));
 }
 
 .dialog__head {

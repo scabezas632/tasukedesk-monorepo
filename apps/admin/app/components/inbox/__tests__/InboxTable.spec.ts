@@ -62,6 +62,17 @@ describe('the table of the inbox', () => {
     sorted.unmount();
   });
 
+  it('passes on that the rows leave the company out when the page is about it', () => {
+    const withCompany = { ...item('a', 'IBU-1'), contact: { contactId: 'ct', displayName: 'Jane', companyId: 'c1' } };
+    const named = createLookup({ defaultNewStatusId: 's1', statuses: [{ id: 's1', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [], companies: [{ id: 'c1', name: 'Acme', domains: [] }] });
+    const plain = table({ items: [withCompany], lookup: named });
+    const about = table({ items: [withCompany], lookup: named, hideCompany: true });
+    expect(plain.get('[data-part="contact"]').text()).toContain('Acme');
+    expect(about.get('[data-part="contact"]').text()).not.toContain('Acme');
+    plain.unmount();
+    about.unmount();
+  });
+
   it('marks only the selected ticket', () => {
     const wrapper = table({ selectedId: 'b' });
     expect(wrapper.findAll('tbody tr').map((row) => row.attributes('aria-selected'))).toEqual(['false', 'true']);
