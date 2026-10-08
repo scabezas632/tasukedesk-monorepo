@@ -2,10 +2,10 @@
 import { computed } from 'vue';
 
 /**
- * A button. Action (navy) is the one look that says "press me for the main thing"; secondary and quiet step back from it. The triage colors are never used here.
+ * A button. Action (navy) is the one look that says "press me for the main thing"; secondary and quiet step back from it; link has no padding of its own, so it lines up with the text it sits beside. The triage colors are never used here.
  * `blocked` is for a move the API refused with a reason: hatched, with the reason in words, and not pressable.
  */
-const props = withDefaults(defineProps<{ variant?: 'action' | 'secondary' | 'quiet'; type?: 'button' | 'submit'; busy?: boolean; disabled?: boolean; blocked?: boolean; blockedReason?: string }>(), {
+const props = withDefaults(defineProps<{ variant?: 'action' | 'secondary' | 'quiet' | 'link'; type?: 'button' | 'submit'; busy?: boolean; disabled?: boolean; blocked?: boolean; blockedReason?: string }>(), {
   variant: 'action',
   type: 'button',
   busy: false,
@@ -86,6 +86,19 @@ const inert = computed(() => props.disabled || props.busy);
 
 .btn--quiet:hover:not(:disabled) {
   background: var(--color-surface-sunken);
+}
+
+.btn--link {
+  min-inline-size: 1.5rem; /* WCAG 2.5.8: a target of at least 24 px; its height stays the base tap size */
+  padding-inline: 0;
+  background: transparent;
+  color: var(--color-action);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.btn--link:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
 }
 
 .btn:disabled {

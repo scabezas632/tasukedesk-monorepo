@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import UiButton from '../UiButton.vue';
@@ -13,6 +15,16 @@ describe('the button', () => {
     expect(mount(UiButton, { slots: { default: 'x' } }).classes()).toContain('btn--action');
     expect(mount(UiButton, { props: { variant: 'secondary' }, slots: { default: 'x' } }).classes()).toContain('btn--secondary');
     expect(mount(UiButton, { props: { variant: 'quiet' }, slots: { default: 'x' } }).classes()).toContain('btn--quiet');
+  });
+
+  it('has a link look that sits flush with the text around it: no horizontal padding, yet a target of at least 24 px', () => {
+    const wrapper = mount(UiButton, { props: { variant: 'link' }, slots: { default: 'Cambiar empresa' } });
+    expect(wrapper.classes()).toContain('btn--link');
+    const css = readFileSync(resolve(process.cwd(), 'app/components/ui/UiButton.vue'), 'utf8');
+    const rule = /\.btn--link\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/padding-inline:\s*0\b/);
+    expect(rule).toMatch(/min-inline-size:\s*1\.5rem/);
+    expect(rule).not.toMatch(/min-(height|block-size)/); // the tap height of the base button stays
   });
 
   it('is disabled and busy while it works, so a second press does nothing', async () => {
