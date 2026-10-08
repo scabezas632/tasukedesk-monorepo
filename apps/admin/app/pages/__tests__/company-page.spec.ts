@@ -162,6 +162,31 @@ describe('the page of a company', () => {
     wrapper.unmount();
   });
 
+  // The page is reused when the agent goes from one company to another: nothing of the first may stay on screen under the second's address.
+  it('shows nothing of the previous company while the next one loads, and its history is the next one\'s', async () => {
+    const OTHER = '9d8f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10';
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    let release: (value: unknown) => void = () => undefined;
+    companyOutcome = [() => new Promise((resolve) => (release = resolve))];
+    listOutcome = [() => ({ items: [item('tk9', 'UNO-9')], nextCursor: null })];
+    route.params.companyId = OTHER;
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Acme');
+    expect(wrapper.findAll('[data-part="domain"]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('Asunto UNO-1');
+    expect(listCalls()).toHaveLength(1); // the history of the new company waits for the company itself
+    release({ id: OTHER, name: 'Globex', domains: ['globex.test'] });
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Globex');
+    expect(wrapper.findAll('[data-part="domain"]').map((d) => d.text())).toEqual(['globex.test']);
+    expect(listCalls()[1]?.query).toMatchObject({ companyId: OTHER });
+    expect(wrapper.text()).toContain('Asunto UNO-9');
+    wrapper.unmount();
+  });
+
   it('says why the company could not be read, and reads it again on retry', async () => {
     companyOutcome = [() => Promise.reject(problem('COMPANY_NOT_FOUND'))];
     const wrapper = mountPage();

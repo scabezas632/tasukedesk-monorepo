@@ -534,6 +534,17 @@ describe('the other open tickets of the customer of a ticket (ADR-0041)', () => 
   });
 });
 
+describe('a domain that needs percent-encoding in the address (the SDK encodes it once, not twice)', () => {
+  it('reaches the API as the domain the agent typed, not with its escapes escaped again', async () => {
+    const apiPath = `/v1/companies/${COMPANY}/domains/m%C3%BCnchen.example.com`;
+    api.stub('DELETE', apiPath, { status: 204 });
+    const response = await mutate(jar, 'DELETE', `/api/companies/${COMPANY}/domains/${encodeURIComponent('münchen.example.com')}`, undefined);
+    expect(response.status).toBe(204);
+    expect(callTo('DELETE', apiPath)).toBeDefined();
+    expect(api.calls.map((call) => call.path).filter((path) => path.includes('%25'))).toEqual([]);
+  });
+});
+
 describe('the platform: products, agents and API keys', () => {
   it('lists every product for the platform admin, following the cursors, as { items }', async () => {
     api.stub('GET', '/v1/products?limit=100', { status: 200, body: { items: [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null }], nextCursor: 'p2' } });

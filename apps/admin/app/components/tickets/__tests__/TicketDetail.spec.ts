@@ -20,6 +20,8 @@ let calls: Call[];
 let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error };
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
 let otherOpen = 0;
+/** Answers of the count the test holds back, in the order they are asked (to open the dialog twice before the first answer arrives). */
+let heldCounts: Array<Promise<{ count: number }>> = [];
 /** When set, the subject request waits for it (to refuse or accept after the agent has moved on). */
 let holdSubject: Promise<void> | undefined;
 let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
@@ -29,11 +31,16 @@ function installApi(): void {
   calls = [];
   failing = {};
   otherOpen = 0;
+  heldCounts = [];
   holdSubject = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
-    if (url.endsWith('/customer-open-tickets')) return failing.count === undefined ? Promise.resolve({ count: otherOpen }) : Promise.reject(failing.count);
+    if (url.endsWith('/customer-open-tickets')) {
+      const held = heldCounts.shift();
+      if (held !== undefined) return held;
+      return failing.count === undefined ? Promise.resolve({ count: otherOpen }) : Promise.reject(failing.count);
+    }
     if (url.endsWith('/subject') && holdSubject !== undefined) return holdSubject.then(() => (failing.subject === undefined ? undefined : Promise.reject(failing.subject)));
     if (url.endsWith('/subject') && failing.subject !== undefined) return Promise.reject(failing.subject);
     if (url.endsWith('/customer-company') && failing.company !== undefined) return Promise.reject(failing.company);
@@ -246,6 +253,24 @@ describe('linking the customer to a company', () => {
       await dialogEl(wrapper).get('form').trigger('submit');
       await flushPromises();
       expect(calls.filter((call) => call.url.endsWith('/customer-company')).map((call) => call.body)).toEqual([{ companyId: 'c2' }]);
+      wrapper.unmount();
+    });
+
+    it('keeps the count of the latest opening when an earlier one answers late', async () => {
+      let releaseFirst: (value: { count: number }) => void = () => undefined;
+      heldCounts = [new Promise<{ count: number }>((resolve) => (releaseFirst = resolve))];
+      otherOpen = 2; // the second opening is answered at once
+      const wrapper = mountDetail('tk1', admin);
+      await flushPromises();
+      await wrapper.get('[data-part="link-company"]').trigger('click');
+      await dialogEl(wrapper).get('[data-part="cancel"]').trigger('click');
+      await wrapper.get('[data-part="link-company"]').trigger('click');
+      await flushPromises();
+      await dialogEl(wrapper).get('select').setValue('c2');
+      expect(dialogEl(wrapper).get('[data-part="other-open"]').text()).toBe('Jane Customer tiene 2 tickets abiertos más.');
+      releaseFirst({ count: 9 }); // the first opening answers after the second
+      await flushPromises();
+      expect(dialogEl(wrapper).get('[data-part="other-open"]').text()).toBe('Jane Customer tiene 2 tickets abiertos más.');
       wrapper.unmount();
     });
 

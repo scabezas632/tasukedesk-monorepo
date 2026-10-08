@@ -27,24 +27,26 @@ const now = useNow();
 
 const companyId = computed(() => String(route.params.companyId));
 const entitled = computed(() => agent.value !== undefined && (agent.value.platformAdmin || agent.value.memberships.length > 0));
-const company = useAsyncData(`company-${companyId.value}`, () => (entitled.value ? api<Company>(`/api/companies/${encodeURIComponent(companyId.value)}`) : Promise.resolve(null)), { watch: [entitled, companyId] });
+const company = useAsyncData(() => `company-${companyId.value}`, () => (entitled.value ? api<Company>(`/api/companies/${encodeURIComponent(companyId.value)}`) : Promise.resolve(null)), { watch: [entitled, companyId] });
 const screen = computed(() =>
   platformScreenState({
     workspaceLoading: me.status.value === 'pending' && agent.value === undefined,
     workspaceError: me.error.value === undefined || me.error.value === null ? undefined : problemCode(me.error.value),
     entitled: entitled.value,
     dataError: company.error.value === undefined || company.error.value === null ? undefined : problemCode(company.error.value),
-    dataReady: company.data.value !== undefined && company.data.value !== null,
+    dataReady: shown.value !== undefined,
   }),
 );
-useHead({ title: () => company.data.value?.name ?? t('config.companies.title') });
+/** The company on screen is the one the address names: a page reused from one company to the next shows nothing of the first while the second loads. */
+const shown = computed(() => (company.data.value?.id.toLowerCase() === companyId.value.toLowerCase() ? company.data.value : undefined));
+useHead({ title: () => shown.value?.name ?? t('config.companies.title') });
 
 const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 
 type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
 const store = shallowRef<Store>();
 /** A new history whenever the company or the product in use changes; the old one is dropped with whatever it was still fetching. */
-const known = computed(() => company.data.value !== undefined && company.data.value !== null);
+const known = computed(() => shown.value !== undefined);
 watch(
   [companyId, productId, entitled, known],
   () => {
@@ -75,7 +77,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
       {{ t('companies.back') }}
     </NuxtLink>
     <ConfigPage
-      :title="company.data.value?.name ?? t('config.companies.title')"
+      :title="shown?.name ?? t('config.companies.title')"
       :product-name="productName"
       audience="member"
       :state="screen.state"
@@ -87,11 +89,11 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
         :aria-label="t('config.companies.columns.domains')"
       >
         <ul
-          v-if="(company.data.value?.domains.length ?? 0) > 0"
+          v-if="(shown?.domains.length ?? 0) > 0"
           class="cfg-chips"
         >
           <li
-            v-for="domain in company.data.value?.domains"
+            v-for="domain in shown?.domains"
             :key="domain"
             class="cfg-chip company__domain"
             data-part="domain"

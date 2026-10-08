@@ -47,14 +47,17 @@ const linkFailure = ref<string>();
 /** The other open tickets of the customer (ADR-0041), read when the dialog opens: `undefined` until known, `failed` when it could not be read. */
 const otherOpenCount = ref<number>();
 const otherOpenCountFailed = ref(false);
+/** Each opening of the dialog takes the next number: an answer of an earlier opening (the same ticket, a slower request) never replaces the count of the latest one. */
+let countRequest = 0;
 const openCompanyLink = async (): Promise<void> => {
   const forTicket = props.ticketId;
+  const mine = ++countRequest;
   linkFailure.value = undefined;
   otherOpenCount.value = undefined;
   otherOpenCountFailed.value = false;
   linkingCompany.value = true;
   const count = await store.countOtherOpenTickets();
-  if (forTicket !== props.ticketId) return; // the agent moved on: the count belongs to the ticket before
+  if (forTicket !== props.ticketId || mine !== countRequest) return; // the agent moved on, or opened the dialog again: the count belongs to an earlier opening
   otherOpenCount.value = count;
   otherOpenCountFailed.value = count === undefined;
 };
@@ -88,6 +91,7 @@ watch(
     splittingFor.value = undefined;
     confirmingSplit.value = false;
     linkingCompany.value = false;
+    countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
     otherOpenCountFailed.value = false;
     void store.open(id);
