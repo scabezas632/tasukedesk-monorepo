@@ -234,3 +234,50 @@ test.describe('screenshots of the workflow, the companies and the platform', () 
     await page.screenshot({ path: `${directory}platform-keys-secret-mobile.png` });
   });
 });
+
+test.describe('screenshots of a discarded ticket and of the narrowest screens', () => {
+  test('a discarded ticket: the row with its stamp and the detail with the restore deadline, on a desktop and on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` });
+    const spam = await world.openTicket({ body: 'Gana dinero rápido desde casa, entra a este enlace y recibe tu premio hoy mismo.', subject: 'Premio para usted', priority: 'LOW' });
+    await world.openTicket({ body: 'No puedo iniciar sesión desde ayer.', subject: 'Sin acceso' });
+    await world.asAgent.ticketsDiscard(spam.id, { reason: 'SPAM' });
+    await signIn(page, world.agent);
+
+    await both(page, 'discarded-list', async () => {
+      await page.goto('/discarded');
+      await expect(page.getByRole('row').filter({ hasText: spam.number }).locator('[data-part="stamp"]')).toBeVisible();
+    });
+    await both(page, 'discarded-detail', async () => {
+      await page.goto(`/discarded/${spam.id}`);
+      await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="deadline"]')).toBeVisible();
+    });
+  });
+
+  test('the inbox and a ticket at 320 px, the narrowest width the panel promises', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` });
+    const made = await realisticInbox(world);
+    await ageTickets(page, made);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, world.agent);
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+    await page.screenshot({ path: `${directory}inbox-320.png`, fullPage: true });
+    await page.getByRole('row').filter({ hasText: made[0]!.number }).getByRole('link', { name: made[0]!.number }).click();
+    await expect(page.locator('[data-part="move"]').first()).toBeVisible();
+    await page.screenshot({ path: `${directory}detail-320.png`, fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test('the page of a company: its domains and the history of its tickets, on a desktop and on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` });
+    const history = await world.openTicket({ body: 'Necesito que me envíen de nuevo el certificado de la última obra.', subject: 'Reenvío de certificado', priority: 'HIGH' });
+    await world.openTicket({ body: 'El panel de facturación responde error 500 desde hace una hora.', subject: 'Facturación caída', priority: 'URGENT' });
+    await signIn(page, world.agent);
+    await both(page, 'company-detail', async () => {
+      await page.goto(`/companies/${world.company}`);
+      await expect(page.getByRole('row').filter({ hasText: history.number })).toBeVisible();
+    });
+  });
+});
