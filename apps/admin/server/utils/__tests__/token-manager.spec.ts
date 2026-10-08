@@ -225,7 +225,7 @@ describe('TokenManager and values that make no sense', () => {
     expect(refresh.mock.calls[1]?.[0]).toBe('rt-1');
   });
 
-  it.each([[Number.NaN], [Number.POSITIVE_INFINITY * 0]])('ends a session whose stored end is %s, without asking the API: a value that is not a time is not a future', async (end) => {
+  it.each([[Number.NaN], [Number.NEGATIVE_INFINITY]])('ends a session whose stored end is %s, without asking the API: a value that is not a time is not a future', async (end) => {
     const { tokens: manage, refresh } = manager();
     await expect(manage.fresh({ sessionId: 's1', tokens: tokens({ sessionExpiresAt: end }), clientAddress: undefined })).rejects.toBeInstanceOf(SessionEndedError);
     expect(refresh).not.toHaveBeenCalled();

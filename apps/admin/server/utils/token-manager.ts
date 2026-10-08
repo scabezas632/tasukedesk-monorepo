@@ -81,6 +81,9 @@ export function createTokenManager(deps: TokenManagerDeps) {
     }
   }
 
+  /** A value that is not a time is not a future: a NaN end would never be "past" and the session would never end. Nothing of an answer that fails this is kept. */
+  const isUsable = (answer: AgentSession, next: SessionTokens, now: number): boolean => answer.expiresIn > 0 && Number.isFinite(next.accessTokenExpiresAt) && next.sessionExpiresAt > now;
+
   async function refresh(input: FreshInput, from: SessionTokens): Promise<SessionTokens> {
     try {
       const answer = await callWithOneRetry(from, input.clientAddress);
@@ -91,8 +94,7 @@ export function createTokenManager(deps: TokenManagerDeps) {
         refreshToken: answer.refreshToken,
         sessionExpiresAt: Date.parse(answer.sessionExpiresAt),
       };
-      // A value that is not a time is not a future: a NaN end would never be "past" and the session would never end. Nothing of such an answer is kept.
-      if (!(answer.expiresIn > 0) || !Number.isFinite(next.accessTokenExpiresAt) || !(next.sessionExpiresAt > now)) throw new InvalidSessionAnswerError();
+      if (!isUsable(answer, next, now)) throw new InvalidSessionAnswerError();
       entries.set(input.sessionId, { current: next, retiredRefreshToken: from.refreshToken });
       purge();
       return next;

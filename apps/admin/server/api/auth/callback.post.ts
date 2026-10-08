@@ -26,9 +26,11 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, loginPage('LOGIN_STATE_INVALID'), 303);
   }
   const address = clientAddressOf(event);
-  let opened: Awaited<ReturnType<ReturnType<typeof sessionClient>['authOpenSession']>> | undefined;
+  /** The refresh token of the API session once it is open: from then on a failure has to end that session. */
+  let openedRefreshToken: string | undefined;
   try {
-    opened = await sessionClient().authOpenSession({ subjectToken: parsed.data.subject_token }, forwardedFor(address));
+    const opened = await sessionClient().authOpenSession({ subjectToken: parsed.data.subject_token }, forwardedFor(address));
+    openedRefreshToken = opened.refreshToken;
     const now = Date.now();
     const tokens = {
       accessToken: opened.accessToken,
@@ -43,7 +45,7 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     // The API session exists from the moment it was opened. If anything after that failed, nobody holds its refresh token any more: end it now instead of leaving it alive until it
     // idles out. Best effort: the user is sent back with the reason either way.
-    if (opened !== undefined) await revokeQuietly(opened.refreshToken, address);
+    if (openedRefreshToken !== undefined) await revokeQuietly(openedRefreshToken, address);
     const code = loginFailureCode(error);
     console.warn(`login_failed code=${code}`);
     return sendRedirect(event, loginPage(code, error instanceof TasukeApiError ? error.retryAfterSeconds : undefined), 303);
