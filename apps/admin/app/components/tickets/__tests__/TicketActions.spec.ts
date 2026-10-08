@@ -108,6 +108,22 @@ describe('the assignee', () => {
   });
 });
 
+describe('the end row of the actions (discard and restore)', () => {
+  it('is not rendered when the agent can neither discard nor restore, so it takes no cell and no gap on a phone', () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }); // an OPEN ticket is not discardable and is not discarded
+    expect(wrapper.find('[data-part="discard"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="restore"]').exists()).toBe(false);
+    expect(wrapper.find('.actions__row--end').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is rendered with the discard button when the ticket can be discarded', () => {
+    const wrapper = actions({ statusCategory: 'NEW' });
+    expect(wrapper.get('.actions__row--end').find('[data-part="discard"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
 describe('discarding', () => {
   const discardable = { statusCategory: 'NEW' as const };
 

@@ -287,11 +287,20 @@ test.describe('on a phone', () => {
   });
 
   // The first message is what the agent came for: the facts of the ticket share rows and the actions share a row, so it starts above the fold of a 844 px phone.
-  test('keeps the facts in two columns and the actions on one row, so the first message starts higher', async ({ page }) => {
+  // The first message is what the agent came for: the facts of the ticket share rows and the actions share a row, so it starts in view of a 844 px phone, right under the actions.
+  test('keeps the facts in two columns and the actions on one row, so the first message starts in view', async ({ page }) => {
+    const viewport = { width: 390, height: 844 };
+    await page.setViewportSize(viewport);
     const { world, number } = await withTicket({ subject: 'Sin acceso' });
     await signIn(page, world.agent);
     await open(page, number);
-    const box = async (locator: Locator) => (await locator.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    // Every element is checked to be on screen before it is measured: a hidden one has no box, and an absent box is a failure, never a zero.
+    const box = async (locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
+      await expect(locator).toBeVisible();
+      const measured = await locator.boundingBox();
+      if (measured === null) throw new Error('the element is visible but has no box');
+      return measured;
+    };
     const [contact, topic, team, assignee] = await Promise.all(['contact', 'topic', 'team', 'assignee'].map((part) => box(detail(page).locator(`[data-part="${part}"]`))));
     expect(contact!.width, 'the customer takes the full width').toBeGreaterThan(topic!.width * 1.5);
     expect(Math.abs(topic!.y - team!.y), 'topic and team share a row').toBeLessThan(4);
@@ -299,8 +308,10 @@ test.describe('on a phone', () => {
     const priority = await box(detail(page).getByLabel(message('tickets.actions.priority')));
     const take = await box(detail(page).locator('[data-part="take"]'));
     expect(Math.abs(priority.y + priority.height - (take.y + take.height)), 'priority and take share a row').toBeLessThan(8);
+    const actions = await box(detail(page).getByRole('region', { name: message('tickets.actions.label') }));
     const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
-    expect(firstMessage.y, 'the first message starts higher than before (about 740 px with the facts in one column and the discard under the moves)').toBeLessThan(660);
+    expect(firstMessage.y - (actions.y + actions.height), 'nothing but the card of the message sits between the actions and the message').toBeLessThan(64);
+    expect(firstMessage.y + firstMessage.height, 'the first message is in view, whole, whatever the fonts and the length of the seed').toBeLessThan(viewport.height);
   });
 
   test('has no horizontal scroll at 320 px', async ({ page }) => {

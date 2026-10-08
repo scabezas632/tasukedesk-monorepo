@@ -136,7 +136,10 @@ const reasonOf = (code: string | undefined): string => t(problemMessageKey(code 
       </ul>
     </div>
 
-    <div class="actions__row actions__row--end">
+    <div
+      v-if="capabilities.discard || canRestoreNow"
+      class="actions__row actions__row--end"
+    >
       <UiButton
         v-if="capabilities.discard"
         variant="quiet"
