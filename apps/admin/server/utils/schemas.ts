@@ -51,6 +51,22 @@ export const customerIdentityBody = z
   .object({ issuer: z.string().min(1).max(255), jwksUri: z.string().min(1).max(2048), algorithms: z.array(z.enum(CUSTOMER_ALGORITHMS)).min(1).max(3).optional() })
   .strict();
 
+/**
+ * Publishing the next version of a product's workflow (docs/04): the COMPLETE graph and the version it was edited from. Shape and bounds of the wire only; whether the statuses are active, the
+ * way into SOLVED carries its validator, the REOPEN status is referenced and the teams are the product's is the API's to decide and to explain.
+ */
+const PRODUCT_ROLES = ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
+const workflowEdge = z
+  .object({
+    fromStatusId: uuid,
+    toStatusId: uuid,
+    conditions: z.object({ minimumRole: z.enum(PRODUCT_ROLES).nullable().optional(), assigneeOnly: z.boolean().optional(), teamIds: z.array(uuid).max(100).optional() }).strict().optional(),
+    validators: z.array(z.enum(['NO_OPEN_ESCALATIONS'])).max(10).optional(),
+  })
+  .strict();
+export const publishWorkflowBody = z.object({ basedOnVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER), transitions: z.array(workflowEdge).min(1).max(1000) }).strict();
+export const versionListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
+
 export const teamParams = z.object({ teamId: uuid });
 export const teamMemberParams = z.object({ teamId: uuid, agentId: uuid });
 export const statusParams = z.object({ productId: uuid, statusId: uuid });

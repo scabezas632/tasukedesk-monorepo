@@ -230,6 +230,79 @@ describe('a version of the workflow', () => {
   });
 });
 
+describe('the versions of the workflow and publishing the next one', () => {
+  const versions = `/v1/products/${PRODUCT}/workflow-versions`;
+  const edge = (from: string, to: string, extra: Record<string, unknown> = {}) => ({ fromStatusId: from, toStatusId: to, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [TEAM] }, validators: [], ...extra });
+  const graph = { basedOnVersion: 2, transitions: [edge(STATUS, AGENT), edge(AGENT, STATUS, { validators: ['NO_OPEN_ESCALATIONS'] })] };
+
+  it('lists them newest first, a page at a time, as the API does', async () => {
+    const page = { items: [{ id: 'w2', productId: PRODUCT, number: 2, publishedAt: '2026-10-02T00:00:00Z', transitionCount: 11 }], nextCursor: '1' };
+    api.stub('GET', `${versions}?limit=50&cursor=2`, { status: 200, body: page });
+    const response = await send(jar, `/api/products/${PRODUCT}/workflow-versions?limit=50&cursor=2`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(page);
+    expect(callTo('GET', `${versions}?limit=50&cursor=2`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a list query with a parameter it does not know, and a product that is not an id', async () => {
+    expect((await send(jar, `/api/products/${PRODUCT}/workflow-versions?sort=asc`)).status).toBe(422);
+    expect((await send(jar, '/api/products/not-an-id/workflow-versions')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('publishes the complete graph and the version it was based on, exactly as the agent sent them', async () => {
+    api.stub('POST', versions, { status: 201, body: { number: 3 } });
+    const response = await mutate(jar, 'POST', `/api/products/${PRODUCT}/workflow-versions`, graph);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ number: 3 });
+    const call = callTo('POST', versions);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(graph);
+  });
+
+  it('accepts an edge with no conditions and no validators, which the API reads as no restriction', async () => {
+    api.stub('POST', versions, { status: 201, body: { number: 3 } });
+    const body = { basedOnVersion: 1, transitions: [{ fromStatusId: STATUS, toStatusId: AGENT }] };
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/workflow-versions`, body)).status).toBe(200);
+    expect(callTo('POST', versions)?.body).toEqual(body);
+  });
+
+  it.each([
+    ['a field the API does not know', { ...graph, number: 3 }],
+    ['an edge with a field the API does not know', { ...graph, transitions: [{ ...edge(STATUS, AGENT), label: 'x' }] }],
+    ['conditions with a field the API does not know', { ...graph, transitions: [edge(STATUS, AGENT, { conditions: { teamIds: [], channel: 'SLACK' } })] }],
+    ['no version to base it on', { transitions: graph.transitions }],
+    ['version zero', { ...graph, basedOnVersion: 0 }],
+    ['a version that is not whole', { ...graph, basedOnVersion: 1.5 }],
+    ['no edges', { ...graph, transitions: [] }],
+    ['more than 1000 edges', { ...graph, transitions: Array.from({ length: 1001 }, () => edge(STATUS, AGENT)) }],
+    ['a status that is not an id', { ...graph, transitions: [edge('open', AGENT)] }],
+    ['a team that is not an id', { ...graph, transitions: [edge(STATUS, AGENT, { conditions: { teamIds: ['mesa'] } })] }],
+    ['more than 100 teams in one edge', { ...graph, transitions: [edge(STATUS, AGENT, { conditions: { teamIds: Array.from({ length: 101 }, () => TEAM) } })] }],
+    ['a role that does not exist', { ...graph, transitions: [edge(STATUS, AGENT, { conditions: { minimumRole: 'OWNER' } })] }],
+    ['a validator that does not exist', { ...graph, transitions: [edge(STATUS, AGENT, { validators: ['RESOLUTION_NOTE'] })] }],
+  ] as const)('refuses %s before it reaches the API', async (_label, body) => {
+    const response = await mutate(jar, 'POST', `/api/products/${PRODUCT}/workflow-versions`, body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['CONCURRENT_MODIFICATION', 409],
+    ['SOLVED_TRANSITION_REQUIRES_VALIDATOR', 422],
+    ['REOPEN_STATUS_NOT_REFERENCED', 422],
+    ['TRANSITION_STATUS_NOT_AVAILABLE', 422],
+    ['INVALID_WORKFLOW_DATA', 422],
+    ['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 403],
+  ] as const)('forwards %s with its status, so the panel can show the conflict or say why in words', async (code, status) => {
+    api.stub('POST', versions, { status, code });
+    const response = await mutate(jar, 'POST', `/api/products/${PRODUCT}/workflow-versions`, graph);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+});
+
 describe('what a product administrator configures', () => {
   const cases = [
     ['creates a team', 'POST', `/api/products/${PRODUCT}/teams`, { name: 'Mesa de ayuda', level: 1 }, `/v1/products/${PRODUCT}/teams`, 201, { id: TEAM }],
@@ -345,6 +418,8 @@ describe('without a session', () => {
     ['GET', `/api/tickets/${TICKET}`],
     ['GET', `/api/products/${PRODUCT}/directory`],
     ['GET', `/api/products/${PRODUCT}/workflow-versions/1`],
+    ['GET', `/api/products/${PRODUCT}/workflow-versions`],
+    ['POST', `/api/products/${PRODUCT}/workflow-versions`],
     ['POST', `/api/tickets/${TICKET}/notes`],
     ['PUT', `/api/tickets/${TICKET}/priority`],
     ['GET', `/api/products/${PRODUCT}`],
