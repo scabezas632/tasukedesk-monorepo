@@ -50,12 +50,29 @@ describe('adminConfigReferencesWorkspace', () => {
     ['a package whose name only starts like the SDK (@tasuke/sdk-foo)', "extends: ['@tasuke/sdk-foo']"],
     ['a package whose name continues the SDK name (@tasuke/sdkfoo)', "extends: ['@tasuke/sdkfoo']"],
     ['a package under the SDK name (@tasuke/sdk_old)', "modules: ['@tasuke/sdk_old']"],
+    ['a package whose name continues the SDK name with a dot (@tasuke/sdk.old)', "modules: ['@tasuke/sdk.old']"],
+    ['a path to the folder itself, without a trailing slash', "alias: { x: '../../packages' }"],
+    ['a path deeper than two levels', "alias: { x: '../../../packages/widget/src' }"],
+    ['a path with backslashes', String.raw`alias: { x: '..\\..\\packages\\contracts' }`],
+    ['a path into tools/', "alias: { x: '../../tools/dev-idp/src' }"],
+    ['the sibling api app', "alias: { x: '../api/src' }"],
+    ['a path built from segments', "alias: { x: resolve(__dirname, '..', '..', 'packages', 'contracts') }"],
+    ['a path built from segments into apps', 'alias: { x: join(here, "..", "..", "apps", "api") }'],
   ])('detects %s', (_label, source) => {
     expect(adminConfigReferencesWorkspace(source)).toBe(true);
   });
 
   it.each([["'@tasuke/sdk'"], ["'@tasuke/sdk/client'"], ['"@tasuke/sdk"'], ['`@tasuke/sdk`'], ['@tasuke/sdk']])('accepts the SDK itself, written as %s', (mention) => {
     expect(adminConfigReferencesWorkspace(`transpile: [${mention}]`)).toBe(false);
+  });
+
+  it.each([
+    ['a folder that only starts like a workspace folder', "alias: { x: '../../packages-old/x' }"],
+    ['a single parent level into a folder of the admin', "alias: { x: '../app/assets' }"],
+    ['a segment path that does not reach a workspace folder', "alias: { x: resolve(__dirname, '..', 'app') }"],
+    ['a sibling folder that only starts like the api', "alias: { x: '../apiary' }"],
+  ])('accepts %s', (_label, source) => {
+    expect(adminConfigReferencesWorkspace(source)).toBe(false);
   });
 
   it('accepts a config that mentions only @tasuke/sdk', () => {

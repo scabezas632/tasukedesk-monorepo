@@ -30,7 +30,25 @@ export function forbiddenDependencies(manifestPath, pkg, toolPackageNames) {
   return violations;
 }
 
-/** True when the Nuxt config of the admin names another workspace (extends, modules, aliases). */
+// A path separator as written in source: `/`, or backslashes (one, or the doubled ones of a string literal).
+const SEP = String.raw`(?:/|\\+)`;
+const PARENT = String.raw`\.\.${SEP}`;
+const WORKSPACE_FOLDERS = 'packages|apps|tools';
+const quoted = (inner) => String.raw`['"\`]${inner}['"\`]`;
+const SEGMENT_LIST = new RegExp(`${quoted(String.raw`\.\.`)}\\s*,\\s*(?:${quoted(String.raw`\.\.`)}\\s*,\\s*)+${quoted(`(?:${WORKSPACE_FOLDERS})`)}`);
+const WORKSPACE_PATHS = [
+  // Two or more parent levels, then a workspace folder (the folder itself or anything in it): from apps/admin that reaches the repository root, from a deeper file it still does.
+  new RegExp(`(?:${PARENT}){2,}(?:${WORKSPACE_FOLDERS})(?![\\w-])`),
+  // The sibling app: one parent level from apps/admin is apps/.
+  new RegExp(`(?<![\\w.])${PARENT}api(?![\\w-])`),
+  // The same paths written as segments, `resolve(__dirname, '..', '..', 'packages')`.
+  SEGMENT_LIST,
+];
+
+/**
+ * True when the Nuxt config of the admin names another workspace (extends, modules, aliases): a `@tasuke/` package other than the SDK, or a path that reaches packages/, apps/ or tools/.
+ * It reads the text, so a comment that quotes such a name is flagged too: say it without the name. The SDK is accepted only as `@tasuke/sdk` or a subpath of it.
+ */
 export function adminConfigReferencesWorkspace(source) {
-  return /@tasuke\/(?!sdk(?![\w-]))/.test(source) || /\.\.\/\.\.\/(?:packages|apps)\//.test(source);
+  return /@tasuke\/(?!sdk(?![\w.-]))/.test(source) || WORKSPACE_PATHS.some((pattern) => pattern.test(source));
 }
