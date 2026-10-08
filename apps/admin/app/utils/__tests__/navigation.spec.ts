@@ -27,6 +27,12 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys']);
   });
 
+  it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
+    const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity']);
+  });
+
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).directory.map((item) => item.id)).toEqual(['companies']);
     expect(entitledEntries(me({ platformAdmin: true, memberships: [] }), P1).directory.map((item) => item.id)).toEqual(['companies']);
@@ -41,11 +47,11 @@ describe('the entries a role is entitled to', () => {
 describe('the navigation by role', () => {
   const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
 
-  it('shows the product screens that exist (B5) to the admin of the product, and no entry of a screen that does not exist yet, so no platform section', () => {
+  it('shows the screens that exist to who is entitled to them, and no entry of a screen that does not exist yet (the platform products)', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
-    expect(nav.platform).toBeNull();
+    expect(nav.platform?.map((item) => item.id)).toEqual(['agents']);
   });
 
   it('shows no Product section to an agent who does not administer the product, whatever is built', () => {

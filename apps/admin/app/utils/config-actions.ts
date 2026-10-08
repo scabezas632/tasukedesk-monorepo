@@ -16,6 +16,12 @@ export type ConfigAction =
   | { readonly kind: 'topic.archive'; readonly topicId: string }
   | { readonly kind: 'company.create'; readonly name: string }
   | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
+  | { readonly kind: 'agent.register'; readonly displayName: string }
+  | { readonly kind: 'agent.linkIdentity'; readonly agentId: string; readonly provider: string; readonly subject: string }
+  | { readonly kind: 'agent.grantRole'; readonly agentId: string; readonly productId: string; readonly role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
+  | { readonly kind: 'agent.revokeRole'; readonly agentId: string; readonly productId: string }
+  | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
+  | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'identity.configure'; readonly productId: string; readonly issuer: string; readonly jwksUri: string; readonly algorithms?: readonly string[] };
 
 export interface ConfigRequest {
@@ -55,6 +61,22 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: '/api/companies', body: { name: action.name }, successKey: 'config.toast.companyCreated' };
     case 'company.addDomain':
       return { method: 'POST', url: `/api/companies/${id(action.companyId)}/domains`, body: { domain: action.domain }, successKey: 'config.toast.domainAdded' };
+    case 'agent.register':
+      return { method: 'POST', url: '/api/agents', body: { displayName: action.displayName }, successKey: 'platform.toast.agentRegistered' };
+    case 'agent.linkIdentity':
+      return { method: 'POST', url: `/api/agents/${id(action.agentId)}/identities`, body: { provider: action.provider, subject: action.subject }, successKey: 'platform.toast.identityLinked' };
+    case 'agent.grantRole':
+      return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleGranted' };
+    case 'agent.revokeRole':
+      return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, successKey: 'platform.toast.roleRevoked' };
+    case 'agent.platformAdmin':
+      return {
+        method: action.platformAdmin ? 'PUT' : 'DELETE',
+        url: `/api/agents/${id(action.agentId)}/platform-admin`,
+        successKey: action.platformAdmin ? 'platform.toast.platformAdminMarked' : 'platform.toast.platformAdminUnmarked',
+      };
+    case 'agent.deactivate':
+      return { method: 'POST', url: `/api/agents/${id(action.agentId)}/deactivation`, successKey: 'platform.toast.agentDeactivated' };
     case 'identity.configure':
       return {
         method: 'PUT',

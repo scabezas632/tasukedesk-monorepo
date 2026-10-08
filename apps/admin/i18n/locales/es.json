@@ -73,7 +73,16 @@
     "COMPANY_DOMAIN_TAKEN": "Otra empresa ya tiene ese dominio.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "Ese dominio es de un proveedor de correo gratuito y no puede identificar a una empresa.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador del producto puede cambiar la empresa de un cliente.",
-    "CONTACT_NOT_FOUND": "Este cliente todavía no se identificó con una cuenta de este producto (por ejemplo desde el widget), así que su empresa no se puede cambiar desde aquí."
+    "CONTACT_NOT_FOUND": "Este cliente todavía no se identificó con una cuenta de este producto (por ejemplo desde el widget), así que su empresa no se puede cambiar desde aquí.",
+    "INSUFFICIENT_ROLE": "No tienes el rol necesario para hacer esto.",
+    "SELF_ADMINISTRATION_NOT_ALLOWED": "No puedes cambiar tu propia cuenta: pídeselo a otro administrador de plataforma.",
+    "AGENT_NOT_FOUND": "El agente ya no existe.",
+    "INVALID_AGENT_DATA": "Los datos del agente no son válidos: el nombre va de 1 a 255 caracteres.",
+    "IDENTITY_ALREADY_LINKED": "Esa identidad ya está vinculada a otro agente.",
+    "IDENTITY_NOT_LINKED": "Esa identidad no está vinculada.",
+    "MEMBERSHIP_ALREADY_EXISTS": "El agente ya tiene un rol en ese producto.",
+    "MEMBERSHIP_NOT_FOUND": "El agente ya no tiene un rol en ese producto.",
+    "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de plataforma activo."
   },
   "tickets": {
     "priority": {
@@ -650,6 +659,102 @@
     "forbiddenPlatform": {
       "title": "Solo para administradores de plataforma",
       "text": "Esta pantalla es de quienes administran la plataforma. Si la necesitas, pídesela a uno de ellos."
+    }
+  },
+  "platform": {
+    "toast": {
+      "agentRegistered": "Agente registrado. Vincula su identidad y dale un rol para que pueda entrar.",
+      "identityLinked": "Identidad vinculada.",
+      "roleGranted": "Rol concedido.",
+      "roleRevoked": "Rol quitado.",
+      "platformAdminMarked": "Ahora es administrador de plataforma.",
+      "platformAdminUnmarked": "Ya no es administrador de plataforma.",
+      "agentDeactivated": "Agente desactivado."
+    },
+    "roles": {
+      "AGENT": "Agente",
+      "SUPERVISOR": "Supervisor",
+      "PRODUCT_ADMIN": "Administrador del producto"
+    },
+    "more": {
+      "load": "Cargar más",
+      "failed": "No se pudo cargar la página siguiente.",
+      "retry": "Reintentar",
+      "end": "No hay más."
+    },
+    "agents": {
+      "title": "Agentes",
+      "description": "Las personas que atienden tickets. Se registran aquí, se vinculan a su identidad de acceso y reciben un rol en cada producto. Nunca se muestra un correo.",
+      "register": "Registrar agente",
+      "registerTitle": "Registrar un agente",
+      "registerSubmit": "Registrar",
+      "registerHint": "Hasta que vincules su identidad y le des un rol, no puede iniciar sesión ni trabajar tickets.",
+      "nameLabel": "Nombre",
+      "nameEmpty": "Escribe un nombre.",
+      "nameTooLong": "El nombre admite hasta 255 caracteres.",
+      "filter": "Producto",
+      "filterAll": "Todos los productos",
+      "table": "Agentes",
+      "columns": {
+        "agent": "Agente",
+        "roles": "Roles",
+        "identities": "Identidades"
+      },
+      "you": "Tú",
+      "inactive": "Desactivado",
+      "platformAdmin": "Administrador de plataforma",
+      "noRoles": "Sin roles",
+      "noIdentities": "Sin identidad vinculada",
+      "selfNote": "No puedes administrar tu propia cuenta.",
+      "empty": {
+        "title": "No hay agentes",
+        "text": "Registra el primero con «Registrar agente»."
+      },
+      "emptyFiltered": {
+        "title": "Ningún agente tiene un rol en este producto",
+        "text": "Elige otro producto o quita el filtro."
+      },
+      "grantRole": "Dar un rol",
+      "grantRoleOf": "Dar un rol a {name}",
+      "grantTitle": "Dar un rol a {name}",
+      "grantSubmit": "Dar rol",
+      "productLabel": "Producto",
+      "productChoose": "Elige un producto",
+      "roleLabel": "Rol",
+      "productRequired": "Elige un producto.",
+      "noProducts": "{name} ya tiene un rol en todos los productos activos.",
+      "revokeRole": "Quitar",
+      "revokeRoleOf": "Quitar el rol {role} de {name} en {product}",
+      "revokeTitle": "Quitar el rol de {name}",
+      "revokeText": "{name} dejará de ser {role} en {product} y saldrá de sus equipos. Sus tickets asignados no cambian.",
+      "revokeSubmit": "Quitar rol",
+      "linkIdentity": "Vincular identidad",
+      "linkIdentityOf": "Vincular una identidad a {name}",
+      "linkTitle": "Vincular una identidad a {name}",
+      "linkSubmit": "Vincular",
+      "providerLabel": "Proveedor de acceso",
+      "providerChoose": "Elige un proveedor",
+      "providerRequired": "Elige un proveedor.",
+      "noProviders": "Este panel no tiene proveedores de acceso configurados.",
+      "subjectLabel": "Identificador en el proveedor",
+      "subjectHint": "El identificador estable de la persona en ese proveedor, no su correo.",
+      "subjectEmpty": "Escribe el identificador.",
+      "subjectTooLong": "El identificador admite hasta 255 caracteres.",
+      "makePlatformAdmin": "Hacer administrador de plataforma",
+      "makePlatformAdminOf": "Hacer a {name} administrador de plataforma",
+      "removePlatformAdmin": "Quitar administración de plataforma",
+      "removePlatformAdminOf": "Quitar la administración de plataforma a {name}",
+      "markTitle": "¿Hacer a {name} administrador de plataforma?",
+      "markText": "Podrá crear productos, administrar agentes, claves de API y empresas. No ve el contenido de los tickets sin un rol en el producto.",
+      "markSubmit": "Hacer administrador",
+      "unmarkTitle": "¿Quitar la administración de plataforma a {name}?",
+      "unmarkText": "Dejará de poder administrar agentes, claves de API y empresas. Sus roles en productos no cambian.",
+      "unmarkSubmit": "Quitar administración",
+      "deactivate": "Desactivar",
+      "deactivateOf": "Desactivar a {name}",
+      "deactivateTitle": "¿Desactivar a {name}?",
+      "deactivateText": "Su acceso se corta al instante, en el panel y en Slack, y sus tickets quedan sin asignar. No se puede deshacer desde aquí.",
+      "deactivateSubmit": "Desactivar agente"
     }
   }
 }

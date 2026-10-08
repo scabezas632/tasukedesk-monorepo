@@ -12,9 +12,9 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'companies']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'companies', 'agents']);
 
-const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id}` }));
+const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` }));
 
 /** Whether the agent administers this product: the PRODUCT_ADMIN role in it. The platform flag alone configures no product (ADR-0017). */
 export const administersProduct = (me: AgentMe, productId: string | undefined): boolean =>

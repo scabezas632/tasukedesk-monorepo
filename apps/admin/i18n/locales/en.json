@@ -73,7 +73,16 @@
     "COMPANY_DOMAIN_TAKEN": "Another company already has that domain.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Only the product administrator can change the company of a customer.",
-    "CONTACT_NOT_FOUND": "This customer has not identified themselves with an account of this product yet (for example through the widget), so their company cannot be changed from here."
+    "CONTACT_NOT_FOUND": "This customer has not identified themselves with an account of this product yet (for example through the widget), so their company cannot be changed from here.",
+    "INSUFFICIENT_ROLE": "You do not have the role needed to do this.",
+    "SELF_ADMINISTRATION_NOT_ALLOWED": "You cannot change your own account: ask another platform administrator.",
+    "AGENT_NOT_FOUND": "The agent no longer exists.",
+    "INVALID_AGENT_DATA": "The agent data is not valid: the name has 1 to 255 characters.",
+    "IDENTITY_ALREADY_LINKED": "That identity is already linked to another agent.",
+    "IDENTITY_NOT_LINKED": "That identity is not linked.",
+    "MEMBERSHIP_ALREADY_EXISTS": "The agent already has a role in that product.",
+    "MEMBERSHIP_NOT_FOUND": "The agent no longer has a role in that product.",
+    "LAST_PLATFORM_ADMIN": "At least one active platform administrator must remain."
   },
   "tickets": {
     "priority": {
@@ -650,6 +659,102 @@
     "forbiddenPlatform": {
       "title": "Only for platform administrators",
       "text": "This screen is for the people who administer the platform. If you need it, ask one of them."
+    }
+  },
+  "platform": {
+    "toast": {
+      "agentRegistered": "Agent registered. Link their identity and give them a role so they can sign in.",
+      "identityLinked": "Identity linked.",
+      "roleGranted": "Role granted.",
+      "roleRevoked": "Role removed.",
+      "platformAdminMarked": "They are now a platform administrator.",
+      "platformAdminUnmarked": "They are no longer a platform administrator.",
+      "agentDeactivated": "Agent deactivated."
+    },
+    "roles": {
+      "AGENT": "Agent",
+      "SUPERVISOR": "Supervisor",
+      "PRODUCT_ADMIN": "Product administrator"
+    },
+    "more": {
+      "load": "Load more",
+      "failed": "The next page could not be loaded.",
+      "retry": "Retry",
+      "end": "There is no more."
+    },
+    "agents": {
+      "title": "Agents",
+      "description": "The people who work tickets. They are registered here, linked to their sign-in identity and given a role in each product. An e-mail address is never shown.",
+      "register": "Register agent",
+      "registerTitle": "Register an agent",
+      "registerSubmit": "Register",
+      "registerHint": "Until you link their identity and give them a role they cannot sign in or work tickets.",
+      "nameLabel": "Name",
+      "nameEmpty": "Type a name.",
+      "nameTooLong": "The name can have up to 255 characters.",
+      "filter": "Product",
+      "filterAll": "All products",
+      "table": "Agents",
+      "columns": {
+        "agent": "Agent",
+        "roles": "Roles",
+        "identities": "Identities"
+      },
+      "you": "You",
+      "inactive": "Deactivated",
+      "platformAdmin": "Platform administrator",
+      "noRoles": "No roles",
+      "noIdentities": "No identity linked",
+      "selfNote": "You cannot administer your own account.",
+      "empty": {
+        "title": "There are no agents",
+        "text": "Register the first one with “Register agent”."
+      },
+      "emptyFiltered": {
+        "title": "No agent has a role in this product",
+        "text": "Choose another product or remove the filter."
+      },
+      "grantRole": "Give a role",
+      "grantRoleOf": "Give a role to {name}",
+      "grantTitle": "Give a role to {name}",
+      "grantSubmit": "Give role",
+      "productLabel": "Product",
+      "productChoose": "Choose a product",
+      "roleLabel": "Role",
+      "productRequired": "Choose a product.",
+      "noProducts": "{name} already has a role in every active product.",
+      "revokeRole": "Remove",
+      "revokeRoleOf": "Remove the {role} role of {name} in {product}",
+      "revokeTitle": "Remove the role of {name}",
+      "revokeText": "{name} will no longer be {role} in {product} and will leave its teams. Tickets already assigned do not change.",
+      "revokeSubmit": "Remove role",
+      "linkIdentity": "Link identity",
+      "linkIdentityOf": "Link an identity to {name}",
+      "linkTitle": "Link an identity to {name}",
+      "linkSubmit": "Link",
+      "providerLabel": "Sign-in provider",
+      "providerChoose": "Choose a provider",
+      "providerRequired": "Choose a provider.",
+      "noProviders": "This panel has no sign-in providers configured.",
+      "subjectLabel": "Identifier at the provider",
+      "subjectHint": "The stable identifier of the person at that provider, not their e-mail address.",
+      "subjectEmpty": "Type the identifier.",
+      "subjectTooLong": "The identifier can have up to 255 characters.",
+      "makePlatformAdmin": "Make platform administrator",
+      "makePlatformAdminOf": "Make {name} a platform administrator",
+      "removePlatformAdmin": "Remove platform administration",
+      "removePlatformAdminOf": "Remove platform administration from {name}",
+      "markTitle": "Make {name} a platform administrator?",
+      "markText": "They will be able to create products and administer agents, API keys and companies. They do not see ticket content without a role in the product.",
+      "markSubmit": "Make administrator",
+      "unmarkTitle": "Remove platform administration from {name}?",
+      "unmarkText": "They will no longer administer agents, API keys and companies. Their roles in products do not change.",
+      "unmarkSubmit": "Remove administration",
+      "deactivate": "Deactivate",
+      "deactivateOf": "Deactivate {name}",
+      "deactivateTitle": "Deactivate {name}?",
+      "deactivateText": "Their access is cut at once, in the panel and in Slack, and their tickets become unassigned. It cannot be undone from here.",
+      "deactivateSubmit": "Deactivate agent"
     }
   }
 }

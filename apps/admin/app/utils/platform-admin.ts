@@ -1,0 +1,59 @@
+import type { Agent } from '@tasuke/sdk';
+import { UNKNOWN } from './directory';
+
+export interface ProductChoice {
+  readonly id: string;
+  readonly name: string;
+  readonly prefix: string;
+  readonly active: boolean;
+}
+
+type Cleaned = { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: 'EMPTY' | 'TOO_LONG' };
+
+function bounded(text: string, max: number): Cleaned {
+  const value = text.trim();
+  if (value === '') return { ok: false, reason: 'EMPTY' };
+  return value.length > max ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
+}
+
+/** The bounds of the wire (the API refuses anything else): an agent's name and an identity's subject up to 255 characters. */
+export const cleanAgentName = (text: string): Cleaned => bounded(text, 255);
+export const cleanSubject = (text: string): Cleaned => bounded(text, 255);
+
+export interface AgentRow {
+  readonly id: string;
+  readonly name: string;
+  readonly active: boolean;
+  readonly platformAdmin: boolean;
+  readonly isMe: boolean;
+  /** Whether the panel offers to change this agent's roles, platform mark and activity: never one's own account (the API refuses it too), never a deactivated agent. */
+  readonly canAdminister: boolean;
+  readonly roles: ReadonlyArray<{ readonly productId: string; readonly productName: string; readonly role: Agent['memberships'][number]['role'] }>;
+  readonly providers: readonly string[];
+}
+
+const byName = (a: string, b: string): number => a.localeCompare(b);
+
+/** The agents as the table shows them: the roles by the name of their product (a dash for one the list does not know), the identities by provider, and whether the viewer may administer each. */
+export function agentRows(agents: readonly Agent[], products: readonly ProductChoice[], meId: string | undefined): AgentRow[] {
+  const nameOf = (id: string): string => products.find((product) => product.id === id)?.name ?? UNKNOWN;
+  return agents.map((agent) => {
+    const isMe = agent.id === meId;
+    return {
+      id: agent.id,
+      name: agent.displayName,
+      active: agent.active,
+      platformAdmin: agent.platformAdmin,
+      isMe,
+      canAdminister: !isMe && agent.active,
+      roles: agent.memberships.map((membership) => ({ productId: membership.productId, productName: nameOf(membership.productId), role: membership.role })).sort((a, b) => byName(a.productName, b.productName)),
+      providers: agent.identities.map((identity) => identity.provider),
+    };
+  });
+}
+
+/** The products an agent can be given a role in: the active ones where they have none yet. */
+export function grantableProducts(row: AgentRow, products: readonly ProductChoice[]): ProductChoice[] {
+  const has = new Set(row.roles.map((role) => role.productId));
+  return products.filter((product) => product.active && !has.has(product.id)).sort((a, b) => byName(a.name, b.name));
+}

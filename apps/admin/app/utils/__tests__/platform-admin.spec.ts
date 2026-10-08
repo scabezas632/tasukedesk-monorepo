@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import type { Agent } from '@tasuke/sdk';
+import { agentRows, cleanAgentName, cleanSubject, grantableProducts } from '../platform-admin';
+
+const products = [
+  { id: 'p1', name: 'iBuilder', prefix: 'IBU', active: true },
+  { id: 'p2', name: 'Alfa', prefix: 'ALF', active: true },
+  { id: 'p3', name: 'Zeta', prefix: 'ZET', active: false },
+];
+const agent = (overrides: Partial<Agent> = {}): Agent => ({ id: 'a1', displayName: 'Ada', active: true, platformAdmin: false, identities: [], memberships: [], ...overrides });
+
+describe('the names typed in the forms', () => {
+  it.each([
+    ['an agent name', cleanAgentName, 255],
+    ['an identity subject', cleanSubject, 255],
+  ] as const)('%s is trimmed and has 1 to %s characters', (_label, clean, max) => {
+    expect(clean('  x ')).toEqual({ ok: true, value: 'x' });
+    expect(clean('y'.repeat(max))).toMatchObject({ ok: true });
+    expect(clean('   ')).toEqual({ ok: false, reason: 'EMPTY' });
+    expect(clean('y'.repeat(max + 1))).toEqual({ ok: false, reason: 'TOO_LONG' });
+  });
+});
+
+describe('the rows of the agents', () => {
+  it('say each role by the name of its product, products in alphabetical order, and each identity by its provider', () => {
+    const [row] = agentRows(
+      [agent({ memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'PRODUCT_ADMIN' }], identities: [{ provider: 'dev-idp' }] })],
+      products,
+      'me',
+    );
+    expect(row?.roles).toEqual([
+      { productId: 'p2', productName: 'Alfa', role: 'PRODUCT_ADMIN' },
+      { productId: 'p1', productName: 'iBuilder', role: 'AGENT' },
+    ]);
+    expect(row?.providers).toEqual(['dev-idp']);
+  });
+
+  it('never name a product the list does not know: a dash, not the id', () => {
+    const [row] = agentRows([agent({ memberships: [{ productId: 'gone', role: 'AGENT' }] })], products, 'me');
+    expect(row?.roles).toEqual([{ productId: 'gone', productName: '—', role: 'AGENT' }]);
+  });
+
+  it('mark the agent who is looking: no self administration, whatever the row says', () => {
+    const rows = agentRows([agent({ id: 'me' }), agent({ id: 'other' })], products, 'me');
+    expect(rows.map((r) => [r.id, r.isMe, r.canAdminister])).toEqual([
+      ['me', true, false],
+      ['other', false, true],
+    ]);
+  });
+
+  it('offer nothing to change on an agent who was deactivated', () => {
+    const [row] = agentRows([agent({ active: false })], products, 'me');
+    expect(row?.canAdminister).toBe(false);
+  });
+
+  it('say who is a platform admin', () => {
+    expect(agentRows([agent({ platformAdmin: true })], products, 'me')[0]?.platformAdmin).toBe(true);
+  });
+});
+
+describe('the products an agent can be given a role in', () => {
+  it('are the active ones where the agent has no role yet, by name', () => {
+    const row = agentRows([agent({ memberships: [{ productId: 'p1', role: 'AGENT' }] })], products, 'me')[0]!;
+    expect(grantableProducts(row, products).map((p) => p.id)).toEqual(['p2']);
+  });
+});

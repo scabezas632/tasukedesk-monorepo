@@ -1,0 +1,365 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import type { Agent } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
+import AgentsPanel from '../AgentsPanel.vue';
+
+const products = [
+  { id: 'p1', name: 'iBuilder', prefix: 'IBU', active: true },
+  { id: 'p2', name: 'Alfa', prefix: 'ALF', active: true },
+  { id: 'p3', name: 'Zeta', prefix: 'ZET', active: false },
+];
+const providers = [{ name: 'dev-idp', label: 'Development' }];
+const agent = (overrides: Partial<Agent>): Agent => ({ id: 'a1', displayName: 'Ada', active: true, platformAdmin: false, identities: [], memberships: [], ...overrides });
+const agents: Agent[] = [
+  agent({ id: 'me', displayName: 'Ada Admin', platformAdmin: true, identities: [{ provider: 'dev-idp' }] }),
+  agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'SUPERVISOR' }], identities: [{ provider: 'dev-idp' }] }),
+  agent({ id: 'a3', displayName: 'Carlos', active: false }),
+];
+const ok: ConfigOutcome = { ok: true };
+
+function make(options: { list?: Agent[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; props?: Record<string, unknown> } = {}) {
+  const submit = options.submit ?? vi.fn(() => Promise.resolve(ok));
+  const wrapper = mount(AgentsPanel, {
+    props: { agents: options.list ?? agents, products, providers, meId: 'me', submit, filter: '', hasMore: false, loadingMore: false, ...options.props },
+    attachTo: document.body,
+  });
+  return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
+}
+type W = ReturnType<typeof make>['wrapper'];
+const row = (wrapper: W, name: string) => wrapper.findAll('tbody tr').find((r) => r.get('[data-part="name"]').text() === name)!;
+const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
+const submitForm = async (dialog: ReturnType<typeof dialogOf>) => {
+  await dialog.get('form').trigger('submit');
+  await flushPromises();
+};
+
+describe('the agents of the platform', () => {
+  it('lists them by name with their roles by product name and their identities by provider, never an e-mail', () => {
+    const { wrapper } = make();
+    expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['Ada Admin', 'Barbara', 'Carlos']);
+    expect(row(wrapper, 'Barbara').get('[data-part="role"]').text()).toContain('iBuilder · Supervisor');
+    expect(row(wrapper, 'Barbara').get('[data-part="provider"]').text()).toBe('dev-idp');
+    expect(row(wrapper, 'Carlos').get('[data-part="no-roles"]').text()).toBe(es.platform.agents.noRoles);
+    expect(row(wrapper, 'Carlos').get('[data-part="no-identities"]').text()).toBe(es.platform.agents.noIdentities);
+    expect(wrapper.text()).not.toContain('@');
+    wrapper.unmount();
+  });
+
+  it('says in words who you are, who is a platform administrator and who was deactivated', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Ada Admin').get('[data-part="you"]').text()).toBe(es.platform.agents.you);
+    expect(row(wrapper, 'Ada Admin').get('[data-part="platform-admin"]').text()).toBe(es.platform.agents.platformAdmin);
+    expect(row(wrapper, 'Carlos').get('[data-part="inactive"]').text()).toBe(es.platform.agents.inactive);
+    expect(row(wrapper, 'Barbara').find('[data-part="platform-admin"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('labels every cell for the phone layout', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Barbara').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Agente', 'Roles', 'Identidades', 'Acciones']);
+    wrapper.unmount();
+  });
+
+  it('offers no change on your own account but linking an identity, and says why', () => {
+    const { wrapper } = make();
+    const mine = row(wrapper, 'Ada Admin');
+    expect(mine.find('[data-part="grant-role"]').exists()).toBe(false);
+    expect(mine.find('[data-part="toggle-platform-admin"]').exists()).toBe(false);
+    expect(mine.find('[data-part="deactivate"]').exists()).toBe(false);
+    expect(mine.find('[data-part="revoke-role"]').exists()).toBe(false);
+    expect(mine.find('[data-part="link-identity"]').exists()).toBe(true);
+    expect(mine.get('[data-part="self-note"]').text()).toBe(es.platform.agents.selfNote);
+    wrapper.unmount();
+  });
+
+  it('offers nothing to change on a deactivated agent', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Carlos').findAll('button')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('teaches how to start when there are no agents, and says so when the filter finds none', () => {
+    const { wrapper } = make({ list: [] });
+    expect(wrapper.text()).toContain(es.platform.agents.empty.title);
+    expect(wrapper.find('table').exists()).toBe(false);
+    wrapper.unmount();
+    const filtered = make({ list: [], props: { filter: 'p1' } });
+    expect(filtered.wrapper.text()).toContain(es.platform.agents.emptyFiltered.title);
+    filtered.wrapper.unmount();
+  });
+
+  it('filters by product through its parent and loads more on request', async () => {
+    const { wrapper } = make({ props: { hasMore: true } });
+    expect(wrapper.findAll('[data-part="filter"] option').map((o) => o.text())).toEqual([es.platform.agents.filterAll, 'Alfa', 'iBuilder', 'Zeta']);
+    await wrapper.get('[data-part="filter"] select').setValue('p2');
+    expect(wrapper.emitted('update:filter')).toEqual([['p2']]);
+    await wrapper.get('[data-part="load-more"]').trigger('click');
+    expect(wrapper.emitted('load-more')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('says the next page failed, and offers to try it again', async () => {
+    const { wrapper } = make({ props: { hasMore: true, loadMoreError: 'INTERNAL' } });
+    expect(wrapper.get('[data-part="load-more-error"]').text()).toContain(es.platform.more.failed);
+    await wrapper.get('[data-part="load-more"]').trigger('click');
+    expect(wrapper.emitted('load-more')).toHaveLength(1);
+    wrapper.unmount();
+  });
+});
+
+describe('registering an agent', () => {
+  const open = async (wrapper: W) => {
+    await wrapper.get('[data-part="register"]').trigger('click');
+    return dialogOf(wrapper, es.platform.agents.registerTitle);
+  };
+
+  it('asks for a name only, sends it trimmed and closes', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    expect(dialog.findAll('input')).toHaveLength(1);
+    await dialog.get('input').setValue('  Grace Hopper ');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.register', displayName: 'Grace Hopper' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('refuses a blank name and a name over 255 characters before asking', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue('  ');
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.nameEmpty);
+    await dialog.get('input').setValue('x'.repeat(256));
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.nameTooLong);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('stays open and says why when the API refuses', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'INSUFFICIENT_ROLE' })) });
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue('Grace');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.INSUFFICIENT_ROLE);
+    wrapper.unmount();
+  });
+});
+
+describe('giving a role', () => {
+  const open = async (wrapper: W, name: string) => {
+    await row(wrapper, name).get('[data-part="grant-role"]').trigger('click');
+    return dialogOf(wrapper, `Dar un rol a ${name}`);
+  };
+
+  it('offers the active products where the agent has no role, by name, and the three roles', async () => {
+    const { wrapper } = make();
+    const dialog = await open(wrapper, 'Barbara');
+    expect(dialog.findAll('[data-part="product"] option').map((o) => o.text())).toEqual([es.platform.agents.productChoose, 'Alfa']);
+    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Agente', 'Supervisor', 'Administrador del producto']);
+    wrapper.unmount();
+  });
+
+  it('sends the product and the role chosen, and closes', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Barbara');
+    await dialog.get('[data-part="product"] select').setValue('p2');
+    await dialog.get('[data-part="role"] select').setValue('PRODUCT_ADMIN');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.grantRole', agentId: 'a2', productId: 'p2', role: 'PRODUCT_ADMIN' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('asks for a product before sending, and starts with the role Agent', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Barbara');
+    expect((dialog.get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('AGENT');
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.productRequired);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says there is nowhere left to give a role, and sends nothing', async () => {
+    const { wrapper, submit } = make({ list: [agent({ id: 'a2', displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'AGENT' }, { productId: 'p2', role: 'AGENT' }] })] });
+    const dialog = await open(wrapper, 'Barbara');
+    expect(dialog.get('[data-part="no-products"]').text()).toBe('Barbara ya tiene un rol en todos los productos activos.');
+    await submitForm(dialog);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says why the API refused and keeps the choice', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'MEMBERSHIP_ALREADY_EXISTS' })) });
+    const dialog = await open(wrapper, 'Barbara');
+    await dialog.get('[data-part="product"] select').setValue('p2');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.MEMBERSHIP_ALREADY_EXISTS);
+    expect((dialog.get('[data-part="product"] select').element as HTMLSelectElement).value).toBe('p2');
+    wrapper.unmount();
+  });
+
+  it('starts empty each time it is opened', async () => {
+    const { wrapper } = make();
+    let dialog = await open(wrapper, 'Barbara');
+    await dialog.get('[data-part="product"] select').setValue('p2');
+    await dialog.get('[data-part="cancel"]').trigger('click');
+    dialog = await open(wrapper, 'Barbara');
+    expect((dialog.get('[data-part="product"] select').element as HTMLSelectElement).value).toBe('');
+    wrapper.unmount();
+  });
+});
+
+describe('removing a role', () => {
+  it('asks first, naming the person, the role and the product, and then removes it', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'Barbara').get('[data-part="revoke-role"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Quitar el rol de Barbara');
+    expect(dialog.text()).toContain('Barbara dejará de ser Supervisor en iBuilder');
+    expect(submit).not.toHaveBeenCalled();
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.revokeRole', agentId: 'a2', productId: 'p1' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('labels the button with the person, the role and the product, for a screen reader', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Barbara').get('[data-part="revoke-role"]').attributes('aria-label')).toBe('Quitar el rol Supervisor de Barbara en iBuilder');
+    wrapper.unmount();
+  });
+
+  it('says why the API refused', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'MEMBERSHIP_NOT_FOUND' })) });
+    await row(wrapper, 'Barbara').get('[data-part="revoke-role"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Quitar el rol de Barbara');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.MEMBERSHIP_NOT_FOUND);
+    wrapper.unmount();
+  });
+});
+
+describe('linking an identity', () => {
+  const open = async (wrapper: W, name: string) => {
+    await row(wrapper, name).get('[data-part="link-identity"]').trigger('click');
+    return dialogOf(wrapper, `Vincular una identidad a ${name}`);
+  };
+
+  it('chooses among the providers of the panel and asks for the identifier, not an e-mail', async () => {
+    const { wrapper } = make();
+    const dialog = await open(wrapper, 'Barbara');
+    expect(dialog.findAll('[data-part="provider"] option').map((o) => o.text())).toEqual([es.platform.agents.providerChoose, 'Development']);
+    expect(dialog.text()).toContain(es.platform.agents.subjectHint);
+    wrapper.unmount();
+  });
+
+  it('sends the provider and the identifier trimmed, and closes', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Barbara');
+    await dialog.get('[data-part="provider"] select').setValue('dev-idp');
+    await dialog.get('[data-part="subject"] input').setValue('  barbara-sub ');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.linkIdentity', agentId: 'a2', provider: 'dev-idp', subject: 'barbara-sub' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('asks for both before sending', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Barbara');
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.providerRequired);
+    await dialog.get('[data-part="provider"] select').setValue('dev-idp');
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.subjectEmpty);
+    await dialog.get('[data-part="subject"] input').setValue('x'.repeat(256));
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.subjectTooLong);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says there is no provider to choose when the panel has none', async () => {
+    const { wrapper } = make({ props: { providers: [] } });
+    const dialog = await open(wrapper, 'Barbara');
+    expect(dialog.get('[data-part="no-providers"]').text()).toBe(es.platform.agents.noProviders);
+    wrapper.unmount();
+  });
+
+  it('can be done on your own account', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Ada Admin');
+    await dialog.get('[data-part="provider"] select').setValue('dev-idp');
+    await dialog.get('[data-part="subject"] input').setValue('ada-second');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.linkIdentity', agentId: 'me', provider: 'dev-idp', subject: 'ada-second' });
+    wrapper.unmount();
+  });
+
+  it('says the identity is taken when the API says so, keeping what was typed', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'IDENTITY_ALREADY_LINKED' })) });
+    const dialog = await open(wrapper, 'Barbara');
+    await dialog.get('[data-part="provider"] select').setValue('dev-idp');
+    await dialog.get('[data-part="subject"] input').setValue('taken');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.IDENTITY_ALREADY_LINKED);
+    expect((dialog.get('[data-part="subject"] input').element as HTMLInputElement).value).toBe('taken');
+    wrapper.unmount();
+  });
+});
+
+describe('the platform mark', () => {
+  it('asks before making someone a platform administrator, and then does', async () => {
+    const { wrapper, submit } = make();
+    const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
+    expect(button.text()).toBe(es.platform.agents.makePlatformAdmin);
+    await button.trigger('click');
+    const dialog = dialogOf(wrapper, '¿Hacer a Barbara administrador de plataforma?');
+    expect(submit).not.toHaveBeenCalled();
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.platformAdmin', agentId: 'a2', platformAdmin: true });
+    wrapper.unmount();
+  });
+
+  it('asks before taking the mark away, and says the last administrator stays when the API refuses', async () => {
+    const list = [agent({ id: 'me', displayName: 'Ada Admin' }), agent({ id: 'a2', displayName: 'Barbara', platformAdmin: true })];
+    const { wrapper, submit } = make({ list, submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'LAST_PLATFORM_ADMIN' })) });
+    const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
+    expect(button.text()).toBe(es.platform.agents.removePlatformAdmin);
+    await button.trigger('click');
+    const dialog = dialogOf(wrapper, '¿Quitar la administración de plataforma a Barbara?');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.platformAdmin', agentId: 'a2', platformAdmin: false });
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.LAST_PLATFORM_ADMIN);
+    wrapper.unmount();
+  });
+});
+
+describe('deactivating an agent', () => {
+  it('says what it means first, and only then does it', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'Barbara').get('[data-part="deactivate"]').trigger('click');
+    const dialog = dialogOf(wrapper, '¿Desactivar a Barbara?');
+    expect(dialog.text()).toContain(es.platform.agents.deactivateText);
+    expect(submit).not.toHaveBeenCalled();
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.deactivate', agentId: 'a2' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('does not carry a refusal into the next dialog', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'AGENT_NOT_FOUND' })) });
+    await row(wrapper, 'Barbara').get('[data-part="deactivate"]').trigger('click');
+    await submitForm(dialogOf(wrapper, '¿Desactivar a Barbara?'));
+    await dialogOf(wrapper, '¿Desactivar a Barbara?').get('[data-part="cancel"]').trigger('click');
+    await row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').trigger('click');
+    expect(dialogOf(wrapper, '¿Hacer a Barbara administrador de plataforma?').find('[data-part="error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

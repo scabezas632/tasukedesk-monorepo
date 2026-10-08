@@ -17,6 +17,17 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['archives a topic', { kind: 'topic.archive', topicId: 'tp' }, { method: 'POST', url: '/api/topics/tp/archive', successKey: 'config.toast.topicArchived' }],
   ['creates a company', { kind: 'company.create', name: 'Acme' }, { method: 'POST', url: '/api/companies', body: { name: 'Acme' }, successKey: 'config.toast.companyCreated' }],
   ['adds a domain to a company', { kind: 'company.addDomain', companyId: 'c', domain: 'acme.test' }, { method: 'POST', url: '/api/companies/c/domains', body: { domain: 'acme.test' }, successKey: 'config.toast.domainAdded' }],
+  ['registers an agent', { kind: 'agent.register', displayName: 'Barbara Liskov' }, { method: 'POST', url: '/api/agents', body: { displayName: 'Barbara Liskov' }, successKey: 'platform.toast.agentRegistered' }],
+  [
+    'links an identity',
+    { kind: 'agent.linkIdentity', agentId: 'a', provider: 'dev-idp', subject: 'barbara' },
+    { method: 'POST', url: '/api/agents/a/identities', body: { provider: 'dev-idp', subject: 'barbara' }, successKey: 'platform.toast.identityLinked' },
+  ],
+  ['grants a role', { kind: 'agent.grantRole', agentId: 'a', productId: P, role: 'SUPERVISOR' }, { method: 'PUT', url: `/api/agents/a/roles/${P}`, body: { role: 'SUPERVISOR' }, successKey: 'platform.toast.roleGranted' }],
+  ['revokes a role', { kind: 'agent.revokeRole', agentId: 'a', productId: P }, { method: 'DELETE', url: `/api/agents/a/roles/${P}`, successKey: 'platform.toast.roleRevoked' }],
+  ['marks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: true }, { method: 'PUT', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminMarked' }],
+  ['unmarks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: false }, { method: 'DELETE', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminUnmarked' }],
+  ['deactivates an agent', { kind: 'agent.deactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/deactivation', successKey: 'platform.toast.agentDeactivated' }],
   [
     'configures the identity',
     { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] },

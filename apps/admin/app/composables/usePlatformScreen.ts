@@ -1,0 +1,56 @@
+import { computed, ref, watch } from 'vue';
+import { createPagedList } from '../utils/paged-list';
+import { platformScreenState } from '../utils/platform-screen';
+import type { ProductChoice } from '../utils/platform-admin';
+import { problemCode } from '../utils/problem';
+
+const PAGE = 50;
+
+/**
+ * What the platform screens with a long list (agents, API keys) share: whether the agent is a platform administrator, the products to name and to filter by, the list read page by page for
+ * the product filter, the state the screen is in and `submit`, which sends one action and reads the first page again. Nothing is asked of the API for who is not entitled. The data is held
+ * by the page, so it goes with it when the agent leaves; the products are a keyed fetch, which `forgetAgentData` clears.
+ */
+export function usePlatformScreen<T extends { readonly id: string }>(url: string) {
+  const api = useApi();
+  const { me, products: workspaceProducts, agent } = useWorkspace();
+  const entitled = computed(() => agent.value?.platformAdmin === true);
+
+  const catalog = useAsyncData(
+    'platform-products',
+    () => (entitled.value ? api<{ items: ProductChoice[] }>('/api/platform/products') : Promise.resolve(null)),
+    { watch: [entitled] },
+  );
+  const list = createPagedList<T>({ api: api, url, limit: PAGE });
+  const filter = ref('');
+  watch(
+    [entitled, filter],
+    ([allowed, productId]) => {
+      if (allowed) void list.load({ productId });
+    },
+    { immediate: true },
+  );
+
+  const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
+  const workspaceFailure = computed<unknown>(() => me.error.value ?? workspaceProducts.error.value);
+  const screen = computed(() =>
+    platformScreenState({
+      workspaceLoading: me.status.value === 'pending' && agent.value === undefined,
+      workspaceError: failure(workspaceFailure.value),
+      entitled: entitled.value,
+      dataError: failure(catalog.error.value) ?? failure(list.state.error),
+      dataReady: list.state.status === 'ready' && catalog.data.value !== null && catalog.data.value !== undefined,
+    }),
+  );
+
+  return {
+    agent,
+    list,
+    filter,
+    products: computed(() => catalog.data.value?.items ?? []),
+    screen,
+    submit: useConfigSubmit(() => list.reload()),
+    retry: (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), list.load()]),
+    loadMoreError: computed(() => failure(list.state.loadMoreError)),
+  };
+}
