@@ -1,20 +1,289 @@
 <script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import type { TicketList, TicketListItem } from '@tasuke/sdk';
+import InboxFilters from '../../components/inbox/InboxFilters.vue';
+import InboxTable from '../../components/inbox/InboxTable.vue';
+import UiButton from '../../components/ui/UiButton.vue';
+import UiIcon from '../../components/ui/UiIcon.vue';
+import UiState from '../../components/ui/UiState.vue';
 import { isView } from '../../utils/navigation';
+import { neighbour, queueKey } from '../../utils/queue';
+import { createTicketListStore } from '../../utils/ticket-list-store';
+import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
+import type { Filters } from '../../utils/ticket-query';
+import { problemCode } from '../../utils/problem';
 
 definePageMeta({ validate: (route) => isView(route.params.view) });
 
 const { t } = useI18n();
-const { view } = useWorkspace();
+const route = useRoute();
+const router = useRouter();
+const api = useApi();
+const { products, productId, productList, view } = useWorkspace();
+const { lookup, directory, error: directoryError, refresh: refreshDirectory } = useDirectory();
+const now = useNow();
+
+const filters = computed(() => filtersFromRoute(route.query));
+const selectedId = computed(() => (typeof route.params.id === 'string' ? route.params.id : undefined));
+const focusedId = ref<string>();
+const activeId = computed(() => selectedId.value ?? focusedId.value);
+
+type Store = ReturnType<typeof createTicketListStore<TicketListItem>>;
+const store = shallowRef<Store>();
+
+/** A new list whenever the product, the view or any filter changes; the old one is dropped with whatever it was still fetching. */
+const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value]));
+watch(
+  requestKey,
+  () => {
+    const product = productId.value;
+    const current = view.value;
+    const selected = filters.value;
+    if (product === undefined || current === undefined) {
+      store.value = undefined;
+      return;
+    }
+    store.value = createTicketListStore<TicketListItem>((cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) }));
+    void store.value.load();
+  },
+  { immediate: true },
+);
+
+usePolling(() => void store.value?.refresh(), 30_000);
+
+const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: route.path, query: filtersToRoute(next) });
+const clearFilters = (): Promise<unknown> => setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
+const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'priority' ? 'newest' : 'priority' });
+
+function focusRow(id: string): void {
+  void nextTick(() => {
+    const link = document.querySelector<HTMLElement>(`[data-ticket-id="${CSS.escape(id)}"] a`);
+    link?.focus();
+    link?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function onKey(event: KeyboardEvent): void {
+  const action = queueKey(event);
+  const list = store.value;
+  if (action === undefined || list === undefined || view.value === undefined) return;
+  if (action === 'close') {
+    if (selectedId.value === undefined) return;
+    event.preventDefault();
+    void router.push({ path: `/${view.value}`, query: route.query });
+    return;
+  }
+  const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+  if (arrow && !(event.target instanceof Element && event.target.closest('.inbox'))) return; // the arrows scroll the page unless the focus is in the list
+  const next = neighbour(list.state.items.map((item) => item.id), activeId.value, action === 'next' ? 1 : -1);
+  if (next === undefined) return;
+  event.preventDefault();
+  focusedId.value = next;
+  if (selectedId.value !== undefined) void router.replace({ path: `/${view.value}/${next}`, query: route.query });
+  focusRow(next);
+}
+
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+
+const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
+const filtered = computed(() => hasFilters(filters.value));
 </script>
 
 <template>
   <div class="queue">
-    <h1>{{ view ? t(`shell.queue.${view}`) : '' }}</h1>
+    <header class="queue__head">
+      <div>
+        <h1>{{ view ? t(`shell.queue.${view}`) : '' }}</h1>
+        <p class="queue__sub">
+          {{ productName }}<template v-if="view === 'discarded'"> · {{ t('inbox.discardedNote') }}</template>
+        </p>
+      </div>
+      <UiButton
+        v-if="store?.state.status === 'ready'"
+        variant="quiet"
+        :busy="store.state.refreshing"
+        @click="store.refresh()"
+      >
+        <UiIcon
+          name="refresh"
+          :size="18"
+        />
+        {{ t('inbox.refresh') }}
+      </UiButton>
+    </header>
+
+    <UiState
+      v-if="products.status.value === 'pending' && productList.length === 0"
+      kind="loading"
+      :title="t('common.loading')"
+    />
+    <UiState
+      v-else-if="products.error.value"
+      kind="error"
+      :code="problemCode(products.error.value)"
+    >
+      <template #actions>
+        <UiButton
+          variant="secondary"
+          @click="products.refresh()"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </template>
+    </UiState>
+    <UiState
+      v-else-if="productId === undefined"
+      kind="empty"
+      :title="t('inbox.noProduct.title')"
+      :description="t('inbox.noProduct.text')"
+    />
+    <template v-else>
+      <InboxFilters
+        v-if="view"
+        :filters="filters"
+        :view="view"
+        :topics="lookup.activeTopics()"
+        :teams="lookup.teams()"
+        :agents="directory.agents.filter((agent) => agent.active)"
+        @update:filters="setFilters"
+      />
+      <UiState
+        v-if="directoryError"
+        kind="error"
+        :code="problemCode(directoryError)"
+      >
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="refreshDirectory()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <p
+        v-if="store?.state.refreshFailed"
+        class="queue__stale"
+        role="status"
+      >
+        {{ t('inbox.stale') }}
+      </p>
+      <UiState
+        v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+        kind="loading"
+        :title="t('inbox.loading')"
+      />
+      <UiState
+        v-else-if="store.state.status === 'error'"
+        kind="error"
+        :code="problemCode(store.state.error)"
+      >
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="store.load()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <UiState
+        v-else-if="store.state.items.length === 0 && filtered"
+        kind="empty"
+        :title="t('inbox.noResults.title')"
+        :description="t('inbox.noResults.text')"
+      >
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="clearFilters"
+          >
+            {{ t('inbox.filters.clear') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <UiState
+        v-else-if="store.state.items.length === 0 && view"
+        kind="empty"
+        :title="t(`inbox.empty.${view}.title`)"
+        :description="t(`inbox.empty.${view}.text`)"
+      />
+      <template v-else-if="view">
+        <InboxTable
+          :items="store.state.items"
+          :lookup="lookup"
+          :now="now"
+          :selected-id="activeId"
+          :view="view"
+          :sort="filters.sort"
+          :query="route.query"
+          @toggle-priority-sort="togglePrioritySort"
+        />
+        <div class="queue__more">
+          <UiButton
+            v-if="store.state.hasMore"
+            variant="secondary"
+            :busy="store.state.loadingMore"
+            @click="store.loadMore()"
+          >
+            {{ t('inbox.loadMore') }}
+          </UiButton>
+          <p
+            v-else
+            class="queue__end"
+          >
+            {{ t('inbox.end') }}
+          </p>
+        </div>
+      </template>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .queue {
-  padding: var(--space-5);
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.queue__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.queue__sub {
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.queue__stale {
+  margin: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  background: var(--hatch), var(--blocked-bg);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.queue__more {
+  display: grid;
+  justify-items: center;
+  padding: var(--space-4);
+}
+
+.queue__end {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.queue :deep(.state) {
+  margin: var(--space-4);
 }
 </style>

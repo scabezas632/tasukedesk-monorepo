@@ -1,0 +1,72 @@
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
+
+/**
+ * Pictures for design review, not assertions about behavior: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e --filter=admin` writes them to apps/admin/.impeccable/review/ (git-ignored).
+ * The tickets are real, made through the API; only the clock of what the browser is told is moved, so that the bands show the waiting times of a working day: the API cannot back-date a ticket.
+ */
+test.skip(process.env.E2E_SCREENSHOTS === undefined, 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
+const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
+
+interface Made {
+  readonly id: string;
+  readonly number: string;
+  readonly minutes: number;
+}
+
+async function realisticInbox(world: Workspace): Promise<Made[]> {
+  const specs = [
+    { body: 'El panel de facturación responde error 500 desde hace una hora y no podemos emitir facturas.', subject: 'Facturación caída', priority: 'URGENT', minutes: 12, topicId: world.topics.billing },
+    { body: 'No puedo iniciar sesión desde ayer, me dice que mi cuenta no existe aunque ya la usaba.', priority: 'HIGH', minutes: 47, topicId: world.topics.access },
+    { body: 'Necesito que me envíen de nuevo el certificado de la última obra, el archivo adjunto no abre.', subject: 'Reenvío de certificado', priority: 'NORMAL', minutes: 190, topicId: world.topics.access },
+    { body: '¿Cómo agrego a un nuevo usuario a mi empresa? No encuentro la opción en el menú de configuración.', priority: 'NORMAL', minutes: 5 * 60, topicId: world.topics.access },
+    { body: 'Quisiera cambiar el contacto de facturación de mi cuenta cuando sea posible, gracias.', priority: 'NORMAL', minutes: 26 * 60, topicId: world.topics.billing },
+    { body: 'Una sugerencia: sería útil poder exportar el listado de obras a una planilla.', subject: 'Exportar obras a planilla', priority: 'LOW', minutes: 3 * 24 * 60 },
+  ] as const;
+  const made: Made[] = [];
+  for (const spec of specs) {
+    const { minutes, ...ticket } = spec;
+    made.push({ ...(await world.openTicket(ticket)), minutes });
+  }
+  return made;
+}
+
+/** Tells the browser the tickets are as old as a working day makes them. */
+async function ageTickets(page: Page, made: readonly Made[]): Promise<void> {
+  const age = (ticket: Record<string, unknown>): void => {
+    const found = made.find((candidate) => candidate.id === ticket.id);
+    if (found === undefined) return;
+    const when = new Date(Date.now() - found.minutes * 60_000).toISOString();
+    ticket.lastMessageAt = when;
+    ticket.createdAt = when;
+  };
+  await page.route(/\/api\/tickets(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: Record<string, unknown>[] };
+    body.items.forEach(age);
+    await route.fulfill({ response, json: body });
+  });
+}
+
+test.describe('screenshots for design review', () => {
+  test('the inbox on a desktop and on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace({ companyName: 'Constructora Andes' });
+    const made = await realisticInbox(world);
+    await ageTickets(page, made);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+    await page.screenshot({ path: `${directory}inbox-desktop.png` });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload(); // a page that is opened on a phone, not one that was resized under the reader
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+    await page.screenshot({ path: `${directory}mobile.png` });
+  });
+});
