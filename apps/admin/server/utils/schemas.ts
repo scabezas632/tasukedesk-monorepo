@@ -74,6 +74,20 @@ export const contactCompanyBody = z.object({ companyId: uuid.nullable() }).stric
 export const companyParams = z.object({ companyId: uuid });
 export const contactParams = z.object({ productId: uuid, contactId: uuid });
 
+/**
+ * The administration of the platform (docs/04, ADR-0017): agents and API keys. Shape and bounds of the wire only; who may do it, never on oneself, the last platform admin and a taken identity are
+ * the API's. No e-mail is asked for: an agent is shown and chosen by name (ADR-0036), and the API treats the address as optional.
+ */
+export const registerAgentBody = z.object({ displayName: z.string().min(1).max(255) }).strict();
+export const linkIdentityBody = z.object({ provider: z.string().min(1).max(32), subject: z.string().min(1).max(255) }).strict();
+export const grantRoleBody = z.object({ role: z.enum(PRODUCT_ROLES) }).strict();
+export const API_KEY_SCOPES = ['tickets:create', 'tickets:read', 'analytics:read'] as const;
+export const createApiKeyBody = z.object({ label: z.string().min(1).max(100), productId: uuid, scopes: z.array(z.enum(API_KEY_SCOPES)).min(1).max(3) }).strict();
+export const platformListQuery = z.object({ productId: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
+export const agentParams = z.object({ id: uuid });
+export const agentRoleParams = z.object({ id: uuid, productId: uuid });
+export const apiKeyParams = z.object({ id: uuid });
+
 export const teamParams = z.object({ teamId: uuid });
 export const teamMemberParams = z.object({ teamId: uuid, agentId: uuid });
 export const statusParams = z.object({ productId: uuid, statusId: uuid });

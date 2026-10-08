@@ -34,6 +34,7 @@ const STATUS = '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06';
 const TEAM = '6a5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
 const TOPIC = '7b6f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
 const COMPANY = '8c7f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+const KEY = 'ae9f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a11';
 const CONTACT = '9d8f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10';
 
 let jar: Jar;
@@ -490,6 +491,123 @@ describe('the companies', () => {
   });
 });
 
+describe('the platform: products, agents and API keys', () => {
+  it('lists every product for the platform admin, following the cursors, as { items }', async () => {
+    api.stub('GET', '/v1/products?limit=100', { status: 200, body: { items: [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null }], nextCursor: 'p2' } });
+    api.stub('GET', '/v1/products?limit=100&cursor=p2', { status: 200, body: { items: [{ id: OTHER_PRODUCT, name: 'Alfa', prefix: 'ALF', active: true, customerIdentity: null }], nextCursor: null } });
+    const response = await send(jar, '/api/platform/products');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      items: [
+        { id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true },
+        { id: OTHER_PRODUCT, name: 'Alfa', prefix: 'ALF', active: true },
+      ],
+    });
+  });
+
+  it('forwards the refusal when the caller is not a platform admin', async () => {
+    api.stub('GET', '/v1/products?limit=100', { status: 403, code: 'INSUFFICIENT_ROLE' });
+    const response = await send(jar, '/api/platform/products');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
+  });
+
+  describe('reading a page', () => {
+    it.each([
+      ['agents', `/api/agents?productId=${PRODUCT}&limit=30&cursor=c1`, `/v1/agents?productId=${PRODUCT}&limit=30&cursor=c1`],
+      ['agents with no filter', '/api/agents', '/v1/agents'],
+      ['API keys', `/api/api-keys?productId=${PRODUCT}&limit=30`, `/v1/api-keys?productId=${PRODUCT}&limit=30`],
+      ['API keys with no filter', '/api/api-keys', '/v1/api-keys'],
+    ])('%s: the API gets the filters and the cursor as the agent sent them, and the page comes back as it is', async (_label, path, apiPath) => {
+      const page = { items: [{ id: AGENT }], nextCursor: 'c2' };
+      api.stub('GET', apiPath, { status: 200, body: page });
+      const response = await send(jar, path);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(page);
+      expect(callTo('GET', apiPath)?.headers.authorization).toMatch(/^Bearer /);
+    });
+
+    it.each(['/api/agents?productId=not-an-id', '/api/agents?surprise=1', '/api/agents?limit=0', '/api/api-keys?limit=101', '/api/api-keys?cursor='])('refuses %s before it reaches the API', async (path) => {
+      const response = await send(jar, path);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+      expect(api.calls).toHaveLength(0);
+    });
+  });
+
+  const cases = [
+    ['registers an agent', 'POST', '/api/agents', { displayName: 'Barbara Liskov' }, '/v1/agents', 201, { id: AGENT }],
+    ['links an identity', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'barbara' }, `/v1/agents/${AGENT}/identities`, 204, undefined],
+    ['grants a role in a product', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'SUPERVISOR' }, `/v1/agents/${AGENT}/roles/${PRODUCT}`, 204, undefined],
+    ['revokes a role in a product', 'DELETE', `/api/agents/${AGENT}/roles/${PRODUCT}`, undefined, `/v1/agents/${AGENT}/roles/${PRODUCT}`, 204, undefined],
+    ['marks a platform admin', 'PUT', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
+    ['unmarks a platform admin', 'DELETE', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
+    ['deactivates an agent', 'POST', `/api/agents/${AGENT}/deactivation`, undefined, `/v1/agents/${AGENT}/deactivation`, 204, undefined],
+    ['revokes an API key', 'POST', `/api/api-keys/${KEY}/revocation`, undefined, `/v1/api-keys/${KEY}/revocation`, 204, undefined],
+    ['creates an API key', 'POST', '/api/api-keys', { label: 'Backoffice', productId: PRODUCT, scopes: ['tickets:create', 'tickets:read'] }, '/v1/api-keys', 201, { id: KEY, key: 'tsk_abc_secret' }],
+  ] as const;
+
+  it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
+    api.stub(method, apiPath, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status === 204 ? 204 : 200);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    const call = callTo(method, apiPath);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it('never lets a browser or a proxy keep the secret of a new API key', async () => {
+    api.stub('POST', '/v1/api-keys', { status: 201, body: { id: KEY, key: 'tsk_abc_secret' } });
+    const response = await mutate(jar, 'POST', '/api/api-keys', { label: 'Backoffice', productId: PRODUCT, scopes: ['tickets:create'] });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it.each(cases.filter(([, , , body]) => body !== undefined))('%s: refuses a body with a field it does not know, without asking the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, { ...body, extra: true });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['an agent with no name', 'POST', '/api/agents', { displayName: '' }],
+    ['an agent name over 255 characters', 'POST', '/api/agents', { displayName: 'x'.repeat(256) }],
+    ['an e-mail address: the panel never asks for one', 'POST', '/api/agents', { displayName: 'Ada', email: 'ada@example.test' }],
+    ['an identity with no provider', 'POST', `/api/agents/${AGENT}/identities`, { provider: '', subject: 'x' }],
+    ['an identity provider over 32 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'x'.repeat(33), subject: 'x' }],
+    ['an identity subject over 255 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'x'.repeat(256) }],
+    ['a role that does not exist', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'OWNER' }],
+    ['an agent that is not an id', 'POST', '/api/agents/ada/deactivation', undefined],
+    ['a product that is not an id in the role path', 'DELETE', `/api/agents/${AGENT}/roles/iBuilder`, undefined],
+    ['a key with no label', 'POST', '/api/api-keys', { label: '', productId: PRODUCT, scopes: ['tickets:create'] }],
+    ['a key label over 100 characters', 'POST', '/api/api-keys', { label: 'x'.repeat(101), productId: PRODUCT, scopes: ['tickets:create'] }],
+    ['a key with no scopes', 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: [] }],
+    ['a key with a scope that does not exist', 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: ['tickets:delete'] }],
+    ['a key with a product that is not an id', 'POST', '/api/api-keys', { label: 'k', productId: 'iBuilder', scopes: ['tickets:create'] }],
+    ['a key id that is not an id', 'POST', '/api/api-keys/key/revocation', undefined],
+  ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['SELF_ADMINISTRATION_NOT_ALLOWED', 403, 'POST', `/api/agents/${AGENT}/deactivation`, undefined, `/v1/agents/${AGENT}/deactivation`],
+    ['IDENTITY_ALREADY_LINKED', 409, 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'barbara' }, `/v1/agents/${AGENT}/identities`],
+    ['MEMBERSHIP_NOT_FOUND', 404, 'DELETE', `/api/agents/${AGENT}/roles/${PRODUCT}`, undefined, `/v1/agents/${AGENT}/roles/${PRODUCT}`],
+    ['LAST_PLATFORM_ADMIN', 409, 'DELETE', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`],
+    ['INSUFFICIENT_ROLE', 403, 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: ['tickets:create'] }, '/v1/api-keys'],
+    ['API_KEY_NOT_FOUND', 404, 'POST', `/api/api-keys/${KEY}/revocation`, undefined, `/v1/api-keys/${KEY}/revocation`],
+  ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
+    api.stub(method, apiPath, { status, code });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/products'],
@@ -503,6 +621,12 @@ describe('without a session', () => {
     ['PUT', `/api/tickets/${TICKET}/priority`],
     ['GET', `/api/products/${PRODUCT}`],
     ['GET', '/api/companies'],
+    ['GET', '/api/platform/products'],
+    ['GET', '/api/agents'],
+    ['POST', '/api/agents'],
+    ['POST', `/api/agents/${AGENT}/deactivation`],
+    ['GET', '/api/api-keys'],
+    ['POST', '/api/api-keys'],
     ['POST', '/api/companies'],
     ['PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`],
     ['POST', `/api/products/${PRODUCT}/topics`],
