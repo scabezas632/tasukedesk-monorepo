@@ -1,7 +1,11 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { startDesignServer } from './support/design-server';
+import type { DesignServer } from './support/design-server';
 import { message } from './support/messages';
-import { agent } from './support/ports';
+import { agent, ports, urls } from './support/ports';
 import { signIn } from './support/seed';
 
 interface Box {
@@ -39,8 +43,119 @@ test.describe('the toggletip of a field', () => {
       await expect(help).toContainText(message('platform.agents.emailHelp'));
       const text = await box(help);
       expect(overlap(text, await box(field)), 'the text of the toggletip sits over the input').toBe(false);
+      for (const input of await page.getByRole('dialog').locator('input').all()) expect(overlap(text, await box(input)), 'the text of the toggletip sits over another input').toBe(false);
+      const dialog = await box(page.getByRole('dialog'));
+      expect(text.y, 'the text is clipped above the dialog').toBeGreaterThanOrEqual(dialog.y);
+      expect(text.y + text.height, 'the text is clipped below the dialog').toBeLessThanOrEqual(dialog.y + dialog.height);
       expect(text.x).toBeGreaterThanOrEqual(0);
       expect(text.x + text.width).toBeLessThanOrEqual(viewport.width);
     });
   }
+});
+
+/** One section per token scale, per Ui component and per domain piece. A new Ui component adds its `ui-<name>` here (frontend-clients skill). */
+const SECTIONS = [
+  'tokens-color',
+  'tokens-triage',
+  'tokens-type',
+  'tokens-space',
+  'tokens-shape',
+  'tokens-layout',
+  'ui-button',
+  'ui-input',
+  'ui-select',
+  'ui-checkbox',
+  'ui-dialog',
+  'ui-tabs',
+  'ui-field-help',
+  'ui-state',
+  'ui-icon',
+  'ui-sort-header',
+  'ui-toast',
+  'ui-chip',
+  'ui-menu',
+  'domain-band',
+  'domain-stamp',
+  'domain-note',
+  'domain-conflict',
+] as const;
+
+const tokensCss = readFileSync(new URL('../app/assets/css/tokens.css', import.meta.url), 'utf8');
+const tokenNames = [...tokensCss.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((match) => match[1]!);
+
+test.describe('the component catalog, in development', () => {
+  test.describe.configure({ mode: 'serial' }); // one development server for the whole group
+  test.use({ baseURL: urls.design });
+  let server: DesignServer | undefined;
+  test.beforeAll(async () => {
+    test.setTimeout(240_000);
+    server = await startDesignServer(ports.design, urls.design);
+  });
+  test.afterAll(async () => {
+    await server?.stop();
+  });
+
+  async function open(page: Page, viewport = { width: 1440, height: 900 }): Promise<string[]> {
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
+    page.on('console', (entry) => {
+      if (entry.type() === 'error') problems.push(`console: ${entry.text()}`);
+    });
+    await page.setViewportSize(viewport);
+    await signIn(page, agent);
+    await page.goto('/_design');
+    await expect(page.locator('[data-design-catalog]')).toBeVisible({ timeout: 90_000 });
+    return problems;
+  }
+
+  test('renders every section, with no console error', async ({ page }) => {
+    test.setTimeout(240_000);
+    const problems = await open(page);
+    for (const id of SECTIONS) await expect(page.locator(`[data-design-section="${id}"]`), id).toBeVisible();
+    await expect(page.locator('[data-design-section]')).toHaveCount(SECTIONS.length);
+    expect(problems).toEqual([]);
+  });
+
+  test('draws every token of tokens.css from the stylesheet, so the catalog never drifts', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    expect(tokenNames.length).toBeGreaterThan(40);
+    for (const name of tokenNames) await expect(page.locator(`[data-design-token="${name}"]`), name).toHaveCount(1);
+  });
+
+  test('shows a dialog that opens and closes, and the toasts it is asked for', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    const dialogSection = page.locator('[data-design-section="ui-dialog"]');
+    await dialogSection.getByRole('button', { name: message('design.dialog.open') }).click();
+    await expect(page.getByRole('dialog', { name: message('design.dialog.title') })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.locator('[data-design-section="ui-toast"]').getByRole('button', { name: message('design.toast.error') }).click();
+    await expect(page.getByRole('alert').filter({ hasText: message('design.toast.errorText') })).toBeVisible();
+  });
+
+  for (const width of [390, 320]) {
+    test(`does not scroll sideways at ${String(width)} px`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await open(page, { width, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  }
+});
+
+test.describe('the component catalog, in production', () => {
+  const output = fileURLToPath(new URL('../.output/public/', import.meta.url));
+
+  test('is not in the build the stack serves: no route, no page, no trace in the client files @critical', async ({ page }) => {
+    const files = readdirSync(output, { recursive: true, encoding: 'utf8' }).map((entry) => `${output}${entry}`).filter((file) => statSync(file).isFile());
+    expect(files.length).toBeGreaterThan(0);
+    const traces = files.filter((file) => /\.(js|json|html|css)$/.test(file)).filter((file) => /\/_design|data-design-catalog/.test(readFileSync(file, 'utf8')));
+    expect(traces).toEqual([]);
+
+    await signIn(page, agent);
+    await page.goto('/_design');
+    await expect(page.locator('[data-design-catalog]')).toHaveCount(0);
+    await expect(page.getByText('404').first()).toBeVisible();
+  });
 });

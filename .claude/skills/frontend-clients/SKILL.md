@@ -92,6 +92,15 @@ clients are thin.
   [references/nuxt-admin.md](references/nuxt-admin.md). The frontend has no business "domain"
   layer: types come from `@tasuke/sdk` and rules stay in the API.
 - Tooling and the `@tasuke/sdk`-only import boundary: `monorepo`. Browser flows: `playwright`.
+- **Component catalog (development only).** `corepack pnpm --filter admin dev`, sign in, open `/_design` (`pages/_design.vue`, parts in
+  `app/components/design/`). It shows the token scales (read from the loaded `assets/css/tokens.css`, so a new token appears by itself; a new
+  family needs its prefix in `components/design/tokens.ts`), every `Ui*` component with its variants and states, and the domain pieces
+  (triage band, discard stamp, internal note, blocked/conflict). `nuxt.config.ts` (`catalogGate`) removes the page from the routes of every
+  mode but `dev`, so `/_design` does not exist in production; `test/design.spec.ts` proves it on the build (no route, no trace in `.output/public`).
+  Its copy lives under the `design` namespace of both locales. **Rule: every new Ui component gets a catalog section**: add its id to
+  `components/design/sections.ts` and to `SECTIONS` in `test/design.spec.ts`, its `design.sections.<id>.title|text` in es and en, and its specimens
+  (every variant and state) in `components/design/DesignUi.vue`. `UiChip` and `UiMenu` have placeholder sections (`DesignPending`) to replace when
+  they are built. Pictures: `E2E_SCREENSHOTS=1` writes `design.png` and `design-mobile.png` (`test/screenshots-design.spec.ts`).
 
 ## Testing
 - SDK: unit tests against a mocked HTTP layer + a contract check against the OpenAPI spec.

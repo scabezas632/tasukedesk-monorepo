@@ -868,5 +868,223 @@
         "done": "I have saved it"
       }
     }
+  },
+  "design": {
+    "title": "Component catalog",
+    "lead": "The token scales, every interface component with its variants and states, and the domain pieces. It is the reference for one vocabulary across the whole panel.",
+    "devOnly": "Development only: this page does not exist in production.",
+    "navLabel": "Catalog sections",
+    "language": "Catalog language",
+    "pending": "{component} does not exist yet: it will be added here with its variants and states.",
+    "groups": {
+      "tokens": "Tokens",
+      "ui": "Components",
+      "domain": "Domain pieces"
+    },
+    "sections": {
+      "tokens-color": {
+        "title": "Color",
+        "text": "The rail, the ground, the surfaces, the ink, the action, internal notes and blocked states. The action color is navy and only goes on what can be pressed."
+      },
+      "tokens-other": {
+        "title": "Other tokens",
+        "text": "Tokens of a family the catalog does not place in a scale yet."
+      },
+      "tokens-triage": {
+        "title": "Triage scale",
+        "text": "Four steps reserved for priority: never a button, a status or an ornament. Each step comes with the ink that meets the contrast."
+      },
+      "tokens-type": {
+        "title": "Type",
+        "text": "Public Sans for the interface and Barlow Condensed for the code and time of the band."
+      },
+      "tokens-space": {
+        "title": "Spacing",
+        "text": "A 4 px rhythm: each step is the width of its bar."
+      },
+      "tokens-shape": {
+        "title": "Shape and focus",
+        "text": "Radii, the shadow of what floats and the focus ring a keyboard user sees."
+      },
+      "tokens-layout": {
+        "title": "Layout and motion",
+        "text": "The widths of the rail, the detail and the band, the smallest touch target and the motion timings."
+      },
+      "ui-button": {
+        "title": "UiButton",
+        "text": "Action, secondary, quiet and link; busy, disabled and blocked. Blocked carries its reason in words and cannot be pressed."
+      },
+      "ui-input": {
+        "title": "UiInput",
+        "text": "A field with its label above it; the error is a sentence tied to the control, not a color."
+      },
+      "ui-select": {
+        "title": "UiSelect",
+        "text": "A native list with its label; the compact variant hides the label visually and keeps it for screen readers."
+      },
+      "ui-checkbox": {
+        "title": "UiCheckbox",
+        "text": "A native checkbox with its label."
+      },
+      "ui-dialog": {
+        "title": "UiDialog",
+        "text": "A modal dialog on the native element: it traps focus and Escape closes it."
+      },
+      "ui-tabs": {
+        "title": "UiTabs",
+        "text": "Tabs with full keyboard use: arrows, Home and End."
+      },
+      "ui-field-help": {
+        "title": "UiFieldHelp",
+        "text": "A toggletip that opens on a press, never on hover. It takes a row under the label and pushes the field down, so it never covers it."
+      },
+      "ui-state": {
+        "title": "UiState",
+        "text": "Loading, empty and error in one voice. The error picks its sentence by the API code."
+      },
+      "ui-icon": {
+        "title": "UiIcon",
+        "text": "Every icon, drawn on a 24 px grid with one stroke."
+      },
+      "ui-sort-header": {
+        "title": "UiSortHeader",
+        "text": "A column header that sorts: a real button with aria-sort and an arrow that repeats the state."
+      },
+      "ui-toast": {
+        "title": "UiToastRegion",
+        "text": "The toasts of the corner. Each carries its own role: status for what worked and alert for what failed."
+      },
+      "ui-chip": {
+        "title": "UiChip",
+        "text": "Pending: it is created on the design-system branch."
+      },
+      "ui-menu": {
+        "title": "UiMenu",
+        "text": "Pending: it is created on the design-system branch."
+      },
+      "domain-band": {
+        "title": "Triage band",
+        "text": "The signature of the panel: the priority code and the time since the last message. It is the only saturated color of a row."
+      },
+      "domain-stamp": {
+        "title": "Discard stamp",
+        "text": "Nothing disappears, it is cancelled: the stamp names the reason and the day the restore window closes."
+      },
+      "domain-note": {
+        "title": "Internal note",
+        "text": "A warm grey surface with a hatched edge and the notice that it does not reach the customer. It never wears a triage color."
+      },
+      "domain-conflict": {
+        "title": "Blocked and conflict",
+        "text": "A refusal is drawn with a hatch and words, never with color alone: the blocked move and the conflict of two people editing at once."
+      }
+    },
+    "tokens": {
+      "ink": "Ink",
+      "fontSample": "Triage desk 0123",
+      "sizeSample": "Inbox queue",
+      "leadingSample": "Each ticket wears its priority\nand its wait at the edge."
+    },
+    "caption": {
+      "default": "Default",
+      "action": "Action",
+      "secondary": "Secondary",
+      "quiet": "Quiet",
+      "link": "Link",
+      "busy": "Busy",
+      "disabled": "Disabled",
+      "blocked": "Blocked, with its reason",
+      "withHint": "With a hint and required",
+      "withError": "With an error",
+      "multiline": "Multiline",
+      "withPlaceholder": "Nothing chosen",
+      "chosen": "Chosen",
+      "compact": "Compact",
+      "checked": "Checked",
+      "unchecked": "Unchecked",
+      "open": "An example opened with a button",
+      "tabs": "Three tabs",
+      "withHelp": "Field with help: press the icon",
+      "loading": "Loading",
+      "empty": "Empty",
+      "error": "Error, with an action",
+      "icons": "Every icon",
+      "sort": "Press the header to change its state",
+      "toast": "Press to see each toast",
+      "expired": "Window closed",
+      "note": "A note with author and time",
+      "blockedMove": "Blocked move",
+      "conflict": "Edit conflict"
+    },
+    "button": {
+      "label": "Save changes",
+      "blocked": "Mark as solved",
+      "blockedReason": "An escalation is still open"
+    },
+    "input": {
+      "label": "Company name",
+      "hint": "As it appears in contracts.",
+      "error": "Enter a name.",
+      "noteLabel": "Note for the team"
+    },
+    "select": {
+      "label": "Topic",
+      "placeholder": "Choose a topic"
+    },
+    "options": {
+      "access": "Access",
+      "billing": "Billing",
+      "certificates": "Certificates"
+    },
+    "checkbox": {
+      "label": "Include other open tickets"
+    },
+    "dialog": {
+      "open": "Open the dialog",
+      "title": "Example dialog",
+      "body": "Focus stays inside the dialog; Escape closes it."
+    },
+    "tabs": {
+      "label": "Example tabs",
+      "one": "Summary",
+      "two": "History",
+      "three": "Settings",
+      "panel": {
+        "one": "The summary of the case.",
+        "two": "The history of the case.",
+        "three": "The settings of the case."
+      }
+    },
+    "fieldHelp": {
+      "label": "More information about the field",
+      "text": "This text explains the field: it appears under the label, pushes the field down and closes with Escape."
+    },
+    "state": {
+      "emptyTitle": "No tickets",
+      "emptyText": "When one arrives, it will show up here.",
+      "errorTitle": "It could not be saved"
+    },
+    "sort": {
+      "label": "Priority",
+      "other": "Number",
+      "row": "Example row"
+    },
+    "toast": {
+      "success": "Success toast",
+      "info": "Info toast",
+      "error": "Error toast",
+      "successText": "Changes saved.",
+      "infoText": "There is a new version of the workflow.",
+      "errorText": "The change could not be saved."
+    },
+    "note": {
+      "author": "Grace Hopper",
+      "body": "We checked with infrastructure: the service has not answered since 10:40.\nAsk the customer for the number of the last invoice before escalating."
+    },
+    "conflict": {
+      "move": "Move to Solved",
+      "reason": "An escalation is still open",
+      "title": "Someone else published first"
+    }
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import UiIcon from './UiIcon.vue';
 
 /**
@@ -14,11 +14,21 @@ const id = useId();
 const root = useTemplateRef<HTMLElement>('root');
 const trigger = useTemplateRef<HTMLButtonElement>('trigger');
 
+/** The head of the field that holds this component must let its row wrap while the text is open, so the text can take a row of its own. Set on the element itself, not by a global selector. */
+watch(open, async (isOpen) => {
+  await nextTick();
+  const head = root.value?.parentElement;
+  if (head) head.style.flexWrap = isOpen ? 'wrap' : '';
+});
+
 const outside = (event: Event): void => {
   if (open.value && root.value !== null && !root.value.contains(event.target as Node)) open.value = false;
 };
 onMounted(() => document.addEventListener('pointerdown', outside));
-onBeforeUnmount(() => document.removeEventListener('pointerdown', outside));
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', outside);
+  if (root.value?.parentElement) root.value.parentElement.style.flexWrap = '';
+});
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || !open.value) return;
@@ -33,8 +43,6 @@ function onKeydown(event: KeyboardEvent): void {
   <span
     ref="root"
     class="help"
-    data-field-help
-    :data-open="open ? 'true' : 'false'"
     @keydown="onKeydown"
   >
     <button
@@ -101,12 +109,5 @@ function onKeydown(event: KeyboardEvent): void {
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
-}
-</style>
-
-<!-- The parent that holds an open toggletip must let its row wrap; it is the head of a field (flex), which this component does not own, hence the selector on the attribute. -->
-<style>
-:has(> [data-field-help][data-open='true']) {
-  flex-wrap: wrap;
 }
 </style>

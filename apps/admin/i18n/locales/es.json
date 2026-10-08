@@ -868,5 +868,223 @@
         "done": "Ya la guardé"
       }
     }
+  },
+  "design": {
+    "title": "Catálogo de componentes",
+    "lead": "Las escalas de tokens, cada componente de la interfaz con sus variantes y estados, y las piezas del dominio. Es la referencia de un solo vocabulario para todo el panel.",
+    "devOnly": "Solo en desarrollo: esta página no existe en producción.",
+    "navLabel": "Secciones del catálogo",
+    "language": "Idioma del catálogo",
+    "pending": "{component} aún no existe: se añadirá aquí con sus variantes y estados.",
+    "groups": {
+      "tokens": "Tokens",
+      "ui": "Componentes",
+      "domain": "Piezas del dominio"
+    },
+    "sections": {
+      "tokens-color": {
+        "title": "Color",
+        "text": "El riel, el fondo, las superficies, la tinta, la acción, las notas internas y los estados bloqueados. La acción es azul marino y solo va en lo que se puede pulsar."
+      },
+      "tokens-other": {
+        "title": "Otros tokens",
+        "text": "Tokens de una familia que el catálogo aún no ubica en una escala."
+      },
+      "tokens-triage": {
+        "title": "Escala de triaje",
+        "text": "Cuatro pasos reservados a la prioridad: nunca un botón, un estado ni un adorno. Cada paso trae la tinta que cumple el contraste."
+      },
+      "tokens-type": {
+        "title": "Tipografía",
+        "text": "Public Sans para la interfaz y Barlow Condensed para el código y el tiempo de la banda."
+      },
+      "tokens-space": {
+        "title": "Espaciado",
+        "text": "Un ritmo de 4 px: cada paso es el ancho de su barra."
+      },
+      "tokens-shape": {
+        "title": "Forma y foco",
+        "text": "Radios, la sombra de lo que flota y el anillo de foco que ve quien navega con teclado."
+      },
+      "tokens-layout": {
+        "title": "Estructura y movimiento",
+        "text": "Los anchos del riel, del detalle y de la banda, el tamaño mínimo de un toque y los tiempos de movimiento."
+      },
+      "ui-button": {
+        "title": "UiButton",
+        "text": "Acción, secundario, discreto y enlace; ocupado, desactivado y bloqueado. Bloqueado lleva el motivo en palabras y no se puede pulsar."
+      },
+      "ui-input": {
+        "title": "UiInput",
+        "text": "Un campo con su etiqueta encima; el error es una frase atada al control, no un color."
+      },
+      "ui-select": {
+        "title": "UiSelect",
+        "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla."
+      },
+      "ui-checkbox": {
+        "title": "UiCheckbox",
+        "text": "Una casilla nativa con su etiqueta."
+      },
+      "ui-dialog": {
+        "title": "UiDialog",
+        "text": "Un diálogo modal sobre el elemento nativo: atrapa el foco y Escape lo cierra."
+      },
+      "ui-tabs": {
+        "title": "UiTabs",
+        "text": "Pestañas con teclado completo: flechas, Inicio y Fin."
+      },
+      "ui-field-help": {
+        "title": "UiFieldHelp",
+        "text": "Un aviso que se abre al pulsar, nunca al pasar el cursor. Ocupa una fila bajo la etiqueta y empuja el campo, así que nunca lo tapa."
+      },
+      "ui-state": {
+        "title": "UiState",
+        "text": "Cargando, vacío y error con una sola voz. El error elige su frase por el código de la API."
+      },
+      "ui-icon": {
+        "title": "UiIcon",
+        "text": "Todos los iconos, dibujados en una rejilla de 24 px con un solo trazo."
+      },
+      "ui-sort-header": {
+        "title": "UiSortHeader",
+        "text": "Una cabecera de columna que ordena: un botón real con aria-sort y una flecha que repite el estado."
+      },
+      "ui-toast": {
+        "title": "UiToastRegion",
+        "text": "Los avisos de la esquina. Cada uno lleva su propio rol: estado para lo que salió bien y alerta para lo que falló."
+      },
+      "ui-chip": {
+        "title": "UiChip",
+        "text": "Pendiente: se crea en la rama del sistema de diseño."
+      },
+      "ui-menu": {
+        "title": "UiMenu",
+        "text": "Pendiente: se crea en la rama del sistema de diseño."
+      },
+      "domain-band": {
+        "title": "Banda de triaje",
+        "text": "La firma del panel: el código de la prioridad y el tiempo desde el último mensaje. Es el único color saturado de una fila."
+      },
+      "domain-stamp": {
+        "title": "Sello de descartado",
+        "text": "Nada desaparece, se cancela: el sello nombra el motivo y el día en que cierra la ventana para restaurar."
+      },
+      "domain-note": {
+        "title": "Nota interna",
+        "text": "Una superficie gris cálida con borde rayado y el aviso de que no llega al cliente. Nunca lleva un color de triaje."
+      },
+      "domain-conflict": {
+        "title": "Bloqueo y conflicto",
+        "text": "Una negativa se dibuja con trama y palabras, nunca solo con color: el movimiento bloqueado y el conflicto de dos personas que editan a la vez."
+      }
+    },
+    "tokens": {
+      "ink": "Tinta",
+      "fontSample": "Mesa de triaje 0123",
+      "sizeSample": "Cola de entrada",
+      "leadingSample": "Cada ticket lleva su prioridad\ny su espera en el borde."
+    },
+    "caption": {
+      "default": "Por defecto",
+      "action": "Acción",
+      "secondary": "Secundario",
+      "quiet": "Discreto",
+      "link": "Enlace",
+      "busy": "Ocupado",
+      "disabled": "Desactivado",
+      "blocked": "Bloqueado, con su motivo",
+      "withHint": "Con ayuda y obligatorio",
+      "withError": "Con error",
+      "multiline": "Varias líneas",
+      "withPlaceholder": "Sin elegir",
+      "chosen": "Elegido",
+      "compact": "Compacto",
+      "checked": "Marcada",
+      "unchecked": "Sin marcar",
+      "open": "Ejemplo abierto con un botón",
+      "tabs": "Tres pestañas",
+      "withHelp": "Campo con ayuda: pulsa el icono",
+      "loading": "Cargando",
+      "empty": "Vacío",
+      "error": "Error, con una acción",
+      "icons": "Todos los iconos",
+      "sort": "Pulsa la cabecera para cambiar de estado",
+      "toast": "Pulsa para ver cada aviso",
+      "expired": "Ventana cerrada",
+      "note": "Nota con autoría y hora",
+      "blockedMove": "Movimiento bloqueado",
+      "conflict": "Conflicto de edición"
+    },
+    "button": {
+      "label": "Guardar cambios",
+      "blocked": "Marcar como resuelto",
+      "blockedReason": "Hay una escalación abierta"
+    },
+    "input": {
+      "label": "Nombre de la empresa",
+      "hint": "Como aparece en los contratos.",
+      "error": "Escribe un nombre.",
+      "noteLabel": "Nota para el equipo"
+    },
+    "select": {
+      "label": "Tema",
+      "placeholder": "Elige un tema"
+    },
+    "options": {
+      "access": "Acceso",
+      "billing": "Facturación",
+      "certificates": "Certificados"
+    },
+    "checkbox": {
+      "label": "Incluir otros tickets abiertos"
+    },
+    "dialog": {
+      "open": "Abrir el diálogo",
+      "title": "Diálogo de ejemplo",
+      "body": "El foco queda dentro del diálogo; Escape lo cierra."
+    },
+    "tabs": {
+      "label": "Pestañas de ejemplo",
+      "one": "Resumen",
+      "two": "Historial",
+      "three": "Ajustes",
+      "panel": {
+        "one": "El resumen del caso.",
+        "two": "El historial del caso.",
+        "three": "Los ajustes del caso."
+      }
+    },
+    "fieldHelp": {
+      "label": "Más información sobre el campo",
+      "text": "Este texto explica el campo: aparece bajo la etiqueta, empuja el campo y se cierra con Escape."
+    },
+    "state": {
+      "emptyTitle": "Sin tickets",
+      "emptyText": "Cuando llegue uno, aparecerá aquí.",
+      "errorTitle": "No se pudo guardar"
+    },
+    "sort": {
+      "label": "Prioridad",
+      "other": "Número",
+      "row": "Fila de ejemplo"
+    },
+    "toast": {
+      "success": "Aviso de éxito",
+      "info": "Aviso informativo",
+      "error": "Aviso de error",
+      "successText": "Cambios guardados.",
+      "infoText": "Hay una versión nueva del flujo.",
+      "errorText": "No se pudo guardar el cambio."
+    },
+    "note": {
+      "author": "Grace Hopper",
+      "body": "Ya lo vimos con infraestructura: el servicio no responde desde las 10:40.\nPedir al cliente el número de la última factura antes de escalar."
+    },
+    "conflict": {
+      "move": "Pasar a Resuelto",
+      "reason": "Hay una escalación abierta",
+      "title": "Otra persona publicó antes"
+    }
   }
 }

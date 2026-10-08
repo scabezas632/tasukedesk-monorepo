@@ -1,12 +1,27 @@
 // Tasuke Desk admin panel: a SPA (ADR-0012) with a Nitro BFF. The browser never calls the API and never holds a token (auth-and-identity skill).
 // Only @tasuke/sdk may be imported from the workspace (ADR-0009, enforced by lint and `pnpm check:boundaries`).
+import type { NuxtModule } from 'nuxt/schema';
+
 const production = process.env.NODE_ENV === 'production';
+
+/**
+ * The component catalog (`pages/_design.vue`, route `/_design`) exists only in development: in any other mode its page is taken out of the route table before the app is built, so it is
+ * in neither the router nor the client files (test/design.spec.ts proves it on the build). A page is in the catalog when its path is `/_design` or below it.
+ */
+const catalogGate: NuxtModule = (_options, nuxt) => {
+  nuxt.hook('pages:extend', (pages) => {
+    if (nuxt.options.dev) return;
+    for (let index = pages.length - 1; index >= 0; index--) if (/^\/_design(\/|$)/.test(pages[index]!.path)) pages.splice(index, 1);
+  });
+};
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-01',
   ssr: false,
   devtools: { enabled: false },
-  modules: ['@nuxtjs/i18n', 'nuxt-auth-utils'],
+  modules: ['@nuxtjs/i18n', 'nuxt-auth-utils', catalogGate],
+  // The development server of the browser tests builds into a folder of its own (test/support/design-server.ts), so it never rewrites the `.nuxt/` that typecheck and the build use.
+  ...(process.env.TASUKE_BUILD_DIR === undefined ? {} : { buildDir: process.env.TASUKE_BUILD_DIR }),
   // Fonts are self-hosted (Public Sans for the interface, Barlow Condensed for the triage band): nothing is fetched from a font service at runtime.
   css: [
     '@fontsource/public-sans/latin-400.css',

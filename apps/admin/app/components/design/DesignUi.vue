@@ -1,0 +1,340 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiDialog from '../ui/UiDialog.vue';
+import UiFieldHelp from '../ui/UiFieldHelp.vue';
+import UiIcon from '../ui/UiIcon.vue';
+import type { IconName } from '../ui/UiIcon.vue';
+import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
+import UiSortHeader from '../ui/UiSortHeader.vue';
+import UiState from '../ui/UiState.vue';
+import UiTabs from '../ui/UiTabs.vue';
+import { pushToast } from '../../utils/toasts';
+import DesignPending from './DesignPending.vue';
+import DesignRow from './DesignRow.vue';
+import DesignSection from './DesignSection.vue';
+import DesignSpecimen from './DesignSpecimen.vue';
+
+/**
+ * The Ui components, each with its variants and states. Every new Ui component gets a section here (and its entry in sections.ts): the catalog is how the panel keeps one vocabulary.
+ * Controls are live, so a specimen can be pressed, typed in and tabbed through.
+ */
+const { t } = useI18n();
+
+const text = ref('');
+const filled = ref('Constructora Andes');
+const note = ref('');
+const select = ref('');
+const chosen = ref('billing');
+const checks = ref({ on: true, off: false });
+const tab = ref('one');
+const dialogOpen = ref(false);
+const sort = ref<'ascending' | 'descending' | 'none'>('descending');
+
+const options = [
+  { value: 'access', label: t('design.options.access') },
+  { value: 'billing', label: t('design.options.billing') },
+  { value: 'certificates', label: t('design.options.certificates') },
+];
+const tabs = [
+  { id: 'one', label: t('design.tabs.one') },
+  { id: 'two', label: t('design.tabs.two') },
+  { id: 'three', label: t('design.tabs.three') },
+];
+
+/** Typed over every icon name: an icon added to UiIcon without a place here fails the type check. */
+const ICONS: Record<IconName, true> = {
+  inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
+  sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true,
+};
+const iconNames = Object.keys(ICONS) as IconName[];
+const cycle = (): void => {
+  sort.value = sort.value === 'descending' ? 'ascending' : sort.value === 'ascending' ? 'none' : 'descending';
+};
+</script>
+
+<template>
+  <DesignSection id="ui-button">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.action')"><UiButton variant="action">{{ t('design.button.label') }}</UiButton></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.secondary')"><UiButton variant="secondary">{{ t('design.button.label') }}</UiButton></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.quiet')"><UiButton variant="quiet">{{ t('design.button.label') }}</UiButton></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.link')"><UiButton variant="link">{{ t('design.button.label') }}</UiButton></DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.busy')"><UiButton busy>{{ t('design.button.label') }}</UiButton></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.disabled')">
+        <UiButton disabled>{{ t('design.button.label') }}</UiButton>
+        <UiButton
+          variant="secondary"
+          disabled
+        >{{ t('design.button.label') }}</UiButton>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.blocked')">
+        <UiButton
+          blocked
+          :blocked-reason="t('design.button.blockedReason')"
+        >{{ t('design.button.blocked') }}</UiButton>
+      </DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-input">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.default')"><UiInput
+        v-model="text"
+        :label="t('design.input.label')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withHint')"><UiInput
+        v-model="filled"
+        :label="t('design.input.label')"
+        :hint="t('design.input.hint')"
+        required
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withError')"><UiInput
+        v-model="text"
+        :label="t('design.input.label')"
+        :error="t('design.input.error')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.multiline')"><UiInput
+        v-model="note"
+        :label="t('design.input.noteLabel')"
+        multiline
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-select">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.withPlaceholder')"><UiSelect
+        v-model="select"
+        :label="t('design.select.label')"
+        :options="options"
+        :placeholder="t('design.select.placeholder')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.chosen')"><UiSelect
+        v-model="chosen"
+        :label="t('design.select.label')"
+        :options="options"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.compact')"><UiSelect
+        v-model="chosen"
+        :label="t('design.select.label')"
+        :options="options"
+        compact
+        hide-label
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-checkbox">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.checked')"><UiCheckbox
+        v-model="checks.on"
+        :label="t('design.checkbox.label')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.unchecked')"><UiCheckbox
+        v-model="checks.off"
+        :label="t('design.checkbox.label')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.disabled')"><UiCheckbox
+        :model-value="true"
+        disabled
+        :label="t('design.checkbox.label')"
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-dialog">
+    <DesignSpecimen :caption="t('design.caption.open')">
+      <UiButton
+        variant="secondary"
+        @click="dialogOpen = true"
+      >{{ t('design.dialog.open') }}</UiButton>
+    </DesignSpecimen>
+    <UiDialog
+      :open="dialogOpen"
+      :title="t('design.dialog.title')"
+      @close="dialogOpen = false"
+    >
+      <p>{{ t('design.dialog.body') }}</p>
+      <UiInput
+        v-model="text"
+        :label="t('design.input.label')"
+      />
+      <template #footer>
+        <UiButton
+          variant="quiet"
+          @click="dialogOpen = false"
+        >{{ t('common.cancel') }}</UiButton>
+        <UiButton @click="dialogOpen = false">{{ t('common.save') }}</UiButton>
+      </template>
+    </UiDialog>
+  </DesignSection>
+
+  <DesignSection id="ui-tabs">
+    <DesignSpecimen :caption="t('design.caption.tabs')">
+      <div class="tabs">
+        <UiTabs
+          v-model="tab"
+          :tabs="tabs"
+          :label="t('design.tabs.label')"
+        />
+        <p>{{ t(`design.tabs.panel.${tab}`) }}</p>
+      </div>
+    </DesignSpecimen>
+  </DesignSection>
+
+  <DesignSection id="ui-field-help">
+    <DesignSpecimen :caption="t('design.caption.withHelp')">
+      <UiInput
+        v-model="text"
+        :label="t('design.input.label')"
+      >
+        <template #help>
+          <UiFieldHelp
+            :label="t('design.fieldHelp.label')"
+            :text="t('design.fieldHelp.text')"
+          />
+        </template>
+      </UiInput>
+    </DesignSpecimen>
+  </DesignSection>
+
+  <DesignSection id="ui-state">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.loading')"><UiState
+        kind="loading"
+        :title="t('common.loading')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.empty')"><UiState
+        kind="empty"
+        :title="t('design.state.emptyTitle')"
+        :description="t('design.state.emptyText')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.error')">
+        <UiState
+          kind="error"
+          code="CONCURRENT_MODIFICATION"
+          :title="t('design.state.errorTitle')"
+        >
+          <template #actions>
+            <UiButton variant="secondary">{{ t('common.retry') }}</UiButton>
+          </template>
+        </UiState>
+      </DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-icon">
+    <DesignSpecimen :caption="t('design.caption.icons')">
+      <ul class="icons">
+        <li
+          v-for="name in iconNames"
+          :key="name"
+          class="icons__item"
+          :data-icon="name"
+        >
+          <UiIcon :name="name" />
+          <code>{{ name }}</code>
+        </li>
+      </ul>
+    </DesignSpecimen>
+  </DesignSection>
+
+  <DesignSection id="ui-sort-header">
+    <DesignSpecimen :caption="t('design.caption.sort')">
+      <table class="sorts">
+        <thead>
+          <tr>
+            <UiSortHeader
+              :label="t('design.sort.label')"
+              :direction="sort"
+              @sort="cycle"
+            />
+            <UiSortHeader
+              :label="t('design.sort.other')"
+              direction="none"
+            />
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>{{ t('design.sort.row') }}</td>
+            <td>{{ t('design.sort.row') }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </DesignSpecimen>
+  </DesignSection>
+
+  <DesignSection id="ui-toast">
+    <DesignSpecimen :caption="t('design.caption.toast')">
+      <UiButton
+        variant="secondary"
+        @click="pushToast({ kind: 'success', message: t('design.toast.successText') })"
+      >{{ t('design.toast.success') }}</UiButton>
+      <UiButton
+        variant="secondary"
+        @click="pushToast({ kind: 'info', message: t('design.toast.infoText') })"
+      >{{ t('design.toast.info') }}</UiButton>
+      <UiButton
+        variant="secondary"
+        @click="pushToast({ kind: 'error', message: t('design.toast.errorText') })"
+      >{{ t('design.toast.error') }}</UiButton>
+    </DesignSpecimen>
+  </DesignSection>
+
+  <!-- TODO(UiChip): the design-system branch creates UiChip. A later small commit replaces this placeholder with its variants and states (DesignRow of DesignSpecimen, like ui-button). -->
+  <DesignSection id="ui-chip">
+    <DesignPending component="UiChip" />
+  </DesignSection>
+
+  <!-- TODO(UiMenu): same for UiMenu: closed, open, with a disabled item, and keyboard use. -->
+  <DesignSection id="ui-menu">
+    <DesignPending component="UiMenu" />
+  </DesignSection>
+</template>
+
+<style scoped>
+.tabs {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.icons__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.icons__item code {
+  overflow-wrap: anywhere;
+}
+
+.sorts {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sorts td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+</style>
