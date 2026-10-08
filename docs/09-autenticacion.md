@@ -85,7 +85,7 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del sel
 
 ### Panel en local (`apps/admin`)
 
-Variables (solo nombres; los valores van en el `.env` local, que no se versiona):
+Variables (solo nombres; los valores van en el `.env` de cada app, que no se versiona; cada app trae su plantilla al lado: `apps/api/.env.template` y `apps/admin/.env.template`):
 
 | Variable | Dónde | Para qué |
 |---|---|---|
@@ -105,7 +105,7 @@ el `sub` del administrador inicial y cualquier correo.
 
 Prueba de navegador (Playwright, un flujo completo: proveedor de desarrollo, panel, nombre del agente, cierre de sesión): una vez por máquina,
 `corepack pnpm --filter admin exec playwright install chromium`; después `corepack pnpm turbo run test:e2e --filter=admin`. La prueba levanta su propio MongoDB efímero, la API, el
-proveedor de desarrollo y el panel a partir de sus builds, sin tocar el `.env`. En CI el paso instala Chromium y no necesita secretos.
+proveedor de desarrollo y el panel a partir de sus builds, sin tocar ningún `.env`. En CI el paso instala Chromium y no necesita secretos.
 
 **Intercambio de tokens** (`POST /v1/auth/exchange`, ADR-0016): el token de un proveedor configurado se cambia por un token de
 agente de Tasuke de 15 minutos, sin refresh. Cuenta a sus llamadores (el presupuesto de cada identidad verificada y un freno por dirección que gasta una unidad
