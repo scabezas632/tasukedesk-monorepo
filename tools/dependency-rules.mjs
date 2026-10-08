@@ -32,5 +32,5 @@ export function forbiddenDependencies(manifestPath, pkg, toolPackageNames) {
 
 /** True when the Nuxt config of the admin names another workspace (extends, modules, aliases). */
 export function adminConfigReferencesWorkspace(source) {
-  return /@tasuke\/(?!sdk\b)/.test(source) || /\.\.\/\.\.\/(?:packages|apps)\//.test(source);
+  return /@tasuke\/(?!sdk(?![\w-]))/.test(source) || /\.\.\/\.\.\/(?:packages|apps)\//.test(source);
 }

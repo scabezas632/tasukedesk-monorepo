@@ -47,8 +47,15 @@ describe('adminConfigReferencesWorkspace', () => {
     ['another @tasuke package', "extends: ['@tasuke/contracts']"],
     ['a path into packages/', "alias: { x: '../../packages/contracts/src' }"],
     ['a path into apps/', "alias: { x: '../../apps/api/src' }"],
+    ['a package whose name only starts like the SDK (@tasuke/sdk-foo)', "extends: ['@tasuke/sdk-foo']"],
+    ['a package whose name continues the SDK name (@tasuke/sdkfoo)', "extends: ['@tasuke/sdkfoo']"],
+    ['a package under the SDK name (@tasuke/sdk_old)', "modules: ['@tasuke/sdk_old']"],
   ])('detects %s', (_label, source) => {
     expect(adminConfigReferencesWorkspace(source)).toBe(true);
+  });
+
+  it.each([["'@tasuke/sdk'"], ["'@tasuke/sdk/client'"], ['"@tasuke/sdk"'], ['`@tasuke/sdk`'], ['@tasuke/sdk']])('accepts the SDK itself, written as %s', (mention) => {
+    expect(adminConfigReferencesWorkspace(`transpile: [${mention}]`)).toBe(false);
   });
 
   it('accepts a config that mentions only @tasuke/sdk', () => {
