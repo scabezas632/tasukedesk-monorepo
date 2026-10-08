@@ -185,13 +185,13 @@
       "apiKeys": "API keys",
       "companies": "Companies"
     },
-    "soon": "Soon",
     "language": "Language",
     "switcher": {
       "label": "Product: {product}. Change product",
       "search": "Search product",
       "products": "Products",
-      "none": "No product matches"
+      "none": "No product matches",
+      "change": "Change"
     },
     "skip": "Skip to content",
     "menu": "Menu"
@@ -203,16 +203,16 @@
       "inactive": "(inactive)"
     },
     "sort": {
-      "newest": "Newest",
-      "oldest": "Oldest",
-      "priority": "Priority"
+      "newest": "Created: newest first",
+      "oldest": "Created: oldest first",
+      "priority": "Priority, then newest"
     },
     "filters": {
       "label": "Inbox filters",
       "number": "Ticket number",
-      "numberPlaceholder": "IBU-1042",
+      "numberPlaceholder": "{prefix}-1042",
       "search": "Search",
-      "numberError": "Type a number like IBU-1042",
+      "numberError": "Type a number like {prefix}-1042",
       "status": "Status",
       "assignee": "Assigned to",
       "priority": "Priority",
@@ -220,10 +220,16 @@
       "team": "Team",
       "sort": "Sort",
       "me": "Me",
-      "allMasculine": "All",
-      "allFeminine": "All",
       "clear": "Clear filters",
-      "toggle": "Filters"
+      "toggle": "Filters",
+      "numberShort": "Number",
+      "statusAll": "Status: all",
+      "assigneeAll": "Assigned to: all",
+      "priorityAll": "Priority: all",
+      "topicAll": "Topic: all",
+      "teamAll": "Team: all",
+      "active": "Active filters",
+      "remove": "Remove filter {filter}"
     },
     "table": {
       "label": "Tickets",

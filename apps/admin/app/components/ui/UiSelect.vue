@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue';
 
 /** A native select under a label. With a `placeholder` the first option is the empty one ("All"). */
-const props = withDefaults(defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string }>; placeholder?: string; compact?: boolean; id?: string }>(), { placeholder: undefined, compact: false, id: undefined });
+const props = withDefaults(defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean }>(), { placeholder: undefined, compact: false, id: undefined, hideLabel: false });
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const generated = useId();
 const id = computed(() => props.id ?? generated);
@@ -15,6 +15,7 @@ const id = computed(() => props.id ?? generated);
   >
     <label
       class="field__label"
+      :class="{ 'sr-only': hideLabel }"
       :for="id"
     >{{ label }}</label>
     <select
@@ -62,7 +63,9 @@ const id = computed(() => props.id ?? generated);
 }
 
 .field--compact .field__control {
-  min-height: 2.25rem;
-  padding-block: var(--space-1);
+  min-height: 2.125rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
 }
 </style>

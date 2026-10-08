@@ -115,6 +115,7 @@ onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
+const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
 const filtered = computed(() => hasFilters(filters.value));
 </script>
 
@@ -175,6 +176,7 @@ const filtered = computed(() => hasFilters(filters.value));
         v-if="view"
         :filters="filters"
         :view="view"
+        :product-prefix="productPrefix"
         :topics="lookup.activeTopics()"
         :teams="lookup.teams()"
         :agents="directory.agents.filter((agent) => agent.active)"

@@ -185,13 +185,13 @@
       "apiKeys": "Claves de API",
       "companies": "Empresas"
     },
-    "soon": "Pronto",
     "language": "Idioma",
     "switcher": {
       "label": "Producto: {product}. Cambiar de producto",
       "search": "Buscar producto",
       "products": "Productos",
-      "none": "Ningún producto coincide"
+      "none": "Ningún producto coincide",
+      "change": "Cambiar"
     },
     "skip": "Saltar al contenido",
     "menu": "Menú"
@@ -203,16 +203,16 @@
       "inactive": "(inactivo)"
     },
     "sort": {
-      "newest": "Más recientes",
-      "oldest": "Más antiguos",
-      "priority": "Prioridad"
+      "newest": "Creación: más nuevos primero",
+      "oldest": "Creación: más antiguos primero",
+      "priority": "Prioridad, luego más nuevos"
     },
     "filters": {
       "label": "Filtros de la bandeja",
       "number": "Número de ticket",
-      "numberPlaceholder": "IBU-1042",
+      "numberPlaceholder": "{prefix}-1042",
       "search": "Buscar",
-      "numberError": "Escribe un número como IBU-1042",
+      "numberError": "Escribe un número como {prefix}-1042",
       "status": "Estado",
       "assignee": "Asignado a",
       "priority": "Prioridad",
@@ -220,10 +220,16 @@
       "team": "Equipo",
       "sort": "Orden",
       "me": "Yo",
-      "allMasculine": "Todos",
-      "allFeminine": "Todas",
       "clear": "Limpiar filtros",
-      "toggle": "Filtros"
+      "toggle": "Filtros",
+      "numberShort": "Número",
+      "statusAll": "Estado: todos",
+      "assigneeAll": "Asignado a: todos",
+      "priorityAll": "Prioridad: todas",
+      "topicAll": "Tema: todos",
+      "teamAll": "Equipo: todos",
+      "active": "Filtros activos",
+      "remove": "Quitar el filtro {filter}"
     },
     "table": {
       "label": "Tickets",
