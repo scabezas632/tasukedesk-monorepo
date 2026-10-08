@@ -18,6 +18,7 @@ import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
 import type { TicketOrigin } from '../../../domain/ticket-vocabulary.js';
+import { StatusCategory } from '../../../../shared/kernel/status-category.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
@@ -117,6 +118,26 @@ describe('MongoTicketRepository', () => {
     expectOk(await repository.save(ticket));
     await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { pii: '' } });
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ subject: null, excerpt: '' });
+  });
+
+  // A ticket stored before ADR-0039 reads as excerpt '' and is written back with it by any later change: '' is a valid excerpt, an absent one is not.
+  it('saves a later change to a ticket stored before ADR-0039: the empty excerpt it reads as is written back', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { pii: '' } });
+    const legacy = (await repository.findById(ticket.id)).unwrap();
+    expectOk(legacy.changeSubject('Cobro doble', StatusCategory.NEW, system()));
+    expectOk(await repository.save(legacy));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ pii: { subject: 'Cobro doble', excerpt: '' } });
+  });
+
+  it('refuses to write a ticket document without an excerpt, whereas the empty one is valid', async () => {
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as TicketDoc;
+    expect(new tickets({ ...raw, pii: { subject: null, excerpt: '' } }).validateSync()).toBeUndefined();
+    expect(new tickets({ ...raw, pii: { subject: null } }).validateSync()?.errors['pii.excerpt']).toBeDefined();
   });
 
   it('stores the category of the status next to its id, as text', async () => {

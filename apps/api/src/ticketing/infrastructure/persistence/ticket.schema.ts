@@ -82,6 +82,8 @@ const TicketPiiSchema = new Schema<TicketDoc['pii']>(
   },
   { _id: false },
 );
+// Mongoose's own check treats '' as missing, but '' is a valid excerpt (a first message of blanks, one long grapheme, a ticket of before ADR-0039): only a non-string is missing.
+(TicketPiiSchema.path('excerpt') as unknown as { checkRequired: (value: unknown) => boolean }).checkRequired = (value) => typeof value === 'string';
 
 const DiscardSchema = new Schema<NonNullable<TicketDoc['discard']>>(
   {

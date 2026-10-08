@@ -25,6 +25,14 @@ describe('tickets through the app: subject and excerpt', () => {
       expect(await listed()).toMatchObject([{ id: ticketId, subject: SUBJECT, excerpt: SECRET_BODY }]);
     });
 
+    // `excerptOf` can be empty (a first message of control characters only, which the API accepts as text; or one grapheme that does not fit the window): that is a valid excerpt to store, and the ticket keeps saving.
+    it.each([['only control characters', '\u0007\u0001 \u0007'], ['one grapheme longer than the window', `\u{1F468}${'\u200D\u{1F469}'.repeat(60)}`]])('opens a ticket whose first message is %s and goes on saving it: excerpt stored as the empty string', async (_, body) => {
+      const ticketId = await opened({ body });
+      expect(await w.stored(ticketId)).toMatchObject({ pii: { subject: null, excerpt: '' } });
+      await w.as(w.http.put(`/v1/tickets/${ticketId}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+      expect(await view(ticketId)).toMatchObject({ excerpt: '', assigneeId: w.ada });
+    });
+
     it('opens a ticket without a subject when none is sent: subject null, excerpt from the request', async () => {
       const ticketId = await opened();
       expect(await view(ticketId)).toMatchObject({ subject: null, excerpt: SECRET_BODY });
