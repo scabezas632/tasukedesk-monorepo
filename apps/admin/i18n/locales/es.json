@@ -68,6 +68,14 @@
       },
       "restoreBy": "Se puede restaurar hasta el {date}",
       "expired": "El plazo para restaurar terminó el {date}"
+    },
+    "category": {
+      "NEW": "Nuevo",
+      "OPEN": "Abierto",
+      "WAITING_CUSTOMER": "Esperando al cliente",
+      "ON_HOLD": "En pausa",
+      "SOLVED": "Resuelto",
+      "CLOSED": "Cerrado"
     }
   },
   "common": {
@@ -111,5 +119,75 @@
     },
     "skip": "Saltar al contenido",
     "menu": "Menú"
+  },
+  "inbox": {
+    "row": {
+      "noTopic": "Sin tema",
+      "unassigned": "Sin asignar",
+      "inactive": "(inactivo)"
+    },
+    "sort": {
+      "newest": "Más recientes",
+      "oldest": "Más antiguos",
+      "priority": "Prioridad"
+    },
+    "filters": {
+      "label": "Filtros de la bandeja",
+      "number": "Número de ticket",
+      "numberPlaceholder": "IBU-1042",
+      "search": "Buscar",
+      "numberError": "Escribe un número como IBU-1042",
+      "status": "Estado",
+      "assignee": "Asignado a",
+      "priority": "Prioridad",
+      "topic": "Tema",
+      "team": "Equipo",
+      "sort": "Orden",
+      "me": "Yo",
+      "allMasculine": "Todos",
+      "allFeminine": "Todas",
+      "clear": "Limpiar filtros",
+      "toggle": "Filtros"
+    },
+    "table": {
+      "label": "Tickets",
+      "priority": "Prioridad",
+      "ticket": "Ticket",
+      "summary": "Asunto",
+      "people": "Contacto y tema",
+      "assignee": "Asignado"
+    },
+    "discardedNote": "se pueden restaurar durante 30 días",
+    "refresh": "Actualizar",
+    "stale": "No se pudo actualizar. Estás viendo datos anteriores.",
+    "loading": "Cargando tickets…",
+    "loadMore": "Cargar más",
+    "end": "No hay más tickets.",
+    "noProduct": {
+      "title": "Todavía no tienes acceso a ningún producto",
+      "text": "Pide a un administrador que te asigne un rol en un producto."
+    },
+    "noResults": {
+      "title": "Ningún ticket coincide",
+      "text": "Prueba con otros filtros o límpialos."
+    },
+    "empty": {
+      "inbox": {
+        "title": "Nada por atender",
+        "text": "No hay tickets en este producto."
+      },
+      "assigned": {
+        "title": "No tienes tickets asignados",
+        "text": "Los tickets que tomes aparecerán aquí."
+      },
+      "unassigned": {
+        "title": "No hay tickets sin asignar",
+        "text": "Todos los tickets tienen a alguien a cargo."
+      },
+      "discarded": {
+        "title": "No hay tickets descartados",
+        "text": "Los tickets que descartes aparecerán aquí durante 30 días."
+      }
+    }
   }
 }

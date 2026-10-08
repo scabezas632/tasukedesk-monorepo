@@ -68,6 +68,14 @@
       },
       "restoreBy": "Can be restored until {date}",
       "expired": "The restore window ended on {date}"
+    },
+    "category": {
+      "NEW": "New",
+      "OPEN": "Open",
+      "WAITING_CUSTOMER": "Waiting for customer",
+      "ON_HOLD": "On hold",
+      "SOLVED": "Solved",
+      "CLOSED": "Closed"
     }
   },
   "common": {
@@ -111,5 +119,75 @@
     },
     "skip": "Skip to content",
     "menu": "Menu"
+  },
+  "inbox": {
+    "row": {
+      "noTopic": "No topic",
+      "unassigned": "Unassigned",
+      "inactive": "(inactive)"
+    },
+    "sort": {
+      "newest": "Newest",
+      "oldest": "Oldest",
+      "priority": "Priority"
+    },
+    "filters": {
+      "label": "Inbox filters",
+      "number": "Ticket number",
+      "numberPlaceholder": "IBU-1042",
+      "search": "Search",
+      "numberError": "Type a number like IBU-1042",
+      "status": "Status",
+      "assignee": "Assigned to",
+      "priority": "Priority",
+      "topic": "Topic",
+      "team": "Team",
+      "sort": "Sort",
+      "me": "Me",
+      "allMasculine": "All",
+      "allFeminine": "All",
+      "clear": "Clear filters",
+      "toggle": "Filters"
+    },
+    "table": {
+      "label": "Tickets",
+      "priority": "Priority",
+      "ticket": "Ticket",
+      "summary": "Subject",
+      "people": "Contact and topic",
+      "assignee": "Assignee"
+    },
+    "discardedNote": "they can be restored for 30 days",
+    "refresh": "Refresh",
+    "stale": "Could not refresh. You are looking at older data.",
+    "loading": "Loading tickets…",
+    "loadMore": "Load more",
+    "end": "No more tickets.",
+    "noProduct": {
+      "title": "You do not have access to any product yet",
+      "text": "Ask an administrator to give you a role in a product."
+    },
+    "noResults": {
+      "title": "No ticket matches",
+      "text": "Try other filters or clear them."
+    },
+    "empty": {
+      "inbox": {
+        "title": "Nothing to attend",
+        "text": "There are no tickets in this product."
+      },
+      "assigned": {
+        "title": "You have no assigned tickets",
+        "text": "The tickets you take will show up here."
+      },
+      "unassigned": {
+        "title": "No unassigned tickets",
+        "text": "Every ticket has someone in charge."
+      },
+      "discarded": {
+        "title": "No discarded tickets",
+        "text": "Tickets you discard will show up here for 30 days."
+      }
+    }
   }
 }

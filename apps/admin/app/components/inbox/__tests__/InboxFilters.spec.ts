@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_FILTERS } from '../../../utils/ticket-query';
+import type { Filters } from '../../../utils/ticket-query';
+import InboxFilters from '../InboxFilters.vue';
+
+const A1 = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+const TOPIC = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+const TEAM = '2d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+const base = {
+  filters: DEFAULT_FILTERS,
+  view: 'inbox' as const,
+  topics: [{ id: TOPIC, name: 'Acceso' }],
+  teams: [{ id: TEAM, name: 'Mesa de ayuda' }],
+  agents: [{ id: A1, displayName: 'Ada Agent' }],
+};
+const make = (props: Record<string, unknown> = {}) => mount(InboxFilters, { props: { ...base, ...props } as never });
+const lastUpdate = (wrapper: ReturnType<typeof make>): Filters => (wrapper.emitted('update:filters') ?? []).at(-1)?.[0] as Filters;
+
+describe('the filter bar', () => {
+  it('filters by status category, in words, and by nothing when the empty option is chosen', async () => {
+    const wrapper = make();
+    const select = wrapper.get('#filter-status');
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Todos', 'Nuevo', 'Abierto', 'Esperando al cliente', 'En pausa', 'Resuelto', 'Cerrado']);
+    await select.setValue('OPEN');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', status: 'OPEN' });
+    await wrapper.setProps({ filters: { sort: 'newest', status: 'OPEN' } });
+    await wrapper.get('#filter-status').setValue('');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+  });
+
+  it('filters by assignee: me, unassigned or one agent', async () => {
+    const wrapper = make();
+    const select = wrapper.get('#filter-assignee');
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Todos', 'Yo', 'Sin asignar', 'Ada Agent']);
+    await select.setValue(A1);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignee: A1 });
+    await select.setValue('me');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignee: 'me' });
+  });
+
+  it('leaves the assignee filter out of the views that are about the assignee', () => {
+    expect(make({ view: 'assigned' }).find('#filter-assignee').exists()).toBe(false);
+    expect(make({ view: 'unassigned' }).find('#filter-assignee').exists()).toBe(false);
+    expect(make({ view: 'discarded' }).find('#filter-assignee').exists()).toBe(true);
+  });
+
+  it('filters by priority, topic and team, and sorts', async () => {
+    const wrapper = make();
+    await wrapper.get('#filter-priority').setValue('URGENT');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', priority: 'URGENT' });
+    await wrapper.get('#filter-topic').setValue(TOPIC);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', topicId: TOPIC });
+    await wrapper.get('#filter-team').setValue(TEAM);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', teamId: TEAM });
+    expect(wrapper.get('#filter-priority').findAll('option').map((o) => o.text())).toEqual(['Todas', 'Urgente', 'Alta', 'Normal', 'Baja']);
+    await wrapper.get('#filter-sort').setValue('priority');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'priority' });
+    expect(wrapper.get('#filter-sort').findAll('option').map((o) => o.text())).toEqual(['Más recientes', 'Más antiguos', 'Prioridad']);
+  });
+
+  it('searches an exact ticket number, however it is typed', async () => {
+    const wrapper = make();
+    await wrapper.get('input[type="search"]').setValue('ibu 1042');
+    await wrapper.get('form').trigger('submit');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', number: 'IBU-1042' });
+  });
+
+  it('says how a number is written when what was typed is not one, and filters nothing', async () => {
+    const wrapper = make();
+    await wrapper.get('input[type="search"]').setValue('1042');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('update:filters')).toBeUndefined();
+    expect(wrapper.get('[data-part="error"]').text()).toBe('Escribe un número como IBU-1042');
+  });
+
+  it('clears the number when the search is emptied and sent', async () => {
+    const wrapper = make({ filters: { sort: 'newest', number: 'IBU-7' } });
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('IBU-7');
+    await wrapper.get('input[type="search"]').setValue('');
+    await wrapper.get('form').trigger('submit');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+  });
+
+  it('offers to clear the filters only when some are on, and keeps the sort', async () => {
+    expect(make().find('[data-part="clear"]').exists()).toBe(false);
+    const wrapper = make({ filters: { sort: 'priority', status: 'OPEN', number: 'IBU-7' } });
+    await wrapper.get('[data-part="clear"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'priority' });
+  });
+
+  it('can be folded away on a phone, and says how many filters are on', async () => {
+    const wrapper = make({ filters: { sort: 'newest', status: 'OPEN', priority: 'HIGH' } });
+    const toggle = wrapper.get('[data-part="toggle"]');
+    expect(toggle.text()).toContain('Filtros');
+    expect(toggle.text()).toContain('2');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+  });
+});

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { computed, useId } from 'vue';
 
 /** A native select under a label. With a `placeholder` the first option is the empty one ("All"). */
-withDefaults(defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string }>; placeholder?: string; compact?: boolean }>(), { placeholder: undefined, compact: false });
+const props = withDefaults(defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string }>; placeholder?: string; compact?: boolean; id?: string }>(), { placeholder: undefined, compact: false, id: undefined });
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
-const id = useId();
+const generated = useId();
+const id = computed(() => props.id ?? generated);
 </script>
 
 <template>

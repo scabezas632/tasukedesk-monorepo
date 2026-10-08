@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { createLookup } from '../../../utils/directory';
+import type { TicketListItem } from '@tasuke/sdk';
+import TicketRow from '../TicketRow.vue';
+
+const NOW = Date.parse('2026-10-08T12:00:00.000Z');
+const lookup = createLookup({
+  defaultNewStatusId: 's1',
+  statuses: [{ id: 's1', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null }],
+  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p' }],
+  teams: [],
+  agents: [
+    { id: 'a1', displayName: 'Ada Agent', active: true },
+    { id: 'a2', displayName: 'Bruno Baja', active: false },
+  ],
+  companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+});
+const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
+  id: 'tk1',
+  number: 'IBU-1042',
+  productId: 'p',
+  ownerTeamId: 'team',
+  priority: 'URGENT',
+  source: 'WEB',
+  statusId: 's1',
+  statusCategory: 'OPEN',
+  topicId: 't1',
+  assigneeId: 'a1',
+  subject: 'No puedo entrar al panel',
+  excerpt: 'Hola, desde ayer no puedo iniciar sesión y me sale un error',
+  contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: 'c1' },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T11:48:00.000Z',
+  messageCount: 3,
+  discard: null,
+  ...overrides,
+});
+const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+const row = (overrides: Partial<TicketListItem> = {}, props: Record<string, unknown> = {}) =>
+  mount(TicketRow, { props: { item: item(overrides), lookup, now: NOW, selected: false, to: '/inbox/tk1', ...props }, global: { stubs: { NuxtLink } }, attachTo: document.createElement('tbody') });
+
+describe('a row of the inbox', () => {
+  it('wears the triage band first: priority code and time since the last message', () => {
+    const wrapper = row();
+    expect(wrapper.get('[data-part="code"]').text()).toBe('URG');
+    expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
+  });
+
+  it('shows the number, the status and its category', () => {
+    const wrapper = row();
+    expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
+    expect(wrapper.get('[data-part="status"]').text()).toBe('En progreso');
+    expect(wrapper.get('[data-part="category"]').text()).toBe('Abierto');
+  });
+
+  it('shows the subject, and the start of the first message under it', () => {
+    const wrapper = row();
+    expect(wrapper.get('[data-part="subject"]').text()).toBe('No puedo entrar al panel');
+    expect(wrapper.get('[data-part="excerpt"]').text()).toContain('desde ayer no puedo iniciar sesión');
+  });
+
+  it('shows the start of the first message in the place of a subject that is not there', () => {
+    const wrapper = row({ subject: null });
+    expect(wrapper.find('[data-part="subject"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="excerpt"]').text()).toContain('desde ayer no puedo iniciar sesión');
+    expect(wrapper.get('[data-part="excerpt"]').classes()).toContain('row__excerpt--lead');
+  });
+
+  it('names the contact and the company, the topic and the assignee, by name and never by id', () => {
+    const wrapper = row();
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · Acme');
+    expect(wrapper.get('[data-part="topic"]').text()).toBe('Acceso');
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('Ada Agent');
+    expect(wrapper.text()).not.toContain('a1');
+  });
+
+  it('says what is missing in words: no company, no topic, no assignee', () => {
+    const wrapper = row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null }, topicId: null, assigneeId: null });
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
+    expect(wrapper.get('[data-part="topic"]').text()).toBe('Sin tema');
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');
+  });
+
+  it('marks an assignee who is no longer active, and shows a dash for a status the directory does not know', () => {
+    const wrapper = row({ assigneeId: 'a2', statusId: 'unknown' });
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('Bruno Baja (inactivo)');
+    expect(wrapper.get('[data-part="status"]').text()).toBe('—');
+  });
+
+  it('opens the ticket from the subject, and is named by number and subject for a screen reader', () => {
+    const wrapper = row();
+    const link = wrapper.get('a');
+    expect(link.attributes('href')).toBe('/inbox/tk1');
+    expect(link.text()).toContain('IBU-1042');
+  });
+
+  it('marks the selected row for assistive technology, not only by color', () => {
+    expect(row({}, { selected: true }).get('tr').attributes('aria-selected')).toBe('true');
+    expect(row().get('tr').attributes('aria-selected')).toBe('false');
+  });
+
+  it('shows the discard stamp with its restore deadline when the ticket is discarded', () => {
+    const wrapper = row({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T09:00:00.000Z' } });
+    expect(wrapper.get('[data-part="stamp"]').text()).toBe('Descartado');
+    expect(wrapper.get('[data-part="deadline"]').text()).toContain('Se puede restaurar hasta el');
+  });
+
+  it('shows no stamp for a ticket that is not discarded', () => {
+    expect(row().find('[data-part="stamp"]').exists()).toBe(false);
+  });
+});
