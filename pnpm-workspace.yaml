@@ -4,6 +4,7 @@ packages:
   - apps/*
   - packages/*
   - tools
+  - tools/dev-idp
 
 # One version per tool for the whole repo. Reference it as "catalog:" in package.json.
 catalog:
@@ -17,6 +18,7 @@ catalog:
   typescript: ~6.0.3
   zod: ^4.6.5
   "@types/node": ^24.0.0
+  jose: ^6.2.12
   # Quality
   vitest: ^5.0.3
   supertest: ^7.3.1

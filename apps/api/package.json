@@ -21,7 +21,7 @@
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
     "@tasuke/contracts": "workspace:*",
-    "jose": "^6.2.12",
+    "jose": "catalog:",
     "mongoose": "^9.10.4",
     "oxide.ts": "1.1.0",
     "reflect-metadata": "^0.2.2",
