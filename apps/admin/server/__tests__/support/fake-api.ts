@@ -1,0 +1,136 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+export interface RecordedCall {
+  readonly method: string;
+  readonly path: string;
+  readonly headers: Record<string, string | string[] | undefined>;
+  readonly body: unknown;
+}
+
+export interface FakeApi {
+  readonly url: string;
+  readonly calls: RecordedCall[];
+  /** Calls to one path since the last `reset`. */
+  count(path: string): number;
+  /** Makes the next `GET /v1/me` answer this problem once. */
+  failNextMe(problem: { status: number; code: string; retryAfter?: number }): void;
+  /** Access tokens stop working (the agent was deactivated, the session revoked) while refresh keeps answering. */
+  revokeAccessTokens(): void;
+  /** Every refresh answers 401 from now on. */
+  rejectRefresh(): void;
+  /** Forgets the recorded calls but keeps the sessions (what a test did before the part it asserts on). */
+  clearCalls(): void;
+  reset(): void;
+  close(): Promise<void>;
+}
+
+const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}): void => {
+  response.writeHead(status, { 'content-type': 'application/problem+json', ...headers });
+  response.end(JSON.stringify({ type: 'about:blank', title: code, status, code }));
+};
+
+const json = (response: ServerResponse, status: number, body: unknown): void => {
+  response.writeHead(status, { 'content-type': 'application/json' });
+  response.end(JSON.stringify(body));
+};
+
+async function readBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request as AsyncIterable<Buffer>) chunks.push(chunk);
+  const text = Buffer.concat(chunks).toString('utf8');
+  return text === '' ? undefined : (JSON.parse(text) as unknown);
+}
+
+/**
+ * A stand-in for the Tasuke Desk API with just the routes the BFF uses, speaking the contract of ADR-0040. Subject tokens choose the behavior:
+ * `good` opens a session with a comfortable access token, `short` one that is already inside the refresh margin, `rate-limited`, `bad`, `down` and `drop` the failures.
+ */
+export async function startFakeApi(): Promise<FakeApi> {
+  const calls: RecordedCall[] = [];
+  let counter = 0;
+  let live = new Set<string>(); // valid access tokens
+  let currentRefresh: string | undefined; // the only refresh token that works
+  let meFailure: { status: number; code: string; retryAfter?: number } | undefined;
+  let refreshRejected = false;
+  const session = (expiresIn: number) => {
+    counter += 1;
+    const accessToken = `at-${counter}`;
+    const refreshToken = `rt-${counter}`;
+    live.add(accessToken);
+    currentRefresh = refreshToken;
+    return { accessToken, tokenType: 'Bearer', expiresIn, refreshToken, sessionExpiresAt: new Date(Date.now() + 10 * 3_600_000).toISOString() };
+  };
+
+  const server = createServer((request, response) => {
+    void (async () => {
+      const body = await readBody(request);
+      const path = request.url ?? '';
+      calls.push({ method: request.method ?? '', path, headers: request.headers, body });
+      if (request.method === 'POST' && path === '/v1/auth/sessions') {
+        const token = (body as { subjectToken?: string } | undefined)?.subjectToken;
+        if (token === 'good') return json(response, 201, session(900));
+        if (token === 'short') return json(response, 201, session(60));
+        if (token === 'rate-limited') return problem(response, 429, 'RATE_LIMITED', { 'retry-after': '7' });
+        if (token === 'down') return problem(response, 503, 'IDENTITY_PROVIDER_UNAVAILABLE');
+        if (token === 'drop') return request.socket.destroy();
+        return problem(response, 401, 'AUTHENTICATION_FAILED');
+      }
+      if (request.method === 'POST' && path === '/v1/auth/sessions/refresh') {
+        await new Promise((resolve) => setTimeout(resolve, 60)); // wide enough for concurrent requests to overlap
+        const token = (body as { refreshToken?: string } | undefined)?.refreshToken;
+        if (refreshRejected || token !== currentRefresh) return problem(response, 401, 'AUTHENTICATION_FAILED');
+        return json(response, 200, session(900));
+      }
+      if (request.method === 'POST' && path === '/v1/auth/sessions/revocation') {
+        response.writeHead(204);
+        return response.end();
+      }
+      if (request.method === 'GET' && path === '/v1/me') {
+        const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+        if (token === undefined || !live.has(token)) return problem(response, 401, 'AUTHENTICATION_FAILED');
+        if (meFailure !== undefined) {
+          const failure = meFailure;
+          meFailure = undefined;
+          return problem(response, failure.status, failure.code, failure.retryAfter === undefined ? {} : { 'retry-after': String(failure.retryAfter) });
+        }
+        return json(response, 200, { kind: 'AGENT', id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b', displayName: 'Ada Agent', platformAdmin: false, active: true, memberships: [], teamIds: [] });
+      }
+      return problem(response, 404, 'NOT_FOUND');
+    })();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${port}`,
+    calls,
+    count: (path) => calls.filter((call) => call.path === path).length,
+    failNextMe: (failure) => {
+      meFailure = failure;
+    },
+    revokeAccessTokens: () => {
+      live = new Set();
+    },
+    rejectRefresh: () => {
+      refreshRejected = true;
+    },
+    clearCalls: () => {
+      calls.length = 0;
+    },
+    reset: () => {
+      calls.length = 0;
+      counter = 0;
+      live = new Set();
+      currentRefresh = undefined;
+      meFailure = undefined;
+      refreshRejected = false;
+    },
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error === undefined ? resolve() : reject(error)));
+        server.closeAllConnections();
+      }),
+  };
+}

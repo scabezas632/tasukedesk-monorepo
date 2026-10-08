@@ -1,0 +1,361 @@
+import { request } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { fetch, setup, url } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { startFakeApi } from './support/fake-api';
+
+/**
+ * The BFF as a browser meets it: the built Nuxt server against a stand-in for the Tasuke Desk API (ADR-0040 contract). The browser itself is exercised
+ * by the Playwright flow in test/. State and tokens never reach a browser, so most assertions are about what the BFF sends to the API and sets in cookies.
+ */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+const SSO_URL = 'http://127.0.0.1:4010/tasuke/sso';
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: 240_000,
+  env: {
+    NUXT_SESSION_PASSWORD: 'a-test-password-of-at-least-32-characters-long',
+    NUXT_SESSION_COOKIE_SECURE: 'true',
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: SSO_URL }]),
+  },
+});
+
+/** A browser's cookie jar, reduced to what these tests need. */
+class Jar {
+  private readonly cookies = new Map<string, string>();
+  absorb(response: Response): void {
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ''] = line.split(';');
+      const eq = pair.indexOf('=');
+      const name = pair.slice(0, eq);
+      const value = pair.slice(eq + 1);
+      if (value === '' || /;\s*max-age=0/i.test(line) || /expires=thu, 01 jan 1970/i.test(line)) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+  }
+  header(): string {
+    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+  }
+  has(name: string): boolean {
+    return this.cookies.has(name);
+  }
+  get(name: string): string | undefined {
+    return this.cookies.get(name);
+  }
+  clone(): Jar {
+    const copy = new Jar();
+    for (const [name, value] of this.cookies) copy.cookies.set(name, value);
+    return copy;
+  }
+}
+
+const panelOrigin = (): string => new URL(url('/')).origin;
+const MUTATING = (): Record<string, string> => ({ origin: panelOrigin(), 'x-tasuke-csrf': '1' });
+
+async function send(jar: Jar, path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (jar.header() !== '') headers.set('cookie', jar.header());
+  const response = await fetch(path, { redirect: 'manual', ...init, headers });
+  jar.absorb(response);
+  return response;
+}
+
+/** Node's fetch drops the `Sec-Fetch-*` headers a browser sends on a navigation, so those requests go through `node:http`. */
+function navigate(path: string, cookie = ''): Promise<{ status: number; location: string | undefined }> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url(path));
+    const req = request(
+      { host: target.hostname, port: target.port, path: target.pathname, headers: { 'sec-fetch-mode': 'navigate', accept: 'text/html', ...(cookie === '' ? {} : { cookie }) } },
+      (response) => {
+        response.resume();
+        resolve({ status: response.statusCode ?? 0, location: response.headers.location });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/** Starts a login and returns the state the BFF gave this browser. */
+async function startLogin(jar: Jar): Promise<string> {
+  const response = await send(jar, '/api/auth/login/dev-idp');
+  expect(response.status).toBe(302);
+  return new URL(response.headers.get('location') ?? '').searchParams.get('state') ?? '';
+}
+
+/** What the provider's auto-submitting page does: a cross-site form POST of `state` and `subject_token` to the callback. */
+function callback(jar: Jar, fields: Record<string, string>): Promise<Response> {
+  return send(jar, '/api/auth/callback', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:4010' },
+    body: new URLSearchParams(fields),
+  });
+}
+
+async function login(token = 'good'): Promise<Jar> {
+  const jar = new Jar();
+  const state = await startLogin(jar);
+  const response = await callback(jar, { state, subject_token: token });
+  expect(response.status).toBe(303);
+  expect(response.headers.get('location')).toBe('/');
+  return jar;
+}
+
+beforeEach(() => api.reset());
+
+describe('the login page data', () => {
+  it('lists the providers by name and label, never where they live', async () => {
+    const response = await fetch('/api/auth/providers');
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual([{ name: 'dev-idp', label: 'Development' }]);
+    expect(body).not.toContain('4010');
+  });
+});
+
+describe('starting a login', () => {
+  it('redirects to the provider with a fresh state and the callback of the panel', async () => {
+    const response = await fetch('/api/auth/login/dev-idp', { redirect: 'manual' });
+    expect(response.status).toBe(302);
+    const target = new URL(response.headers.get('location') ?? '');
+    expect(target.origin + target.pathname).toBe(SSO_URL);
+    expect(target.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(target.searchParams.get('redirect_uri')).toBe(`${panelOrigin()}/api/auth/callback`);
+  });
+
+  it('gives every login its own state', async () => {
+    const states = await Promise.all([startLogin(new Jar()), startLogin(new Jar())]);
+    expect(states[0]).not.toBe(states[1]);
+  });
+
+  it('keeps the state in a sealed cookie that is sent with the provider’s cross-site POST (SameSite=None; Secure; HttpOnly)', async () => {
+    const response = await fetch('/api/auth/login/dev-idp', { redirect: 'manual' });
+    const cookie = response.headers.getSetCookie().find((line) => line.startsWith('tasuke-login=')) ?? '';
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=None/i);
+    const state = new URL(response.headers.get('location') ?? '').searchParams.get('state') ?? '';
+    expect(cookie).not.toContain(state); // sealed, not plain
+  });
+
+  it('answers 404 for a provider that is not configured', async () => {
+    const response = await fetch('/api/auth/login/nope', { redirect: 'manual' });
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('the callback of the identity provider', () => {
+  it('opens an API session, seals it in the cookie and redirects into the app', async () => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    const response = await callback(jar, { state, subject_token: 'good' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/');
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions')?.body).toEqual({ subjectToken: 'good' });
+    const cookie = response.headers.getSetCookie().find((line) => line.startsWith('nuxt-session=')) ?? '';
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    expect(cookie).not.toContain('at-1');
+    expect(cookie).not.toContain('rt-1');
+  });
+
+  it('never lets the browser read a token: the session endpoint shows the agent and nothing else', async () => {
+    const jar = await login();
+    const body = await (await send(jar, '/api/_auth/session')).text();
+    expect(JSON.parse(body)).toMatchObject({ user: { displayName: 'Ada Agent' } });
+    expect(body).not.toMatch(/at-\d|rt-\d|accessToken|refreshToken|secure/);
+  });
+
+  it('clears the login cookie on first use, so a second callback needs a new login', async () => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    expect((await callback(jar, { state, subject_token: 'good' })).headers.get('location')).toBe('/');
+    expect(jar.has('tasuke-login')).toBe(false);
+    const second = await callback(jar, { state, subject_token: 'good' });
+    expect(second.status).toBe(303);
+    expect(second.headers.get('location')).toBe('/login?error=LOGIN_STATE_INVALID');
+    expect(api.count('/v1/auth/sessions')).toBe(1);
+  });
+
+  it.each([
+    ['a state that is not the one this browser was given', async (jar: Jar) => callback(jar, { state: 'x'.repeat(43), subject_token: 'good' })],
+    ['a body without a token', async (jar: Jar) => callback(jar, { state: await startLogin(jar) })],
+    ['a body without a state', async (jar: Jar) => callback(jar, { subject_token: 'good' })],
+    ['no login cookie at all', async () => callback(new Jar(), { state: 'x'.repeat(43), subject_token: 'good' })],
+  ])('refuses %s without calling the API', async (_label, attempt) => {
+    const jar = new Jar();
+    await startLogin(jar);
+    api.reset();
+    const response = await attempt(jar);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/login?error=LOGIN_STATE_INVALID');
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['the brake of the API', 'rate-limited', '/login?error=RATE_LIMITED&retry=7'],
+    ['a token the API does not accept', 'bad', '/login?error=AUTHENTICATION_FAILED'],
+    ['an identity provider that is down', 'down', '/login?error=IDENTITY_PROVIDER_UNAVAILABLE'],
+    ['an API that drops the connection', 'drop', '/login?error=API_UNREACHABLE'],
+  ])('sends the user back to the login page with a code for %s', async (_label, token, location) => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    const response = await callback(jar, { state, subject_token: token });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(location);
+    expect(jar.has('nuxt-session')).toBe(false);
+  });
+});
+
+describe('the address of the end user', () => {
+  it('forwards the address the BFF saw on the socket, to every call it makes for the user', async () => {
+    const jar = await login();
+    await send(jar, '/api/me');
+    for (const path of ['/v1/auth/sessions', '/v1/me']) {
+      const call = api.calls.find((candidate) => candidate.path === path);
+      expect(call?.headers['x-forwarded-for']).toMatch(/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/);
+    }
+  });
+
+  it('does not take the address from a header the client sent, because no proxy is trusted', async () => {
+    const jar = await login();
+    await send(jar, '/api/me', { headers: { 'x-forwarded-for': '203.0.113.50' } });
+    const call = api.calls.find((candidate) => candidate.path === '/v1/me');
+    expect(call?.headers['x-forwarded-for']).not.toContain('203.0.113.50');
+  });
+});
+
+describe('the routes of the BFF', () => {
+  it('serves GET /api/me from GET /v1/me with the bearer token of the session', async () => {
+    const jar = await login();
+    api.clearCalls();
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ kind: 'AGENT', displayName: 'Ada Agent' });
+    expect(api.calls.find((call) => call.path === '/v1/me')?.headers.authorization).toBe('Bearer at-1');
+  });
+
+  it('refuses an anonymous request with 401', async () => {
+    const response = await fetch('/api/me');
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ data: { code: 'AUTHENTICATION_REQUIRED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('sends an anonymous browser navigation to the login page before the app is served, and serves the login page itself', async () => {
+    expect(await navigate('/')).toEqual({ status: 302, location: '/login' });
+    expect(await navigate('/tickets/123')).toEqual({ status: 302, location: '/login' });
+    expect((await navigate('/login')).status).toBe(200);
+  });
+
+  it('serves the app to a browser with a session', async () => {
+    const jar = await login();
+    expect((await navigate('/', jar.header())).status).toBe(200);
+  });
+
+  it('forwards the status and the problem of the API, and its Retry-After', async () => {
+    const jar = await login();
+    api.failNextMe({ status: 429, code: 'RATE_LIMITED', retryAfter: 3 });
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('3');
+    expect(await response.json()).toMatchObject({ data: { code: 'RATE_LIMITED' } });
+  });
+});
+
+describe('CSRF protection of the mutating routes', () => {
+  it('refuses a mutating request without Origin, from another origin, or without the custom header', async () => {
+    const jar = await login();
+    const refuse = async (headers: Record<string, string>, code: string) => {
+      const response = await send(jar, '/api/auth/logout', { method: 'POST', headers });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ data: { code } });
+    };
+    await refuse({ 'x-tasuke-csrf': '1' }, 'CROSS_ORIGIN_REJECTED');
+    await refuse({ origin: 'https://evil.example', 'x-tasuke-csrf': '1' }, 'CROSS_ORIGIN_REJECTED');
+    await refuse({ origin: panelOrigin() }, 'CSRF_HEADER_MISSING');
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(0);
+    expect(jar.has('nuxt-session')).toBe(true);
+  });
+});
+
+describe('logout', () => {
+  it('revokes the API session with the refresh token, clears the cookie and ends access', async () => {
+    const jar = await login();
+    const response = await send(jar, '/api/auth/logout', { method: 'POST', headers: MUTATING() });
+    expect(response.status).toBe(204);
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect((await send(jar, '/api/me')).status).toBe(401);
+  });
+});
+
+describe('keeping the access token fresh', () => {
+  it('refreshes before the call when the access token is about to expire, and rewrites the sealed session', async () => {
+    const jar = await login('short');
+    api.clearCalls();
+    const before = jar.get('nuxt-session');
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(200);
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(1);
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions/refresh')?.body).toEqual({ refreshToken: 'rt-1' });
+    expect(api.calls.find((call) => call.path === '/v1/me')?.headers.authorization).toBe('Bearer at-2');
+    expect(jar.get('nuxt-session')).not.toBe(before);
+    // The next request carries the new pair, which is good for fifteen minutes: nothing to refresh.
+    await send(jar, '/api/me');
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(1);
+  });
+
+  it('forwards the end user’s address on the refresh as well', async () => {
+    const jar = await login('short');
+    api.clearCalls();
+    await send(jar, '/api/me');
+    const refresh = api.calls.find((call) => call.path === '/v1/auth/sessions/refresh');
+    expect(refresh?.headers['x-forwarded-for']).toMatch(/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/);
+  });
+
+  it('rotates once for concurrent requests of the same session', async () => {
+    const jar = await login('short');
+    api.clearCalls();
+    const responses = await Promise.all(Array.from({ length: 6 }, () => send(jar.clone(), '/api/me')));
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(1);
+  });
+
+  it('answers a request that still carries the retired pair without presenting the retired token again', async () => {
+    const jar = await login('short');
+    api.clearCalls();
+    const stale = jar.clone();
+    await send(jar, '/api/me'); // rotates rt-1 -> rt-2
+    const response = await send(stale, '/api/me');
+    expect(response.status).toBe(200);
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(1);
+  });
+
+  it('ends the session (401, cookie cleared) when the API refuses the refresh token', async () => {
+    const jar = await login('short');
+    api.clearCalls();
+    api.rejectRefresh();
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ data: { code: 'SESSION_ENDED' } });
+    expect(jar.has('nuxt-session')).toBe(false);
+  });
+
+  it('refreshes once and repeats the call when the API answers 401 to a token that looked valid', async () => {
+    const jar = await login();
+    api.clearCalls();
+    api.revokeAccessTokens();
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(200);
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(1);
+    expect(api.calls.filter((call) => call.path === '/v1/me')).toHaveLength(2);
+  });
+});
