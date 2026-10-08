@@ -28,6 +28,7 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['marks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: true }, { method: 'PUT', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminMarked' }],
   ['unmarks a platform admin', { kind: 'agent.platformAdmin', agentId: 'a', platformAdmin: false }, { method: 'DELETE', url: '/api/agents/a/platform-admin', successKey: 'platform.toast.platformAdminUnmarked' }],
   ['deactivates an agent', { kind: 'agent.deactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/deactivation', successKey: 'platform.toast.agentDeactivated' }],
+  ['revokes an API key', { kind: 'apiKey.revoke', keyId: 'k' }, { method: 'POST', url: '/api/api-keys/k/revocation', successKey: 'platform.toast.keyRevoked' }],
   [
     'configures the identity',
     { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] },

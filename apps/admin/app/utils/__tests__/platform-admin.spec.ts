@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Agent } from '@tasuke/sdk';
-import { agentRows, cleanAgentName, cleanSubject, grantableProducts } from '../platform-admin';
+import type { Agent, ApiKey } from '@tasuke/sdk';
+import { agentRows, cleanAgentName, cleanKeyLabel, cleanSubject, grantableProducts, keyRows, scopeChoices } from '../platform-admin';
 
 const products = [
   { id: 'p1', name: 'iBuilder', prefix: 'IBU', active: true },
@@ -13,6 +13,7 @@ describe('the names typed in the forms', () => {
   it.each([
     ['an agent name', cleanAgentName, 255],
     ['an identity subject', cleanSubject, 255],
+    ['the label of a key', cleanKeyLabel, 100],
   ] as const)('%s is trimmed and has 1 to %s characters', (_label, clean, max) => {
     expect(clean('  x ')).toEqual({ ok: true, value: 'x' });
     expect(clean('y'.repeat(max))).toMatchObject({ ok: true });
@@ -62,5 +63,27 @@ describe('the products an agent can be given a role in', () => {
   it('are the active ones where the agent has no role yet, by name', () => {
     const row = agentRows([agent({ memberships: [{ productId: 'p1', role: 'AGENT' }] })], products, 'me')[0]!;
     expect(grantableProducts(row, products).map((p) => p.id)).toEqual(['p2']);
+  });
+});
+
+describe('the rows of the API keys', () => {
+  const key = (overrides: Partial<ApiKey> = {}): ApiKey => ({ id: 'k1', label: 'Backoffice', prefix: 'abc', productId: 'p1', createdBy: 'a1', createdAt: '2026-10-01T10:00:00.000Z', lastUsedAt: null, revokedAt: null, scopes: ['tickets:create'], ...overrides });
+
+  it('say the product by name, whether the key works, and whether it was ever used', () => {
+    const rows = keyRows([key(), key({ id: 'k2', revokedAt: '2026-10-02T10:00:00.000Z', lastUsedAt: '2026-10-01T12:00:00.000Z' })], products);
+    expect(rows.map((r) => [r.id, r.productName, r.state, r.used])).toEqual([
+      ['k1', 'iBuilder', 'active', false],
+      ['k2', 'iBuilder', 'revoked', true],
+    ]);
+  });
+
+  it('keep the order the API gave them', () => {
+    expect(keyRows([key({ id: 'b' }), key({ id: 'a' })], products).map((r) => r.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('the scopes of a key', () => {
+  it('are the three the API has, in the order of the API', () => {
+    expect(scopeChoices).toEqual(['tickets:create', 'tickets:read', 'analytics:read']);
   });
 });

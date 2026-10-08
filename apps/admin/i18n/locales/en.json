@@ -82,7 +82,9 @@
     "IDENTITY_NOT_LINKED": "That identity is not linked.",
     "MEMBERSHIP_ALREADY_EXISTS": "The agent already has a role in that product.",
     "MEMBERSHIP_NOT_FOUND": "The agent no longer has a role in that product.",
-    "LAST_PLATFORM_ADMIN": "At least one active platform administrator must remain."
+    "LAST_PLATFORM_ADMIN": "At least one active platform administrator must remain.",
+    "API_KEY_NOT_FOUND": "The key no longer exists.",
+    "INVALID_API_KEY_DATA": "The key data is not valid: the name has 1 to 100 characters and at least one permission is needed."
   },
   "tickets": {
     "priority": {
@@ -669,7 +671,8 @@
       "roleRevoked": "Role removed.",
       "platformAdminMarked": "They are now a platform administrator.",
       "platformAdminUnmarked": "They are no longer a platform administrator.",
-      "agentDeactivated": "Agent deactivated."
+      "agentDeactivated": "Agent deactivated.",
+      "keyRevoked": "Key revoked."
     },
     "roles": {
       "AGENT": "Agent",
@@ -755,6 +758,65 @@
       "deactivateTitle": "Deactivate {name}?",
       "deactivateText": "Their access is cut at once, in the panel and in Slack, and their tickets become unassigned. It cannot be undone from here.",
       "deactivateSubmit": "Deactivate agent"
+    },
+    "keys": {
+      "title": "API keys",
+      "description": "Keys for the system of a product to open and read tickets. The secret is shown once, when the key is created: afterwards only its prefix is visible.",
+      "create": "New key",
+      "createTitle": "New API key",
+      "createSubmit": "Create key",
+      "labelLabel": "Name of the key",
+      "labelHint": "To recognise it later, for example “Backoffice”.",
+      "labelEmpty": "Type a name.",
+      "labelTooLong": "The name can have up to 100 characters.",
+      "productLabel": "Product",
+      "productChoose": "Choose a product",
+      "productRequired": "Choose a product.",
+      "scopesLegend": "Permissions",
+      "scopesRequired": "Choose at least one permission.",
+      "scope": {
+        "tickets:create": "Create tickets",
+        "tickets:read": "Read tickets",
+        "analytics:read": "Read metrics (no ticket content)"
+      },
+      "filter": "Product",
+      "filterAll": "All products",
+      "table": "API keys",
+      "columns": {
+        "key": "Key",
+        "product": "Product",
+        "scopes": "Permissions",
+        "use": "Use"
+      },
+      "prefix": "Prefix {prefix}",
+      "active": "Active",
+      "revoked": "Revoked",
+      "createdOn": "Created on {date}",
+      "neverUsed": "Never used",
+      "usedOn": "Last used on {date}",
+      "revokedOn": "Revoked on {date}",
+      "empty": {
+        "title": "There are no API keys",
+        "text": "Create the first one with “New key”."
+      },
+      "emptyFiltered": {
+        "title": "This product has no keys",
+        "text": "Choose another product or remove the filter."
+      },
+      "revoke": "Revoke",
+      "revokeOf": "Revoke the key {label}",
+      "revokeTitle": "Revoke the key {label}?",
+      "revokeText": "It stops working at once and cannot be reactivated. Whoever uses it will get an authentication error.",
+      "revokeSubmit": "Revoke key",
+      "secret": {
+        "title": "Copy the key now",
+        "warning": "This is the only time it is shown. If you lose it, revoke the key and create another.",
+        "label": "Secret key of {label}",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "It could not be copied: select it and copy it by hand.",
+        "done": "I have saved it"
+      }
     }
   }
 }

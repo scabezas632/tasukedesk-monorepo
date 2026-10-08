@@ -51,7 +51,7 @@ describe('the navigation by role', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
-    expect(nav.platform?.map((item) => item.id)).toEqual(['agents']);
+    expect(nav.platform?.map((item) => item.id)).toEqual(['agents', 'apiKeys']);
   });
 
   it('shows no Product section to an agent who does not administer the product, whatever is built', () => {

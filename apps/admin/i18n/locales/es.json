@@ -82,7 +82,9 @@
     "IDENTITY_NOT_LINKED": "Esa identidad no está vinculada.",
     "MEMBERSHIP_ALREADY_EXISTS": "El agente ya tiene un rol en ese producto.",
     "MEMBERSHIP_NOT_FOUND": "El agente ya no tiene un rol en ese producto.",
-    "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de plataforma activo."
+    "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de plataforma activo.",
+    "API_KEY_NOT_FOUND": "La clave ya no existe.",
+    "INVALID_API_KEY_DATA": "Los datos de la clave no son válidos: el nombre va de 1 a 100 caracteres y hace falta al menos un permiso."
   },
   "tickets": {
     "priority": {
@@ -669,7 +671,8 @@
       "roleRevoked": "Rol quitado.",
       "platformAdminMarked": "Ahora es administrador de plataforma.",
       "platformAdminUnmarked": "Ya no es administrador de plataforma.",
-      "agentDeactivated": "Agente desactivado."
+      "agentDeactivated": "Agente desactivado.",
+      "keyRevoked": "Clave revocada."
     },
     "roles": {
       "AGENT": "Agente",
@@ -755,6 +758,65 @@
       "deactivateTitle": "¿Desactivar a {name}?",
       "deactivateText": "Su acceso se corta al instante, en el panel y en Slack, y sus tickets quedan sin asignar. No se puede deshacer desde aquí.",
       "deactivateSubmit": "Desactivar agente"
+    },
+    "keys": {
+      "title": "Claves de API",
+      "description": "Claves para que el sistema de un producto abra y lea tickets. El secreto se muestra una sola vez al crearla: después solo se ve su prefijo.",
+      "create": "Nueva clave",
+      "createTitle": "Nueva clave de API",
+      "createSubmit": "Crear clave",
+      "labelLabel": "Nombre de la clave",
+      "labelHint": "Para reconocerla después, por ejemplo «Backoffice».",
+      "labelEmpty": "Escribe un nombre.",
+      "labelTooLong": "El nombre admite hasta 100 caracteres.",
+      "productLabel": "Producto",
+      "productChoose": "Elige un producto",
+      "productRequired": "Elige un producto.",
+      "scopesLegend": "Permisos",
+      "scopesRequired": "Elige al menos un permiso.",
+      "scope": {
+        "tickets:create": "Crear tickets",
+        "tickets:read": "Leer tickets",
+        "analytics:read": "Leer métricas (sin contenido de tickets)"
+      },
+      "filter": "Producto",
+      "filterAll": "Todos los productos",
+      "table": "Claves de API",
+      "columns": {
+        "key": "Clave",
+        "product": "Producto",
+        "scopes": "Permisos",
+        "use": "Uso"
+      },
+      "prefix": "Prefijo {prefix}",
+      "active": "Activa",
+      "revoked": "Revocada",
+      "createdOn": "Creada el {date}",
+      "neverUsed": "Sin usar",
+      "usedOn": "Último uso el {date}",
+      "revokedOn": "Revocada el {date}",
+      "empty": {
+        "title": "No hay claves de API",
+        "text": "Crea la primera con «Nueva clave»."
+      },
+      "emptyFiltered": {
+        "title": "Este producto no tiene claves",
+        "text": "Elige otro producto o quita el filtro."
+      },
+      "revoke": "Revocar",
+      "revokeOf": "Revocar la clave {label}",
+      "revokeTitle": "¿Revocar la clave {label}?",
+      "revokeText": "Deja de funcionar al instante y no se puede reactivar. Quien la use recibirá un error de autenticación.",
+      "revokeSubmit": "Revocar clave",
+      "secret": {
+        "title": "Copia la clave ahora",
+        "warning": "Esta es la única vez que se muestra. Si la pierdes, revoca la clave y crea otra.",
+        "label": "Clave secreta de {label}",
+        "copy": "Copiar",
+        "copied": "Copiada",
+        "copyFailed": "No se pudo copiar: selecciónala y cópiala a mano.",
+        "done": "Ya la guardé"
+      }
     }
   }
 }

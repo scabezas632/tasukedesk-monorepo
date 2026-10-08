@@ -25,8 +25,8 @@ test.describe('the administration of the platform', () => {
     const subject = `e2e-bl-${tag()}`;
     await signIn(page, agent);
 
-    await test.step('the Platform section has the agents', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.agents')]);
+    await test.step('the Platform section has agents and API keys', async () => {
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.agents'), message('shell.platform.apiKeys')]);
       await platformLink(page, 'agents').click();
       await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
     });
@@ -100,6 +100,66 @@ test.describe('the administration of the platform', () => {
       await expect(toast(page, 'platform.toast.agentDeactivated')).toBeVisible();
       await expect(agentRow(page, name).locator('[data-part="inactive"]')).toHaveText(message('platform.agents.inactive'));
       await expect(agentRow(page, name).getByRole('button')).toHaveCount(0);
+    });
+  });
+
+  test('a platform administrator creates an API key whose secret is shown once, and revokes it @critical', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const product = await newProduct();
+    const label = `Backoffice ${tag()}`;
+    await signIn(page, agent);
+    await platformLink(page, 'apiKeys').click();
+    await expect(page.getByRole('heading', { name: message('platform.keys.title'), level: 1 })).toBeVisible();
+    const keyRow = page.getByRole('row').filter({ hasText: label });
+
+    await test.step('asks for a name, a product and a permission', async () => {
+      await page.getByRole('button', { name: message('platform.keys.create') }).click();
+      await dialog(page).getByRole('button', { name: message('platform.keys.createSubmit') }).click();
+      await expect(dialog(page)).toContainText(message('platform.keys.scopesRequired'));
+      await dialog(page).getByLabel(message('platform.keys.labelLabel')).fill(label);
+      await dialog(page).getByLabel(message('platform.keys.productLabel')).selectOption({ label: product.name });
+      await dialog(page).getByLabel(message('platform.keys.scope.tickets:create')).check();
+      await dialog(page).getByLabel(message('platform.keys.scope.tickets:read')).check();
+      await dialog(page).getByRole('button', { name: message('platform.keys.createSubmit') }).click();
+    });
+
+    let secret = '';
+    await test.step('shows the secret once, and Escape does not lose it before it is copied', async () => {
+      const shown = page.getByRole('dialog', { name: message('platform.keys.secret.title') });
+      const field = shown.getByRole('textbox', { name: message('platform.keys.secret.label', { label }) });
+      secret = await field.inputValue();
+      expect(secret).toMatch(/^tsk_/);
+      await page.keyboard.press('Escape');
+      await expect(shown).toBeVisible();
+      await expect(shown.getByRole('alert')).toContainText(message('platform.keys.secret.warning'));
+      await shown.getByRole('button', { name: message('platform.keys.secret.copy') }).click();
+      await expect(shown.getByRole('status')).toHaveText(message('platform.keys.secret.copied'));
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret);
+      await shown.getByRole('button', { name: message('platform.keys.secret.done') }).click();
+      await expect(shown).toBeHidden();
+    });
+
+    await test.step('afterwards only the prefix is there: not on the page, not after a reload', async () => {
+      await expect(keyRow).toContainText(product.name);
+      await expect(keyRow.locator('[data-part="scope"]')).toHaveText([message('platform.keys.scope.tickets:create'), message('platform.keys.scope.tickets:read')]);
+      await expect(keyRow.locator('[data-part="state"]')).toHaveText(message('platform.keys.active'));
+      expect(await page.content()).not.toContain(secret);
+      await page.reload();
+      await expect(keyRow).toBeVisible();
+      expect(await page.content()).not.toContain(secret);
+      const prefix = secret.split('_')[1] ?? '';
+      await expect(keyRow.locator('[data-part="prefix"]')).toContainText(prefix);
+    });
+
+    await test.step('revokes it after saying what it means', async () => {
+      await keyRow.getByRole('button', { name: message('platform.keys.revokeOf', { label }) }).click();
+      await expect(dialog(page)).toContainText(message('platform.keys.revokeText'));
+      await dialog(page).getByRole('button', { name: message('platform.keys.revokeSubmit') }).click();
+      await expect(toast(page, 'platform.toast.keyRevoked')).toBeVisible();
+      await expect(keyRow.locator('[data-part="state"]')).toHaveText(message('platform.keys.revoked'));
+      await expect(keyRow.getByRole('button')).toHaveCount(0);
+      const listed = (await (await platformAdminClient()).apiKeysList({ productId: product.id })).items;
+      expect(listed.find((key) => key.label === label)?.revokedAt).not.toBeNull();
     });
   });
 });

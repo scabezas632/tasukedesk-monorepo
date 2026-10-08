@@ -1,4 +1,4 @@
-import type { Agent } from '@tasuke/sdk';
+import type { Agent, ApiKey } from '@tasuke/sdk';
 import { UNKNOWN } from './directory';
 
 export interface ProductChoice {
@@ -16,9 +16,13 @@ function bounded(text: string, max: number): Cleaned {
   return value.length > max ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
 }
 
-/** The bounds of the wire (the API refuses anything else): an agent's name and an identity's subject up to 255 characters. */
+/** The bounds of the wire (the API refuses anything else): an agent's name and an identity's subject up to 255 characters, the label of a key up to 100. */
 export const cleanAgentName = (text: string): Cleaned => bounded(text, 255);
 export const cleanSubject = (text: string): Cleaned => bounded(text, 255);
+export const cleanKeyLabel = (text: string): Cleaned => bounded(text, 100);
+
+/** What a key can be allowed to do (`tickets:create`, `tickets:read`, `analytics:read`), in the order the API lists them. */
+export const scopeChoices: readonly ApiKey['scopes'][number][] = ['tickets:create', 'tickets:read', 'analytics:read'];
 
 export interface AgentRow {
   readonly id: string;
@@ -56,4 +60,33 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
 export function grantableProducts(row: AgentRow, products: readonly ProductChoice[]): ProductChoice[] {
   const has = new Set(row.roles.map((role) => role.productId));
   return products.filter((product) => product.active && !has.has(product.id)).sort((a, b) => byName(a.name, b.name));
+}
+
+export interface KeyRow {
+  readonly id: string;
+  readonly label: string;
+  readonly prefix: string;
+  readonly productName: string;
+  readonly scopes: readonly string[];
+  readonly state: 'active' | 'revoked';
+  readonly used: boolean;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+  readonly revokedAt: string | null;
+}
+
+/** The API keys as the table shows them, in the order the API gave them. Nothing secret is here: the API never returns one after creation. */
+export function keyRows(keys: readonly ApiKey[], products: readonly ProductChoice[]): KeyRow[] {
+  return keys.map((key) => ({
+    id: key.id,
+    label: key.label,
+    prefix: key.prefix,
+    productName: products.find((product) => product.id === key.productId)?.name ?? UNKNOWN,
+    scopes: key.scopes,
+    state: key.revokedAt === null ? 'active' : 'revoked',
+    used: key.lastUsedAt !== null,
+    createdAt: key.createdAt,
+    lastUsedAt: key.lastUsedAt,
+    revokedAt: key.revokedAt,
+  }));
 }

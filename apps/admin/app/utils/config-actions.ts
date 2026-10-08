@@ -22,6 +22,7 @@ export type ConfigAction =
   | { readonly kind: 'agent.revokeRole'; readonly agentId: string; readonly productId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
+  | { readonly kind: 'apiKey.revoke'; readonly keyId: string }
   | { readonly kind: 'identity.configure'; readonly productId: string; readonly issuer: string; readonly jwksUri: string; readonly algorithms?: readonly string[] };
 
 export interface ConfigRequest {
@@ -77,6 +78,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       };
     case 'agent.deactivate':
       return { method: 'POST', url: `/api/agents/${id(action.agentId)}/deactivation`, successKey: 'platform.toast.agentDeactivated' };
+    case 'apiKey.revoke':
+      return { method: 'POST', url: `/api/api-keys/${id(action.keyId)}/revocation`, successKey: 'platform.toast.keyRevoked' };
     case 'identity.configure':
       return {
         method: 'PUT',
