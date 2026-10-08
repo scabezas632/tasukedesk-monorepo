@@ -135,6 +135,24 @@ test.describe('the component catalog, in development', () => {
     await expect(page.getByRole('alert').filter({ hasText: message('design.toast.errorText') })).toBeVisible();
   });
 
+  test('shows the chip and the menu with their states, and the floating panel is whole on the page', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    await expect(page.locator('[data-design-pending]')).toHaveCount(0);
+    const chips = page.locator('[data-design-section="ui-chip"]');
+    await expect(chips.locator('li.chip')).toHaveCount(6);
+    await expect(chips.getByRole('button', { name: message('design.chip.removeLabel') })).toHaveCount(3);
+    await expect(chips.locator('button:disabled')).toHaveCount(2);
+    const menus = page.locator('[data-design-section="ui-menu"]');
+    await expect(menus.locator('[data-part="menu-trigger"][aria-expanded="true"]')).toHaveCount(2);
+    const panel = menus.locator('.menu__panel--floating');
+    await expect(panel).toBeVisible();
+    const found = await box(panel);
+    const trigger = await box(menus.locator('[data-part="menu-trigger"][aria-expanded="true"]').nth(1));
+    expect(found.y, 'the floating panel opens under its button').toBeGreaterThanOrEqual(trigger.y + trigger.height);
+    await expect(menus.getByRole('button', { name: message('design.menu.label') }).first()).toBeVisible();
+  });
+
   for (const width of [390, 320]) {
     test(`does not scroll sideways at ${String(width)} px`, async ({ page }) => {
       test.setTimeout(240_000);

@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiChip from '../ui/UiChip.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import UiState from '../ui/UiState.vue';
 import UiTabs from '../ui/UiTabs.vue';
 import { pushToast } from '../../utils/toasts';
-import DesignPending from './DesignPending.vue';
 import DesignRow from './DesignRow.vue';
 import DesignSection from './DesignSection.vue';
 import DesignSpecimen from './DesignSpecimen.vue';
@@ -33,16 +34,19 @@ const tab = ref('one');
 const dialogOpen = ref(false);
 const sort = ref<'ascending' | 'descending' | 'none'>('descending');
 
-const options = [
+const menus = ref({ inline: true, floating: true });
+
+/** Computed, so the words follow the language the catalog is switched to. */
+const options = computed(() => [
   { value: 'access', label: t('design.options.access') },
   { value: 'billing', label: t('design.options.billing') },
   { value: 'certificates', label: t('design.options.certificates') },
-];
-const tabs = [
+]);
+const tabs = computed(() => [
   { id: 'one', label: t('design.tabs.one') },
   { id: 'two', label: t('design.tabs.two') },
   { id: 'three', label: t('design.tabs.three') },
-];
+]);
 
 /** Typed over every icon name: an icon added to UiIcon without a place here fails the type check. */
 const ICONS: Record<IconName, true> = {
@@ -77,6 +81,17 @@ const cycle = (): void => {
           blocked
           :blocked-reason="t('design.button.blockedReason')"
         >{{ t('design.button.blocked') }}</UiButton>
+      </DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.iconButton')">
+        <UiButton
+          variant="icon"
+          :aria-label="t('design.button.iconLabel')"
+        ><UiIcon name="x" /></UiButton>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.railButton')">
+        <div class="rail-stage"><UiButton variant="rail">{{ t('design.button.railLabel') }}</UiButton></div>
       </DesignSpecimen>
     </DesignRow>
   </DesignSection>
@@ -287,18 +302,125 @@ const cycle = (): void => {
     </DesignSpecimen>
   </DesignSection>
 
-  <!-- TODO(UiChip): the design-system branch creates UiChip. A later small commit replaces this placeholder with its variants and states (DesignRow of DesignSpecimen, like ui-button). -->
   <DesignSection id="ui-chip">
-    <DesignPending component="UiChip" />
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.plain')">
+        <ul class="chips"><UiChip>{{ t('design.chip.domain') }}</UiChip></ul>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.filter')">
+        <ul class="chips"><UiChip :remove-label="t('design.chip.filterRemove')">{{ t('design.chip.filter') }}</UiChip></ul>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withEdit')">
+        <ul class="chips"><UiChip :edit-label="t('design.chip.editLabel')">{{ t('design.chip.domain') }}</UiChip></ul>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withRemove')">
+        <ul class="chips"><UiChip :remove-label="t('design.chip.removeLabel')">{{ t('design.chip.domain') }}</UiChip></ul>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withBoth')">
+        <ul class="chips">
+          <UiChip
+            :edit-label="t('design.chip.editLabel')"
+            :remove-label="t('design.chip.removeLabel')"
+          >{{ t('design.chip.domain') }}</UiChip>
+        </ul>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.disabled')">
+        <ul class="chips">
+          <UiChip
+            disabled
+            :edit-label="t('design.chip.editLabel')"
+            :remove-label="t('design.chip.removeLabel')"
+          >{{ t('design.chip.domain') }}</UiChip>
+        </ul>
+      </DesignSpecimen>
+    </DesignRow>
   </DesignSection>
 
-  <!-- TODO(UiMenu): same for UiMenu: closed, open, with a disabled item, and keyboard use. -->
   <DesignSection id="ui-menu">
-    <DesignPending component="UiMenu" />
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.closed')">
+        <UiMenu :label="t('design.menu.label')">
+          <template #trigger>{{ t('design.menu.trigger') }}</template>
+          <UiButton variant="quiet">{{ t('design.menu.view') }}</UiButton>
+        </UiMenu>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.openInline')">
+        <UiMenu
+          v-model:open="menus.inline"
+          :label="t('design.menu.label')"
+        >
+          <template #trigger>{{ t('design.menu.trigger') }}</template>
+          <div class="items">
+            <UiButton variant="quiet">{{ t('design.menu.view') }}</UiButton>
+            <UiButton variant="quiet">{{ t('design.menu.rename') }}</UiButton>
+          </div>
+        </UiMenu>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.openFloating')">
+        <div class="floating">
+          <UiMenu
+            v-model:open="menus.floating"
+            floating
+            :label="t('design.menu.label')"
+          >
+            <template #trigger>{{ t('design.menu.trigger') }}</template>
+            <div class="items">
+              <UiButton variant="quiet">{{ t('design.menu.view') }}</UiButton>
+              <UiButton variant="quiet">{{ t('design.menu.rename') }}</UiButton>
+            </div>
+          </UiMenu>
+        </div>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withItems')">
+        <UiMenu :label="t('design.menu.label')">
+          <template #trigger>{{ t('design.menu.trigger') }}</template>
+          <template #default="{ close }">
+            <div class="items">
+              <UiButton variant="quiet">{{ t('design.menu.view') }}</UiButton>
+              <UiButton
+                variant="quiet"
+                disabled
+              >{{ t('design.menu.rename') }}</UiButton>
+              <UiButton
+                variant="quiet"
+                @click="close()"
+              >{{ t('design.menu.close') }}</UiButton>
+            </div>
+          </template>
+        </UiMenu>
+      </DesignSpecimen>
+    </DesignRow>
   </DesignSection>
 </template>
 
 <style scoped>
+.rail-stage {
+  padding: var(--space-3);
+  background: var(--color-rail);
+  border-radius: var(--radius-md);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.floating {
+  min-block-size: 9rem; /* room for the panel that floats under the button */
+  min-inline-size: 12rem;
+}
+
 .tabs {
   display: grid;
   gap: var(--space-3);

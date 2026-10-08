@@ -876,7 +876,6 @@
     "devOnly": "Development only: this page does not exist in production.",
     "navLabel": "Catalog sections",
     "language": "Catalog language",
-    "pending": "{component} does not exist yet: it will be added here with its variants and states.",
     "groups": {
       "tokens": "Tokens",
       "ui": "Components",
@@ -913,7 +912,7 @@
       },
       "ui-button": {
         "title": "UiButton",
-        "text": "Action, secondary, quiet and link; busy, disabled and blocked. Blocked carries its reason in words and cannot be pressed."
+        "text": "Action, secondary, quiet and link; busy, disabled and blocked. Blocked carries its reason in words and cannot be pressed. Icon is only a picture with its name; rail is the look on the navy rail."
       },
       "ui-input": {
         "title": "UiInput",
@@ -957,11 +956,11 @@
       },
       "ui-chip": {
         "title": "UiChip",
-        "text": "Pending: it is created on the design-system branch."
+        "text": "A small fact in a list: plain, as an active filter, with edit, with remove and disabled. Each action is named for what it does to THIS chip."
       },
       "ui-menu": {
         "title": "UiMenu",
-        "text": "Pending: it is created on the design-system branch."
+        "text": "The \"more actions\" button and what it opens: closed, open in the flow, open floating and with items. Escape closes it and gives the focus back; the arrows move between the items."
       },
       "domain-band": {
         "title": "Triage band",
@@ -1015,12 +1014,25 @@
       "expired": "Window closed",
       "note": "A note with author and time",
       "blockedMove": "Blocked move",
-      "conflict": "Edit conflict"
+      "conflict": "Edit conflict",
+      "plain": "Plain",
+      "filter": "Active filter, with remove",
+      "withEdit": "With edit",
+      "withRemove": "With remove",
+      "withBoth": "With edit and remove",
+      "closed": "Closed",
+      "openInline": "Open in the flow of the page",
+      "openFloating": "Open, floating under the button",
+      "withItems": "With a disabled item and one that closes it",
+      "iconButton": "Icon: only a picture, with a name",
+      "railButton": "Rail: on the navy rail"
     },
     "button": {
       "label": "Save changes",
       "blocked": "Mark as solved",
-      "blockedReason": "An escalation is still open"
+      "blockedReason": "An escalation is still open",
+      "iconLabel": "Close",
+      "railLabel": "Product: Constructora Andes"
     },
     "input": {
       "label": "Company name",
@@ -1086,6 +1098,21 @@
       "move": "Move to Solved",
       "reason": "An escalation is still open",
       "title": "Someone else published first"
+    },
+    "chip": {
+      "domain": "acme.test",
+      "filter": "Status: Open",
+      "editLabel": "Edit the domain acme.test",
+      "removeLabel": "Remove the domain acme.test",
+      "filterRemove": "Remove the filter Status: Open"
+    },
+    "menu": {
+      "trigger": "More actions",
+      "label": "More actions of Barbara",
+      "view": "View the profile",
+      "rename": "Rename",
+      "deactivate": "Deactivate",
+      "close": "Close the menu"
     }
   }
 }

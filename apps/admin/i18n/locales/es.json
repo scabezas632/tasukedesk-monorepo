@@ -876,7 +876,6 @@
     "devOnly": "Solo en desarrollo: esta página no existe en producción.",
     "navLabel": "Secciones del catálogo",
     "language": "Idioma del catálogo",
-    "pending": "{component} aún no existe: se añadirá aquí con sus variantes y estados.",
     "groups": {
       "tokens": "Tokens",
       "ui": "Componentes",
@@ -913,7 +912,7 @@
       },
       "ui-button": {
         "title": "UiButton",
-        "text": "Acción, secundario, discreto y enlace; ocupado, desactivado y bloqueado. Bloqueado lleva el motivo en palabras y no se puede pulsar."
+        "text": "Acción, secundario, discreto y enlace; ocupado, desactivado y bloqueado. Bloqueado lleva el motivo en palabras y no se puede pulsar. Icono es solo una imagen con su nombre; rail es el aspecto sobre el riel azul marino."
       },
       "ui-input": {
         "title": "UiInput",
@@ -957,11 +956,11 @@
       },
       "ui-chip": {
         "title": "UiChip",
-        "text": "Pendiente: se crea en la rama del sistema de diseño."
+        "text": "Un dato pequeño de una lista: simple, como filtro activo, con editar, con quitar y desactivado. Cada acción lleva el nombre de lo que hace a ESE chip."
       },
       "ui-menu": {
         "title": "UiMenu",
-        "text": "Pendiente: se crea en la rama del sistema de diseño."
+        "text": "El botón de \"más acciones\" y lo que abre: cerrado, abierto en el flujo, abierto flotante y con opciones. Escape lo cierra y devuelve el foco; las flechas mueven entre las opciones."
       },
       "domain-band": {
         "title": "Banda de triaje",
@@ -1015,12 +1014,25 @@
       "expired": "Ventana cerrada",
       "note": "Nota con autoría y hora",
       "blockedMove": "Movimiento bloqueado",
-      "conflict": "Conflicto de edición"
+      "conflict": "Conflicto de edición",
+      "plain": "Simple",
+      "filter": "Filtro activo, con quitar",
+      "withEdit": "Con editar",
+      "withRemove": "Con quitar",
+      "withBoth": "Con editar y quitar",
+      "closed": "Cerrado",
+      "openInline": "Abierto en el flujo de la página",
+      "openFloating": "Abierto flotante bajo el botón",
+      "withItems": "Con una opción desactivada y otra que lo cierra",
+      "iconButton": "Icono: solo imagen, con nombre",
+      "railButton": "Rail: sobre el riel azul marino"
     },
     "button": {
       "label": "Guardar cambios",
       "blocked": "Marcar como resuelto",
-      "blockedReason": "Hay una escalación abierta"
+      "blockedReason": "Hay una escalación abierta",
+      "iconLabel": "Cerrar",
+      "railLabel": "Producto: Constructora Andes"
     },
     "input": {
       "label": "Nombre de la empresa",
@@ -1086,6 +1098,21 @@
       "move": "Pasar a Resuelto",
       "reason": "Hay una escalación abierta",
       "title": "Otra persona publicó antes"
+    },
+    "chip": {
+      "domain": "acme.test",
+      "filter": "Estado: Abierto",
+      "editLabel": "Editar el dominio acme.test",
+      "removeLabel": "Quitar el dominio acme.test",
+      "filterRemove": "Quitar el filtro Estado: Abierto"
+    },
+    "menu": {
+      "trigger": "Más acciones",
+      "label": "Más acciones de Barbara",
+      "view": "Ver el perfil",
+      "rename": "Cambiar el nombre",
+      "deactivate": "Desactivar",
+      "close": "Cerrar el menú"
     }
   }
 }
