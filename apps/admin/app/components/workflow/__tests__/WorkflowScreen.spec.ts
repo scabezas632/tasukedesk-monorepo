@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { createWorkflowStore } from '../../../utils/workflow-store';
@@ -17,6 +18,54 @@ async function open(loaded = true) {
   return { ...made, wrapper };
 }
 const tab = (wrapper: Awaited<ReturnType<typeof open>>['wrapper'], name: string) => wrapper.findAll('[role="tab"]').find((t) => t.text() === name)!;
+
+describe('when the product changes under the screen', () => {
+  /** The screen as the page renders it: the store it shows can be swapped for the one of another product. */
+  async function host() {
+    const first = makeStore([structuredClone(v2), structuredClone(v1)]);
+    await first.store.load();
+    const current = shallowRef(first.store);
+    const Host = defineComponent({ setup: () => () => h(WorkflowScreen, { store: current.value, statuses, teams, lookup }) });
+    const wrapper = mount(Host, { attachTo: document.body });
+    await flushPromises();
+    const switchTo = async (versions: ReturnType<typeof version>[]) => {
+      const next = makeStore(versions);
+      await next.store.load();
+      current.value = next.store;
+      await flushPromises();
+      return next.store;
+    };
+    return { wrapper, switchTo };
+  }
+  const tabOf = (wrapper: Awaited<ReturnType<typeof host>>['wrapper'], name: string) => wrapper.findAll('[role="tab"]').find((t) => t.text() === name)!;
+  const edges = (wrapper: Awaited<ReturnType<typeof host>>['wrapper']) => wrapper.findAll('li[data-edge]').map((e) => e.attributes('data-edge'));
+
+  it('starts from the versions tab with no comparison carried over', async () => {
+    const { wrapper, switchTo } = await host();
+    await tabOf(wrapper, 'Comparar').trigger('click');
+    await wrapper.get('[data-part="left"] select').setValue('1');
+    await switchTo([version(1, [transition('wait', 'closed')])]);
+    expect(tabOf(wrapper, 'Versiones').attributes('aria-selected')).toBe('true');
+    await tabOf(wrapper, 'Comparar').trigger('click');
+    await flushPromises();
+    expect((wrapper.get('[data-part="left"] select').element as HTMLSelectElement).value).toBe('1'); // the defaults of the new store (its only version)
+    expect(wrapper.find('tr[data-edge="wait>closed"]').exists()).toBe(true);
+    expect(wrapper.find('tr[data-edge="new>prog"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the new store\'s draft in the editor, and acts on that same store, when the switch happens while editing', async () => {
+    const { wrapper, switchTo } = await host();
+    await tabOf(wrapper, 'Editar').trigger('click');
+    expect(wrapper.find('li[data-edge="new>prog"]').exists()).toBe(true);
+    const next = await switchTo([version(1, [transition('wait', 'closed')])]);
+    await tabOf(wrapper, 'Editar').trigger('click');
+    expect(edges(wrapper)).toEqual(['wait>closed']);
+    await wrapper.get('li[data-edge="wait>closed"] [data-part="remove-step"]').trigger('click');
+    expect(next.state.draft).toEqual([]);
+    wrapper.unmount();
+  });
+});
 
 describe('the workflow screen', () => {
   it('opens on the versions, with the editor and the comparison one tab away', async () => {

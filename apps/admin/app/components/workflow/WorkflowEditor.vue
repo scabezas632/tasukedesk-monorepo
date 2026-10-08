@@ -22,8 +22,9 @@ import WorkflowStepDialog from './WorkflowStepDialog.vue';
 const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup }>();
 const { t, te } = useI18n();
 
-const state = props.store.state;
-const issues = computed(() => validateDraft(state.draft, { statuses: props.statuses, teams: props.teams }));
+// Read through the prop on every use, never once: the store can be replaced under the editor (another product).
+const state = computed(() => props.store.state);
+const issues = computed(() => validateDraft(state.value.draft, { statuses: props.statuses, teams: props.teams }));
 const changes = computed(() => props.store.changes.value);
 const changeAt = computed(() => new Map<string, Change>(changes.value.map((change) => [edgeKey(change.fromStatusId, change.toStatusId), change])));
 const flagged = computed(() => new Set(issues.value.flatMap((issue) => ('fromStatusId' in issue ? [edgeKey(issue.fromStatusId, issue.toStatusId)] : []))));
@@ -34,10 +35,10 @@ const compareByRank = (a: string, b: string): number => {
 };
 
 const name = (id: string): string => cellText(id, props.lookup.statusName(id));
-const outgoing = (status: Status): Edge[] => state.draft.filter((edge) => edge.fromStatusId === status.id).sort((a, b) => compareByRank(a.toStatusId, b.toStatusId));
+const outgoing = (status: Status): Edge[] => state.value.draft.filter((edge) => edge.fromStatusId === status.id).sort((a, b) => compareByRank(a.toStatusId, b.toStatusId));
 /** Every active status, and an archived one only while a step still leaves it (that step has to go before publishing). */
 const groups = computed(() =>
-  statusGroups(props.statuses).map((group) => ({ category: group.category, statuses: group.statuses.filter((status) => !status.archived || state.draft.some((edge) => edge.fromStatusId === status.id)) })),
+  statusGroups(props.statuses).map((group) => ({ category: group.category, statuses: group.statuses.filter((status) => !status.archived || state.value.draft.some((edge) => edge.fromStatusId === status.id)) })),
 );
 const categoryOf = (id: string): string => {
   const status = props.lookup.status(id);
@@ -70,7 +71,7 @@ function changeText(change: Change): string {
 // The form of a step: adding from a status, or editing one of its steps.
 const step = ref<{ readonly from: Status; readonly edge: Edge | undefined }>();
 const targetsFor = (from: Status): Status[] => {
-  const taken = new Set(state.draft.filter((edge) => edge.fromStatusId === from.id).map((edge) => edge.toStatusId));
+  const taken = new Set(state.value.draft.filter((edge) => edge.fromStatusId === from.id).map((edge) => edge.toStatusId));
   return props.statuses.filter((status) => !status.archived && status.id !== from.id && !taken.has(status.id)).sort((a, b) => compareByRank(a.id, b.id));
 };
 function save(edge: Edge): void {

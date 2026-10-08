@@ -62,6 +62,8 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
   });
   const base = `/api/products/${encodeURIComponent(productId)}/workflow-versions`;
   const versions = new Map<number, Promise<WorkflowVersion>>();
+  /** Bumped whenever the list of versions is replaced by a fresh first page, so a page asked for before that is dropped instead of appended to a list it no longer follows. */
+  let listVersion = 0;
   const changes = computed(() => changesBetween(state.base, state.draft));
 
   function readVersion(number: number): Promise<WorkflowVersion> {
@@ -79,6 +81,7 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     const newest = page.items[0];
     if (newest === undefined) throw new Error('A product always has a workflow version');
     const version = await readVersion(newest.number);
+    listVersion += 1;
     state.versions = page.items;
     state.nextCursor = page.nextCursor;
     state.currentNumber = newest.number;
@@ -108,13 +111,15 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     if (state.nextCursor === null || state.loadingMore) return;
     state.loadingMore = true;
     state.loadMoreError = undefined;
+    const asked = listVersion;
     try {
       const page = await api<WorkflowVersionList>(`${base}?limit=${String(PAGE)}&cursor=${encodeURIComponent(state.nextCursor)}`);
+      if (asked !== listVersion) return; // the list was replaced meanwhile (a publish): this page belongs to the old one
       const known = new Set(state.versions.map((version) => version.number));
       state.versions = [...state.versions, ...page.items.filter((version) => !known.has(version.number))];
       state.nextCursor = page.nextCursor;
     } catch (error) {
-      state.loadMoreError = error;
+      if (asked === listVersion) state.loadMoreError = error;
     } finally {
       state.loadingMore = false;
     }
@@ -139,6 +144,7 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
       state.rebased = undefined;
       try {
         const page = await api<WorkflowVersionList>(`${base}?limit=${String(PAGE)}`);
+        listVersion += 1;
         state.versions = page.items;
         state.nextCursor = page.nextCursor;
       } catch {

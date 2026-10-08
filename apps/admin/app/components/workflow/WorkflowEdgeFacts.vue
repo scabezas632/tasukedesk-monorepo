@@ -21,8 +21,8 @@ const facts = computed(() => {
 <template>
   <ul class="facts">
     <li
-      v-for="fact in facts"
-      :key="fact.part"
+      v-for="(fact, index) in facts"
+      :key="`${fact.part}-${index}`"
       :data-part="fact.part"
     >
       {{ fact.text }}

@@ -41,6 +41,15 @@ function compare(number: number): void {
   right.value = String(props.store.state.currentNumber ?? number);
   tab.value = 'compare';
 }
+// Another store means another product: nothing of the old one's tab or comparison carries over.
+watch(
+  () => props.store,
+  () => {
+    tab.value = 'versions';
+    left.value = '';
+    right.value = '';
+  },
+);
 watch(tab, (next) => {
   if (next === 'compare' && left.value === '') defaults();
 });

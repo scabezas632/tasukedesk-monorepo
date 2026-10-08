@@ -95,6 +95,54 @@ describe('comparing two versions', () => {
     wrapper.unmount();
   });
 
+  it('says it is loading while another pair is read, instead of showing the old rows under the new headers', async () => {
+    let finish: (value: typeof v2) => void = () => undefined;
+    const store = {
+      state: { versions: [v3, v2, v1].map((v) => ({ id: v.id, productId: 'p', number: v.number, publishedAt: v.publishedAt, transitionCount: v.transitions.length })), currentNumber: 3 },
+      readVersion: (number: number) => (number === 2 ? new Promise<typeof v2>((resolve) => (finish = resolve)) : Promise.resolve(number === 1 ? v1 : v3)),
+    };
+    const wrapper = mount(WorkflowCompare, { props: { store: store as never, statuses, lookup, left: '1', right: '3' }, attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('table').exists()).toBe(true);
+    await wrapper.setProps({ left: '2' });
+    await flushPromises();
+    expect(wrapper.find('table').exists()).toBe(false); // the rows of 1 and 3 are not the rows of 2 and 3
+    expect(wrapper.text()).toContain(es.config.workflow.compare.loading);
+    finish(v2);
+    await flushPromises();
+    expect(wrapper.get('[data-part="left-label"]').text()).toBe('Versión 2');
+    expect(wrapper.text()).not.toContain(es.config.workflow.compare.loading);
+    wrapper.unmount();
+  });
+
+  it('forgets a failure and a read in flight when the sides are cleared', async () => {
+    const { wrapper, published } = await open('1', '3');
+    published.shift();
+    await wrapper.setProps({ left: '9', right: '' });
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    await wrapper.setProps({ left: '', right: '' });
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    let finish: (value: typeof v2) => void = () => undefined;
+    const store = {
+      state: { versions: [], currentNumber: 3 },
+      readVersion: () => new Promise<typeof v2>((resolve) => (finish = resolve)),
+    };
+    const slow = mount(WorkflowCompare, { props: { store: store as never, statuses, lookup, left: '2', right: '' }, attachTo: document.body });
+    await flushPromises();
+    expect(slow.text()).toContain(es.config.workflow.compare.loading);
+    await slow.setProps({ left: '' });
+    await flushPromises();
+    expect(slow.text()).not.toContain(es.config.workflow.compare.loading);
+    finish(v2);
+    await flushPromises();
+    expect(slow.find('table').exists()).toBe(false);
+    slow.unmount();
+  });
+
   it('shows nothing to compare until a version is chosen', async () => {
     const { wrapper } = await open('', '');
     expect(wrapper.find('table').exists()).toBe(false);

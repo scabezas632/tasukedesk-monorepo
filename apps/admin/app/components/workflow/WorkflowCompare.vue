@@ -36,7 +36,12 @@ async function read(value: string): Promise<Edge[] | undefined> {
 }
 async function load(): Promise<void> {
   const mine = ++generation;
-  if (props.left === '') return void (edges.value = { left: undefined, right: undefined });
+  if (props.left === '') {
+    edges.value = { left: undefined, right: undefined };
+    loading.value = false; // a read still in flight is dropped (the generation moved on), so it can no longer say it is done
+    failure.value = undefined;
+    return;
+  }
   loading.value = true;
   failure.value = undefined;
   try {
@@ -89,7 +94,7 @@ const label = (value: string): string => t('config.workflow.compare.version', { 
       </template>
     </UiState>
     <UiState
-      v-else-if="loading && edges.left === undefined"
+      v-else-if="loading"
       kind="loading"
       :title="t('config.workflow.compare.loading')"
     />
