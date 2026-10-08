@@ -5,7 +5,8 @@ import UiIcon from './UiIcon.vue';
 /**
  * A toggletip: an information button beside a field's label that SAYS something more when pressed (click, tap, Enter or Space; never by hovering, WCAG 1.4.13) and goes away with Escape or a
  * press anywhere else. The button has a name of its own and names the text it controls; the text sits in a live region so a screen reader reads it when it appears. Escape is taken only
- * while it is open, and does not reach a dialog around it.
+ * while it is open, and does not reach a dialog around it. The text is part of the flow of the field's head: it takes a row of its own under the label and pushes the control down, so it never covers
+ * the control it explains, is never clipped by a dialog or leaves a phone's screen.
  */
 defineProps<{ label: string; text: string }>();
 const open = ref(false);
@@ -32,6 +33,8 @@ function onKeydown(event: KeyboardEvent): void {
   <span
     ref="root"
     class="help"
+    data-field-help
+    :data-open="open ? 'true' : 'false'"
     @keydown="onKeydown"
   >
     <button
@@ -59,10 +62,9 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
+/* No box of its own: the button and the text become items of the head of the field, so the text can take a row under the label. */
 .help {
-  /* not positioned: the text is placed against the nearest positioned ancestor (the head of the field), so it spans the field and never leaves a phone's screen */
-  display: inline-flex;
-  align-items: center;
+  display: contents;
 }
 
 .help__button {
@@ -83,24 +85,28 @@ function onKeydown(event: KeyboardEvent): void {
   background: var(--color-surface-sunken);
 }
 
-/* Nothing is drawn until it is open; then the text sits under the label row, as wide as the field. */
+/* Nothing is drawn until it is open; then the text takes the full row under the label, as wide as the field. */
 .help__content {
   display: none;
 }
 
 .help__content--open {
   display: block;
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline: 0;
-  z-index: 5;
+  flex: 1 0 100%;
+  margin-block: var(--space-2) var(--space-1);
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-sm);
   font-weight: 400;
   color: var(--color-ink);
-  background: var(--color-surface);
+  background: var(--color-surface-sunken);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop);
+}
+</style>
+
+<!-- The parent that holds an open toggletip must let its row wrap; it is the head of a field (flex), which this component does not own, hence the selector on the attribute. -->
+<style>
+:has(> [data-field-help][data-open='true']) {
+  flex-wrap: wrap;
 }
 </style>
