@@ -17,6 +17,9 @@ const agentTracker = trackAgent(forgetAgentData, () => void refreshNuxtData());
 watch(() => agent.value?.id, (id) => agentTracker.seen(id), { immediate: true });
 
 const menuOpen = ref(false);
+/** The drawer slides only once the user has used it: crossing the breakpoint (a rotated tablet) must not animate the rail out of view, which showed it half open. */
+const railAnimated = ref(false);
+watch(menuOpen, () => (railAnimated.value = true));
 const menuButton = useTemplateRef<HTMLButtonElement>('menuButton');
 watch(() => route.fullPath, () => (menuOpen.value = false));
 
@@ -64,7 +67,7 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     <aside
       id="rail"
       class="shell__rail"
-      :class="{ 'shell__rail--open': menuOpen }"
+      :class="{ 'shell__rail--open': menuOpen, 'shell__rail--animated': railAnimated }"
     >
       <AppRail
         :products="productList"
@@ -184,6 +187,9 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     width: min(18rem, 85vw);
     visibility: hidden;
     transform: translateX(-100%);
+  }
+
+  .shell__rail--animated {
     transition:
       transform var(--motion-pane) var(--ease),
       visibility 0s linear var(--motion-pane);

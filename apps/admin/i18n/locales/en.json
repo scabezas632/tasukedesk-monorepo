@@ -758,7 +758,9 @@
       "deactivateOf": "Deactivate {name}",
       "deactivateTitle": "Deactivate {name}?",
       "deactivateText": "Their access is cut at once, in the panel and in Slack, and their tickets become unassigned. It cannot be undone from here.",
-      "deactivateSubmit": "Deactivate agent"
+      "deactivateSubmit": "Deactivate agent",
+      "moreActions": "More actions",
+      "moreActionsOf": "More actions of {name}"
     },
     "keys": {
       "title": "API keys",

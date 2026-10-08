@@ -64,6 +64,7 @@ const grantRole = ref<(typeof ROLES)[number]>('AGENT');
 const grantError = ref<string>();
 const grantChoices = computed(() => (granting.value === undefined ? [] : grantableProducts(granting.value, props.products).map((product) => ({ value: product.id, label: product.name }))));
 function openGrant(row: AgentRow): void {
+  openMenu.value = undefined;
   granting.value = row;
   grantProduct.value = '';
   grantRole.value = 'AGENT';
@@ -113,7 +114,14 @@ interface Confirmation {
 }
 const confirming = ref<Confirmation>();
 const confirmAction = useDialogAction(props.submit);
+/** The row whose "more actions" menu is open: one at a time, and it closes when an action in it is chosen. */
+const openMenu = ref<string>();
+const menuToggled = (id: string, open: boolean): void => {
+  if (open) openMenu.value = id;
+  else if (openMenu.value === id) openMenu.value = undefined;
+};
 function confirm(next: Confirmation): void {
+  openMenu.value = undefined;
   confirmAction.reset();
   confirming.value = next;
 }
@@ -173,19 +181,19 @@ async function runConfirmed(): Promise<void> {
     >
       <thead role="rowgroup">
         <tr role="row">
-          <th scope="col" role="columnheader">
+          <th scope="col" role="columnheader" class="cfg-table__col-agent">
             {{ t('platform.agents.columns.agent') }}
           </th>
           <th scope="col" role="columnheader">
             {{ t('platform.agents.columns.roles') }}
           </th>
-          <th scope="col" role="columnheader">
+          <th scope="col" role="columnheader" class="cfg-table__col-identities">
             {{ t('platform.agents.columns.identities') }}
           </th>
           <th
             scope="col"
             role="columnheader"
-            class="cfg-table__actions"
+            class="cfg-table__actions cfg-table__actions--many"
           >
             {{ t('config.actions') }}
           </th>
@@ -230,7 +238,7 @@ async function runConfirmed(): Promise<void> {
                 :class="{ 'cfg-chip--plain': !row.canAdminister }"
                 data-part="role"
               >
-                <span>{{ role.productName }} · {{ roleLabel(role.role) }}</span>
+                <span class="chip__text"><span class="chip__part">{{ role.productName }}</span> · <span class="chip__part">{{ roleLabel(role.role) }}</span></span>
                 <button
                   v-if="row.canAdminister"
                   class="cfg-chip__remove"
@@ -276,6 +284,7 @@ async function runConfirmed(): Promise<void> {
             <div
               v-if="row.active"
               class="cfg-actions"
+              data-part="actions"
             >
               <UiButton
                 variant="quiet"
@@ -294,22 +303,43 @@ async function runConfirmed(): Promise<void> {
                 >
                   {{ t('platform.agents.grantRole') }}
                 </UiButton>
-                <UiButton
-                  variant="quiet"
-                  data-part="toggle-platform-admin"
-                  :aria-label="t(row.platformAdmin ? 'platform.agents.removePlatformAdminOf' : 'platform.agents.makePlatformAdminOf', { name: row.name })"
-                  @click="askPlatformAdmin(row)"
+                <details
+                  class="more"
+                  data-part="more-actions"
+                  :open="openMenu === row.id"
+                  @toggle="(event) => menuToggled(row.id, (event.target as HTMLDetailsElement).open)"
+                  @keydown.esc="openMenu = undefined"
                 >
-                  {{ t(row.platformAdmin ? 'platform.agents.removePlatformAdmin' : 'platform.agents.makePlatformAdmin') }}
-                </UiButton>
-                <UiButton
-                  variant="quiet"
-                  data-part="deactivate"
-                  :aria-label="t('platform.agents.deactivateOf', { name: row.name })"
-                  @click="askDeactivate(row)"
-                >
-                  {{ t('platform.agents.deactivate') }}
-                </UiButton>
+                  <summary
+                    class="more__summary"
+                    :aria-label="t('platform.agents.moreActionsOf', { name: row.name })"
+                  >
+                    {{ t('platform.agents.moreActions') }}
+                  </summary>
+                  <div class="more__list">
+                    <UiButton
+                      variant="quiet"
+                      data-part="toggle-platform-admin"
+                      :aria-label="t(row.platformAdmin ? 'platform.agents.removePlatformAdminOf' : 'platform.agents.makePlatformAdminOf', { name: row.name })"
+                      @click="askPlatformAdmin(row)"
+                    >
+                      {{ t(row.platformAdmin ? 'platform.agents.removePlatformAdmin' : 'platform.agents.makePlatformAdmin') }}
+                    </UiButton>
+                    <div
+                      class="more__danger"
+                      data-part="danger-zone"
+                    >
+                      <UiButton
+                        variant="quiet"
+                        data-part="deactivate"
+                        :aria-label="t('platform.agents.deactivateOf', { name: row.name })"
+                        @click="askDeactivate(row)"
+                      >
+                        {{ t('platform.agents.deactivate') }}
+                      </UiButton>
+                    </div>
+                  </div>
+                </details>
               </template>
             </div>
             <p
@@ -466,6 +496,40 @@ async function runConfirmed(): Promise<void> {
 </template>
 
 <style scoped>
+.more {
+  position: relative;
+  align-self: center;
+}
+
+.more__summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  font-weight: 600;
+  color: var(--color-action);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.more__summary:hover {
+  background: var(--color-surface-sunken);
+}
+
+/* The menu opens inside the row (no floating layer to be clipped by the table): what it holds is one press away, and deactivating sits under a rule of its own. */
+.more__list {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.more__danger {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-line);
+}
+
 .panel {
   display: grid;
   gap: var(--space-3);
@@ -481,6 +545,12 @@ async function runConfirmed(): Promise<void> {
 
 .panel__filter {
   flex: 0 1 18rem;
+}
+
+/* A role breaks between the product and the role, never inside either. */
+.chip__part {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .cfg-chip--plain {

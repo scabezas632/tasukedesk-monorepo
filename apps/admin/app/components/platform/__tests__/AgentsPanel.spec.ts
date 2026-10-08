@@ -110,6 +110,66 @@ describe('the agents of the platform', () => {
   });
 });
 
+// V6: four stacked links made each row ~215 px tall. The safe actions stay in the row; the rest are one press away in a menu, the destructive one apart.
+describe('the actions of a row', () => {
+  it('keeps linking an identity and giving a role in the row, and the platform mark and deactivation in a "more actions" menu named after the agent', () => {
+    const { wrapper } = make();
+    const barbara = row(wrapper, 'Barbara');
+    const inline = barbara.findAll('[data-part="actions"] > button').map((b) => b.attributes('data-part'));
+    expect(inline).toEqual(['link-identity', 'grant-role']);
+    const menu = barbara.get('[data-part="more-actions"]');
+    expect(menu.get('summary').text()).toBe(es.platform.agents.moreActions);
+    expect(menu.get('summary').attributes('aria-label')).toBe('Más acciones de Barbara');
+    expect(menu.findAll('button').map((b) => b.attributes('data-part'))).toEqual(['toggle-platform-admin', 'deactivate']);
+    wrapper.unmount();
+  });
+
+  it('sets deactivation apart from the platform mark, in its own group', () => {
+    const { wrapper } = make();
+    const menu = row(wrapper, 'Barbara').get('[data-part="more-actions"]');
+    expect(menu.find('[data-part="danger-zone"] [data-part="deactivate"]').exists()).toBe(true);
+    expect(menu.find('[data-part="danger-zone"] [data-part="toggle-platform-admin"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('has no menu on your own account nor on a deactivated agent', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Ada Admin').find('[data-part="more-actions"]').exists()).toBe(false);
+    expect(row(wrapper, 'Carlos').find('[data-part="more-actions"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('closes the menu when an action in it is chosen, and opens one menu at a time', async () => {
+    const list = [agent({ id: 'a2', displayName: 'Barbara' }), agent({ id: 'a3', displayName: 'Carlos' })];
+    const { wrapper } = make({ list });
+    const details = (name: string) => row(wrapper, name).get('details').element as HTMLDetailsElement;
+    await row(wrapper, 'Barbara').get('summary').trigger('click');
+    expect(details('Barbara').open).toBe(true);
+    await row(wrapper, 'Carlos').get('summary').trigger('click');
+    expect(details('Carlos').open).toBe(true);
+    expect(details('Barbara').open).toBe(false);
+    await row(wrapper, 'Carlos').get('[data-part="deactivate"]').trigger('click');
+    expect(details('Carlos').open).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('one row per agent', () => {
+  // V8: the same display name in two rows is two agents; an agent with several roles is one row with all of them.
+  it('shows an agent with several roles once, with every role, and two agents of the same name twice', () => {
+    const list = [
+      agent({ id: 'g1', displayName: 'Grace Hopper', memberships: [{ productId: 'p1', role: 'PRODUCT_ADMIN' }, { productId: 'p2', role: 'AGENT' }] }),
+      agent({ id: 'g2', displayName: 'Grace Hopper', memberships: [{ productId: 'p1', role: 'AGENT' }] }),
+    ];
+    const { wrapper } = make({ list });
+    const rows = wrapper.findAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.findAll('[data-part="role"]')).toHaveLength(2);
+    expect(rows[1]!.findAll('[data-part="role"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+});
+
 describe('registering an agent', () => {
   const open = async (wrapper: W) => {
     await wrapper.get('[data-part="register"]').trigger('click');

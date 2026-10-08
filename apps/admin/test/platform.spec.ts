@@ -93,7 +93,10 @@ test.describe('the administration of the platform', () => {
       await expect(agentRow(page, name)).toContainText(message('platform.agents.noRoles'));
     });
 
-    await test.step('deactivates the agent after saying what it means', async () => {
+    await test.step('deactivates the agent after saying what it means, from the menu of more actions', async () => {
+      await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name }) })).toBeVisible(); // the safe actions are in the row
+      await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) })).toBeHidden(); // deactivating is not
+      await agentRow(page, name).getByText(message('platform.agents.moreActions')).click();
       await agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) }).click();
       await expect(dialog(page)).toContainText(message('platform.agents.deactivateText'));
       await dialog(page).getByRole('button', { name: message('platform.agents.deactivateSubmit') }).click();

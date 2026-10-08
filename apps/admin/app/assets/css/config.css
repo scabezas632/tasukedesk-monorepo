@@ -25,7 +25,7 @@
 
 .cfg-table td {
   padding: var(--space-2) var(--space-3);
-  vertical-align: top;
+  vertical-align: middle;
   border-bottom: 1px solid var(--color-line);
 }
 
@@ -34,8 +34,21 @@
 }
 
 .cfg-table th.cfg-table__actions {
-  width: 17rem;
+  width: 20rem;
   text-align: end;
+}
+
+/* A row with several actions (the agents): wide enough for the ones kept in the row, so they sit side by side. */
+.cfg-table th.cfg-table__actions--many {
+  width: 26rem;
+}
+
+.cfg-table th.cfg-table__col-agent {
+  width: 14rem;
+}
+
+.cfg-table th.cfg-table__col-identities {
+  width: 8rem;
 }
 
 .cfg-table th.cfg-table__narrow {
@@ -115,6 +128,14 @@
 .cfg-chip__remove:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+/* Dense rows on a desktop: a quiet action in a table needs 32 px (WCAG 2.2 AA asks 24), not the 44 px of a phone. */
+@media (min-width: 48rem) {
+  .cfg-table td .btn {
+    min-height: 2rem;
+    padding-inline: var(--space-2);
+  }
 }
 
 /* Phones: a row becomes a block, and each cell says what it is. Data tables stay tables; these are lists of records. */

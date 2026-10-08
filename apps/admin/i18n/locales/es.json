@@ -758,7 +758,9 @@
       "deactivateOf": "Desactivar a {name}",
       "deactivateTitle": "¿Desactivar a {name}?",
       "deactivateText": "Su acceso se corta al instante, en el panel y en Slack, y sus tickets quedan sin asignar. No se puede deshacer desde aquí.",
-      "deactivateSubmit": "Desactivar agente"
+      "deactivateSubmit": "Desactivar agente",
+      "moreActions": "Más acciones",
+      "moreActionsOf": "Más acciones de {name}"
     },
     "keys": {
       "title": "Claves de API",
