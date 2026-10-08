@@ -286,6 +286,23 @@ test.describe('on a phone', () => {
     });
   });
 
+  // The first message is what the agent came for: the facts of the ticket share rows and the actions share a row, so it starts above the fold of a 844 px phone.
+  test('keeps the facts in two columns and the actions on one row, so the first message starts higher', async ({ page }) => {
+    const { world, number } = await withTicket({ subject: 'Sin acceso' });
+    await signIn(page, world.agent);
+    await open(page, number);
+    const box = async (locator: Locator) => (await locator.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const [contact, topic, team, assignee] = await Promise.all(['contact', 'topic', 'team', 'assignee'].map((part) => box(detail(page).locator(`[data-part="${part}"]`))));
+    expect(contact!.width, 'the customer takes the full width').toBeGreaterThan(topic!.width * 1.5);
+    expect(Math.abs(topic!.y - team!.y), 'topic and team share a row').toBeLessThan(4);
+    expect(assignee!.y, 'the assignee follows them').toBeGreaterThan(topic!.y);
+    const priority = await box(detail(page).getByLabel(message('tickets.actions.priority')));
+    const take = await box(detail(page).locator('[data-part="take"]'));
+    expect(Math.abs(priority.y + priority.height - (take.y + take.height)), 'priority and take share a row').toBeLessThan(8);
+    const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
+    expect(firstMessage.y, 'the first message starts higher than before (about 740 px with the facts in one column and the discard under the moves)').toBeLessThan(660);
+  });
+
   test('has no horizontal scroll at 320 px', async ({ page }) => {
     const { world, number } = await withTicket({ subject: 'Un asunto bastante largo para comprobar que el texto se parte en lugar de salirse de la pantalla' });
     await page.setViewportSize({ width: 320, height: 640 });

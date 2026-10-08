@@ -136,7 +136,7 @@ const reasonOf = (code: string | undefined): string => t(problemMessageKey(code 
       </ul>
     </div>
 
-    <div class="actions__row">
+    <div class="actions__row actions__row--end">
       <UiButton
         v-if="capabilities.discard"
         variant="quiet"
@@ -208,6 +208,27 @@ const reasonOf = (code: string | undefined): string => t(problemMessageKey(code 
 
 .actions__row :deep(.field) {
   min-width: 9rem;
+}
+
+/* On a phone the discard button sits beside the moves instead of under them, so the first message starts higher. */
+@media (max-width: 47.99rem) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3);
+  }
+
+  .actions > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .actions__moves {
+    grid-column: 1;
+  }
+
+  .actions__row--end {
+    grid-column: 2;
+    align-self: end;
+  }
 }
 
 .actions__read {

@@ -169,22 +169,24 @@ defineExpose({ settle });
         <div>
           <dt>{{ t('tickets.detail.contact') }}</dt>
           <dd data-part="contact">{{ contact }}</dd>
-          <UiButton
-            v-if="canLinkCompany"
-            variant="quiet"
-            data-part="link-company"
-            :aria-label="t(ticket.contact.companyId == null ? 'tickets.detail.linkCompanyOf' : 'tickets.detail.changeCompanyOf', { name: ticket.contact.displayName })"
-            @click="emit('link-company')"
-          >
-            {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
-          </UiButton>
-          <NuxtLink
-            class="head__history"
-            data-part="customer-history"
-            :to="{ path: '/inbox', query: { customer: ticket.contact.contactId } }"
-          >
-            {{ t('tickets.detail.customerHistory') }}
-          </NuxtLink>
+          <div class="head__links">
+            <UiButton
+              v-if="canLinkCompany"
+              variant="quiet"
+              data-part="link-company"
+              :aria-label="t(ticket.contact.companyId == null ? 'tickets.detail.linkCompanyOf' : 'tickets.detail.changeCompanyOf', { name: ticket.contact.displayName })"
+              @click="emit('link-company')"
+            >
+              {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
+            </UiButton>
+            <NuxtLink
+              class="head__history"
+              data-part="customer-history"
+              :to="{ path: '/inbox', query: { customer: ticket.contact.contactId } }"
+            >
+              {{ t('tickets.detail.customerHistory') }}
+            </NuxtLink>
+          </div>
         </div>
         <div>
           <dt>{{ t('tickets.detail.topic') }}</dt>
@@ -299,6 +301,17 @@ defineExpose({ settle });
   font-size: var(--text-sm);
 }
 
+/* On a phone the customer has the full row (name, company and their links) and the other facts share two columns: the first message must not start below the fold. */
+@media (max-width: 47.99rem) {
+  .head__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .head__facts > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .head__facts dt {
   font-size: var(--text-xs);
   font-weight: 600;
@@ -310,6 +323,13 @@ defineExpose({ settle });
 .head__facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.head__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
 }
 
 .head__history {
