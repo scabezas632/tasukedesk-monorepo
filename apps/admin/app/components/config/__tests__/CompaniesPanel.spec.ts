@@ -59,6 +59,7 @@ describe('the registry of companies', () => {
     expect(wrapper.find('[data-part="new-company"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="add-domain"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="rename"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="remove-domain"]').exists()).toBe(false);
     expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['Acme', 'Globex']);
     wrapper.unmount();
   });
@@ -228,6 +229,62 @@ describe('renaming a company', () => {
     await dialog.get('[data-part="cancel"]').trigger('click');
     dialog = await open(wrapper);
     expect((dialog.get('input').element as HTMLInputElement).value).toBe('Acme');
+    wrapper.unmount();
+  });
+});
+
+describe('removing a domain', () => {
+  const remove = (wrapper: W, company: string, domain: string) => row(wrapper, company).findAll('[data-part="domain"]').find((chip) => chip.text() === domain)!.get('[data-part="remove-domain"]');
+  const open = async (wrapper: W, company = 'Acme', domain = 'acme.test') => {
+    await remove(wrapper, company, domain).trigger('click');
+    return dialogOf(wrapper, es.config.companies.removeDomainTitle.replace('{domain}', domain));
+  };
+
+  it('puts a remove button on each domain, labelled with the domain and the company', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Acme').findAll('[data-part="remove-domain"]').map((b) => b.attributes('aria-label'))).toEqual([
+      es.config.companies.removeDomainOf.replace('{domain}', 'acme.test').replace('{company}', 'Acme'),
+      es.config.companies.removeDomainOf.replace('{domain}', 'acme.example').replace('{company}', 'Acme'),
+    ]);
+    expect(row(wrapper, 'Globex').find('[data-part="remove-domain"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('asks first, in words that say what stays: nothing is sent until the admin confirms', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    expect(dialog.text()).toContain(es.config.companies.removeDomainText.replace('{domain}', 'acme.test').replace('{company}', 'Acme'));
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('sends the removal of that domain of that company on confirming, and closes', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Acme', 'acme.example');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'company.removeDomain', companyId: 'c1', domain: 'acme.example' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('sends nothing when the admin cancels', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await dialog.get('[data-part="cancel"]').trigger('click');
+    expect(submit).not.toHaveBeenCalled();
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('stays open and says why when the API refuses', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'COMPANY_NOT_FOUND' })) });
+    const dialog = await open(wrapper);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.COMPANY_NOT_FOUND);
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
     wrapper.unmount();
   });
 });

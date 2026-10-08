@@ -490,7 +490,8 @@
       "companyLinked": "Cliente asociado a la empresa.",
       "companyUnlinked": "Cliente sin empresa.",
       "companyLinkedMany": "Cliente asociado a la empresa, junto con sus demás tickets abiertos.",
-      "companyRenamed": "Empresa renombrada."
+      "companyRenamed": "Empresa renombrada.",
+      "domainRemoved": "Dominio quitado."
     },
     "roles": {
       "AGENT": "Agente",
@@ -649,6 +650,10 @@
       "renameOf": "Renombrar la empresa {company}",
       "renameTitle": "Renombrar {company}",
       "renameSubmit": "Guardar nombre",
+      "removeDomainOf": "Quitar el dominio {domain} de {company}",
+      "removeDomainTitle": "Quitar {domain}",
+      "removeDomainSubmit": "Quitar dominio",
+      "removeDomainText": "Las direcciones nuevas de {domain} dejarán de encontrar a {company}. Los clientes que ya están en la empresa siguen en ella.",
       "addDomain": "Añadir dominio",
       "addDomainOf": "Añadir un dominio a {company}",
       "empty": {

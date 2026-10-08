@@ -63,6 +63,20 @@ test.describe('the companies', () => {
       await expect(companyRow(page, name).filter({ hasNotText: 'SA' })).toHaveCount(0);
     });
 
+    await test.step('removes the domain after confirming, and the company keeps its name', async () => {
+      const renamed = `${name} SA`;
+      const chip = companyRow(page, renamed).locator('[data-part="domain"]').filter({ hasText: domain });
+      await chip.getByRole('button', { name: message('config.companies.removeDomainOf', { domain, company: renamed }) }).click();
+      await expect(dialog(page)).toContainText(message('config.companies.removeDomainText', { domain, company: renamed }));
+      await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+      await expect(chip).toBeVisible();
+      await chip.getByRole('button', { name: message('config.companies.removeDomainOf', { domain, company: renamed }) }).click();
+      await dialog(page).getByRole('button', { name: message('config.companies.removeDomainSubmit') }).click();
+      await expect(toast(page, 'config.toast.domainRemoved')).toBeVisible();
+      await expect(companyRow(page, renamed)).toContainText(message('config.companies.noDomains'));
+      await expect(companyRow(page, renamed)).not.toContainText(domain);
+    });
+
     await test.step('a free e-mail provider cannot identify a company', async () => {
       await companyRow(page, `${name} SA`).getByRole('button', { name: message('config.companies.addDomainOf', { company: `${name} SA` }) }).click();
       await dialog(page).getByLabel(message('config.companies.domainLabel')).fill('gmail.com');

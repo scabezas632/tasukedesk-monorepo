@@ -490,7 +490,8 @@
       "companyLinked": "Customer linked to the company.",
       "companyUnlinked": "Customer has no company now.",
       "companyLinkedMany": "Customer linked to the company, along with their other open tickets.",
-      "companyRenamed": "Company renamed."
+      "companyRenamed": "Company renamed.",
+      "domainRemoved": "Domain removed."
     },
     "roles": {
       "AGENT": "Agent",
@@ -649,6 +650,10 @@
       "renameOf": "Rename the company {company}",
       "renameTitle": "Rename {company}",
       "renameSubmit": "Save name",
+      "removeDomainOf": "Remove the domain {domain} from {company}",
+      "removeDomainTitle": "Remove {domain}",
+      "removeDomainSubmit": "Remove domain",
+      "removeDomainText": "New addresses of {domain} will no longer find {company}. Customers already in the company stay in it.",
       "addDomain": "Add domain",
       "addDomainOf": "Add a domain to {company}",
       "empty": {

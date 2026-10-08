@@ -73,6 +73,8 @@ export const companyDomainBody = z.object({ domain: z.string().min(1).max(512) }
 /** The customer is the ticket's (ADR-0041): the body never names a contact, which is personal data. */
 export const customerCompanyBody = z.object({ companyId: uuid.nullable(), includeOtherOpenTickets: z.boolean().optional() }).strict();
 export const companyParams = z.object({ companyId: uuid });
+/** A company and one of its domains in a path: the text is bounded here, what is a domain is the API's to say. */
+export const companyDomainParams = z.object({ companyId: uuid, domain: z.string().min(1).max(512) });
 
 /**
  * The administration of the platform (docs/04, ADR-0017): agents and API keys. Shape and bounds of the wire only; who may do it, never on oneself, the last platform admin and a taken identity are

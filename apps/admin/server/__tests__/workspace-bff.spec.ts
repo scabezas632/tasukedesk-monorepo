@@ -438,6 +438,7 @@ describe('the companies', () => {
   const cases = [
     ['creates a company', 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies', 201, { id: COMPANY }],
     ['renames a company', 'PUT', `/api/companies/${COMPANY}/name`, { name: 'Acme SA' }, `/v1/companies/${COMPANY}/name`, 204, undefined],
+    ['removes a domain from a company', 'DELETE', `/api/companies/${COMPANY}/domains/acme.test`, undefined, `/v1/companies/${COMPANY}/domains/acme.test`, 204, undefined],
     ['adds a domain to a company', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`, 204, undefined],
     ['links the customer of a ticket to a company', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
     ['links the customer and the other open tickets', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY, includeOtherOpenTickets: true }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
@@ -454,7 +455,7 @@ describe('the companies', () => {
     expect(call?.body).toEqual(body);
   });
 
-  it.each(cases)('%s: refuses a body with a field it does not know, without asking the API', async (_label, method, path, body) => {
+  it.each(cases.filter(([, , , body]) => body !== undefined))('%s: refuses a body with a field it does not know, without asking the API', async (_label, method, path, body) => {
     const response = await mutate(jar, method, path, { ...body, extra: true });
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
@@ -467,6 +468,7 @@ describe('the companies', () => {
     ['a domain with nothing in it', 'POST', `/api/companies/${COMPANY}/domains`, { domain: '' }],
     ['a domain over 512 characters', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'x'.repeat(513) }],
     ['a company that is not an id', 'POST', '/api/companies/acme/domains', { domain: 'acme.test' }],
+    ['a removal of a domain from a company that is not an id', 'DELETE', '/api/companies/acme/domains/acme.test', undefined],
     ['a rename with no name', 'PUT', `/api/companies/${COMPANY}/name`, {}],
     ['a rename to a name over 200 characters', 'PUT', `/api/companies/${COMPANY}/name`, { name: 'x'.repeat(201) }],
     ['a rename of a company that is not an id', 'PUT', '/api/companies/acme/name', { name: 'Acme' }],
@@ -485,6 +487,7 @@ describe('the companies', () => {
   it.each([
     ['COMPANY_ADMINISTRATION_NOT_ALLOWED', 403, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
     ['COMPANY_NAME_TAKEN', 409, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
+    ['COMPANY_NOT_FOUND', 404, 'DELETE', `/api/companies/${COMPANY}/domains/acme.test`, undefined, `/v1/companies/${COMPANY}/domains/acme.test`],
     ['COMPANY_NAME_TAKEN', 409, 'PUT', `/api/companies/${COMPANY}/name`, { name: 'Acme' }, `/v1/companies/${COMPANY}/name`],
     ['COMPANY_DOMAIN_TAKEN', 409, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`],
     ['FREE_EMAIL_DOMAIN_NOT_ALLOWED', 422, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'gmail.com' }, `/v1/companies/${COMPANY}/domains`],
@@ -667,6 +670,7 @@ describe('without a session', () => {
     ['POST', '/api/api-keys'],
     ['POST', '/api/companies'],
     ['PUT', `/api/companies/${COMPANY}/name`],
+    ['DELETE', `/api/companies/${COMPANY}/domains/acme.test`],
     ['PUT', `/api/tickets/${TICKET}/customer-company`],
     ['GET', `/api/tickets/${TICKET}/customer-open-tickets`],
     ['POST', `/api/products/${PRODUCT}/topics`],
