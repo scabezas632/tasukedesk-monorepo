@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '../components/ui/UiIcon.vue';
+import ShellAlerts from '../components/shell/ShellAlerts.vue';
+import { signOut } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 
 const { t, setLocale } = useI18n();
 const route = useRoute();
 const api = useApi();
 const { fetch: refreshSession } = useUserSession();
-const { agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
+const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 
 const menuOpen = ref(false);
 const menuButton = useTemplateRef<HTMLButtonElement>('menuButton');
@@ -18,16 +20,19 @@ function closeMenu(): void {
   menuButton.value?.focus();
 }
 
+const logoutFailed = ref(false);
 async function logout(): Promise<void> {
-  try {
-    await api('/api/auth/logout', { method: 'POST' });
-  } catch {
-    return; // a 401 already sent the user to /login; anything else leaves them where they are, still signed in
-  }
+  logoutFailed.value = false;
+  const result = await signOut(api);
+  if (result === 'failed') return void (logoutFailed.value = true); // still signed in: say so
+  if (result === 'ended') return; // a 401 already sent the user to /login
   clearTicketCache();
   await refreshSession(); // the server cleared the cookie; this drops the copy the client keeps
   await navigateTo('/login');
 }
+
+const workspaceError = computed<unknown>(() => me.error.value ?? products.error.value);
+const retryWorkspace = (): Promise<unknown> => Promise.all([me.refresh(), products.refresh()]);
 
 const currentProductName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 </script>
@@ -82,6 +87,11 @@ const currentProductName = computed(() => productList.value.find((product) => pr
       class="shell__main"
       tabindex="-1"
     >
+      <ShellAlerts
+        :workspace-error="workspaceError"
+        :logout-failed="logoutFailed"
+        @retry="retryWorkspace"
+      />
       <slot />
     </main>
   </div>

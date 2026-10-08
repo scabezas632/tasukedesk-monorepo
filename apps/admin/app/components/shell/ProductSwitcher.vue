@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { searchProducts } from '../../utils/navigation';
 import type { ProductRef } from '../../utils/navigation';
 import UiIcon from '../ui/UiIcon.vue';
@@ -16,6 +16,22 @@ const trigger = useTemplateRef<HTMLButtonElement>('trigger');
 
 const current = computed(() => props.products.find((product) => product.id === props.current));
 const found = computed(() => searchProducts(props.products, query.value));
+
+const root = useTemplateRef<HTMLElement>('root');
+const onPointerDown = (event: Event): void => {
+  if (open.value && !(event.target instanceof Node && root.value?.contains(event.target))) open.value = false;
+};
+const onKeyDown = (event: KeyboardEvent): void => {
+  if (open.value && event.key === 'Escape') close();
+};
+onMounted(() => {
+  document.addEventListener('pointerdown', onPointerDown);
+  document.addEventListener('keydown', onKeyDown);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onPointerDown);
+  document.removeEventListener('keydown', onKeyDown);
+});
 
 async function toggle(): Promise<void> {
   open.value = !open.value;
@@ -38,7 +54,10 @@ function choose(id: string): void {
 </script>
 
 <template>
-  <div class="switcher">
+  <div
+    ref="root"
+    class="switcher"
+  >
     <p
       v-if="products.length < 2"
       class="switcher__single"

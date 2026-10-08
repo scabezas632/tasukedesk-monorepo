@@ -194,7 +194,8 @@
       "change": "Cambiar"
     },
     "skip": "Saltar al contenido",
-    "menu": "Menú"
+    "menu": "Menú",
+    "logoutFailed": "No se pudo cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo."
   },
   "inbox": {
     "row": {

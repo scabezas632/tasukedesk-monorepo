@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 import ProductSwitcher from '../ProductSwitcher.vue';
 
@@ -62,5 +63,27 @@ describe('the product switcher', () => {
     const wrapper = mount(ProductSwitcher, { props: { products: [products[0]!], current: 'p1' } });
     expect(wrapper.find('button').exists()).toBe(false);
     expect(wrapper.text()).toContain('iBuilder');
+  });
+
+  it('closes when the pointer goes down outside of it, and when Escape is pressed anywhere', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('stays open when the pointer goes down inside of it', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    wrapper.get('input[type="search"]').element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(true);
+    wrapper.unmount();
   });
 });

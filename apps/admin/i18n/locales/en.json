@@ -194,7 +194,8 @@
       "change": "Change"
     },
     "skip": "Skip to content",
-    "menu": "Menu"
+    "menu": "Menu",
+    "logoutFailed": "Signing out failed. You are still signed in; try again."
   },
   "inbox": {
     "row": {
