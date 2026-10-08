@@ -257,6 +257,19 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         for (const size of [1, 2, 4]) expect(await walk('triage', size)).toEqual(all);
       });
 
+      // The keys of `priority` and `triage` can change while somebody pages (a message moves the last activity, a change of priority moves the rank), unlike the creation of the other
+      // sorts. A ticket then moves ahead of where the cursor is and can come again: pages are not a snapshot. This pins that behavior, so that a client dedupes by id and nobody counts on more.
+      it('lets a ticket that is answered while paging by triage come again in a later page, after the ones that kept waiting', async () => {
+        const [a, b, c] = [await seed({ minutes: 1, lastMessageAt: new Date(T0 + 10 * 60_000) }), await seed({ minutes: 2, lastMessageAt: new Date(T0 + 20 * 60_000) }), await seed({ minutes: 3, lastMessageAt: new Date(T0 + 30 * 60_000) })];
+        const first = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 1 });
+        expect(first.map((r) => r.id)).toEqual([a]); // the one that has waited longest
+        const [row] = first;
+        const stored = (await world.tickets.findById(a)).unwrap().toSnapshot();
+        expectOk(await world.tickets.save(Ticket.fromSnapshot({ ...stored, lastMessageAt: new Date(T0 + 60 * 60_000) }))); // answered: its last activity is now the latest
+        const rest = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 10, after: { createdAt: row?.lastMessageAt as Date, id: a, priorityRank: 2 } });
+        expect(rest.map((r) => r.id)).toEqual([b, c, a]); // it moved later, past the cursor, and it comes again
+      });
+
       it.each(['newest', 'oldest', 'priority'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once, whatever the size of the page', async (sort) => {
         await seedMixed();
         const all = (await world.reader.page({ scope: scopeOf(everyone), sort, limit: 50 })).map((r) => r.id);

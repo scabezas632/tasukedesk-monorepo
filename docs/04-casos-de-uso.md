@@ -180,7 +180,7 @@ mayúsculas; a lo sumo un ticket, si el agente lo ve), la **prioridad** (`priori
 bandeja del panel: por prioridad y, dentro de cada una, **el ticket que lleva más tiempo esperando primero**, es decir, la última actividad más antigua, el mismo «tiempo desde la última
 actividad» que muestra cada fila; el id desempata). Un mensaje manda al ticket detrás de los que siguen esperando, así que su posición bajo `triage` puede cambiar entre dos páginas
 (la clave de última actividad cambia, a diferencia de la de creación). Tiene índices propios por alcance (producto, equipo dueño y asignado) y la prioridad por SLA, en la Fase 4,
-lo reemplazará. La paginación es por cursor opaco (25 por página, de 1 a 100) y **cada orden tiene su propio
+lo reemplazará. **Las páginas de `priority` y de `triage` no son una foto:** sus claves cambian (un cambio de prioridad; un mensaje mueve la última actividad), así que un ticket que cambia mientras se pagina puede volver a aparecer en una página posterior o saltarse; el cliente muestra cada ticket una vez, por su id. `newest` y `oldest` siguen la creación, que nunca cambia. La paginación es por cursor opaco (25 por página, de 1 a 100) y **cada orden tiene su propio
 cursor**: uno de otro orden es 422 `INVALID_TICKET_QUERY` (`cursor`). Cada orden usa un índice (el de prioridad lleva un `priorityRank`
 derivado de la prioridad, porque un almacén no ordena las palabras así). Con `discarded=true` se listan los tickets **descartados** (ADR-0024) en vez de los que están en
 un flujo, con la misma visibilidad, los mismos filtros y órdenes, el estado que tenían (el filtro por categoría lee la que tenían) y `discard: { reason, discardedAt }` en cada

@@ -215,7 +215,7 @@ export const listTicketsQuerySchema = z.strictObject({
    * The order of the list. `newest` (the default) and `oldest` are by creation; `priority` is URGENT, HIGH, NORMAL, LOW and the newest first within each; `triage` is the order of
    * the inbox of the panel: URGENT to LOW and, within each priority, the ticket that has WAITED LONGEST first (the oldest last activity, the same time since the last activity that a
    * row shows), the id breaking a tie. A message sends a ticket behind the ones that keep waiting, so the position of a ticket under `triage` can change between two pages. Each
-   * sort has cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). SLA is not a sort yet (Phase 4: it will replace the wait).
+   * sort has cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). `priority` and `triage` follow values that change (a change of priority; a message moves the last activity), so a ticket that changes while somebody pages can come again in a later page or be skipped: the pages of those sorts are not a snapshot, and a client shows a ticket once by its id. `newest` and `oldest` follow the creation, which never changes. SLA is not a sort yet (Phase 4: it will replace the wait).
    */
   sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
   /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
