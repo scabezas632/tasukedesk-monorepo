@@ -17,15 +17,19 @@ interface Call {
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
 let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error };
+/** When set, the subject request waits for it (to refuse or accept after the agent has moved on). */
+let holdSubject: Promise<void> | undefined;
 let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
 
 /** The BFF as the component sees it: two tickets, one workflow, and a split that is recorded. */
 function installApi(): void {
   calls = [];
   failing = {};
+  holdSubject = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }) };
   const api = vi.fn((url: string, options?: { method?: string }) => {
     calls.push({ url, method: options?.method ?? 'GET' });
+    if (url.endsWith('/subject') && holdSubject !== undefined) return holdSubject.then(() => (failing.subject === undefined ? undefined : Promise.reject(failing.subject)));
     if (url.endsWith('/subject') && failing.subject !== undefined) return Promise.reject(failing.subject);
     if (url.endsWith('/company') && failing.company !== undefined) return Promise.reject(failing.company);
     const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
@@ -210,6 +214,33 @@ describe('linking the customer to a company', () => {
     await flushPromises();
     expect((dialogEl(wrapper).element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
+  });
+});
+
+describe('a subject change that ends after the agent moved to another ticket', () => {
+  it('does not close the editor of the new ticket when it went through, nor show its refusal there when it was refused', async () => {
+    for (const outcome of ['accepted', 'refused'] as const) {
+      installApi();
+      await cache.get('tk2');
+      let finish: () => void = () => undefined;
+      holdSubject = new Promise<void>((resolve) => (finish = resolve));
+      if (outcome === 'refused') failing = { subject: Object.assign(new Error('refused'), { statusCode: 403, data: { data: { code: 'SUBJECT_CHANGE_NOT_ALLOWED' } } }) };
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      await wrapper.get('[data-part="edit-subject"]').trigger('click');
+      await wrapper.get('input').setValue('Asunto del primero');
+      await wrapper.get('form').trigger('submit');
+      await wrapper.setProps({ ticketId: 'tk2' });
+      await flushPromises();
+      await wrapper.get('[data-part="edit-subject"]').trigger('click');
+      await wrapper.get('input').setValue('Asunto del segundo');
+      finish();
+      await flushPromises();
+      expect(wrapper.find('input').exists(), outcome).toBe(true); // the editor in front of the agent is theirs, and stays open with its draft
+      expect((wrapper.get('input').element as HTMLInputElement).value, outcome).toBe('Asunto del segundo');
+      expect(wrapper.find('[data-part="subject-error"]').exists(), outcome).toBe(false);
+      wrapper.unmount();
+    }
   });
 });
 

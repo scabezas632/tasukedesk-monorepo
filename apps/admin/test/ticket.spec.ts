@@ -72,7 +72,14 @@ test.describe('the ticket', () => {
 
     await signIn(page, second);
     await expect(page.getByTestId('agent-name')).toHaveText('Barbara Liskov');
-    await page.goto(`/inbox/${id}`);
+    // Opening the first agent's ticket by the router, not by a reload (a reload empties the memory by itself, which made the old check prove nothing): the second agent is told it does not
+    // exist, and nothing of it is on screen. What the client forgets between two agents is pinned by the unit tests of `trackAgent` and `forgetAgentData`: the sign-in is a cross-site
+    // navigation that reloads the page, so a browser test cannot observe the in-memory caches of the first agent.
+    await page.evaluate((path) => {
+      const app = (document.querySelector('#__nuxt') as unknown as { __vue_app__: { config: { globalProperties: { $router: { push: (to: string) => unknown } } } } }).__vue_app__;
+      void app.config.globalProperties.$router.push(path);
+    }, `/inbox/${id}`);
+    await expect(page).toHaveURL(new RegExp(`/inbox/${id}$`));
     for (const secret of ['Asunto que solo ve el primer agente', number, world.agent.displayName]) await expect(page.getByText(secret)).toHaveCount(0);
   });
 

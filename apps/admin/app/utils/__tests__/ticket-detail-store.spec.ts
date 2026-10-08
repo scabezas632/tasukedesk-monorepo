@@ -301,6 +301,36 @@ describe('a change that ends after the agent moved to another ticket', () => {
   });
 });
 
+describe('a change whose fresh read afterwards fails', () => {
+  it('still says it went through and tells the list; the ticket on screen stays as it was until the next refresh', async () => {
+    const { store, api, notify, changed } = setup();
+    await store.open('t1');
+    api.mockResolvedValueOnce(undefined); // the change
+    api.mockRejectedValueOnce(problem('API_UNREACHABLE')); // the read after it
+    expect(await store.addNote('Pedir logs')).toBe(true);
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.noteAdded' });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(store.state.failure).toBeUndefined();
+    expect(store.state.ticket?.number).toBe('IBU-1');
+    expect(store.state.busy).toBe(false);
+  });
+
+  it('puts the fresh ticket of the one asked for on screen only while it is still the open one', async () => {
+    const ctx = setup();
+    await ctx.store.open('t1');
+    let release: (value: AgentTicketView) => void = () => undefined;
+    ctx.api.mockResolvedValueOnce(undefined); // the change
+    ctx.api.mockImplementationOnce((() => new Promise<AgentTicketView>((resolve) => (release = resolve)))); // the slow read after it
+    const changing = ctx.store.addNote('x');
+    await Promise.resolve();
+    ctx.serve(view({ id: 't2', number: 'IBU-2' }));
+    await ctx.store.open('t2');
+    release(view({ id: 't1', number: 'IBU-OLD-ONE' }));
+    await changing;
+    expect(ctx.store.state.ticket?.number).toBe('IBU-2');
+  });
+});
+
 describe('a refusal the screen shows where it was asked', () => {
   it('keeps the code of a refused subject change in state and does not make a toast of it', async () => {
     const { store, api, notify } = setup();

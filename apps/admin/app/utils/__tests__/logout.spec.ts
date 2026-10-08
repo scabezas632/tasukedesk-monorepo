@@ -22,15 +22,16 @@ describe('signing out', () => {
 // F48: whatever way the session ended, the copy the client keeps of it is refreshed before the login page, or the auth middleware sends the user straight back.
 describe('leaving the panel', () => {
   type ApiFn = (url: string, options: { method: 'POST' }) => Promise<unknown>;
-  const deps = (api: ApiFn) => {
+  const deps = (api: ApiFn, options: { path?: string; refresh?: () => Promise<unknown> } = {}) => {
     const calls: string[] = [];
     return {
       calls,
       deps: {
         api: (url: string, options: { method: 'POST' }) => (calls.push('api'), api(url, options)),
         forgetAgentData: () => void calls.push('clear'),
-        refreshSession: () => (calls.push('refresh'), Promise.resolve()),
+        refreshSession: () => (calls.push('refresh'), options.refresh?.() ?? Promise.resolve()),
         navigate: (path: string) => (calls.push(`go ${path}`), Promise.resolve()),
+        currentPath: () => options.path ?? '/inbox',
       },
     };
   };
@@ -43,6 +44,18 @@ describe('leaving the panel', () => {
 
   it('does the same when the session had already ended (a 401): the cached session is refreshed, not trusted', async () => {
     const { calls, deps: d } = deps(vi.fn<ApiFn>().mockRejectedValue({ statusCode: 401 }));
+    expect(await leavePanel(d)).toBe('left');
+    expect(calls).toEqual(['api', 'clear', 'refresh', 'go /login']);
+  });
+
+  it('does not navigate a second time when the answer of the BFF already sent the user to the login page (the interceptor of a 401 does)', async () => {
+    const { calls, deps: d } = deps(vi.fn<ApiFn>().mockRejectedValue({ statusCode: 401 }), { path: '/login' });
+    expect(await leavePanel(d)).toBe('left');
+    expect(calls).toEqual(['api', 'clear', 'refresh']);
+  });
+
+  it('still goes to the login page, and does not throw, when the client cannot re-read its session: the server ended it, which is what matters', async () => {
+    const { calls, deps: d } = deps(vi.fn<ApiFn>().mockResolvedValue(undefined), { refresh: () => Promise.reject(new Error('offline')) });
     expect(await leavePanel(d)).toBe('left');
     expect(calls).toEqual(['api', 'clear', 'refresh', 'go /login']);
   });

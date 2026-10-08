@@ -36,11 +36,47 @@ describe('forgetting the data of an agent when the agent changes', () => {
   });
 });
 
+// What clearing the client's data does to the NEW agent's own data: the identity of B is itself keyed data, so a clear when B shows up wipes B's own, and B has to be read again.
+describe('reading the new agent again after the data of the old one was forgotten', () => {
+  it('reads again once, and only, when another agent shows up in place of the first', () => {
+    const clear = vi.fn();
+    const reload = vi.fn();
+    const tracker = trackAgent(clear, reload);
+    tracker.seen('agent-a');
+    expect(reload).not.toHaveBeenCalled(); // the first agent of the window: nothing was cleared
+    tracker.seen('agent-b');
+    expect(clear).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('does not take the echo of its own clear (the identity read as empty) for the session ending, which would clear what was just read again', () => {
+    const clear = vi.fn();
+    const reload = vi.fn();
+    const tracker = trackAgent(clear, reload);
+    tracker.seen('agent-a');
+    tracker.seen('agent-b'); // clears; B's own identity goes with it
+    tracker.seen(undefined); // the echo
+    expect(clear).toHaveBeenCalledOnce();
+    tracker.seen('agent-b'); // read again
+    expect(clear).toHaveBeenCalledOnce();
+    tracker.seen(undefined); // now the session really ends
+    expect(clear).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not read anything again when the session ended: there is nobody to read', () => {
+    const reload = vi.fn();
+    const tracker = trackAgent(vi.fn(), reload);
+    tracker.seen('agent-a');
+    tracker.seen(undefined);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
 describe('forgetting the data of an agent when the session ends', () => {
   it('on a logout and then a sign-in as another agent, the cached ticket of the first one is gone', async () => {
     const { cache } = await cacheWithTicketOfA();
     const api = vi.fn().mockResolvedValue(undefined);
-    await leavePanel({ api, forgetAgentData: () => cache.clear(), refreshSession: () => Promise.resolve(), navigate: () => undefined });
+    await leavePanel({ api, forgetAgentData: () => cache.clear(), refreshSession: () => Promise.resolve(), navigate: () => undefined, currentPath: () => '/inbox' });
     expect(cache.peek('tk1')).toBeUndefined();
   });
 

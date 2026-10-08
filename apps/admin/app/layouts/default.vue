@@ -12,8 +12,8 @@ const api = useApi();
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 
-// Another agent in this window (or none) means the data of the one before must go.
-const agentTracker = trackAgent(forgetAgentData);
+// Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
+const agentTracker = trackAgent(forgetAgentData, () => void refreshNuxtData());
 watch(() => agent.value?.id, (id) => agentTracker.seen(id), { immediate: true });
 
 const menuOpen = ref(false);
@@ -28,7 +28,7 @@ function closeMenu(): void {
 const logoutFailed = ref(false);
 async function logout(): Promise<void> {
   logoutFailed.value = false;
-  const result = await leavePanel({ api, forgetAgentData, refreshSession, navigate: (path) => navigateTo(path) });
+  const result = await leavePanel({ api, forgetAgentData, refreshSession, navigate: (path) => navigateTo(path), currentPath: () => route.path });
   if (result === 'stayed') logoutFailed.value = true; // still signed in: say so
 }
 
