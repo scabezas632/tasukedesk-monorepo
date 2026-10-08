@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { adminConfigReferencesWorkspace, forbiddenDependencies } from '../dependency-rules.mjs';
+
+const TOOLS = ['dev-idp'];
+
+describe('forbiddenDependencies', () => {
+  it.each([
+    ['a dependency', { dependencies: { 'dev-idp': 'workspace:*' } }],
+    ['a devDependency', { devDependencies: { 'dev-idp': 'workspace:*' } }],
+    ['a peerDependency', { peerDependencies: { 'dev-idp': '*' } }],
+  ])('refuses a development tool as %s of an app', (_label, pkg) => {
+    expect(forbiddenDependencies('apps/api/package.json', pkg, TOOLS)).toEqual([
+      'apps/api/package.json depends on the development tool dev-idp (tools/ packages never ship in apps/ or packages/)',
+    ]);
+  });
+
+  it('refuses a development tool as a dependency of a package', () => {
+    expect(forbiddenDependencies('packages/sdk/package.json', { devDependencies: { 'dev-idp': 'workspace:*' } }, TOOLS)).toHaveLength(1);
+  });
+
+  it('lets the tools and the root manifest alone', () => {
+    expect(forbiddenDependencies('tools/dev-idp/package.json', { dependencies: { jose: 'catalog:' } }, TOOLS)).toEqual([]);
+    expect(forbiddenDependencies('package.json', { devDependencies: { turbo: '2.0.0' } }, TOOLS)).toEqual([]);
+  });
+
+  it('allows the admin exactly one workspace dependency, @tasuke/sdk', () => {
+    const ok = { dependencies: { '@tasuke/sdk': 'workspace:*', nuxt: '~4.5.1' } };
+    expect(forbiddenDependencies('apps/admin/package.json', ok, TOOLS)).toEqual([]);
+  });
+
+  it.each([
+    ['another @tasuke package', { dependencies: { '@tasuke/contracts': 'workspace:*' } }, '@tasuke/contracts'],
+    ['a workspace: range of any name', { devDependencies: { other: 'workspace:^' } }, 'other'],
+  ])('refuses %s in the admin', (_label, pkg, name) => {
+    expect(forbiddenDependencies('apps/admin/package.json', pkg, TOOLS)).toEqual([
+      `apps/admin/package.json must depend only on @tasuke/sdk among workspace packages, found ${name}`,
+    ]);
+  });
+
+  it('does not apply the admin rule to the api', () => {
+    expect(forbiddenDependencies('apps/api/package.json', { dependencies: { '@tasuke/contracts': 'workspace:*' } }, TOOLS)).toEqual([]);
+  });
+});
+
+describe('adminConfigReferencesWorkspace', () => {
+  it.each([
+    ['another @tasuke package', "extends: ['@tasuke/contracts']"],
+    ['a path into packages/', "alias: { x: '../../packages/contracts/src' }"],
+    ['a path into apps/', "alias: { x: '../../apps/api/src' }"],
+  ])('detects %s', (_label, source) => {
+    expect(adminConfigReferencesWorkspace(source)).toBe(true);
+  });
+
+  it('accepts a config that mentions only @tasuke/sdk', () => {
+    expect(adminConfigReferencesWorkspace("export default defineNuxtConfig({ build: { transpile: ['@tasuke/sdk'] } })")).toBe(false);
+  });
+});

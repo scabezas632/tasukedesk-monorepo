@@ -139,8 +139,12 @@ login into a verified `ExternalIdentity { provider, subject, email }`.
   1. Panel redirects to the product's `/tasuke/sso?state=...`.
   2. The logged-in product backend signs a JWT (`iss` = product, `aud` = `tasuke-agent`,
      `sub`, `email`, `jti`, `exp` ≤ 60 s) and redirects to the panel callback.
-  3. Nuxt server sends it to the API, which verifies signature (product JWKS), audience,
-     expiry, `state`, and that the `jti` was not used before.
+  3. Nuxt server checks `state` against its sealed cookie and sends the token to the API, which
+     verifies signature (product JWKS), issuer, audience and expiry. The API does NOT yet
+     store `jti` values nor cap the token lifetime: the product must issue <= 60 s tokens.
+  The handoff reaches the panel as an auto-submitting HTML form POST (OIDC `form_post`; fields
+  `state`, `subject_token`), never a token in a query string. Full contract: docs/09. In local
+  development and CI `tools/dev-idp` plays the product (dev/CI only; `apps/*` never depend on it).
 
 Rules:
 - An `Agent` must exist, be active and have the identity linked

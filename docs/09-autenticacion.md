@@ -21,6 +21,45 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
   un segundo proveedor OIDC. Si no, se usa un traspaso firmado: el panel redirige al
   producto, el producto firma un JWT de un solo uso (60 s, audiencia `tasuke-agent`) y
   redirige de vuelta; la API valida firma, audiencia, expiración y que no se haya usado antes.
+### Contrato del traspaso del puente de usuarios
+
+Es lo que debe implementar un producto para ser proveedor de agentes sin exponer OIDC (y lo que imita `tools/dev-idp` en desarrollo y CI). El panel (BFF) y el producto
+nunca se hablan servidor a servidor: el navegador del agente lleva el traspaso.
+
+1. **Inicio.** El BFF crea un `state` aleatorio (al menos 128 bits, solo caracteres `A-Z a-z 0-9 . _ ~ -`, hasta 256), lo guarda en una cookie sellada de vida corta y redirige
+   el navegador a `GET <ssoUrl>?state=<state>&redirect_uri=<callback del panel>`. `ssoUrl` es la dirección del producto (en la configuración del panel; nunca viene del navegador).
+2. **Sesión del producto.** El producto exige que el agente tenga sesión en él. Debe aceptar solo `redirect_uri` de una lista cerrada (la dirección del callback del panel de cada
+   entorno): nunca reflejar una dirección arbitraria. Si no la reconoce, responde 400 y no firma nada.
+3. **Token.** El producto firma un JWT con asimetría (`ES256`, `RS256` o `EdDSA`; nunca `none` ni HMAC) con estas claims: `iss` (el emisor configurado en la API, exacto), `aud` =
+   `tasuke-agent`, `sub` (identificador estable del usuario en el producto, hasta 255 caracteres), `email`, `jti` (único por token), `iat` y `exp`, con `exp - iat` de **60 segundos
+   como máximo**. Publica sus claves públicas en un JWKS (`jwksUri`, con `kid`).
+4. **Entrega por `form_post`.** El producto responde una página HTML con un formulario que se envía solo por `POST` a `redirect_uri` con dos campos, `state` y `subject_token`
+   (el JWT), y un botón dentro de `<noscript>`. El token **no** viaja en la query string (acabaría en logs, cabeceras `Referer` y el historial). La página lleva
+   `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y una CSP que limita `form-action` al origen del callback.
+5. **Callback del panel.** El BFF recibe el `POST`, exige que `state` coincida con el de su cookie (y la borra, de un solo uso), y envía `subject_token` a
+   `POST /v1/auth/sessions` (ADR-0040). La API verifica firma contra el JWKS del proveedor configurado, emisor, audiencia `tasuke-agent`, expiración y que exista `sub`; después
+   exige un agente activo con esa identidad vinculada (proveedor + `sub`).
+
+Lo que **hoy no comprueba la API** y es responsabilidad de cada parte: que `state` coincida (lo hace el BFF), que el `jti` no se haya usado antes y que la vida del token sea de 60 segundos
+como máximo (la API acepta cualquier `exp` futuro). Hasta que la API guarde los `jti` usados, un token robado dentro de su vida puede abrir una sesión: por eso el producto debe emitirlo
+con 60 segundos como máximo y entregarlo solo por el `POST` descrito. La API no lee `email` (la identidad es proveedor + `sub`).
+
+Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }`, y una entrada en la lista de
+proveedores del panel (nombre, etiqueta y `ssoUrl`).
+
+### Proveedor de desarrollo (`tools/dev-idp`)
+
+Paquete privado solo para desarrollo y CI: imita al producto del contrato anterior para entrar al panel en local y en Playwright. Ninguna app ni paquete puede depender de él
+(`pnpm check:boundaries` lo comprueba) y por tanto no forma parte de sus builds. Genera sus claves ES256 en memoria en cada arranque, no lee la base de datos de Tasuke y
+solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`; el `POST` del selector exige su propio origen.
+
+- Arranque: `corepack pnpm --filter dev-idp dev`. Escucha en `127.0.0.1:${DEV_IDP_PORT}` (por defecto 4010).
+- Variables (solo nombres): `DEV_IDP_PORT`, `DEV_IDP_ISSUER` (opcional; por defecto `http://127.0.0.1:<puerto>`), `DEV_IDP_IDENTITIES` (opcional; JSON `[{ label, subject, email }]` con
+  identidades listas para elegir junto a la entrada libre).
+- En la API: una entrada de `AGENT_IDENTITY_PROVIDERS` con `name` `dev-idp`, `issuer` igual al emisor, `jwksUri` `<emisor>/.well-known/jwks.json` y `audience` `tasuke-agent`. El agente que
+  entra debe existir y tener vinculada la identidad (`dev-idp` + el `sub` elegido); para el administrador inicial, el propio arranque de la API (`BOOTSTRAP_ADMIN_*`) con proveedor
+  `dev-idp` y el mismo `sub`.
+
 - El agente debe existir, estar activo y tener la identidad vinculada en Tasuke Desk antes de
   poder entrar; no hay autoaprovisionamiento. Lo crea un administrador de plataforma
   (`PLATFORM_ADMIN`). Un agente puede tener varias identidades vinculadas, lo que permite

@@ -1,0 +1,36 @@
+// Workspace dependency rules that the lint config cannot see (monorepo skill, boundaries.md; ADR-0009).
+// Pure functions: tools/check-boundaries.mjs reads the manifests and prints what these return.
+
+const ADMIN_MANIFEST = 'apps/admin/package.json';
+const ADMIN_ALLOWED_WORKSPACE_DEPENDENCY = '@tasuke/sdk';
+
+const dependenciesOf = (pkg) => ({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies });
+
+/**
+ * Violations for one manifest.
+ * - Nothing under apps/ or packages/ may depend on a package that lives in tools/ (development and CI only: dev-idp must not ship).
+ * - apps/admin is an external consumer: its only workspace dependency is @tasuke/sdk.
+ */
+export function forbiddenDependencies(manifestPath, pkg, toolPackageNames) {
+  const deps = dependenciesOf(pkg);
+  const violations = [];
+  if (manifestPath.startsWith('apps/') || manifestPath.startsWith('packages/')) {
+    for (const tool of toolPackageNames) {
+      if (tool in deps) violations.push(`${manifestPath} depends on the development tool ${tool} (tools/ packages never ship in apps/ or packages/)`);
+    }
+  }
+  if (manifestPath === ADMIN_MANIFEST) {
+    for (const [name, range] of Object.entries(deps)) {
+      const inWorkspace = name.startsWith('@tasuke/') || String(range).startsWith('workspace:');
+      if (inWorkspace && name !== ADMIN_ALLOWED_WORKSPACE_DEPENDENCY) {
+        violations.push(`${manifestPath} must depend only on ${ADMIN_ALLOWED_WORKSPACE_DEPENDENCY} among workspace packages, found ${name}`);
+      }
+    }
+  }
+  return violations;
+}
+
+/** True when the Nuxt config of the admin names another workspace (extends, modules, aliases). */
+export function adminConfigReferencesWorkspace(source) {
+  return /@tasuke\/(?!sdk\b)/.test(source) || /\.\.\/\.\.\/(?:packages|apps)\//.test(source);
+}
