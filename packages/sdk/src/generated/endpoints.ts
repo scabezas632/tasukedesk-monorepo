@@ -151,7 +151,7 @@ export const getAgentsGetUrl = (id: string,) => {
 
 
 
-  return `/v1/agents/${id}`
+  return `/v1/agents/${encodeURIComponent(String(id))}`
 }
 
 export const agentsGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Agent> => {
@@ -172,7 +172,7 @@ export const getAgentsDeactivateUrl = (id: string,) => {
 
 
 
-  return `/v1/agents/${id}/deactivation`
+  return `/v1/agents/${encodeURIComponent(String(id))}/deactivation`
 }
 
 export const agentsDeactivate = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
@@ -193,7 +193,7 @@ export const getAgentsLinkIdentityUrl = (id: string,) => {
 
 
 
-  return `/v1/agents/${id}/identities`
+  return `/v1/agents/${encodeURIComponent(String(id))}/identities`
 }
 
 export const agentsLinkIdentity = async (id: string,
@@ -229,7 +229,7 @@ export const getAgentsUnmarkPlatformAdminUrl = (id: string,) => {
 
 
 
-  return `/v1/agents/${id}/platform-admin`
+  return `/v1/agents/${encodeURIComponent(String(id))}/platform-admin`
 }
 
 export const agentsUnmarkPlatformAdmin = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
@@ -250,7 +250,7 @@ export const getAgentsMarkPlatformAdminUrl = (id: string,) => {
 
 
 
-  return `/v1/agents/${id}/platform-admin`
+  return `/v1/agents/${encodeURIComponent(String(id))}/platform-admin`
 }
 
 export const agentsMarkPlatformAdmin = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
@@ -272,7 +272,7 @@ export const getAgentsRevokeRoleUrl = (id: string,
 
 
 
-  return `/v1/agents/${id}/roles/${productId}`
+  return `/v1/agents/${encodeURIComponent(String(id))}/roles/${encodeURIComponent(String(productId))}`
 }
 
 export const agentsRevokeRole = async (id: string,
@@ -295,7 +295,7 @@ export const getAgentsGrantRoleUrl = (id: string,
 
 
 
-  return `/v1/agents/${id}/roles/${productId}`
+  return `/v1/agents/${encodeURIComponent(String(id))}/roles/${encodeURIComponent(String(productId))}`
 }
 
 export const agentsGrantRole = async (id: string,
@@ -395,7 +395,7 @@ export const getApiKeysRevokeUrl = (id: string,) => {
 
 
 
-  return `/v1/api-keys/${id}/revocation`
+  return `/v1/api-keys/${encodeURIComponent(String(id))}/revocation`
 }
 
 export const apiKeysRevoke = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
@@ -619,7 +619,7 @@ export const getCompaniesReadUrl = (companyId: string,) => {
 
 
 
-  return `/v1/companies/${companyId}`
+  return `/v1/companies/${encodeURIComponent(String(companyId))}`
 }
 
 export const companiesRead = async (companyId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Company> => {
@@ -640,7 +640,7 @@ export const getCompaniesAddDomainUrl = (companyId: string,) => {
 
 
 
-  return `/v1/companies/${companyId}/domains`
+  return `/v1/companies/${encodeURIComponent(String(companyId))}/domains`
 }
 
 export const companiesAddDomain = async (companyId: string,
@@ -830,7 +830,7 @@ export const getProductsGetUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}`
+  return `/v1/products/${encodeURIComponent(String(productId))}`
 }
 
 export const productsGet = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Product> => {
@@ -859,7 +859,7 @@ export const getProductAgentsListUrl = (productId: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/v1/products/${productId}/agents?${stringifiedParams}` : `/v1/products/${productId}/agents`
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/agents?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/agents`
 }
 
 export const productAgentsList = async (productId: string,
@@ -882,7 +882,7 @@ export const getContactsLinkCompanyUrl = (productId: string,
 
 
 
-  return `/v1/products/${productId}/contacts/${contactId}/company`
+  return `/v1/products/${encodeURIComponent(String(productId))}/contacts/${encodeURIComponent(String(contactId))}/company`
 }
 
 export const contactsLinkCompany = async (productId: string,
@@ -919,7 +919,7 @@ export const getProductsConfigureIdentityUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/customer-identity`
+  return `/v1/products/${encodeURIComponent(String(productId))}/customer-identity`
 }
 
 export const productsConfigureIdentity = async (productId: string,
@@ -955,7 +955,7 @@ export const getStatusesSetDefaultUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/default-new-status`
+  return `/v1/products/${encodeURIComponent(String(productId))}/default-new-status`
 }
 
 export const statusesSetDefault = async (productId: string,
@@ -991,7 +991,7 @@ export const getStatusesReadUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/statuses`
+  return `/v1/products/${encodeURIComponent(String(productId))}/statuses`
 }
 
 export const statusesRead = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<StatusCatalog> => {
@@ -1012,7 +1012,7 @@ export const getStatusesAddUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/statuses`
+  return `/v1/products/${encodeURIComponent(String(productId))}/statuses`
 }
 
 export const statusesAdd = async (productId: string,
@@ -1049,7 +1049,7 @@ export const getStatusesArchiveUrl = (productId: string,
 
 
 
-  return `/v1/products/${productId}/statuses/${statusId}/archive`
+  return `/v1/products/${encodeURIComponent(String(productId))}/statuses/${encodeURIComponent(String(statusId))}/archive`
 }
 
 export const statusesArchive = async (productId: string,
@@ -1072,7 +1072,7 @@ export const getStatusesRenameUrl = (productId: string,
 
 
 
-  return `/v1/products/${productId}/statuses/${statusId}/name`
+  return `/v1/products/${encodeURIComponent(String(productId))}/statuses/${encodeURIComponent(String(statusId))}/name`
 }
 
 export const statusesRename = async (productId: string,
@@ -1117,7 +1117,7 @@ export const getTeamsListUrl = (productId: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/v1/products/${productId}/teams?${stringifiedParams}` : `/v1/products/${productId}/teams`
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/teams?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/teams`
 }
 
 export const teamsList = async (productId: string,
@@ -1139,7 +1139,7 @@ export const getTeamsCreateUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/teams`
+  return `/v1/products/${encodeURIComponent(String(productId))}/teams`
 }
 
 export const teamsCreate = async (productId: string,
@@ -1183,7 +1183,7 @@ export const getTopicsListUrl = (productId: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/v1/products/${productId}/topics?${stringifiedParams}` : `/v1/products/${productId}/topics`
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/topics?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/topics`
 }
 
 export const topicsList = async (productId: string,
@@ -1205,7 +1205,7 @@ export const getTopicsAddUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/topics`
+  return `/v1/products/${encodeURIComponent(String(productId))}/topics`
 }
 
 export const topicsAdd = async (productId: string,
@@ -1249,7 +1249,7 @@ export const getWorkflowsListUrl = (productId: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/v1/products/${productId}/workflow-versions?${stringifiedParams}` : `/v1/products/${productId}/workflow-versions`
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/workflow-versions?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/workflow-versions`
 }
 
 export const workflowsList = async (productId: string,
@@ -1271,7 +1271,7 @@ export const getWorkflowsPublishUrl = (productId: string,) => {
 
 
 
-  return `/v1/products/${productId}/workflow-versions`
+  return `/v1/products/${encodeURIComponent(String(productId))}/workflow-versions`
 }
 
 export const workflowsPublish = async (productId: string,
@@ -1308,7 +1308,7 @@ export const getWorkflowsReadUrl = (productId: string,
 
 
 
-  return `/v1/products/${productId}/workflow-versions/${number}`
+  return `/v1/products/${encodeURIComponent(String(productId))}/workflow-versions/${encodeURIComponent(String(number))}`
 }
 
 export const workflowsRead = async (productId: string,
@@ -1330,7 +1330,7 @@ export const getTeamsGetUrl = (teamId: string,) => {
 
 
 
-  return `/v1/teams/${teamId}`
+  return `/v1/teams/${encodeURIComponent(String(teamId))}`
 }
 
 export const teamsGet = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Team> => {
@@ -1351,7 +1351,7 @@ export const getTeamsChangeLevelUrl = (teamId: string,) => {
 
 
 
-  return `/v1/teams/${teamId}/level`
+  return `/v1/teams/${encodeURIComponent(String(teamId))}/level`
 }
 
 export const teamsChangeLevel = async (teamId: string,
@@ -1387,7 +1387,7 @@ export const getTeamsAddMemberUrl = (teamId: string,) => {
 
 
 
-  return `/v1/teams/${teamId}/members`
+  return `/v1/teams/${encodeURIComponent(String(teamId))}/members`
 }
 
 export const teamsAddMember = async (teamId: string,
@@ -1424,7 +1424,7 @@ export const getTeamsRemoveMemberUrl = (teamId: string,
 
 
 
-  return `/v1/teams/${teamId}/members/${agentId}`
+  return `/v1/teams/${encodeURIComponent(String(teamId))}/members/${encodeURIComponent(String(agentId))}`
 }
 
 export const teamsRemoveMember = async (teamId: string,
@@ -1509,7 +1509,7 @@ export const getTicketsGetUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}`
+  return `/v1/tickets/${encodeURIComponent(String(id))}`
 }
 
 export const ticketsGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketView> => {
@@ -1530,7 +1530,7 @@ export const getTicketsAssignUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/assignee`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/assignee`
 }
 
 export const ticketsAssign = async (id: string,
@@ -1566,7 +1566,7 @@ export const getTicketsDiscardUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/discard`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/discard`
 }
 
 export const ticketsDiscard = async (id: string,
@@ -1602,7 +1602,7 @@ export const getTicketsAddMessageUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/messages`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/messages`
 }
 
 export const ticketsAddMessage = async (id: string,
@@ -1639,7 +1639,7 @@ export const getTicketsSplitUrl = (id: string,
 
 
 
-  return `/v1/tickets/${id}/messages/${messageId}/split`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/messages/${encodeURIComponent(String(messageId))}/split`
 }
 
 export const ticketsSplit = async (id: string,
@@ -1661,7 +1661,7 @@ export const getTicketsAddNoteUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/notes`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/notes`
 }
 
 export const ticketsAddNote = async (id: string,
@@ -1697,7 +1697,7 @@ export const getTicketsChangePriorityUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/priority`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/priority`
 }
 
 export const ticketsChangePriority = async (id: string,
@@ -1733,7 +1733,7 @@ export const getTicketsRestoreUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/restore`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/restore`
 }
 
 export const ticketsRestore = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketTransition> => {
@@ -1754,7 +1754,7 @@ export const getTicketsChangeSubjectUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/subject`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/subject`
 }
 
 export const ticketsChangeSubject = async (id: string,
@@ -1790,7 +1790,7 @@ export const getTicketsTransitionUrl = (id: string,) => {
 
 
 
-  return `/v1/tickets/${id}/transitions`
+  return `/v1/tickets/${encodeURIComponent(String(id))}/transitions`
 }
 
 export const ticketsTransition = async (id: string,
@@ -1826,7 +1826,7 @@ export const getTopicsArchiveUrl = (topicId: string,) => {
 
 
 
-  return `/v1/topics/${topicId}/archive`
+  return `/v1/topics/${encodeURIComponent(String(topicId))}/archive`
 }
 
 export const topicsArchive = async (topicId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
@@ -1847,7 +1847,7 @@ export const getTopicsRenameUrl = (topicId: string,) => {
 
 
 
-  return `/v1/topics/${topicId}/name`
+  return `/v1/topics/${encodeURIComponent(String(topicId))}/name`
 }
 
 export const topicsRename = async (topicId: string,
