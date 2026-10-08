@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { PRIORITIES, SORTS, STATUS_CATEGORIES, hasFilters, normalizeNumber } from '../../utils/ticket-query';
+import { PRIORITIES, STATUS_CATEGORIES, hasFilters, normalizeNumber } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
 import UiIcon from '../ui/UiIcon.vue';
@@ -166,15 +166,6 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :options="teams.map((team) => ({ value: team.id, label: team.name }))"
           :placeholder="t('inbox.filters.teamAll')"
           @update:model-value="change('teamId', $event)"
-        />
-        <UiSelect
-          id="filter-sort"
-          hide-label
-          compact
-          :label="t('inbox.filters.sort')"
-          :model-value="filters.sort"
-          :options="options(SORTS, (value) => t(`inbox.sort.${value}`))"
-          @update:model-value="emit('update:filters', { ...filters, sort: $event as Filters['sort'] })"
         />
       </div>
       <button

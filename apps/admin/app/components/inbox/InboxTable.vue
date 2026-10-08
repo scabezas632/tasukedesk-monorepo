@@ -140,7 +140,7 @@ const { t } = useI18n();
     padding: var(--space-1) var(--space-3);
   }
 
-  .inbox :deep(.row__band) {
+  .inbox :deep(.row > td.row__band) {
     grid-area: band;
     padding: 0;
   }
@@ -149,7 +149,7 @@ const { t } = useI18n();
     height: 100%;
   }
 
-  .inbox :deep(.row__ticket) {
+  .inbox :deep(.row > td.row__ticket) {
     grid-area: ticket;
     display: flex;
     gap: var(--space-2);
@@ -167,7 +167,7 @@ const { t } = useI18n();
     content: '· ';
   }
 
-  .inbox :deep(.row__assignee) {
+  .inbox :deep(.row > td.row__assignee) {
     grid-area: assignee;
     padding-top: var(--space-2);
     max-width: 9rem;
@@ -177,7 +177,7 @@ const { t } = useI18n();
     color: var(--color-ink-muted);
   }
 
-  .inbox :deep(.row__summary) {
+  .inbox :deep(.row > td.row__summary) {
     grid-area: summary;
   }
 
@@ -194,7 +194,7 @@ const { t } = useI18n();
     display: none;
   }
 
-  .inbox :deep(.row__people) {
+  .inbox :deep(.row > td.row__people) {
     grid-area: people;
     display: flex;
     gap: var(--space-2);

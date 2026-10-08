@@ -24,9 +24,9 @@ describe('the filter bar, in one compact row', () => {
     expect(make().get('input[type="search"]').attributes('placeholder')).toBe('MLS-1042');
   });
 
-  it('keeps every control named for assistive technology, while the name is only seen in the first option', () => {
+  it('keeps every control named for assistive technology, while the name is what the first option reads', () => {
     const wrapper = make();
-    for (const [id, name] of [['status', 'Estado'], ['assignee', 'Asignado a'], ['priority', 'Prioridad'], ['topic', 'Tema'], ['team', 'Equipo'], ['sort', 'Orden']] as const) {
+    for (const [id, name] of [['status', 'Estado'], ['assignee', 'Asignado a'], ['priority', 'Prioridad'], ['topic', 'Tema'], ['team', 'Equipo']] as const) {
       const label = wrapper.get(`label[for="filter-${id}"]`);
       expect(label.text()).toBe(name);
       expect(label.classes()).toContain('sr-only');
@@ -63,7 +63,7 @@ describe('the filter bar', () => {
   it('filters by status category, in words, and by nothing when the empty option is chosen', async () => {
     const wrapper = make();
     const select = wrapper.get('#filter-status');
-    expect(select.findAll('option').map((o) => o.text())).toEqual(['Estado: todos', 'Nuevo', 'Abierto', 'Esperando al cliente', 'En pausa', 'Resuelto', 'Cerrado']);
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Estado', 'Nuevo', 'Abierto', 'Esperando al cliente', 'En pausa', 'Resuelto', 'Cerrado']);
     await select.setValue('OPEN');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', status: 'OPEN' });
     await wrapper.setProps({ filters: { sort: 'newest', status: 'OPEN' } });
@@ -74,7 +74,7 @@ describe('the filter bar', () => {
   it('filters by assignee: me, unassigned or one agent', async () => {
     const wrapper = make();
     const select = wrapper.get('#filter-assignee');
-    expect(select.findAll('option').map((o) => o.text())).toEqual(['Asignado a: todos', 'Yo', 'Sin asignar', 'Ada Agent']);
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Asignado', 'Yo', 'Sin asignar', 'Ada Agent']);
     await select.setValue(A1);
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignee: A1 });
     await select.setValue('me');
@@ -95,10 +95,8 @@ describe('the filter bar', () => {
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', topicId: TOPIC });
     await wrapper.get('#filter-team').setValue(TEAM);
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', teamId: TEAM });
-    expect(wrapper.get('#filter-priority').findAll('option').map((o) => o.text())).toEqual(['Prioridad: todas', 'Urgente', 'Alta', 'Normal', 'Baja']);
-    await wrapper.get('#filter-sort').setValue('priority');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'priority' });
-    expect(wrapper.get('#filter-sort').findAll('option').map((o) => o.text())).toEqual(['Creación: más nuevos primero', 'Creación: más antiguos primero', 'Prioridad, luego más nuevos']);
+    expect(wrapper.get('#filter-priority').findAll('option').map((o) => o.text())).toEqual(['Prioridad', 'Urgente', 'Alta', 'Normal', 'Baja']);
+    expect(wrapper.find('#filter-sort').exists()).toBe(false); // sorting is not filtering: it lives beside the title
   });
 
   it('searches an exact ticket number, however it is typed', async () => {
