@@ -2,6 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { PublishWorkflowVersionRequest, TasukeClient } from '@tasuke/sdk';
+import { platformAdminClient } from './support/admin-api';
+import { message } from './support/messages';
+import { agent } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
@@ -103,5 +107,120 @@ test.describe('screenshots for design review', () => {
     await page.goto('/product/teams');
     await expect(page.getByRole('row').filter({ hasText: 'Mesa de ayuda' })).toBeVisible();
     await page.screenshot({ path: `${directory}config-teams-mobile.png`, fullPage: true });
+  });
+});
+
+const WIDE = { width: 1440, height: 900 } as const;
+const PHONE = { width: 390, height: 844 } as const;
+
+/** Takes the same screen on a desktop and on a phone (the whole page, so what is below the fold is seen too). */
+async function both(page: Page, name: string, ready: () => Promise<void>): Promise<void> {
+  await page.setViewportSize(WIDE);
+  await ready();
+  await page.screenshot({ path: `${directory}${name}.png` });
+  await page.setViewportSize(PHONE);
+  await ready();
+  await page.screenshot({ path: `${directory}${name}-mobile.png`, fullPage: true });
+}
+
+async function publishNext(admin: TasukeClient, productId: string, from: string, to: string): Promise<number> {
+  const catalog = await admin.statusesRead(productId);
+  const id = (name: string): string => catalog.statuses.find((status) => status.name === name)!.id;
+  const versions = await admin.workflowsList(productId);
+  const current = await admin.workflowsRead(productId, String(versions.items[0]!.number));
+  const request: PublishWorkflowVersionRequest = {
+    basedOnVersion: current.number,
+    transitions: [...current.transitions.map((t) => ({ fromStatusId: t.fromStatusId, toStatusId: t.toStatusId, conditions: t.conditions, validators: t.validators })), { fromStatusId: id(from), toStatusId: id(to) }],
+  };
+  return (await admin.workflowsPublish(productId, request)).number;
+}
+
+test.describe('screenshots of the workflow, the companies and the platform', () => {
+  test('the workflow: versions, editor, comparison and the conflict of two administrators, on a desktop and on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace();
+    await publishNext(world.asAgent, world.productId, 'Esperando cliente', 'Cerrado');
+    await page.setViewportSize(WIDE);
+    await signIn(page, world.agent);
+    const tab = (name: 'versions' | 'edit' | 'compare') => page.getByRole('tab', { name: message(`config.workflow.tabs.${name}`) });
+    const open = async (name: 'versions' | 'edit' | 'compare'): Promise<void> => {
+      await page.goto('/product/workflow');
+      await expect(page.getByRole('heading', { level: 1, name: message('config.workflow.title') })).toBeVisible();
+      await tab(name).click();
+    };
+
+    await both(page, 'workflow-versions', async () => {
+      await open('versions');
+      await expect(page.locator('tr[data-version="2"]')).toBeVisible();
+    });
+
+    await both(page, 'workflow-compare', async () => {
+      await open('compare');
+      await page.getByRole('combobox', { name: message('config.workflow.compare.left') }).selectOption('1');
+      await expect(page.locator('tr[data-kind="added"]')).toHaveCount(1);
+    });
+
+    await page.setViewportSize(WIDE);
+    await open('edit');
+    await page.getByRole('button', { name: message('config.workflow.editor.addStepFrom', { status: 'Nuevo' }) }).click();
+    const form = page.getByRole('dialog');
+    const target = form.getByLabel(message('config.workflow.step.target'));
+    await target.selectOption((await target.locator('option', { hasText: /^Resuelto \(/ }).getAttribute('value')) ?? '');
+    await page.screenshot({ path: `${directory}workflow-step-dialog.png` });
+    await form.getByRole('button', { name: message('config.workflow.step.submitAdd') }).click();
+    await expect(page.locator('[data-part="changes"]')).toContainText('1');
+    await page.screenshot({ path: `${directory}workflow-edit.png` });
+    await page.setViewportSize(PHONE);
+    await page.screenshot({ path: `${directory}workflow-edit-mobile.png`, fullPage: true });
+    await page.setViewportSize(WIDE);
+
+    await publishNext(world.asAgent, world.productId, 'Nuevo', 'Cerrado');
+    await page.locator('[data-part="publish"]').click();
+    await expect(page.locator('[data-part="conflict"]')).toBeVisible();
+    await page.screenshot({ path: `${directory}workflow-conflict.png` });
+    await page.setViewportSize(PHONE);
+    await page.screenshot({ path: `${directory}workflow-conflict-mobile.png`, fullPage: true });
+  });
+
+  test('the companies, the agents and the API keys of the platform, on a desktop and on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const admin = await platformAdminClient();
+    for (const name of ['Constructora Andes', 'Inmobiliaria Sur', 'Ingeniería del Norte']) {
+      const { id } = await admin.companiesCreate({ name: `${name} ${Date.now().toString(36).slice(-4)}` });
+      await admin.companiesAddDomain(id, { domain: `${name.split(' ')[0]!.toLowerCase()}-${Date.now().toString(36).slice(-5)}.test` });
+    }
+    const world = await seedWorkspace();
+    const { id: other } = await admin.agentsRegister({ displayName: 'Barbara Liskov' });
+    await admin.agentsLinkIdentity(other, { provider: agent.provider, subject: `shot-${Date.now().toString(36)}` });
+    await admin.agentsGrantRole(other, world.productId, { role: 'SUPERVISOR' });
+    await admin.apiKeysCreate({ label: 'Backoffice', productId: world.productId, scopes: ['tickets:create', 'tickets:read'] });
+    await page.setViewportSize(WIDE);
+    await signIn(page, agent);
+
+    await both(page, 'companies', async () => {
+      await page.goto('/companies');
+      await expect(page.getByRole('heading', { level: 1, name: message('config.companies.title') })).toBeVisible();
+      await expect(page.getByRole('row').nth(1)).toBeVisible();
+    });
+    await both(page, 'platform-agents', async () => {
+      await page.goto('/platform/agents');
+      await expect(page.getByRole('row').filter({ hasText: 'Barbara Liskov' }).first()).toBeVisible();
+    });
+    await both(page, 'platform-keys', async () => {
+      await page.goto('/platform/api-keys');
+      await expect(page.getByRole('row').filter({ hasText: 'Backoffice' }).first()).toBeVisible();
+    });
+
+    await page.setViewportSize(WIDE);
+    await page.getByRole('button', { name: message('platform.keys.create') }).click();
+    await page.getByRole('dialog').getByLabel(message('platform.keys.labelLabel')).fill('Nueva integración');
+    await page.getByRole('dialog').getByLabel(message('platform.keys.productLabel')).selectOption({ label: `Producto ${world.prefix}` });
+    await page.getByRole('dialog').getByLabel(message('platform.keys.scope.tickets:create')).check();
+    await page.screenshot({ path: `${directory}platform-keys-create.png` });
+    await page.getByRole('dialog').getByRole('button', { name: message('platform.keys.createSubmit') }).click();
+    await expect(page.getByRole('dialog', { name: message('platform.keys.secret.title') })).toBeVisible();
+    await page.screenshot({ path: `${directory}platform-keys-secret.png` });
+    await page.setViewportSize(PHONE);
+    await page.screenshot({ path: `${directory}platform-keys-secret-mobile.png` });
   });
 });

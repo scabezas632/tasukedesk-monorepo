@@ -117,7 +117,7 @@ async function tryClose(): Promise<void> {
 }
 
 .secret__field {
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
   min-width: 0;
   min-height: var(--tap);
   padding: 0 var(--space-3);
