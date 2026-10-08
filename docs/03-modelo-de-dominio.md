@@ -41,6 +41,7 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
 
 - `priority`: enumeración fija `LOW`, `NORMAL` (por defecto), `HIGH`, `URGENT`; no es configurable
   por producto, porque las metas de SLA se definen por prioridad (ADR-0019).
+  La cambia la mesa de ayuda (los miembros del equipo dueño) con `PUT /v1/tickets/:id/priority`; el conjunto es fijo, el valor de cada ticket no. El cliente no la ve.
 - `topicId`: **tema** (`Topic`) del ticket, una lista plana por producto (ej. "Facturación",
   "Acceso"), opcional al crear. Lo administra `PRODUCT_ADMIN` y un tema en uso se archiva, no se
   borra. No es la categoría de estado (`StatusCategory`).

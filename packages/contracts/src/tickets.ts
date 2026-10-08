@@ -163,6 +163,13 @@ export type TicketTransition = z.infer<typeof ticketTransitionSchema>;
  * internal: the customer's view of the ticket does not carry a subject (golden rule 2).
  */
 export const changeTicketSubjectRequestSchema = z.strictObject({ subject: subject.nullable() }).meta({ id: 'ChangeTicketSubjectRequest' });
+
+/**
+ * `PUT /v1/tickets/:id/priority` (A7): the help desk sets how urgent the ticket is. One of the fixed priorities of ADR-0020 (a ticket always has one: there is no `null`). STRICT:
+ * the rank the sort uses is the system's, derived from the priority, and nothing else rides along.
+ */
+export const changeTicketPriorityRequestSchema = z.strictObject({ priority }).meta({ id: 'ChangeTicketPriorityRequest' });
+export type ChangeTicketPriorityRequest = z.infer<typeof changeTicketPriorityRequestSchema>;
 export type ChangeTicketSubjectRequest = z.infer<typeof changeTicketSubjectRequestSchema>;
 
 /**

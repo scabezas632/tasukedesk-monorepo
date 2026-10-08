@@ -20,6 +20,7 @@ const valid = {
   'ticketing.ticket-discarded': { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS },
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
+  'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
@@ -143,6 +144,22 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     expect(schema.safeParse(valid['ticketing.ticket-subject-changed']).success).toBe(true);
     expect(schema.safeParse({ ...valid['ticketing.ticket-subject-changed'], subject: 'Jane Doe <jane@example.test> wrote: please call me' }).success).toBe(false);
     expect(schema.safeParse({ ticketId: TICKET }).success).toBe(false);
+  });
+
+  // A7: the help desk changed the priority. Both ends are the fixed set of ADR-0020 (not personal data), so the audit trail keeps `from` and `to`.
+  describe('ticket-priority-changed (the ticket, its product and the two priorities)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-priority-changed'];
+    const event = valid['ticketing.ticket-priority-changed'];
+
+    it.each([
+      ['a priority outside the fixed set to start from', { from: 'CRITICAL' }],
+      ['a priority outside the fixed set to end in', { to: 'whatever the agent typed' }],
+      ['no starting priority', { from: undefined }],
+      ['no final priority', { to: undefined }],
+      ['anything that rides along', { reason: 'Jane Doe called again' }],
+    ])('refuses %s', (_, change) => {
+      expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
+    });
   });
 
   // ADR-0035: a customer message moves a SOLVED ticket to the OPEN category as the system. Only ids and the two categories (the audit trail keeps

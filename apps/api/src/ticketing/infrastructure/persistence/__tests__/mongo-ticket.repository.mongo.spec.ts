@@ -140,6 +140,21 @@ describe('MongoTicketRepository', () => {
     expect(new tickets({ ...raw, pii: { subject: null } }).validateSync()?.errors['pii.excerpt']).toBeDefined();
   });
 
+  // A5, A7: the list sorts by `priorityRank`, which is derived from the priority on every save, so no write path can leave them apart.
+  it('keeps priorityRank in step with the priority on every save', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    const raw = async () => tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never);
+    expect(await raw()).toMatchObject({ priority: 'NORMAL', priorityRank: 2 });
+    for (const [priority, rank] of [['URGENT', 0], ['LOW', 3], ['HIGH', 1], ['NORMAL', 2]] as const) {
+      const loaded = (await repository.findById(ticket.id)).unwrap();
+      expectOk(loaded.changePriority(priority, StatusCategory.NEW, system()));
+      expectOk(await repository.save(loaded));
+      expect(await raw()).toMatchObject({ priority, priorityRank: rank });
+    }
+  });
+
   it('stores the category of the status next to its id, as text', async () => {
     await reset();
     const ticket = aTicket();

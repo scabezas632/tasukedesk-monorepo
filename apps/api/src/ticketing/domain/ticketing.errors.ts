@@ -198,6 +198,17 @@ export class SubjectChangeNotAllowedError extends DomainError {
   }
 }
 
+/**
+ * Who sets the priority of a ticket (A7): the members of its owner team, with at least AGENT in the product, as for discarding it and rewriting its subject. The ones who see
+ * the ticket (a SUPERVISOR outside the team, the customer) know it exists, so they are refused instead of told "not found".
+ */
+export class PriorityChangeNotAllowedError extends DomainError {
+  readonly code = 'PRIORITY_CHANGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change the priority of this ticket');
+  }
+}
+
 export class TicketDiscardNotAllowedError extends DomainError {
   readonly code = 'TICKET_DISCARD_NOT_ALLOWED';
   constructor() {

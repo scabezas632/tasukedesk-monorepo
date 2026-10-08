@@ -76,6 +76,7 @@ import {
   RequesterConflictError,
   TicketAlreadyExistsError,
   TicketDiscardNotAllowedError,
+  PriorityChangeNotAllowedError,
   SubjectChangeNotAllowedError,
   TicketListNotAllowedError,
   TicketNotDiscardableError,
@@ -182,6 +183,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MessageNotSplittableError, 422, 'Message not splittable'],
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
   [SubjectChangeNotAllowedError, 403, 'Subject change not allowed'],
+  [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;

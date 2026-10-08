@@ -20,7 +20,7 @@ things that must stay true. Functional detail (in Spanish) is in `docs/`.
   identities, product memberships and the `platformAdmin` flag. Team membership lives on `Team`.
 - **Ticket**: the customer-facing case. Owned by the help desk. Has `id`, `number`, `productId`,
   `ownerTeamId`, `assigneeId`, `statusId`, `priority`, `topicId` (optional), `source`,
-  a contact snapshot, a workflow version, an optional `subject` (the creator's, rewritable by the owner team through `PUT /v1/tickets/:id/subject`) and an `excerpt` of the first customer
+  a contact snapshot, a workflow version, an optional `subject` (the creator's, rewritable by the owner team through `PUT /v1/tickets/:id/subject`; the `priority` is set the same way through `PUT /v1/tickets/:id/priority`) and an `excerpt` of the first customer
   message (ADR-0039; both personal data under `pii`, never in events or audit, never in a customer view). A ticket in triage has no `productId`/`ownerTeamId`.
   `ownerTeamId` is the level-1 team that owns the customer relationship (ADR-0025); `assigneeId`
   belongs to it. Specialists are not a team of the ticket: they work on escalations.

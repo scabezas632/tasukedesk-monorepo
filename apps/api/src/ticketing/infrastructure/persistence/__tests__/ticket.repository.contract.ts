@@ -86,6 +86,19 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, subject: null });
     });
 
+    it('persists a changed priority, up and down, each with its event', async () => {
+      const ticket = aTicket();
+      expectOk(await world.repository.save(ticket));
+      const raised = await stored(ticket);
+      expectOk(raised.changePriority('URGENT', StatusCategory.NEW, ctx));
+      expectOk(await world.repository.save(raised));
+      const lowered = await stored(ticket);
+      expectOk(lowered.changePriority('LOW', StatusCategory.NEW, ctx));
+      expectOk(await world.repository.save(lowered));
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, priority: 'LOW' });
+      expect(await world.outboxRows()).toBe(3); // ticket-opened + two priority changes
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

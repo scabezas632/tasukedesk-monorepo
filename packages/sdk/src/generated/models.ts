@@ -366,6 +366,20 @@ export interface ChangeTeamLevelRequest {
   level: number;
 }
 
+export type ChangeTicketPriorityRequestPriority = typeof ChangeTicketPriorityRequestPriority[keyof typeof ChangeTicketPriorityRequestPriority];
+
+
+export const ChangeTicketPriorityRequestPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export interface ChangeTicketPriorityRequest {
+  priority: ChangeTicketPriorityRequestPriority;
+}
+
 export interface ChangeTicketSubjectRequest {
   /**
      * @minLength 1

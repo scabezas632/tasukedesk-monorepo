@@ -350,6 +350,41 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
+  describe('changePriority (A7: the help desk sets how urgent it is)', () => {
+    it('sets the priority and records the two ends of the change with ids only', () => {
+      const ticket = loaded();
+      expectOk(ticket.changePriority('URGENT', StatusCategory.OPEN, ctx()));
+      expect(ticket.toSnapshot().priority).toBe('URGENT');
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-priority-changed', { ticketId: ticket.id, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' }]]);
+    });
+
+    it('goes down as well as up, and each step records its own event', () => {
+      const ticket = loaded({ priority: 'HIGH' });
+      expectOk(ticket.changePriority('LOW', StatusCategory.NEW, ctx()));
+      expectOk(ticket.changePriority('NORMAL', StatusCategory.NEW, ctx()));
+      expect(eventsOf(ticket).map(([, payload]) => [(payload as { from: string }).from, (payload as { to: string }).to])).toEqual([['HIGH', 'LOW'], ['LOW', 'NORMAL']]);
+    });
+
+    it('is idempotent: the priority it already has changes nothing and records nothing', () => {
+      const ticket = loaded({ priority: 'HIGH' });
+      expectOk(ticket.changePriority('HIGH', StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it.each(['', 'critical', 'high', 'URGENT ', 'P1'])('refuses %j as a priority, changing nothing', (priority) => {
+      const ticket = loaded({ priority: 'HIGH' });
+      expect(expectErr(ticket.changePriority(priority, StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('priority');
+      expect(ticket.toSnapshot().priority).toBe('HIGH');
+    });
+
+    it('refuses a CLOSED ticket and a DISCARDED one, changing nothing', () => {
+      expect(expectErr(loaded().changePriority('HIGH', StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const discarded = loaded({ state: DISCARDED_STATE });
+      expect(expectErr(discarded.changePriority('HIGH', undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      expect(discarded.toSnapshot().priority).toBe('NORMAL');
+    });
+  });
+
   describe('transitionTo (the workflow decides whether a ticket may move; the aggregate moves it and keeps what must stay true)', () => {
     const NEXT = '00000000-0000-7000-8000-0000000000c2';
 

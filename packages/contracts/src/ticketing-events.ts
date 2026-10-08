@@ -62,6 +62,8 @@ export const ticketingEventSchemas = {
    * it: not the new subject, not the old one, not even whether it was cleared.
    */
   'ticketing.ticket-subject-changed': z.strictObject({ ticketId: id, productId: id }),
+  /** The help desk changed the priority of the ticket (A7). Both ends are the fixed set of ADR-0020: not personal data, so the audit trail keeps them. */
+  'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),
   /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)

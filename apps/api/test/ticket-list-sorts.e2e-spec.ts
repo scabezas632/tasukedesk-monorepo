@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
-import { PRIORITY_RANK } from '../src/ticketing/domain/ticket-vocabulary.js';
 import type { TicketPriority } from '../src/ticketing/domain/ticket-vocabulary.js';
 import { expectOk } from './support/result.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
@@ -26,7 +25,7 @@ const TOPIC = '00000000-0000-7000-8000-0000000000f7';
 
 /**
  * The inbox at scale through the real app (A5): the sorts and their cursors, the filters by number, priority and topic, and the listing of discarded tickets, with the
- * visibility of every other ticket. Priorities and topics are set in the store: the API does not expose them yet.
+ * visibility of every other ticket. Priorities are set through the API (A7); topics are set in the store: the API does not expose them yet.
  */
 describe('tickets through the app: sorts, filters and discarded tickets in the list', () => {
   const w = ticketingWorld();
@@ -36,7 +35,7 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
     w.clock.advance({ minutes: 1 });
     return (res.body as { id: string }).id;
   };
-  const prioritize = (ticketId: string, priority: TicketPriority) => w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { priority, priorityRank: PRIORITY_RANK[priority] } });
+  const prioritize = async (ticketId: string, priority: TicketPriority): Promise<void> => void (await w.as(w.http.put(`/v1/tickets/${ticketId}/priority`), w.agent(w.ada)).send({ priority }).expect(204));
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/tickets${query}`), who);
   const pageOf = async (who: Headers, query = ''): Promise<Page> => {
     const res = await list(who, query).expect(200);

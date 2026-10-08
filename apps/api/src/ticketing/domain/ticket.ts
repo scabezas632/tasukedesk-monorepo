@@ -102,6 +102,7 @@ export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
 export const TICKET_RESTORED = 'ticketing.ticket-restored';
 export const TICKET_REOPENED = 'ticketing.ticket-reopened';
 export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
+export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
@@ -348,6 +349,23 @@ export class Ticket extends AggregateRoot<string> {
     if (this.state.subject === subject) return Ok(undefined);
     this.state = { ...this.state, subject };
     this.record(eventOf(TICKET_SUBJECT_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * The help desk sets how urgent the ticket is (A7): one of the fixed priorities of ADR-0020. A CLOSED ticket is immutable and a DISCARDED one takes nothing, as for a subject, and a
+   * ticket in triage has no product to tell. Idempotent: the priority it already has changes nothing and records nothing. The event carries both priorities (a closed set, not personal
+   * data). The `priorityRank` the list sorts by is derived from the priority when the ticket is stored, so it cannot drift. Who may change it is the use case's to decide.
+   */
+  changePriority(raw: string, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    if (!isTicketPriority(raw)) return invalid('priority');
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // nobody to tell it to
+    const from = this.state.priority;
+    if (from === raw) return Ok(undefined);
+    this.state = { ...this.state, priority: raw };
+    this.record(eventOf(TICKET_PRIORITY_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: raw }, ctx));
     return Ok(undefined);
   }
 

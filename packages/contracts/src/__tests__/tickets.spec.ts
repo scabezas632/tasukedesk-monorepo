@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentTicketViewSchema,
   assignTicketRequestSchema,
+  changeTicketPriorityRequestSchema,
   changeTicketSubjectRequestSchema,
   customerTicketListSchema,
   customerTicketViewSchema,
@@ -280,6 +281,23 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['anything next to it', { subject: 'x', statusId: OTHER }],
     ])('refuses %s', (_, body) => {
       expect(changeTicketSubjectRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('changing the priority of a ticket (PUT /v1/tickets/:id/priority, A7)', () => {
+    it.each(['LOW', 'NORMAL', 'HIGH', 'URGENT'])('takes %s', (priority) => {
+      expect(changeTicketPriorityRequestSchema.parse({ priority })).toEqual({ priority });
+    });
+
+    it.each([
+      ['no priority', {}],
+      ['a priority that is not in the fixed set (ADR-0020)', { priority: 'CRITICAL' }],
+      ['a priority in another case', { priority: 'high' }],
+      ['null: a ticket always has a priority', { priority: null }],
+      ['a number', { priority: 1 }],
+      ['anything next to it', { priority: 'HIGH', priorityRank: 0 }],
+    ])('refuses %s', (_, body) => {
+      expect(changeTicketPriorityRequestSchema.safeParse(body).success).toBe(false);
     });
   });
 

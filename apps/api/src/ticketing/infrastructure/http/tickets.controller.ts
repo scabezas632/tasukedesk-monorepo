@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketSubjectRequestSchema, customerMessageCreatedSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketSubjectRequest, CustomerMessageCreated, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, customerMessageCreatedSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, CustomerMessageCreated, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -15,6 +15,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
+import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
@@ -68,6 +69,7 @@ export class TicketsController {
     private readonly listTickets: ListTickets,
     private readonly assignTicket: AssignTicket,
     private readonly changeTicketSubject: ChangeTicketSubject,
+    private readonly changeTicketPriority: ChangeTicketPriority,
     private readonly transitionTicket: TransitionTicket,
     private readonly discardTicket: DiscardTicket,
     private readonly restoreTicket: RestoreDiscardedTicket,
@@ -183,6 +185,19 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changeSubject(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketSubjectRequestSchema }) body: ChangeTicketSubjectRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketSubject.execute({ actor, ticketId: path.id, subject: body.subject }));
+  }
+
+  /**
+   * A7: the members of the owner team (the help desk) set how urgent the ticket is, one of the fixed priorities of ADR-0020. Internal: the customer's view has no priority and
+   * nothing is sent to them. The change is audited by ids and the two priorities. Idempotent: the priority it already has answers 204 and writes nothing. 403 to one who sees the
+   * ticket and may not (a supervisor outside the team); 404 to whoever does not see it; 409 for a CLOSED or discarded ticket; 422 for a priority outside the fixed set.
+   */
+  @Put(':id/priority')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The ticket has that priority' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async changePriority(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketPriorityRequestSchema }) body: ChangeTicketPriorityRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.changeTicketPriority.execute({ actor, ticketId: path.id, priority: body.priority }));
   }
 
   /**
