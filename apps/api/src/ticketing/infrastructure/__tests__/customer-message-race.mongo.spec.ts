@@ -86,6 +86,7 @@ describe('a customer message that loses the race for the follow-up of a CLOSED t
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
           ...(origin === undefined ? {} : { origin }),
         },
         ctx,

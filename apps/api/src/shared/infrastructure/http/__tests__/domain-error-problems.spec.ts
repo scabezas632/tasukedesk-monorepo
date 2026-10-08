@@ -40,6 +40,7 @@ import {
   RequesterConflictError,
   TicketAlreadyExistsError,
   TicketDiscardNotAllowedError,
+  SubjectChangeNotAllowedError,
   TicketListNotAllowedError,
   TicketNotDiscardableError,
   TicketNotFoundError,
@@ -165,6 +166,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new MessageNotFoundError(), 404, 'Message not found', 'MESSAGE_NOT_FOUND'],
     [new MessageNotSplittableError('NOT_PUBLIC'), 422, 'Message not splittable', 'MESSAGE_NOT_SPLITTABLE'],
     [new TicketDiscardNotAllowedError(), 403, 'Ticket discard not allowed', 'TICKET_DISCARD_NOT_ALLOWED'],
+    [new SubjectChangeNotAllowedError(), 403, 'Subject change not allowed', 'SUBJECT_CHANGE_NOT_ALLOWED'],
     [new InvalidTicketQueryError('cursor'), 422, 'Invalid ticket query', 'INVALID_TICKET_QUERY'],
     [new TicketListNotAllowedError(), 403, 'Ticket list not allowed', 'TICKET_LIST_NOT_ALLOWED'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {

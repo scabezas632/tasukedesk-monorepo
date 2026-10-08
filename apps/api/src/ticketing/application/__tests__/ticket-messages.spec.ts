@@ -80,6 +80,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         contexts.create({ actor: customer() }),
       ),

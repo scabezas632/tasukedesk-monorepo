@@ -52,6 +52,10 @@ export interface AgentTicketView {
   readonly createdAt: Date;
   readonly lastMessageAt: Date;
   readonly messageCount: number;
+  /** What the ticket is about, in the creator's words or the help desk's rewrite (ADR-0039), or `null`. Internal: the customer's view never carries it. */
+  readonly subject: string | null;
+  /** The first characters of the first customer message (ADR-0039). */
+  readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   readonly messages: ReadonlyArray<{
@@ -127,6 +131,8 @@ export class GetTicket {
       createdAt: snapshot.createdAt,
       lastMessageAt: snapshot.lastMessageAt,
       messageCount: snapshot.messageCount,
+      subject: snapshot.subject,
+      excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       messages: thread.map((message: Message) => {
         const { id, visibility, author, body, createdAt } = message.toSnapshot();

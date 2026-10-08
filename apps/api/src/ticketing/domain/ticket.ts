@@ -49,6 +49,13 @@ export interface TicketSnapshot {
   messageCount: number;
   /** Set when the ticket was born from another one (a follow-up of a CLOSED ticket, a message split out of a thread: ADR-0035); `null` for the rest. Ids only. */
   origin: TicketOrigin | null;
+  /**
+   * What the ticket is about, in the words of its creator and later of the help desk (ADR-0039); `null` when it has none. PERSONAL DATA: a person typed it. Never in an event, a
+   * log line or a span; a stored ticket keeps it under `pii`, where the anonymizer of Phase 4 clears it (ADR-0021).
+   */
+  subject: string | null;
+  /** The first characters of the first customer message (`excerptOf`), kept so that a list can say what the ticket is about. PERSONAL DATA, like the subject. */
+  excerpt: string;
 }
 
 /** Where a ticket goes when it moves: a status of its product and the category of that status, which the caller read (the aggregate does not know the catalog). */
@@ -82,6 +89,10 @@ export interface OpenTicketInput {
   readonly firstMessageId: string;
   /** The ticket this one continues or was split from (ADR-0035); none for a ticket opened by a request of its own. */
   readonly origin?: TicketOrigin | null;
+  /** The subject the creator sent, if any (ADR-0039). */
+  readonly subject?: string | null;
+  /** The text of the first message: the ticket keeps an excerpt of it (`excerptOf`) and never the text itself (that is the message's). */
+  readonly firstMessageBody: string;
 }
 
 export const TICKET_OPENED = 'ticketing.ticket-opened';
@@ -90,12 +101,16 @@ export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
 export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
 export const TICKET_RESTORED = 'ticketing.ticket-restored';
 export const TICKET_REOPENED = 'ticketing.ticket-reopened';
+export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 86_400_000;
 
 const MAX_EXTERNAL_ID = 200;
+const MAX_SUBJECT = 200;
+/** How much of the first customer message a list shows (ADR-0039), in UTF-16 units, the length JavaScript and the wire (`maxLength`) count. */
+export const EXCERPT_LENGTH = 140;
 const MAX_NAME = 200;
 const MAX_EMAIL = 254;
 const CONTROL_OR_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
@@ -110,6 +125,33 @@ const invalid = (field: TicketField): Result<never, InvalidTicketDataError> => E
 export function cleanExternalId(raw: string): string | undefined {
   const id = raw.trim();
   return id === '' || id.length > MAX_EXTERNAL_ID || CONTROL_OR_SEPARATOR.test(id) ? undefined : id;
+}
+
+/**
+ * A subject in the one form a ticket keeps it, or `undefined` when it cannot be one (ADR-0039): trimmed, in NFC (so 200 characters are 200 characters however the accents
+ * were typed), 1 to 200 of them, on one line (no control character and no line or paragraph separator). The same rules as a name of the configuration, plus the single line.
+ */
+export function cleanSubject(raw: string): string | undefined {
+  const subject = raw.trim().normalize('NFC');
+  return subject === '' || subject.length > MAX_SUBJECT || CONTROL_OR_SEPARATOR.test(subject) ? undefined : subject;
+}
+
+const BLANKS = /[\s\p{Cc}]+/gu;
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
+/**
+ * What a list shows of the first customer message (ADR-0039): its first 140 characters with every run of blanks and control characters collapsed to one space. The cut is at
+ * a grapheme boundary, so it never splits a surrogate pair, a letter from its accent or an emoji sequence: what does not fit whole is left out. Personal data, like the message.
+ */
+export function excerptOf(body: string): string {
+  const text = body.replace(BLANKS, ' ').trim();
+  if (text.length <= EXCERPT_LENGTH) return text;
+  let kept = '';
+  for (const { segment } of graphemes.segment(text)) {
+    if (kept.length + segment.length > EXCERPT_LENGTH) break;
+    kept += segment;
+  }
+  return kept.trimEnd();
 }
 
 /**
@@ -166,6 +208,12 @@ export class Ticket extends AggregateRoot<string> {
     if (!named || !addressed || (companyId !== null && !isCanonicalUuid(companyId))) return invalid('contact');
     const origin = cleanOrigin(input.origin ?? null);
     if (origin === undefined) return invalid('origin');
+    let subject: string | null = null;
+    if (input.subject !== undefined && input.subject !== null) {
+      const cleaned = cleanSubject(input.subject);
+      if (cleaned === undefined) return invalid('subject');
+      subject = cleaned;
+    }
 
     const ticket = new Ticket({
       id: ctx.nextId(),
@@ -187,6 +235,8 @@ export class Ticket extends AggregateRoot<string> {
       lastMessageAt: ctx.now,
       messageCount: 1,
       origin,
+      subject,
+      excerpt: excerptOf(input.firstMessageBody),
     });
     ticket.record(
       eventOf(
@@ -277,6 +327,27 @@ export class Ticket extends AggregateRoot<string> {
     this.record(
       eventOf(TICKET_ASSIGNED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: agentId }, ctx),
     );
+    return Ok(undefined);
+  }
+
+  /**
+   * The help desk rewrites what the ticket is about, or clears it with `null` (ADR-0039). The new subject follows the rules of the one the creator sends (`cleanSubject`). A CLOSED
+   * ticket is immutable and a DISCARDED one takes nothing, as for a message. Idempotent: the subject it already has changes nothing and records nothing. The event carries the
+   * ticket and its product, never a word of the subject. Who may rewrite it is the use case's to decide.
+   */
+  changeSubject(raw: string | null, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    let subject: string | null = null;
+    if (raw !== null) {
+      const cleaned = cleanSubject(raw);
+      if (cleaned === undefined) return invalid('subject');
+      subject = cleaned;
+    }
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // nobody to tell it to
+    if (this.state.subject === subject) return Ok(undefined);
+    this.state = { ...this.state, subject };
+    this.record(eventOf(TICKET_SUBJECT_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId }, ctx));
     return Ok(undefined);
   }
 

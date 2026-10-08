@@ -94,6 +94,7 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
           contactId: JANE,
           contact: { displayName: 'Jane Old Name', email: 'jane@acme.example.com', companyId: null },
           firstMessageId,
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),
@@ -149,6 +150,12 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       expect(copy?.toSnapshot()).toMatchObject({ ticketId: created, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: SECRET_BODY, createdAt: clock.now() });
       expect(copy?.id).not.toBe(second.id);
       expect((await messages.findByTicket(ticketId)).map((m) => m.id)).toEqual([question.id, note.id, second.id]); // nothing moved out of the original
+    });
+
+    // ADR-0039: the new ticket's first message is the one it copies, so its excerpt is that message's; the subject of the original does not follow it.
+    it('keeps an excerpt of the message it copies and no subject', async () => {
+      const { ticketId: created } = expectOk(await run(ada));
+      expect(await snapshot(created)).toMatchObject({ subject: null, excerpt: SECRET_BODY.replace(/\s+/g, ' ').slice(0, 140) });
     });
 
     it('takes the snapshot of the contact as the contacts context has it now', async () => {

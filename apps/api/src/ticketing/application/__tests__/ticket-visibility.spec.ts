@@ -33,6 +33,7 @@ const ticketOf = (productId: string, ownerTeamId: string): Ticket =>
         contactId: CONTACT,
         contact: { displayName: 'Jane', email: 'jane@acme.example.com', companyId: null },
         firstMessageId: contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } }).nextId(),
+        firstMessageBody: 'My invoice is wrong',
       },
       contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } }),
     ),

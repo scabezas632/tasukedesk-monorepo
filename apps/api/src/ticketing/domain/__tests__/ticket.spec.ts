@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { cleanExternalId, Ticket } from '../ticket.js';
+import { cleanExternalId, cleanSubject, excerptOf, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from '../ticketing.errors.js';
@@ -46,6 +46,7 @@ const input = (override: Partial<OpenTicketInput> = {}): OpenTicketInput => ({
   contactId: CONTACT,
   contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: COMPANY },
   firstMessageId: MESSAGE,
+  firstMessageBody: 'My invoice is wrong',
   ...override,
 });
 const aTicket = (override: Partial<OpenTicketInput> = {}): Ticket => expectOk(Ticket.open(input(override), ctx()));
@@ -80,6 +81,8 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         lastMessageAt: clock.now(),
         messageCount: 1,
         origin: null,
+        subject: null,
+        excerpt: 'My invoice is wrong',
       });
     });
 
@@ -134,6 +137,42 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         (snapshot.origin as { ticketId: string }).ticketId = 'tampered';
         expect(ticket.toSnapshot().origin).toEqual({ kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE });
         expect(Ticket.fromSnapshot(ticket.toSnapshot()).origin).toEqual({ kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE });
+      });
+    });
+
+    // ADR-0039: the subject the creator sent (optional) and an excerpt of the first customer message; both PERSONAL DATA, kept under the ticket's `pii`.
+    describe('subject and excerpt (ADR-0039)', () => {
+      it('has no subject unless the creator sent one, and keeps it trimmed and in NFC', () => {
+        expect(aTicket().toSnapshot().subject).toBeNull();
+        expect(aTicket({ subject: null }).toSnapshot().subject).toBeNull();
+        expect(aTicket({ subject: '  Factura duplicada\t' }).toSnapshot().subject).toBe('Factura duplicada');
+        expect(aTicket({ subject: 'Cafe\u0301' }).toSnapshot().subject).toBe('Caf\u00e9');
+      });
+
+      it('takes a subject of exactly 200 characters, measured after trimming and normalizing', () => {
+        expect(aTicket({ subject: ` ${'x'.repeat(200)} ` }).toSnapshot().subject).toHaveLength(200);
+        expect(aTicket({ subject: `${'e\u0301'.repeat(200)}` }).toSnapshot().subject).toHaveLength(200); // 400 code units as typed, 200 once composed
+      });
+
+      it.each([
+        ['a blank subject', '   '],
+        ['an empty subject', ''],
+        ['a subject over 200 characters', 'x'.repeat(201)],
+        ['a subject with a line break', 'a\nb'],
+        ['a subject with a line separator', 'a\u2028b'],
+        ['a subject with a NUL', 'a\u0000b'],
+      ])('refuses %s, recording nothing', (_, subject) => {
+        expect(expectErr(Ticket.open(input({ subject }), ctx()), InvalidTicketDataError).field).toBe('subject');
+      });
+
+      it('keeps the first 140 characters of the first message with its blanks collapsed', () => {
+        expect(aTicket({ firstMessageBody: '  Hello,\n\n  my   invoice\tis wrong  ' }).toSnapshot().excerpt).toBe('Hello, my invoice is wrong');
+        expect(aTicket({ firstMessageBody: 'x'.repeat(500) }).toSnapshot().excerpt).toBe('x'.repeat(140));
+      });
+
+      it('records neither the subject nor the excerpt in any event', () => {
+        const text = JSON.stringify(aTicket({ subject: 'Canary subject', firstMessageBody: 'Canary excerpt body' }).peekEvents());
+        expect(text).not.toMatch(/canary/i);
       });
     });
 
@@ -267,6 +306,47 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         expect(ticket.toSnapshot().assigneeId).toBeNull();
         expect(ticket.peekEvents()).toEqual([]);
       }
+    });
+  });
+
+  describe('changeSubject (ADR-0039: the help desk rewrites it; the customer is not told)', () => {
+    it('sets a subject, trimmed and in NFC, and records that it changed with ids only', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeSubject('  Cafe\u0301 cerrado ', StatusCategory.OPEN, ctx()));
+      expect(ticket.toSnapshot().subject).toBe('Caf\u00e9 cerrado');
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-subject-changed', { ticketId: ticket.id, productId: PRODUCT }]]);
+      expect(JSON.stringify(ticket.peekEvents())).not.toMatch(/caf/i);
+    });
+
+    it('replaces a subject and clears it with null', () => {
+      const ticket = loaded({ subject: 'Old' });
+      expectOk(ticket.changeSubject('New', StatusCategory.NEW, ctx()));
+      expect(ticket.toSnapshot().subject).toBe('New');
+      expectOk(ticket.changeSubject(null, StatusCategory.NEW, ctx()));
+      expect(ticket.toSnapshot().subject).toBeNull();
+      expect(ticket.peekEvents()).toHaveLength(2);
+    });
+
+    it('is idempotent: the subject it already has (or none) changes nothing and records nothing', () => {
+      const ticket = loaded({ subject: 'Same' });
+      expectOk(ticket.changeSubject(' Same ', StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+      const bare = loaded();
+      expectOk(bare.changeSubject(null, StatusCategory.OPEN, ctx()));
+      expect(bare.peekEvents()).toEqual([]);
+    });
+
+    it.each(['', '   ', 'x'.repeat(201), 'a\nb'])('refuses %j as a subject, changing nothing', (subject) => {
+      const ticket = loaded({ subject: 'Keep' });
+      expect(expectErr(ticket.changeSubject(subject, StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('subject');
+      expect(ticket.toSnapshot().subject).toBe('Keep');
+    });
+
+    it('refuses a CLOSED ticket and a DISCARDED one, changing nothing', () => {
+      expect(expectErr(loaded().changeSubject('X', StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const discarded = loaded({ state: DISCARDED_STATE });
+      expect(expectErr(discarded.changeSubject('X', undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      expect(discarded.toSnapshot().subject).toBeNull();
     });
   });
 
@@ -572,5 +652,47 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     it.each([[''], ['   '], ['x'.repeat(201)], ['a\nb'], ['a\u0000b'], ['a\u2029b']])('refuses %j', (raw) => {
       expect(cleanExternalId(raw)).toBeUndefined();
     });
+  });
+});
+
+describe('cleanSubject (what the creator sent, in the one form a ticket keeps it)', () => {
+  it.each([
+    ['  Billing  ', 'Billing'],
+    ['Cafe\u0301', 'Caf\u00e9'],
+    ['x'.repeat(200), 'x'.repeat(200)],
+  ])('keeps %j as %j', (raw, kept) => {
+    expect(cleanSubject(raw)).toBe(kept);
+  });
+
+  it.each(['', '  ', 'x'.repeat(201), 'a\tb', 'a\nb', 'a\u2029b', 'a\u0007b'])('refuses %j', (raw) => {
+    expect(cleanSubject(raw)).toBeUndefined();
+  });
+});
+
+describe('excerptOf (the first 140 characters of the first customer message)', () => {
+  it('collapses every run of blanks and control characters to one space and trims the ends', () => {
+    expect(excerptOf('\n Hello\r\n\r\n   world\t!\u0007 ')).toBe('Hello world !');
+  });
+
+  it('is the whole text when it fits in 140 characters and the first 140 when it does not', () => {
+    expect(excerptOf('x'.repeat(140))).toBe('x'.repeat(140));
+    expect(excerptOf('x'.repeat(141))).toBe('x'.repeat(140));
+  });
+
+  it('never cuts a surrogate pair: an emoji that would straddle the limit is left out whole', () => {
+    const text = `${'x'.repeat(139)}\u{1F600}tail`; // the emoji starts at the 140th unit and ends at the 141st
+    const excerpt = excerptOf(text);
+    expect(excerpt).toBe('x'.repeat(139));
+    expect(excerptOf(`${'x'.repeat(138)}\u{1F600}tail`)).toBe(`${'x'.repeat(138)}\u{1F600}`); // fits exactly
+  });
+
+  it('never cuts a grapheme: a letter with its combining accent, or an emoji sequence, goes whole or not at all', () => {
+    expect(excerptOf(`${'x'.repeat(139)}e\u0301tail`)).toBe('x'.repeat(139));
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    expect(excerptOf(`${'x'.repeat(135)}${family}`)).toBe('x'.repeat(135)); // 135 + 8 units would pass 140
+  });
+
+  it('has nothing to keep for a text of blanks only', () => {
+    expect(excerptOf(' \n\t ')).toBe('');
   });
 });

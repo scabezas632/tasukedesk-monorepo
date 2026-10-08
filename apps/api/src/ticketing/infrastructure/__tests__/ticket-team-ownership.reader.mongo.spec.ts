@@ -65,6 +65,7 @@ describe('TicketTeamOwnershipReader (what ChangeTeamLevel asks of ticketing)', (
           contactId: CONTACT,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),

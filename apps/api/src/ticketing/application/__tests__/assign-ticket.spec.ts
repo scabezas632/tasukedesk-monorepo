@@ -66,6 +66,7 @@ describe('AssignTicket (docs/04: members of the owner team take a ticket; reassi
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         contexts.create({ actor: customer }),
       ),

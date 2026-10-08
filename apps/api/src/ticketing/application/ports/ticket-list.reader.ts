@@ -53,6 +53,10 @@ export interface TicketListRow {
   readonly createdAt: Date;
   readonly lastMessageAt: Date;
   readonly messageCount: number;
+  /** What the ticket is about (ADR-0039), or `null`. Personal data: only an agent's list carries it. */
+  readonly subject: string | null;
+  /** The first characters of the first customer message (ADR-0039). */
+  readonly excerpt: string;
 }
 
 /**

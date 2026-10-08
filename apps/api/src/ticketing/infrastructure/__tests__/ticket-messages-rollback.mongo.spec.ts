@@ -130,6 +130,7 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),

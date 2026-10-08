@@ -34,6 +34,7 @@ const ticket = (override: Partial<TicketSnapshot> = {}): Ticket =>
           contactId: CONTACT,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),
@@ -89,6 +90,29 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
 
   // ADR-0024, ADR-0025: the members of the OWNER team of the ticket with at least AGENT in the product. Seeing the ticket is not enough:
   // a SUPERVISOR outside the team sees it and does not discard it, like they do not take it for themselves.
+  // ADR-0039: the subject is the help desk's to write, so the rule is the one of discarding: the members of the owner team, at least AGENT in the product.
+  describe('canChangeSubject (the members of the owner team, at least AGENT in the product)', () => {
+    it.each([
+      ['an AGENT of the owner team', helpDeskAgent, true],
+      ['a SUPERVISOR in the owner team', supervisorInside, true],
+      ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to rewrite', supervisorOutside, false],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
+      ['an AGENT of a specialist team', specialist, false],
+      ['a platform admin without a membership', platformAdmin, false],
+      ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
+      ['the contact who opened the ticket: a help desk rewrite is internal', contact(CONTACT), false],
+      ['a service', service, false],
+      ['the system', system, false],
+    ])('%s: %s', (_, actor, allowed) => {
+      expect(policy.canChangeSubject(actor, ticket())).toBe(allowed);
+    });
+
+    it('is no for a ticket in triage, whoever asks', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canChangeSubject(actor, triage)).toBe(false);
+    });
+  });
+
   describe('canDiscard (discard and restore: members of the owner team, at least AGENT in the product)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],

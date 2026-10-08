@@ -64,6 +64,7 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         new DefaultDomainContextFactory(clock, ids).create({ actor: customer() }),
       ),

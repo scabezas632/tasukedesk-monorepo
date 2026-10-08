@@ -6,6 +6,14 @@ const instant = z.iso.datetime();
 const MAX_BODY = 20_000;
 const body = z.string().min(1).max(MAX_BODY);
 
+/**
+ * What the creator says a ticket is about, and what the help desk rewrites (ADR-0039): trimmed and in NFC as the domain keeps it, so 200 characters are 200 characters however the
+ * accents were typed. PERSONAL DATA (a person typed it). The domain checks it again (one line, no control character) and answers 422 `INVALID_TICKET_DATA` naming `subject`.
+ */
+const subject = z.string().trim().normalize('NFC').min(1).max(200);
+/** The first characters of the first customer message (ADR-0039), as the API derives them: at most 140 UTF-16 units, the length `excerptOf` cuts at. */
+const excerpt = z.string().max(140);
+
 const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /** Slack is not an intake source: ADR-0033 is only a proposal. */
 const source = z.enum(['WEB', 'EMAIL', 'API']);
@@ -29,13 +37,14 @@ const requester = z.strictObject({ email: z.string().trim().min(3).max(254), dis
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
  * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
  * being quietly ignored. `externalId` is the sender's own id for the request: a retry with the same one answers the same ticket (it is
- * trimmed, as the domain keeps it). A backend must name the `requester`; for a customer it is not read.
+ * trimmed, as the domain keeps it). A backend must name the `requester`; for a customer it is not read. The optional `subject` (ADR-0039) is what the creator says the ticket is about.
  */
 export const openTicketRequestSchema = z
   .strictObject({
     body,
     externalId: z.string().trim().min(1).max(200).optional(),
     topicId: id.optional(),
+    subject: subject.optional(),
     requester: requester.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
@@ -104,6 +113,10 @@ export const agentTicketViewSchema = z
     createdAt: instant,
     lastMessageAt: instant,
     messageCount: z.number().int().min(0),
+    /** What the ticket is about, in the creator's words or the help desk's rewrite (ADR-0039), or `null`. Agents only: the customer view never carries it. */
+    subject: subject.nullable(),
+    /** The first characters of the first customer message (ADR-0039). */
+    excerpt,
     /**
      * Why and when the ticket was discarded (ADR-0024), `null` when it is not. A discarded ticket is in no workflow, so `statusId`,
      * `statusCategory` and `workflowVersion` above are the ones it had when it was discarded.
@@ -144,6 +157,13 @@ export type TransitionTicketRequest = z.infer<typeof transitionTicketRequestSche
 /** Where the ticket is after a transition (or after a restore): the status and its category. */
 export const ticketTransitionSchema = z.object({ statusId: id, statusCategory }).meta({ id: 'TicketTransition' });
 export type TicketTransition = z.infer<typeof ticketTransitionSchema>;
+
+/**
+ * `PUT /v1/tickets/:id/subject` (ADR-0039): the help desk rewrites what the ticket is about, or clears it with an explicit `null`. STRICT: nothing else rides along. The change is
+ * internal: the customer's view of the ticket does not carry a subject (golden rule 2).
+ */
+export const changeTicketSubjectRequestSchema = z.strictObject({ subject: subject.nullable() }).meta({ id: 'ChangeTicketSubjectRequest' });
+export type ChangeTicketSubjectRequest = z.infer<typeof changeTicketSubjectRequestSchema>;
 
 /**
  * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket"): the agent the ticket goes to, which is the agent who asks to take it.
@@ -193,6 +213,10 @@ export const ticketListItemSchema = z
     createdAt: instant,
     lastMessageAt: instant,
     messageCount: z.number().int().min(0),
+    /** What the ticket is about (ADR-0039), or `null`. */
+    subject: subject.nullable(),
+    /** The first characters of the first customer message (ADR-0039): what a list shows when there is no subject. */
+    excerpt,
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;

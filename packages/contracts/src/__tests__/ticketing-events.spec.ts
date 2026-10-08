@@ -19,6 +19,7 @@ const valid = {
   'ticketing.ticket-status-changed': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 },
   'ticketing.ticket-discarded': { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS },
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
+  'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
@@ -134,6 +135,14 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     const schema = ticketingEventSchemas['ticketing.ticket-restored'];
     expect(schema.safeParse(valid['ticketing.ticket-restored']).success).toBe(true);
     expect(schema.safeParse({ ...valid['ticketing.ticket-restored'], workflowVersion: 0 }).success).toBe(false);
+  });
+
+  // ADR-0039: the help desk rewrote the subject. The subject is text a person typed (personal data), so the event says which ticket changed and nothing of it.
+  it('ticket-subject-changed names the ticket and its product, and refuses the subject itself and anything else that rides along', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-subject-changed'];
+    expect(schema.safeParse(valid['ticketing.ticket-subject-changed']).success).toBe(true);
+    expect(schema.safeParse({ ...valid['ticketing.ticket-subject-changed'], subject: 'Jane Doe <jane@example.test> wrote: please call me' }).success).toBe(false);
+    expect(schema.safeParse({ ticketId: TICKET }).success).toBe(false);
   });
 
   // ADR-0035: a customer message moves a SOLVED ticket to the OPEN category as the system. Only ids and the two categories (the audit trail keeps

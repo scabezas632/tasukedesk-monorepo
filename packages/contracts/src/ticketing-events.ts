@@ -58,6 +58,11 @@ export const ticketingEventSchemas = {
   /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
   'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
   /**
+   * The help desk rewrote or cleared the subject of the ticket (ADR-0039). The subject is text a person typed, so the event names the ticket and its product and nothing of
+   * it: not the new subject, not the old one, not even whether it was cleared.
+   */
+  'ticketing.ticket-subject-changed': z.strictObject({ ticketId: id, productId: id }),
+  /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)
    * and the customer message that caused it, by id: never a word of it. The actor of the event is `SYSTEM`; the message's own event has the customer.

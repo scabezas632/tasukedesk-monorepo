@@ -21,6 +21,8 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
     createdAt: snapshot.createdAt,
     lastMessageAt: snapshot.lastMessageAt,
     messageCount: snapshot.messageCount,
+    subject: snapshot.subject,
+    excerpt: snapshot.excerpt,
   };
 };
 

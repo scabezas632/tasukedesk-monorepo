@@ -9,7 +9,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { isAcceptableMessageBody, Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
-import { cleanExternalId, Ticket } from '../domain/ticket.js';
+import { cleanExternalId, cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { ExternalTicketKey, TicketRepository } from '../domain/ticket.repository.js';
 import { DEFAULT_PRIORITY, isTicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
@@ -34,6 +34,8 @@ export interface OpenTicketCommand {
   readonly body: string;
   /** The sender's own id for this request: a retry with the same one answers the same ticket (docs/04). */
   readonly externalId?: string;
+  /** What the creator says the ticket is about (ADR-0039): optional, kept trimmed and in NFC, 1 to 200 characters. Personal data. */
+  readonly subject?: string;
   /** An ACTIVE topic of the product. */
   readonly topicId?: string;
   /** One of LOW, NORMAL, HIGH, URGENT; NORMAL by default. */
@@ -112,6 +114,8 @@ export class OpenTicket {
     if (command.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketDataError('topicId'));
     const externalId = command.externalId === undefined ? undefined : cleanExternalId(command.externalId);
     if (command.externalId !== undefined && externalId === undefined) return Err(new InvalidTicketDataError('externalId'));
+    const subject = command.subject === undefined ? undefined : cleanSubject(command.subject);
+    if (command.subject !== undefined && subject === undefined) return Err(new InvalidTicketDataError('subject'));
     if (command.actor.type === 'SERVICE' && command.requester === undefined) return Err(new InvalidTicketDataError('contact'));
 
     // A replay writes nothing (ADR-0034 §1), so it is answered before asking whether the product still takes tickets.
@@ -156,6 +160,8 @@ export class OpenTicket {
           contactId,
           contact: snapshot.unwrap(),
           firstMessageId,
+          firstMessageBody: command.body,
+          subject: subject ?? null,
         },
         ctx,
       );

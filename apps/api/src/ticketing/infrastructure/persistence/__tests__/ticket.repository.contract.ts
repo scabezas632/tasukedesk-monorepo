@@ -53,6 +53,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
           contactId: CONTACT,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: COMPANY },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
           ...override,
         },
         ctx,
@@ -67,6 +68,22 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expectOk(ticket.assign(AGENT, StatusCategory.NEW, ctx));
       expectOk(await world.repository.save(ticket));
       expect((await stored(ticket)).toSnapshot()).toEqual({ ...ticket.toSnapshot(), version: 1 });
+    });
+
+    // ADR-0039: what the ticket is about is personal data that must survive a reload exactly, and a rewrite or a clear is an update that must not be lost.
+    it('persists the subject and the excerpt, then a rewritten subject, then a cleared one, each with its event', async () => {
+      const ticket = aTicket({ subject: '  Factura duplicada ', firstMessageBody: 'Hola,\n  mi factura\testá mal' });
+      expectOk(await world.repository.save(ticket));
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ subject: 'Factura duplicada', excerpt: 'Hola, mi factura está mal' });
+      const rewritten = await stored(ticket);
+      expectOk(rewritten.changeSubject('Cobro doble', StatusCategory.NEW, ctx));
+      expectOk(await world.repository.save(rewritten));
+      expect(await world.outboxRows()).toBe(2); // ticket-opened + ticket-subject-changed
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, subject: 'Cobro doble', excerpt: 'Hola, mi factura está mal' });
+      const cleared = await stored(ticket);
+      expectOk(cleared.changeSubject(null, StatusCategory.NEW, ctx));
+      expectOk(await world.repository.save(cleared));
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, subject: null });
     });
 
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {

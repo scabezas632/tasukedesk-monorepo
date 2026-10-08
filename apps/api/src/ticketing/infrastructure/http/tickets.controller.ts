@@ -1,12 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, customerMessageCreatedSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, CustomerMessageCreated, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketSubjectRequestSchema, customerMessageCreatedSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketSubjectRequest, CustomerMessageCreated, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { RequireScopes } from '../../../identity/infrastructure/http/api-key.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
@@ -14,6 +15,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
+import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
 import type { TicketView } from '../../application/get-ticket.js';
@@ -65,6 +67,7 @@ export class TicketsController {
     private readonly addInternalNote: AddInternalNote,
     private readonly listTickets: ListTickets,
     private readonly assignTicket: AssignTicket,
+    private readonly changeTicketSubject: ChangeTicketSubject,
     private readonly transitionTicket: TransitionTicket,
     private readonly discardTicket: DiscardTicket,
     private readonly restoreTicket: RestoreDiscardedTicket,
@@ -92,6 +95,7 @@ export class TicketsController {
         body: body.body,
         ...(body.externalId === undefined ? {} : { externalId: body.externalId }),
         ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body.subject === undefined ? {} : { subject: body.subject }),
         ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
       }),
     );
@@ -157,6 +161,19 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async assign(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: assignTicketRequestSchema }) body: AssignTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketAssignment> {
     return orProblem(await this.assignTicket.execute({ actor, ticketId: path.id, assigneeId: body.agentId })); // the use case found the agent by any spelling of the id: the canonical one is what it answers
+  }
+
+  /**
+   * ADR-0039: the members of the owner team (the help desk) rewrite what the ticket is about, or clear it with an explicit `null`. Internal: the customer's view never has a
+   * subject and nothing is sent to them. The change is audited by ids only. Idempotent: the subject it already has answers 204 and writes nothing. 403 to one who sees the
+   * ticket and may not (a supervisor outside the team); 404 to whoever does not see it; 409 for a CLOSED or discarded ticket; 422 for a subject that cannot be one.
+   */
+  @Put(':id/subject')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The ticket has that subject' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async changeSubject(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketSubjectRequestSchema }) body: ChangeTicketSubjectRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.changeTicketSubject.execute({ actor, ticketId: path.id, subject: body.subject }));
   }
 
   /**

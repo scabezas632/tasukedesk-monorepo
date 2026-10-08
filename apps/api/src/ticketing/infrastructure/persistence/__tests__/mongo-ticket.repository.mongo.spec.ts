@@ -68,6 +68,7 @@ describe('MongoTicketRepository', () => {
           contactId: CONTACT,
           contact: { displayName: CANARY_NAME, email: CANARY_EMAIL, companyId: COMPANY },
           firstMessageId: system().nextId(),
+          firstMessageBody: 'My invoice is wrong',
           ...(externalId === undefined ? {} : { externalId }),
           ...(origin === undefined ? {} : { origin }),
         },
@@ -88,6 +89,34 @@ describe('MongoTicketRepository', () => {
     const { contact, ...rest } = raw as unknown as { contact: { pii: unknown; companyId: unknown } };
     expect(JSON.stringify({ ...rest, contact: { companyId: contact.companyId } })).not.toMatch(/canary/i);
     expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary|ext-pii/i); // and no event carries it
+  });
+
+  // ADR-0039: the subject and the excerpt are personal data of the ticket, kept together under `pii` so that the anonymizer of Phase 4 clears them in one update.
+  it('keeps the subject and the excerpt under `pii`, and nowhere else outside of `contact.pii`, and no event carries them', async () => {
+    await reset();
+    const ticket = aTicket('ext-subject');
+    const withSubject = Ticket.fromSnapshot({ ...ticket.toSnapshot(), version: 0, subject: 'Canary subject', excerpt: 'Canary excerpt' });
+    expectOk(await repository.save(withSubject));
+    const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as { pii: unknown; contact: { pii: unknown } };
+    expect(raw.pii).toEqual({ subject: 'Canary subject', excerpt: 'Canary excerpt' });
+    const { contact, ...rest } = raw as unknown as { pii: unknown; contact: { pii: unknown; companyId: unknown } };
+    expect(JSON.stringify({ ...rest, pii: undefined, contact: { companyId: contact.companyId } })).not.toMatch(/canary/i);
+    expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary/i);
+  });
+
+  it('stores a ticket without a subject with `pii.subject` null, never absent, so that clearing it is an update that sticks', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ pii: { subject: null, excerpt: 'My invoice is wrong' } });
+  });
+
+  it('reads a ticket stored before ADR-0039, which has no `pii`, as one with no subject and no excerpt', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { pii: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ subject: null, excerpt: '' });
   });
 
   it('stores the category of the status next to its id, as text', async () => {

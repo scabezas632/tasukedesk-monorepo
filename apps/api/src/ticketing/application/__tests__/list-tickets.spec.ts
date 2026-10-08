@@ -58,6 +58,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),

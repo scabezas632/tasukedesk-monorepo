@@ -64,6 +64,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
           contactId: CONTACT,
           contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),
@@ -79,7 +80,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
 
   describe('TicketListReader contract', () => {
     it('answers the tickets newest first, with the facts of each and the requester without an address', async () => {
-      const [first, second] = [await seed({ minutes: 1, topicId: null, assigneeId: ADA }), await seed({ minutes: 2, priority: 'HIGH' })];
+      const [first, second] = [await seed({ minutes: 1, topicId: null, assigneeId: ADA, subject: 'Factura duplicada' }), await seed({ minutes: 2, priority: 'HIGH' })];
       const rows = await world.reader.page({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), limit: 10 });
       expect(rows.map((r) => r.id)).toEqual([second, first]);
       expect(rows[1]).toEqual({
@@ -97,7 +98,10 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         createdAt: new Date(T0 + 60_000),
         lastMessageAt: new Date(T0 + 60_000),
         messageCount: 1,
+        subject: 'Factura duplicada', // ADR-0039: what the ticket is about, for the inbox
+        excerpt: 'My invoice is wrong',
       });
+      expect(rows[0]).toMatchObject({ id: second, subject: null, excerpt: 'My invoice is wrong' });
       expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
     });
 

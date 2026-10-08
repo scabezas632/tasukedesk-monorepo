@@ -71,6 +71,7 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
           contactId: JANE,
           contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         contexts.create({ actor: customer() }),
       ),

@@ -115,6 +115,7 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
           contactId: JANE,
           contact: { displayName: 'Jane Old Name', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),
@@ -165,6 +166,13 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
       const [first] = await messages.findByTicket(ticketId);
       expect(first?.toSnapshot()).toMatchObject({ id: messageId, ticketId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: SECRET_BODY, createdAt: clock.now() });
       expect(await messages.findByTicket(closed.id)).toEqual([]);
+    });
+
+    // ADR-0039: the first message of a follow-up is set at birth, so its excerpt is too; the closed ticket's subject does not carry over (it is the help desk's to write).
+    it('keeps an excerpt of the message that opened it and no subject', async () => {
+      const closed = await store('CLOSED');
+      const { ticketId } = expectOk(await write(customer(), closed.id, `  Still\n  broken ${'x'.repeat(200)}`));
+      expect(await snapshot(ticketId)).toMatchObject({ subject: null, excerpt: `Still broken ${'x'.repeat(127)}` });
     });
 
     it('takes the snapshot of the contact as the contacts context has it now, not the one the closed ticket kept', async () => {

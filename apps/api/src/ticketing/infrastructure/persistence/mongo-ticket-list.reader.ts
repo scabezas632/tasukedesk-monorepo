@@ -74,6 +74,8 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     createdAt: doc.createdAt,
     lastMessageAt: doc.lastMessageAt,
     messageCount: doc.messageCount,
+    subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
+    excerpt: doc.pii?.excerpt ?? '',
   };
 };
 

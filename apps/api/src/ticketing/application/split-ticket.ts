@@ -138,6 +138,7 @@ export class SplitTicket {
         contactId: original.contactId,
         contact: snapshot.unwrap(),
         firstMessageId,
+        firstMessageBody: body, // the excerpt of the new ticket is that of the message it copies (ADR-0039)
         origin: { kind: TicketOriginKind.SPLIT, ticketId: original.id, messageId },
       },
       ctx,

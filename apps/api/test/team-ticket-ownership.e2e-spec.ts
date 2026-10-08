@@ -59,6 +59,7 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
           contactId: CONTACT,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         { actor: { type: 'SYSTEM', reason: 'test' }, now: new Date(), correlationId: 'c', causationId: 'c', nextId: () => ids.next() },
       ),

@@ -49,6 +49,7 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
         },
         ctx,
       ),

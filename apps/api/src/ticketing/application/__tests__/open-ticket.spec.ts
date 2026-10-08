@@ -97,6 +97,14 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.ticket-opened', { type: 'SERVICE', id: KEY }, 'corr-1']]);
     });
 
+    // ADR-0039: the creator may say what the ticket is about; the ticket keeps it and an excerpt of the request, both personal data.
+    it('keeps the subject the creator sent (trimmed) and an excerpt of the request', async () => {
+      const result = expectOk(await open.execute(command({ subject: '  Factura duplicada ' })));
+      expect((await ticketOf(result.ticketId)).toSnapshot()).toMatchObject({ subject: 'Factura duplicada', excerpt: SECRET_BODY });
+      const bare = expectOk(await open.execute(command({ body: `${'x'.repeat(100)}\n\n${'y'.repeat(100)}` })));
+      expect((await ticketOf(bare.ticketId)).toSnapshot()).toMatchObject({ subject: null, excerpt: `${'x'.repeat(100)} ${'y'.repeat(39)}` });
+    });
+
     it('stores the request as the first message: PUBLIC, written by the contact (not by the key), exactly as sent', async () => {
       const { ticketId } = expectOk(await open.execute(command()));
       const [first] = await messages.findByTicket(ticketId);
@@ -208,6 +216,9 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       ['a topic that is not an id', { topicId: 'billing' }, 'topicId'],
       ['an external id that is blank', { externalId: '   ' }, 'externalId'],
       ['an external id over 200 characters', { externalId: 'x'.repeat(201) }, 'externalId'],
+      ['a blank subject', { subject: '  ' }, 'subject'],
+      ['a subject over 200 characters', { subject: 'x'.repeat(201) }, 'subject'],
+      ['a subject with a line break', { subject: 'a\nb' }, 'subject'],
     ])('refuses %s', async (_, override, field) => {
       expect(expectErr(await open.execute(command(override)), InvalidTicketDataError).field).toBe(field);
       await nothingWasDone();

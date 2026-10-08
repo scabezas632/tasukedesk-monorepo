@@ -210,6 +210,7 @@ export class AddCustomerMessage {
         contactId: contact.contactId,
         contact: snapshot.unwrap(),
         firstMessageId,
+        firstMessageBody: body, // the excerpt of the follow-up is that of the message that opened it (ADR-0039)
         origin: { kind: TicketOriginKind.FOLLOW_UP, ticketId: closed.id },
       },
       ctx,

@@ -52,8 +52,9 @@ describe('tickets through the app: the list', () => {
   it('says nothing of the requester but the name and the company: no address, no message, no external id', async () => {
     await open();
     const text = JSON.stringify((await list(w.agent(w.ada)).expect(200)).body);
-    for (const leaked of [SECRET_EMAIL, SECRET_BODY, 'messages', 'externalId', 'pii']) expect(text).not.toContain(leaked);
+    for (const leaked of [SECRET_EMAIL, 'messages', '"body"', 'externalId', 'pii']) expect(text).not.toContain(leaked);
     expect(text).toContain(SECRET_NAME); // the name is what an inbox shows
+    expect(text).toContain('"excerpt"'); // and, since ADR-0039, an excerpt of the first message (140 characters at most): the one piece of a message a list carries
   });
 
   describe('who sees what: the scope is the rule of the policy, applied in the query', () => {

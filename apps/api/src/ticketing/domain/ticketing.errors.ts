@@ -4,7 +4,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
-  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin';
+  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -187,6 +187,17 @@ export class TicketNotRestorableError extends DomainError {
  * Who discards and restores a product ticket (ADR-0024, ADR-0025): the members of its owner team, with at least AGENT in the product.
  * The ones who see the ticket (a SUPERVISOR outside the team, the customer) know it exists, so they are refused instead of told "not found".
  */
+/**
+ * Who rewrites the subject of a ticket (ADR-0039): the members of its owner team, with at least AGENT in the product, as for discarding it. The ones who see the ticket (a
+ * SUPERVISOR outside the team, the customer) know it exists, so they are refused instead of told "not found".
+ */
+export class SubjectChangeNotAllowedError extends DomainError {
+  readonly code = 'SUBJECT_CHANGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change the subject of this ticket');
+  }
+}
+
 export class TicketDiscardNotAllowedError extends DomainError {
   readonly code = 'TICKET_DISCARD_NOT_ALLOWED';
   constructor() {

@@ -62,6 +62,7 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
           contactId: JANE,
           contact: { displayName: SECRET_NAME, email: SECRET_EMAIL, companyId: null },
           firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
         },
         contexts.create({ actor: customer() }),
       ),

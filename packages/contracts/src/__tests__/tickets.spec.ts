@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentTicketViewSchema,
   assignTicketRequestSchema,
+  changeTicketSubjectRequestSchema,
   customerTicketListSchema,
   customerTicketViewSchema,
   discardTicketRequestSchema,
@@ -30,6 +31,24 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
     expect(openTicketRequestSchema.parse({ body: 'x', externalId: 'sub-17', topicId: ID })).toEqual({ body: 'x', externalId: 'sub-17', topicId: ID });
   });
 
+  // ADR-0039: the creator may say what the ticket is about. Trimmed and in NFC as the domain keeps it, so 200 characters are 200 characters.
+  it('accepts a subject, trimmed and in NFC, and none at all', () => {
+    expect(openTicketRequestSchema.parse({ body: 'x', subject: '  Factura duplicada ' }).subject).toBe('Factura duplicada');
+    expect(openTicketRequestSchema.parse({ body: 'x', subject: 'Cafe\u0301' }).subject).toBe('Caf\u00e9');
+    expect(openTicketRequestSchema.parse({ body: 'x', subject: 'x'.repeat(200) }).subject).toHaveLength(200);
+    expect(openTicketRequestSchema.parse({ body: 'x' })).toEqual({ body: 'x' });
+  });
+
+  it.each([
+    ['an empty subject', ''],
+    ['a blank subject', '   '],
+    ['a subject over 200 characters', 'x'.repeat(201)],
+    ['a subject that is not text', 42],
+    ['a null subject (a creator that has none leaves it out)', null],
+  ])('refuses %s', (_, subject) => {
+    expect(openTicketRequestSchema.safeParse({ body: 'x', subject }).success).toBe(false);
+  });
+
   it('accepts the requester a backend names: an address and, when it has one, a name', () => {
     expect(openTicketRequestSchema.parse({ body: 'x', requester: { email: 'jane@acme.example.com' } }).requester).toEqual({ email: 'jane@acme.example.com' });
     expect(openTicketRequestSchema.parse({ body: 'x', requester: { email: 'jane@acme.example.com', displayName: 'Jane Doe' } }).requester).toEqual({ email: 'jane@acme.example.com', displayName: 'Jane Doe' });
@@ -43,7 +62,7 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
     ['an owner team', { ownerTeamId: OTHER }],
     ['a status', { statusId: OTHER }],
     ['a priority (not exposed in this slice)', { priority: 'URGENT' }],
-    ['an unknown key', { subject: 'Hola' }],
+    ['an unknown key', { title: 'Hola' }],
   ])('refuses a body that carries %s: the keys are exactly the ones it declares', (_, extra) => {
     expect(openTicketRequestSchema.safeParse({ body: 'x', ...extra }).success).toBe(false);
   });
@@ -128,6 +147,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     createdAt: WHEN,
     lastMessageAt: WHEN,
     messageCount: 2,
+    subject: 'Factura duplicada',
+    excerpt: 'My invoice is wrong',
     discard: null,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN }],
   };
@@ -149,9 +170,19 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ownerTeamId: OTHER,
       statusId: OTHER,
       email: 'jane@acme.example.com',
+      subject: 'A help desk rewrite is internal',
+      excerpt: 'hola',
       messages: [{ id: OTHER, author: 'CUSTOMER', body: 'hola', createdAt: WHEN, visibility: 'INTERNAL', authorId: ID }],
     };
     expect(ticketViewSchema.parse(leaky)).toEqual(customerView);
+  });
+
+  // ADR-0039: the subject the help desk writes is internal (golden rule 2), and the excerpt is a derivation for agents' lists.
+  it('answers an agent the subject (or null) and the excerpt, and refuses a view without them', () => {
+    expect(agentTicketViewSchema.parse({ ...agentView, subject: null }).subject).toBeNull();
+    expect(agentTicketViewSchema.safeParse({ ...agentView, subject: undefined }).success).toBe(false);
+    expect(agentTicketViewSchema.safeParse({ ...agentView, excerpt: undefined }).success).toBe(false);
+    expect(agentTicketViewSchema.safeParse({ ...agentView, excerpt: 'x'.repeat(141) }).success).toBe(false);
   });
 
   it('keeps no address in the agent view, even if one is handed to it', () => {
@@ -230,6 +261,25 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it('answers where the ticket is now: the status and its category, nothing else', () => {
       expect(ticketTransitionSchema.parse({ statusId: ID, statusCategory: 'SOLVED', name: 'Resuelto' })).toEqual({ statusId: ID, statusCategory: 'SOLVED' });
       expect(ticketTransitionSchema.safeParse({ statusId: ID, statusCategory: 'DISCARDED' }).success).toBe(false);
+    });
+  });
+
+  describe('changing the subject of a ticket (PUT /v1/tickets/:id/subject, ADR-0039)', () => {
+    it('takes the new subject trimmed and in NFC, or null to clear it', () => {
+      expect(changeTicketSubjectRequestSchema.parse({ subject: '  Cobro doble ' })).toEqual({ subject: 'Cobro doble' });
+      expect(changeTicketSubjectRequestSchema.parse({ subject: 'Cafe\u0301' })).toEqual({ subject: 'Caf\u00e9' });
+      expect(changeTicketSubjectRequestSchema.parse({ subject: null })).toEqual({ subject: null });
+    });
+
+    it.each([
+      ['no subject at all: clearing is an explicit null', {}],
+      ['an empty subject', { subject: '' }],
+      ['a blank subject', { subject: '  ' }],
+      ['a subject over 200 characters', { subject: 'x'.repeat(201) }],
+      ['a subject that is not text', { subject: 5 }],
+      ['anything next to it', { subject: 'x', statusId: OTHER }],
+    ])('refuses %s', (_, body) => {
+      expect(changeTicketSubjectRequestSchema.safeParse(body).success).toBe(false);
     });
   });
 
@@ -317,6 +367,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       createdAt: WHEN,
       lastMessageAt: WHEN,
       messageCount: 2,
+      subject: null,
+      excerpt: 'My invoice is wrong',
     };
 
     it('lists tickets as the facts of each ticket and where the next page begins, null on the last', () => {

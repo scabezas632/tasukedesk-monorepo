@@ -8,7 +8,8 @@ export const TICKETS_COLLECTION = 'tickets';
  * RETENTION (Ley 21.719, Phase 4, ADR-0021): what identifies the requester is kept apart so that an anonymizer clears it in one
  * place: the `contact.pii` subdocument (name and address as they were when the ticket was opened). The company is an id and stays,
  * and so do the other ids. The `externalId` is whatever the sender chose and is NOT personal data of the contact by construction,
- * but a sender may put anything in it: it never reaches an event, a log line or a span. Nothing personal lives anywhere else in this
+ * but a sender may put anything in it: it never reaches an event, a log line or a span. The subject and the excerpt of the first message (ADR-0039) are personal
+ * data too and live apart in the `pii` subdocument. Nothing personal lives anywhere else in this
  * document, and the anonymizer itself is not built yet; this layout is what it relies on (see its test).
  */
 export interface TicketDoc extends VersionedDoc {
@@ -47,6 +48,12 @@ export interface TicketDoc extends VersionedDoc {
    * null for a follow-up). `null`, never absent, for a ticket opened by a request of its own. Ids and a closed word: nothing personal.
    */
   origin: { kind: string; ticketId: Binary; messageId: Binary | null } | null;
+  /**
+   * What the ticket is about (ADR-0039): the subject the creator sent or the help desk wrote, and an excerpt of the first customer message. PERSONAL DATA of the ticket, kept
+   * apart from the rest so that the anonymizer of Phase 4 clears it in one update, like `contact.pii`. `subject` is null, never absent, for a ticket without one (an update
+   * that left the field out would keep what the document had). A ticket stored before ADR-0039 has no `pii` at all: that is no subject and no excerpt.
+   */
+  pii: { subject: string | null; excerpt: string };
 }
 
 const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
@@ -62,6 +69,14 @@ const PiiSchema = new Schema<TicketDoc['contact']['pii']>(
   {
     displayName: { type: String, required: true },
     email: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const TicketPiiSchema = new Schema<TicketDoc['pii']>(
+  {
+    subject: { type: String, required: false, default: null },
+    excerpt: { type: String, required: true },
   },
   { _id: false },
 );
@@ -117,6 +132,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     lastMessageAt: { type: Date, required: true },
     messageCount: { type: Number, required: true },
     origin: { type: OriginSchema, required: false, default: null },
+    pii: { type: TicketPiiSchema, required: false },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );

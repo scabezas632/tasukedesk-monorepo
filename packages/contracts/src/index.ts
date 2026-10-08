@@ -36,6 +36,7 @@ export type { AddTeamMemberRequest, ChangeTeamLevelRequest, CreateTeamRequest, L
 export {
   agentTicketViewSchema,
   assignTicketRequestSchema,
+  changeTicketSubjectRequestSchema,
   customerMessageCreatedSchema,
   customerTicketListItemSchema,
   customerTicketListSchema,
@@ -58,6 +59,7 @@ export {
 export type {
   AgentTicketView,
   AssignTicketRequest,
+  ChangeTicketSubjectRequest,
   CustomerMessageCreated,
   CustomerTicketList,
   CustomerTicketListItem,

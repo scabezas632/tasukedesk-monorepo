@@ -79,6 +79,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: COMPANY },
           firstMessageId: openingMessageId,
+          firstMessageBody: 'My invoice is wrong',
+          subject: 'Duplicate charge on my card',
         },
         contexts.create({ actor: customer() }),
       ),
@@ -111,7 +113,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     // Golden rule 2: an internal note never reaches a customer-facing query, and nothing of it hints that it exists.
     it('learns nothing of the internal notes: not their text, not their count, not when the last activity was', async () => {
       const text = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
-      for (const leaked of ['duplicated charge', 'INTERNAL', 'messageCount', 'lastMessageAt', 'assignee', 'ownerTeam', 'statusId', 'priority', 'HIGH', 'workflowVersion', SECRET_EMAIL, 'order-17']) expect(text).not.toContain(leaked);
+      for (const leaked of ['duplicated charge', 'INTERNAL', 'messageCount', 'lastMessageAt', 'assignee', 'ownerTeam', 'statusId', 'priority', 'HIGH', 'workflowVersion', SECRET_EMAIL, 'order-17', 'subject', 'excerpt', 'Duplicate charge on my card']) expect(text).not.toContain(leaked);
     });
 
     it('finds the ticket whatever the letter case of its id', async () => {
@@ -153,6 +155,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         createdAt: new Date('2026-06-01T12:00:00.000Z'),
         lastMessageAt: new Date('2026-06-01T12:10:00.000Z'),
         messageCount: 3,
+        subject: 'Duplicate charge on my card', // ADR-0039: for the help desk
+        excerpt: 'My invoice is wrong',
         discard: null,
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z') },
