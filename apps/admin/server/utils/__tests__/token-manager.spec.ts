@@ -93,17 +93,78 @@ describe('TokenManager.fresh', () => {
   });
 
   it.each([
-    ['a 429', new TasukeApiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 5 })],
-    ['a 503', new TasukeApiError({ status: 503, code: 'UNKNOWN' })],
-    ['a network failure', new TasukeNetworkError(new Error('down'))],
-  ])('keeps the session on %s and tries again on the next request', async (_label, failure) => {
+    ['a 429', new TasukeApiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 5 }), 1],
+    ['a 503', new TasukeApiError({ status: 503, code: 'UNKNOWN' }), 2],
+    ['a network failure', new TasukeNetworkError(new Error('down')), 2],
+  ])('keeps the session on %s and tries again on the next request', async (_label, failure, calls) => {
     const refresh = fakeRefresh();
     refresh.mockRejectedValueOnce(failure);
+    if (calls === 2) refresh.mockRejectedValueOnce(failure); // a 5xx or no answer is repeated once; a 429 is not
     const { tokens: manage, clock } = manager(refresh);
     clock.now = T0 + 14 * 60_000;
     await expect(manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined })).rejects.toBe(failure);
+    expect(refresh).toHaveBeenCalledTimes(calls);
     const retry = await manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined });
     expect(retry.accessToken).toBe('at-2');
+  });
+
+  // R4 (amends ADR-0040): the API accepts the token it just retired once more, so a refresh whose answer was lost can be repeated. Network failures and 5xx are exactly those.
+  describe('a refresh whose answer may have been lost', () => {
+    it.each([
+      ['a network failure', new TasukeNetworkError(new Error('socket hang up'))],
+      ['a 502', new TasukeApiError({ status: 502 })],
+      ['a 503', new TasukeApiError({ status: 503, code: 'UNKNOWN' })],
+    ])('is repeated once with the same refresh token after %s, and the pair of the retry is kept', async (_label, failure) => {
+      const refresh = fakeRefresh();
+      refresh.mockRejectedValueOnce(failure);
+      const { tokens: manage, clock } = manager(refresh);
+      clock.now = T0 + 14 * 60_000;
+      const result = await manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: '203.0.113.9' });
+      expect(refresh.mock.calls).toEqual([
+        ['rt-1', '203.0.113.9'],
+        ['rt-1', '203.0.113.9'],
+      ]);
+      expect(result.refreshToken).toBe('rt-2');
+    });
+
+    it.each([
+      ['a 401, which ends the session', new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' })],
+      ['a 429, which says wait', new TasukeApiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 5 })],
+      ['a 409, a race the API settles itself', new TasukeApiError({ status: 409, code: 'CONCURRENT_MODIFICATION' })],
+    ])('is not repeated after %s', async (_label, failure) => {
+      const refresh = vi.fn(() => Promise.reject(failure));
+      const { tokens: manage, clock } = manager(refresh);
+      clock.now = T0 + 14 * 60_000;
+      await manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined }).catch(() => undefined);
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it('is repeated once only: the second failure is the answer', async () => {
+      const failure = new TasukeNetworkError(new Error('down'));
+      const refresh = vi.fn(() => Promise.reject(failure));
+      const { tokens: manage, clock } = manager(refresh);
+      clock.now = T0 + 14 * 60_000;
+      await expect(manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined })).rejects.toBe(failure);
+      expect(refresh).toHaveBeenCalledTimes(2);
+    });
+
+    it('is repeated for the whole session, not once per concurrent request', async () => {
+      const refresh = fakeRefresh();
+      refresh.mockRejectedValueOnce(new TasukeNetworkError(new Error('down')));
+      const { tokens: manage, clock } = manager(refresh);
+      clock.now = T0 + 14 * 60_000;
+      const results = await Promise.all(Array.from({ length: 5 }, () => manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined })));
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(new Set(results.map((r) => r.refreshToken))).toEqual(new Set(['rt-2']));
+    });
+
+    it('ends the session when the repeated refresh is refused (401)', async () => {
+      const refresh = fakeRefresh();
+      refresh.mockRejectedValueOnce(new TasukeNetworkError(new Error('down'))).mockRejectedValueOnce(new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' }));
+      const { tokens: manage, clock } = manager(refresh);
+      clock.now = T0 + 14 * 60_000;
+      await expect(manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined })).rejects.toBeInstanceOf(SessionEndedError);
+    });
   });
 
   it('lets every waiter of a failed refresh see the failure, once', async () => {

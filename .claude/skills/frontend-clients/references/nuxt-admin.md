@@ -88,8 +88,10 @@ session (`POST /v1/auth/sessions/refresh`, ADR-0040) and rewrites the session wi
   the old one stops working, so ALWAYS store both from the response. A refresh that fails with
   401 ends the session (clear it and send the user to login); a 429 honors `Retry-After`.
 - Serialize refreshes per session (a per-session in-flight promise): two simultaneous refreshes
-  with the same token make the loser fail, and a retired token that comes back after 30 seconds
+  with the same token would retire each other's pair, and a retired token that comes back after 30 seconds
   revokes the whole session.
+- Retry a refresh ONCE, with the same refresh token, on a network error or a 5xx (the answer may have been lost after the API rotated; the API accepts the just-retired token once more inside its 30 s
+  grace, R4). Do not retry a 401 (the session is over), a 409 or a 429. The retry belongs to the same serialized in-flight refresh, not to each waiting request (`server/utils/token-manager.ts`).
 - A session ends at `sessionExpiresAt` at the latest (10 hours by default) or after 2 idle hours;
   then the user logs in again. Logout calls `POST /v1/auth/sessions/revocation` with the refresh
   token and then `clearUserSession`.

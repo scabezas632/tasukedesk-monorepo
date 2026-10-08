@@ -1,4 +1,4 @@
-import { TasukeApiError } from '@tasuke/sdk';
+import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 import type { AgentSession } from '@tasuke/sdk';
 
 /** What the sealed session holds of an API session. Epoch milliseconds, so the cookie stays small and the clock is one number. */
@@ -58,9 +58,24 @@ export function createTokenManager(deps: TokenManagerDeps) {
     for (const [id, entry] of entries) if (entry.current.sessionExpiresAt <= now && !inflight.has(id)) entries.delete(id);
   };
 
+  /**
+   * One call to the API, repeated ONCE with the same refresh token when it may have succeeded without the answer reaching us: no answer at all (a timeout, a dropped connection) or a 5xx.
+   * The API accepts the token it just retired once more inside its grace window (R4, amending ADR-0040), so the repeat gets a fresh pair; before that, the token was lost with the answer.
+   * A 401 ends the session, a 429 says wait and a 409 is the API's own race: none of them is repeated.
+   */
+  async function callWithOneRetry(from: SessionTokens, clientAddress: string | undefined): Promise<AgentSession> {
+    try {
+      return await deps.refresh(from.refreshToken, clientAddress);
+    } catch (error) {
+      const mayHaveSucceeded = error instanceof TasukeNetworkError || (error instanceof TasukeApiError && error.status >= 500);
+      if (!mayHaveSucceeded) throw error;
+      return deps.refresh(from.refreshToken, clientAddress);
+    }
+  }
+
   async function refresh(input: FreshInput, from: SessionTokens): Promise<SessionTokens> {
     try {
-      const answer = await deps.refresh(from.refreshToken, input.clientAddress);
+      const answer = await callWithOneRetry(from, input.clientAddress);
       const next: SessionTokens = {
         accessToken: answer.accessToken,
         accessTokenExpiresAt: deps.now() + answer.expiresIn * 1000,
