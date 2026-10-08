@@ -7,7 +7,9 @@ const problem = (code: string) => ({ statusCode: 503, data: { statusCode: 503, d
 
 describe('the alerts of the shell', () => {
   it('says nothing when all is well', () => {
-    expect(mountAlerts({}).find('[role="alert"]').exists()).toBe(false);
+    const wrapper = mountAlerts({});
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find('.alerts').exists()).toBe(false); // and takes no room
   });
 
   it('says in words, as an alert, that who the agent is or which products they have could not be read, and offers to try again', async () => {

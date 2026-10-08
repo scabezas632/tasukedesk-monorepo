@@ -9,7 +9,10 @@ const { t, te } = useI18n();
 </script>
 
 <template>
-  <div class="alerts">
+  <div
+    v-if="workspaceError || logoutFailed"
+    class="alerts"
+  >
     <div
       v-if="workspaceError"
       class="alert"
