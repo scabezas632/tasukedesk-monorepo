@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -61,7 +61,7 @@ describe('ChangeTicketPriority (A7: the members of the owner team set how urgent
     );
     expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), ...override, version: 0 })));
     tickets.outbox.length = 0;
-    return opened.id;
+    return override.id ?? opened.id;
   };
   const stored = async () => (await tickets.findById(ticketId)).unwrap().toSnapshot();
 
@@ -87,8 +87,17 @@ describe('ChangeTicketPriority (A7: the members of the owner team set how urgent
     expect(tickets.outbox).toEqual([]);
   });
 
-  it('finds the ticket by any spelling of its id', async () => {
-    expectOk(await change.execute({ actor: ada, ticketId: ticketId.toUpperCase(), priority: 'LOW' }));
+  // The id of the ticket arrives as the caller's text. The ids of the other tests are digits only, whose upper case is the same text: this one has letters, so the spelling really differs.
+  it('finds the ticket by another spelling of its id, and changes that very ticket', async () => {
+    const lettered = await store({ id: '00000000-0000-7000-8000-00000000abcd' });
+    expect(lettered.toUpperCase()).not.toBe(lettered);
+    const lookup = vi.spyOn(tickets, 'findById');
+    expectOk(await change.execute({ actor: ada, ticketId: lettered.toUpperCase(), priority: 'LOW' }));
+    expect(lookup.mock.calls).toEqual([[lettered]]); // the store is asked for the canonical id, whatever spelling was typed (a store keyed by text would not find the other)
+    lookup.mockRestore();
+    expect((await tickets.findById(lettered)).unwrap().toSnapshot()).toMatchObject({ version: 2, priority: 'LOW' });
+    expect(tickets.outbox.map((e) => e.payload)).toEqual([{ ticketId: lettered, productId: PRODUCT, from: 'NORMAL', to: 'LOW' }]); // the canonical id, not the spelling typed
+    expect(await stored()).toMatchObject({ version: 1, priority: 'NORMAL' }); // the other ticket was not touched
   });
 
   it.each<[string, ActorRef]>([
