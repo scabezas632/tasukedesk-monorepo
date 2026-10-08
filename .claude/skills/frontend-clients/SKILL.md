@@ -26,7 +26,7 @@ clients are thin.
   `TypeError` at construction. A call that sets its own `product-key` header keeps it. The header name is written in the SDK and in
   the API; a test of the API reads the SDK file and fails when the two drift (as for `X-API-Key`).
 - Ticket endpoints an agent client uses: `GET /v1/tickets` (cursor pages: pass the `nextCursor` of the last page, never build one),
-  `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions` (body: target status id), `POST /v1/tickets/:id/discard`
+  `PUT /v1/tickets/:id/assignee`, `PUT /v1/tickets/:id/subject` (body: `{ subject: string | null }`; ADR-0039: the list and the agent view carry `subject` and `excerpt`, the customer's never), `POST /v1/tickets/:id/transitions` (body: target status id), `POST /v1/tickets/:id/discard`
   (body: a reason code), `POST /v1/tickets/:id/restore`. Branch on the Problem `code` (`TRANSITION_NOT_ALLOWED`,
   `INVALID_TRANSITION`, `TICKET_NOT_RESTORABLE`, ...), never on the text.
 - A customer client lists its own tickets with `GET /v1/me/tickets` (`myTicketsList`: the same cursor pages, no filters, no status), never with

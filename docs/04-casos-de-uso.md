@@ -16,6 +16,7 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 
 | Caso de uso | Reglas clave |
 |---|---|
+| Cambiar el asunto (`ChangeTicketSubject`, `PUT /v1/tickets/:id/subject`, ADR-0039) | Miembros del `ownerTeamId` del ticket (al menos `AGENT`), como descartar; un supervisor ajeno al equipo recibe 403 `SUBJECT_CHANGE_NOT_ALLOWED` y quien no ve el ticket, 404 | Cuerpo estricto `{ subject }` (texto recortado, NFC, 1 a 200 caracteres en una línea, o `null` para borrarlo); 204. Es interno: el cliente no ve el asunto. El mismo asunto no escribe nada; `CLOSED` y descartado no cambian (409). Evento `ticketing.ticket-subject-changed` con ids, nunca el texto |
 | Tomar / asignar ticket (`AssignTicket`, `PUT /v1/tickets/:id/assignee`) | Miembros del `ownerTeamId` del ticket; el asignado debe pertenecer a ese equipo; reasignar a otro agente requiere `SUPERVISOR`. Cambiar `ownerTeamId` no existe hoy (futuro, con varias mesas de ayuda) |
 | Responder al cliente (`ReplyToCustomer`) | Solo miembros del `ownerTeamId` del ticket (regla de oro 1); crea mensaje `SCHEDULED` con ventana de deshacer |
 | Cancelar envío (`CancelReplyDelivery`) | Solo el autor, solo mientras `SCHEDULED`; reabre el texto para edición |
@@ -162,6 +163,8 @@ producto y `product-key`) recibe `CONTACT` con su nombre y el producto de su tok
 encabezado presente decide el guard: `product-key` es del cliente; un token de agente con `product-key`, o uno de cliente sin
 él, es 401, y una API key (que va en `X-API-Key`) también (no es una persona). Si el JWKS del producto no responde, 503 como en
 toda ruta del cliente.
+
+El cuerpo de `POST /v1/tickets` acepta además un `subject` opcional (ADR-0039; mismas reglas que arriba, 422 si no las cumple). El ticket guarda también un `excerpt` de los primeros ~140 caracteres de su primer mensaje (espacios colapsados, sin partir un grafema), también para el ticket que nace de dividir un mensaje o de un seguimiento. Ambos son datos personales bajo `pii` y llegan solo al agente: `subject` (o `null`) y `excerpt` en cada elemento del listado y en la vista del agente; la vista del cliente no cambia.
 
 `ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por producto,
 equipo dueño, categoría de estado y asignado (nunca por nombre de estado: regla de oro 5), orden por creación descendente y paginación por

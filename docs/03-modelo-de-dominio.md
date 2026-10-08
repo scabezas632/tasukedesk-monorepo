@@ -22,7 +22,7 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
 (vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`: la categoría de un
 estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro estado, y la transición actualiza ambos a la vez), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs`,
-`firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
+`firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
 instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo. `origin` (ADR-0035)
 es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }` (el seguimiento de un `CLOSED`) o
 `{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo); solo ids.
@@ -52,7 +52,7 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - Ingreso idempotente por `{ productId, source, externalId }`: un reintento responde el mismo ticket; un
   cliente nunca recibe el ticket de otro. El producto y la fuente salen del actor, no del cuerpo.
 - La petición que abre el ticket es su primer mensaje `PUBLIC`, escrito por el contacto. `Ticket` no tiene
-  asunto. La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API.
+  asunto (ADR-0039 lo cambia: ahora tiene un `subject` opcional y un `excerpt`). La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API.
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
 - Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.

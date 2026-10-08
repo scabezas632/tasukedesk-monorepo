@@ -40,6 +40,8 @@ La petición que abre el ticket queda como su primer mensaje `PUBLIC`, escrito p
 key). `TicketOpened` lo nombra (`messageId`) y no se emite además `CustomerMessageAdded` para él. `Ticket`
 no tiene asunto: docs/03 no lo define.
 
+> Modificado por [ADR-0039](0039-asunto-y-extracto-del-ticket.md): el ticket gana un asunto opcional y un extracto del primer mensaje.
+
 ### 4. Mensajes
 `Message` es un agregado propio en la colección `messages`; el ticket solo guarda los contadores
 (`messageCount`, `lastMessageAt`). Hay tres formas de crearlo y ninguna más: el mensaje del cliente
