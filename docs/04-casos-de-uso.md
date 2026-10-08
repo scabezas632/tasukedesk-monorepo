@@ -175,7 +175,7 @@ El cuerpo de `POST /v1/tickets` acepta además un `subject` opcional (ADR-0039; 
 
 `ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por producto,
 equipo dueño, categoría de estado y asignado (nunca por nombre de estado: regla de oro 5), más el **número exacto** (`number=IBU-1042`, en
-mayúsculas; a lo sumo un ticket, si el agente lo ve), la **prioridad** (`priority`) y el **tema** (`topicId`). El orden es `sort`:
+mayúsculas; a lo sumo un ticket, si el agente lo ve), la **prioridad** (`priority`) y el **tema** (`topicId`). El **historial** de un cliente y de una empresa son este mismo listado con un filtro más: `contactId` (el id que el agente ya tiene en `contact.contactId` de un ticket; no hay forma de buscar un cliente por nombre ni correo) y `companyId` (los tickets cuya instantánea del contacto tiene esa empresa, ADR-0041), en todos los productos que el alcance del agente alcanza; solo quitan tickets, nunca amplían lo que el agente ve, y un valor que no es un id es 422. La empresa tiene un índice propio (`contact.companyId`, `createdAt`, `_id`); el cliente usa el de «mis tickets». El orden es `sort`:
 `newest` (por defecto, el más nuevo primero), `oldest` o `priority` (`URGENT`, `HIGH`, `NORMAL`, `LOW`, y dentro de cada una el más nuevo primero; la
 prioridad por SLA llega con el SLA, en la Fase 4). La paginación es por cursor opaco (25 por página, de 1 a 100) y **cada orden tiene su propio
 cursor**: uno de otro orden es 422 `INVALID_TICKET_QUERY` (`cursor`). Cada orden usa un índice (el de prioridad lleva un `priorityRank`

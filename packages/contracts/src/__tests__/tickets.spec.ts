@@ -381,6 +381,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         });
       });
 
+      // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each.
+      it('takes the company and the customer of the history', () => {
+        expect(listTicketsQuerySchema.parse({ companyId: ID, contactId: OTHER })).toEqual({ companyId: ID, contactId: OTHER });
+      });
+
       it.each([['newest'], ['oldest'], ['priority']])('takes the sort %s', (sort) => {
         expect(listTicketsQuerySchema.parse({ sort }).sort).toBe(sort);
       });
@@ -395,6 +400,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['a priority outside the four', { priority: 'CRITICAL' }],
         ['a priority in lower case', { priority: 'urgent' }],
         ['a topic that is not an id', { topicId: 'billing' }],
+        ['a company that is not an id', { companyId: 'acme' }],
+        ['a customer that is not an id', { contactId: 'jane@acme.example.com' }],
         ['a discarded flag that is not true or false', { discarded: 'yes' }],
         ['a discarded flag as a number', { discarded: 1 }],
       ])('refuses %s', (_, query) => {

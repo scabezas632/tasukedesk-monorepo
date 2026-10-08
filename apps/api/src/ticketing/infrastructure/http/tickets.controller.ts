@@ -130,6 +130,8 @@ export class TicketsController {
         ...(query.number === undefined ? {} : { number: query.number }),
         ...(query.priority === undefined ? {} : { priority: query.priority }),
         ...(query.topicId === undefined ? {} : { topicId: query.topicId }),
+        ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
+        ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),

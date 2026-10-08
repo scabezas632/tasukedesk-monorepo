@@ -31,6 +31,10 @@ export interface TicketListCriteria {
   readonly sort?: TicketSort;
   readonly priority?: TicketPriority;
   readonly topicId?: string;
+  /** The tickets whose snapshot of the customer has this company (ADR-0032, updated): the history of a company. */
+  readonly companyId?: string;
+  /** The tickets of this customer: the history of a customer. */
+  readonly contactId?: string;
   /** The exact number people use (`IBU-1042`): at most one ticket, if the scope lets it through. */
   readonly number?: string;
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. The scope and the filters are the same; the status filters read the place the ticket had. */

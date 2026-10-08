@@ -175,3 +175,8 @@ TicketSchema.index({ productId: 1, topicId: 1, createdAt: -1, _id: -1 });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ contactId: 1, productId: 1, createdAt: -1, _id: -1 });
+// The history of a company (ADR-0032, updated): the tickets whose snapshot has the company, in every product the agent reaches, in the order of the list. The company leads, then the order,
+// so the planner reads the company's tickets newest first (or oldest first, backwards) and stops at the limit; the visibility scope is checked on each document it reads, and a company is
+// a few hundred tickets at most. The sorts by priority read the company's tickets and sort them (a selective set). The history of a customer uses the index above.
+TicketSchema.index({ 'contact.companyId': 1, createdAt: -1, _id: -1 });
+

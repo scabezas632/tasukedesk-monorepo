@@ -51,6 +51,8 @@ export class InMemoryTicketListReader implements TicketListReader {
       criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId),
       criteria.topicId === undefined ? undefined : canonicalUuid(criteria.topicId),
     ];
+    const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
+    if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
     const assignee = criteria.assignee === undefined || criteria.assignee === 'UNASSIGNED' ? criteria.assignee : canonicalUuid(criteria.assignee.agentId);
     if ((criteria.productId !== undefined && product === undefined) || (criteria.ownerTeamId !== undefined && team === undefined) || (criteria.topicId !== undefined && topic === undefined) || (assignee === undefined && criteria.assignee !== undefined)) return Promise.resolve([]);
     const { after } = criteria;
@@ -85,6 +87,8 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
       .filter((s) => criteria.priority === undefined || s.priority === criteria.priority)
       .filter((s) => topic === undefined || s.topicId === topic)
+      .filter((s) => company === undefined || s.contact.companyId === company)
+      .filter((s) => contact === undefined || s.contactId === contact)
       .filter(afterCursor)
       .sort(order)
       .slice(0, criteria.limit);

@@ -284,6 +284,61 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       });
     });
 
+    describe('the history filters: by company (the one in the snapshot of the ticket) and by customer', () => {
+      const ACME = '00000000-0000-7000-8000-0000000000d1';
+      const GLOBEX = '00000000-0000-7000-8000-0000000000d2';
+      const JOHN = '00000000-0000-7000-8000-0000000000ca';
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const company = (companyId: string | null) => ({ contact: { companyId, displayName: 'Jane Doe', email: SECRET_EMAIL } });
+      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> => (await world.reader.page({ scope: scopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
+
+      it('narrows to the tickets whose snapshot has the company, in every product the scope reaches', async () => {
+        const [a1, a2, b1] = [await seed({ ...company(ACME), minutes: 1 }), await seed({ ...company(ACME), minutes: 2 }), await seed({ ...company(ACME), productId: PRODUCT_B, minutes: 3 })];
+        await seed(company(GLOBEX));
+        await seed(company(null));
+        expect(await ids({ companyId: ACME })).toEqual([b1, a2, a1]);
+        expect(await ids({ companyId: ACME, productId: PRODUCT_B })).toEqual([b1]);
+      });
+
+      it('narrows to the tickets of the customer, whatever company their snapshots carry', async () => {
+        const [mine, alsoMine] = [await seed({ ...company(ACME), minutes: 1 }), await seed({ ...company(null), minutes: 2 })];
+        await seed({ ...company(ACME), contactId: JOHN });
+        expect(await ids({ contactId: CONTACT })).toEqual([alsoMine, mine]);
+        expect(await ids({ contactId: CONTACT, companyId: ACME })).toEqual([mine]);
+      });
+
+      it('never widens the scope: a team that is not the agent\'s, and a product they have no role in, stay out', async () => {
+        const mine = await seed({ ...company(ACME), ownerTeamId: TEAM_1 });
+        await seed({ ...company(ACME), ownerTeamId: TEAM_2 });
+        await seed({ ...company(ACME), productId: PRODUCT_B });
+        expect(await ids({ companyId: ACME }, agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual([mine]);
+        expect(await ids({ contactId: CONTACT }, agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual([mine]);
+        expect(await ids({ companyId: ACME }, agent([], []))).toEqual([]);
+      });
+
+      it('lists discarded tickets of a company only when asked, as everywhere else', async () => {
+        const gone = await seed({ ...company(ACME), state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } });
+        const open = await seed(company(ACME));
+        expect(await ids({ companyId: ACME })).toEqual([open]);
+        expect(await ids({ companyId: ACME, discarded: true })).toEqual([gone]);
+      });
+
+      it('pages the history with the cursor of the sort, in order and without repeating', async () => {
+        const all = [await seed({ ...company(ACME), minutes: 1 }), await seed({ ...company(ACME), minutes: 2 }), await seed({ ...company(ACME), minutes: 3 })];
+        const first = await world.reader.page({ scope: scopeOf(everyone), companyId: ACME, limit: 2 });
+        expect(first.map((r) => r.id)).toEqual([all[2], all[1]]);
+        const last = first[1];
+        const next = await world.reader.page({ scope: scopeOf(everyone), companyId: ACME, limit: 2, after: { createdAt: last?.createdAt as Date, id: last?.id as string } });
+        expect(next.map((r) => r.id)).toEqual([all[0]]);
+      });
+
+      it('answers nothing for a company or a customer that is not an id, never a fault', async () => {
+        await seed(company(ACME));
+        expect(await ids({ companyId: 'acme' })).toEqual([]);
+        expect(await ids({ contactId: 'jane@acme.example.com' })).toEqual([]);
+      });
+    });
+
     describe('the discarded tickets (ADR-0024): listed when asked for, with the same scope, and never in the normal list', () => {
       const gone = (statusCategory: 'NEW' | 'OPEN', reason: 'SPAM' | 'AUTOMATED' = 'SPAM') =>
         ({ state: { type: 'DISCARDED', reason, discardedAt: new Date(T0 + 3_600_000), previous: { statusId: STATUS_NEW, statusCategory, workflowVersion: 1 } } }) as const;

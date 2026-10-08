@@ -68,6 +68,17 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
     if (topicId === undefined) return undefined;
     clauses.push({ topicId: toBinary(topicId) });
   }
+  if (criteria.companyId !== undefined) {
+    const companyId = canonicalUuid(criteria.companyId);
+    if (companyId === undefined) return undefined;
+    clauses.push({ 'contact.companyId': toBinary(companyId) });
+    
+  }
+  if (criteria.contactId !== undefined) {
+    const contactId = canonicalUuid(criteria.contactId);
+    if (contactId === undefined) return undefined;
+    clauses.push({ contactId: toBinary(contactId) });
+  }
   if (criteria.assignee === 'UNASSIGNED') clauses.push({ assigneeId: null });
   else if (criteria.assignee !== undefined) {
     const assignee = canonicalUuid(criteria.assignee.agentId);

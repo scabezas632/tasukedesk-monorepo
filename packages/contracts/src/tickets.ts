@@ -221,6 +221,12 @@ export const listTicketsQuerySchema = z.strictObject({
   priority: priority.optional(),
   topicId: id.optional(),
   /**
+   * The history of a company and of a customer (ADR-0032, updated): the tickets whose snapshot has that company, and the tickets of that customer, among the ones the agent may see. A
+   * customer is an id the agent already has from a ticket (`contact.contactId`); there is no way to look one up by name or address. Both only take tickets away, in every product the scope reaches.
+   */
+  companyId: id.optional(),
+  contactId: id.optional(),
+  /**
    * `true` lists the discarded tickets instead of the ones in a workflow (ADR-0024: they are not in the normal list), with the same visibility rules. Each item says why and
    * when it was discarded (`discard`). `false` is the normal list. A query string is text, so it is the word.
    */

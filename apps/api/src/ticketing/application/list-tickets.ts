@@ -32,6 +32,10 @@ export interface ListTicketsQuery {
   readonly number?: string;
   readonly priority?: string;
   readonly topicId?: string;
+  /** The history of a company: the tickets whose snapshot has it (ADR-0032, updated). */
+  readonly companyId?: string;
+  /** The history of a customer: their tickets. */
+  readonly contactId?: string;
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. */
   readonly discarded?: boolean;
   /** Tickets per page, from 1 to 100; 25 when it is not given. */
@@ -119,6 +123,11 @@ export class ListTickets {
     const topicId = query.topicId === undefined ? undefined : canonicalUuid(query.topicId);
     if (query.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketQueryError('topicId'));
 
+    const companyId = query.companyId === undefined ? undefined : canonicalUuid(query.companyId);
+    if (query.companyId !== undefined && companyId === undefined) return Err(new InvalidTicketQueryError('companyId'));
+    const contactId = query.contactId === undefined ? undefined : canonicalUuid(query.contactId);
+    if (query.contactId !== undefined && contactId === undefined) return Err(new InvalidTicketQueryError('contactId'));
+
     return Ok({
       limit,
       sort,
@@ -130,6 +139,8 @@ export class ListTickets {
       ...(query.number === undefined ? {} : { number: query.number }),
       ...(query.priority === undefined ? {} : { priority: query.priority }),
       ...(topicId === undefined ? {} : { topicId }),
+      ...(companyId === undefined ? {} : { companyId }),
+      ...(contactId === undefined ? {} : { contactId }),
       ...(query.discarded === true ? { discarded: true } : {}),
     });
   }

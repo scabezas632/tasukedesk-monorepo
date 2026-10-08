@@ -308,6 +308,44 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
+  // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each; the scope still decides what an agent sees.
+  describe('the history filters: by company and by customer', () => {
+    const COMPANY = '00000000-0000-7000-8000-0000000000d1';
+    const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000d2';
+    const JOHN = '00000000-0000-7000-8000-0000000000ca';
+    const ofCompany = (companyId: string | null) => ({ contact: { companyId, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
+
+    it('hands them to the query as asked, in their canonical spelling', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      await run(supervisor, { companyId: COMPANY.toUpperCase(), contactId: JOHN.toUpperCase() });
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ companyId: COMPANY, contactId: JOHN });
+    });
+
+    it('narrows to the tickets of a company, and of a customer', async () => {
+      const [acme1, acme2] = [await seed(ofCompany(COMPANY)), await seed({ ...ofCompany(COMPANY), contactId: JOHN })];
+      await seed(ofCompany(OTHER_COMPANY));
+      await seed(ofCompany(null));
+      expect(new Set(expectOk(await run(supervisor, { companyId: COMPANY })).items.map((i) => i.id))).toEqual(new Set([acme1, acme2]));
+      expect(expectOk(await run(supervisor, { contactId: JOHN })).items.map((i) => i.id)).toEqual([acme2]);
+      expect(expectOk(await run(supervisor, { companyId: COMPANY, contactId: JOHN })).items.map((i) => i.id)).toEqual([acme2]);
+    });
+
+    it('never widens what the agent sees: the tickets of a team that is not theirs stay out of the history', async () => {
+      const mine = await seed(ofCompany(COMPANY));
+      await seed({ ...ofCompany(COMPANY), ownerTeamId: OTHER_TEAM });
+      expect(expectOk(await run(ada, { companyId: COMPANY })).items.map((i) => i.id)).toEqual([mine]);
+    });
+
+    it.each([
+      ['a company that is not an id', { companyId: 'acme' }, 'companyId'],
+      ['a customer that is not an id', { contactId: 'jane@acme.example.com' }, 'contactId'],
+    ])('refuses %s, reading nothing and never repeating it', async (_, query, field) => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the discarded tickets (ADR-0024: not in the normal list; listed when asked for, with the same visibility)', () => {
     const DISCARDED_AT = new Date('2026-06-02T09:00:00.000Z');
     const discarded = (statusCategory: 'NEW' | 'OPEN' = 'NEW') => ({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: DISCARDED_AT, previous: { statusId: STATUS, statusCategory, workflowVersion: 1 } } }) as const;
