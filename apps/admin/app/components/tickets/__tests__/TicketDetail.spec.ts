@@ -67,6 +67,26 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
     wrapper.unmount();
   });
 
+  it('forgets a discard that was waiting for confirmation, with the reason that was chosen: it cannot be confirmed against the next ticket', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    const dialog = wrapper.get('[data-part="confirm-discard"]').element.closest('dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    await wrapper.get('#discard-reason').setValue('SPAM');
+
+    await wrapper.setProps({ ticketId: 'tk2' });
+    await flushPromises();
+    expect((wrapper.get('[data-part="confirm-discard"]').element.closest('dialog') as HTMLDialogElement).open).toBe(false);
+
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    expect((wrapper.get('#discard-reason').element as HTMLSelectElement).value).toBe('');
+    await wrapper.get('[data-part="confirm-discard"]').trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.url.endsWith('/discard'))).toEqual([]);
+    wrapper.unmount();
+  });
+
   it('asks for the split of the ticket it was opened for, and of no other', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();

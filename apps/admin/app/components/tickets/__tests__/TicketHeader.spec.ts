@@ -46,7 +46,7 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('[data-part="team"]').text()).toBe('—');
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('—');
     expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · —');
-    expect(wrapper.get('[data-part="status"]').text()).toContain('—');
+    expect(wrapper.get('[data-part="status"]').text()).toBe('—');
     expect(wrapper.text()).not.toContain('ghost');
   });
 

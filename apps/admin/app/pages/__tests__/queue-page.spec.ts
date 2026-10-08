@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reactive, ref } from 'vue';
+import es from '../../../i18n/locales/es.json';
+import { createLookup } from '../../utils/directory';
+import type { Directory } from '../../utils/directory';
+import QueuePage from '../[view]/[[id]].vue';
+
+/**
+ * The failure paths of the queue page (which store it creates, and when it creates none): no product to work in, a list that cannot be read, a product list that cannot be read and a directory
+ * that cannot be read. The page is mounted outside Nuxt, so the auto-imported composables are globals the test arranges.
+ */
+const problem = (code: string) => Object.assign(new Error(code), { statusCode: 500, data: { data: { code } } });
+const item = (id: string, number: string) => ({
+  id,
+  number,
+  productId: 'p',
+  ownerTeamId: 'team1',
+  priority: 'NORMAL',
+  statusId: 's-new',
+  statusCategory: 'NEW',
+  topicId: null,
+  assigneeId: null,
+  subject: `Asunto ${number}`,
+  excerpt: '',
+  contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: null },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T08:00:00.000Z',
+  messageCount: 1,
+  discard: null,
+});
+
+const directory: Directory = { defaultNewStatusId: 's-new', statuses: [{ id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [], companies: [] };
+
+let route: { params: Record<string, string>; query: Record<string, string>; path: string };
+let listCalls: number;
+let listOutcome: Array<() => unknown>;
+let workspace: { products: { status: ReturnType<typeof ref<string>>; error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn> }; productList: ReturnType<typeof ref<unknown[]>>; productId: ReturnType<typeof ref<string | undefined>> };
+let directoryState: { error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn> };
+
+beforeEach(() => {
+  route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
+  listCalls = 0;
+  listOutcome = [];
+  workspace = { products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() }, productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]), productId: ref<string | undefined>('p') };
+  directoryState = { error: ref(undefined), refresh: vi.fn() };
+  const api = vi.fn(() => {
+    listCalls += 1;
+    const next = listOutcome.shift();
+    return Promise.resolve().then(() => (next === undefined ? { items: [], nextCursor: null } : next()));
+  });
+  Object.assign(globalThis, {
+    definePageMeta: () => undefined,
+    useRoute: () => route,
+    useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+    useApi: () => api,
+    useNow: () => ref(Date.parse('2026-10-08T12:00:00.000Z')),
+    useMediaQuery: () => ref(false),
+    usePolling: () => undefined,
+    useTicketCache: () => ({ prefetch: vi.fn() }),
+    useWorkspace: () => ({ ...workspace, view: ref('inbox'), agent: ref(undefined) }),
+    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: directoryState.error, refresh: directoryState.refresh }),
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const mountPage = () => mount(QueuePage, { attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } } });
+
+describe('the queue page when it cannot show a queue', () => {
+  it('asks for no tickets when the agent has no product, and says so', async () => {
+    workspace.productList.value = [];
+    workspace.productId.value = undefined;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(listCalls).toBe(0);
+    expect(wrapper.text()).toContain(es.inbox.noProduct.title);
+    wrapper.unmount();
+  });
+
+  it('says why a list could not be read, and asks again when the agent retries', async () => {
+    listOutcome = [() => Promise.reject(problem('RATE_LIMITED'))];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.errors.RATE_LIMITED);
+    expect(wrapper.text()).not.toContain('Asunto UNO-1');
+
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const retry = wrapper.findAll('button').find((button) => button.text() === es.common.retry)!;
+    await retry.trigger('click');
+    await flushPromises();
+    expect(listCalls).toBe(2);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(wrapper.text()).not.toContain(es.errors.RATE_LIMITED);
+    wrapper.unmount();
+  });
+
+  it('shows the error of the product list with a retry that reads the products again, and no queue under it', async () => {
+    workspace.products.error.value = problem('API_UNREACHABLE');
+    workspace.productList.value = [];
+    workspace.productId.value = undefined;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);
+    expect(wrapper.text()).not.toContain(es.inbox.noProduct.title);
+    await wrapper.findAll('button').find((button) => button.text() === es.common.retry)!.trigger('click');
+    expect(workspace.products.refresh).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('says why the names could not be read and reads them again on retry, without hiding the queue', async () => {
+    directoryState.error.value = problem('API_UNREACHABLE');
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    await wrapper.findAll('button').find((button) => button.text() === es.common.retry)!.trigger('click');
+    expect(directoryState.refresh).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+});

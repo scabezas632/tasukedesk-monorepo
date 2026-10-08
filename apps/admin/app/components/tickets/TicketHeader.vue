@@ -31,9 +31,10 @@ const status = computed(() => props.lookup.status(props.ticket.statusId));
 const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicName(props.ticket.topicId), t('inbox.row.noTopic')));
 const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
 const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
-/** The status and, when it says something more, its category ("Nuevo" in the category "Nuevo" is said once). */
+/** The status and, when it says something more, its category ("Nuevo" in the category "Nuevo" is said once). A status the directory cannot name is a dash, like every other id of the panel. */
 const statusText = computed(() => {
-  const name = status.value?.name ?? '—';
+  const name = cellText(props.ticket.statusId, status.value?.name);
+  if (status.value === undefined) return name;
   const category = t(`tickets.category.${props.ticket.statusCategory}`);
   return name === category ? name : `${name} · ${category}`;
 });

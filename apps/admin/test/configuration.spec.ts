@@ -90,6 +90,18 @@ test.describe('the configuration of a product', () => {
     });
   });
 
+  test('the status tables of the categories share their columns, so the eye keeps its place from one group to the next', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/product/statuses');
+    const tables = page.locator('section[data-category] table');
+    await expect(tables.first()).toBeVisible();
+    expect(await tables.count()).toBeGreaterThan(1);
+    const columns = await tables.evaluateAll((all) => all.map((table) => [...table.querySelectorAll('thead th')].map((cell) => Math.round(cell.getBoundingClientRect().left))));
+    for (const table of columns) expect(table).toEqual(columns[0]);
+  });
+
   test('archives a topic after asking, and a refused rename says why', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
