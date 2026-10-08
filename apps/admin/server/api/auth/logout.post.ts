@@ -1,9 +1,13 @@
-/** Ends the panel session: revokes the API session with the refresh token and clears the sealed cookie. The cookie goes even if the API cannot be reached. */
+import { logout } from '../../utils/logout';
+
+/** Ends the panel session: revokes the API session with the refresh token and clears the sealed cookie. The cookie goes whatever happens to the revocation (see `logout`). */
 export default defineEventHandler(async (event) => {
-  const session = await getUserSession(event);
-  const refreshToken = session.secure?.refreshToken;
-  if (refreshToken !== undefined) await revokeQuietly(refreshToken, clientAddressOf(event)); // the session still ends here if the API cannot be reached
-  await endSession(event);
+  await logout({
+    refreshToken: async () => (await getUserSession(event)).secure?.refreshToken,
+    clientAddress: () => clientAddressOf(event),
+    revoke: revokeQuietly,
+    end: () => endSession(event),
+  });
   setResponseStatus(event, 204);
   return null;
 });
