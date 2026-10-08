@@ -94,7 +94,7 @@ describe('the filter bar', () => {
     const select = wrapper.get('#filter-status');
     expect(select.findAll('option').map((o) => o.text())).toEqual(['Estado', 'Nuevo', 'Abierto', 'Esperando al cliente', 'En pausa', 'Resuelto', 'Cerrado']);
     await select.setValue('OPEN');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', status: 'OPEN' });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', status: 'OPEN' });
     await wrapper.setProps({ filters: { sort: 'newest', status: 'OPEN' } });
     await wrapper.get('#filter-status').setValue('');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
@@ -105,9 +105,9 @@ describe('the filter bar', () => {
     const select = wrapper.get('#filter-assignee');
     expect(select.findAll('option').map((o) => o.text())).toEqual(['Asignado', 'Yo', 'Sin asignar', 'Ada Agent']);
     await select.setValue(A1);
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignee: A1 });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', assignee: A1 });
     await select.setValue('me');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignee: 'me' });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', assignee: 'me' });
   });
 
   it('leaves the assignee filter out of the views that are about the assignee', () => {
@@ -119,11 +119,11 @@ describe('the filter bar', () => {
   it('filters by priority, topic and team, and sorts', async () => {
     const wrapper = make();
     await wrapper.get('#filter-priority').setValue('URGENT');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', priority: 'URGENT' });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priority: 'URGENT' });
     await wrapper.get('#filter-topic').setValue(TOPIC);
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', topicId: TOPIC });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicId: TOPIC });
     await wrapper.get('#filter-team').setValue(TEAM);
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', teamId: TEAM });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', teamId: TEAM });
     expect(wrapper.get('#filter-priority').findAll('option').map((o) => o.text())).toEqual(['Prioridad', 'Urgente', 'Alta', 'Normal', 'Baja']);
     expect(wrapper.find('#filter-sort').exists()).toBe(false); // sorting is not filtering: it lives beside the title
   });
@@ -132,7 +132,7 @@ describe('the filter bar', () => {
     const wrapper = make();
     await wrapper.get('input[type="search"]').setValue('ibu 1042');
     await wrapper.get('form').trigger('submit');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', number: 'IBU-1042' });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', number: 'IBU-1042' });
   });
 
   it('says how a number is written when what was typed is not one, and filters nothing', async () => {

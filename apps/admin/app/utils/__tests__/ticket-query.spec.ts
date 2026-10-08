@@ -5,7 +5,11 @@ const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
 describe('the filters of the inbox in the address', () => {
   it('reads what the address says, and the defaults when it says nothing', () => {
+    // The inbox opens by triage (a user decision of 2026-10-08): by priority and, within each, the ticket that has waited longest first.
+    expect(DEFAULT_FILTERS).toEqual({ sort: 'triage' });
     expect(filtersFromRoute({})).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ sort: 'triage' })).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ sort: 'newest' })).toEqual({ sort: 'newest' });
     expect(filtersFromRoute({ status: 'OPEN', assignee: 'me', priority: 'URGENT', topic: ID, team: ID, sort: 'priority', q: 'IBU-1042' })).toEqual({
       status: 'OPEN',
       assignee: 'me',
@@ -33,11 +37,13 @@ describe('the filters of the inbox in the address', () => {
   it('writes only what differs from the defaults, so the address stays short and the inbox has one address', () => {
     expect(filtersToRoute(DEFAULT_FILTERS)).toEqual({});
     expect(filtersToRoute({ ...DEFAULT_FILTERS, status: 'OPEN', sort: 'oldest', number: 'IBU-7' })).toEqual({ status: 'OPEN', sort: 'oldest', q: 'IBU-7' });
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, sort: 'newest' })).toEqual({ sort: 'newest' }); // the creation order is a choice now, and the address says so
   });
 
   it('knows whether any filter is on, the sort not being a filter', () => {
     expect(hasFilters(DEFAULT_FILTERS)).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'priority' })).toBe(false);
+    expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'newest' })).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, topicId: ID })).toBe(true);
   });
 });
@@ -45,8 +51,8 @@ describe('the filters of the inbox in the address', () => {
 describe('the request to the BFF for a view', () => {
   const productId = ID;
 
-  it('asks for the product in use, newest first, a page at a time', () => {
-    expect(listParams('inbox', DEFAULT_FILTERS, productId)).toEqual({ productId, sort: 'newest', limit: 30 });
+  it('asks for the product in use, by triage, a page at a time', () => {
+    expect(listParams('inbox', DEFAULT_FILTERS, productId)).toEqual({ productId, sort: 'triage', limit: 30 });
   });
 
   it('turns every filter into the parameter the API knows', () => {
@@ -55,7 +61,7 @@ describe('the request to the BFF for a view', () => {
   });
 
   it('asks for the tickets of the customer of the history', () => {
-    expect(listParams('inbox', { ...DEFAULT_FILTERS, contactId: ID }, productId)).toEqual({ productId, sort: 'newest', limit: 30, contactId: ID });
+    expect(listParams('inbox', { ...DEFAULT_FILTERS, contactId: ID }, productId)).toEqual({ productId, sort: 'triage', limit: 30, contactId: ID });
   });
 
   it('fixes the assignee in the views that are about it, whatever the filter says', () => {

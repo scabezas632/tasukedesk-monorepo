@@ -7,7 +7,11 @@ describe('the sort of the list', () => {
   it('says what each option orders by', () => {
     const wrapper = mount(SortSelect, { props: { sort: 'newest' } });
     expect(wrapper.get('label').text()).toBe('Orden');
-    expect(wrapper.findAll('option').map((o) => o.text())).toEqual(['Creación: más nuevos primero', 'Creación: más antiguos primero', 'Prioridad, luego más nuevos']);
+    expect(wrapper.findAll('option').map((o) => o.text())).toEqual(['Prioridad, luego la que más espera', 'Creación: más nuevos primero', 'Creación: más antiguos primero', 'Prioridad, luego más nuevos']);
+  });
+
+  it('names the sort the inbox opens by first: the priority and then who has waited longest', () => {
+    expect(mount(SortSelect, { props: { sort: 'triage' } }).findAll('option')[0]?.text()).toBe('Prioridad, luego la que más espera');
   });
 
   it('reports the choice', async () => {

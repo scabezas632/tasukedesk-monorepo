@@ -27,7 +27,7 @@ const { t } = useI18n();
         <UiSortHeader
           class="col-band"
           :label="t('inbox.table.priority')"
-          :direction="sort === 'priority' ? 'descending' : 'none'"
+          :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
           @sort="$emit('toggle-priority-sort')"
         />
         <th

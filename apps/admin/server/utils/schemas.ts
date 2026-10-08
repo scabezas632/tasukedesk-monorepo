@@ -19,7 +19,7 @@ export const ticketListQuery = z
     ownerTeamId: uuid.optional(),
     statusCategory: z.enum(STATUS_CATEGORIES).optional(),
     assignee: z.union([z.enum(['me', 'unassigned']), uuid]).optional(),
-    sort: z.enum(['newest', 'oldest', 'priority']).optional(),
+    sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
     priority: z.enum(PRIORITIES).optional(),
     topicId: uuid.optional(),

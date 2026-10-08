@@ -52,6 +52,9 @@ describe('the table of the inbox', () => {
     const plain = table({ sort: 'newest' });
     expect(plain.get('thead th').attributes('aria-sort')).toBe('none');
     plain.unmount();
+    const triage = table({ sort: 'triage' });
+    expect(triage.get('thead th').attributes('aria-sort')).toBe('descending'); // the order the inbox opens in is by priority first
+    triage.unmount();
     const sorted = table({ sort: 'priority' });
     expect(sorted.get('thead th').attributes('aria-sort')).toBe('descending');
     await sorted.get('thead th button').trigger('click');

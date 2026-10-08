@@ -3,7 +3,8 @@ import type { View } from './navigation';
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 export const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
-export const SORTS = ['newest', 'oldest', 'priority'] as const;
+/** The orders of the inbox, in the order the select lists them: the one it opens by first. */
+export const SORTS = ['triage', 'newest', 'oldest', 'priority'] as const;
 
 export type StatusCategoryName = (typeof STATUS_CATEGORIES)[number];
 export type PriorityName = (typeof PRIORITIES)[number];
@@ -22,7 +23,9 @@ export interface Filters {
   readonly contactId?: string;
 }
 
-export const DEFAULT_FILTERS: Filters = { sort: 'newest' };
+/** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the ticket that has waited longest first. SLA ordering replaces the wait in Phase 4. */
+export const DEFAULT_SORT: Sort = 'triage';
+export const DEFAULT_FILTERS: Filters = { sort: DEFAULT_SORT };
 export const PAGE_SIZE = 30;
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -51,7 +54,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
   const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
   const contactId = id(query.customer);
   return {
-    sort: oneOf(query.sort, SORTS) ?? 'newest',
+    sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
     ...(status === undefined ? {} : { status }),
     ...(assignee === undefined ? {} : { assignee }),
     ...(priority === undefined ? {} : { priority }),
@@ -65,7 +68,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
 /** Writes only what differs from the defaults. */
 export function filtersToRoute(filters: Filters): Record<string, string> {
   return {
-    ...(filters.sort === 'newest' ? {} : { sort: filters.sort }),
+    ...(filters.sort === DEFAULT_SORT ? {} : { sort: filters.sort }),
     ...(filters.status === undefined ? {} : { status: filters.status }),
     ...(filters.assignee === undefined ? {} : { assignee: filters.assignee }),
     ...(filters.priority === undefined ? {} : { priority: filters.priority }),
@@ -77,7 +80,7 @@ export function filtersToRoute(filters: Filters): Record<string, string> {
 }
 
 /** Whether any filter narrows the list. The sort is not a filter. */
-export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: 'newest' })).length > 0;
+export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT })).length > 0;
 
 /** The query of `GET /api/tickets` for a view of the queue. The views that are about the assignee fix it; the discarded view lists the discarded tickets instead. */
 export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketsListParams {

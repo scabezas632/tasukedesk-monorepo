@@ -22,6 +22,10 @@ describe('the query of the ticket list', () => {
     expect(query).toMatchObject({ productId: ID, assignee: 'me', sort: 'priority', priority: 'URGENT', discarded: 'true', limit: 30, cursor: 'abc' });
   });
 
+  it('accepts every sort of the API, the triage one included', () => {
+    for (const sort of ['newest', 'oldest', 'priority', 'triage']) expect(ticketListQuery.parse({ sort }).sort).toBe(sort);
+  });
+
   it('accepts unassigned or an agent id as the assignee', () => {
     expect(ticketListQuery.parse({ assignee: 'unassigned' }).assignee).toBe('unassigned');
     expect(ticketListQuery.parse({ assignee: ID }).assignee).toBe(ID);

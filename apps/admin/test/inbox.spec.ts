@@ -93,6 +93,39 @@ test.describe('the inbox', () => {
     });
   });
 
+  // The inbox opens by triage (user decision, 2026-10-08): by priority and, within each priority, the ticket that has waited longest first. SLA ordering replaces the wait in Phase 4.
+  test('opens by triage: an urgent ticket created first leads a newer low one, and within a priority the ticket that has waited longest comes first @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const urgent = await world.openTicket({ body: 'No podemos facturar: error 500 en el panel', priority: 'URGENT' });
+    const waiting = await world.openTicket({ body: 'Pregunta normal que lleva esperando', subject: 'Espera más' });
+    const recent = await world.openTicket({ body: 'Pregunta normal más reciente', subject: 'Espera menos' });
+    const low = await world.openTicket({ body: 'Un cambio sin prisa', priority: 'LOW' });
+    await signIn(page, world.agent);
+    const numbers = page.locator('tbody [data-ticket-id] [data-part="number"]');
+    await expect(numbers).toHaveText([urgent.number, waiting.number, recent.number, low.number]);
+
+    await test.step('the select says what the list orders by, and the address stays clean while it is the default', async () => {
+      await expect(page.getByLabel(message('inbox.filters.sort'), { exact: true })).toHaveValue('triage');
+      await expect(page.getByLabel(message('inbox.filters.sort'), { exact: true }).locator('option:checked')).toHaveText(message('inbox.sort.triage'));
+      await expect(page).not.toHaveURL(/sort=/);
+    });
+
+    await test.step('an answer sends the ticket behind the one that keeps waiting', async () => {
+      await world.asAgent.ticketsAddNote(waiting.id, { body: 'Pedí los logs al cliente' });
+      await page.getByRole('button', { name: message('inbox.refresh') }).click();
+      await expect(numbers).toHaveText([urgent.number, recent.number, waiting.number, low.number]);
+    });
+
+    await test.step('another order is one choice away, and the priority column goes back to triage', async () => {
+      await page.getByLabel(message('inbox.filters.sort'), { exact: true }).selectOption('newest');
+      await expect(page).toHaveURL(/sort=newest/);
+      await expect(numbers).toHaveText([low.number, recent.number, waiting.number, urgent.number]);
+      await page.getByRole('columnheader', { name: message('inbox.table.priority') }).getByRole('button').click();
+      await expect(page).not.toHaveURL(/sort=/);
+      await expect(numbers).toHaveText([urgent.number, recent.number, waiting.number, low.number]);
+    });
+  });
+
   test('puts the most urgent first when sorted by priority', async ({ page }) => {
     const { world, urgent, low } = await worldWithThreeTickets();
     await signIn(page, world.agent);
@@ -151,9 +184,10 @@ test.describe('the inbox', () => {
     const fresh = await world.openTicket({ body: 'Un ticket que llega mientras se mira la bandeja' });
     await page.clock.fastForward(31_000);
     await expect(row(page, fresh.number)).toBeVisible();
-    // The new ticket arrives on top (newest first): the selection stays on the ticket that was selected, which is now the second row, not on the first row.
+    // By triage the new ticket (NORMAL, the latest activity) takes its place behind the ones that wait longer: the selection stays on the ticket that was selected, and the new one is not selected.
     await expect(page.locator('tbody [data-ticket-id][aria-selected="true"]')).toHaveCount(1);
     await expect(page.locator(`tbody [data-ticket-id="${selectedId ?? ''}"]`)).toHaveAttribute('aria-selected', 'true');
     await expect(row(page, fresh.number)).toHaveAttribute('aria-selected', 'false');
+    await expect(rows.nth(2).locator('[data-part="number"]')).toHaveText(fresh.number); // urgent, normal, the new normal, low
   });
 });

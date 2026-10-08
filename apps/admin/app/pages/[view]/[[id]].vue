@@ -58,7 +58,8 @@ usePolling(() => void store.value?.refresh(), 30_000);
 
 const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: route.path, query: filtersToRoute(next) });
 const clearFilters = (): Promise<unknown> => setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
-const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'priority' ? 'newest' : 'priority' });
+/** The priority column: the inbox is ordered by priority (by triage, or plainly by priority) or it is not; pressing it goes to the creation order and back to triage. */
+const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'triage' || filters.value.sort === 'priority' ? 'newest' : 'triage' });
 
 const ids = computed(() => store.value?.state.items.map((item) => item.id) ?? []);
 const position = computed(() => (selectedId.value === undefined ? -1 : ids.value.indexOf(selectedId.value)));

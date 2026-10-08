@@ -106,16 +106,16 @@ test.describe('the ticket', () => {
     const second = await world.openTicket({ body: 'Segundo ticket del día' });
     await signIn(page, world.agent);
     await expect(row(page, second.number)).toBeVisible();
-    // The newest is first in the list.
-    await open(page, second.number);
+    // The inbox opens by triage: with the same priority, the ticket that has waited longest (the first) leads the list.
+    await open(page, first.number);
 
     await page.keyboard.press('j');
-    await expect(page).toHaveURL(new RegExp(`/inbox/${first.id}`));
-    await expect(detail(page).locator('[data-part="number"]')).toHaveText(first.number);
-
-    await page.keyboard.press('k');
     await expect(page).toHaveURL(new RegExp(`/inbox/${second.id}`));
     await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
+
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`/inbox/${first.id}`));
+    await expect(detail(page).locator('[data-part="number"]')).toHaveText(first.number);
 
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/\/inbox$/);
@@ -259,8 +259,8 @@ test.describe('on a phone', () => {
     });
 
     await test.step('a ticket replaces the list, with a way back', async () => {
-      await open(page, second.number);
-      await expect(row(page, second.number)).toBeHidden();
+      await open(page, first.number); // by triage the ticket that has waited longest leads the list
+      await expect(row(page, first.number)).toBeHidden();
       await expect(detail(page).getByRole('button', { name: message('tickets.detail.back') })).toBeVisible();
     });
 
@@ -270,13 +270,13 @@ test.describe('on a phone', () => {
         element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(fromX!)], changedTouches: [touch(fromX!)], bubbles: true }));
         element.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(toX!)], bubbles: true }));
       }, [300, 120]);
-      await expect(detail(page).locator('[data-part="number"]')).toHaveText(first.number);
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
       await detail(page).evaluate((element, [fromX, toX]) => {
         const touch = (x: number) => new Touch({ identifier: 1, target: element, clientX: x, clientY: 400 });
         element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(fromX!)], changedTouches: [touch(fromX!)], bubbles: true }));
         element.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(toX!)], bubbles: true }));
       }, [100, 300]);
-      await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(first.number);
     });
 
     await test.step('back returns to the list', async () => {

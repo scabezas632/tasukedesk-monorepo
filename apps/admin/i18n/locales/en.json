@@ -276,7 +276,8 @@
     "sort": {
       "newest": "Created: newest first",
       "oldest": "Created: oldest first",
-      "priority": "Priority, then newest"
+      "priority": "Priority, then newest",
+      "triage": "Priority, then waiting longest"
     },
     "filters": {
       "label": "Inbox filters",

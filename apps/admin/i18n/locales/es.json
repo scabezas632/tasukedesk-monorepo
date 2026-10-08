@@ -276,7 +276,8 @@
     "sort": {
       "newest": "Creación: más nuevos primero",
       "oldest": "Creación: más antiguos primero",
-      "priority": "Prioridad, luego más nuevos"
+      "priority": "Prioridad, luego más nuevos",
+      "triage": "Prioridad, luego la que más espera"
     },
     "filters": {
       "label": "Filtros de la bandeja",
