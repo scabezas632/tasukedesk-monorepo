@@ -1,0 +1,48 @@
+import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
+
+/** Codes the login page has copy for (`errors.<code>`). Anything else shows as `UNKNOWN`: a code from outside is never reflected into a page. */
+const LOGIN_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED']);
+
+export function loginFailureCode(error: unknown): string {
+  if (error instanceof TasukeNetworkError) return 'API_UNREACHABLE';
+  if (error instanceof TasukeApiError && LOGIN_CODES.has(error.code)) return error.code;
+  return 'UNKNOWN';
+}
+
+export interface BffProblem {
+  readonly statusCode: number;
+  readonly data: {
+    readonly code: string;
+    readonly title?: string;
+    readonly detail?: string;
+    readonly instance?: string;
+    readonly type?: string;
+    readonly traceId?: string;
+    readonly errors?: ReadonlyArray<{ readonly pointer: string; readonly detail: string; readonly code?: string }>;
+  };
+  readonly headers?: Record<string, string>;
+}
+
+/**
+ * The answer of the BFF to a failed call of the API: the status and the Problem Details of the API as they are (the API's problem is already free of personal data),
+ * plus `Retry-After` when there is one. An API that cannot be reached is a 503 `API_UNREACHABLE`. A fault of the BFF itself is not a problem to forward:
+ * `undefined`, so the caller rethrows it and Nitro answers 500.
+ */
+export function problemOf(error: unknown): BffProblem | undefined {
+  if (error instanceof TasukeNetworkError) return { statusCode: 503, data: { code: 'API_UNREACHABLE' } };
+  if (!(error instanceof TasukeApiError)) return undefined;
+  const data: Mutable<BffProblem['data']> = { code: error.code };
+  if (error.title !== '') data.title = error.title;
+  if (error.detail !== '') data.detail = error.detail;
+  if (error.instance !== undefined) data.instance = error.instance;
+  if (error.type !== 'about:blank') data.type = error.type;
+  if (error.traceId !== undefined) data.traceId = error.traceId;
+  if (error.errors.length > 0) data.errors = error.errors;
+  return {
+    statusCode: error.status,
+    data,
+    ...(error.retryAfterSeconds === undefined ? {} : { headers: { 'retry-after': String(error.retryAfterSeconds) } }),
+  };
+}
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };

@@ -1,0 +1,44 @@
+// Tasuke Desk admin panel: a SPA (ADR-0012) with a Nitro BFF. The browser never calls the API and never holds a token (auth-and-identity skill).
+// Only @tasuke/sdk may be imported from the workspace (ADR-0009, enforced by lint and `pnpm check:boundaries`).
+const production = process.env.NODE_ENV === 'production';
+
+export default defineNuxtConfig({
+  compatibilityDate: '2026-10-01',
+  ssr: false,
+  devtools: { enabled: false },
+  modules: ['@nuxtjs/i18n', 'nuxt-auth-utils'],
+  devServer: { port: 3001 }, // 3000 is the API's default port
+  typescript: { strict: true },
+
+  runtimeConfig: {
+    // Private (server only). Environment overrides use the NUXT_ prefix, for example NUXT_TASUKE_API_URL.
+    /** Base URL of the Tasuke Desk API that the BFF calls. */
+    tasukeApiUrl: 'http://localhost:3000',
+    /** JSON `[{ name, label, ssoUrl }]`: the identity providers the login page offers (see server/utils/agent-providers.ts). */
+    agentProviders: '',
+    /** Public origin of the panel (for example https://desk.example.com). Blank derives it from the request, which is right only without a reverse proxy. */
+    panelOrigin: '',
+    /** How many proxies in front of the panel are trusted to append to X-Forwarded-For. 0 trusts none: the socket address is the end user's. */
+    trustedProxyHops: 0,
+    session: {
+      // The panel session ends with the API session (AGENT_SESSION_MAX_SECONDS, 10 hours by default). NUXT_SESSION_PASSWORD (32+ characters) seals the cookie.
+      maxAge: 36_000,
+      cookie: { secure: production, sameSite: 'lax' },
+    },
+  },
+
+  routeRules: {
+    '/**': { headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' } },
+    '/api/**': { headers: { 'cache-control': 'no-store' } },
+  },
+
+  i18n: {
+    defaultLocale: 'es',
+    strategy: 'no_prefix',
+    locales: [
+      { code: 'es', language: 'es-ES', name: 'Español', file: 'es.json' },
+      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
+    ],
+    detectBrowserLanguage: { useCookie: true, cookieKey: 'tasuke_locale', fallbackLocale: 'es' },
+  },
+});

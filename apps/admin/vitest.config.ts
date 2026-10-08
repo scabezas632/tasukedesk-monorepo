@@ -1,0 +1,11 @@
+import { defineConfig } from 'vitest/config';
+
+// Unit tests of the BFF logic (pure modules under server/) and the Nuxt integration tests of the BFF routes.
+// The browser flows live in test/ and run with Playwright (`pnpm test:e2e`).
+export default defineConfig({
+  test: {
+    include: ['server/**/*.spec.ts', 'app/**/*.spec.ts', 'shared/**/*.spec.ts'],
+    testTimeout: 30_000,
+    hookTimeout: 180_000, // the BFF integration tests build the Nuxt app once
+  },
+});

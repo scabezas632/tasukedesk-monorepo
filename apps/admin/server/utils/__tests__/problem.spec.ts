@@ -1,0 +1,47 @@
+import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
+import { describe, expect, it } from 'vitest';
+import { loginFailureCode, problemOf } from '../problem';
+
+const apiError = (init: ConstructorParameters<typeof TasukeApiError>[0]) => new TasukeApiError(init);
+
+describe('loginFailureCode', () => {
+  it.each([
+    ['a refused identity', apiError({ status: 401, code: 'AUTHENTICATION_FAILED' }), 'AUTHENTICATION_FAILED'],
+    ['the brake', apiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 12 }), 'RATE_LIMITED'],
+    ['an unreachable identity provider', apiError({ status: 503, code: 'IDENTITY_PROVIDER_UNAVAILABLE' }), 'IDENTITY_PROVIDER_UNAVAILABLE'],
+    ['a deployment without agent login', apiError({ status: 404, code: 'AUTHENTICATION_NOT_CONFIGURED' }), 'AUTHENTICATION_NOT_CONFIGURED'],
+    ['an unknown problem', apiError({ status: 500, code: 'SOMETHING_ELSE' }), 'UNKNOWN'],
+    ['an answer without a problem body', apiError({ status: 502 }), 'UNKNOWN'],
+    ['an API that cannot be reached', new TasukeNetworkError(new Error('down')), 'API_UNREACHABLE'],
+  ])('maps %s', (_label, error, code) => {
+    expect(loginFailureCode(error)).toBe(code);
+  });
+
+  it('never lets a code the panel has no copy for through', () => {
+    expect(loginFailureCode(apiError({ status: 401, code: '<script>' }))).toBe('UNKNOWN');
+  });
+});
+
+describe('problemOf', () => {
+  it('forwards the problem of the API as the data of the error', () => {
+    const problem = problemOf(apiError({ status: 403, code: 'INSUFFICIENT_ROLE', type: 't', title: 'Forbidden', detail: 'd', instance: '/v1/x', traceId: 'abc' }));
+    expect(problem).toMatchObject({ statusCode: 403, data: { code: 'INSUFFICIENT_ROLE', title: 'Forbidden', traceId: 'abc' } });
+  });
+
+  it('keeps the field errors of a validation problem', () => {
+    const problem = problemOf(apiError({ status: 422, code: 'VALIDATION_FAILED', errors: [{ pointer: '#/name', detail: 'x', code: 'required' }] }));
+    expect(problem?.data.errors).toEqual([{ pointer: '#/name', detail: 'x', code: 'required' }]);
+  });
+
+  it('carries Retry-After for the client', () => {
+    expect(problemOf(apiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 9 }))).toMatchObject({ statusCode: 429, headers: { 'retry-after': '9' } });
+  });
+
+  it('turns an unreachable API into a 503 with its own code', () => {
+    expect(problemOf(new TasukeNetworkError(new Error('down')))).toMatchObject({ statusCode: 503, data: { code: 'API_UNREACHABLE' } });
+  });
+
+  it('is undefined for a fault of the BFF itself, which must surface as a 500', () => {
+    expect(problemOf(new Error('boom'))).toBeUndefined();
+  });
+});

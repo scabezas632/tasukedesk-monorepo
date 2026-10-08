@@ -19,6 +19,9 @@ catalog:
   zod: ^4.6.5
   "@types/node": ^24.0.0
   jose: ^6.2.12
+  # Admin panel (Nuxt line pinned by the monorepo skill; patch updates only)
+  nuxt: ~4.5.1
+  "@playwright/test": ~1.63.0
   # Quality
   vitest: ^5.0.3
   supertest: ^7.3.1
@@ -49,3 +52,8 @@ minimumReleaseAge: 1440
 
 # Refuse a package whose publishing trust level dropped compared with earlier releases.
 trustPolicy: no-downgrade
+
+# Exact versions exempt from trustPolicy, each one pulled in transitively by the Nuxt toolchain (apps/admin) and
+# flagged only because an older release of the same package carried stronger publishing evidence. Review on upgrade.
+trustPolicyExclude:
+  - semver@6.3.1

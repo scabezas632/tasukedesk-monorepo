@@ -1,0 +1,26 @@
+{
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "continueWith": "Continue with {provider}",
+      "noProviders": "No identity provider is configured."
+    },
+    "logout": {
+      "action": "Sign out"
+    }
+  },
+  "home": {
+    "title": "Tasuke Desk",
+    "welcome": "Hello, {name}"
+  },
+  "errors": {
+    "AUTHENTICATION_FAILED": "We could not sign you in. Check that your account is active and try again.",
+    "RATE_LIMITED": "Too many sign-in attempts.",
+    "retryAfter": "Try again in {seconds} s.",
+    "IDENTITY_PROVIDER_UNAVAILABLE": "The identity provider is not available right now. Try again in a few minutes.",
+    "AUTHENTICATION_NOT_CONFIGURED": "Sign-in is not configured in this environment.",
+    "LOGIN_STATE_INVALID": "The sign-in expired or could not be verified. Start again.",
+    "API_UNREACHABLE": "Tasuke Desk could not be reached. Try again in a few minutes.",
+    "UNKNOWN": "Something went wrong. Try again."
+  }
+}

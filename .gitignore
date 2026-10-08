@@ -31,3 +31,8 @@ coverage/
 
 # Turborepo agent guidance lock
 .turborepo-agent-guidance.lock
+
+# Playwright
+test-results/
+playwright-report/
+test/.auth/
