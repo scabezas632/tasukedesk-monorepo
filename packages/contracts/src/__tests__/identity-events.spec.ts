@@ -40,3 +40,54 @@ describe('identity.token-exchange-rejected', () => {
     expect(Object.keys(identityEventSchemas)).toContain('identity.token-exchanged');
   });
 });
+
+const SESSION = '00000000-0000-7000-8000-0000000000b1';
+
+/**
+ * The session of the panel BFF (ADR-0040): its start and its end are audited, a refresh is not. Ids, the provider's name and the reason only: never a token, a hash, the subject
+ * at the provider or an address.
+ */
+describe('identity.agent-session-started', () => {
+  const schema = identityEventSchemas['identity.agent-session-started'];
+
+  it('is the session, the agent and the provider it came through', () => {
+    expect(schema.parse({ sessionId: SESSION, agentId: AGENT, provider: 'google' })).toEqual({ sessionId: SESSION, agentId: AGENT, provider: 'google' });
+  });
+
+  it.each([
+    ['a refresh token', { refreshToken: 'tsr_x' }],
+    ['a hash', { tokenHash: 'a'.repeat(64) }],
+    ['the subject at the provider', { subject: 'user-17' }],
+    ['an address', { address: '203.0.113.7' }],
+  ])('refuses %s', (_, extra) => {
+    expect(schema.safeParse({ sessionId: SESSION, agentId: AGENT, provider: 'google', ...extra }).success).toBe(false);
+  });
+
+  it.each([
+    ['a session that is not an id', { sessionId: 's', agentId: AGENT, provider: 'google' }],
+    ['a provider that is not a slug', { sessionId: SESSION, agentId: AGENT, provider: 'Ada Lovelace' }],
+    ['no agent', { sessionId: SESSION, provider: 'google' }],
+  ])('refuses %s', (_, payload) => {
+    expect(schema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe('identity.agent-session-revoked', () => {
+  const schema = identityEventSchemas['identity.agent-session-revoked'];
+
+  it.each(['LOGOUT', 'AGENT_DEACTIVATED', 'REUSE_DETECTED', 'AGENT_UNAVAILABLE'])('accepts the reason %s', (reason) => {
+    expect(schema.parse({ sessionId: SESSION, agentId: AGENT, reason })).toEqual({ sessionId: SESSION, agentId: AGENT, reason });
+  });
+
+  it.each([
+    ['a reason outside the closed set', { sessionId: SESSION, agentId: AGENT, reason: 'because I said so' }],
+    ['a refresh token', { sessionId: SESSION, agentId: AGENT, reason: 'LOGOUT', refreshToken: 'tsr_x' }],
+    ['no reason', { sessionId: SESSION, agentId: AGENT }],
+  ])('refuses %s', (_, payload) => {
+    expect(schema.safeParse(payload).success).toBe(false);
+  });
+
+  it('has no event for a refresh or for an expiry: they are not audited', () => {
+    expect(Object.keys(identityEventSchemas).filter((type) => /session/.test(type)).sort()).toEqual(['identity.agent-session-revoked', 'identity.agent-session-started']);
+  });
+});

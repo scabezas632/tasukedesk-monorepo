@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { AgentSession } from '../../../domain/agent-session.js';
+import type { AgentSessionPolicy } from '../../../domain/agent-session.js';
+import type { AgentSessionRepository } from '../../../domain/agent-session.repository.js';
+
+export interface AgentSessionRepositoryWorld {
+  readonly repository: AgentSessionRepository;
+  reset(): Promise<void>;
+  /** The events written so far, by type (the outbox of the store under test). */
+  eventTypes(): Promise<string[]>;
+}
+
+const AGENT = '00000000-0000-7000-8000-00000000a001';
+const OTHER_AGENT = '00000000-0000-7000-8000-00000000a002';
+const POLICY: AgentSessionPolicy = { maxSeconds: 36_000, idleSeconds: 7_200 };
+const hash = (n: number): string => n.toString(16).padStart(64, '0');
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function agentSessionRepositoryContract(make: () => Promise<AgentSessionRepositoryWorld>): void {
+  let world: AgentSessionRepositoryWorld;
+  let ctx: DomainContext;
+  let counter = 0;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  });
+  const aSession = (agentId = AGENT): AgentSession => {
+    counter += 1;
+    return expectOk(AgentSession.open({ agentId, provider: 'google', subject: `sub-${counter}`, tokenHash: hash(counter * 1000) }, POLICY, ctx));
+  };
+  const stored = async (session: AgentSession): Promise<AgentSession> => (await world.repository.findByTokenHash(session.toSnapshot().tokenHash)).unwrap();
+
+  describe('AgentSessionRepository contract', () => {
+    it('persists and reloads every field with the version, and writes the start event with it', async () => {
+      const session = aSession();
+      expectOk(await world.repository.save(session));
+      expect((await stored(session)).toSnapshot()).toEqual({ ...session.toSnapshot(), version: 1 });
+      expect(await world.eventTypes()).toEqual(['identity.agent-session-started']);
+    });
+
+    it('finds a session by its current token and by a retired one, and answers None for any other hash', async () => {
+      const session = aSession();
+      const first = session.toSnapshot().tokenHash;
+      expectOk(await world.repository.save(session));
+      const loaded = await stored(session);
+      expectOk(loaded.rotate(first, hash(2), POLICY, ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await world.repository.findByTokenHash(hash(2))).unwrap().id).toBe(session.id);
+      expect((await world.repository.findByTokenHash(first)).unwrap().id).toBe(session.id);
+      expect((await world.repository.findByTokenHash(hash(999))).isNone()).toBe(true);
+    });
+
+    it('saves a rotation without writing an event: a refresh is not audited', async () => {
+      const session = aSession();
+      expectOk(await world.repository.save(session));
+      const loaded = await stored(session);
+      expectOk(loaded.rotate(session.toSnapshot().tokenHash, hash(2), POLICY, ctx));
+      expectOk(await world.repository.save(loaded));
+      expect(await world.eventTypes()).toEqual(['identity.agent-session-started']);
+      expect((await stored(loaded)).toSnapshot()).toMatchObject({ version: 2, tokenHash: hash(2), retiredHashes: [session.toSnapshot().tokenHash] });
+    });
+
+    it('lists the sessions of an agent that were not revoked, and nobody else\'s', async () => {
+      const [a, b, c, other] = [aSession(), aSession(), aSession(), aSession(OTHER_AGENT)];
+      for (const session of [a, b, c, other]) expectOk(await world.repository.save(session));
+      const revoked = await stored(b);
+      expectOk(revoked.revoke('LOGOUT', ctx));
+      expectOk(await world.repository.save(revoked));
+      expect((await world.repository.findActiveByAgent(AGENT)).map((s) => s.id).sort()).toEqual([a.id, c.id].sort());
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write and keeps the stored state', async () => {
+      const session = aSession();
+      expectOk(await world.repository.save(session));
+      const [a, b] = [await stored(session), await stored(session)];
+      expectOk(a.revoke('LOGOUT', ctx));
+      expectOk(await world.repository.save(a));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expect((await stored(session)).toSnapshot().revokedReason).toBe('LOGOUT');
+    });
+
+    // The rotation is a version check: of many refreshes with the same token that read the session together, exactly one is stored, whatever the order they arrive in.
+    it('lets exactly one of many concurrent rotations with the same token win, and keeps the winner\'s token only', async () => {
+      const session = aSession();
+      const first = session.toSnapshot().tokenHash;
+      expectOk(await world.repository.save(session));
+      const contenders = await Promise.all(Array.from({ length: 8 }, async () => stored(session)));
+      contenders.forEach((c, n) => expectOk(c.rotate(first, hash(100 + n), POLICY, ctx)));
+      const outcomes = await Promise.all(contenders.map((c) => world.repository.save(c)));
+      expect(outcomes.filter((o) => o.isOk())).toHaveLength(1);
+      for (const loser of outcomes.filter((o) => o.isErr())) expect(loser.unwrapErr()).toBeInstanceOf(ConcurrencyError);
+      const winner = contenders[outcomes.findIndex((o) => o.isOk())] as AgentSession;
+      expect((await world.repository.findByTokenHash(winner.toSnapshot().tokenHash)).unwrap().toSnapshot()).toMatchObject({ version: 2, retiredHashes: [first] });
+    });
+  });
+}

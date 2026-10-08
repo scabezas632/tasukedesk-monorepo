@@ -10,12 +10,14 @@ import {
   IdentityProviderUnavailableError,
   InsufficientRoleError,
   InvalidAgentDataError,
+  InvalidAgentSessionDataError,
   InvalidListQueryError,
   LastPlatformAdminError,
   MembershipAlreadyExistsError,
   MembershipNotFoundError,
   RateLimitedError,
   SelfAdministrationNotAllowedError,
+  SessionTokenRejectedError,
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
 import {
@@ -106,6 +108,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LastPlatformAdminError, 409, 'Last platform admin'],
   [AuthenticationFailedError, 401, 'Authentication failed'],
   [TokenExchangeDisabledError, 404, 'Token exchange disabled'],
+  // The session refresh (ADR-0040) answers `AuthenticationFailedError` for every refusal; these two are the aggregate's own and never reach a caller: a fault, and a 401.
+  [SessionTokenRejectedError, 401, 'Session token rejected'],
+  [InvalidAgentSessionDataError, 500, 'Invalid agent session data'],
   [RateLimitedError, 429, 'Too many requests'],
   [IdentityProviderUnavailableError, 503, 'Identity provider unavailable'],
   [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],

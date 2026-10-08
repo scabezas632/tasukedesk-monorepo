@@ -72,6 +72,24 @@ export class LastPlatformAdminError extends DomainError {
   }
 }
 
+export class InvalidAgentSessionDataError extends DomainError {
+  readonly code = 'INVALID_AGENT_SESSION_DATA';
+  constructor(readonly field: 'agentId' | 'provider' | 'subject' | 'tokenHash') {
+    super(`Invalid agent session data: ${field}`);
+  }
+}
+
+/** What a presented refresh token turned out to be when it was not a good one (`AgentSession.verdictFor`). Never reaches the caller: the use case answers the one generic 401. */
+export type SessionTokenVerdict = 'REFRESHABLE' | 'ROTATED_RECENTLY' | 'REUSED' | 'REVOKED' | 'EXPIRED' | 'UNKNOWN';
+
+/** A session was asked to rotate with a token that is not its current one, or while it is revoked or expired. Nothing was changed. */
+export class SessionTokenRejectedError extends DomainError {
+  readonly code = 'SESSION_TOKEN_REJECTED';
+  constructor(readonly verdict: Exclude<SessionTokenVerdict, 'REFRESHABLE'>) {
+    super('The refresh token cannot be used');
+  }
+}
+
 /** Why authentication failed. Safe to log (constants, no token content); never sent to the caller. */
 export type AuthenticationFailureReason =
   | 'MISSING_CREDENTIALS'
@@ -85,7 +103,13 @@ export type AuthenticationFailureReason =
   | 'INVALID_TOKEN'
   | 'AGENT_UNAVAILABLE'
   | 'KEY_REVOKED'
-  | 'BROWSER_ORIGIN';
+  | 'BROWSER_ORIGIN'
+  // The session refresh (ADR-0040): for the log only, the caller always gets the same 401.
+  | 'SESSION_INVALID'
+  | 'SESSION_ROTATED'
+  | 'SESSION_REUSED'
+  | 'SESSION_REVOKED'
+  | 'SESSION_EXPIRED';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the

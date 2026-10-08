@@ -1,0 +1,141 @@
+import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { InvalidAgentSessionDataError, SessionTokenRejectedError } from './identity.errors.js';
+import type { SessionTokenVerdict } from './identity.errors.js';
+
+export const AGENT_SESSION_STARTED = 'identity.agent-session-started';
+export const AGENT_SESSION_REVOKED = 'identity.agent-session-revoked';
+
+/** How long the token that was just replaced is only refused, not taken as theft: the panel BFF may send two refreshes of one session at once (ADR-0040). */
+export const REFRESH_GRACE_SECONDS = 30;
+/** Retired tokens that are remembered per session, newest last. A refresh every few minutes over the longest session is far under it; an older token is unknown, not reuse. */
+export const MAX_RETIRED_HASHES = 100;
+
+export const SessionRevocationReason = {
+  LOGOUT: 'LOGOUT',
+  AGENT_DEACTIVATED: 'AGENT_DEACTIVATED',
+  REUSE_DETECTED: 'REUSE_DETECTED',
+  AGENT_UNAVAILABLE: 'AGENT_UNAVAILABLE',
+} as const;
+export type SessionRevocationReason = (typeof SessionRevocationReason)[keyof typeof SessionRevocationReason];
+
+export interface AgentSessionPolicy {
+  /** The absolute life of a session, counted from its opening. */
+  readonly maxSeconds: number;
+  /** How long a session lives without a refresh. */
+  readonly idleSeconds: number;
+}
+
+export interface AgentSessionSnapshot {
+  id: string;
+  version: number;
+  agentId: string;
+  /** The identity that opened the session (provider name and subject at that provider): the refresh asks again whether the agent still holds it. The subject is opaque, possibly personal, and never in an event. */
+  provider: string;
+  subject: string;
+  createdAt: Date;
+  absoluteExpiresAt: Date;
+  idleExpiresAt: Date;
+  /** SHA-256 (hex) of the current refresh token. The token is shown once and kept nowhere. */
+  tokenHash: string;
+  /** Hashes of the tokens this session replaced, oldest first, at most `MAX_RETIRED_HASHES`. */
+  retiredHashes: string[];
+  rotatedAt: Date | null;
+  revokedAt: Date | null;
+  revokedReason: SessionRevocationReason | null;
+}
+
+export interface OpenAgentSessionInput {
+  readonly agentId: string;
+  readonly provider: string;
+  readonly subject: string;
+  readonly tokenHash: string;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const PROVIDER = /^[a-z][a-z0-9-]{1,31}$/;
+
+/**
+ * The server-side session behind the panel BFF's refresh token (ADR-0040, amending ADR-0016). It holds hashes of the refresh tokens, never a token, and its events carry ids and
+ * the reason only (golden rules 7 and 10). A refresh token is used once: each refresh retires it and issues the next (`rotate`). Presenting a retired one is theft or a bug, so the
+ * session is revoked, except in the grace window after a rotation, where it is only refused. Concurrent refreshes of one session are serialized by the repository's version check: the
+ * loser reloads and finds its token retired a moment ago. The session is checked against the agent on every refresh (the use case): this aggregate knows only its own rules.
+ */
+export class AgentSession extends AggregateRoot<string> {
+  private constructor(private state: AgentSessionSnapshot) {
+    super(state.id, state.version);
+  }
+
+  static open(input: OpenAgentSessionInput, policy: AgentSessionPolicy, ctx: DomainContext): Result<AgentSession, InvalidAgentSessionDataError> {
+    if (!isCanonicalUuid(input.agentId)) return Err(new InvalidAgentSessionDataError('agentId'));
+    if (!PROVIDER.test(input.provider)) return Err(new InvalidAgentSessionDataError('provider'));
+    if (input.subject === '') return Err(new InvalidAgentSessionDataError('subject'));
+    if (!SHA256_HEX.test(input.tokenHash)) return Err(new InvalidAgentSessionDataError('tokenHash'));
+    const session = new AgentSession({
+      id: ctx.nextId(),
+      version: 0,
+      agentId: input.agentId,
+      provider: input.provider,
+      subject: input.subject,
+      createdAt: ctx.now,
+      absoluteExpiresAt: after(ctx.now, policy.maxSeconds),
+      idleExpiresAt: after(ctx.now, policy.idleSeconds),
+      tokenHash: input.tokenHash,
+      retiredHashes: [],
+      rotatedAt: null,
+      revokedAt: null,
+      revokedReason: null,
+    });
+    session.record(eventOf(AGENT_SESSION_STARTED, { type: 'AgentSession', id: session.id, productId: null }, { sessionId: session.id, agentId: input.agentId, provider: input.provider }, ctx));
+    return Ok(session);
+  }
+
+  static fromSnapshot(snapshot: AgentSessionSnapshot): AgentSession {
+    return new AgentSession({ ...snapshot, retiredHashes: [...snapshot.retiredHashes] });
+  }
+
+  /** What `presented` is for this session as of `now`. Pure: the caller acts on the verdict (a reuse revokes the session, a rotation records nothing). */
+  verdictFor(presented: string, now: Date): SessionTokenVerdict {
+    const { state } = this;
+    if (state.revokedAt !== null) return 'REVOKED';
+    const known = presented === state.tokenHash || state.retiredHashes.includes(presented);
+    if (!known) return 'UNKNOWN';
+    if (now >= state.absoluteExpiresAt || now >= state.idleExpiresAt) return 'EXPIRED';
+    if (presented === state.tokenHash) return 'REFRESHABLE';
+    const lastRetired = state.retiredHashes[state.retiredHashes.length - 1];
+    const inGrace = state.rotatedAt !== null && now.getTime() - state.rotatedAt.getTime() <= REFRESH_GRACE_SECONDS * 1000;
+    return presented === lastRetired && inGrace ? 'ROTATED_RECENTLY' : 'REUSED';
+  }
+
+  /** Retires the current token and installs the next, sliding the idle expiry. It records no event: a refresh is not audited (ADR-0040). */
+  rotate(presented: string, nextHash: string, policy: AgentSessionPolicy, ctx: DomainContext): Result<void, SessionTokenRejectedError | InvalidAgentSessionDataError> {
+    const verdict = this.verdictFor(presented, ctx.now);
+    if (verdict !== 'REFRESHABLE') return Err(new SessionTokenRejectedError(verdict));
+    if (!SHA256_HEX.test(nextHash)) return Err(new InvalidAgentSessionDataError('tokenHash'));
+    const retiredHashes = [...this.state.retiredHashes, this.state.tokenHash].slice(-MAX_RETIRED_HASHES);
+    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt: ctx.now, idleExpiresAt: after(ctx.now, policy.idleSeconds) };
+    return Ok(undefined);
+  }
+
+  /** Idempotent: revoking a revoked session changes nothing and records nothing. */
+  revoke(reason: SessionRevocationReason, ctx: DomainContext): Result<void, never> {
+    if (this.state.revokedAt !== null) return Ok(undefined);
+    this.state = { ...this.state, revokedAt: ctx.now, revokedReason: reason };
+    this.record(eventOf(AGENT_SESSION_REVOKED, { type: 'AgentSession', id: this.id, productId: null }, { sessionId: this.id, agentId: this.state.agentId, reason }, ctx));
+    return Ok(undefined);
+  }
+
+  get agentId(): string {
+    return this.state.agentId;
+  }
+
+  toSnapshot(): AgentSessionSnapshot {
+    return { ...this.state, version: this.version, retiredHashes: [...this.state.retiredHashes] };
+  }
+}
+
+const after = (from: Date, seconds: number): Date => new Date(from.getTime() + seconds * 1000);
