@@ -179,4 +179,3 @@ TicketSchema.index({ contactId: 1, productId: 1, createdAt: -1, _id: -1 });
 // so the planner reads the company's tickets newest first (or oldest first, backwards) and stops at the limit; the visibility scope is checked on each document it reads, and a company is
 // a few hundred tickets at most. The sorts by priority read the company's tickets and sort them (a selective set). The history of a customer uses the index above.
 TicketSchema.index({ 'contact.companyId': 1, createdAt: -1, _id: -1 });
-

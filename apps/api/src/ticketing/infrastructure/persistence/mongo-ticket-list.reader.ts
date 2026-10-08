@@ -72,7 +72,7 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
     const companyId = canonicalUuid(criteria.companyId);
     if (companyId === undefined) return undefined;
     clauses.push({ 'contact.companyId': toBinary(companyId) });
-    
+
   }
   if (criteria.contactId !== undefined) {
     const contactId = canonicalUuid(criteria.contactId);

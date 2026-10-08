@@ -69,7 +69,7 @@ export class Company extends AggregateRoot<string> {
   rename(raw: string, ctx: DomainContext): Result<void, InvalidCompanyDataError> {
     const name = cleanName(raw);
     if (name === '' || name.length > MAX_NAME) return Err(new InvalidCompanyDataError('name'));
-    
+
     if (name === this.state.name) return Ok(undefined);
     this.state = { ...this.state, name };
     this.record(eventOf(COMPANY_RENAMED, { type: 'Company', id: this.id, productId: null }, { companyId: this.id }, ctx));

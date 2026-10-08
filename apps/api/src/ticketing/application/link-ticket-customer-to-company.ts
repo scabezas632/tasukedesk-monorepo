@@ -69,7 +69,7 @@ export class LinkTicketCustomerToCompany {
       const here = await this.follow(ticket, command.companyId, ctx);
       if (here.isErr()) return here;
       if (!includeOthers) return Ok(undefined);
-      
+
       return this.followOthers(command.actor, ticket, productId, command.companyId, ctx);
     });
   }
