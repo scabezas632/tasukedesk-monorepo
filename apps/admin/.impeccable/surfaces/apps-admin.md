@@ -83,7 +83,7 @@ Where the shipped panel differs from FIRST VIEWPORT above, and why. Each one is 
   ticket number and the topic under the contact, and the status category is added only when its name differs
   from the status name. Status and topic are still shown on every row, just not as sortable columns.
 - **Default inbox order is priority, then the longest time since last activity.** It is a stand-in for the
-  SLA ordering the triage thesis implies. It is replaced by SLA ordering when SLA exists (Phase 4).
+  SLA ordering the triage thesis implies (`sort=triage`: the time it orders by is the last activity, which a message moves, so a page is not a snapshot and the panel shows a ticket once by its id). It is replaced by SLA ordering when SLA exists (Phase 4).
 
 ## Unresolved decisions
 - Dark theme: not in 8c (scene: office daylight, long desktop sessions; revisit with user demand).

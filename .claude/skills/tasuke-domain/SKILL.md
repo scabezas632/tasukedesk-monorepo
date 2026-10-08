@@ -20,7 +20,7 @@ things that must stay true. Functional detail (in Spanish) is in `docs/`.
   identities, product memberships and the `platformAdmin` flag. Team membership lives on `Team`.
 - **Ticket**: the customer-facing case. Owned by the help desk. Has `id`, `number`, `productId`,
   `ownerTeamId`, `assigneeId`, `statusId`, `priority`, `topicId` (optional), `source`,
-  a contact snapshot, a workflow version, an optional `subject` (the creator's, rewritable by the owner team through `PUT /v1/tickets/:id/subject`; the `priority` is set the same way through `PUT /v1/tickets/:id/priority`) and an `excerpt` of the first customer
+  a contact snapshot (its company follows a link made from a ticket while the ticket is open, ADR-0041), a workflow version, an optional `subject` (the creator's, rewritable by the owner team through `PUT /v1/tickets/:id/subject`; the `priority` is set the same way through `PUT /v1/tickets/:id/priority`) and an `excerpt` of the first customer
   message (ADR-0039; both personal data under `pii`, never in events or audit, never in a customer view). A ticket in triage has no `productId`/`ownerTeamId`.
   `ownerTeamId` is the level-1 team that owns the customer relationship (ADR-0025); `assigneeId`
   belongs to it. Specialists are not a team of the ticket: they work on escalations.
@@ -219,7 +219,7 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   the product's default `NEW` on the current workflow version when that status was archived meanwhile (ADR-0027).
 - **`ListTickets`** (`GET /v1/tickets`): the visibility of `GetTicket` expressed as data (`TicketVisibilityScope`), applied inside
   the query and checked against `TicketAccessPolicy.viewerOf` by a parity test; discarded tickets are left out. Filters: product,
-  owner team, status category (never a status name), assignee (`me`, `unassigned` or an id). Keyset pagination (sort `newest` by default, `oldest`, `priority` = URGENT first via the stored `priorityRank`; one cursor per sort, a cursor of another sort is a 422; filters also by exact `number`, `priority`, `topicId`; `discarded=true` lists discarded tickets with `discard {reason, discardedAt}`) on `(createdAt, _id)` with an opaque unsigned cursor, 25 per page (1 to 100), one row
+  owner team, status category (never a status name), assignee (`me`, `unassigned` or an id). Keyset pagination (sort `newest` by default, `oldest`, `priority` = URGENT first via the stored `priorityRank`, `triage` = the same rank and then the OLDEST last activity first (the longest wait; the inbox of the panel opens by it; its cursor carries the last activity, which a message moves, so `priority` and `triage` pages are not a snapshot); one cursor per sort, a cursor of another sort is a 422; filters also by exact `number`, `priority`, `topicId`, `companyId` (the company in each ticket's snapshot) and `contactId` (the customer's history; ADR-0032 updated); `discarded=true` lists discarded tickets with `discard {reason, discardedAt}`) on `(createdAt, _id)` with an opaque unsigned cursor, 25 per page (1 to 100), one row
   more than asked to know if there is a next page. Whoever has no scope gets `TICKET_LIST_NOT_ALLOWED`; a bad filter, size or cursor
   is `INVALID_TICKET_QUERY` naming the field only.
 - **HTTP**: `GET /v1/tickets`, `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions`, `POST /v1/tickets/:id/discard`,
@@ -338,8 +338,8 @@ Implemented in `contacts` (ADR-0032): `ResolveContact` runs the chain and answer
 externalUserId)`, a company by name and by domain (partial unique indexes; the loser of a race is re-resolved). Only token
 claims update a contact, a token never takes another contact's address, and a `company` claim only names an existing
 company. Events carry ids only; personal data lives under `pii` and the external user ids so a future anonymizer can clear
-it (Ley 21.719). `CreateCompany`/`AddCompanyDomain`: `PLATFORM_ADMIN`; `LinkContactToCompany`: `PRODUCT_ADMIN` of a
-product that knows the contact. A product's customer identity (issuer, key set URL, algorithms) is set by
+it (Ley 21.719). `CreateCompany`/`RenameCompany`/`AddCompanyDomain`/`RemoveCompanyDomain`: `PLATFORM_ADMIN` (renaming and removing are idempotent: the same name or a domain the company lacks writes nothing; a removed domain frees it and leaves linked contacts linked); `LinkContactToCompany`: `PRODUCT_ADMIN` of a
+product that knows the contact (a token of the product identified them, or they have a ticket in it). From a ticket, `LinkTicketCustomerToCompany` (ADR-0041, ticketing, through the `ContactCompanyLinker` port) links the customer and updates the company in that ticket's snapshot and, on request, in the customer's other open tickets, in one transaction (event `ticketing.ticket-company-changed`, ids only). A product's customer identity (issuer, key set URL, algorithms) is set by
 `ConfigureCustomerIdentity` (`PRODUCT_ADMIN`).
 
 ## Glossary (ES → code)
