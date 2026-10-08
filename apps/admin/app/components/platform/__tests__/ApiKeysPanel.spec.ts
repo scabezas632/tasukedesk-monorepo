@@ -93,6 +93,19 @@ describe('the API keys', () => {
   });
 });
 
+describe('a list that could not be read again', () => {
+  it('says the rows may be old and offers to read them again, only when it happened', async () => {
+    const { wrapper } = make();
+    expect(wrapper.find('[data-part="stale"]').exists()).toBe(false);
+    wrapper.unmount();
+    const stale = make({ props: { stale: true } });
+    expect(stale.wrapper.get('[data-part="stale"]').text()).toContain(es.platform.more.stale);
+    await stale.wrapper.get('[data-part="reload"]').trigger('click');
+    expect(stale.wrapper.emitted('reload')).toHaveLength(1);
+    stale.wrapper.unmount();
+  });
+});
+
 describe('creating a key', () => {
   const open = async (wrapper: W) => {
     await wrapper.get('[data-part="create"]').trigger('click');

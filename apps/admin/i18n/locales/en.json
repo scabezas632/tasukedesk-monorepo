@@ -677,7 +677,8 @@
       "platformAdminMarked": "They are now a platform administrator.",
       "platformAdminUnmarked": "They are no longer a platform administrator.",
       "agentDeactivated": "Agent deactivated.",
-      "keyRevoked": "Key revoked."
+      "keyRevoked": "Key revoked.",
+      "roleChanged": "Role changed."
     },
     "roles": {
       "AGENT": "Agent",
@@ -688,7 +689,9 @@
       "load": "Load more",
       "failed": "The next page could not be loaded.",
       "retry": "Retry",
-      "end": "There is no more."
+      "end": "There is no more.",
+      "stale": "The list could not be refreshed: what you see may be out of date.",
+      "reload": "Refresh"
     },
     "agents": {
       "title": "Agents",
@@ -764,7 +767,15 @@
       "deactivateText": "Their access is cut at once, in the panel and in Slack, and their tickets become unassigned. It cannot be undone from here.",
       "deactivateSubmit": "Deactivate agent",
       "moreActions": "More actions",
-      "moreActionsOf": "More actions of {name}"
+      "moreActionsOf": "More actions of {name}",
+      "emailLabel": "E-mail (optional)",
+      "emailHelpLabel": "More information about the e-mail",
+      "emailHelp": "It is used to recognise this person in the messaging services connected to the panel, such as Slack. It is not shown in any list.",
+      "emailTooLong": "The e-mail can have up to 255 characters.",
+      "changeRoleOf": "Change the role of {name} in {product} (now {role})",
+      "changeRoleTitle": "Change the role of {name} in {product}",
+      "changeRoleSubmit": "Change role",
+      "providersLoading": "Loading the sign-in providers…"
     },
     "keys": {
       "title": "API keys",

@@ -23,10 +23,13 @@ const onInput = (event: Event): void => emit('update:modelValue', (event.target 
 
 <template>
   <div class="field">
-    <label
-      class="field__label"
-      :for="id"
-    >{{ label }}</label>
+    <div class="field__head">
+      <label
+        class="field__label"
+        :for="id"
+      >{{ label }}</label>
+      <slot name="help" />
+    </div>
     <textarea
       v-if="multiline"
       :id="id"
@@ -72,6 +75,14 @@ const onInput = (event: Event): void => emit('update:modelValue', (event.target 
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.field__head {
+  position: relative; /* where a toggletip beside the label places its text */
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5rem;
 }
 
 .field__label {

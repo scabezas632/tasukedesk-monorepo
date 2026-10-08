@@ -4,10 +4,12 @@ import type { Agent } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { ConfigAction } from '../../utils/config-actions';
-import { agentRows, cleanAgentName, cleanSubject, grantableProducts } from '../../utils/platform-admin';
+import { problemMessageKey } from '../../utils/problem';
+import { agentRows, cleanAgentName, cleanEmail, cleanSubject, grantableProducts } from '../../utils/platform-admin';
 import type { AgentRow, ProductChoice } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -18,7 +20,7 @@ import UiState from '../ui/UiState.vue';
  * administrator, deactivate. Nothing is offered on your own account (the API refuses it too) nor on a deactivated agent. Each agent is told by name and each product by its name; no e-mail
  * is ever asked for or shown. The API decides every rule and a refusal is said in words where it happened.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   agents: readonly Agent[];
   products: readonly ProductChoice[];
   providers: ReadonlyArray<{ readonly name: string; readonly label: string }>;
@@ -28,9 +30,14 @@ const props = defineProps<{
   hasMore: boolean;
   loadingMore: boolean;
   loadMoreError?: string;
-}>();
-const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': [] }>();
-const { t } = useI18n();
+  /** The rows on screen are the last ones read: a reload failed. */
+  stale?: boolean;
+  /** Whether the sign-in providers of the panel are being read, were read, or could not be read (a failure is never "none configured"). */
+  providersStatus?: 'ready' | 'loading' | 'error';
+  providersError?: string;
+}>(), { loadMoreError: undefined, stale: false, providersStatus: 'ready', providersError: undefined });
+const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; reload: []; 'retry-providers': [] }>();
+const { t, te } = useI18n();
 
 const rows = computed(() => agentRows(props.agents, props.products, props.meId));
 const filterOptions = computed(() => [...props.products].sort((a, b) => a.name.localeCompare(b.name)).map((product) => ({ value: product.id, label: product.name })));
@@ -42,18 +49,28 @@ const roleOptions = ROLES.map((value) => ({ value, label: roleLabel(value) }));
 const registering = ref(false);
 const registerAction = useDialogAction(props.submit);
 const newName = ref('');
+const newEmail = ref('');
 const nameError = ref<string>();
+const emailError = ref<string>();
 function openRegister(): void {
   newName.value = '';
+  newEmail.value = '';
   nameError.value = undefined;
+  emailError.value = undefined;
   registerAction.reset();
   registering.value = true;
 }
 async function register(): Promise<void> {
   const name = cleanAgentName(newName.value);
   if (!name.ok) return void (nameError.value = t(name.reason === 'EMPTY' ? 'platform.agents.nameEmpty' : 'platform.agents.nameTooLong'));
+  const email = cleanEmail(newEmail.value);
+  emailError.value = email.ok ? undefined : t('platform.agents.emailTooLong');
   nameError.value = undefined;
-  if (await registerAction.run({ kind: 'agent.register', displayName: name.value })) registering.value = false;
+  if (!email.ok) return;
+  // The e-mail goes only when it was filled, and is dropped with the dialog: it is never shown again.
+  const sent = await registerAction.run({ kind: 'agent.register', displayName: name.value, ...(email.value === undefined ? {} : { email: email.value }) });
+  newEmail.value = '';
+  if (sent) registering.value = false;
 }
 
 // Giving a role.
@@ -77,6 +94,22 @@ async function grant(): Promise<void> {
   if (grantProduct.value === '') return void (grantError.value = t('platform.agents.productRequired'));
   grantError.value = undefined;
   if (await grantAction.run({ kind: 'agent.grantRole', agentId: row.id, productId: grantProduct.value, role: grantRole.value })) granting.value = undefined;
+}
+
+// Changing a role (the same request as giving one: the API changes the role when there is one).
+const changing = ref<{ readonly row: AgentRow; readonly role: AgentRow['roles'][number] }>();
+const changeAction = useDialogAction(props.submit);
+const changeTo = ref<(typeof ROLES)[number]>('AGENT');
+function openChange(row: AgentRow, role: AgentRow['roles'][number]): void {
+  changing.value = { row, role };
+  changeTo.value = role.role;
+  changeAction.reset();
+}
+async function changeRole(): Promise<void> {
+  const current = changing.value;
+  if (current === undefined) return;
+  if (changeTo.value === current.role.role) return void (changing.value = undefined);
+  if (await changeAction.run({ kind: 'agent.changeRole', agentId: current.row.id, productId: current.role.productId, role: changeTo.value })) changing.value = undefined;
 }
 
 // Linking an identity.
@@ -167,6 +200,22 @@ async function runConfirmed(): Promise<void> {
       </UiButton>
     </div>
 
+    <p
+      v-if="stale"
+      class="stale"
+      role="status"
+      data-part="stale"
+    >
+      {{ t('platform.more.stale') }}
+      <UiButton
+        variant="secondary"
+        data-part="reload"
+        @click="emit('reload')"
+      >
+        {{ t('platform.more.reload') }}
+      </UiButton>
+    </p>
+
     <UiState
       v-if="rows.length === 0"
       kind="empty"
@@ -239,6 +288,19 @@ async function runConfirmed(): Promise<void> {
                 data-part="role"
               >
                 <span class="chip__text"><span class="chip__part">{{ role.productName }}</span> · <span class="chip__part">{{ roleLabel(role.role) }}</span></span>
+                <button
+                  v-if="row.canAdminister"
+                  class="cfg-chip__remove"
+                  type="button"
+                  data-part="change-role"
+                  :aria-label="t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) })"
+                  @click="openChange(row, role)"
+                >
+                  <UiIcon
+                    name="edit"
+                    :size="16"
+                  />
+                </button>
                 <button
                   v-if="row.canAdminister"
                   class="cfg-chip__remove"
@@ -391,6 +453,22 @@ async function runConfirmed(): Promise<void> {
         required
         :error="nameError"
       />
+      <UiInput
+        v-model="newEmail"
+        data-part="email"
+        type="email"
+        autocomplete="off"
+        :label="t('platform.agents.emailLabel')"
+        :maxlength="255"
+        :error="emailError"
+      >
+        <template #help>
+          <UiFieldHelp
+            :label="t('platform.agents.emailHelpLabel')"
+            :text="t('platform.agents.emailHelp')"
+          />
+        </template>
+      </UiInput>
       <p class="cfg-muted">
         {{ t('platform.agents.registerHint') }}
       </p>
@@ -438,17 +516,56 @@ async function runConfirmed(): Promise<void> {
     </ConfigDialog>
 
     <ConfigDialog
+      :open="changing !== undefined"
+      :title="t('platform.agents.changeRoleTitle', { name: changing?.row.name ?? '', product: changing?.role.productName ?? '' })"
+      :submit-label="t('platform.agents.changeRoleSubmit')"
+      :busy="changeAction.busy.value"
+      :error="changeAction.error.value"
+      @submit="changeRole"
+      @close="changing = undefined"
+    >
+      <UiSelect
+        v-model="changeTo"
+        data-part="role"
+        :label="t('platform.agents.roleLabel')"
+        :options="roleOptions"
+      />
+    </ConfigDialog>
+
+    <ConfigDialog
       :open="linking !== undefined"
       :title="t('platform.agents.linkTitle', { name: linking?.name ?? '' })"
       :submit-label="t('platform.agents.linkSubmit')"
       :busy="linkAction.busy.value"
       :error="linkAction.error.value"
-      :disabled="providerOptions.length === 0"
+      :disabled="providersStatus !== 'ready' || providerOptions.length === 0"
       @submit="link"
       @close="linking = undefined"
     >
       <p
-        v-if="providerOptions.length === 0"
+        v-if="providersStatus === 'loading'"
+        class="cfg-muted"
+        data-part="providers-loading"
+      >
+        {{ t('platform.agents.providersLoading') }}
+      </p>
+      <div
+        v-else-if="providersStatus === 'error'"
+        class="providers-error"
+        role="alert"
+        data-part="providers-error"
+      >
+        <p>{{ t(problemMessageKey(providersError ?? 'UNKNOWN', (key) => te(key))) }}</p>
+        <UiButton
+          variant="secondary"
+          data-part="retry-providers"
+          @click="emit('retry-providers')"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </div>
+      <p
+        v-else-if="providerOptions.length === 0"
         class="cfg-muted"
         data-part="no-providers"
       >
@@ -566,6 +683,26 @@ async function runConfirmed(): Promise<void> {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
+}
+
+.stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+.providers-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  font-weight: 600;
 }
 
 .field-error {

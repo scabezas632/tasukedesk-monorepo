@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue';
+import UiIcon from './UiIcon.vue';
+
+/**
+ * A toggletip: an information button beside a field's label that SAYS something more when pressed (click, tap, Enter or Space; never by hovering, WCAG 1.4.13) and goes away with Escape or a
+ * press anywhere else. The button has a name of its own and names the text it controls; the text sits in a live region so a screen reader reads it when it appears. Escape is taken only
+ * while it is open, and does not reach a dialog around it.
+ */
+defineProps<{ label: string; text: string }>();
+const open = ref(false);
+const id = useId();
+const root = useTemplateRef<HTMLElement>('root');
+const trigger = useTemplateRef<HTMLButtonElement>('trigger');
+
+const outside = (event: Event): void => {
+  if (open.value && root.value !== null && !root.value.contains(event.target as Node)) open.value = false;
+};
+onMounted(() => document.addEventListener('pointerdown', outside));
+onBeforeUnmount(() => document.removeEventListener('pointerdown', outside));
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !open.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  open.value = false;
+  trigger.value?.focus();
+}
+</script>
+
+<template>
+  <span
+    ref="root"
+    class="help"
+    @keydown="onKeydown"
+  >
+    <button
+      ref="trigger"
+      class="help__button"
+      type="button"
+      :aria-label="label"
+      :aria-expanded="open ? 'true' : 'false'"
+      :aria-controls="id"
+      @click="open = !open"
+    >
+      <UiIcon
+        name="info"
+        :size="18"
+      />
+    </button>
+    <span
+      :id="id"
+      class="help__content"
+      :class="{ 'help__content--open': open }"
+      role="status"
+      data-part="content"
+    >{{ open ? text : '' }}</span>
+  </span>
+</template>
+
+<style scoped>
+.help {
+  /* not positioned: the text is placed against the nearest positioned ancestor (the head of the field), so it spans the field and never leaves a phone's screen */
+  display: inline-flex;
+  align-items: center;
+}
+
+.help__button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-block: calc(var(--space-2) * -1);
+  padding: 0;
+  color: var(--color-action);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.help__button[aria-expanded='true'] {
+  background: var(--color-surface-sunken);
+}
+
+/* Nothing is drawn until it is open; then the text sits under the label row, as wide as the field. */
+.help__content {
+  display: none;
+}
+
+.help__content--open {
+  display: block;
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  z-index: 5;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+</style>

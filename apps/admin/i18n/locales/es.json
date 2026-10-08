@@ -677,7 +677,8 @@
       "platformAdminMarked": "Ahora es administrador de plataforma.",
       "platformAdminUnmarked": "Ya no es administrador de plataforma.",
       "agentDeactivated": "Agente desactivado.",
-      "keyRevoked": "Clave revocada."
+      "keyRevoked": "Clave revocada.",
+      "roleChanged": "Rol cambiado."
     },
     "roles": {
       "AGENT": "Agente",
@@ -688,7 +689,9 @@
       "load": "Cargar más",
       "failed": "No se pudo cargar la página siguiente.",
       "retry": "Reintentar",
-      "end": "No hay más."
+      "end": "No hay más.",
+      "stale": "No se pudo actualizar la lista: lo que ves puede estar desactualizado.",
+      "reload": "Actualizar"
     },
     "agents": {
       "title": "Agentes",
@@ -764,7 +767,15 @@
       "deactivateText": "Su acceso se corta al instante, en el panel y en Slack, y sus tickets quedan sin asignar. No se puede deshacer desde aquí.",
       "deactivateSubmit": "Desactivar agente",
       "moreActions": "Más acciones",
-      "moreActionsOf": "Más acciones de {name}"
+      "moreActionsOf": "Más acciones de {name}",
+      "emailLabel": "Correo (opcional)",
+      "emailHelpLabel": "Más información sobre el correo",
+      "emailHelp": "Se usa para reconocer a esta persona en los servicios de mensajería conectados al panel, como Slack. No se muestra en ninguna lista.",
+      "emailTooLong": "El correo admite hasta 255 caracteres.",
+      "changeRoleOf": "Cambiar el rol de {name} en {product} (ahora {role})",
+      "changeRoleTitle": "Cambiar el rol de {name} en {product}",
+      "changeRoleSubmit": "Cambiar rol",
+      "providersLoading": "Cargando los proveedores de acceso…"
     },
     "keys": {
       "title": "Claves de API",

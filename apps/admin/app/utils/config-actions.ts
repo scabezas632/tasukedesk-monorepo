@@ -16,9 +16,10 @@ export type ConfigAction =
   | { readonly kind: 'topic.archive'; readonly topicId: string }
   | { readonly kind: 'company.create'; readonly name: string }
   | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
-  | { readonly kind: 'agent.register'; readonly displayName: string }
+  | { readonly kind: 'agent.register'; readonly displayName: string; readonly email?: string }
   | { readonly kind: 'agent.linkIdentity'; readonly agentId: string; readonly provider: string; readonly subject: string }
   | { readonly kind: 'agent.grantRole'; readonly agentId: string; readonly productId: string; readonly role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
+  | { readonly kind: 'agent.changeRole'; readonly agentId: string; readonly productId: string; readonly role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
   | { readonly kind: 'agent.revokeRole'; readonly agentId: string; readonly productId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
@@ -63,11 +64,14 @@ export function requestOf(action: ConfigAction): ConfigRequest {
     case 'company.addDomain':
       return { method: 'POST', url: `/api/companies/${id(action.companyId)}/domains`, body: { domain: action.domain }, successKey: 'config.toast.domainAdded' };
     case 'agent.register':
-      return { method: 'POST', url: '/api/agents', body: { displayName: action.displayName }, successKey: 'platform.toast.agentRegistered' };
+      return { method: 'POST', url: '/api/agents', body: { displayName: action.displayName, ...(action.email === undefined ? {} : { email: action.email }) }, successKey: 'platform.toast.agentRegistered' };
     case 'agent.linkIdentity':
       return { method: 'POST', url: `/api/agents/${id(action.agentId)}/identities`, body: { provider: action.provider, subject: action.subject }, successKey: 'platform.toast.identityLinked' };
     case 'agent.grantRole':
       return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleGranted' };
+    case 'agent.changeRole':
+      // The same request as granting: the API grants when there is no role in the product and changes it when there is one.
+      return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, body: { role: action.role }, successKey: 'platform.toast.roleChanged' };
     case 'agent.revokeRole':
       return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/roles/${id(action.productId)}`, successKey: 'platform.toast.roleRevoked' };
     case 'agent.platformAdmin':

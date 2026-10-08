@@ -536,6 +536,7 @@ describe('the platform: products, agents and API keys', () => {
 
   const cases = [
     ['registers an agent', 'POST', '/api/agents', { displayName: 'Barbara Liskov' }, '/v1/agents', 201, { id: AGENT }],
+    ['registers an agent with an e-mail', 'POST', '/api/agents', { displayName: 'Barbara Liskov', email: 'barbara@example.test' }, '/v1/agents', 201, { id: AGENT }],
     ['links an identity', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'barbara' }, `/v1/agents/${AGENT}/identities`, 204, undefined],
     ['grants a role in a product', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'SUPERVISOR' }, `/v1/agents/${AGENT}/roles/${PRODUCT}`, 204, undefined],
     ['revokes a role in a product', 'DELETE', `/api/agents/${AGENT}/roles/${PRODUCT}`, undefined, `/v1/agents/${AGENT}/roles/${PRODUCT}`, 204, undefined],
@@ -572,7 +573,8 @@ describe('the platform: products, agents and API keys', () => {
   it.each([
     ['an agent with no name', 'POST', '/api/agents', { displayName: '' }],
     ['an agent name over 255 characters', 'POST', '/api/agents', { displayName: 'x'.repeat(256) }],
-    ['an e-mail address: the panel never asks for one', 'POST', '/api/agents', { displayName: 'Ada', email: 'ada@example.test' }],
+    ['an e-mail address over 255 characters', 'POST', '/api/agents', { displayName: 'Ada', email: `${'x'.repeat(250)}@example.test` }],
+    ['an empty e-mail address', 'POST', '/api/agents', { displayName: 'Ada', email: '' }],
     ['an identity with no provider', 'POST', `/api/agents/${AGENT}/identities`, { provider: '', subject: 'x' }],
     ['an identity provider over 32 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'x'.repeat(33), subject: 'x' }],
     ['an identity subject over 255 characters', 'POST', `/api/agents/${AGENT}/identities`, { provider: 'dev-idp', subject: 'x'.repeat(256) }],
@@ -582,6 +584,7 @@ describe('the platform: products, agents and API keys', () => {
     ['a key with no label', 'POST', '/api/api-keys', { label: '', productId: PRODUCT, scopes: ['tickets:create'] }],
     ['a key label over 100 characters', 'POST', '/api/api-keys', { label: 'x'.repeat(101), productId: PRODUCT, scopes: ['tickets:create'] }],
     ['a key with no scopes', 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: [] }],
+    ['a key with the same scope twice', 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: ['tickets:create', 'tickets:create'] }],
     ['a key with a scope that does not exist', 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: ['tickets:delete'] }],
     ['a key with a product that is not an id', 'POST', '/api/api-keys', { label: 'k', productId: 'iBuilder', scopes: ['tickets:create'] }],
     ['a key id that is not an id', 'POST', '/api/api-keys/key/revocation', undefined],
@@ -624,6 +627,12 @@ describe('without a session', () => {
     ['GET', '/api/agents'],
     ['POST', '/api/agents'],
     ['POST', `/api/agents/${AGENT}/deactivation`],
+    ['POST', `/api/agents/${AGENT}/identities`],
+    ['PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`],
+    ['DELETE', `/api/agents/${AGENT}/roles/${PRODUCT}`],
+    ['PUT', `/api/agents/${AGENT}/platform-admin`],
+    ['DELETE', `/api/agents/${AGENT}/platform-admin`],
+    ['POST', `/api/api-keys/${KEY}/revocation`],
     ['GET', '/api/api-keys'],
     ['POST', '/api/api-keys'],
     ['POST', '/api/companies'],

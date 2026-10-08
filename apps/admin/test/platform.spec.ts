@@ -23,6 +23,9 @@ test.describe('the administration of the platform', () => {
     const product = await newProduct();
     const name = `Barbara ${tag()}`;
     const subject = `e2e-bl-${tag()}`;
+    const email = `barbara-${tag()}@example.test`;
+    const other = { name: `Carlos ${tag()}` };
+    await (await platformAdminClient()).agentsRegister({ displayName: other.name });
     await signIn(page, agent);
 
     await test.step('the Platform section has agents and API keys', async () => {
@@ -38,14 +41,23 @@ test.describe('the administration of the platform', () => {
       await expect(mine.locator('[data-part="self-note"]')).toHaveText(message('platform.agents.selfNote'));
     });
 
-    await test.step('registers an agent: a name, never an e-mail', async () => {
+    await test.step('registers an agent: a name and an optional e-mail whose toggletip says what it is for, and the e-mail is never shown', async () => {
       await page.getByRole('button', { name: message('platform.agents.register') }).click();
-      await expect(dialog(page).getByRole('textbox')).toHaveCount(1);
+      await expect(dialog(page).getByRole('textbox')).toHaveCount(2);
+      const help = dialog(page).getByRole('button', { name: message('platform.agents.emailHelpLabel') });
+      await expect(help).toHaveAttribute('aria-expanded', 'false');
+      await help.click();
+      await expect(dialog(page).getByText(message('platform.agents.emailHelp'))).toBeVisible();
+      await page.keyboard.press('Escape'); // closes the toggletip and only it
+      await expect(help).toHaveAttribute('aria-expanded', 'false');
+      await expect(dialog(page)).toBeVisible();
       await dialog(page).getByLabel(message('platform.agents.nameLabel')).fill(name);
+      await dialog(page).getByLabel(message('platform.agents.emailLabel')).fill(email);
       await dialog(page).getByRole('button', { name: message('platform.agents.registerSubmit') }).click();
       await expect(toast(page, 'platform.toast.agentRegistered')).toBeVisible();
       await expect(agentRow(page, name)).toContainText(message('platform.agents.noRoles'));
-      await expect(page.getByText('@example.test')).toHaveCount(0);
+      await expect(page.getByText(email)).toHaveCount(0);
+      expect(await page.content()).not.toContain(email);
     });
 
     await test.step('links the identity they sign in with', async () => {
@@ -57,32 +69,41 @@ test.describe('the administration of the platform', () => {
       await expect(agentRow(page, name).locator('[data-part="provider"]')).toHaveText('dev-idp');
     });
 
-    await test.step('the same identity cannot be linked to another agent, and the API says why in words', async () => {
-      await agentRow(page, name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name }) }).click();
+    await test.step('the same identity cannot be linked to ANOTHER agent, and the API says so in words', async () => {
+      await agentRow(page, other.name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name: other.name }) }).click();
       await dialog(page).getByLabel(message('platform.agents.providerLabel')).selectOption({ label: 'Development' });
       await dialog(page).getByLabel(message('platform.agents.subjectLabel')).fill(subject);
       await dialog(page).getByRole('button', { name: message('platform.agents.linkSubmit') }).click();
-      await expect(dialog(page).getByRole('alert')).toHaveCount(1);
+      await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.IDENTITY_ALREADY_LINKED'));
       await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
     });
 
     await test.step('gives a role in a product, chosen by name', async () => {
       await agentRow(page, name).getByRole('button', { name: message('platform.agents.grantRoleOf', { name }) }).click();
       await dialog(page).getByLabel(message('platform.agents.productLabel')).selectOption({ label: product.name });
-      await dialog(page).getByLabel(message('platform.agents.roleLabel')).selectOption({ label: message('platform.roles.SUPERVISOR') });
-      await dialog(page).getByRole('button', { name: message('platform.agents.grantSubmit') }).click();
+      await dialog(page).getByRole('button', { name: message('platform.agents.grantSubmit') }).click(); // the role it opens on: Agent
       await expect(toast(page, 'platform.toast.roleGranted')).toBeVisible();
+      await expect(agentRow(page, name).locator('[data-part="role"]')).toContainText(`${product.name} · ${message('platform.roles.AGENT')}`);
+    });
+
+    await test.step('changes that role to Supervisor from its chip, and it is still Supervisor after a reload', async () => {
+      await agentRow(page, name).getByRole('button', { name: message('platform.agents.changeRoleOf', { name, product: product.name, role: message('platform.roles.AGENT') }) }).click();
+      await dialog(page).getByLabel(message('platform.agents.roleLabel')).selectOption({ label: message('platform.roles.SUPERVISOR') });
+      await dialog(page).getByRole('button', { name: message('platform.agents.changeRoleSubmit') }).click();
+      await expect(toast(page, 'platform.toast.roleChanged')).toBeVisible();
+      await page.reload();
       await expect(agentRow(page, name).locator('[data-part="role"]')).toContainText(`${product.name} · ${message('platform.roles.SUPERVISOR')}`);
+      await expect(agentRow(page, name).locator('[data-part="role"]')).toHaveCount(1);
     });
 
     await test.step('that agent signs in with the identity that was linked', async () => {
       const context = await browser.newContext();
-      const other = await context.newPage();
-      await signIn(other, { subject, email: `${subject}@example.test` });
-      await expect(other.getByTestId('agent-name')).toHaveText(name);
-      await expect(other.locator('[data-part="platform-section"]')).toHaveCount(0); // not a platform administrator
-      await other.goto('/platform/agents');
-      await expect(other.getByText(message('config.forbiddenPlatform.title'))).toBeVisible();
+      const signedIn = await context.newPage();
+      await signIn(signedIn, { subject, email: `${subject}@example.test` });
+      await expect(signedIn.getByTestId('agent-name')).toHaveText(name);
+      await expect(signedIn.locator('[data-part="platform-section"]')).toHaveCount(0); // not a platform administrator
+      await signedIn.goto('/platform/agents');
+      await expect(signedIn.getByText(message('config.forbiddenPlatform.title'))).toBeVisible();
       await context.close();
     });
 
@@ -143,15 +164,19 @@ test.describe('the administration of the platform', () => {
     });
 
     await test.step('afterwards only the prefix is there: not on the page, not after a reload', async () => {
+      await page.locator('[data-part="filter"] select').selectOption({ label: product.name }); // the list is paged: the product's own keys are what this test looks at
       await expect(keyRow).toContainText(product.name);
       await expect(keyRow.locator('[data-part="scope"]')).toHaveText([message('platform.keys.scope.tickets:create'), message('platform.keys.scope.tickets:read')]);
       await expect(keyRow.locator('[data-part="state"]')).toHaveText(message('platform.keys.active'));
       expect(await page.content()).not.toContain(secret);
       await page.reload();
+      await page.locator('[data-part="filter"] select').selectOption({ label: product.name });
       await expect(keyRow).toBeVisible();
       expect(await page.content()).not.toContain(secret);
-      const prefix = secret.split('_')[1] ?? '';
-      await expect(keyRow.locator('[data-part="prefix"]')).toContainText(prefix);
+      const listed = (await (await platformAdminClient()).apiKeysList({ productId: product.id })).items.find((key) => key.label === label);
+      expect(listed?.prefix).toBeTruthy();
+      expect(secret.startsWith(`tsk_${listed?.prefix ?? ''}_`)).toBe(true); // the prefix the API lists is the one in the key, and it is what the row shows
+      await expect(keyRow.locator('[data-part="prefix"]')).toContainText(listed?.prefix ?? '');
     });
 
     await test.step('revokes it after saying what it means', async () => {

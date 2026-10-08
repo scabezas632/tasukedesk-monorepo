@@ -176,14 +176,52 @@ describe('registering an agent', () => {
     return dialogOf(wrapper, es.platform.agents.registerTitle);
   };
 
-  it('asks for a name only, sends it trimmed and closes', async () => {
+  it('asks for a name and an optional e-mail, with a toggletip that says what the e-mail is for (never "Slack" in the label)', async () => {
+    const { wrapper } = make();
+    const dialog = await open(wrapper);
+    expect(dialog.findAll('input')).toHaveLength(2);
+    expect(dialog.get('[data-part="email"] label').text()).toBe(es.platform.agents.emailLabel);
+    expect(es.platform.agents.emailLabel).not.toMatch(/slack/i);
+    const help = dialog.get('[data-part="email"] button[aria-label]');
+    expect(help.attributes('aria-label')).toBe(es.platform.agents.emailHelpLabel);
+    await help.trigger('click');
+    expect(dialog.get('[data-part="email"] [data-part="content"]').text()).toBe(es.platform.agents.emailHelp);
+    wrapper.unmount();
+  });
+
+  it('sends the name trimmed and closes, leaving the e-mail out when it was not filled', async () => {
     const { wrapper, submit } = make();
     const dialog = await open(wrapper);
-    expect(dialog.findAll('input')).toHaveLength(1);
     await dialog.get('input').setValue('  Grace Hopper ');
+    await dialog.get('[data-part="email"] input').setValue('   ');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.register', displayName: 'Grace Hopper' });
     expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('sends the e-mail trimmed when it was filled, and never shows it again', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue('Grace Hopper');
+    await dialog.get('[data-part="email"] input').setValue('  grace@example.test ');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.register', displayName: 'Grace Hopper', email: 'grace@example.test' });
+    expect(wrapper.html()).not.toContain('grace@example.test');
+    wrapper.unmount();
+  });
+
+  it('refuses an e-mail over 255 characters before asking, and keeps nothing of it when the dialog is opened again', async () => {
+    const { wrapper, submit } = make();
+    let dialog = await open(wrapper);
+    await dialog.get('input').setValue('Grace');
+    await dialog.get('[data-part="email"] input').setValue(`${'x'.repeat(250)}@example.test`);
+    await submitForm(dialog);
+    expect(dialog.text()).toContain(es.platform.agents.emailTooLong);
+    expect(submit).not.toHaveBeenCalled();
+    await dialog.get('[data-part="cancel"]').trigger('click');
+    dialog = await open(wrapper);
+    expect((dialog.get('[data-part="email"] input').element as HTMLInputElement).value).toBe('');
     wrapper.unmount();
   });
 
@@ -207,6 +245,105 @@ describe('registering an agent', () => {
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.INSUFFICIENT_ROLE);
     wrapper.unmount();
+  });
+});
+
+describe('changing a role', () => {
+  const open = async (wrapper: W, name = 'Barbara') => {
+    await row(wrapper, name).get('[data-part="change-role"]').trigger('click');
+    return dialogOf(wrapper, `Cambiar el rol de ${name}`);
+  };
+
+  it('is offered on each role of an agent who can be administered, with a name that says whose role, in which product and what it is now; Quitar stays apart', () => {
+    const { wrapper } = make();
+    const chip = row(wrapper, 'Barbara').get('[data-part="role"]');
+    expect(chip.get('[data-part="change-role"]').attributes('aria-label')).toBe('Cambiar el rol de Barbara en iBuilder (ahora Supervisor)');
+    expect(chip.find('[data-part="revoke-role"]').exists()).toBe(true);
+    expect(row(wrapper, 'Ada Admin').find('[data-part="change-role"]').exists()).toBe(false);
+    expect(row(wrapper, 'Carlos').find('[data-part="change-role"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('starts on the current role, offers the three, and sends the new one for that product', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    const select = dialog.get('[data-part="role"] select');
+    expect((select.element as HTMLSelectElement).value).toBe('SUPERVISOR');
+    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Agente', 'Supervisor', 'Administrador del producto']);
+    await select.setValue('PRODUCT_ADMIN');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeRole', agentId: 'a2', productId: 'p1', role: 'PRODUCT_ADMIN' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('closes without asking when the role is the one it already is', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await submitForm(dialog);
+    expect(submit).not.toHaveBeenCalled();
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says why the API refused and keeps the choice', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'MEMBERSHIP_NOT_FOUND' })) });
+    const dialog = await open(wrapper);
+    await dialog.get('[data-part="role"] select').setValue('AGENT');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.MEMBERSHIP_NOT_FOUND);
+    expect((dialog.get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('AGENT');
+    wrapper.unmount();
+  });
+
+  it('starts again from the current role each time it is opened', async () => {
+    const { wrapper } = make();
+    let dialog = await open(wrapper);
+    await dialog.get('[data-part="role"] select').setValue('AGENT');
+    await dialog.get('[data-part="cancel"]').trigger('click');
+    dialog = await open(wrapper);
+    expect((dialog.get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('SUPERVISOR');
+    wrapper.unmount();
+  });
+});
+
+describe('the providers of a link', () => {
+  const openLink = async (wrapper: W) => {
+    await row(wrapper, 'Barbara').get('[data-part="link-identity"]').trigger('click');
+    return dialogOf(wrapper, 'Vincular una identidad a Barbara');
+  };
+
+  it('says it is loading the providers, and sends nothing, while they are being read', async () => {
+    const { wrapper, submit } = make({ props: { providers: [], providersStatus: 'loading' } });
+    const dialog = await openLink(wrapper);
+    expect(dialog.get('[data-part="providers-loading"]').text()).toBe(es.platform.agents.providersLoading);
+    expect(dialog.find('[data-part="no-providers"]').exists()).toBe(false);
+    await submitForm(dialog);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says why they could not be read, never "no providers configured", and offers to read them again', async () => {
+    const { wrapper } = make({ props: { providers: [], providersStatus: 'error', providersError: 'API_UNREACHABLE' } });
+    const dialog = await openLink(wrapper);
+    expect(dialog.get('[data-part="providers-error"]').text()).toContain(es.errors.API_UNREACHABLE);
+    expect(dialog.find('[data-part="no-providers"]').exists()).toBe(false);
+    await dialog.get('[data-part="retry-providers"]').trigger('click');
+    expect(wrapper.emitted('retry-providers')).toHaveLength(1);
+    wrapper.unmount();
+  });
+});
+
+describe('a list that could not be read again', () => {
+  it('says the rows may be old and offers to read them again, only when it happened', async () => {
+    const { wrapper } = make();
+    expect(wrapper.find('[data-part="stale"]').exists()).toBe(false);
+    wrapper.unmount();
+    const stale = make({ props: { stale: true } });
+    expect(stale.wrapper.get('[data-part="stale"]').text()).toContain(es.platform.more.stale);
+    await stale.wrapper.get('[data-part="reload"]').trigger('click');
+    expect(stale.wrapper.emitted('reload')).toHaveLength(1);
+    stale.wrapper.unmount();
   });
 });
 

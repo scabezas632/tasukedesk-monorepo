@@ -23,6 +23,7 @@ const PATHS = {
   edit: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
   clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4.5l3 1.5',
   logout: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',
+  info: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 11v5 M12 8h.01',
   swap: 'M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7',
 } as const;
 

@@ -2,12 +2,13 @@
 import type { Agent } from '@tasuke/sdk';
 import AgentsPanel from '../../components/platform/AgentsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import { problemCode } from '../../utils/problem';
 
 const { t } = useI18n();
 const api = useApi();
 useHead({ title: () => t('platform.agents.title') });
 
-const { agent, list, filter, products, screen, submit, retry, loadMoreError } = usePlatformScreen<Agent>('/api/agents');
+const { agent, list, filter, products, screen, submit, retry, loadMoreError, stale } = usePlatformScreen<Agent>('/api/agents');
 // The sign-in providers the panel offers are the ones an identity can be linked for.
 const providers = useAsyncData('platform-providers', () => api<Array<{ name: string; label: string }>>('/api/auth/providers'));
 </script>
@@ -32,7 +33,12 @@ const providers = useAsyncData('platform-providers', () => api<Array<{ name: str
       :has-more="list.state.nextCursor !== null"
       :loading-more="list.state.loadingMore"
       :load-more-error="loadMoreError"
+      :stale="stale"
+      :providers-status="providers.status.value === 'error' ? 'error' : providers.data.value === undefined || providers.data.value === null ? 'loading' : 'ready'"
+      :providers-error="providers.error.value === undefined || providers.error.value === null ? undefined : problemCode(providers.error.value)"
       @load-more="list.loadMore()"
+      @reload="list.reload()"
+      @retry-providers="() => void providers.refresh()"
     />
   </ConfigPage>
 </template>

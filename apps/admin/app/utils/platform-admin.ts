@@ -18,6 +18,12 @@ function bounded(text: string, max: number): Cleaned {
 
 /** The bounds of the wire (the API refuses anything else): an agent's name and an identity's subject up to 255 characters, the label of a key up to 100. */
 export const cleanAgentName = (text: string): Cleaned => bounded(text, 255);
+/** The e-mail as typed, optional: nothing (blank) is `undefined`, up to 255 characters; whether it is an address is the API's to say. It is sent and then forgotten: never listed, never in a message. */
+export function cleanEmail(text: string): { readonly ok: true; readonly value: string | undefined } | { readonly ok: false; readonly reason: 'TOO_LONG' } {
+  const value = text.trim();
+  if (value === '') return { ok: true, value: undefined };
+  return value.length > 255 ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
+}
 export const cleanSubject = (text: string): Cleaned => bounded(text, 255);
 export const cleanKeyLabel = (text: string): Cleaned => bounded(text, 100);
 

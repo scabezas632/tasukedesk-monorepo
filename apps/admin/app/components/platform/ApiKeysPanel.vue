@@ -28,8 +28,10 @@ const props = defineProps<{
   hasMore: boolean;
   loadingMore: boolean;
   loadMoreError?: string;
+  /** The rows on screen are the last ones read: a reload failed. */
+  stale?: boolean;
 }>();
-const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; created: [] }>();
+const emit = defineEmits<{ 'update:filter': [productId: string]; 'load-more': []; created: []; reload: [] }>();
 const { t, locale } = useI18n();
 
 const rows = computed(() => keyRows(props.keys, props.products));
@@ -118,6 +120,22 @@ async function revoke(): Promise<void> {
         {{ t('platform.keys.create') }}
       </UiButton>
     </div>
+
+    <p
+      v-if="stale"
+      class="stale"
+      role="status"
+      data-part="stale"
+    >
+      {{ t('platform.more.stale') }}
+      <UiButton
+        variant="secondary"
+        data-part="reload"
+        @click="emit('reload')"
+      >
+        {{ t('platform.more.reload') }}
+      </UiButton>
+    </p>
 
     <UiState
       v-if="rows.length === 0"
@@ -353,6 +371,19 @@ async function revoke(): Promise<void> {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
+}
+
+.stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
 }
 
 .field-error {

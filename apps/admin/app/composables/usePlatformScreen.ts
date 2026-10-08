@@ -50,7 +50,11 @@ export function usePlatformScreen<T extends { readonly id: string }>(url: string
     products: computed(() => catalog.data.value?.items ?? []),
     screen,
     submit: useConfigSubmit(() => list.reload()),
-    retry: (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), list.load()]),
+    // Retry asks again for who the agent is and for the products; the list is read again here only for an agent who is entitled and whose first read failed. For an agent who becomes known
+    // through the retry, the watch above owns the read: it fires when `entitled` turns true, and a second read here would double it.
+    retry: (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), entitled.value && list.state.status !== 'idle' ? list.load() : undefined]),
+    /** The rows on screen are the last ones read: a reload after an action failed. */
+    stale: computed(() => list.state.stale),
     loadMoreError: computed(() => failure(list.state.loadMoreError)),
   };
 }

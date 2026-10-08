@@ -206,6 +206,16 @@ test.describe('screenshots of the workflow, the companies and the platform', () 
       await page.goto('/platform/agents');
       await expect(page.getByRole('row').filter({ hasText: 'Barbara Liskov' }).first()).toBeVisible();
     });
+    await page.setViewportSize(WIDE);
+    await page.goto('/platform/agents');
+    await page.getByRole('button', { name: message('platform.agents.register') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: message('platform.agents.emailHelpLabel') }).click();
+    await page.screenshot({ path: `${directory}platform-agents-register.png` });
+    await page.setViewportSize(PHONE);
+    await page.screenshot({ path: `${directory}platform-agents-register-mobile.png` });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
     await both(page, 'platform-keys', async () => {
       await page.goto('/platform/api-keys');
       await expect(page.getByRole('row').filter({ hasText: 'Backoffice' }).first()).toBeVisible();
