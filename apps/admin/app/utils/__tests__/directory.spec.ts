@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLookup } from '../directory';
+import { cellText, createLookup, UNKNOWN } from '../directory';
 import type { Directory } from '../directory';
 
 const directory: Directory = {
@@ -49,5 +49,26 @@ describe('the directory lookup', () => {
   it('lists the active topics for a filter, in name order, leaving the archived ones out', () => {
     const topics = createLookup({ ...directory, topics: [{ id: 't2', name: 'Zeta', archived: false, productId: 'p' }, { id: 't3', name: 'Alfa', archived: true, productId: 'p' }, ...directory.topics] });
     expect(topics.activeTopics().map((topic) => topic.name)).toEqual(['Acceso', 'Zeta']);
+  });
+});
+
+// F58, F59: "nothing" and "something I cannot name" are different states and read differently.
+describe('the text of a cell that holds an id', () => {
+  it('says the missing-state words when there is no id: unassigned, no topic', () => {
+    expect(cellText(null, undefined, 'Sin asignar')).toBe('Sin asignar');
+    expect(cellText(undefined, undefined, 'Sin tema')).toBe('Sin tema');
+  });
+
+  it('says the name of an id the directory knows', () => {
+    expect(cellText('a1', lookup.agentName('a1'), 'Sin asignar')).toBe('Ada Agent');
+  });
+
+  it('shows a dash for an id the directory does not know: it is not unassigned, and it is never shown raw', () => {
+    expect(cellText('ghost', lookup.agentName('ghost'), 'Sin asignar')).toBe(UNKNOWN);
+    expect(UNKNOWN).toBe('—');
+  });
+
+  it('defaults the missing state to a dash too', () => {
+    expect(cellText(null, undefined)).toBe(UNKNOWN);
   });
 });

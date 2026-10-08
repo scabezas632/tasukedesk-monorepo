@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AgentTicketView } from '@tasuke/sdk';
+import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { formatDateTime } from '../../utils/format';
 import UiButton from '../ui/UiButton.vue';
@@ -15,7 +16,7 @@ defineEmits<{ split: [messageId: string] }>();
 const { t, locale } = useI18n();
 
 type Message = AgentTicketView['messages'][number];
-const author = (message: Message, contactName: string, lookup: Lookup): string => (message.author.type === 'CONTACT' ? contactName : (lookup.agentName(message.author.id) ?? '—'));
+const author = (message: Message, contactName: string, lookup: Lookup): string => (message.author.type === 'CONTACT' ? contactName : cellText(message.author.id, lookup.agentName(message.author.id)));
 </script>
 
 <template>

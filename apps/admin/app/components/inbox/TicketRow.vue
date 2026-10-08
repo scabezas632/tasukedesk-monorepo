@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
+import { UNKNOWN, cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import TriageBand from '../tickets/TriageBand.vue';
@@ -15,7 +16,15 @@ const { t } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
 const assignee = computed(() => props.lookup.agent(props.item.assigneeId));
-const company = computed(() => props.lookup.companyName(props.item.contact.companyId));
+const company = computed(() => (props.item.contact.companyId == null ? undefined : cellText(props.item.contact.companyId, props.lookup.companyName(props.item.contact.companyId))));
+const topic = computed(() => cellText(props.item.topicId, props.lookup.topicName(props.item.topicId), t('inbox.row.noTopic')));
+/** Nobody, somebody the directory cannot name, or somebody (marked when no longer active). */
+const assigneeText = computed(() => {
+  if (props.item.assigneeId == null) return t('inbox.row.unassigned');
+  const found = assignee.value;
+  if (found === undefined) return UNKNOWN;
+  return found.active ? found.displayName : `${found.displayName} ${t('inbox.row.inactive')}`;
+});
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
 const contact = computed(() => (company.value === undefined ? props.item.contact.displayName : `${props.item.contact.displayName} · ${company.value}`));
 </script>
@@ -79,10 +88,10 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
       <span
         class="row__topic"
         data-part="topic"
-      >{{ lookup.topicName(item.topicId) ?? t('inbox.row.noTopic') }}</span>
+      >{{ topic }}</span>
     </td>
     <td class="row__assignee" role="cell">
-      <span data-part="assignee">{{ assignee === undefined ? t('inbox.row.unassigned') : assignee.active ? assignee.displayName : `${assignee.displayName} ${t('inbox.row.inactive')}` }}</span>
+      <span data-part="assignee">{{ assigneeText }}</span>
     </td>
   </tr>
 </template>

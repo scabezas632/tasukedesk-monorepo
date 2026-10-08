@@ -90,6 +90,22 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
 
+  // F58, F59: an id the directory cannot name is not "nobody": it reads as a dash, in every cell that names a record.
+  it('shows a dash, not "Sin asignar", for an assignee the directory does not know', () => {
+    const wrapper = row({ assigneeId: 'ghost' });
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('—');
+    expect(wrapper.text()).not.toContain('ghost');
+  });
+
+  it('shows a dash, not "Sin tema", for a topic the directory does not know', () => {
+    expect(row({ topicId: 'ghost' }).get('[data-part="topic"]').text()).toBe('—');
+  });
+
+  it('shows a dash for a company the directory does not know, and nothing for a contact without company', () => {
+    expect(row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: 'ghost' } }).get('[data-part="contact"]').text()).toBe('Jane Customer · —');
+    expect(row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null } }).get('[data-part="contact"]').text()).toBe('Jane Customer');
+  });
+
   it('marks an assignee who is no longer active, and shows a dash for a status the directory does not know', () => {
     const wrapper = row({ assigneeId: 'a2', statusId: 'unknown' });
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Bruno Baja (inactivo)');

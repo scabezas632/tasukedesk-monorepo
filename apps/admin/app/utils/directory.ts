@@ -12,6 +12,15 @@ export interface Directory {
 
 type MaybeId = string | null | undefined;
 
+/** What a cell shows for an id nobody can name. */
+export const UNKNOWN = '—';
+
+/**
+ * The text of a cell that holds an id. No id is a state of its own and has its own words (`whenAbsent`: "unassigned", "no topic"); an id the directory does not know is a different thing,
+ * a dash, never the id and never the words of the first case. Every cell of the panel that turns an id into a name goes through here.
+ */
+export const cellText = (id: MaybeId, name: string | undefined, whenAbsent: string = UNKNOWN): string => (id == null ? whenAbsent : (name ?? UNKNOWN));
+
 /**
  * Turns ids into names everywhere in the panel. An id it does not know is `undefined`: the screen shows a dash, never the raw id, and never the name of another record.
  * Archived statuses and topics stay readable (tickets keep the status they have); a deactivated agent still has a name.
