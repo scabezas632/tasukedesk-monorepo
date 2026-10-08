@@ -173,25 +173,133 @@ describe('moving the ticket to another status', () => {
 });
 
 describe('a blocked move', () => {
-  it('can be tried again once something about the ticket changed: who has it, or any change that went through', async () => {
-    const { store, api, serve } = setup();
-    await store.open('t1');
-    api.mockRejectedValueOnce(problem('TRANSITION_NOT_ALLOWED'));
-    await store.transition('s-prog', 'En progreso');
-    expect(store.state.blocked).toEqual({ 's-prog': 'TRANSITION_NOT_ALLOWED' });
-    serve(view({ assigneeId: 'a1' }));
-    await store.assign('a1');
-    expect(store.state.blocked).toEqual({});
+  const refuseMove = async (ctx: ReturnType<typeof setup>) => {
+    await ctx.store.open('t1');
+    ctx.api.mockRejectedValueOnce(problem('TRANSITION_NOT_ALLOWED'));
+    await ctx.store.transition('s-prog', 'En progreso');
+    expect(ctx.store.state.blocked).toEqual({ 's-prog': 'TRANSITION_NOT_ALLOWED' });
+  };
+
+  // What was refused may be allowed now: the conditions of a move depend on the ticket, so any change that went through lifts the blocks, not only a change of status or assignee.
+  it.each([
+    ['a note', (s: ReturnType<typeof setup>['store']) => s.addNote('Una nota')],
+    ['a new assignee', (s: ReturnType<typeof setup>['store']) => s.assign('a1')],
+    ['a new priority', (s: ReturnType<typeof setup>['store']) => s.changePriority('URGENT')],
+  ])('can be tried again once %s went through', async (_label, act) => {
+    const ctx = setup();
+    await refuseMove(ctx);
+    await act(ctx.store);
+    expect(ctx.store.state.blocked).toEqual({});
   });
 
-  it('is cleared when the ticket is read again and somebody else took it', async () => {
-    const { store, api, serve } = setup();
+  it('stays blocked when the next change is refused too: nothing about the ticket changed', async () => {
+    const ctx = setup();
+    await refuseMove(ctx);
+    ctx.api.mockRejectedValueOnce(problem('NOTE_NOT_ALLOWED'));
+    await ctx.store.addNote('x');
+    expect(ctx.store.state.blocked).toEqual({ 's-prog': 'TRANSITION_NOT_ALLOWED' });
+  });
+
+  it('is forgotten when a ticket is opened, the same one again or another', async () => {
+    const ctx = setup();
+    await refuseMove(ctx);
+    await ctx.store.open('t1');
+    expect(ctx.store.state.blocked).toEqual({});
+    ctx.api.mockRejectedValueOnce(problem('TRANSITION_NOT_ALLOWED'));
+    await ctx.store.transition('s-prog', 'En progreso');
+    await ctx.store.open('t2');
+    expect(ctx.store.state.blocked).toEqual({});
+  });
+});
+
+// F64: one change at a time, and the agent can move to another ticket while it is on its way. What it brings back belongs to the ticket it was asked for.
+describe('a change that ends after the agent moved to another ticket', () => {
+  function slowChange() {
+    const ctx = setup();
+    let finish: (outcome: 'ok' | Error) => void = () => undefined;
+    const pending = new Promise<unknown>((resolve, reject) => (finish = (outcome) => (outcome === 'ok' ? resolve(undefined) : reject(outcome))));
+    return { ...ctx, pending, finish };
+  }
+
+  it('does not touch the blocked moves of the new ticket when it went through', async () => {
+    const ctx = slowChange();
+    await ctx.store.open('t1');
+    ctx.api.mockImplementationOnce((() => ctx.pending) as never);
+    const changing = ctx.store.addNote('Para el ticket uno');
+    await ctx.store.open('t2');
+    ctx.store.state.blocked = { 's-done': 'TRANSITION_VALIDATION_FAILED' }; // what the new ticket has learned by now
+    ctx.finish('ok');
+    await changing;
+    expect(ctx.store.state.blocked).toEqual({ 's-done': 'TRANSITION_VALIDATION_FAILED' });
+    expect(ctx.store.state.id).toBe('t2');
+  });
+
+  it('does not block a move of the new ticket when the old one was refused, and says it to the agent as a toast', async () => {
+    const ctx = slowChange();
+    await ctx.store.open('t1');
+    ctx.api.mockImplementationOnce((() => ctx.pending) as never);
+    const moving = ctx.store.transition('s-done', 'Resuelto');
+    await ctx.store.open('t2');
+    ctx.finish(problem('TRANSITION_VALIDATION_FAILED'));
+    await moving;
+    expect(ctx.store.state.blocked).toEqual({});
+    expect(ctx.store.state.failure).toBeUndefined();
+    expect(ctx.notify).toHaveBeenCalledWith({ kind: 'error', code: 'TRANSITION_VALIDATION_FAILED' });
+  });
+
+  it('keeps the fresh ticket on screen and still tells the list and the cache that the old one changed', async () => {
+    const ctx = slowChange();
+    await ctx.store.open('t1');
+    ctx.api.mockImplementationOnce((() => ctx.pending) as never);
+    const changing = ctx.store.addNote('Para el ticket uno');
+    ctx.serve(view({ id: 't2', number: 'IBU-2' }));
+    await ctx.store.open('t2');
+    ctx.finish('ok');
+    await changing;
+    expect(ctx.store.state.ticket?.number).toBe('IBU-2');
+    expect(ctx.changed).toHaveBeenCalledTimes(1);
+    expect(ctx.notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.noteAdded' });
+  });
+});
+
+describe('a refusal the screen shows where it was asked', () => {
+  it('keeps the code of a refused subject change in state and does not make a toast of it', async () => {
+    const { store, api, notify } = setup();
     await store.open('t1');
-    api.mockRejectedValueOnce(problem('TRANSITION_NOT_ALLOWED'));
-    await store.transition('s-prog', 'En progreso');
-    serve(view({ assigneeId: 'a2' }));
+    api.mockRejectedValueOnce(problem('SUBJECT_CHANGE_NOT_ALLOWED'));
+    expect(await store.changeSubject('x')).toBe(false);
+    expect(store.state.failure).toBe('SUBJECT_CHANGE_NOT_ALLOWED');
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('forgets the code when the next change starts', async () => {
+    const { store, api } = setup();
     await store.open('t1');
-    expect(store.state.blocked).toEqual({});
+    api.mockRejectedValueOnce(problem('SUBJECT_CHANGE_NOT_ALLOWED'));
+    await store.changeSubject('x');
+    await store.changeSubject('y');
+    expect(store.state.failure).toBeUndefined();
+  });
+});
+
+describe('a ticket shown from the cache whose fresh copy cannot be read', () => {
+  it('says what is on screen may be old, and clears that when a fresh read works', async () => {
+    const { store, cache, api } = setup();
+    await cache.get('t1');
+    api.mockResolvedValueOnce(workflow); // the workflow is asked for first
+    api.mockRejectedValueOnce(problem('API_UNREACHABLE'));
+    await store.open('t1');
+    expect(store.state.status).toBe('ready');
+    expect(store.state.stale).toBe(true);
+    await store.open('t1');
+    expect(store.state.stale).toBe(false);
+  });
+
+  it('is not stale when there was nothing on screen: that is an error, not an old ticket', async () => {
+    const { store, api } = setup();
+    api.mockRejectedValueOnce(problem('API_UNREACHABLE'));
+    await store.open('t1');
+    expect(store.state).toMatchObject({ status: 'error', stale: false });
   });
 });
 

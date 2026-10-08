@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import es from '../../../../i18n/locales/es.json';
 import { describe, expect, it } from 'vitest';
 import TicketHeader from '../TicketHeader.vue';
 import { NOW, lookup, ticket } from './fixtures';
@@ -37,6 +39,21 @@ describe('the header of a ticket', () => {
     expect(header({ assigneeId: null }).get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
 
+  // F58, F59: only a missing id reads as "nobody" / "no topic"; an id nobody can name is a dash.
+  it('shows a dash for a topic, a team, an assignee, a company and a status the directory does not know', () => {
+    const wrapper = header({ topicId: 'ghost', ownerTeamId: 'ghost', assigneeId: 'ghost', statusId: 'ghost', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'ghost' } });
+    expect(wrapper.get('[data-part="topic"]').text()).toBe('—');
+    expect(wrapper.get('[data-part="team"]').text()).toBe('—');
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('—');
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · —');
+    expect(wrapper.get('[data-part="status"]').text()).toContain('—');
+    expect(wrapper.text()).not.toContain('ghost');
+  });
+
+  it('says there is no topic when the ticket has none', () => {
+    expect(header({ topicId: null }).get('[data-part="topic"]').text()).toBe('Sin tema');
+  });
+
   it('shows the discard stamp when the ticket is discarded', () => {
     const wrapper = header({ discard: { reason: 'AUTOMATED', discardedAt: '2026-10-01T09:00:00.000Z' } });
     expect(wrapper.get('[data-part="stamp"]').text()).toBe('Descartado');
@@ -57,6 +74,41 @@ describe('editing the subject', () => {
     await input.setValue('  Error al iniciar sesión ');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('change-subject')).toEqual([['Error al iniciar sesión']]);
+  });
+
+  // F66: the editor is closed by the result, not by the click, so a refusal does not lose what was typed.
+  it('stays open with the draft after Save, until it is told the result', async () => {
+    const wrapper = header();
+    await wrapper.get('[data-part="edit-subject"]').trigger('click');
+    await wrapper.get('input').setValue('Nuevo asunto');
+    await wrapper.get('form').trigger('submit');
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('Nuevo asunto');
+    (wrapper.vm as unknown as { settle: (code?: string) => void }).settle();
+    await nextTick();
+    expect(wrapper.find('input').exists()).toBe(false);
+  });
+
+  it('keeps the draft and says why in words when the save is refused', async () => {
+    const wrapper = header();
+    await wrapper.get('[data-part="edit-subject"]').trigger('click');
+    await wrapper.get('input').setValue('Nuevo asunto');
+    await wrapper.get('form').trigger('submit');
+    (wrapper.vm as unknown as { settle: (code?: string) => void }).settle('SUBJECT_CHANGE_NOT_ALLOWED');
+    await nextTick();
+    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('Nuevo asunto');
+    expect(wrapper.get('[data-part="subject-error"]').attributes('role')).toBe('alert');
+    expect(wrapper.get('[data-part="subject-error"]').text()).toBe(es.errors.SUBJECT_CHANGE_NOT_ALLOWED);
+    await wrapper.get('form').trigger('submit'); // and it can be tried again; the old reason goes while it is
+    expect(wrapper.find('[data-part="subject-error"]').exists()).toBe(false);
+    expect(wrapper.emitted('change-subject')).toHaveLength(2);
+  });
+
+  it('does not send a second time while the first save is on its way', async () => {
+    const wrapper = header({}, { saving: true });
+    await wrapper.get('[data-part="edit-subject"]').trigger('click');
+    await wrapper.get('input').setValue('Nuevo asunto');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('change-subject')).toBeUndefined();
   });
 
   it('clears the subject when it is saved empty, so the start of the message shows again', async () => {

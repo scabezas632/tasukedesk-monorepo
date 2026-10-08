@@ -26,6 +26,10 @@ export interface TicketDetailState {
   /** Moves the workflow refused, by status id, with the code of the refusal. They stay blocked until the ticket changes status. */
   blocked: Record<string, string>;
   busy: boolean;
+  /** The code of the last change the API refused and the store did not announce itself (the screen shows it where it was asked); cleared when the next change starts. */
+  failure: string | undefined;
+  /** The ticket on screen came from the cache and its fresh copy could not be read: it may be older than it looks. */
+  stale: boolean;
 }
 
 /**
@@ -34,14 +38,9 @@ export interface TicketDetailState {
  * change that can be taken back without a trace; the others wait for the server.
  */
 export function createTicketDetailStore({ api, cache, notify, onChanged }: TicketDetailDeps) {
-  const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false });
+  const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false });
   const workflows = new Map<string, Promise<WorkflowVersion>>();
   let generation = 0;
-
-  const setTicket = (ticket: AgentTicketView): void => {
-    if (state.ticket !== undefined && (state.ticket.statusId !== ticket.statusId || state.ticket.assigneeId !== ticket.assigneeId)) state.blocked = {}; // the conditions of a move depend on both
-    state.ticket = ticket;
-  };
 
   async function loadWorkflow(ticket: AgentTicketView, mine: number): Promise<void> {
     const key = `${ticket.productId}:${String(ticket.workflowVersion)}`;
@@ -70,6 +69,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     state.workflow = undefined;
     state.workflowError = undefined;
     state.ticket = known;
+    state.stale = false;
     state.status = known === undefined ? 'loading' : 'ready';
     if (known !== undefined) {
       void loadWorkflow(known, mine);
@@ -78,7 +78,8 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     try {
       const fresh = await cache.get(id);
       if (mine !== generation) return;
-      setTicket(fresh);
+      state.ticket = fresh;
+      state.stale = false;
       state.status = 'ready';
       await loadWorkflow(fresh, mine);
     } catch (error) {
@@ -86,6 +87,8 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
       if (known === undefined) {
         state.error = error;
         state.status = 'error';
+      } else {
+        state.stale = true; // what is on screen is the cached copy, and the agent is told it may be old
       }
     }
   }
@@ -94,7 +97,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     cache.invalidate(id);
     try {
       const fresh = await cache.get(id);
-      if (state.id === id) setTicket(fresh);
+      if (state.id === id) state.ticket = fresh;
     } catch {
       // The change went through; what is on screen is a little older than it looks until the next refresh.
     }
@@ -105,16 +108,25 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     const id = state.id;
     if (id === undefined || state.busy) return false;
     state.busy = true;
+    state.failure = undefined;
+    // The agent can move to another ticket while this one is on its way. What comes back belongs to the ticket it was asked for: it is announced and the list is told, but it never
+    // touches the blocked moves, the failure or the ticket of the one on screen now.
+    const stillOpen = (): boolean => state.id === id;
     try {
       const result = await call(id);
-      state.blocked = {}; // something changed that went through: what was refused may be allowed now
+      if (stillOpen()) state.blocked = {}; // something changed that went through: what was refused may be allowed now
       notify(success(result));
       await reload(id);
       onChanged();
       return true;
     } catch (error) {
       const code = problemCode(error);
-      if (onRefused?.(code) !== true) notify({ kind: 'error', code });
+      if (stillOpen()) {
+        state.failure = code;
+        if (onRefused?.(code) !== true) notify({ kind: 'error', code });
+      } else {
+        notify({ kind: 'error', code });
+      }
       return false;
     } finally {
       state.busy = false;
@@ -138,7 +150,12 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     open,
     addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
     changePriority,
-    changeSubject: (subject: string | null) => change((id) => send(id, 'subject', 'PUT', { subject }), () => ok('tickets.toast.subjectChanged')),
+    changeSubject: (subject: string | null) =>
+      change(
+        (id) => send(id, 'subject', 'PUT', { subject }),
+        () => ok('tickets.toast.subjectChanged'),
+        () => true, // the editor shows the reason next to the draft it keeps (`state.failure`), not a toast that would leave the draft without an explanation
+      ),
     assign: (agentId: string) => change((id) => send(id, 'assignee', 'PUT', { agentId }), () => ok('tickets.toast.assigned')),
     transition: (statusId: string, statusName: string) =>
       change(

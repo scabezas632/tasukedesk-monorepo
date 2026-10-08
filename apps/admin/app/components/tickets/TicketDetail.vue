@@ -27,6 +27,24 @@ const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous
 const { t, te } = useI18n();
 const api = useApi();
 
+/** The message to split and the ticket it was asked for: a confirmation only counts for the ticket it was opened on. */
+const splitting = ref<string>();
+const splittingFor = ref<string>();
+const confirmingSplit = ref(false);
+async function confirmSplit(): Promise<void> {
+  const messageId = splitting.value;
+  const forTicket = splittingFor.value;
+  confirmingSplit.value = false;
+  if (messageId !== undefined && forTicket === props.ticketId) await store.split(messageId);
+  splitting.value = undefined;
+  splittingFor.value = undefined;
+}
+const askSplit = (messageId: string): void => {
+  splitting.value = messageId;
+  splittingFor.value = props.ticketId;
+  confirmingSplit.value = true;
+};
+
 const store = createTicketDetailStore({
   api: <T>(url: string, options?: { method?: string; body?: unknown }) => api<T>(url, options as never) as Promise<T>,
   cache: useTicketCache(),
@@ -34,7 +52,18 @@ const store = createTicketDetailStore({
     pushToast(notice.kind === 'success' ? { kind: 'success', message: t(notice.key, notice.params ?? {}) } : { kind: 'error', message: t(problemMessageKey(notice.code, (key) => te(key))) }),
   onChanged: () => emit('changed'),
 });
-watch(() => props.ticketId, (id) => void store.open(id), { immediate: true });
+watch(
+  () => props.ticketId,
+  (id) => {
+    // One instance serves every ticket of the queue (j, k, a swipe), so what belongs to the previous one is dropped here: a split waiting for confirmation, and, through the key of each
+    // part below, the dialogs, the subject being edited and the note being written.
+    splitting.value = undefined;
+    splittingFor.value = undefined;
+    confirmingSplit.value = false;
+    void store.open(id);
+  },
+  { immediate: true },
+);
 
 const ticket = computed(() => store.state.ticket);
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
@@ -42,22 +71,16 @@ const moves = computed(() => (ticket.value === undefined ? [] : transitionsFrom(
 const targets = computed(() => (ticket.value === undefined ? [] : targetsOf(props.me, ticket.value, props.lookup)));
 
 const composer = useTemplateRef<{ clear: () => void }>('composer');
+const header = useTemplateRef<{ settle: (code?: string) => void }>('header');
+/** The editor of the subject closes with the result, or keeps its draft and says why. A result for a ticket that is no longer the open one is not for the editor in front of the agent. */
+async function changeSubject(subject: string | null): Promise<void> {
+  const forTicket = props.ticketId;
+  const done = await store.changeSubject(subject);
+  if (forTicket === props.ticketId) header.value?.settle(done ? undefined : (store.state.failure ?? 'UNKNOWN'));
+}
 async function addNote(body: string): Promise<void> {
   if (await store.addNote(body)) composer.value?.clear();
 }
-
-const splitting = ref<string>();
-const confirmingSplit = ref(false);
-async function confirmSplit(): Promise<void> {
-  const id = splitting.value;
-  confirmingSplit.value = false;
-  if (id !== undefined) await store.split(id);
-  splitting.value = undefined;
-}
-const askSplit = (messageId: string): void => {
-  splitting.value = messageId;
-  confirmingSplit.value = true;
-};
 
 let swipeStart: Point | undefined;
 const onTouchStart = (event: TouchEvent): void => {
@@ -146,14 +169,17 @@ const onTouchEnd = (event: TouchEvent): void => {
     </UiState>
     <template v-else-if="ticket && capabilities">
       <TicketHeader
+        :key="`header-${ticketId}`"
+        ref="header"
         :ticket="ticket"
         :lookup="lookup"
         :now="now"
         :can-edit="capabilities.edit"
         :saving="store.state.busy"
-        @change-subject="store.changeSubject"
+        @change-subject="changeSubject"
       />
       <TicketActions
+        :key="`actions-${ticketId}`"
         :ticket="ticket"
         :now="now"
         :capabilities="capabilities"
@@ -167,6 +193,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         @discard="store.discard"
         @restore="store.restore"
       />
+      <p
+        v-if="store.state.stale"
+        class="detail__stale"
+        role="status"
+        data-part="stale"
+      >
+        {{ t('inbox.stale') }}
+      </p>
       <UiState
         v-if="store.state.workflowError"
         kind="error"
@@ -183,6 +217,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         />
         <NoteComposer
           v-if="capabilities.note"
+          :key="`composer-${ticketId}`"
           ref="composer"
           :busy="store.state.busy"
           @submit="addNote"
@@ -233,6 +268,14 @@ const onTouchEnd = (event: TouchEvent): void => {
 
 .detail__spacer {
   flex: 1;
+}
+
+.detail__stale {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--blocked-bg) var(--hatch);
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--text-sm);
 }
 
 .detail__body {

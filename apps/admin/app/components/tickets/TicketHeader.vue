@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import type { AgentTicketView } from '@tasuke/sdk';
+import { cellText } from '../../utils/directory';
+import { problemMessageKey } from '../../utils/problem';
 import type { Lookup } from '../../utils/directory';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -13,18 +15,22 @@ import TriageBand from './TriageBand.vue';
  */
 const props = defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean }>();
 const emit = defineEmits<{ 'change-subject': [subject: string | null] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const editing = ref(false);
 const draft = ref('');
+/** The code of the refusal of the last save, shown next to the field until the next try. */
+const failure = ref<string>();
 const field = useTemplateRef<HTMLInputElement>('field');
 const opener = useTemplateRef<HTMLButtonElement>('opener');
 
 const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
-const company = computed(() => props.lookup.companyName(props.ticket.contact.companyId));
+const company = computed(() => (props.ticket.contact.companyId == null ? undefined : cellText(props.ticket.contact.companyId, props.lookup.companyName(props.ticket.contact.companyId))));
 const contact = computed(() => (company.value === undefined ? props.ticket.contact.displayName : `${props.ticket.contact.displayName} · ${company.value}`));
 const status = computed(() => props.lookup.status(props.ticket.statusId));
-const assignee = computed(() => props.lookup.agent(props.ticket.assigneeId));
+const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicName(props.ticket.topicId), t('inbox.row.noTopic')));
+const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
+const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
 /** The status and, when it says something more, its category ("Nuevo" in the category "Nuevo" is said once). */
 const statusText = computed(() => {
   const name = status.value?.name ?? '—';
@@ -42,15 +48,26 @@ async function edit(): Promise<void> {
 
 async function close(): Promise<void> {
   editing.value = false;
+  failure.value = undefined;
   await nextTick();
   opener.value?.focus();
 }
 
 function save(): void {
+  if (props.saving) return;
   const next = draft.value.trim() === '' ? null : draft.value.trim();
-  if (next !== props.ticket.subject) emit('change-subject', next);
-  void close();
+  if (next === props.ticket.subject) return void close();
+  failure.value = undefined;
+  emit('change-subject', next); // the editor closes with the result (`settle`), so a refusal does not lose the draft
 }
+
+/** Tells the editor how the save ended: no code is success and closes it; a code is the reason the API refused, shown while the draft stays. */
+function settle(code?: string): void {
+  if (code === undefined) void close();
+  else failure.value = code;
+}
+
+defineExpose({ settle });
 </script>
 
 <template>
@@ -106,6 +123,14 @@ function save(): void {
           {{ t('common.cancel') }}
         </UiButton>
         <p
+          v-if="failure !== undefined"
+          class="head__error"
+          role="alert"
+          data-part="subject-error"
+        >
+          {{ t(problemMessageKey(failure, (key) => te(key))) }}
+        </p>
+        <p
           id="ticket-subject-hint"
           class="head__hint"
         >
@@ -146,15 +171,15 @@ function save(): void {
         </div>
         <div>
           <dt>{{ t('tickets.detail.topic') }}</dt>
-          <dd data-part="topic">{{ lookup.topicName(ticket.topicId) ?? t('inbox.row.noTopic') }}</dd>
+          <dd data-part="topic">{{ topic }}</dd>
         </div>
         <div>
           <dt>{{ t('tickets.detail.team') }}</dt>
-          <dd data-part="team">{{ lookup.teamName(ticket.ownerTeamId) ?? '—' }}</dd>
+          <dd data-part="team">{{ team }}</dd>
         </div>
         <div>
           <dt>{{ t('tickets.detail.assignee') }}</dt>
-          <dd data-part="assignee">{{ assignee === undefined ? t('inbox.row.unassigned') : assignee.displayName }}</dd>
+          <dd data-part="assignee">{{ assignee }}</dd>
         </div>
       </dl>
     </div>
@@ -230,6 +255,17 @@ function save(): void {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
+}
+
+/* A refusal: the hatch and words, never color alone (tokens.css). */
+.head__error {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 .head__hint {
