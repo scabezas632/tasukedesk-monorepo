@@ -314,7 +314,8 @@ test.describe('on a phone', () => {
   test('keeps the facts in two columns and the actions on one row, so the first message starts in view', async ({ page }) => {
     const viewport = { width: 390, height: 844 };
     await page.setViewportSize(viewport);
-    const { world, number } = await withTicket({ subject: 'Sin acceso' });
+    // A first message made here, short and fixed, so that what is measured is the layout and not the length of a seed or the fonts of a machine.
+    const { world, number } = await withTicket({ subject: 'Sin acceso', body: 'Hola, necesito ayuda.' });
     await signIn(page, world.agent);
     await open(page, number);
     // Every element is checked to be on screen before it is measured: a hidden one has no box, and an absent box is a failure, never a zero.
@@ -334,7 +335,8 @@ test.describe('on a phone', () => {
     const actions = await box(detail(page).getByRole('region', { name: message('tickets.actions.label') }));
     const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
     expect(firstMessage.y - (actions.y + actions.height), 'nothing but the card of the message sits between the actions and the message').toBeLessThan(64);
-    expect(firstMessage.y, 'the first message starts in view (its top edge, whatever the fonts and the length of the seed)').toBeLessThan(viewport.height - 24);
+    expect(firstMessage.y, 'the first message starts inside the viewport').toBeGreaterThanOrEqual(0);
+    expect(firstMessage.y + firstMessage.height, 'the first message ends inside the viewport: all of it is in view').toBeLessThanOrEqual(viewport.height);
   });
 
   test('has no horizontal scroll at 320 px', async ({ page }) => {
