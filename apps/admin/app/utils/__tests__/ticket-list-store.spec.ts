@@ -96,4 +96,38 @@ describe('the ticket list store', () => {
     await stale;
     expect(store.state.items.map((item) => item.id)).toEqual(['new']);
   });
+
+  describe('a page that could not be added', () => {
+    const failing = async () => {
+      const { fetchPage } = server(['a', 'b', 'c', 'd', 'e']);
+      const store = createTicketListStore<Item>(fetchPage);
+      await store.load();
+      fetchPage.mockRejectedValueOnce(Object.assign(new Error('down'), { data: { data: { code: 'API_UNREACHABLE' } } }));
+      await store.loadMore();
+      return { store, fetchPage };
+    };
+
+    it('is its own error: the list stays, ready, with no error of the list, and the cursor is kept to try again', async () => {
+      const { store } = await failing();
+      expect(store.state).toMatchObject({ status: 'ready', error: undefined, hasMore: true, loadingMore: false });
+      expect(store.state.loadMoreError).toBeDefined();
+      expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b']);
+    });
+
+    it('is forgotten when the next page comes', async () => {
+      const { store } = await failing();
+      await store.loadMore();
+      expect(store.state.loadMoreError).toBeUndefined();
+      expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('is forgotten when a refresh works, and when the list starts over', async () => {
+      const first = await failing();
+      await first.store.refresh();
+      expect(first.store.state.loadMoreError).toBeUndefined();
+      const second = await failing();
+      await second.store.load();
+      expect(second.store.state.loadMoreError).toBeUndefined();
+    });
+  });
 });

@@ -14,6 +14,8 @@ export interface TicketListState<T> {
   /** The last refresh failed: what is on screen is older than it looks. */
   refreshFailed: boolean;
   error: unknown;
+  /** The next page could not be added: the rows on screen are fine, and the "load more" button is the way to try again. Cleared by any later success. */
+  loadMoreError: unknown;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface TicketListState<T> {
  * A failed refresh keeps the rows and says so. Only one request runs at a time, and the answer of a load that a newer load replaced is dropped.
  */
 export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
-  const state = reactive<TicketListState<T>>({ items: [], status: 'idle', hasMore: false, loadingMore: false, refreshing: false, refreshFailed: false, error: undefined }) as TicketListState<T>;
+  const state = reactive<TicketListState<T>>({ items: [], status: 'idle', hasMore: false, loadingMore: false, refreshing: false, refreshFailed: false, error: undefined, loadMoreError: undefined }) as TicketListState<T>;
   let cursor: string | null = null;
   let pages = 0;
   let generation = 0;
@@ -31,6 +33,7 @@ export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
     const mine = ++generation;
     state.status = 'loading';
     state.error = undefined;
+    state.loadMoreError = undefined;
     state.loadingMore = false;
     state.refreshing = false;
     try {
@@ -60,8 +63,9 @@ export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
       cursor = result.nextCursor;
       pages += 1;
       state.hasMore = cursor !== null;
+      state.loadMoreError = undefined;
     } catch (error) {
-      if (mine === generation) state.error = error;
+      if (mine === generation) state.loadMoreError = error;
     } finally {
       if (mine === generation) state.loadingMore = false;
     }
@@ -88,6 +92,7 @@ export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
       pages = fetched;
       state.hasMore = cursor !== null;
       state.refreshFailed = false;
+      state.loadMoreError = undefined;
     } catch {
       if (mine === generation) state.refreshFailed = true;
     } finally {

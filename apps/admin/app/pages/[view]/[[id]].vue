@@ -262,6 +262,11 @@ const filtered = computed(() => hasFilters(filters.value));
           @toggle-priority-sort="togglePrioritySort"
         />
         <div class="queue__more">
+          <UiState
+            v-if="store.state.loadMoreError"
+            kind="error"
+            :code="problemCode(store.state.loadMoreError)"
+          />
           <UiButton
             v-if="store.state.hasMore"
             variant="secondary"

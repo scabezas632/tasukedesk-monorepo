@@ -36,7 +36,7 @@ export async function agentClient(subject: string, email: string): Promise<Tasuk
 export async function seedWorkspace(options: { companyName?: string } = {}): Promise<Workspace> {
   const admin = await platformAdminClient();
   const tag = suffix();
-  const prefix = letters(3);
+  const prefix = letters(5); // 2 to 5 letters, unique: five keeps two worlds of one run from ever meeting
   const { id: productId } = await admin.productsCreate({ name: `Producto ${prefix}`, prefix });
   const company = (await admin.companiesCreate({ name: options.companyName ?? `Acme ${tag}` })).id;
   await admin.companiesAddDomain(company, { domain: `acme-${tag}.test` });
