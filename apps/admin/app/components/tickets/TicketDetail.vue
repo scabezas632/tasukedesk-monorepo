@@ -13,6 +13,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
+import CompanyLinkDialog from './CompanyLinkDialog.vue';
 import NoteComposer from './NoteComposer.vue';
 import TicketActions from './TicketActions.vue';
 import TicketHeader from './TicketHeader.vue';
@@ -39,6 +40,22 @@ async function confirmSplit(): Promise<void> {
   splitting.value = undefined;
   splittingFor.value = undefined;
 }
+/** Linking the customer of the open ticket to a company: the dialog belongs to the ticket it was opened on. */
+const linkingCompany = ref(false);
+/** Why the API refused the last link, until the dialog is opened again (the store's failure may be the one of any earlier change). */
+const linkFailure = ref<string>();
+const openCompanyLink = (): void => {
+  linkFailure.value = undefined;
+  linkingCompany.value = true;
+};
+async function linkCompany(companyId: string | null): Promise<void> {
+  const forTicket = props.ticketId;
+  linkFailure.value = undefined;
+  const done = await store.linkCompany(companyId);
+  if (forTicket !== props.ticketId) return;
+  if (done) linkingCompany.value = false;
+  else linkFailure.value = store.state.failure ?? 'UNKNOWN';
+}
 const askSplit = (messageId: string): void => {
   splitting.value = messageId;
   splittingFor.value = props.ticketId;
@@ -60,6 +77,7 @@ watch(
     splitting.value = undefined;
     splittingFor.value = undefined;
     confirmingSplit.value = false;
+    linkingCompany.value = false;
     void store.open(id);
   },
   { immediate: true },
@@ -176,7 +194,9 @@ const onTouchEnd = (event: TouchEvent): void => {
         :now="now"
         :can-edit="capabilities.edit"
         :saving="store.state.busy"
+        :can-link-company="capabilities.linkCompany"
         @change-subject="changeSubject"
+        @link-company="openCompanyLink"
       />
       <TicketActions
         :key="`actions-${ticketId}`"
@@ -223,6 +243,17 @@ const onTouchEnd = (event: TouchEvent): void => {
           @submit="addNote"
         />
       </div>
+      <CompanyLinkDialog
+        :key="`company-${ticketId}`"
+        :open="linkingCompany"
+        :contact-name="ticket.contact.displayName"
+        :current-company-id="ticket.contact.companyId ?? null"
+        :companies="lookup.companies()"
+        :busy="store.state.busy"
+        :error="linkFailure"
+        @submit="linkCompany"
+        @close="linkingCompany = false"
+      />
       <UiDialog
         :open="confirmingSplit"
         :title="t('tickets.message.splitTitle')"

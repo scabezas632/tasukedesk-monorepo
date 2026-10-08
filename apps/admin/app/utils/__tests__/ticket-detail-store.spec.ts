@@ -68,6 +68,45 @@ describe('opening a ticket', () => {
   });
 });
 
+describe('linking the customer to a company', () => {
+  const customer = view({ contact: { contactId: 'ct1', displayName: 'Jane', companyId: null } });
+
+  it('asks the product to link the contact of the ticket, announces it, reads the ticket again and tells the list', async () => {
+    const { store, api, notify, changed, serve } = setup(customer);
+    await store.open('t1');
+    serve(view({ contact: { contactId: 'ct1', displayName: 'Jane', companyId: 'c1' } }));
+    expect(await store.linkCompany('c1')).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/products/p/contacts/ct1/company', { method: 'PUT', body: { companyId: 'c1' } });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'config.toast.companyLinked' });
+    expect(store.state.ticket?.contact.companyId).toBe('c1');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the customer out of the company with null, and says so', async () => {
+    const { store, api, notify } = setup(view({ contact: { contactId: 'ct1', displayName: 'Jane', companyId: 'c1' } }));
+    await store.open('t1');
+    expect(await store.linkCompany(null)).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/products/p/contacts/ct1/company', { method: 'PUT', body: { companyId: null } });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'config.toast.companyUnlinked' });
+  });
+
+  it('keeps the reason in the failure for the dialog that asked, announces nothing and does not touch the list when the API refuses', async () => {
+    const { store, api, notify, changed } = setup(customer);
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('CONTACT_ADMINISTRATION_NOT_ALLOWED'));
+    expect(await store.linkCompany('c1')).toBe(false);
+    expect(store.state.failure).toBe('CONTACT_ADMINISTRATION_NOT_ALLOWED');
+    expect(notify).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without an open ticket', async () => {
+    const { store, api } = setup(customer);
+    expect(await store.linkCompany('c1')).toBe(false);
+    expect(calls(api, 'PUT')).toEqual([]);
+  });
+});
+
 describe('an internal note', () => {
   it('is posted, announced, and the ticket and the list are refreshed; it reports that it went through', async () => {
     const { store, api, notify, changed } = setup();

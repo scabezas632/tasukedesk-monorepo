@@ -1,5 +1,6 @@
 import type { AgentMe, ProductAgent } from '@tasuke/sdk';
 import type { Lookup } from './directory';
+import { administersProduct } from './navigation';
 
 /** The facts of a ticket the panel needs to decide what to offer. */
 export interface TicketFacts {
@@ -26,6 +27,8 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
     transition: modifiable,
     discard: modifiable && ownerTeam && ticket.statusCategory === 'NEW',
     restore: discarded && ownerTeam,
+    // The customer belongs to the product, not to this ticket: the administrator of the product links them whatever the state of the ticket.
+    linkCompany: administersProduct(me, ticket.productId),
   };
 }
 

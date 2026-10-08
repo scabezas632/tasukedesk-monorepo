@@ -71,7 +71,9 @@
     "INVALID_COMPANY_DATA": "Los datos de la empresa no son válidos: el nombre va de 1 a 200 caracteres y el dominio debe ser un dominio.",
     "COMPANY_NAME_TAKEN": "Ya hay una empresa con ese nombre.",
     "COMPANY_DOMAIN_TAKEN": "Otra empresa ya tiene ese dominio.",
-    "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "Ese dominio es de un proveedor de correo gratuito y no puede identificar a una empresa."
+    "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "Ese dominio es de un proveedor de correo gratuito y no puede identificar a una empresa.",
+    "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador del producto puede cambiar la empresa de un cliente.",
+    "CONTACT_NOT_FOUND": "Este cliente todavía no se identificó con una cuenta de este producto (por ejemplo desde el widget), así que su empresa no se puede cambiar desde aquí."
   },
   "tickets": {
     "priority": {
@@ -142,7 +144,11 @@
       "next": "Ticket siguiente",
       "loading": "Cargando ticket…",
       "label": "Ticket abierto",
-      "navigation": "Navegación entre tickets"
+      "navigation": "Navegación entre tickets",
+      "changeCompany": "Cambiar empresa",
+      "linkCompany": "Asociar empresa",
+      "changeCompanyOf": "Cambiar la empresa de {name}",
+      "linkCompanyOf": "Asociar a {name} con una empresa"
     },
     "actions": {
       "label": "Acciones del ticket",
@@ -184,6 +190,13 @@
       "discarded": "Ticket descartado",
       "restored": "Ticket restaurado",
       "split": "Se creó el ticket {number}"
+    },
+    "company": {
+      "title": "Empresa de {name}",
+      "label": "Empresa",
+      "none": "Sin empresa",
+      "hint": "Solo un administrador del producto cambia la empresa de un cliente. Los tickets de esta persona la mostrarán de inmediato.",
+      "submit": "Guardar"
     }
   },
   "common": {
@@ -456,7 +469,9 @@
       "identityConfigured": "Verificación de clientes guardada.",
       "workflowPublished": "Versión {number} del flujo publicada.",
       "companyCreated": "Empresa creada.",
-      "domainAdded": "Dominio añadido."
+      "domainAdded": "Dominio añadido.",
+      "companyLinked": "Cliente asociado a la empresa.",
+      "companyUnlinked": "Cliente sin empresa."
     },
     "roles": {
       "AGENT": "Agente",

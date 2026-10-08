@@ -9,6 +9,27 @@ import { NOW, lookup, ticket } from './fixtures';
 const header = (overrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) =>
   mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, saving: false, ...props } });
 
+describe('linking the customer to a company from the header', () => {
+  it('offers it by the contact when the agent may, naming the customer for a screen reader, and asks the page to open it', async () => {
+    const wrapper = header({}, { canLinkCompany: true });
+    const button = wrapper.get('[data-part="link-company"]');
+    expect(button.text()).toBe(es.tickets.detail.changeCompany);
+    expect(button.attributes('aria-label')).toBe('Cambiar la empresa de Jane Customer');
+    await button.trigger('click');
+    expect(wrapper.emitted('link-company')).toHaveLength(1);
+  });
+
+  it('says "link" instead of "change" when the customer has no company', () => {
+    const wrapper = header({ contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: null } }, { canLinkCompany: true });
+    expect(wrapper.get('[data-part="link-company"]').text()).toBe(es.tickets.detail.linkCompany);
+  });
+
+  it('is not offered to who may not', () => {
+    expect(header({}, { canLinkCompany: false }).find('[data-part="link-company"]').exists()).toBe(false);
+    expect(header().find('[data-part="link-company"]').exists()).toBe(false);
+  });
+});
+
 describe('the header of a ticket', () => {
   it('carries the triage band as its leading edge', () => {
     const wrapper = header();

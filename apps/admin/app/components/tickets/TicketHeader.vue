@@ -13,8 +13,8 @@ import TriageBand from './TriageBand.vue';
  * The top of an open ticket: the triage band as its leading edge, the number, the subject (or the start of the first message when there is none) and who and what it is about.
  * The subject can be rewritten by the owner team; it is internal, the customer never sees it.
  */
-const props = defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean }>();
-const emit = defineEmits<{ 'change-subject': [subject: string | null] }>();
+const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
+const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': [] }>();
 const { t, te } = useI18n();
 
 const editing = ref(false);
@@ -169,6 +169,15 @@ defineExpose({ settle });
         <div>
           <dt>{{ t('tickets.detail.contact') }}</dt>
           <dd data-part="contact">{{ contact }}</dd>
+          <UiButton
+            v-if="canLinkCompany"
+            variant="quiet"
+            data-part="link-company"
+            :aria-label="t(ticket.contact.companyId == null ? 'tickets.detail.linkCompanyOf' : 'tickets.detail.changeCompanyOf', { name: ticket.contact.displayName })"
+            @click="emit('link-company')"
+          >
+            {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
+          </UiButton>
         </div>
         <div>
           <dt>{{ t('tickets.detail.topic') }}</dt>

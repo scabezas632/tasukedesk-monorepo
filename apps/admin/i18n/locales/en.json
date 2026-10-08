@@ -71,7 +71,9 @@
     "INVALID_COMPANY_DATA": "The company data is not valid: the name has 1 to 200 characters and the domain must be a domain.",
     "COMPANY_NAME_TAKEN": "A company with that name already exists.",
     "COMPANY_DOMAIN_TAKEN": "Another company already has that domain.",
-    "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company."
+    "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company.",
+    "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Only the product administrator can change the company of a customer.",
+    "CONTACT_NOT_FOUND": "This customer has not identified themselves with an account of this product yet (for example through the widget), so their company cannot be changed from here."
   },
   "tickets": {
     "priority": {
@@ -142,7 +144,11 @@
       "next": "Next ticket",
       "loading": "Loading ticket…",
       "label": "Open ticket",
-      "navigation": "Navigation between tickets"
+      "navigation": "Navigation between tickets",
+      "changeCompany": "Change company",
+      "linkCompany": "Link company",
+      "changeCompanyOf": "Change the company of {name}",
+      "linkCompanyOf": "Link {name} to a company"
     },
     "actions": {
       "label": "Ticket actions",
@@ -184,6 +190,13 @@
       "discarded": "Ticket discarded",
       "restored": "Ticket restored",
       "split": "Ticket {number} created"
+    },
+    "company": {
+      "title": "Company of {name}",
+      "label": "Company",
+      "none": "No company",
+      "hint": "Only a product administrator changes the company of a customer. This person's tickets will show it right away.",
+      "submit": "Save"
     }
   },
   "common": {
@@ -456,7 +469,9 @@
       "identityConfigured": "Customer verification saved.",
       "workflowPublished": "Workflow version {number} published.",
       "companyCreated": "Company created.",
-      "domainAdded": "Domain added."
+      "domainAdded": "Domain added.",
+      "companyLinked": "Customer linked to the company.",
+      "companyUnlinked": "Customer has no company now."
     },
     "roles": {
       "AGENT": "Agent",

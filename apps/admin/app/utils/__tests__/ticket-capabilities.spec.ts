@@ -33,6 +33,16 @@ describe('what the panel offers on a ticket', () => {
     expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' }))).toMatchObject({ edit: false, note: false, split: false, transition: false });
   });
 
+  it('offers to link the customer to a company to the administrator of the ticket\'s product only, whatever the state of the ticket', () => {
+    const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+    expect(capabilitiesOf(admin, ticket()).linkCompany).toBe(true);
+    expect(capabilitiesOf(admin, ticket({ statusCategory: 'CLOSED' })).linkCompany).toBe(true);
+    expect(capabilitiesOf(admin, ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } })).linkCompany).toBe(true);
+    expect(capabilitiesOf(me({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), ticket()).linkCompany).toBe(false);
+    expect(capabilitiesOf(me({ memberships: [{ productId: 'other', role: 'PRODUCT_ADMIN' }] }), ticket()).linkCompany).toBe(false);
+    expect(capabilitiesOf(me({ platformAdmin: true, memberships: [] }), ticket()).linkCompany).toBe(false);
+  });
+
   it('offers to move a ticket that can be changed, to anyone who sees it (the API weighs the conditions of the edge)', () => {
     expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM] }), ticket()).transition).toBe(true);
   });

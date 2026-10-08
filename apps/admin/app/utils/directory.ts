@@ -1,4 +1,5 @@
 import type { Company, ProductAgent, Status, Team, Topic } from '@tasuke/sdk';
+import { sortedCompanies } from './companies';
 
 /** What `GET /api/products/{id}/directory` returns: the names behind the ids of one product's tickets (ADR-0038). */
 export interface Directory {
@@ -41,6 +42,8 @@ export function createLookup(directory: Directory) {
       const team = find(directory.teams, teamId);
       return team === undefined ? [] : directory.agents.filter((agent) => agent.active && team.memberIds.includes(agent.id));
     },
+    /** Every company of the registry by name (case and accents ignored), for choosing one. */
+    companies: (): Company[] => sortedCompanies(directory.companies),
     activeTopics: (): Topic[] => byName(directory.topics.filter((topic) => !topic.archived)),
     teams: (): Team[] => byName(directory.teams),
   };

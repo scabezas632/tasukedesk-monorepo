@@ -145,9 +145,21 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     if (!done && state.ticket !== undefined && state.ticket.id === ticket.id) state.ticket = { ...state.ticket, priority: previous };
   }
 
+  /** Links the contact of the open ticket to a company, or takes them out of theirs with `null`. The refusal stays in `state.failure` for the dialog that asked. */
+  async function linkCompany(companyId: string | null): Promise<boolean> {
+    const ticket = state.ticket;
+    if (ticket === undefined) return false;
+    return change(
+      () => api(`/api/products/${ticket.productId}/contacts/${ticket.contact.contactId}/company`, { method: 'PUT', body: { companyId } }),
+      () => ok(companyId === null ? 'config.toast.companyUnlinked' : 'config.toast.companyLinked'),
+      () => true, // the dialog says why, next to the choice it keeps
+    );
+  }
+
   return {
     state,
     open,
+    linkCompany,
     addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
     changePriority,
     changeSubject: (subject: string | null) =>

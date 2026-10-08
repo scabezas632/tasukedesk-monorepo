@@ -64,4 +64,25 @@ test.describe('the companies', () => {
     await expect(page.getByRole('button', { name: message('config.companies.add') })).toHaveCount(0);
     await expect(page.getByRole('button', { name: message('config.companies.addDomain') })).toHaveCount(0);
   });
+
+  // The API links a customer only when a token of the product has identified them (ADR-0032), which a browser test cannot arrange (the product's customer keys must be public). The
+  // success path is covered by the BFF, store, dialog and detail tests; here the real API's refusal for a customer opened by the product's backend is said in words.
+  test('the administrator of a product is told in words when the customer of a ticket cannot be linked yet @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const other = `Beta ${tag()}`;
+    await (await platformAdminClient()).companiesCreate({ name: other });
+    const { number } = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    await signIn(page, world.agent);
+    await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
+    const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+    await expect(detail.locator('[data-part="number"]')).toHaveText(number);
+
+    await detail.locator('[data-part="link-company"]').click();
+    await dialog(page).getByLabel(message('tickets.company.label')).selectOption({ label: other });
+    await dialog(page).getByRole('button', { name: message('tickets.company.submit') }).click();
+    await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.CONTACT_NOT_FOUND'));
+    await expect(dialog(page).getByLabel(message('tickets.company.label'))).toHaveValue(/.+/); // the choice is kept
+    await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+    await expect(detail.locator('[data-part="contact"]')).not.toContainText(other);
+  });
 });

@@ -18,6 +18,13 @@ const directory: Directory = {
 };
 const lookup = createLookup(directory);
 
+describe('the companies of the directory', () => {
+  it('are listed by name, ignoring case and accents, for the dialog that links a customer to one', () => {
+    const list = createLookup({ ...directory, companies: [{ id: 'c1', name: 'zeta', domains: [] }, { id: 'c2', name: 'Árbol', domains: [] }, { id: 'c3', name: 'Acme', domains: [] }] }).companies();
+    expect(list.map((c) => c.name)).toEqual(['Acme', 'Árbol', 'zeta']);
+  });
+});
+
 describe('the directory lookup', () => {
   it('turns ids into names', () => {
     expect(lookup.statusName('s-new')).toBe('Nuevo');

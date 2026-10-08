@@ -438,6 +438,8 @@ describe('the companies', () => {
   const cases = [
     ['creates a company', 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies', 201, { id: COMPANY }],
     ['adds a domain to a company', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`, 204, undefined],
+    ['links a contact to a company', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: COMPANY }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`, 204, undefined],
+    ['takes a contact out of its company', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: null }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`, 204, undefined],
   ] as const;
 
   it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
@@ -463,6 +465,9 @@ describe('the companies', () => {
     ['a domain with nothing in it', 'POST', `/api/companies/${COMPANY}/domains`, { domain: '' }],
     ['a domain over 512 characters', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'x'.repeat(513) }],
     ['a company that is not an id', 'POST', '/api/companies/acme/domains', { domain: 'acme.test' }],
+    ['a company in the link that is not an id', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: 'acme' }],
+    ['no company in the link', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, {}],
+    ['a contact that is not an id', 'PUT', `/api/products/${PRODUCT}/contacts/jane/company`, { companyId: null }],
   ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
     const response = await mutate(jar, method, path, body);
     expect(response.status).toBe(422);
@@ -475,6 +480,8 @@ describe('the companies', () => {
     ['COMPANY_NAME_TAKEN', 409, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
     ['COMPANY_DOMAIN_TAKEN', 409, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`],
     ['FREE_EMAIL_DOMAIN_NOT_ALLOWED', 422, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'gmail.com' }, `/v1/companies/${COMPANY}/domains`],
+    ['CONTACT_NOT_FOUND', 404, 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: COMPANY }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`],
+    ['CONTACT_ADMINISTRATION_NOT_ALLOWED', 403, 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: COMPANY }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`],
   ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
     api.stub(method, apiPath, { status, code });
     const response = await mutate(jar, method, path, body);
@@ -497,6 +504,7 @@ describe('without a session', () => {
     ['GET', `/api/products/${PRODUCT}`],
     ['GET', '/api/companies'],
     ['POST', '/api/companies'],
+    ['PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`],
     ['POST', `/api/products/${PRODUCT}/topics`],
     ['DELETE', `/api/teams/${TEAM}/members/${AGENT}`],
     ['PUT', `/api/products/${PRODUCT}/customer-identity`],
