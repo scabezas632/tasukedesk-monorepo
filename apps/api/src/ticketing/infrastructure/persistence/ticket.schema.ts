@@ -31,6 +31,8 @@ export interface TicketDoc extends VersionedDoc {
    */
   discard: { reason: string; discardedAt: Date; previous: { statusId: Binary; statusCategory: string; workflowVersion: number } } | null;
   priority: string;
+  /** `PRIORITY_RANK` of `priority` (URGENT 0 to LOW 3), kept next to it because the list sorts by it and a store cannot sort the words in that order. Derived, never chosen. */
+  priorityRank: number;
   topicId: Binary | null;
   source: string;
   externalId: string | null;
@@ -122,6 +124,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     workflowVersion: { type: Number, required: false, default: null },
     discard: { type: DiscardSchema, required: false, default: null },
     priority: { type: String, required: true },
+    priorityRank: { type: Number, required: true },
     topicId: { type: Schema.Types.UUID, required: false, default: null },
     source: { type: String, required: true },
     externalId: { type: String, required: false, default: null },
@@ -161,6 +164,12 @@ TicketSchema.index({ productId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ ownerTeamId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ assigneeId: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ productId: 1, statusCategory: 1, createdAt: -1, _id: -1 });
+// The sort by priority (A5): URGENT first and the newest first within each, so the rank leads the order after the equality of the scope. The same three scopes as above (a
+// supervisor's product, an agent's owner team, the personal inbox), and the rank also serves the filter by priority. A filter by topic gets its own, by product.
+TicketSchema.index({ productId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ productId: 1, topicId: 1, createdAt: -1, _id: -1 });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ contactId: 1, productId: 1, createdAt: -1, _id: -1 });

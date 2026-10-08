@@ -12,7 +12,7 @@ import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { ExternalTicketKey, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
-import { isDiscardReason, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { isDiscardReason, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
 
@@ -90,6 +90,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
         ? { reason: s.state.reason, discardedAt: s.state.discardedAt, previous: { statusId: toBinary(s.state.previous.statusId), statusCategory: s.state.previous.statusCategory, workflowVersion: s.state.previous.workflowVersion } }
         : null,
     priority: s.priority,
+    priorityRank: PRIORITY_RANK[s.priority],
     topicId: optionalBinary(s.topicId),
     source: s.source,
     externalId: s.externalId,

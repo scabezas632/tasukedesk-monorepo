@@ -322,6 +322,37 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         });
       });
 
+      // A5: the inbox at scale. Query strings are text, so a flag is the word `true` or `false`; the sort and the filters only ever take tickets away or reorder them.
+      it('takes a sort, an exact number, a priority, a topic and the flag for discarded tickets', () => {
+        expect(listTicketsQuerySchema.parse({ sort: 'priority', number: 'IBU-1042', priority: 'URGENT', topicId: ID, discarded: 'true' })).toEqual({
+          sort: 'priority',
+          number: 'IBU-1042',
+          priority: 'URGENT',
+          topicId: ID,
+          discarded: 'true',
+        });
+      });
+
+      it.each([['newest'], ['oldest'], ['priority']])('takes the sort %s', (sort) => {
+        expect(listTicketsQuerySchema.parse({ sort }).sort).toBe(sort);
+      });
+
+      it.each([
+        ['a sort that does not exist', { sort: 'sla' }],
+        ['a sort in upper case', { sort: 'NEWEST' }],
+        ['a number that is not a ticket number', { number: '1042' }],
+        ['a number in lower case', { number: 'ibu-1042' }],
+        ['a number with a sequence of zero digits', { number: 'IBU-' }],
+        ['a number with a prefix that is too long', { number: 'ABCDEF-1' }],
+        ['a priority outside the four', { priority: 'CRITICAL' }],
+        ['a priority in lower case', { priority: 'urgent' }],
+        ['a topic that is not an id', { topicId: 'billing' }],
+        ['a discarded flag that is not true or false', { discarded: 'yes' }],
+        ['a discarded flag as a number', { discarded: 1 }],
+      ])('refuses %s', (_, query) => {
+        expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
+      });
+
       it.each([['me'], ['unassigned'], [ID]])('takes the assignee %s: an agent, the agent who asks, or nobody', (assignee) => {
         expect(listTicketsQuerySchema.parse({ assignee }).assignee).toBe(assignee);
       });
@@ -369,12 +400,21 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       messageCount: 2,
       subject: null,
       excerpt: 'My invoice is wrong',
+      discard: null,
     };
 
     it('lists tickets as the facts of each ticket and where the next page begins, null on the last', () => {
       expect(ticketListSchema.parse({ items: [item], nextCursor: 'abc' })).toEqual({ items: [item], nextCursor: 'abc' });
       expect(ticketListSchema.parse({ items: [], nextCursor: null })).toEqual({ items: [], nextCursor: null });
       expect(ticketListSchema.safeParse({ items: [item] }).success).toBe(false);
+    });
+
+    // A5: a discarded ticket is listed only when it is asked for (`discarded=true`), and then it says why and when it was discarded, as the agent view does.
+    it('says why and when a discarded ticket was discarded, or null for the rest, and strips what the discard also holds', () => {
+      const discarded = { ...item, discard: { reason: 'SPAM', discardedAt: WHEN } };
+      expect(ticketListSchema.parse({ items: [{ ...discarded, discard: { ...discarded.discard, previous: { statusId: OTHER } } }], nextCursor: null }).items[0]).toEqual(discarded);
+      expect(ticketListSchema.safeParse({ items: [{ ...item, discard: { reason: 'BORED', discardedAt: WHEN } }], nextCursor: null }).success).toBe(false);
+      expect(ticketListSchema.safeParse({ items: [{ ...item, discard: undefined }], nextCursor: null }).success).toBe(false);
     });
 
     // A response schema is an allowlist (golden rules 2 and 7): the address of the requester, the messages and the counters of the

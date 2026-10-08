@@ -901,6 +901,15 @@ export interface TicketDiscard {
   reason: TicketDiscardReason;
 }
 
+export type TicketListItemDiscardReason = typeof TicketListItemDiscardReason[keyof typeof TicketListItemDiscardReason];
+
+
+export const TicketListItemDiscardReason = {
+  SPAM: 'SPAM',
+  AUTOMATED: 'AUTOMATED',
+  NOT_SUPPORT: 'NOT_SUPPORT',
+} as const;
+
 export type TicketListItemPriority = typeof TicketListItemPriority[keyof typeof TicketListItemPriority];
 
 
@@ -943,6 +952,15 @@ export type TicketListItemContact = {
   displayName: string;
 };
 
+/**
+ * @nullable
+ */
+export type TicketListItemDiscard = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  discardedAt: string;
+  reason: TicketListItemDiscardReason;
+} | null;
+
 export interface TicketListItem {
   /**
      * @nullable
@@ -952,6 +970,8 @@ export interface TicketListItem {
   contact: TicketListItemContact;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  /** @nullable */
+  discard: TicketListItemDiscard;
   /** @maxLength 140 */
   excerpt: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -1301,6 +1321,17 @@ productId?: string;
 ownerTeamId?: string;
 statusCategory?: TicketsListStatusCategory;
 assignee?: string | 'me' | 'unassigned';
+sort?: TicketsListSort;
+/**
+ * @pattern ^[A-Z]{2,5}-[1-9][0-9]{0,14}$
+ */
+number?: string;
+priority?: TicketsListPriority;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+topicId?: string;
+discarded?: TicketsListDiscarded;
 /**
  * @minimum 1
  * @maximum 100
@@ -1323,5 +1354,32 @@ export const TicketsListStatusCategory = {
   ON_HOLD: 'ON_HOLD',
   SOLVED: 'SOLVED',
   CLOSED: 'CLOSED',
+} as const;
+
+export type TicketsListSort = typeof TicketsListSort[keyof typeof TicketsListSort];
+
+
+export const TicketsListSort = {
+  newest: 'newest',
+  oldest: 'oldest',
+  priority: 'priority',
+} as const;
+
+export type TicketsListPriority = typeof TicketsListPriority[keyof typeof TicketsListPriority];
+
+
+export const TicketsListPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type TicketsListDiscarded = typeof TicketsListDiscarded[keyof typeof TicketsListDiscarded];
+
+
+export const TicketsListDiscarded = {
+  true: 'true',
+  false: 'false',
 } as const;
 

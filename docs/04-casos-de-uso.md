@@ -167,9 +167,15 @@ toda ruta del cliente.
 El cuerpo de `POST /v1/tickets` acepta además un `subject` opcional (ADR-0039; mismas reglas que arriba, 422 si no las cumple). El ticket guarda también un `excerpt` de los primeros ~140 caracteres de su primer mensaje (espacios colapsados, sin partir un grafema), también para el ticket que nace de dividir un mensaje o de un seguimiento. Ambos son datos personales bajo `pii` y llegan solo al agente: `subject` (o `null`) y `excerpt` en cada elemento del listado y en la vista del agente; la vista del cliente no cambia.
 
 `ListTickets` (`GET /v1/tickets`, slice 7b) es la base de las bandejas: filtros por producto,
-equipo dueño, categoría de estado y asignado (nunca por nombre de estado: regla de oro 5), orden por creación descendente y paginación por
-cursor opaco (25 por página, de 1 a 100). El alcance de visibilidad se aplica en la propia
-consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); los tickets
+equipo dueño, categoría de estado y asignado (nunca por nombre de estado: regla de oro 5), más el **número exacto** (`number=IBU-1042`, en
+mayúsculas; a lo sumo un ticket, si el agente lo ve), la **prioridad** (`priority`) y el **tema** (`topicId`). El orden es `sort`:
+`newest` (por defecto, el más nuevo primero), `oldest` o `priority` (`URGENT`, `HIGH`, `NORMAL`, `LOW`, y dentro de cada una el más nuevo primero; la
+prioridad por SLA llega con el SLA, en la Fase 4). La paginación es por cursor opaco (25 por página, de 1 a 100) y **cada orden tiene su propio
+cursor**: uno de otro orden es 422 `INVALID_TICKET_QUERY` (`cursor`). Cada orden usa un índice (el de prioridad lleva un `priorityRank`
+derivado de la prioridad, porque un almacén no ordena las palabras así). Con `discarded=true` se listan los tickets **descartados** (ADR-0024) en vez de los que están en
+un flujo, con la misma visibilidad, los mismos filtros y órdenes, el estado que tenían (el filtro por categoría lee la que tenían) y `discard: { reason, discardedAt }` en cada
+elemento (`null` en los demás). El alcance de visibilidad se aplica en la propia
+consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); sin `discarded=true` los tickets
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
 distingue de uno inexistente. La búsqueda de texto y el historial siguen pendientes.
 

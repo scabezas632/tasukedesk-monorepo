@@ -3,11 +3,23 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ContactTicketListCriteria, CustomerTicketRow, TicketListCriteria, TicketListReader, TicketListRow } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
+import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import type { TicketSort } from '../../application/ticket-cursor.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /** The order of the list: newest first, the id breaking a tie of instants. Both never change, so a page is the same page whatever happens to the tickets. */
 export const TICKET_LIST_SORT = { createdAt: -1, _id: -1 } as const;
+
+/**
+ * The order of each sort of the agents' list (A5). `newest` is `TICKET_LIST_SORT`; `oldest` is exactly its reverse, so the same indexes serve it read backwards; `priority` leads with
+ * the rank (URGENT 0 to LOW 3) and then the newest first, which has indexes of its own (`ticket.schema.ts`). All end in `_id`, which makes each order total and each keyset exact.
+ */
+export const TICKET_LIST_SORTS = {
+  newest: TICKET_LIST_SORT,
+  oldest: { createdAt: 1, _id: 1 },
+  priority: { priorityRank: 1, createdAt: -1, _id: -1 },
+} as const;
 
 /** What the store reads of a ticket for a list: everything but the address of the requester (golden rule 7: the list does not need it, so it is not even read). */
 export const TICKET_LIST_PROJECTION = { 'contact.pii.email': 0 } as const;
@@ -33,15 +45,23 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
   if (scope.memberProductIds.length > 0 && scope.teamIds.length > 0) visible.push({ productId: { $in: scope.memberProductIds.map(toBinary) }, ownerTeamId: { $in: scope.teamIds.map(toBinary) } });
   if (visible.length === 0) return undefined;
 
-  const clauses: Clause[] = [
-    { state: 'PRODUCT', ownerTeamId: { $type: 'binData' }, statusId: { $type: 'binData' }, statusCategory: { $type: 'string' } }, // what `rowOf` needs; the scope asks for the product
-    visible.length === 1 ? (visible[0] as Clause) : { $or: visible },
-  ];
+  // What `rowOf` needs of a document: a ticket in a workflow has its owner team and its status; a discarded one has its owner team and the place it had (ADR-0024).
+  const wanted: Clause = criteria.discarded === true
+    ? { state: 'DISCARDED', ownerTeamId: { $type: 'binData' }, 'discard.previous.statusId': { $type: 'binData' }, 'discard.previous.statusCategory': { $type: 'string' } }
+    : { state: 'PRODUCT', ownerTeamId: { $type: 'binData' }, statusId: { $type: 'binData' }, statusCategory: { $type: 'string' } };
+  const clauses: Clause[] = [wanted, visible.length === 1 ? (visible[0] as Clause) : { $or: visible }]; // the scope asks for the product
   const [productId, ownerTeamId] = [criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId), criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId)];
   if ((criteria.productId !== undefined && productId === undefined) || (criteria.ownerTeamId !== undefined && ownerTeamId === undefined)) return undefined;
   if (productId !== undefined) clauses.push({ productId: toBinary(productId) });
   if (ownerTeamId !== undefined) clauses.push({ ownerTeamId: toBinary(ownerTeamId) });
-  if (criteria.statusCategory !== undefined) clauses.push({ statusCategory: criteria.statusCategory });
+  if (criteria.statusCategory !== undefined) clauses.push(criteria.discarded === true ? { 'discard.previous.statusCategory': criteria.statusCategory } : { statusCategory: criteria.statusCategory });
+  if (criteria.number !== undefined) clauses.push({ number: criteria.number });
+  if (criteria.priority !== undefined) clauses.push({ priorityRank: PRIORITY_RANK[criteria.priority], priority: criteria.priority });
+  if (criteria.topicId !== undefined) {
+    const topicId = canonicalUuid(criteria.topicId);
+    if (topicId === undefined) return undefined;
+    clauses.push({ topicId: toBinary(topicId) });
+  }
   if (criteria.assignee === 'UNASSIGNED') clauses.push({ assigneeId: null });
   else if (criteria.assignee !== undefined) {
     const assignee = canonicalUuid(criteria.assignee.agentId);
@@ -49,24 +69,43 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
     clauses.push({ assigneeId: toBinary(assignee) });
   }
   if (criteria.after !== undefined) {
-    const { createdAt } = criteria.after;
-    const id = canonicalUuid(criteria.after.id);
-    if (id === undefined) return undefined;
-    clauses.push({ $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: toBinary(id) } }] });
+    const keyset = keysetAfter(criteria.sort ?? 'newest', criteria.after);
+    if (keyset === undefined) return undefined;
+    clauses.push(keyset);
   }
   return { $and: clauses };
 }
 
+/**
+ * The tickets that come AFTER the cursor in the order of the sort. `newest` is `(createdAt, _id)` descending, `oldest` the same ascending, and `priority` is `(priorityRank)` ascending then
+ * the newest first: the tickets of a worse (higher) rank, or of the same rank and older. `undefined` for a cursor whose id is not an id, like a filter that is not one.
+ */
+function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['after']>): Clause | undefined {
+  const { createdAt } = after;
+  const id = canonicalUuid(after.id);
+  if (id === undefined) return undefined;
+  const older: Clause = { $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: toBinary(id) } }] };
+  if (sort === 'newest') return older;
+  if (sort === 'oldest') return { $or: [{ createdAt: { $gt: createdAt } }, { createdAt, _id: { $gt: toBinary(id) } }] };
+  const rank = after.priorityRank;
+  if (rank === undefined) return undefined; // a cursor of this sort always has one: without it there is no place to start
+  return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, ...older }] }; // `older` is an $or: spread keeps its key next to the rank
+}
+
 const rowOf = (doc: TicketDoc): TicketListRow => {
-  if (doc.productId === null || doc.ownerTeamId === null || doc.statusId === null || doc.statusCategory === null) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but is not a product ticket in a workflow`); // the query only asks for them
+  if (doc.productId === null || doc.ownerTeamId === null) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but has no product or owner team`); // the query only asks for them
+  // A ticket in a workflow is in its status; a discarded one is listed with the place it had (ADR-0024). The query only selects documents that have one or the other.
+  const discard = doc.state === 'DISCARDED' ? doc.discard : null;
+  const place = discard === null ? (doc.statusId !== null && doc.statusCategory !== null ? { statusId: doc.statusId, statusCategory: doc.statusCategory } : undefined) : discard.previous;
+  if (place === undefined) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but is not in a workflow and was not discarded`);
   return {
     id: fromBinary(doc._id),
     number: doc.number,
     productId: fromBinary(doc.productId),
     ownerTeamId: fromBinary(doc.ownerTeamId),
     assigneeId: doc.assigneeId === null ? null : fromBinary(doc.assigneeId),
-    statusId: fromBinary(doc.statusId),
-    statusCategory: doc.statusCategory as StatusCategory,
+    statusId: fromBinary(place.statusId),
+    statusCategory: place.statusCategory as StatusCategory,
     priority: doc.priority as TicketPriority,
     topicId: doc.topicId === null ? null : fromBinary(doc.topicId),
     source: doc.source as TicketSource,
@@ -76,6 +115,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     messageCount: doc.messageCount,
     subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
     excerpt: doc.pii?.excerpt ?? '',
+    discard: discard === null ? null : { reason: discard.reason as DiscardReason, discardedAt: discard.discardedAt },
   };
 };
 
@@ -124,7 +164,7 @@ export class MongoTicketListReader implements TicketListReader {
     const filter = ticketListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.tickets.collection.find(filter, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: criteria.limit }).toArray();
+    const docs = await this.tickets.collection.find(filter, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: criteria.limit }).toArray();
     return (docs as unknown as TicketDoc[]).map(rowOf);
   }
 }

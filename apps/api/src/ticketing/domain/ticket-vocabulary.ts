@@ -14,6 +14,11 @@ export type TicketPriority = (typeof TicketPriority)[keyof typeof TicketPriority
 export const DEFAULT_PRIORITY: TicketPriority = TicketPriority.NORMAL;
 /** Frozen, so nothing widens the set at runtime. */
 export const TICKET_PRIORITIES: readonly TicketPriority[] = Object.freeze([TicketPriority.LOW, TicketPriority.NORMAL, TicketPriority.HIGH, TicketPriority.URGENT]);
+/**
+ * Where a priority goes in the "by priority" order of the list (A5): URGENT first, LOW last. Stored on the ticket next to `priority` (`priorityRank`), because a store cannot sort
+ * words in this order and the sort needs an index. The ranks are part of the cursor of that sort.
+ */
+export const PRIORITY_RANK: Readonly<Record<TicketPriority, number>> = Object.freeze({ URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 });
 export const isTicketPriority = (value: string): value is TicketPriority => (TICKET_PRIORITIES as readonly string[]).includes(value);
 
 /**

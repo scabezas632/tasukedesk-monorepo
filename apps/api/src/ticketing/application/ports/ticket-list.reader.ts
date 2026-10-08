@@ -1,6 +1,6 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
-import type { TicketCursor } from '../ticket-cursor.js';
+import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
 
 /**
  * Which tickets an agent may see, as data the store can put in its query (ADR-0017, ADR-0025). It is the same rule as
@@ -27,16 +27,24 @@ export interface TicketListCriteria {
   readonly ownerTeamId?: string;
   readonly statusCategory?: StatusCategory;
   readonly assignee?: AssigneeFilter;
-  /** Where the previous page ended; the first page has none. */
-  readonly after?: TicketCursor;
-  /** The most rows to answer, newest first. */
+  /** The order: `newest` when it is not given. SLA is not one yet (Phase 4). */
+  readonly sort?: TicketSort;
+  readonly priority?: TicketPriority;
+  readonly topicId?: string;
+  /** The exact number people use (`IBU-1042`): at most one ticket, if the scope lets it through. */
+  readonly number?: string;
+  /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. The scope and the filters are the same; the status filters read the place the ticket had. */
+  readonly discarded?: boolean;
+  /** Where the previous page ended, in the order of `sort`; the first page has none. `priorityRank` is only for `priority`. */
+  readonly after?: TicketCursor & { readonly priorityRank?: number };
+  /** The most rows to answer, in the order of `sort`. */
   readonly limit: number;
 }
 
 /**
  * What an agent reads of a ticket in a list: the facts of the ticket and the requester WITHOUT an address (golden rule 7: the list
- * does not need it, and the store does not even read it). A list shows product tickets in a workflow: a discarded one has no category
- * and is counted apart (ADR-0024), and one in triage has no product.
+ * does not need it, and the store does not even read it). A list shows product tickets in a workflow, or (when it is asked for) the discarded
+ * ones (ADR-0024) with the place they had; one in triage has no product and is never listed.
  */
 export interface TicketListRow {
   readonly id: string;
@@ -57,6 +65,8 @@ export interface TicketListRow {
   readonly subject: string | null;
   /** The first characters of the first customer message (ADR-0039). */
   readonly excerpt: string;
+  /** Why and when the ticket was discarded (ADR-0024); `null` for a ticket in a workflow. Of a discarded ticket `statusId` and `statusCategory` are the ones it had. */
+  readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
 }
 
 /**

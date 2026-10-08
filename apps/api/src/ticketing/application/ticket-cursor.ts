@@ -1,6 +1,7 @@
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { PRIORITY_RANK } from '../domain/ticket-vocabulary.js';
 
 /**
  * Where a page of the ticket list ended: the instant of creation and the id of its last ticket. Both never change, so a ticket that is
@@ -34,4 +35,54 @@ export function decodeTicketCursor(text: string): Option<TicketCursor> {
   if (typeof instant !== 'number' || !Number.isInteger(instant) || instant < 0 || instant > MAX_INSTANT) return None;
   const canonical = typeof id === 'string' ? canonicalUuid(id) : undefined;
   return canonical === undefined ? None : Some({ createdAt: new Date(instant), id: canonical });
+}
+
+/** The orders of the agents' list. SLA is not one yet (Phase 4). */
+export type TicketSort = 'newest' | 'oldest' | 'priority';
+export const TICKET_SORTS: readonly TicketSort[] = Object.freeze(['newest', 'oldest', 'priority']);
+export const isTicketSort = (value: string): value is TicketSort => (TICKET_SORTS as readonly string[]).includes(value);
+
+/**
+ * Where a page of the agents' list ended, for the sort it was asked in. Every sort is a keyset on values that no write changes: `newest` and `oldest` on `(createdAt, id)` (in
+ * opposite directions) and `priority` on `(priorityRank, createdAt, id)` (the rank ascending, the rest newest first). The cursor carries its sort, so one from another sort
+ * is refused instead of being read as something it is not. Unsigned on purpose, as `TicketCursor`: it only chooses where to start.
+ */
+export interface ListCursor {
+  readonly sort: TicketSort;
+  readonly createdAt: Date;
+  readonly id: string;
+  /** Only for `priority`: the rank (`PRIORITY_RANK`) of its last ticket. */
+  readonly priorityRank?: number;
+}
+
+const SORT_CODE: Readonly<Record<TicketSort, string>> = { newest: 'n', oldest: 'o', priority: 'p' };
+const MAX_RANK = Math.max(...Object.values(PRIORITY_RANK));
+
+export function encodeListCursor(cursor: ListCursor): string {
+  const keys: unknown[] = [SORT_CODE[cursor.sort], cursor.createdAt.getTime(), cursor.id];
+  if (cursor.sort === 'priority') keys.push(cursor.priorityRank);
+  return Buffer.from(JSON.stringify(keys)).toString('base64url');
+}
+
+/** `None` for anything that is not a cursor this module made. The pair of the plain list (`TicketCursor`) reads as a cursor of the `newest` sort. */
+export function decodeListCursor(text: string): Option<ListCursor> {
+  const plain = decodeTicketCursor(text);
+  if (plain.isSome()) return Some({ sort: 'newest', ...plain.unwrap() });
+  if (text === '' || text.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(text)) return None;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
+  } catch {
+    return None;
+  }
+  if (!Array.isArray(parsed)) return None;
+  const [code, instant, id, rank, ...extra] = parsed as unknown[];
+  const sort = (Object.keys(SORT_CODE) as TicketSort[]).find((candidate) => SORT_CODE[candidate] === code);
+  if (sort === undefined || extra.length > 0) return None;
+  if (typeof instant !== 'number' || !Number.isInteger(instant) || instant < 0 || instant > MAX_INSTANT) return None;
+  const canonical = typeof id === 'string' ? canonicalUuid(id) : undefined;
+  if (canonical === undefined) return None;
+  if (sort !== 'priority') return rank === undefined ? Some({ sort, createdAt: new Date(instant), id: canonical }) : None;
+  if (typeof rank !== 'number' || !Number.isInteger(rank) || rank < 0 || rank > MAX_RANK) return None;
+  return Some({ sort, createdAt: new Date(instant), id: canonical, priorityRank: rank });
 }

@@ -17,7 +17,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { ContactTicketListCriteria, TicketListCriteria, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
-import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, ticketListFilter } from '../mongo-ticket-list.reader.js';
+import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketListReader, TICKET_LIST_PROJECTION, TICKET_LIST_SORT, TICKET_LIST_SORTS, ticketListFilter } from '../mongo-ticket-list.reader.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
@@ -201,7 +201,7 @@ describe('MongoTicketListReader', () => {
     const plan = async (criteria: Omit<TicketListCriteria, 'limit'>): Promise<string> => {
       const filter = ticketListFilter({ ...criteria, limit: 25 });
       expect(filter).toBeDefined();
-      const explained = (await tickets.collection.find(filter as object, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+      const explained = (await tickets.collection.find(filter as object, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
       return JSON.stringify(explained.queryPlanner.winningPlan); // the plan the planner chose, not the ones it turned down
     };
 
@@ -217,6 +217,20 @@ describe('MongoTicketListReader', () => {
       ['the second page of a supervisor\'s list', { scope: everything, after }],
       ['the second page of the inbox', { scope: asAgent, assignee: { agentId: ADA }, after }],
       ['the second page of a mixed scope', { scope: mixed, after }],
+      // A5: every sort is answered by an index too.
+      ['oldest first, as a supervisor', { scope: everything, sort: 'oldest' }],
+      ['oldest first, as an agent of their teams', { scope: asAgent, sort: 'oldest' }],
+      ['the second page of oldest first', { scope: everything, sort: 'oldest', after }],
+      ['by priority, as a supervisor', { scope: everything, sort: 'priority' }],
+      ['by priority, as an agent of their teams', { scope: asAgent, sort: 'priority' }],
+      ['by priority, the personal inbox', { scope: asAgent, sort: 'priority', assignee: { agentId: ADA } }],
+      ['by priority, one product', { scope: everything, sort: 'priority', productId: PRODUCT_A }],
+      ['the second page by priority', { scope: everything, sort: 'priority', after: { ...after, priorityRank: 1 } }],
+      ['the filter by priority', { scope: everything, priority: 'URGENT' }],
+      ['the filter by topic, in one product', { scope: everything, productId: PRODUCT_A, topicId: '00000000-0000-7000-8000-0000000000f1' }],
+      ['the exact number', { scope: everything, number: 'IBU-7' }],
+      ['the discarded tickets', { scope: everything, discarded: true }],
+      ['the discarded tickets of an agent, by priority', { scope: asAgent, discarded: true, sort: 'priority' }],
     ])('%s', async (_, criteria) => {
       await seedForPlans(); // an empty collection would let any index win: see `seedForPlans`
       const text = await plan(criteria);
@@ -231,6 +245,10 @@ describe('MongoTicketListReader', () => {
         { ownerTeamId: 1, createdAt: -1, _id: -1 },
         { assigneeId: 1, createdAt: -1, _id: -1 },
         { productId: 1, statusCategory: 1, createdAt: -1, _id: -1 },
+        { productId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // A5: the sort by priority, and the filter by priority
+        { ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
+        { assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
+        { productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
         { contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
       ]) expect(keys).toContain(JSON.stringify(key));
       expect(keys).not.toContain(JSON.stringify({ ownerTeamId: 1 }));

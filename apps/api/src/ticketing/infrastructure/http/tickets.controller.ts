@@ -104,8 +104,9 @@ export class TicketsController {
   }
 
   /**
-   * The tickets an agent may see, newest first, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by
-   * status category. What an agent may see is decided in the query, and the filters only take tickets away from it.
+   * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category, by priority or by topic, the
+   * exact number, and (`discarded=true`) the discarded tickets. The order is `sort`: `newest` (the default), `oldest` or `priority` (URGENT first), each with cursors of its own: a
+   * cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
    */
   @Get()
   @UseGuards(AgentAuthGuard)
@@ -119,11 +120,19 @@ export class TicketsController {
         ...(query.ownerTeamId === undefined ? {} : { ownerTeamId: query.ownerTeamId }),
         ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
         ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
+        ...(query.sort === undefined ? {} : { sort: query.sort }),
+        ...(query.number === undefined ? {} : { number: query.number }),
+        ...(query.priority === undefined ? {} : { priority: query.priority }),
+        ...(query.topicId === undefined ? {} : { topicId: query.topicId }),
+        ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
     );
-    return { items: page.items.map((row) => ({ ...row, createdAt: iso(row.createdAt), lastMessageAt: iso(row.lastMessageAt) })), nextCursor: page.nextCursor };
+    return {
+      items: page.items.map((row) => ({ ...row, createdAt: iso(row.createdAt), lastMessageAt: iso(row.lastMessageAt), discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) } })),
+      nextCursor: page.nextCursor,
+    };
   }
 
   /** The customer who owns the ticket reads it with its PUBLIC messages; an agent of the product reads it with every message. Anyone else gets a 404. */

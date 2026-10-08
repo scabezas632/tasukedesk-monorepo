@@ -100,6 +100,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         messageCount: 1,
         subject: 'Factura duplicada', // ADR-0039: what the ticket is about, for the inbox
         excerpt: 'My invoice is wrong',
+        discard: null,
       });
       expect(rows[0]).toMatchObject({ id: second, subject: null, excerpt: 'My invoice is wrong' });
       expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
@@ -192,6 +193,135 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       it('answers nothing for a cursor whose id is not an id, never a fault', async () => {
         await seed({ minutes: 1 });
         expect(await page({ after: { createdAt: new Date(T0 + 3_600_000), id: 'not-a-uuid' } })).toEqual([]);
+      });
+    });
+
+    // A5: the inbox at scale. Each sort is a keyset of its own on values no write changes; walking a list a page at a time must show every ticket once, in its order.
+    describe('the sorts', () => {
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const walk = async (sort: 'newest' | 'oldest' | 'priority', size: number, extra: Partial<TicketListCriteria> = {}): Promise<string[]> => {
+        const seen: string[] = [];
+        let after: TicketListCriteria['after'];
+        for (let pages = 0; pages < 30; pages += 1) {
+          const rows = await world.reader.page({ scope: scopeOf(everyone), sort, limit: size, ...(after === undefined ? {} : { after }), ...extra });
+          seen.push(...rows.map((r) => r.id));
+          const last = rows[rows.length - 1];
+          if (rows.length < size || last === undefined) return seen;
+          after = { createdAt: last.createdAt, id: last.id, ...(sort === 'priority' ? { priorityRank: { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 }[last.priority] } : {}) };
+        }
+        throw new Error('the list never ends');
+      };
+      const seedMixed = async (): Promise<void> => {
+        const priorities = ['LOW', 'URGENT', 'NORMAL', 'HIGH', 'URGENT', 'LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+        for (const [index, priority] of priorities.entries()) await seed({ minutes: Math.floor(index / 2), priority, productId: index % 3 === 0 ? PRODUCT_B : PRODUCT_A }); // pairs share an instant: the id breaks the tie
+      };
+
+      it('lists newest first by default, oldest first for `oldest`, and URGENT to LOW (the newest first within each) for `priority`', async () => {
+        await seedMixed();
+        const all = await world.reader.page({ scope: scopeOf(everyone), limit: 50 });
+        const byNewest = [...all].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).map((r) => r.id);
+        expect(all.map((r) => r.id)).toEqual(byNewest);
+        expect((await world.reader.page({ scope: scopeOf(everyone), sort: 'newest', limit: 50 })).map((r) => r.id)).toEqual(byNewest);
+        expect((await world.reader.page({ scope: scopeOf(everyone), sort: 'oldest', limit: 50 })).map((r) => r.id)).toEqual([...byNewest].reverse());
+        const byPriority = await world.reader.page({ scope: scopeOf(everyone), sort: 'priority', limit: 50 });
+        expect(byPriority.map((r) => r.priority)).toEqual(['URGENT', 'URGENT', 'URGENT', 'HIGH', 'HIGH', 'NORMAL', 'NORMAL', 'LOW', 'LOW']);
+        for (const priority of ['URGENT', 'HIGH', 'NORMAL', 'LOW']) {
+          const within = byPriority.filter((r) => r.priority === priority).map((r) => r.id);
+          expect(within).toEqual(byNewest.filter((id) => within.includes(id)));
+        }
+      });
+
+      it.each(['newest', 'oldest', 'priority'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once, whatever the size of the page', async (sort) => {
+        await seedMixed();
+        const all = (await world.reader.page({ scope: scopeOf(everyone), sort, limit: 50 })).map((r) => r.id);
+        expect(all).toHaveLength(9);
+        for (const size of [1, 2, 4]) expect(await walk(sort, size)).toEqual(all);
+      });
+
+      it('never widens the scope, whatever the sort and the cursor', async () => {
+        await seedMixed();
+        const onlyA = agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]);
+        for (const sort of ['newest', 'oldest', 'priority'] as const) {
+          const rows = await world.reader.page({ scope: scopeOf(onlyA), sort, limit: 50, after: { createdAt: new Date(T0 + 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff', ...(sort === 'priority' ? { priorityRank: 0 } : {}) } });
+          expect(rows.every((r) => r.productId === PRODUCT_A)).toBe(true);
+        }
+      });
+
+      it('answers nothing for a cursor whose id is not an id, under any sort', async () => {
+        await seed();
+        for (const sort of ['newest', 'oldest', 'priority'] as const) expect(await world.reader.page({ scope: scopeOf(everyone), sort, limit: 5, after: { createdAt: new Date(T0), id: 'nope', priorityRank: 1 } })).toEqual([]);
+      });
+    });
+
+    describe('the new filters: the exact number, the priority and the topic', () => {
+      const TOPIC_1 = '00000000-0000-7000-8000-0000000000f1';
+      const TOPIC_2 = '00000000-0000-7000-8000-0000000000f2';
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const numberOf = async (id: string): Promise<string> => (await world.tickets.findById(id)).unwrap().number;
+      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> => (await world.reader.page({ scope: scopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
+
+      it('finds the ticket of an exact number, and only if the scope lets it through', async () => {
+        const [a, b] = [await seed({ ownerTeamId: TEAM_1 }), await seed({ ownerTeamId: TEAM_2 })];
+        expect(await ids({ number: await numberOf(a) })).toEqual([a]);
+        expect(await ids({ number: await numberOf(b) }, agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual([]);
+        expect(await ids({ number: 'IBU-99999' })).toEqual([]);
+        expect(await ids({ number: 'IBU-1' })).not.toContain(b); // exact: IBU-1 is not a prefix match of IBU-10
+      });
+
+      it('narrows by priority and by topic, and by both, never widening the scope', async () => {
+        const [urgent1, urgent2, normal1, normal2] = [
+          await seed({ priority: 'URGENT', topicId: TOPIC_1 }),
+          await seed({ priority: 'URGENT', topicId: TOPIC_2 }),
+          await seed({ priority: 'NORMAL', topicId: TOPIC_1 }),
+          await seed({ priority: 'NORMAL', topicId: null }),
+        ];
+        expect(new Set(await ids({ priority: 'URGENT' }))).toEqual(new Set([urgent1, urgent2]));
+        expect(new Set(await ids({ topicId: TOPIC_1 }))).toEqual(new Set([urgent1, normal1]));
+        expect(await ids({ priority: 'NORMAL', topicId: TOPIC_1 })).toEqual([normal1]);
+        expect(new Set(await ids({ priority: 'NORMAL' }))).toEqual(new Set([normal1, normal2]));
+        expect(await ids({ topicId: TOPIC_1 }, agent([], []))).toEqual([]);
+        expect(await ids({ topicId: 'billing' })).toEqual([]); // not an id: nothing, never a fault
+      });
+    });
+
+    describe('the discarded tickets (ADR-0024): listed when asked for, with the same scope, and never in the normal list', () => {
+      const gone = (statusCategory: 'NEW' | 'OPEN', reason: 'SPAM' | 'AUTOMATED' = 'SPAM') =>
+        ({ state: { type: 'DISCARDED', reason, discardedAt: new Date(T0 + 3_600_000), previous: { statusId: STATUS_NEW, statusCategory, workflowVersion: 1 } } }) as const;
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+
+      it('lists them with why and when and with the place they had, and the normal list shows none of them', async () => {
+        const [normal, discarded] = [await seed({ minutes: 1 }), await seed({ minutes: 2, ...gone('OPEN', 'AUTOMATED') })];
+        const rows = await world.reader.page({ scope: scopeOf(everyone), discarded: true, limit: 50 });
+        expect(rows.map((r) => r.id)).toEqual([discarded]);
+        expect(rows[0]).toMatchObject({ statusId: STATUS_NEW, statusCategory: 'OPEN', discard: { reason: 'AUTOMATED', discardedAt: new Date(T0 + 3_600_000) } });
+        const normalRows = await world.reader.page({ scope: scopeOf(everyone), limit: 50 });
+        expect(normalRows.map((r) => r.id)).toEqual([normal]);
+        expect(normalRows[0]?.discard).toBeNull();
+      });
+
+      it('has the visibility of the other tickets: the scope of an agent, of a supervisor, and nothing for a triage ticket', async () => {
+        const [a1, a2, b1] = [await seed({ ownerTeamId: TEAM_1, ...gone('NEW') }), await seed({ ownerTeamId: TEAM_2, ...gone('NEW') }), await seed({ productId: PRODUCT_B, ...gone('NEW') })];
+        await seed({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
+        const ofIds = async (actor: ActorRef) => new Set((await world.reader.page({ scope: scopeOf(actor), discarded: true, limit: 50 })).map((r) => r.id));
+        expect(await ofIds(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual(new Set([a1]));
+        expect(await ofIds(agent([role(PRODUCT_A, 'SUPERVISOR')], []))).toEqual(new Set([a1, a2]));
+        expect(await ofIds(everyone)).toEqual(new Set([a1, a2, b1]));
+        expect(await ofIds(agent([], [TEAM_1]))).toEqual(new Set());
+      });
+
+      it('takes the sorts, the filters and the pages, reading the category the ticket had', async () => {
+        const [low, urgent, other] = [
+          await seed({ minutes: 1, priority: 'LOW', ...gone('NEW') }),
+          await seed({ minutes: 2, priority: 'URGENT', ...gone('OPEN') }),
+          await seed({ minutes: 3, priority: 'LOW', ...gone('NEW') }),
+        ];
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => (await world.reader.page({ scope: scopeOf(everyone), discarded: true, limit: 50, ...criteria })).map((r) => r.id);
+        expect(await ofIds({ sort: 'priority' })).toEqual([urgent, other, low]);
+        expect(await ofIds({ sort: 'oldest' })).toEqual([low, urgent, other]);
+        expect(await ofIds({ statusCategory: 'OPEN' })).toEqual([urgent]);
+        expect(await ofIds({ statusCategory: 'NEW' })).toEqual([other, low]);
+        expect(await ofIds({ limit: 2 })).toEqual([other, urgent]);
+        expect(await ofIds({ limit: 2, after: { createdAt: new Date(T0 + 2 * 60_000), id: urgent } })).toEqual([low]);
       });
     });
 

@@ -3,11 +3,16 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { PRIORITY_RANK, isTicketPriority } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
-import { decodeTicketCursor, encodeTicketCursor } from './ticket-cursor.js';
-import type { TicketCursor } from './ticket-cursor.js';
+import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
+import type { TicketCursor, TicketSort } from './ticket-cursor.js';
+
+/** A ticket number as people write it: the prefix in capitals, a dash, the sequence without zeros in front. */
+const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
+type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number };
 
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;
@@ -21,6 +26,14 @@ export interface ListTicketsQuery {
   readonly statusCategory?: string;
   /** An agent's id, `me` (the agent who asks: the personal inbox) or `unassigned` (the queue nobody has taken). */
   readonly assignee?: string;
+  /** `newest` (the default), `oldest` or `priority` (URGENT first, the newest first within each). Each has cursors of its own. */
+  readonly sort?: string;
+  /** The exact number people use (`IBU-1042`, in capitals). */
+  readonly number?: string;
+  readonly priority?: string;
+  readonly topicId?: string;
+  /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. */
+  readonly discarded?: boolean;
   /** Tickets per page, from 1 to 100; 25 when it is not given. */
   readonly limit?: number;
   /** Where the previous page ended: the `nextCursor` it answered. */
@@ -50,6 +63,9 @@ export function pageOf(query: { readonly limit?: number; readonly cursor?: strin
  * read, so nothing is filtered afterwards and a page cannot leak by being short. The filters only take tickets away from that. The pages are keyset
  * pages on `(createdAt, id)`, which no write changes, so a ticket that is assigned or answered between two pages does not move them. A page is
  * at most 100 tickets and it asks the store for one more than it shows, to know whether there is a next page. It writes nothing.
+ *
+ * The order is `sort` (A5): `newest` by default, `oldest`, or `priority`; each is its own keyset and its cursor carries it, so a cursor of one sort is refused under another. The
+ * exact `number`, the `priority` and the `topic` only take tickets away; `discarded` lists the discarded tickets instead (ADR-0024), with the same scope.
  */
 export class ListTickets {
   constructor(
@@ -68,13 +84,29 @@ export class ListTickets {
     const rows = await this.reader.page({ ...rest, scope, limit: limit + 1 });
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
-    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.createdAt, id: last.id }) : null });
+    const sort = rest.sort ?? 'newest';
+    return Ok({
+      items,
+      nextCursor:
+        rows.length > limit && last !== undefined
+          ? encodeListCursor({ sort, createdAt: last.createdAt, id: last.id, ...(sort === 'priority' ? { priorityRank: PRIORITY_RANK[last.priority] } : {}) })
+          : null,
+    });
   }
 
   private criteriaOf(query: ListTicketsQuery, agentId: string): Result<Omit<TicketListCriteria, 'scope'>, InvalidTicketQueryError> {
-    const paged = pageOf(query);
+    if (query.sort !== undefined && !isTicketSort(query.sort)) return Err(new InvalidTicketQueryError('sort'));
+    const sort: TicketSort = (query.sort ?? 'newest');
+    const paged = pageOf(query.limit === undefined ? {} : { limit: query.limit });
     if (paged.isErr()) return paged;
-    const { limit, after } = paged.unwrap();
+    const { limit } = paged.unwrap();
+    let after: ListCursorWithRank | undefined;
+    if (query.cursor !== undefined) {
+      const cursor = decodeListCursor(query.cursor);
+      if (cursor.isNone() || cursor.unwrap().sort !== sort) return Err(new InvalidTicketQueryError('cursor')); // a cursor of another sort is not this list's
+      const { createdAt, id, priorityRank } = cursor.unwrap();
+      after = { createdAt, id, ...(priorityRank === undefined ? {} : { priorityRank }) };
+    }
     const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
     if (query.productId !== undefined && productId === undefined) return Err(new InvalidTicketQueryError('productId'));
     const ownerTeamId = query.ownerTeamId === undefined ? undefined : canonicalUuid(query.ownerTeamId);
@@ -82,14 +114,23 @@ export class ListTickets {
     if (query.statusCategory !== undefined && !isStatusCategory(query.statusCategory)) return Err(new InvalidTicketQueryError('statusCategory'));
     const assignee = query.assignee === undefined ? undefined : this.assigneeOf(query.assignee, agentId);
     if (query.assignee !== undefined && assignee === undefined) return Err(new InvalidTicketQueryError('assignee'));
+    if (query.number !== undefined && !TICKET_NUMBER.test(query.number)) return Err(new InvalidTicketQueryError('number'));
+    if (query.priority !== undefined && !isTicketPriority(query.priority)) return Err(new InvalidTicketQueryError('priority'));
+    const topicId = query.topicId === undefined ? undefined : canonicalUuid(query.topicId);
+    if (query.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketQueryError('topicId'));
 
     return Ok({
       limit,
+      sort,
       ...(after === undefined ? {} : { after }),
       ...(productId === undefined ? {} : { productId }),
       ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
       ...(query.statusCategory === undefined ? {} : { statusCategory: query.statusCategory }),
       ...(assignee === undefined ? {} : { assignee }),
+      ...(query.number === undefined ? {} : { number: query.number }),
+      ...(query.priority === undefined ? {} : { priority: query.priority }),
+      ...(topicId === undefined ? {} : { topicId }),
+      ...(query.discarded === true ? { discarded: true } : {}),
     });
   }
 

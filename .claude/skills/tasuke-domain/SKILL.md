@@ -219,7 +219,7 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   the product's default `NEW` on the current workflow version when that status was archived meanwhile (ADR-0027).
 - **`ListTickets`** (`GET /v1/tickets`): the visibility of `GetTicket` expressed as data (`TicketVisibilityScope`), applied inside
   the query and checked against `TicketAccessPolicy.viewerOf` by a parity test; discarded tickets are left out. Filters: product,
-  owner team, status category (never a status name), assignee (`me`, `unassigned` or an id). Keyset pagination on `(createdAt, _id)` descending with an opaque unsigned cursor, 25 per page (1 to 100), one row
+  owner team, status category (never a status name), assignee (`me`, `unassigned` or an id). Keyset pagination (sort `newest` by default, `oldest`, `priority` = URGENT first via the stored `priorityRank`; one cursor per sort, a cursor of another sort is a 422; filters also by exact `number`, `priority`, `topicId`; `discarded=true` lists discarded tickets with `discard {reason, discardedAt}`) on `(createdAt, _id)` with an opaque unsigned cursor, 25 per page (1 to 100), one row
   more than asked to know if there is a next page. Whoever has no scope gets `TICKET_LIST_NOT_ALLOWED`; a bad filter, size or cursor
   is `INVALID_TICKET_QUERY` naming the field only.
 - **HTTP**: `GET /v1/tickets`, `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions`, `POST /v1/tickets/:id/discard`,

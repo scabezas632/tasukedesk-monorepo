@@ -180,7 +180,7 @@ export type TicketAssignment = z.infer<typeof ticketAssignmentSchema>;
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
  * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
  * see, which the API decides. A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not
- * given). The order is fixed (newest first) and `cursor` is whatever the previous page answered as `nextCursor`. STRICT: a parameter
+ * given). The order is `sort` (newest first by default) and `cursor` is whatever the previous page answered as `nextCursor`, for the same sort. STRICT: a parameter
  * nobody declared is refused, not ignored.
  */
 export const listTicketsQuerySchema = z.strictObject({
@@ -188,6 +188,20 @@ export const listTicketsQuerySchema = z.strictObject({
   ownerTeamId: id.optional(),
   statusCategory: statusCategory.optional(),
   assignee: z.union([id, z.literal('me'), z.literal('unassigned')]).optional(),
+  /**
+   * The order of the list. `newest` (the default) and `oldest` are by creation; `priority` is URGENT, HIGH, NORMAL, LOW and the newest first within each. Each sort has
+   * cursors of its own: a `cursor` from one sort is refused under another (422 `INVALID_TICKET_QUERY`). SLA is not a sort yet (Phase 4).
+   */
+  sort: z.enum(['newest', 'oldest', 'priority']).optional(),
+  /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
+  number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
+  priority: priority.optional(),
+  topicId: id.optional(),
+  /**
+   * `true` lists the discarded tickets instead of the ones in a workflow (ADR-0024: they are not in the normal list), with the same visibility rules. Each item says why and
+   * when it was discarded (`discard`). `false` is the normal list. A query string is text, so it is the word.
+   */
+  discarded: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().min(1).max(200).optional(),
 }); // no component of its own: the document expands the properties of a query schema into the parameters of the operation
@@ -217,6 +231,11 @@ export const ticketListItemSchema = z
     subject: subject.nullable(),
     /** The first characters of the first customer message (ADR-0039): what a list shows when there is no subject. */
     excerpt,
+    /**
+     * Why and when the ticket was discarded (ADR-0024), `null` for a ticket in a workflow. Only `discarded=true` lists discarded tickets; `statusId` and `statusCategory` are then
+     * the ones the ticket had when it was discarded, as in the agent view.
+     */
+    discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;

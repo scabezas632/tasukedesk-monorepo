@@ -13,7 +13,7 @@ import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain
 import { ListTickets } from '../list-tickets.js';
 import type { ListTicketsQuery } from '../list-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
-import { decodeTicketCursor, encodeTicketCursor } from '../ticket-cursor.js';
+import { decodeListCursor, encodeListCursor, encodeTicketCursor } from '../ticket-cursor.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -155,7 +155,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       for (let i = 0; i < 3; i += 1) await seed({ minutes: i });
       const page = expectOk(await run(ada, { limit: 2 }));
       const last = page.items[1]!;
-      expect(decodeTicketCursor(page.nextCursor as string).unwrap()).toEqual({ createdAt: last.createdAt, id: last.id });
+      expect(decodeListCursor(page.nextCursor as string).unwrap()).toEqual({ sort: 'newest', createdAt: last.createdAt, id: last.id });
     });
 
     it('ask the store for one ticket more than they show, to know whether there is a next page: never everything', async () => {
@@ -182,6 +182,161 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       const mine = await seed();
       const farFuture = encodeTicketCursor({ createdAt: new Date(T0 + 365 * 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff' });
       expect(expectOk(await run(ada, { cursor: farFuture })).items.map((i) => i.id)).toEqual([mine]);
+    });
+  });
+
+  // A5: the inbox at scale. Each sort is its own keyset with its own cursor; the filters only take tickets away; discarded tickets are listed only when asked for.
+  describe('the sorts', () => {
+    const everyone = supervisor;
+    const seedPriorities = async (): Promise<{ lowOld: string; urgentOld: string; urgentNew: string; highMid: string; normal: string }> => ({
+      lowOld: await seed({ minutes: 1, priority: 'LOW' }),
+      urgentOld: await seed({ minutes: 2, priority: 'URGENT' }),
+      highMid: await seed({ minutes: 3, priority: 'HIGH' }),
+      normal: await seed({ minutes: 4, priority: 'NORMAL' }),
+      urgentNew: await seed({ minutes: 5, priority: 'URGENT' }),
+    });
+    const idsOf = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => expectOk(await run(everyone, query)).items.map((i) => i.id);
+    /** Reads the whole list a page at a time, following the cursor of each page, and answers the ids in the order they came. */
+    const walk = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < 20; pages += 1) {
+        const page = expectOk(await run(everyone, { ...query, limit: 2, ...(cursor === undefined ? {} : { cursor }) }));
+        seen.push(...page.items.map((i) => i.id));
+        if (page.nextCursor === null) return seen;
+        cursor = page.nextCursor;
+      }
+      throw new Error('the list never ends');
+    };
+
+    it('is newest first by default and when asked, oldest first for `oldest`', async () => {
+      const [a, b, c] = [await seed({ minutes: 1 }), await seed({ minutes: 2 }), await seed({ minutes: 3 })];
+      expect(await idsOf({})).toEqual([c, b, a]);
+      expect(await idsOf({ sort: 'newest' })).toEqual([c, b, a]);
+      expect(await idsOf({ sort: 'oldest' })).toEqual([a, b, c]);
+    });
+
+    it('puts URGENT first and LOW last by `priority`, the newest first within each priority', async () => {
+      const t = await seedPriorities();
+      expect(await idsOf({ sort: 'priority' })).toEqual([t.urgentNew, t.urgentOld, t.highMid, t.normal, t.lowOld]);
+    });
+
+    it.each(['newest', 'oldest', 'priority'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once', async (sort) => {
+      await seedPriorities();
+      await seed({ minutes: 3, priority: 'URGENT' }); // the same instant as another ticket: the id breaks the tie
+      const all = await idsOf({ sort, limit: 100 });
+      expect(await walk({ sort })).toEqual(all);
+      expect(new Set(all).size).toBe(6);
+    });
+
+    it('names where a page ends by the sort it was asked in', async () => {
+      await seedPriorities();
+      const first = expectOk(await run(everyone, { sort: 'priority', limit: 1 }));
+      expect(decodeListCursor(first.nextCursor as string).unwrap()).toMatchObject({ sort: 'priority', id: first.items[0]?.id, priorityRank: 0 });
+      expect(decodeListCursor(expectOk(await run(everyone, { sort: 'oldest', limit: 1 })).nextCursor as string).unwrap()).toMatchObject({ sort: 'oldest' });
+    });
+
+    it.each([
+      ['newest', 'oldest'],
+      ['oldest', 'priority'],
+      ['priority', 'newest'],
+    ] as const)('refuses a cursor of %s under %s, reading nothing', async (made, asked) => {
+      await seedPriorities();
+      const cursor = expectOk(await run(everyone, { sort: made, limit: 1 })).nextCursor as string;
+      const read = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(everyone, { sort: asked, cursor }), InvalidTicketQueryError).field).toBe('cursor');
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('reads the cursor of the plain list as one of `newest`, and refuses it under another sort', async () => {
+      await seed();
+      const plain = encodeTicketCursor({ createdAt: new Date(T0 + 3_600_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff' });
+      expectOk(await run(everyone, { cursor: plain }));
+      expect(expectErr(await run(everyone, { sort: 'oldest', cursor: plain }), InvalidTicketQueryError).field).toBe('cursor');
+    });
+
+    it('does not let a cursor of one\'s own widen what the agent sees, under any sort', async () => {
+      await seed({ ownerTeamId: OTHER_TEAM, priority: 'URGENT' });
+      const mine = await seed({ priority: 'LOW' });
+      const own = { createdAt: new Date(T0 + 365 * 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff' };
+      expect(expectOk(await run(ada, { sort: 'oldest', cursor: encodeListCursor({ sort: 'oldest', ...own }) })).items).toEqual([]);
+      expect(expectOk(await run(ada, { sort: 'priority', cursor: encodeListCursor({ sort: 'priority', priorityRank: 0, ...own }) })).items.map((i) => i.id)).toEqual([mine]);
+    });
+
+    it('refuses a sort that is not one, reading nothing', async () => {
+      const read = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(ada, { sort: 'sla' }), InvalidTicketQueryError).field).toBe('sort');
+      expect(read).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the new filters', () => {
+    const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+    const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000f2';
+
+    it('hands them to the query as asked: the exact number, the priority, the topic', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      await run(supervisor, { number: 'IBU-1042', priority: 'URGENT', topicId: TOPIC.toUpperCase() });
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ number: 'IBU-1042', priority: 'URGENT', topicId: TOPIC, sort: 'newest' });
+    });
+
+    it('finds the ticket of an exact number only if the agent may see it', async () => {
+      const [mine, theirs] = [await seed(), await seed({ ownerTeamId: OTHER_TEAM })]; // IBU-1 and IBU-2
+      const numberOf = (id: string): string => tickets.snapshots().find((s) => s.id === id)?.number as string;
+      expect(expectOk(await run(ada, { number: numberOf(mine) })).items.map((i) => i.id)).toEqual([mine]);
+      expect(expectOk(await run(ada, { number: numberOf(theirs) })).items).toEqual([]); // not theirs to see: the same answer as a number that does not exist
+      expect(expectOk(await run(supervisor, { number: numberOf(theirs) })).items.map((i) => i.id)).toEqual([theirs]);
+      expect(expectOk(await run(supervisor, { number: 'IBU-999' })).items).toEqual([]);
+    });
+
+    it('narrows by priority and by topic', async () => {
+      const [urgent, topical] = [await seed({ priority: 'URGENT' }), await seed({ topicId: TOPIC })];
+      await seed({ topicId: OTHER_TOPIC });
+      expect(expectOk(await run(ada, { priority: 'URGENT' })).items.map((i) => i.id)).toEqual([urgent]);
+      expect(expectOk(await run(ada, { topicId: TOPIC })).items.map((i) => i.id)).toEqual([topical]);
+    });
+
+    it.each([
+      ['a number that is not a ticket number', { number: '1042' }, 'number'],
+      ['a number in lower case', { number: 'ibu-1042' }, 'number'],
+      ['a priority outside the four', { priority: 'CRITICAL' }, 'priority'],
+      ['a topic that is not an id', { topicId: 'billing' }, 'topicId'],
+    ])('refuses %s, reading nothing', async (_, query, field) => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the discarded tickets (ADR-0024: not in the normal list; listed when asked for, with the same visibility)', () => {
+    const DISCARDED_AT = new Date('2026-06-02T09:00:00.000Z');
+    const discarded = (statusCategory: 'NEW' | 'OPEN' = 'NEW') => ({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: DISCARDED_AT, previous: { statusId: STATUS, statusCategory, workflowVersion: 1 } } }) as const;
+
+    it('lists them only when asked, saying why and when, and with the status they had; the normal list never shows them', async () => {
+      const [normal, gone] = [await seed(), await seed(discarded())];
+      expect(expectOk(await run(ada)).items.map((i) => i.id)).toEqual([normal]);
+      expect(expectOk(await run(ada, { discarded: false })).items.map((i) => i.id)).toEqual([normal]);
+      const page = expectOk(await run(ada, { discarded: true }));
+      expect(page.items.map((i) => i.id)).toEqual([gone]);
+      expect(page.items[0]).toMatchObject({ statusId: STATUS, statusCategory: 'NEW', discard: { reason: 'SPAM', discardedAt: DISCARDED_AT } });
+      expect(expectOk(await run(ada)).items[0]?.discard).toBeNull();
+    });
+
+    it('has the visibility of tickets: an agent sees the discarded tickets of their teams, a supervisor all of their products, nobody else\'s', async () => {
+      const [mine, theirs, elsewhere] = [await seed(discarded()), await seed({ ...discarded(), ownerTeamId: OTHER_TEAM }), await seed({ ...discarded(), productId: OTHER_PRODUCT })];
+      expect(expectOk(await run(ada, { discarded: true })).items.map((i) => i.id)).toEqual([mine]);
+      expect(new Set(expectOk(await run(supervisor, { discarded: true })).items.map((i) => i.id))).toEqual(new Set([mine, theirs]));
+      expect(elsewhere).not.toBe(mine);
+      expect(expectOk(await run(agent(ADA, null, [TEAM]), { discarded: true }))).toEqual({ items: [], nextCursor: null });
+    });
+
+    it('takes the sorts, the filters and the pages too', async () => {
+      const [first, second, third] = [await seed({ minutes: 1, priority: 'LOW', ...discarded() }), await seed({ minutes: 2, priority: 'URGENT', ...discarded('OPEN') }), await seed({ minutes: 3, priority: 'LOW', ...discarded() })];
+      expect(expectOk(await run(ada, { discarded: true, sort: 'priority' })).items.map((i) => i.id)).toEqual([second, third, first]);
+      expect(expectOk(await run(ada, { discarded: true, statusCategory: 'OPEN' })).items.map((i) => i.id)).toEqual([second]); // the category it had
+      const page = expectOk(await run(ada, { discarded: true, limit: 2 }));
+      expect(page.items.map((i) => i.id)).toEqual([third, second]);
+      expect(expectOk(await run(ada, { discarded: true, limit: 2, cursor: page.nextCursor as string })).items.map((i) => i.id)).toEqual([first]);
     });
   });
 
