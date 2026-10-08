@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { capabilitiesOf } from '../../../utils/ticket-capabilities';
+import TicketActions from '../TicketActions.vue';
+import { NOW, ticket } from './fixtures';
+
+const me = { kind: 'AGENT' as const, id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' as const }], teamIds: ['team1'] };
+const moves = [
+  { statusId: 's-prog', name: 'En progreso', category: 'OPEN' },
+  { statusId: 's-wait', name: 'Esperando cliente', category: 'WAITING_CUSTOMER' },
+];
+
+function actions(ticketOverrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) {
+  const t = ticket(ticketOverrides);
+  return mount(TicketActions, {
+    props: { ticket: t, now: NOW, capabilities: capabilitiesOf(me, t), moves, blocked: {}, assignTargets: [{ id: 'a1', displayName: 'Ada Agent', active: true }], busy: false, ...props },
+    attachTo: document.body,
+  });
+}
+
+describe('the priority', () => {
+  it('is a select with the four priorities, the current one chosen, that asks to change when it does', async () => {
+    const wrapper = actions();
+    const select = wrapper.get('#ticket-priority');
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Urgente', 'Alta', 'Normal', 'Baja']);
+    expect((select.element as HTMLSelectElement).value).toBe('HIGH');
+    await select.setValue('URGENT');
+    expect(wrapper.emitted('change-priority')).toEqual([['URGENT']]);
+    wrapper.unmount();
+  });
+
+  it('is only read, not changed, by someone who cannot edit the ticket', () => {
+    const wrapper = actions({}, { capabilities: { ...capabilitiesOf(me, ticket()), edit: false } });
+    expect(wrapper.find('#ticket-priority').exists()).toBe(false);
+    expect(wrapper.get('[data-part="priority-read"]').text()).toContain('Alta');
+    wrapper.unmount();
+  });
+});
+
+describe('the moves from the workflow of the ticket', () => {
+  it('are buttons named by where they go, with their category, that ask for the move when pressed', async () => {
+    const wrapper = actions();
+    const buttons = wrapper.findAll('[data-part="move"]');
+    expect(buttons.map((b) => b.text())).toEqual(['En progreso', 'Esperando cliente']);
+    await buttons[1]!.trigger('click');
+    expect(wrapper.emitted('transition')).toEqual([['s-wait']]);
+    wrapper.unmount();
+  });
+
+  it('show a refused move blocked, hatched, with the reason in words, and do not ask for it again', async () => {
+    const wrapper = actions({}, { blocked: { 's-wait': 'TRANSITION_NOT_ALLOWED' } });
+    const blocked = wrapper.findAll('[data-part="move"]')[1]!;
+    expect(blocked.classes()).toContain('btn--blocked');
+    expect(blocked.attributes('aria-disabled')).toBe('true');
+    expect(blocked.text()).toContain('No puedes hacer este cambio');
+    await blocked.trigger('click');
+    expect(wrapper.emitted('transition')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('say so when the status has no way out', () => {
+    const wrapper = actions({}, { moves: [] });
+    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Este estado no tiene cambios disponibles');
+    wrapper.unmount();
+  });
+
+  it('are not offered on a ticket that cannot be changed', () => {
+    const wrapper = actions({}, { capabilities: { ...capabilitiesOf(me, ticket()), transition: false } });
+    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('the assignee', () => {
+  it('is taken with one button when the agent can only take it for themselves', async () => {
+    const wrapper = actions({ assigneeId: null });
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
+    await wrapper.get('[data-part="take"]').trigger('click');
+    expect(wrapper.emitted('assign')).toEqual([['a1']]);
+    wrapper.unmount();
+  });
+
+  it('is not offered again to who already has the ticket', () => {
+    expect(actions({ assigneeId: 'a1' }).find('[data-part="take"]').exists()).toBe(false);
+  });
+
+  it('is chosen from the members when the agent can give the ticket to anyone', async () => {
+    const wrapper = actions({ assigneeId: 'a2' }, { assignTargets: [{ id: 'a1', displayName: 'Ada Agent', active: true }, { id: 'a2', displayName: 'Bruno Baja', active: true }] });
+    const select = wrapper.get('#ticket-assignee');
+    expect(select.findAll('option').map((o) => o.text())).toEqual(['Ada Agent', 'Bruno Baja']);
+    await select.setValue('a1');
+    expect(wrapper.emitted('assign')).toEqual([['a1']]);
+    wrapper.unmount();
+  });
+
+  it('offers nothing when the agent cannot give the ticket to anyone', () => {
+    const wrapper = actions({ assigneeId: 'a2' }, { assignTargets: [] });
+    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
+    expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('discarding', () => {
+  const discardable = { statusCategory: 'NEW' as const };
+
+  it('asks for a reason and confirms before it discards, saying the customer is not told', async () => {
+    const wrapper = actions(discardable);
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    const dialog = wrapper.get('dialog');
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    expect(dialog.text()).toContain('El cliente no recibe aviso');
+    await dialog.get('select').setValue('SPAM');
+    await dialog.get('[data-part="confirm-discard"]').trigger('click');
+    expect(wrapper.emitted('discard')).toEqual([['SPAM']]);
+    wrapper.unmount();
+  });
+
+  it('can be thought over: cancelling discards nothing', async () => {
+    const wrapper = actions(discardable);
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    await wrapper.get('dialog [data-part="cancel-discard"]').trigger('click');
+    expect(wrapper.emitted('discard')).toBeUndefined();
+    expect((wrapper.get('dialog').element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is not offered on a ticket that is already past new', () => {
+    expect(actions({ statusCategory: 'OPEN' }).find('[data-part="discard"]').exists()).toBe(false);
+  });
+});
+
+describe('restoring', () => {
+  const discarded = (discardedAt: string) => ({ discard: { reason: 'SPAM' as const, discardedAt } });
+
+  it('is offered on a discarded ticket inside its 30 days, and is all that is offered', async () => {
+    const wrapper = actions(discarded('2026-10-01T09:00:00.000Z'));
+    await wrapper.get('[data-part="restore"]').trigger('click');
+    expect(wrapper.emitted('restore')).toHaveLength(1);
+    expect(wrapper.find('#ticket-priority').exists()).toBe(false);
+    expect(wrapper.find('[data-part="move"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is not offered once the window is over: the API would refuse it', () => {
+    expect(actions(discarded('2026-08-01T09:00:00.000Z')).find('[data-part="restore"]').exists()).toBe(false);
+  });
+});

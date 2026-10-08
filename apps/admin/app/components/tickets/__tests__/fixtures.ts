@@ -1,0 +1,47 @@
+import type { AgentTicketView } from '@tasuke/sdk';
+import { createLookup } from '../../../utils/directory';
+
+export const NOW = Date.parse('2026-10-08T12:00:00.000Z');
+
+export const lookup = createLookup({
+  defaultNewStatusId: 's-new',
+  statuses: [
+    { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+    { id: 's-prog', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null },
+  ],
+  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p' }],
+  teams: [{ id: 'team1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: ['a1', 'a2'], productId: 'p' }],
+  agents: [
+    { id: 'a1', displayName: 'Ada Agent', active: true },
+    { id: 'a2', displayName: 'Bruno Baja', active: true },
+  ],
+  companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+});
+
+export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketView => ({
+  id: 'tk1',
+  number: 'IBU-1042',
+  productId: 'p',
+  ownerTeamId: 'team1',
+  priority: 'HIGH',
+  source: 'WEB',
+  statusId: 's-new',
+  statusCategory: 'NEW',
+  topicId: 't1',
+  assigneeId: 'a1',
+  subject: 'No puedo entrar al panel',
+  excerpt: 'Hola, desde ayer no puedo iniciar sesión',
+  contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1' },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T11:00:00.000Z',
+  messageCount: 3,
+  discard: null,
+  workflowVersion: 2,
+  viewer: 'AGENT',
+  messages: [
+    { id: 'm1', author: { type: 'CONTACT', id: 'ct1' }, visibility: 'PUBLIC', body: 'Hola, desde ayer no puedo iniciar sesión', createdAt: '2026-10-08T08:00:00.000Z' },
+    { id: 'm2', author: { type: 'AGENT', id: 'a1' }, visibility: 'INTERNAL', body: 'Pedir logs antes de escalar', createdAt: '2026-10-08T09:00:00.000Z' },
+    { id: 'm3', author: { type: 'AGENT', id: 'a2' }, visibility: 'PUBLIC', body: 'Hola Jane, estamos revisándolo.', createdAt: '2026-10-08T10:00:00.000Z' },
+  ],
+  ...overrides,
+});

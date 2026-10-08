@@ -11,7 +11,7 @@
   },
   "errors": {
     "AUTHENTICATION_FAILED": "We could not sign you in. Check that your account is active and try again.",
-    "RATE_LIMITED": "Too many sign-in attempts.",
+    "RATE_LIMITED": "Too many attempts. Wait a moment and try again.",
     "retryAfter": "Try again in {seconds} s.",
     "IDENTITY_PROVIDER_UNAVAILABLE": "The identity provider is not available right now. Try again in a few minutes.",
     "AUTHENTICATION_NOT_CONFIGURED": "Sign-in is not configured in this environment.",
@@ -20,7 +20,25 @@
     "UNKNOWN": "Something went wrong. Try again.",
     "TICKET_NOT_FOUND": "The ticket does not exist or you do not have access to it.",
     "SESSION_ENDED": "Your session ended. Sign in again.",
-    "VALIDATION_FAILED": "Check the data: something is not valid."
+    "VALIDATION_FAILED": "Check the data: something is not valid.",
+    "TRANSITION_NOT_ALLOWED": "You cannot make this move: the workflow reserves it for another role, another team or whoever is assigned the ticket.",
+    "TRANSITION_VALIDATION_FAILED": "This move cannot be made now: a condition of the workflow is not met, for example there are open escalations.",
+    "INVALID_TRANSITION": "The workflow of this ticket no longer allows this move.",
+    "TICKET_LIST_NOT_ALLOWED": "You do not have access to the inbox of this product.",
+    "INVALID_TICKET_QUERY": "The filters are not valid. Clear them and try again.",
+    "NOTE_NOT_ALLOWED": "You cannot add notes to this ticket.",
+    "INVALID_MESSAGE_DATA": "The text is not valid: it cannot be empty or longer than 20,000 characters.",
+    "PRIORITY_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket can change its priority.",
+    "SUBJECT_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket can change its subject.",
+    "ASSIGNMENT_NOT_ALLOWED": "You cannot assign this ticket to that person. Reassigning to someone else needs a supervisor.",
+    "ASSIGNEE_NOT_IN_TEAM": "That person is not in the team that owns the ticket.",
+    "TICKET_DISCARD_NOT_ALLOWED": "Only the team that owns the ticket can discard or restore it.",
+    "TICKET_NOT_DISCARDABLE": "This ticket can no longer be discarded: only new tickets with no public reply.",
+    "TICKET_NOT_RESTORABLE": "This ticket can no longer be restored: more than 30 days have passed.",
+    "TICKET_NOT_MODIFIABLE": "This ticket is closed or discarded and takes no more changes.",
+    "SPLIT_NOT_ALLOWED": "You cannot split messages of this ticket.",
+    "MESSAGE_NOT_SPLITTABLE": "Only a public message written by the customer can be split.",
+    "MESSAGE_NOT_FOUND": "The message no longer exists."
   },
   "tickets": {
     "priority": {
@@ -76,13 +94,71 @@
       "ON_HOLD": "On hold",
       "SOLVED": "Solved",
       "CLOSED": "Closed"
+    },
+    "detail": {
+      "subject": "Subject",
+      "editSubject": "Edit subject",
+      "saveSubject": "Save subject",
+      "subjectHint": "Only the team sees it. Left empty, the start of the first message is shown.",
+      "contact": "Contact",
+      "topic": "Topic",
+      "team": "Team",
+      "assignee": "Assigned to",
+      "back": "Back to the inbox",
+      "previous": "Previous ticket",
+      "next": "Next ticket",
+      "loading": "Loading ticket…",
+      "label": "Open ticket",
+      "navigation": "Navigation between tickets"
+    },
+    "actions": {
+      "label": "Ticket actions",
+      "priority": "Priority",
+      "assignee": "Assigned to",
+      "take": "Take ticket",
+      "moveTo": "Move to",
+      "noMoves": "This status has no moves available.",
+      "discard": "Discard…",
+      "discardTitle": "Discard ticket",
+      "discardNote": "The customer is not told. You can restore it for 30 days.",
+      "discardReason": "Reason",
+      "discardChoose": "Choose a reason",
+      "discardConfirm": "Discard ticket",
+      "restore": "Restore ticket"
+    },
+    "message": {
+      "conversation": "Conversation",
+      "customer": "Customer message",
+      "reply": "Reply to the customer",
+      "public": "Public",
+      "customerOf": "Customer message from {author}",
+      "replyOf": "Reply to the customer by {author}",
+      "split": "Split into a new ticket",
+      "splitTitle": "Split message",
+      "splitText": "This customer message will be copied as the first message of a new ticket for the same contact. This ticket does not change.",
+      "splitConfirm": "Split into new ticket"
+    },
+    "composer": {
+      "hint": "Ctrl+Enter to add the note",
+      "submit": "Add note"
+    },
+    "toast": {
+      "noteAdded": "Note added",
+      "priorityChanged": "Priority changed",
+      "subjectChanged": "Subject updated",
+      "assigned": "Ticket assigned",
+      "moved": "Ticket moved to {status}",
+      "discarded": "Ticket discarded",
+      "restored": "Ticket restored",
+      "split": "Ticket {number} created"
     }
   },
   "common": {
     "close": "Close",
     "dismiss": "Dismiss notice",
     "loading": "Loading…",
-    "retry": "Try again"
+    "retry": "Try again",
+    "cancel": "Cancel"
   },
   "shell": {
     "nav": {
