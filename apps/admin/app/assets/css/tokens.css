@@ -1,0 +1,83 @@
+/*
+ * Design tokens of the admin panel. The world: a navy shell on a cool tinted ground, white work surfaces, graphite ink.
+ * The four-step triage scale is reserved for priority: it is never a button, a status or an ornament. Action color is navy.
+ */
+:root {
+  /* Shell, ground and work surfaces */
+  --color-rail: #1e3a8a;
+  --color-rail-ink: #ffffff;
+  --color-rail-muted: #c7d2fe; /* 7.6:1 on the rail */
+  --color-rail-hover: rgb(255 255 255 / 0.12);
+  --color-ground: #edf1f7;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f5f7fb;
+  --color-line: #d5dce8;
+  --color-line-strong: #76839a; /* 3.9:1 on white: the edge of a control */
+  --color-ink: #111827;
+  --color-ink-muted: #4b5563; /* 7.6:1 on white, 6.7:1 on the ground */
+
+  /* Action: navy, only on what can be pressed */
+  --color-action: #1e3a8a;
+  --color-action-hover: #172e6e;
+  --color-action-ink: #ffffff;
+  --color-focus: #1e3a8a;
+
+  /* Triage scale: priority only. White on URG is 4.83:1; graphite on the other three is 7.06, 10.6 and 4.82:1. */
+  --triage-urgent: #d92d20;
+  --triage-urgent-ink: #ffffff;
+  --triage-high: #ff7d61;
+  --triage-high-ink: #111827;
+  --triage-normal: #fbbf24;
+  --triage-normal-ink: #111827;
+  --triage-low: #3b82f6;
+  --triage-low-ink: #111827;
+
+  /* Internal notes: a warm grey with a hatched edge, never a triage color */
+  --note-bg: #efeae3;
+  --note-line: #7a6e60;
+  --note-ink: #111827;
+
+  /* Refusals and blocked states: a hatch and words, never color alone */
+  --hatch-ink: rgb(17 24 39 / 0.16);
+  --hatch: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch-ink) 5px 6px);
+  --blocked-bg: #f3f4f6;
+
+  /* Type */
+  --font-ui: 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-band: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --leading-tight: 1.25;
+  --leading-body: 1.5;
+
+  /* Spacing rhythm (4 px) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shape and depth */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --shadow-pop: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12);
+  --focus-ring: 3px solid var(--color-focus);
+  --focus-offset: 2px;
+
+  /* Layout */
+  --rail-width: 13rem;
+  --detail-width: 28.75rem;
+  --band-width: 4rem;
+  --tap: 2.75rem; /* the smallest touch target (WCAG 2.2 AA asks 24 px; phones deserve more) */
+
+  /* Motion: short, only for panes and toasts, and the band's repaint */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-quick: 150ms;
+  --motion-pane: 180ms;
+}

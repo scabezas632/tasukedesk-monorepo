@@ -1,0 +1,44 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLocale } from '../../../test-support/setup';
+import InternalNote from '../InternalNote.vue';
+
+const props = { author: 'Ada Playwright', createdAt: '2026-10-08T12:00:00.000Z', body: 'Pedir logs al cliente\nantes de escalar' };
+
+afterEach(() => setLocale('es'));
+
+describe('the internal note surface', () => {
+  it('says out loud that it does not reach the customer', () => {
+    const wrapper = mount(InternalNote, { props });
+    expect(wrapper.get('[data-part="notice"]').text()).toBe('No sale al cliente');
+    expect(wrapper.get('[data-part="label"]').text()).toBe('Nota interna');
+  });
+
+  it('says it in English too', () => {
+    setLocale('en');
+    const wrapper = mount(InternalNote, { props });
+    expect(wrapper.get('[data-part="notice"]').text()).toBe('Does not reach the customer');
+  });
+
+  it('shows who wrote it and when, with a machine-readable time', () => {
+    const wrapper = mount(InternalNote, { props });
+    expect(wrapper.get('[data-part="author"]').text()).toBe('Ada Playwright');
+    expect(wrapper.get('time').attributes('datetime')).toBe('2026-10-08T12:00:00.000Z');
+  });
+
+  it('keeps the body as text, line breaks included, and never as markup', () => {
+    const wrapper = mount(InternalNote, { props: { ...props, body: '<img src=x onerror=alert(1)>\nsegunda línea' } });
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.get('[data-part="body"]').text()).toContain('<img src=x onerror=alert(1)>');
+    expect(wrapper.get('[data-part="body"]').attributes('style') ?? '').not.toContain('display');
+  });
+
+  it('is a landmark of its own, named by what it is, and never wears a triage color', () => {
+    const wrapper = mount(InternalNote, { props });
+    expect(wrapper.element.tagName).toBe('ARTICLE');
+    expect(wrapper.attributes('aria-label')).toBe('Nota interna de Ada Playwright');
+    expect(wrapper.classes()).toContain('note');
+    expect(wrapper.classes().some((name) => name.startsWith('band'))).toBe(false);
+  });
+});

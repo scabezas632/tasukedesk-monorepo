@@ -36,3 +36,6 @@ coverage/
 test-results/
 playwright-report/
 test/.auth/
+
+# Screenshots taken for design review (development only)
+apps/admin/.impeccable/review/

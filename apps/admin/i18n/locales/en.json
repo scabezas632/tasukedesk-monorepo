@@ -21,6 +21,63 @@
     "AUTHENTICATION_NOT_CONFIGURED": "Sign-in is not configured in this environment.",
     "LOGIN_STATE_INVALID": "The sign-in expired or could not be verified. Start again.",
     "API_UNREACHABLE": "Tasuke Desk could not be reached. Try again in a few minutes.",
-    "UNKNOWN": "Something went wrong. Try again."
+    "UNKNOWN": "Something went wrong. Try again.",
+    "TICKET_NOT_FOUND": "The ticket does not exist or you do not have access to it.",
+    "SESSION_ENDED": "Your session ended. Sign in again.",
+    "VALIDATION_FAILED": "Check the data: something is not valid."
+  },
+  "tickets": {
+    "priority": {
+      "URGENT": "Urgent",
+      "HIGH": "High",
+      "NORMAL": "Normal",
+      "LOW": "Low"
+    },
+    "band": {
+      "code": {
+        "URGENT": "URG",
+        "HIGH": "HIGH",
+        "NORMAL": "NORM",
+        "LOW": "LOW"
+      },
+      "priority": {
+        "URGENT": "Urgent",
+        "HIGH": "High",
+        "NORMAL": "Normal",
+        "LOW": "Low"
+      },
+      "wait": {
+        "minute": "{n}m",
+        "hour": "{n}h",
+        "day": "{n}d"
+      },
+      "waited": {
+        "minute": "{n} minute | {n} minutes",
+        "hour": "{n} hour | {n} hours",
+        "day": "{n} day | {n} days"
+      },
+      "description": "{priority} priority, waiting {wait}"
+    },
+    "note": {
+      "label": "Internal note",
+      "notice": "Does not reach the customer",
+      "ariaLabel": "Internal note by {author}"
+    },
+    "discard": {
+      "stamp": "Discarded",
+      "reason": {
+        "SPAM": "Spam",
+        "AUTOMATED": "Automated",
+        "NOT_SUPPORT": "Not support"
+      },
+      "restoreBy": "Can be restored until {date}",
+      "expired": "The restore window ended on {date}"
+    }
+  },
+  "common": {
+    "close": "Close",
+    "dismiss": "Dismiss notice",
+    "loading": "Loading…",
+    "retry": "Try again"
   }
 }

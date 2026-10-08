@@ -7,6 +7,16 @@ export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
   modules: ['@nuxtjs/i18n', 'nuxt-auth-utils'],
+  // Fonts are self-hosted (Public Sans for the interface, Barlow Condensed for the triage band): nothing is fetched from a font service at runtime.
+  css: [
+    '@fontsource/public-sans/latin-400.css',
+    '@fontsource/public-sans/latin-600.css',
+    '@fontsource/public-sans/latin-700.css',
+    '@fontsource/barlow-condensed/latin-500.css',
+    '@fontsource/barlow-condensed/latin-700.css',
+    '~/assets/css/tokens.css',
+    '~/assets/css/base.css',
+  ],
   devServer: { port: 3001 }, // 3000 is the API's default port
   typescript: { strict: true },
 
