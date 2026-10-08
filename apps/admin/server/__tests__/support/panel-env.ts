@@ -1,0 +1,18 @@
+/**
+ * The environment the built panel runs with in the integration tests. The build loads the developer's own `apps/admin/.env` into the process, and the server inherits it, so a local
+ * `NUXT_PANEL_ORIGIN` or `NUXT_TRUSTED_PROXY_HOPS` used to change what the tests see. Every setting of `runtimeConfig` the BFF reads is therefore given a value here, neutral unless the
+ * test says otherwise, and nothing local can reach the tests.
+ */
+const NEUTRAL: Readonly<Record<string, string>> = {
+  NUXT_TASUKE_API_URL: 'http://127.0.0.1:1',
+  NUXT_AGENT_PROVIDERS: '',
+  NUXT_PANEL_ORIGIN: '',
+  NUXT_TRUSTED_PROXY_HOPS: '0',
+  NUXT_SESSION_PASSWORD: 'a-test-password-of-at-least-32-characters-long',
+  NUXT_SESSION_MAX_AGE: '36000',
+  NUXT_SESSION_COOKIE_SECURE: 'true',
+};
+
+export function panelTestEnv(overrides: Record<string, string>): Record<string, string> {
+  return { ...NEUTRAL, ...overrides };
+}

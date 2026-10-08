@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { fetch, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeApi } from './support/fake-api';
+import { panelTestEnv } from './support/panel-env';
 
 /**
  * The BFF as a browser meets it: the built Nuxt server against a stand-in for the Tasuke Desk API (ADR-0040 contract). The browser itself is exercised
@@ -17,12 +18,10 @@ await setup({
   server: true,
   build: true,
   setupTimeout: 240_000,
-  env: {
-    NUXT_SESSION_PASSWORD: 'a-test-password-of-at-least-32-characters-long',
-    NUXT_SESSION_COOKIE_SECURE: 'true',
+  env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
     NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: SSO_URL }]),
-  },
+  }),
 });
 
 /** A browser's cookie jar, reduced to what these tests need. */

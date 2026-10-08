@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { login, mutate, panelOrigin, send } from './support/browser';
 import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
+import { panelTestEnv } from './support/panel-env';
 
 /**
  * The routes of the agent workspace (inbox, ticket, directory) as a browser meets them: the built Nuxt server against a stand-in for the API. They validate the SHAPE of a request,
@@ -17,12 +18,10 @@ await setup({
   server: true,
   build: true,
   setupTimeout: 240_000,
-  env: {
-    NUXT_SESSION_PASSWORD: 'a-test-password-of-at-least-32-characters-long',
-    NUXT_SESSION_COOKIE_SECURE: 'true',
+  env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
     NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
-  },
+  }),
 });
 
 const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
