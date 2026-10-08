@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { TicketList, TicketListItem } from '@tasuke/sdk';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
+import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -13,15 +14,18 @@ import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listPara
 import type { Filters } from '../../utils/ticket-query';
 import { problemCode } from '../../utils/problem';
 
-definePageMeta({ validate: (route) => isView(route.params.view) });
+// The page is kept while only the ticket changes (j, k, a swipe): the list, its scroll and its selection stay where they are. A new view is a new page.
+definePageMeta({ validate: (route) => isView(route.params.view), key: (route) => String(route.params.view) });
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const api = useApi();
-const { products, productId, productList, view } = useWorkspace();
-const { lookup, directory, error: directoryError, refresh: refreshDirectory } = useDirectory();
+const { products, productId, productList, view, agent } = useWorkspace();
+const { lookup, directory, ready: directoryReady, error: directoryError, refresh: refreshDirectory } = useDirectory();
 const now = useNow();
+const cache = useTicketCache();
+const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
 const filters = computed(() => filtersFromRoute(route.query));
 const selectedId = computed(() => (typeof route.params.id === 'string' ? route.params.id : undefined));
@@ -54,6 +58,30 @@ usePolling(() => void store.value?.refresh(), 30_000);
 const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: route.path, query: filtersToRoute(next) });
 const clearFilters = (): Promise<unknown> => setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
 const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'priority' ? 'newest' : 'priority' });
+
+const ids = computed(() => store.value?.state.items.map((item) => item.id) ?? []);
+const position = computed(() => (selectedId.value === undefined ? -1 : ids.value.indexOf(selectedId.value)));
+const canGoPrevious = computed(() => position.value > 0);
+const canGoNext = computed(() => position.value !== -1 && (position.value < ids.value.length - 1 || store.value?.state.hasMore === true));
+
+/** The next and the previous ticket are fetched ahead, so that j, k and a swipe show them at once. */
+watch([selectedId, ids], () => {
+  for (const delta of [1, -1] as const) {
+    const next = selectedId.value === undefined || position.value === -1 ? undefined : neighbour(ids.value, selectedId.value, delta);
+    if (next !== undefined && next !== selectedId.value) cache.prefetch(next);
+  }
+});
+
+async function go(direction: 'next' | 'previous'): Promise<void> {
+  if (view.value === undefined) return;
+  if (direction === 'next' && position.value === ids.value.length - 1) await store.value?.loadMore();
+  const target = neighbour(ids.value, selectedId.value, direction === 'next' ? 1 : -1);
+  if (target === undefined || target === selectedId.value) return;
+  focusedId.value = target;
+  await router.replace({ path: `/${view.value}/${target}`, query: route.query });
+}
+
+const closeTicket = (): Promise<unknown> => router.push({ path: `/${view.value ?? 'inbox'}`, query: route.query });
 
 function focusRow(id: string): void {
   void nextTick(() => {
@@ -91,6 +119,10 @@ const filtered = computed(() => hasFilters(filters.value));
 </script>
 
 <template>
+  <div
+    class="workspace"
+    :class="{ 'workspace--open': selectedId !== undefined }"
+  >
   <div class="queue">
     <header class="queue__head">
       <div>
@@ -239,11 +271,63 @@ const filtered = computed(() => hasFilters(filters.value));
       </template>
     </template>
   </div>
+  <aside
+    v-if="selectedId !== undefined"
+    class="workspace__detail"
+  >
+    <TicketDetail
+      v-if="agent && directoryReady"
+      :ticket-id="selectedId"
+      :me="agent"
+      :lookup="lookup"
+      :now="now"
+      :can-go-previous="canGoPrevious"
+      :can-go-next="canGoNext"
+      :show-back="!wide"
+      @changed="store?.refresh()"
+      @navigate="go"
+      @back="closeTicket"
+    />
+    <UiState
+      v-else
+      kind="loading"
+      :title="t('tickets.detail.loading')"
+    />
+  </aside>
+  </div>
 </template>
 
 <style scoped>
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+/* Beside the list on a wide screen; in its place on a narrower one, with a way back. */
+@media (min-width: 80rem) {
+  .workspace--open {
+    grid-template-columns: minmax(0, 1fr) var(--detail-width);
+  }
+
+  .workspace__detail {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    border-inline-start: 1px solid var(--color-line);
+  }
+}
+
+@media (max-width: 79.99rem) {
+  .workspace--open .queue {
+    display: none;
+  }
+}
+
 .queue {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
 }

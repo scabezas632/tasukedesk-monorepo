@@ -2,6 +2,7 @@
 definePageMeta({ layout: false });
 
 const { t, te } = useI18n();
+onMounted(clearTicketCache); // whoever signs in next must not find the tickets of the one before
 const route = useRoute();
 const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
 

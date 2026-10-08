@@ -40,9 +40,11 @@ async function ageTickets(page: Page, made: readonly Made[]): Promise<void> {
   const age = (ticket: Record<string, unknown>): void => {
     const found = made.find((candidate) => candidate.id === ticket.id);
     if (found === undefined) return;
-    const when = new Date(Date.now() - found.minutes * 60_000).toISOString();
-    ticket.lastMessageAt = when;
-    ticket.createdAt = when;
+    const at = (minutesAgo: number): string => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    ticket.lastMessageAt = at(found.minutes);
+    ticket.createdAt = at(found.minutes);
+    const messages = ticket.messages as { createdAt: string; visibility: string }[] | undefined;
+    messages?.forEach((message, index) => (message.createdAt = at(Math.max(1, found.minutes - index * 4))));
   };
   await page.route(/\/api\/tickets(\?.*)?$/, async (route) => {
     const response = await route.fetch();
@@ -50,23 +52,39 @@ async function ageTickets(page: Page, made: readonly Made[]): Promise<void> {
     body.items.forEach(age);
     await route.fulfill({ response, json: body });
   });
+  await page.route(/\/api\/tickets\/[0-9a-f-]+$/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    age(body);
+    await route.fulfill({ response, json: body });
+  });
 }
 
 test.describe('screenshots for design review', () => {
-  test('the inbox on a desktop and on a phone', async ({ page }) => {
+  test('the inbox with a ticket open on a desktop, and on a phone', async ({ page }) => {
     mkdirSync(directory, { recursive: true });
     const world = await seedWorkspace({ companyName: 'Constructora Andes' });
     const made = await realisticInbox(world);
+    const urgent = made[0]!;
+    await world.asAgent.ticketsAddNote(urgent.id, { body: 'Ya lo vimos con infraestructura: el servicio de facturación no responde desde las 10:40.\nPedir al cliente el número de la última factura emitida antes de escalar.' });
     await ageTickets(page, made);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, world.agent);
     await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
-    await page.screenshot({ path: `${directory}inbox-desktop.png` });
+    await page.getByRole('row').filter({ hasText: urgent.number }).getByRole('link', { name: urgent.number }).click();
+    await expect(page.locator('.note')).toHaveCount(1);
+    await expect(page.locator('[data-part="move"]').first()).toBeVisible();
+    await page.screenshot({ path: `${directory}desktop.png` });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.reload(); // a page that is opened on a phone, not one that was resized under the reader
+    await page.goto('/inbox');
     await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
     await page.screenshot({ path: `${directory}mobile.png` });
+
+    await page.getByRole('row').filter({ hasText: urgent.number }).getByRole('link', { name: urgent.number }).click();
+    await expect(page.locator('.note')).toHaveCount(1);
+    await page.screenshot({ path: `${directory}mobile-detail.png` });
+    await page.screenshot({ path: `${directory}mobile-detail-full.png`, fullPage: true });
   });
 });

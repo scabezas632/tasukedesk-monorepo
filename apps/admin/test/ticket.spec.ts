@@ -1,0 +1,266 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { message } from './support/messages';
+import { seedWorkspace, signIn } from './support/seed';
+import type { Workspace } from './support/seed';
+
+const row = (page: Page, number: string): Locator => page.getByRole('row').filter({ hasText: number });
+const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
+
+async function open(page: Page, number: string): Promise<void> {
+  await row(page, number).getByRole('link', { name: number }).click();
+  await expect(detail(page).locator('[data-part="number"]')).toHaveText(number);
+}
+
+async function withTicket(overrides: { body?: string; subject?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' } = {}): Promise<{ world: Workspace; id: string; number: string }> {
+  const world = await seedWorkspace();
+  const opened = await world.openTicket({ body: overrides.body ?? 'No puedo iniciar sesión desde ayer', ...overrides });
+  return { world, ...opened };
+}
+
+test.describe('the ticket', () => {
+  test('keeps an internal note apart from what the customer reads, and adds one in place @critical', async ({ page }) => {
+    const { world, number } = await withTicket({ subject: 'No puedo entrar' });
+    await signIn(page, world.agent);
+    await open(page, number);
+
+    await test.step('the customer message is public and says so', async () => {
+      const customer = detail(page).getByRole('article', { name: /Mensaje del cliente de Jane Customer/ });
+      await expect(customer.locator('[data-part="visibility"]')).toHaveText(message('tickets.message.public'));
+      await expect(customer.locator('[data-part="notice"]')).toHaveCount(0);
+    });
+
+    await test.step('a note is added without leaving the screen', async () => {
+      await detail(page).getByRole('textbox', { name: message('tickets.note.label') }).fill('Pedir los logs al cliente antes de escalar');
+      await detail(page).getByRole('button', { name: message('tickets.composer.submit') }).click();
+      const note = detail(page).getByRole('article', { name: /Nota interna de Grace Hopper/ });
+      await expect(note).toContainText('Pedir los logs al cliente antes de escalar');
+      await expect(note.locator('[data-part="notice"]')).toHaveText(message('tickets.note.notice'));
+      await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.noteAdded') })).toBeVisible();
+    });
+
+    await test.step('the composer is empty again and a note is not a public message', async () => {
+      await expect(detail(page).getByRole('textbox', { name: message('tickets.note.label') })).toHaveValue('');
+      await expect(detail(page).locator('.message--customer')).toHaveCount(1);
+      await expect(detail(page).locator('.note')).toHaveCount(1);
+    });
+
+    await test.step('the note survives a reload, where the API keeps it', async () => {
+      await page.reload();
+      await expect(detail(page).getByRole('article', { name: /Nota interna de Grace Hopper/ })).toContainText('Pedir los logs');
+    });
+  });
+
+  test('repaints the band when the priority changes, in the header and in the list @critical', async ({ page }) => {
+    const { world, number } = await withTicket();
+    await signIn(page, world.agent);
+    await open(page, number);
+    const headerCode = detail(page).locator('[data-part="code"]');
+    await expect(headerCode).toHaveText(message('tickets.band.code.NORMAL'));
+
+    await detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }).selectOption('URGENT');
+    await expect(headerCode).toHaveText(message('tickets.band.code.URGENT'));
+    await expect(row(page, number).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.URGENT'));
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.priorityChanged') })).toBeVisible();
+
+    await page.reload();
+    await expect(detail(page).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.URGENT'));
+  });
+
+  test('goes to the next and the previous ticket with j and k, and closes with Escape', async ({ page }) => {
+    const world = await seedWorkspace();
+    const first = await world.openTicket({ body: 'Primer ticket del día' });
+    const second = await world.openTicket({ body: 'Segundo ticket del día' });
+    await signIn(page, world.agent);
+    await expect(row(page, second.number)).toBeVisible();
+    // The newest is first in the list.
+    await open(page, second.number);
+
+    await page.keyboard.press('j');
+    await expect(page).toHaveURL(new RegExp(`/inbox/${first.id}`));
+    await expect(detail(page).locator('[data-part="number"]')).toHaveText(first.number);
+
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`/inbox/${second.id}`));
+    await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
+
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(detail(page)).toHaveCount(0);
+  });
+
+  test('does not take j or k typed into a note for a move through the queue', async ({ page }) => {
+    const { world, number } = await withTicket();
+    await signIn(page, world.agent);
+    await open(page, number);
+    const field = detail(page).getByRole('textbox', { name: message('tickets.note.label') });
+    await field.click();
+    await page.keyboard.type('jjkk');
+    await expect(field).toHaveValue('jjkk');
+    await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]+$/);
+  });
+
+  test('rewrites the subject, and clears it so that the start of the message shows again', async ({ page }) => {
+    const { world, number } = await withTicket({ subject: 'Asunto original', body: 'Texto del primer mensaje del cliente' });
+    await signIn(page, world.agent);
+    await open(page, number);
+    await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('Asunto original');
+
+    await detail(page).getByRole('button', { name: message('tickets.detail.editSubject') }).click();
+    await detail(page).getByRole('textbox', { name: message('tickets.detail.subject') }).fill('Asunto corregido');
+    await page.keyboard.press('Enter');
+    await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('Asunto corregido');
+    await expect(row(page, number).locator('[data-part="subject"]')).toHaveText('Asunto corregido');
+
+    await detail(page).getByRole('button', { name: message('tickets.detail.editSubject') }).click();
+    await detail(page).getByRole('textbox', { name: message('tickets.detail.subject') }).fill('');
+    await page.keyboard.press('Enter');
+    await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('Texto del primer mensaje del cliente');
+  });
+
+  test('takes a ticket, and the list shows who has it', async ({ page }) => {
+    const { world, number } = await withTicket();
+    await signIn(page, world.agent);
+    await open(page, number);
+    await expect(detail(page).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
+    await detail(page).getByRole('button', { name: message('tickets.actions.take') }).click();
+    await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
+    await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
+    await expect(detail(page).getByRole('button', { name: message('tickets.actions.take') })).toHaveCount(0);
+  });
+
+  test('moves a ticket along the workflow it was created with, and shows a refused move blocked with its reason @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const catalog = await world.asAgent.statusesRead(world.productId);
+    const v1 = await world.asAgent.workflowsRead(world.productId, '1');
+    const fromNew = v1.transitions.filter((edge) => edge.fromStatusId === catalog.defaultNewStatusId);
+    expect(fromNew.length).toBeGreaterThan(0);
+    const restricted = fromNew[0]!;
+    const restrictedName = catalog.statuses.find((status) => status.id === restricted.toStatusId)!.name;
+    await world.asAgent.workflowsPublish(world.productId, {
+      basedOnVersion: 1,
+      transitions: v1.transitions.map((edge) => ({
+        fromStatusId: edge.fromStatusId,
+        toStatusId: edge.toStatusId,
+        validators: edge.validators,
+        conditions: edge === restricted ? { ...edge.conditions, assigneeOnly: true } : edge.conditions,
+      })),
+    });
+    const { number } = await world.openTicket({ body: 'Ticket creado con la versión 2 del flujo' });
+    await signIn(page, world.agent);
+    await open(page, number);
+    const move = detail(page).getByRole('button', { name: restrictedName });
+
+    await test.step('the workflow refuses a move reserved to the assignee, and the move says so in words', async () => {
+      await move.click();
+      await expect(move).toHaveClass(/btn--blocked/);
+      await expect(move).toHaveAttribute('aria-disabled', 'true');
+      await expect(move).toContainText(message('errors.TRANSITION_NOT_ALLOWED'));
+    });
+
+    await test.step('once the agent has the ticket, the same move goes through', async () => {
+      await detail(page).getByRole('button', { name: message('tickets.actions.take') }).click();
+      await expect(detail(page).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
+      await expect(move).not.toHaveClass(/btn--blocked/);
+      await move.click();
+      await expect(detail(page).locator('[data-part="status"]')).toContainText(restrictedName);
+      await expect(row(page, number).locator('[data-part="status"]')).toHaveText(restrictedName);
+    });
+  });
+
+  test('discards a new ticket with a reason, keeps it with its stamp, and restores it', async ({ page }) => {
+    const { world, number } = await withTicket();
+    await signIn(page, world.agent);
+    await open(page, number);
+
+    await detail(page).getByRole('button', { name: message('tickets.actions.discard') }).click();
+    const dialog = page.getByRole('dialog', { name: message('tickets.actions.discardTitle') });
+    await expect(dialog.getByRole('button', { name: message('tickets.actions.discardConfirm') })).toBeDisabled();
+    await dialog.getByLabel(message('tickets.actions.discardReason')).selectOption('SPAM');
+    await dialog.getByRole('button', { name: message('tickets.actions.discardConfirm') }).click();
+
+    await expect(detail(page).locator('[data-part="stamp"]')).toHaveText(message('tickets.discard.stamp'));
+    await expect(row(page, number)).toHaveCount(0);
+    await expect(detail(page).getByLabel(message('tickets.actions.priority'), { exact: true })).toHaveCount(0);
+
+    await detail(page).getByRole('button', { name: message('tickets.actions.restore') }).click();
+    await expect(detail(page).locator('[data-part="stamp"]')).toHaveCount(0);
+    await expect(row(page, number)).toBeVisible();
+  });
+
+  test('splits a customer message into a new ticket after asking', async ({ page }) => {
+    const { world, number } = await withTicket({ body: 'Mi factura llegó dos veces' });
+    await signIn(page, world.agent);
+    await open(page, number);
+    await detail(page).getByRole('button', { name: message('tickets.message.split') }).click();
+    const dialog = page.getByRole('dialog', { name: message('tickets.message.splitTitle') });
+    await dialog.getByRole('button', { name: message('tickets.message.splitConfirm') }).click();
+    await expect(page.getByRole('status').filter({ hasText: /Se creó el ticket/ })).toBeVisible();
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(2);
+  });
+
+  test('shows the error of the API in words when a ticket cannot be read', async ({ page }) => {
+    const { world } = await withTicket();
+    await signIn(page, world.agent);
+    await page.goto('/inbox/00000000-0000-7000-8000-000000000001');
+    await expect(page.getByRole('alert').filter({ hasText: message('errors.TICKET_NOT_FOUND') })).toBeVisible();
+  });
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('goes from the inbox to a ticket that takes the whole screen and back, and walks the queue with a swipe @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const first = await world.openTicket({ body: 'Primer ticket del día' });
+    const second = await world.openTicket({ body: 'Segundo ticket del día' });
+    await signIn(page, world.agent);
+
+    await test.step('the list is the whole screen, with the menu behind a button', async () => {
+      await expect(row(page, second.number)).toBeVisible();
+      await expect(page.getByRole('navigation', { name: message('shell.nav.label') })).toBeHidden();
+      await page.getByRole('button', { name: message('shell.menu') }).click();
+      await expect(page.getByRole('navigation', { name: message('shell.nav.label') })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('navigation', { name: message('shell.nav.label') })).toBeHidden();
+    });
+
+    await test.step('a ticket replaces the list, with a way back', async () => {
+      await open(page, second.number);
+      await expect(row(page, second.number)).toBeHidden();
+      await expect(detail(page).getByRole('button', { name: message('tickets.detail.back') })).toBeVisible();
+    });
+
+    await test.step('a swipe to the left opens the next ticket, one to the right the previous one', async () => {
+      await detail(page).evaluate((element, [fromX, toX]) => {
+        const touch = (x: number) => new Touch({ identifier: 1, target: element, clientX: x, clientY: 400 });
+        element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(fromX!)], changedTouches: [touch(fromX!)], bubbles: true }));
+        element.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(toX!)], bubbles: true }));
+      }, [300, 120]);
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(first.number);
+      await detail(page).evaluate((element, [fromX, toX]) => {
+        const touch = (x: number) => new Touch({ identifier: 1, target: element, clientX: x, clientY: 400 });
+        element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(fromX!)], changedTouches: [touch(fromX!)], bubbles: true }));
+        element.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(toX!)], bubbles: true }));
+      }, [100, 300]);
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(second.number);
+    });
+
+    await test.step('back returns to the list', async () => {
+      await detail(page).getByRole('button', { name: message('tickets.detail.back') }).click();
+      await expect(row(page, second.number)).toBeVisible();
+      await expect(detail(page)).toHaveCount(0);
+    });
+  });
+
+  test('has no horizontal scroll at 320 px', async ({ page }) => {
+    const { world, number } = await withTicket({ subject: 'Un asunto bastante largo para comprobar que el texto se parte en lugar de salirse de la pantalla' });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, world.agent);
+    await expect(row(page, number)).toBeVisible();
+    const fits = (): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    expect(await fits()).toBe(true);
+    await open(page, number);
+    expect(await fits()).toBe(true);
+  });
+});

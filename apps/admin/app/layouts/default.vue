@@ -24,6 +24,7 @@ async function logout(): Promise<void> {
   } catch {
     return; // a 401 already sent the user to /login; anything else leaves them where they are, still signed in
   }
+  clearTicketCache();
   await refreshSession(); // the server cleared the cookie; this drops the copy the client keeps
   await navigateTo('/login');
 }
