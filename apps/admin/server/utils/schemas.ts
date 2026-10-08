@@ -36,6 +36,26 @@ export const assigneeBody = z.object({ agentId: uuid }).strict();
 export const transitionBody = z.object({ statusId: uuid }).strict();
 export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
 
+const configName = z.string().min(1).max(100);
+const teamLevel = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+export const CUSTOMER_ALGORITHMS = ['RS256', 'ES256', 'EdDSA'] as const;
+
+/** The configuration of a product (docs/04, slice 8b). Shape only: the product administrator's rights and every invariant (one help desk, a unique name, a status the workflow uses) are the API's. */
+export const createTeamBody = z.object({ name: configName, level: teamLevel }).strict();
+export const teamLevelBody = z.object({ level: teamLevel }).strict();
+export const teamMemberBody = z.object({ agentId: uuid }).strict();
+export const addStatusBody = z.object({ name: configName, category: z.enum(STATUS_CATEGORIES) }).strict();
+export const nameBody = z.object({ name: configName }).strict();
+export const defaultStatusBody = z.object({ statusId: uuid }).strict();
+export const customerIdentityBody = z
+  .object({ issuer: z.string().min(1).max(255), jwksUri: z.string().min(1).max(2048), algorithms: z.array(z.enum(CUSTOMER_ALGORITHMS)).min(1).max(3).optional() })
+  .strict();
+
+export const teamParams = z.object({ teamId: uuid });
+export const teamMemberParams = z.object({ teamId: uuid, agentId: uuid });
+export const statusParams = z.object({ productId: uuid, statusId: uuid });
+export const topicParams = z.object({ topicId: uuid });
+
 export const ticketParams = z.object({ id: uuid });
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const productParams = z.object({ productId: uuid });

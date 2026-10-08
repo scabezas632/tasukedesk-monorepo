@@ -16,11 +16,14 @@ export const BUILT_ENTRIES: ReadonlySet<string> = new Set();
 
 const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id}` }));
 
+/** Whether the agent administers this product: the PRODUCT_ADMIN role in it. The platform flag alone configures no product (ADR-0017). */
+export const administersProduct = (me: AgentMe, productId: string | undefined): boolean =>
+  productId !== undefined && me.memberships.some((membership) => membership.productId === productId && membership.role === 'PRODUCT_ADMIN');
+
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
 export function entitledEntries(me: AgentMe, productId: string | undefined): { readonly product: NavItem[]; readonly platform: NavItem[] } {
-  const administersProduct = productId !== undefined && me.memberships.some((membership) => membership.productId === productId && membership.role === 'PRODUCT_ADMIN');
   return {
-    product: administersProduct ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity']) : [],
+    product: administersProduct(me, productId) ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity']) : [],
     platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'companies']) : [],
   };
 }

@@ -31,6 +31,8 @@ const TICKET = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
 const MESSAGE = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04';
 const AGENT = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
 const STATUS = '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06';
+const TEAM = '6a5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
+const TOPIC = '7b6f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
 
 let jar: Jar;
 beforeEach(async () => {
@@ -228,6 +230,114 @@ describe('a version of the workflow', () => {
   });
 });
 
+describe('what a product administrator configures', () => {
+  const cases = [
+    ['creates a team', 'POST', `/api/products/${PRODUCT}/teams`, { name: 'Mesa de ayuda', level: 1 }, `/v1/products/${PRODUCT}/teams`, 201, { id: TEAM }],
+    ['changes the level of a team', 'PUT', `/api/teams/${TEAM}/level`, { level: 2 }, `/v1/teams/${TEAM}/level`, 204, undefined],
+    ['adds a member to a team', 'POST', `/api/teams/${TEAM}/members`, { agentId: AGENT }, `/v1/teams/${TEAM}/members`, 204, undefined],
+    ['removes a member from a team', 'DELETE', `/api/teams/${TEAM}/members/${AGENT}`, undefined, `/v1/teams/${TEAM}/members/${AGENT}`, 204, undefined],
+    ['adds a status', 'POST', `/api/products/${PRODUCT}/statuses`, { name: 'Esperando proveedor', category: 'ON_HOLD' }, `/v1/products/${PRODUCT}/statuses`, 201, { id: STATUS }],
+    ['renames a status', 'PUT', `/api/products/${PRODUCT}/statuses/${STATUS}/name`, { name: 'En revisión' }, `/v1/products/${PRODUCT}/statuses/${STATUS}/name`, 204, undefined],
+    ['archives a status', 'POST', `/api/products/${PRODUCT}/statuses/${STATUS}/archive`, undefined, `/v1/products/${PRODUCT}/statuses/${STATUS}/archive`, 204, undefined],
+    ['sets the default new status', 'PUT', `/api/products/${PRODUCT}/default-new-status`, { statusId: STATUS }, `/v1/products/${PRODUCT}/default-new-status`, 204, undefined],
+    ['adds a topic', 'POST', `/api/products/${PRODUCT}/topics`, { name: 'Facturación' }, `/v1/products/${PRODUCT}/topics`, 201, { id: TOPIC }],
+    ['renames a topic', 'PUT', `/api/topics/${TOPIC}/name`, { name: 'Pagos' }, `/v1/topics/${TOPIC}/name`, 204, undefined],
+    ['archives a topic', 'POST', `/api/topics/${TOPIC}/archive`, undefined, `/v1/topics/${TOPIC}/archive`, 204, undefined],
+    [
+      'configures how customers are verified',
+      'PUT',
+      `/api/products/${PRODUCT}/customer-identity`,
+      { issuer: 'https://acme.test', jwksUri: 'https://acme.test/.well-known/jwks.json', algorithms: ['ES256'] },
+      `/v1/products/${PRODUCT}/customer-identity`,
+      204,
+      undefined,
+    ],
+  ] as const;
+
+  it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
+    api.stub(method, apiPath, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status === 204 ? 204 : 200);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    const call = callTo(method, apiPath);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it.each(cases.filter(([, , , body]) => body !== undefined))('%s: refuses a body with a field it does not know, without asking the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, { ...body, extra: true });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['a team with no name', 'POST', `/api/products/${PRODUCT}/teams`, { name: '', level: 1 }],
+    ['a team name over 100 characters', 'POST', `/api/products/${PRODUCT}/teams`, { name: 'x'.repeat(101), level: 1 }],
+    ['a level of zero', 'POST', `/api/products/${PRODUCT}/teams`, { name: 'Mesa', level: 0 }],
+    ['a level that is not whole', 'PUT', `/api/teams/${TEAM}/level`, { level: 1.5 }],
+    ['a member that is not an id', 'POST', `/api/teams/${TEAM}/members`, { agentId: 'ada' }],
+    ['a category that does not exist', 'POST', `/api/products/${PRODUCT}/statuses`, { name: 'Hecho', category: 'DONE' }],
+    ['a status name over 100 characters', 'PUT', `/api/products/${PRODUCT}/statuses/${STATUS}/name`, { name: 'x'.repeat(101) }],
+    ['a topic with no name', 'POST', `/api/products/${PRODUCT}/topics`, { name: '' }],
+    ['an algorithm that is not allowed', 'PUT', `/api/products/${PRODUCT}/customer-identity`, { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['HS256'] }],
+    ['no algorithms when the list is given', 'PUT', `/api/products/${PRODUCT}/customer-identity`, { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: [] }],
+    ['an issuer over 255 characters', 'PUT', `/api/products/${PRODUCT}/customer-identity`, { issuer: 'x'.repeat(256), jwksUri: 'https://a.test/jwks' }],
+    ['a team id that is not an id', 'PUT', '/api/teams/not-an-id/level', { level: 2 }],
+    ['an agent id that is not an id', 'DELETE', `/api/teams/${TEAM}/members/ada`, undefined],
+  ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 403, 'POST', `/api/products/${PRODUCT}/topics`, { name: 'Pagos' }, `/v1/products/${PRODUCT}/topics`],
+    ['STATUS_NAME_TAKEN', 409, 'POST', `/api/products/${PRODUCT}/statuses`, { name: 'Nuevo', category: 'NEW' }, `/v1/products/${PRODUCT}/statuses`],
+    ['STATUS_REFERENCED_BY_WORKFLOW', 409, 'POST', `/api/products/${PRODUCT}/statuses/${STATUS}/archive`, undefined, `/v1/products/${PRODUCT}/statuses/${STATUS}/archive`],
+    ['HELP_DESK_ALREADY_EXISTS', 409, 'POST', `/api/products/${PRODUCT}/teams`, { name: 'Otra', level: 1 }, `/v1/products/${PRODUCT}/teams`],
+    ['MEMBER_NOT_IN_PRODUCT', 422, 'POST', `/api/teams/${TEAM}/members`, { agentId: AGENT }, `/v1/teams/${TEAM}/members`],
+    ['CUSTOMER_ISSUER_TAKEN', 409, 'PUT', `/api/products/${PRODUCT}/customer-identity`, { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks' }, `/v1/products/${PRODUCT}/customer-identity`],
+  ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
+    api.stub(method, apiPath, { status, code });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+
+  it('needs the CSRF header like every mutating route', async () => {
+    const response = await send(jar, `/api/topics/${TOPIC}/archive`, { method: 'POST' });
+    expect(response.status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  describe('reading the product', () => {
+    it('answers its name, prefix and how it verifies customers, and drops anything else the API might add: never the address of the keys', async () => {
+      api.stub('GET', `/v1/products/${PRODUCT}`, {
+        status: 200,
+        body: { id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: { issuer: 'https://acme.test', jwksHost: 'acme.test', algorithms: ['ES256'], jwksUri: 'https://acme.test/jwks?token=secret' }, secret: 'x' },
+      });
+      const response = await send(jar, `/api/products/${PRODUCT}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: { issuer: 'https://acme.test', jwksHost: 'acme.test', algorithms: ['ES256'] } });
+    });
+
+    it('answers null when the product verifies no customers or the agent may not read it', async () => {
+      api.stub('GET', `/v1/products/${PRODUCT}`, { status: 200, body: { id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null } });
+      expect(await (await send(jar, `/api/products/${PRODUCT}`)).json()).toMatchObject({ customerIdentity: null });
+    });
+
+    it('refuses an id that is not an id, and forwards a product that does not exist', async () => {
+      expect((await send(jar, '/api/products/not-an-id')).status).toBe(422);
+      api.stub('GET', `/v1/products/${PRODUCT}`, { status: 404, code: 'PRODUCT_NOT_FOUND' });
+      const response = await send(jar, `/api/products/${PRODUCT}`);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ data: { code: 'PRODUCT_NOT_FOUND' } });
+    });
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/products'],
@@ -237,6 +347,10 @@ describe('without a session', () => {
     ['GET', `/api/products/${PRODUCT}/workflow-versions/1`],
     ['POST', `/api/tickets/${TICKET}/notes`],
     ['PUT', `/api/tickets/${TICKET}/priority`],
+    ['GET', `/api/products/${PRODUCT}`],
+    ['POST', `/api/products/${PRODUCT}/topics`],
+    ['DELETE', `/api/teams/${TEAM}/members/${AGENT}`],
+    ['PUT', `/api/products/${PRODUCT}/customer-identity`],
   ])('%s %s answers 401 and asks nothing of the API', async (method, path) => {
     const response = await fetch(path, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
     expect(response.status).toBe(401);

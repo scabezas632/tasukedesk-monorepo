@@ -30,7 +30,7 @@ export async function send(jar: Jar, path: string, init: RequestInit = {}): Prom
 }
 
 /** A mutating request as the SPA sends it: JSON, with the Origin of the panel and the CSRF header. */
-export const mutate = (jar: Jar, method: 'POST' | 'PUT', path: string, body?: unknown): Promise<Response> =>
+export const mutate = (jar: Jar, method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<Response> =>
   send(jar, path, {
     method,
     headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
