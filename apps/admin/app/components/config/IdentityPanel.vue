@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useDialogAction } from '../../composables/useDialogAction';
+import type { SubmitAction } from '../../composables/useDialogAction';
+import { IDENTITY_ALGORITHMS, identityDraft } from '../../utils/product-config';
+import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiInput from '../ui/UiInput.vue';
+import UiState from '../ui/UiState.vue';
+import ConfigDialog from './ConfigDialog.vue';
+
+/**
+ * How the product verifies its customers (ADR-0023): the issuer of their tokens, where the public keys come from and the algorithms. The panel shows the issuer and the HOST of the keys and
+ * never the full address (its query can carry a secret), so the form cannot be pre-filled with it: replacing it means typing the new one.
+ */
+const props = defineProps<{ productId: string; identity: { readonly issuer: string; readonly jwksHost: string; readonly algorithms: readonly string[] } | null; submit: SubmitAction }>();
+const { t } = useI18n();
+
+const editing = ref(false);
+const action = useDialogAction(props.submit);
+const issuer = ref('');
+const jwksUri = ref('');
+const chosen = ref<Record<string, boolean>>(Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, false])));
+const invalid = ref<'issuer' | 'jwksUri'>();
+
+function open(): void {
+  issuer.value = props.identity?.issuer ?? '';
+  jwksUri.value = '';
+  chosen.value = Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, props.identity?.algorithms.includes(algorithm) ?? false]));
+  invalid.value = undefined;
+  action.reset();
+  editing.value = true;
+}
+
+/** Closes the dialog and forgets the address of the keys that was typed: it can carry a secret, and nothing should keep it once it is sent or given up. */
+function close(): void {
+  editing.value = false;
+  jwksUri.value = '';
+}
+
+async function save(): Promise<void> {
+  const draft = identityDraft({ issuer: issuer.value, jwksUri: jwksUri.value, algorithms: IDENTITY_ALGORITHMS.filter((algorithm) => chosen.value[algorithm] === true) });
+  if (!draft.ok) return void (invalid.value = draft.field);
+  invalid.value = undefined;
+  const { issuer: cleanIssuer, jwksUri: cleanUri, algorithms } = draft.value;
+  if (await action.run({ kind: 'identity.configure', productId: props.productId, issuer: cleanIssuer, jwksUri: cleanUri, ...(algorithms === undefined ? {} : { algorithms }) })) close();
+}
+</script>
+
+<template>
+  <div class="panel">
+    <UiState
+      v-if="identity === null"
+      kind="empty"
+      :title="t('config.identity.empty.title')"
+      :description="t('config.identity.empty.text')"
+    >
+      <template #actions>
+        <UiButton
+          data-part="configure"
+          @click="open"
+        >
+          {{ t('config.identity.configure') }}
+        </UiButton>
+      </template>
+    </UiState>
+    <template v-else>
+      <dl class="facts">
+        <div>
+          <dt>{{ t('config.identity.issuer') }}</dt>
+          <dd data-part="issuer">
+            {{ identity.issuer }}
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t('config.identity.jwksHost') }}</dt>
+          <dd data-part="jwks-host">
+            {{ identity.jwksHost }}
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t('config.identity.algorithms') }}</dt>
+          <dd data-part="algorithms">
+            {{ identity.algorithms.length === 0 ? t('config.identity.algorithmsDefault') : identity.algorithms.join(', ') }}
+          </dd>
+        </div>
+      </dl>
+      <div>
+        <UiButton
+          variant="secondary"
+          data-part="configure"
+          @click="open"
+        >
+          {{ t('config.identity.edit') }}
+        </UiButton>
+      </div>
+    </template>
+
+    <ConfigDialog
+      :open="editing"
+      :title="t('config.identity.dialog.title')"
+      :submit-label="t('config.identity.dialog.submit')"
+      :busy="action.busy.value"
+      :error="action.error.value"
+      @submit="save"
+      @close="close"
+    >
+      <UiInput
+        v-model="issuer"
+        data-part="issuer-input"
+        :label="t('config.identity.dialog.issuer')"
+        :maxlength="255"
+        required
+        :error="invalid === 'issuer' ? t('config.identity.dialog.issuerInvalid') : undefined"
+      />
+      <UiInput
+        v-model="jwksUri"
+        data-part="jwks-uri-input"
+        type="url"
+        :label="t('config.identity.dialog.jwksUri')"
+        :hint="t('config.identity.dialog.jwksHint')"
+        :maxlength="2048"
+        required
+        :error="invalid === 'jwksUri' ? t('config.identity.dialog.jwksInvalid') : undefined"
+      />
+      <fieldset class="algorithms">
+        <legend>{{ t('config.identity.dialog.algorithmsLegend') }}</legend>
+        <UiCheckbox
+          v-for="algorithm in IDENTITY_ALGORITHMS"
+          :key="algorithm"
+          :model-value="chosen[algorithm] === true"
+          @update:model-value="(checked: boolean) => (chosen[algorithm] = checked)"
+          :label="algorithm"
+          :value="algorithm"
+        />
+        <p class="algorithms__hint">
+          {{ t('config.identity.dialog.algorithmsHint') }}
+        </p>
+      </fieldset>
+    </ConfigDialog>
+  </div>
+</template>
+
+<style scoped>
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  min-width: min(100%, 28rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.facts dt {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.algorithms {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.algorithms legend {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.algorithms__hint {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+</style>

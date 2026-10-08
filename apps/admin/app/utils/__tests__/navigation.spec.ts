@@ -35,8 +35,15 @@ describe('the entries a role is entitled to', () => {
 describe('the navigation by role', () => {
   const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
 
-  it('shows no entry for a screen that does not exist yet, so no section either', () => {
-    expect(navigation(everything, P1)).toEqual({ product: null, platform: null });
+  it('shows the product screens that exist (B5) to the admin of the product, and no entry of a screen that does not exist yet, so no platform section', () => {
+    const nav = navigation(everything, P1);
+    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'topics', 'identity']); // the workflow editor is B6
+    expect(nav.platform).toBeNull();
+  });
+
+  it('shows no Product section to an agent who does not administer the product, whatever is built', () => {
+    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product).toBeNull();
+    expect(navigation(me({ platformAdmin: true, memberships: [] }), P1).product).toBeNull();
   });
 
   it('shows an entry once its screen exists, and only to those entitled to it', () => {

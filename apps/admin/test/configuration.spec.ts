@@ -1,0 +1,166 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { platformAdminClient } from './support/admin-api';
+import { message } from './support/messages';
+import { agent } from './support/ports';
+import { seedWorkspace, signIn } from './support/seed';
+
+const dialog = (page: Page): Locator => page.getByRole('dialog');
+const productLink = (page: Page, entry: string): Locator => page.locator('[data-part="product-section"]').getByRole('link', { name: message(`shell.product.${entry}`) });
+const toast = (page: Page, key: string): Locator => page.getByRole('status').filter({ hasText: message(key) });
+
+/** A second agent with a role in the product, made through the API. */
+async function addAgent(productId: string, role: 'AGENT' | 'SUPERVISOR', displayName: string): Promise<{ subject: string; email: string }> {
+  const admin = await platformAdminClient();
+  const subject = `e2e-${role.toLowerCase()}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const person = { subject, email: `${subject}@example.test` };
+  const { id } = await admin.agentsRegister({ displayName, email: person.email });
+  await admin.agentsLinkIdentity(id, { provider: agent.provider, subject });
+  await admin.agentsGrantRole(id, productId, { role });
+  return person;
+}
+
+test.describe('the configuration of a product', () => {
+  test('a product administrator creates a team, adds a member, adds a topic and renames a status @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    await addAgent(world.productId, 'AGENT', 'Barbara Liskov');
+    await signIn(page, world.agent);
+
+    await test.step('the Product section is in the rail, with the screens that exist', async () => {
+      const section = page.locator('[data-part="product-section"]');
+      await expect(section.getByRole('link')).toHaveText(['teams', 'statuses', 'topics', 'identity'].map((entry) => message(`shell.product.${entry}`)));
+    });
+
+    await test.step('creates a team of level 2', async () => {
+      await productLink(page, 'teams').click();
+      await expect(page.getByRole('heading', { name: message('config.teams.title'), level: 1 })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: 'Mesa de ayuda' })).toContainText(message('config.teams.helpDesk'));
+      await page.getByRole('button', { name: message('config.teams.add') }).click();
+      await dialog(page).getByLabel(message('config.name.label')).fill('Soporte técnico');
+      await dialog(page).getByLabel(message('config.teams.create.level')).fill('2');
+      await dialog(page).getByRole('button', { name: message('config.teams.create.submit') }).click();
+      await expect(toast(page, 'config.toast.teamCreated')).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: 'Soporte técnico' })).toContainText(message('config.teams.level', { level: '2' }));
+    });
+
+    await test.step('adds a member to it, chosen by name', async () => {
+      const row = page.getByRole('row').filter({ hasText: 'Soporte técnico' });
+      await row.getByRole('button', { name: message('config.teams.addMember') }).click();
+      await dialog(page).getByLabel(message('config.teams.memberDialog.label')).selectOption({ label: 'Barbara Liskov' });
+      await dialog(page).getByRole('button', { name: message('config.teams.memberDialog.submit'), exact: true }).click();
+      await expect(toast(page, 'config.toast.memberAdded')).toBeVisible();
+      await expect(row).toContainText('Barbara Liskov');
+      await expect(page.getByText('@example.test')).toHaveCount(0); // names, never emails
+    });
+
+    await test.step('the help desk cannot be made twice: the API says so in words', async () => {
+      await page.getByRole('button', { name: message('config.teams.add') }).click();
+      await dialog(page).getByLabel(message('config.name.label')).fill('Otra mesa');
+      await dialog(page).getByLabel(message('config.teams.create.level')).fill('1');
+      await dialog(page).getByRole('button', { name: message('config.teams.create.submit') }).click();
+      await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.HELP_DESK_ALREADY_EXISTS'));
+      await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+    });
+
+    await test.step('adds a topic', async () => {
+      await productLink(page, 'topics').click();
+      await page.getByRole('button', { name: message('config.topics.add') }).click();
+      await dialog(page).getByLabel(message('config.name.label')).fill('Pagos');
+      await dialog(page).getByRole('button', { name: message('common.add') }).click();
+      await expect(toast(page, 'config.toast.topicAdded')).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: 'Pagos' })).toContainText(message('config.topics.active'));
+    });
+
+    await test.step('renames a status, and the inbox filters see the new name', async () => {
+      await productLink(page, 'statuses').click();
+      const row = page.getByRole('row').filter({ hasText: 'Nuevo' }).first();
+      await row.getByRole('button', { name: message('config.statuses.rename') }).click();
+      await dialog(page).getByLabel(message('config.name.label')).fill('Recién llegado');
+      await dialog(page).getByRole('button', { name: message('common.save') }).click();
+      await expect(toast(page, 'config.toast.statusRenamed')).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: 'Recién llegado' })).toBeVisible();
+    });
+
+    await test.step('the changes are in the API, not only on the screen', async () => {
+      await page.reload();
+      await expect(page.getByRole('row').filter({ hasText: 'Recién llegado' })).toBeVisible();
+      const catalog = await world.asAgent.statusesRead(world.productId);
+      expect(catalog.statuses.map((status) => status.name)).toContain('Recién llegado');
+      expect((await world.asAgent.topicsList(world.productId)).items.map((topic) => topic.name)).toContain('Pagos');
+    });
+  });
+
+  test('archives a topic after asking, and a refused rename says why', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/product/topics');
+    const row = page.getByRole('row').filter({ hasText: 'Facturación' });
+    await row.getByRole('button', { name: message('config.topics.rename') }).click();
+    await dialog(page).getByLabel(message('config.name.label')).fill('Acceso');
+    await dialog(page).getByRole('button', { name: message('common.save') }).click();
+    await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.TOPIC_NAME_TAKEN'));
+    await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+
+    await row.getByRole('button', { name: message('config.topics.archive') }).click();
+    await expect(dialog(page)).toContainText(message('config.topics.archiveText'));
+    await dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') }).click();
+    await expect(toast(page, 'config.toast.topicArchived')).toBeVisible();
+    await expect(row).toContainText(message('config.archived'));
+    await expect(row.getByRole('button')).toHaveCount(0);
+  });
+
+  test('shows the customer identity as issuer and host only, and configures it', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await productLink(page, 'identity').click();
+    await expect(page.getByText(message('config.identity.empty.title'))).toBeVisible();
+    await page.getByRole('button', { name: message('config.identity.configure') }).click();
+    await dialog(page).getByLabel(message('config.identity.dialog.issuer')).fill(`https://acme-${world.prefix.toLowerCase()}.test`);
+    await dialog(page).getByLabel(message('config.identity.dialog.jwksUri')).fill(`https://keys-${world.prefix.toLowerCase()}.test/.well-known/jwks.json?token=secret`);
+    await dialog(page).getByRole('button', { name: message('config.identity.dialog.submit') }).click();
+    await expect(toast(page, 'config.toast.identityConfigured')).toBeVisible();
+    await expect(page.locator('[data-part="jwks-host"]')).toHaveText(`keys-${world.prefix.toLowerCase()}.test`);
+    await expect(page.locator('[data-part="issuer"]')).toHaveText(`https://acme-${world.prefix.toLowerCase()}.test`);
+    expect(await page.content()).not.toContain('token=secret'); // the address of the keys never reaches the page
+    await page.reload();
+    expect(await page.content()).not.toContain('token=secret');
+  });
+
+  test.describe('who sees it', () => {
+    test('a plain agent has no Product section and is told the screen is for administrators', async ({ page }) => {
+      const world = await seedWorkspace();
+      const plain = await addAgent(world.productId, 'AGENT', 'Linus Agente');
+      await signIn(page, plain);
+      await expect(page.getByTestId('agent-name')).toHaveText('Linus Agente');
+      await expect(page.locator('[data-part="product-section"]')).toHaveCount(0);
+      await page.goto('/product/teams');
+      await expect(page.getByText(message('config.forbidden.title'))).toBeVisible();
+      await expect(page.getByRole('button', { name: message('config.teams.add') })).toHaveCount(0);
+    });
+
+    test('a supervisor does not get it either', async ({ page }) => {
+      const world = await seedWorkspace();
+      const supervisor = await addAgent(world.productId, 'SUPERVISOR', 'Sara Supervisora');
+      await signIn(page, supervisor);
+      await expect(page.locator('[data-part="product-section"]')).toHaveCount(0);
+    });
+  });
+
+  test('is usable on a phone: the lists reflow and nothing scrolls sideways', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.setViewportSize({ width: 360, height: 800 });
+    for (const path of ['/product/teams', '/product/statuses', '/product/topics', '/product/identity']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, path).toBeLessThanOrEqual(0);
+    }
+    await page.goto('/product/teams');
+    await expect(page.getByRole('row').filter({ hasText: 'Mesa de ayuda' })).toBeVisible();
+    await page.getByRole('button', { name: message('config.teams.add') }).click();
+    await expect(dialog(page)).toBeVisible();
+    const box = await dialog(page).boundingBox();
+    expect(box?.width ?? 0).toBeLessThanOrEqual(360);
+  });
+});

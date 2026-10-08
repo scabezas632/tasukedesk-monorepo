@@ -87,4 +87,21 @@ test.describe('screenshots for design review', () => {
     await page.screenshot({ path: `${directory}mobile-detail.png` });
     await page.screenshot({ path: `${directory}mobile-detail-full.png`, fullPage: true });
   });
+
+  test('the configuration screens on a desktop, and the teams on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    for (const screen of ['teams', 'statuses', 'topics', 'identity']) {
+      await page.goto(`/product/${screen}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByText('Cargando la configuración…')).toHaveCount(0);
+      await page.screenshot({ path: `${directory}config-${screen}.png` });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/product/teams');
+    await expect(page.getByRole('row').filter({ hasText: 'Mesa de ayuda' })).toBeVisible();
+    await page.screenshot({ path: `${directory}config-teams-mobile.png`, fullPage: true });
+  });
 });
