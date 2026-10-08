@@ -60,6 +60,29 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`; el `POST` del sel
   entra debe existir y tener vinculada la identidad (`dev-idp` + el `sub` elegido); para el administrador inicial, el propio arranque de la API (`BOOTSTRAP_ADMIN_*`) con proveedor
   `dev-idp` y el mismo `sub`.
 
+### Panel en local (`apps/admin`)
+
+Variables (solo nombres; los valores van en el `.env` local, que no se versiona):
+
+| Variable | Dónde | Para qué |
+|---|---|---|
+| `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
+| `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
+| `NUXT_AGENT_PROVIDERS` | panel | JSON `[{ "name", "label", "ssoUrl" }]`: los proveedores que ofrece la página de inicio de sesión; `name` coincide con el de `AGENT_IDENTITY_PROVIDERS` |
+| `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
+| `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
+| `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
+| `E2E_API_PORT`, `E2E_ADMIN_PORT`, `E2E_IDP_PORT`, `E2E_MONGODB_URI` | prueba de navegador | Opcionales: puertos distintos de los de la prueba (3100, 3101, 4110) o un MongoDB propio en vez del efímero |
+
+Pasos: con MongoDB en marcha (`docker compose up -d mongo`) y la API configurada con el proveedor `dev-idp` y un administrador inicial (`BOOTSTRAP_ADMIN_*`), arrancar
+`corepack pnpm --filter dev-idp dev`, `corepack pnpm --filter api dev` y `corepack pnpm --filter admin dev` (el panel escucha en el puerto 3001). En `NUXT_AGENT_PROVIDERS`
+la entrada es `{ "name": "dev-idp", "label": "Desarrollo", "ssoUrl": "http://127.0.0.1:4010/tasuke/sso" }`. Se abre `http://localhost:3001`, se elige el proveedor y se escribe
+el `sub` del administrador inicial y cualquier correo.
+
+Prueba de navegador (Playwright, un flujo completo: proveedor de desarrollo, panel, nombre del agente, cierre de sesión): una vez por máquina,
+`corepack pnpm --filter admin exec playwright install chromium`; después `corepack pnpm turbo run test:e2e --filter=admin`. La prueba levanta su propio MongoDB efímero, la API, el
+proveedor de desarrollo y el panel a partir de sus builds, sin tocar el `.env`. En CI el paso instala Chromium y no necesita secretos.
+
 - El agente debe existir, estar activo y tener la identidad vinculada en Tasuke Desk antes de
   poder entrar; no hay autoaprovisionamiento. Lo crea un administrador de plataforma
   (`PLATFORM_ADMIN`). Un agente puede tener varias identidades vinculadas, lo que permite

@@ -121,5 +121,6 @@ pnpm check:boundaries                # oxide.ts only in the kernel (also run in 
 pnpm --filter api dev                # builds and starts the API on PORT (default 3000)
 pnpm turbo run generate              # api#openapi writes apps/api/openapi.json, then the SDK is regenerated
 pnpm turbo run generate:check        # fails when openapi.json / the SDK differ from the committed ones (CI)
-pnpm --filter admin dev              # once apps/admin exists
+pnpm --filter admin dev              # Nuxt panel on port 3001 (login locally with tools/dev-idp: docs/09)
+pnpm --filter dev-idp dev            # development identity provider, dev and CI only (port 4010)
 ```

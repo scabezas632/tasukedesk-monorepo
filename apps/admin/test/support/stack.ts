@@ -1,0 +1,110 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { agent, ports, urls } from './ports';
+
+/**
+ * The stack of the browser test: a throwaway MongoDB, the Tasuke Desk API, the development identity provider and the panel, all built beforehand
+ * (turbo `test:e2e` depends on their `build`). Each runs as `pnpm --filter <name> start` from the repository root, so this package never names another one's path.
+ * Set E2E_MONGODB_URI to use a MongoDB you already run (CI service container) instead of a memory server.
+ */
+export interface Stack {
+  stop(): Promise<void>;
+}
+
+const repositoryRoot = new URL('../../../../', import.meta.url).pathname;
+
+function start(name: string, filter: string, env: Record<string, string>): ChildProcess {
+  const child = spawn('corepack', ['pnpm', '--filter', filter, 'start'], {
+    cwd: repositoryRoot,
+    detached: true, // its own process group: pnpm starts node, and both must go
+    stdio: process.env.E2E_VERBOSE === undefined ? 'ignore' : 'inherit',
+    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', NODE_ENV: 'production', ...env },
+  });
+  child.on('exit', (code, signal) => {
+    if (code !== 0 && code !== null && signal === null) console.error(`${name} exited with code ${String(code)} (set E2E_VERBOSE=1 to see its output)`);
+  });
+  return child;
+}
+
+async function waitFor(name: string, url: string): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      // not listening yet
+    }
+    if (Date.now() > deadline) throw new Error(`${name} did not become ready at ${url}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+const stopProcess = (child: ChildProcess): Promise<void> =>
+  new Promise((resolve) => {
+    if (child.pid === undefined || child.exitCode !== null) return resolve();
+    child.once('exit', () => resolve());
+    try {
+      process.kill(-child.pid, 'SIGTERM');
+    } catch {
+      resolve();
+    }
+    setTimeout(resolve, 5000).unref();
+  });
+
+export async function startStack(): Promise<Stack> {
+  let memory: MongoMemoryReplSet | undefined;
+  let mongoUri = process.env.E2E_MONGODB_URI;
+  if (mongoUri === undefined) {
+    // Keep in sync with config.mongodbMemoryServer.version in apps/api/package.json: it is the binary the API tests already cache.
+    process.env.MONGOMS_VERSION ??= '8.2.1';
+    memory = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    mongoUri = memory.getUri();
+  }
+  const database = `tasuke_e2e_${randomBytes(4).toString('hex')}`;
+  const mongoDatabaseUri = mongoUri.replace(/\/?(\?|$)/, `/${database}$1`);
+
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+
+  const children: ChildProcess[] = [];
+  const stop = async (): Promise<void> => {
+    await Promise.all(children.map(stopProcess));
+    await memory?.stop();
+  };
+  try {
+    children.push(start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp) }));
+    children.push(
+      start('api', 'api', {
+        PORT: String(ports.api),
+        MONGODB_URI: mongoDatabaseUri,
+        AGENT_IDENTITY_PROVIDERS: JSON.stringify([{ name: agent.provider, issuer: urls.idp, jwksUri: `${urls.idp}/.well-known/jwks.json`, audience: 'tasuke-agent' }]),
+        AGENT_TOKEN_SIGNING_KEY: signingKey,
+        AGENT_TOKEN_KEY_ID: 'e2e-key',
+        BOOTSTRAP_ADMIN_PROVIDER: agent.provider,
+        BOOTSTRAP_ADMIN_SUBJECT: agent.subject,
+        BOOTSTRAP_ADMIN_NAME: agent.displayName,
+        TRUSTED_PROXIES: 'loopback', // the panel runs on this machine: its X-Forwarded-For is honored
+      }),
+    );
+    children.push(
+      start('admin', 'admin', {
+        PORT: String(ports.admin),
+        NUXT_SESSION_PASSWORD: randomBytes(32).toString('hex'),
+        NUXT_TASUKE_API_URL: urls.api,
+        NUXT_PANEL_ORIGIN: urls.admin,
+        NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: agent.provider, label: 'Development', ssoUrl: `${urls.idp}/tasuke/sso` }]),
+      }),
+    );
+    await Promise.all([
+      waitFor('dev-idp', `${urls.idp}/.well-known/jwks.json`),
+      waitFor('api', `${urls.api}/v1/health`),
+      waitFor('admin', `${urls.admin}/api/auth/providers`),
+    ]);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { stop };
+}

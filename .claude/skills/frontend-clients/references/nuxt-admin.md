@@ -140,24 +140,27 @@ export default defineEventHandler(async (event) => {
 - A global route middleware redirects anonymous users to login (UX only). Every BFF route calls
   `requireUserSession` through `useTasuke`.
 
+### Login flow (built in B1)
+
+- `GET /api/auth/providers` lists `{ name, label }` of the providers in `NUXT_AGENT_PROVIDERS` (`ssoUrl` stays on the server). `GET /api/auth/login/:provider` seals a random
+  `state` in a short-lived cookie (`tasuke-login`, `HttpOnly; Secure; SameSite=None; Path=/api/auth`: the provider hands the token over with a cross-site form POST, which a Lax cookie
+  would not accompany) and redirects to the provider's `ssoUrl` with `state` and `redirect_uri` (`<panel origin>/api/auth/callback`).
+- `POST /api/auth/callback` receives `state` + `subject_token` (the bridge contract, docs/09), compares the state with the cookie (constant time, cleared on first use), opens the API session
+  through `@tasuke/sdk` (`auth: { type: 'none' }`), reads `GET /v1/me`, and seals `user` (id, display name) plus the tokens under `secure`. Any failure is a 303 to
+  `/login?error=<CODE>[&retry=<s>]` with a code the login page has copy for (`errors.<CODE>`).
+- Every BFF call for a user sends `X-Forwarded-For` with the end user's address: the socket address, or the entry `NUXT_TRUSTED_PROXY_HOPS` places from the right of the incoming header
+  (0 by default: a client-sent header is never believed). `server/utils/client-address.ts` is the one place that decides.
+- `server/utils/token-manager.ts` keeps one in-flight refresh per panel session (id of the sealed session) and answers a request that still carries the just-retired pair with the current one;
+  `freshAccessToken` rewrites the sealed session; `callApi` repeats a call once after a forced refresh when the API answers 401, and ends the session (401 `SESSION_ENDED`) when the refresh is refused.
+- A Nitro middleware (`02.auth-gate.ts`) answers 401 to an anonymous `/api/**` request and redirects an anonymous browser navigation to `/login`.
+
 ### CSRF and origin
 
-State-changing routes accept only same-origin requests:
-
-```ts
-// server/middleware/origin-check.ts
-export default defineEventHandler((event) => {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(event.method)) return;
-  if (!getRequestURL(event).pathname.startsWith('/api/')) return;
-  const origin = getRequestHeader(event, 'origin');
-  if (!origin || origin !== getRequestURL(event).origin) {
-    throw createError({ statusCode: 403, data: { code: 'CROSS_ORIGIN_REJECTED' } });
-  }
-});
-```
-
-Combined with `SameSite=Lax` this covers browser-based CSRF; add a token if a future ADR
-needs cross-site embedding.
+Every mutating route under `/api/**` (except the provider's callback, which is cross-site by design and protected by its `state`) needs BOTH: an `Origin` equal to the panel's public
+origin (`NUXT_PANEL_ORIGIN`, else the request's) and the custom header `x-tasuke-csrf`. `server/utils/csrf.ts` decides, `server/middleware/01.csrf.ts` applies it, and `useApi()`
+(a `$fetch.create`) adds the header on the client. Why both: a browser always sends `Origin` on a POST, so a missing or foreign one is refused; the custom header cannot be added
+cross-origin without a CORS preflight, which the BFF never grants, so it still holds if an `Origin` check is bypassed (a proxy that rewrites it). `SameSite=Lax` on the session cookie is a third layer.
+Do not call `useUserSession().clear()` (a `DELETE` without the header): the logout route clears the cookie, then `fetch()` refreshes the client copy.
 
 ## Data fetching (Nuxt 4 behavior)
 
