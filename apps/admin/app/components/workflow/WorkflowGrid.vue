@@ -90,6 +90,7 @@ const changeText = (row: CompareRow): string => (row.kind === 'changed' ? t('con
         <tr
           v-for="row in shown"
           :key="`${row.fromStatusId}>${row.toStatusId}`"
+          :class="{ 'grid__row--marked': row.kind !== 'same' }"
           :data-kind="row.kind"
           :data-edge="`${row.fromStatusId}>${row.toStatusId}`"
         >
@@ -147,8 +148,8 @@ const changeText = (row: CompareRow): string => (row.kind === 'changed' ? t('con
             :data-label="t('config.workflow.compare.change')"
           >
             <span
-              class="cfg-tag grid__tag"
-              :class="{ 'grid__tag--quiet': row.kind === 'same' }"
+              class="grid__tag"
+              :class="row.kind === 'same' ? 'sr-only' : 'cfg-tag'"
               data-part="change"
             >{{ changeText(row) }}</span>
           </td>
@@ -197,10 +198,13 @@ const changeText = (row: CompareRow): string => (row.kind === 'changed' ? t('con
   white-space: normal;
 }
 
-.grid__tag--quiet {
-  font-weight: 400;
-  color: var(--color-ink-muted);
-  border-color: var(--color-line);
+/* A row that changed is marked as a whole: a patterned leading edge (never color) and heavier step names. An unchanged row says nothing, so the differences are what the eye finds. */
+.grid__row--marked {
+  background: repeating-linear-gradient(135deg, var(--color-ink) 0 2px, transparent 2px 4px) no-repeat left / 6px 100%;
+}
+
+.grid__row--marked .cfg-strong {
+  font-weight: 700;
 }
 
 tr[data-kind='added'] .grid__tag,

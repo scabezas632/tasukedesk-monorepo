@@ -42,6 +42,21 @@ describe('two versions on one grid', () => {
     wrapper.unmount();
   });
 
+  it('leaves the change cell of an unchanged row to a hidden word, so only the differences wear a tag', () => {
+    const wrapper = mountGrid();
+    const same = rowOf(wrapper, 'new>prog').get('[data-part="change"]');
+    expect(same.classes()).not.toContain('cfg-tag');
+    expect(same.classes()).toContain('sr-only');
+    for (const edge of ['wait>prog', 'done>closed', 'prog>wait']) expect(rowOf(wrapper, edge).get('[data-part="change"]').classes()).toContain('cfg-tag');
+    wrapper.unmount();
+  });
+
+  it('marks every row that changed as a whole, with a patterned leading edge, not only with the tag', () => {
+    const wrapper = mountGrid();
+    expect(wrapper.findAll('tbody tr').map((row) => row.classes().includes('grid__row--marked'))).toEqual([false, true, false, true, true]);
+    wrapper.unmount();
+  });
+
   it('says in words, hatched, on the side where a step does not exist, and shows its conditions where it does', () => {
     const wrapper = mountGrid();
     const added = rowOf(wrapper, 'wait>prog');
