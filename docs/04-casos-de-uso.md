@@ -144,6 +144,7 @@ El registro de empresas es compartido por todos los productos, así que lo **lle
 | `GET /v1/companies` | `ListCompanies` | 200, página de `Company` | `PLATFORM_ADMIN` o cualquier agente con un rol en algún producto (ADR-0036, ADR-0038). El registro, la más nueva primero, con los dominios de cada una. Mismo cursor |
 | `GET /v1/companies/:companyId` | `GetCompany` | 200 `Company` | `PLATFORM_ADMIN` o cualquier agente con un rol en algún producto (ADR-0036, ADR-0038). 404 `COMPANY_NOT_FOUND` (también para un valor que no es un id, sin repetirlo) |
 | `POST /v1/companies/:companyId/domains` | `AddCompanyDomain` | 204 | `{ domain }` tal como lo escribe el administrador (`@acme.example.com` y las mayúsculas valen): se guarda normalizado y el que ya tiene no escribe nada. 409 `COMPANY_DOMAIN_TAKEN` si es de otra empresa; 422 `FREE_EMAIL_DOMAIN_NOT_ALLOWED` para un proveedor gratuito de correo e `INVALID_COMPANY_DATA` (el campo, nunca el valor) para lo que no es un nombre DNS simple |
+| `PUT /v1/companies/:companyId/name` | `RenameCompany` | 204 | `PLATFORM_ADMIN`. `{ name }`, cuerpo estricto, con las mismas reglas del nombre al crear; el nombre que ya tiene (recortado y en NFC) no escribe nada y cambiar solo las mayúsculas sí cuenta. 409 `COMPANY_NAME_TAKEN` si otra empresa tiene el nombre; 404 `COMPANY_NOT_FOUND`. Los contactos vinculados siguen vinculados (el vínculo es el id). Evento `contacts.company-renamed` con el id de la empresa: ni el nombre anterior ni el nuevo se auditan |
 
 #### Contactos (ADR-0032)
 

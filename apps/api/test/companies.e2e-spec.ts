@@ -28,6 +28,7 @@ describe('companies through the app: /v1/companies', () => {
   const create = (who: Headers, body: unknown) => w.as(w.http.post('/v1/companies'), who).send(body as object);
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/companies${query}`), who);
   const read = (who: Headers, companyId: string) => w.as(w.http.get(`/v1/companies/${companyId}`), who);
+  const rename = (who: Headers, companyId: string, body: unknown) => w.as(w.http.put(`/v1/companies/${companyId}/name`), who).send(body as object);
   const addDomain = (who: Headers, companyId: string, body: unknown) => w.as(w.http.post(`/v1/companies/${companyId}/domains`), who).send(body as object);
   const storedCompany = (id: string) => w.connection.collection('companies').findOne({ _id: toBinary(id) });
   const owner = () => world.owner;
@@ -88,6 +89,85 @@ describe('companies through the app: /v1/companies', () => {
       await create(await w.customer(), { name: 'Acme' }).expect(401);
       await create(w.service(w.serviceKeyA), { name: 'Acme' }).expect(401);
       await w.http.post('/v1/companies').send({ name: 'Acme' }).expect(401);
+    });
+  });
+
+  describe('renaming a company (PLATFORM_ADMIN)', () => {
+    it('changes the name: 204 with no body, the domains stay, and the audit trail keeps the company and never the name', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      const res = await rename(owner(), id, { name: `  ${SECRET_COMPANY_NAME}  ` }).expect(204);
+      expect(res.text).toBe('');
+      expect(await storedCompany(id)).toMatchObject({ name: SECRET_COMPANY_NAME, domains: ['acme.example.com'] });
+      expect((await read(owner(), id).expect(200)).body).toMatchObject({ id, name: SECRET_COMPANY_NAME });
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Company', id)).filter((e) => e.eventType === 'contacts.company-renamed');
+      expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ companyId: id }, { type: 'AGENT', id: w.root }]]);
+      logs.expectLive();
+      expect(JSON.stringify([entries, logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toContain(SECRET_COMPANY_NAME);
+    });
+
+    it('is a no-op for the name it already has: 204 and nothing is written', async () => {
+      const id = await aCompany('Acme');
+      const outbox = await w.count('outbox');
+      await rename(owner(), id, { name: '  Acme ' }).expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+      expect((await storedCompany(id))?.['version']).toBe(1);
+    });
+
+    it('keeps the contacts and their company link: the company is the same one under another name', async () => {
+      const id = await aCompany('Acme');
+      await rename(owner(), id, { name: 'Acme Construcciones' }).expect(204);
+      expect((await read(owner(), id).expect(200)).body).toMatchObject({ id, name: 'Acme Construcciones' });
+    });
+
+    it('answers 409 COMPANY_NAME_TAKEN for a name another company has, whatever its letter case or accent form, keeping the name', async () => {
+      const id = await aCompany('Acme');
+      await aCompany('Construcción Sur');
+      for (const name of ['construcción sur', 'CONSTRUCCIÓN SUR']) expect(w.problem(await rename(owner(), id, { name }).expect(409))).toMatchObject({ code: 'COMPANY_NAME_TAKEN', status: 409 });
+      expect(await storedCompany(id)).toMatchObject({ name: 'Acme' });
+    });
+
+    it('lets the company change the letter case of its own name', async () => {
+      const id = await aCompany('acme');
+      await rename(owner(), id, { name: 'ACME' }).expect(204);
+      expect(await storedCompany(id)).toMatchObject({ name: 'ACME' });
+    });
+
+    it('finds the company by any spelling of its id', async () => {
+      await storeCompany(w.app, LETTERED_COMPANY, 'Lettered');
+      await rename(owner(), LETTERED_COMPANY.toUpperCase(), { name: 'Lettered SA' }).expect(204);
+      expect(await storedCompany(LETTERED_COMPANY)).toMatchObject({ name: 'Lettered SA' });
+    });
+
+    it('answers 404 COMPANY_NOT_FOUND for a company that does not exist or is not an id, without repeating it', async () => {
+      expect(w.problem(await rename(owner(), UNKNOWN, { name: 'Acme' }).expect(404))).toMatchObject({ code: 'COMPANY_NOT_FOUND', status: 404 });
+      const res = await rename(owner(), encodeURIComponent('ada@example.test'), { name: 'Acme' }).expect(404);
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it.each([
+      ['no name', {}],
+      ['a blank name', { name: '   ' }],
+      ['a name over 200 characters', { name: 'x'.repeat(201) }],
+      ['domains in the body', { name: 'Acme', domains: ['acme.cl'] }],
+      ['an id in the body', { name: 'Acme', id: UNKNOWN }],
+    ])('refuses %s as a body (422 VALIDATION_FAILED), changing nothing', async (_, body) => {
+      const id = await aCompany('Acme');
+      expect(w.problem(await rename(owner(), id, body).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await storedCompany(id)).toMatchObject({ name: 'Acme' });
+    });
+
+    it('refuses everybody who is not a PLATFORM_ADMIN (403), a PRODUCT_ADMIN included, changing nothing', async () => {
+      const id = await aCompany('Acme');
+      for (const who of await notPlatformAdmins()) expect(w.problem(await rename(who, id, { name: 'New' }).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      expect(await storedCompany(id)).toMatchObject({ name: 'Acme' });
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      const id = await aCompany('Acme');
+      await rename(await w.customer(), id, { name: 'New' }).expect(401);
+      await rename(w.service(w.serviceKeyA), id, { name: 'New' }).expect(401);
+      await w.http.put(`/v1/companies/${id}/name`).send({ name: 'New' }).expect(401);
     });
   });
 

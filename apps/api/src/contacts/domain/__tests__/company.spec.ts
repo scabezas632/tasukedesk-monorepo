@@ -43,6 +43,46 @@ describe('Company (docs/03: the requester\'s company, found by the e-mail domain
     });
   });
 
+  describe('rename', () => {
+    it('keeps the id and the domains, changes the name, and records the company but never the name', () => {
+      const company = aCompany('Acme');
+      expectOk(company.addDomain('acme.example.com', providers, ctx()));
+      company.pullEvents();
+      expectOk(company.rename('  Acme Construcciones ', ctx()));
+      expect(company.toSnapshot()).toMatchObject({ id: company.id, name: 'Acme Construcciones', domains: ['acme.example.com'] });
+      expect(eventsOf(company)).toEqual([['contacts.company-renamed', { companyId: company.id }]]);
+      expect(JSON.stringify(company.peekEvents())).not.toContain('Construcciones');
+    });
+
+    it('is idempotent: the name it already has, however it is padded or composed, changes nothing and records nothing', () => {
+      const company = aCompany('Construcción Sur');
+      company.pullEvents();
+      expectOk(company.rename('  Construcción Sur ', ctx()));
+      expectOk(company.rename('Construccio\u0301n Sur', ctx()));
+      expect(company.peekEvents()).toEqual([]);
+    });
+
+    it('accepts a change of letter case only: the name is what people read, the key is what makes it unique', () => {
+      const company = aCompany('acme');
+      company.pullEvents();
+      expectOk(company.rename('ACME', ctx()));
+      expect(company.toSnapshot().name).toBe('ACME');
+      expect(eventsOf(company)).toHaveLength(1);
+    });
+
+    it.each([
+      ['a blank name', '   '],
+      ['a name over 200 characters', 'x'.repeat(201)],
+      ['a name over 200 characters written with combining accents', 'é'.repeat(201)],
+    ])('rejects %s, keeping the name', (_, name) => {
+      const company = aCompany('Acme');
+      company.pullEvents();
+      expect(expectErr(company.rename(name, ctx()), InvalidCompanyDataError).field).toBe('name');
+      expect(company.toSnapshot().name).toBe('Acme');
+      expect(company.peekEvents()).toEqual([]);
+    });
+  });
+
   describe('companyNameKey (what makes two names "the same company")', () => {
     it.each([
       ['letter case', 'Construcción Sur', 'CONSTRUCCIÓN SUR'],

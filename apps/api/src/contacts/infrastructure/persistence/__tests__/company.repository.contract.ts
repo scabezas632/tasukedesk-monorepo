@@ -55,6 +55,50 @@ export function companyRepositoryContract(make: () => Promise<CompanyRepositoryW
       expect((await stored(company)).toSnapshot().domains).toEqual(['a.example.com']);
     });
 
+    describe('renaming', () => {
+      it('persists the new name, keeps the domains and the version moves, and the company is found by its new name only', async () => {
+        const company = aCompany('Acme', 'acme.example.com');
+        expectOk(await world.repository.save(company));
+        const renamed = await stored(company);
+        expectOk(renamed.rename('Acme Construcciones', ctx));
+        expectOk(await world.repository.save(renamed));
+        expect((await stored(company)).toSnapshot()).toMatchObject({ version: 2, name: 'Acme Construcciones', domains: ['acme.example.com'] });
+        expect((await world.repository.findByName('acme construcciones')).unwrap().id).toBe(company.id);
+        expect((await world.repository.findByName('Acme')).isNone()).toBe(true);
+      });
+
+      it('returns Err(CompanyNameTakenError) for the name of another company, however it is typed, keeping the stored one', async () => {
+        const [acme, globex] = [aCompany('Acme'), aCompany('Globex')];
+        expectOk(await world.repository.save(acme));
+        expectOk(await world.repository.save(globex));
+        const renamed = await stored(globex);
+        expectOk(renamed.rename('ACME', ctx));
+        expectErr(await world.repository.save(renamed), CompanyNameTakenError);
+        expect((await stored(globex)).toSnapshot().name).toBe('Globex');
+      });
+
+      it('lets a company change the letter case of its own name: it does not collide with itself', async () => {
+        const company = aCompany('acme');
+        expectOk(await world.repository.save(company));
+        const renamed = await stored(company);
+        expectOk(renamed.rename('ACME', ctx));
+        expectOk(await world.repository.save(renamed));
+        expect((await stored(company)).toSnapshot().name).toBe('ACME');
+      });
+
+      it('frees the old name: another company may take it afterwards', async () => {
+        const [acme, other] = [aCompany('Acme'), aCompany('Other')];
+        expectOk(await world.repository.save(acme));
+        expectOk(await world.repository.save(other));
+        const renamed = await stored(acme);
+        expectOk(renamed.rename('Acme Construcciones', ctx));
+        expectOk(await world.repository.save(renamed));
+        const taking = await stored(other);
+        expectOk(taking.rename('Acme', ctx));
+        expectOk(await world.repository.save(taking));
+      });
+    });
+
     describe('the domain of an e-mail address finds its company (docs/03, step 3)', () => {
       it('finds the company that owns the domain, and nobody for another domain', async () => {
         const acme = aCompany('Acme', 'acme.example.com', 'acme-group.example.org');

@@ -853,6 +853,14 @@ export interface RegisterAgentRequest {
   email?: string;
 }
 
+export interface RenameCompanyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+}
+
 export interface RenameStatusRequest {
   /**
      * @minLength 1

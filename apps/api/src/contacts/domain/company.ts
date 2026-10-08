@@ -21,6 +21,7 @@ export interface CreateCompanyInput {
 }
 
 export const COMPANY_CREATED = 'contacts.company-created';
+export const COMPANY_RENAMED = 'contacts.company-renamed';
 export const COMPANY_DOMAIN_ADDED = 'contacts.company-domain-added';
 
 const MAX_NAME = 200;
@@ -57,6 +58,21 @@ export class Company extends AggregateRoot<string> {
   hasDomain(domain: string): boolean {
     const normalized = normalizeDomain(domain);
     return normalized !== undefined && this.state.domains.includes(normalized);
+  }
+
+  /**
+   * A platform admin renames the company. The name follows the rules of the creation (trimmed, one Unicode form, 1 to 200 characters). Idempotent: the name it already has, however it
+   * was typed, changes nothing and records nothing; a change of letter case only is a rename (the name is what people read, `companyNameKey` is what makes it unique). Whether ANOTHER
+   * company has the name is the repository's call: its unique index decides. The event names the company, never the name (free text).
+   */
+  rename(raw: string, ctx: DomainContext): Result<void, InvalidCompanyDataError> {
+    const name = cleanName(raw);
+    if (name === '' || name.length > MAX_NAME) return Err(new InvalidCompanyDataError('name'));
+    
+    if (name === this.state.name) return Ok(undefined);
+    this.state = { ...this.state, name };
+    this.record(eventOf(COMPANY_RENAMED, { type: 'Company', id: this.id, productId: null }, { companyId: this.id }, ctx));
+    return Ok(undefined);
   }
 
   /**

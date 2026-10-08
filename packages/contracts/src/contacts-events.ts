@@ -17,6 +17,8 @@ const domain = z
  */
 export const contactsEventSchemas = {
   'contacts.company-created': z.strictObject({ companyId: id }),
+  /** A platform admin renamed the company. The name is free text, so neither the old nor the new one travels. */
+  'contacts.company-renamed': z.strictObject({ companyId: id }),
   'contacts.company-domain-added': z.strictObject({ companyId: id, domain }),
   'contacts.contact-created': z.strictObject({ contactId: id, companyId: id.nullable() }),
   'contacts.contact-identity-linked': z.strictObject({ contactId: id, productId: id }),

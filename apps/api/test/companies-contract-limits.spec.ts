@@ -1,4 +1,4 @@
-import { addCompanyDomainRequestSchema, createCompanyRequestSchema } from '@tasuke/contracts';
+import { addCompanyDomainRequestSchema, createCompanyRequestSchema, renameCompanyRequestSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { Company } from '../src/contacts/domain/company.js';
 import { StaticFreeEmailProviders } from '../src/contacts/domain/free-email-providers.js';
@@ -30,6 +30,9 @@ describe('the limits of the companies contracts are the limits of the domain', (
     ] as const) {
       expect(Company.create({ name: value }, ctx).isOk(), `domain ${label}`).toBe(accepted);
       expect(createCompanyRequestSchema.safeParse({ name: value }).success, `contract ${label}`).toBe(accepted);
+      expect(renameCompanyRequestSchema.safeParse({ name: value }).success, `rename contract ${label}`).toBe(accepted);
+      const renamed = Company.create({ name: 'Acme' }, ctx).unwrap().rename(value, ctx);
+      expect(renamed.isOk(), `rename domain ${label}`).toBe(accepted);
     }
   });
 

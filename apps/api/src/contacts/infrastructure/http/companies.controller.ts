@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, listCompaniesQuerySchema } from '@tasuke/contracts';
-import type { AddCompanyDomainRequest, Company, CompanyCreated, CompanyList, CreateCompanyRequest, ListCompaniesQuery } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from '@tasuke/contracts';
+import type { AddCompanyDomainRequest, Company, CompanyCreated, CompanyList, CreateCompanyRequest, ListCompaniesQuery, RenameCompanyRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -13,6 +13,7 @@ import { CreateCompany } from '../../application/create-company.js';
 import { GetCompany } from '../../application/get-company.js';
 import { ListCompanies } from '../../application/list-companies.js';
 import type { CompanyRow } from '../../application/ports/company.reader.js';
+import { RenameCompany } from '../../application/rename-company.js';
 
 /** The id of a company in a path. Any text up to a bound: what is not a company's id is "not found" (404), the same as an id that does not exist. */
 const companyPath = z.object({ companyId: z.string().min(1).max(100) });
@@ -34,6 +35,7 @@ export class CompaniesController {
     private readonly addCompanyDomain: AddCompanyDomain,
     private readonly listCompanies: ListCompanies,
     private readonly getCompany: GetCompany,
+    private readonly renameCompany: RenameCompany,
   ) {}
 
   /** ADR-0032: a platform admin adds a company to the registry. 409 `COMPANY_NAME_TAKEN` when another has the name (compared without regard to letter case, blanks or accent form). */
@@ -69,6 +71,18 @@ export class CompaniesController {
   @ApiProblems(401, 403, 404, 422, 500)
   async read(@Param({ schema: companyPath }) path: CompanyPath, @CurrentActor() actor: AgentActorRef): Promise<Company> {
     return toWire(orProblem(await this.getCompany.execute({ actor, companyId: path.companyId })));
+  }
+
+  /**
+   * ADR-0032 (updated): a platform admin renames a company, with the rules of the creation. 204; the same name writes nothing; the contacts linked to it stay linked. 409
+   * `COMPANY_NAME_TAKEN` when another company has the name (compared without regard to letter case, blanks or accent form; a change of the letter case of its own name is fine).
+   */
+  @Put(':companyId/name')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The company has that name' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async rename(@Param({ schema: companyPath }) path: CompanyPath, @Body({ schema: renameCompanyRequestSchema }) body: RenameCompanyRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.renameCompany.execute({ actor, companyId: path.companyId, name: body.name }));
   }
 
   /**

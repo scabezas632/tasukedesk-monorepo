@@ -7,6 +7,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
 const valid = {
   'contacts.company-created': { companyId: COMPANY },
+  'contacts.company-renamed': { companyId: COMPANY },
   'contacts.company-domain-added': { companyId: COMPANY, domain: 'acme.example.com' },
   'contacts.contact-created': { contactId: CONTACT, companyId: COMPANY },
   'contacts.contact-identity-linked': { contactId: CONTACT, productId: PRODUCT },

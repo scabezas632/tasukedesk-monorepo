@@ -28,6 +28,13 @@ export const companyCreatedSchema = z.object({ id }).meta({ id: 'CompanyCreated'
 export type CompanyCreated = z.infer<typeof companyCreatedSchema>;
 
 /**
+ * `PUT /v1/companies/:companyId/name` (ADR-0032, updated): a platform admin renames a company. The same name rules as the creation (trimmed, one Unicode form, 1 to 200 characters;
+ * `apps/api/test/companies-contract-limits.spec.ts` ties the limit to the domain's), and the same uniqueness: another company's name, however it is typed, is a 409. STRICT.
+ */
+export const renameCompanyRequestSchema = z.strictObject({ name: z.string().trim().normalize('NFC').min(1).max(200) }).meta({ id: 'RenameCompanyRequest' });
+export type RenameCompanyRequest = z.infer<typeof renameCompanyRequestSchema>;
+
+/**
  * `POST /v1/companies/:companyId/domains` (ADR-0032): a platform admin gives a company an e-mail domain, which is how an address finds its company. The wire only bounds the
  * text as the admin typed it (`@acme.example.com` and mixed case are fine): what a domain IS (a plain DNS name, never a free mailbox provider, never another company's) belongs
  * to the domain layer, which answers INVALID_COMPANY_DATA naming the field and never the value. STRICT.

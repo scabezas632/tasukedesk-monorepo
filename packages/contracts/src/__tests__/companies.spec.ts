@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, linkContactCompanyRequestSchema, listCompaniesQuerySchema } from '../index.js';
+import { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, linkContactCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
@@ -108,5 +108,22 @@ describe('linkContactCompanyRequestSchema (PUT /v1/products/:productId/contacts/
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(linkContactCompanyRequestSchema)?.id).toBe('LinkContactCompanyRequest');
+  });
+});
+
+describe('renameCompanyRequestSchema (PUT /v1/companies/:companyId/name)', () => {
+  it('takes a name the way the creation does: trimmed and in one Unicode form', () => {
+    expect(renameCompanyRequestSchema.parse({ name: '  Construcción  ' }).name).toBe('Construcción');
+    expect(renameCompanyRequestSchema.parse({ name: 'Construccio\u0301n' }).name).toBe('Construcción');
+  });
+
+  it.each([
+    ['no name', {}],
+    ['a blank name', { name: '   ' }],
+    ['a name over 200 characters', { name: 'x'.repeat(201) }],
+    ['a name that is not text', { name: 7 }],
+    ['anything next to it', { name: 'Acme', domains: ['acme.cl'] }],
+  ])('refuses %s', (_, body) => {
+    expect(renameCompanyRequestSchema.safeParse(body).success).toBe(false);
   });
 });
