@@ -172,6 +172,12 @@ TicketSchema.index({ productId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
 TicketSchema.index({ productId: 1, topicId: 1, createdAt: -1, _id: -1 });
+// The sort by triage (the inbox of the panel): URGENT first and, within each priority, the ticket that has waited longest, which is the oldest last activity. The same three scopes
+// as the sort by priority, with the rank and then the last activity ascending (and the id, which makes the order total). Unlike the creation, the last activity changes with every
+// message, so each message also moves the ticket in these three indexes: the price of an inbox that is in the order people work it. SLA ordering (Phase 4) will replace the wait.
+TicketSchema.index({ productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ contactId: 1, productId: 1, createdAt: -1, _id: -1 });

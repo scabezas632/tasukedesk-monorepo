@@ -6629,7 +6629,8 @@
               "enum": [
                 "newest",
                 "oldest",
-                "priority"
+                "priority",
+                "triage"
               ],
               "type": "string"
             }

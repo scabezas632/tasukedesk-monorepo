@@ -81,7 +81,29 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
       expect(idsOf(await pageOf(w.agent(w.ada), '?sort=priority'))).toEqual([urgentNew, urgentOld, high, normal, low]);
     });
 
-    it.each(['newest', 'oldest', 'priority'])('walks the list of `%s` a page at a time with the cursors it answers, every ticket once', async (sort) => {
+    // The inbox of the panel opens by triage: by priority, and within each priority the ticket that has waited longest (the oldest last activity) first.
+    it('lists by triage: URGENT first and, within each priority, the oldest last activity first', async () => {
+      const [low, urgentOld, high, normal, urgentNew] = await five();
+      expect(idsOf(await pageOf(w.agent(w.ada), '?sort=triage'))).toEqual([urgentOld, urgentNew, high, normal, low]);
+    });
+
+    it('sends a ticket that was just answered behind the ones that keep waiting, and keeps the order of creation of `newest` untouched', async () => {
+      const [first, second, third] = [await open(), await open(), await open()];
+      expect(idsOf(await pageOf(w.agent(w.ada), '?sort=triage'))).toEqual([first, second, third]);
+      w.clock.advance({ minutes: 10 });
+      await w.as(w.http.post(`/v1/tickets/${first}/notes`), w.agent(w.ada)).send({ body: 'Pedí los logs al cliente' }).expect(201);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?sort=triage'))).toEqual([second, third, first]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?sort=newest'))).toEqual([third, second, first]); // the default order does not move
+    });
+
+    it('keeps the visibility of the list under triage: an agent never reads the ticket of a team that is not theirs', async () => {
+      const mine = await open();
+      expect(idsOf(await pageOf(w.agent(w.ada), '?sort=triage'))).toEqual([mine]);
+      expect(idsOf(await pageOf(w.agent(w.grace), '?sort=triage'))).toEqual([]);
+      expect(idsOf(await pageOf(w.agent(w.bob), '?sort=triage'))).toEqual([]);
+    });
+
+    it.each(['newest', 'oldest', 'priority', 'triage'])('walks the list of `%s` a page at a time with the cursors it answers, every ticket once', async (sort) => {
       await five();
       const everything = idsOf(await pageOf(w.agent(w.ada), `?sort=${sort}&limit=100`));
       expect(everything).toHaveLength(5);
@@ -92,7 +114,7 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
     it('refuses a cursor under another sort (422 INVALID_TICKET_QUERY naming `cursor`), whichever pair of sorts', async () => {
       await five();
       const cursors = new Map<string, string>();
-      for (const sort of ['newest', 'oldest', 'priority']) cursors.set(sort, (await pageOf(w.agent(w.ada), `?sort=${sort}&limit=1`)).nextCursor as string);
+      for (const sort of ['newest', 'oldest', 'priority', 'triage']) cursors.set(sort, (await pageOf(w.agent(w.ada), `?sort=${sort}&limit=1`)).nextCursor as string);
       for (const made of cursors.keys()) {
         for (const asked of cursors.keys()) {
           if (made === asked) continue;

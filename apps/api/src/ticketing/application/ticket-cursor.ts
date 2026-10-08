@@ -38,29 +38,32 @@ export function decodeTicketCursor(text: string): Option<TicketCursor> {
 }
 
 /** The orders of the agents' list. SLA is not one yet (Phase 4). */
-export type TicketSort = 'newest' | 'oldest' | 'priority';
-export const TICKET_SORTS: readonly TicketSort[] = Object.freeze(['newest', 'oldest', 'priority']);
+export type TicketSort = 'newest' | 'oldest' | 'priority' | 'triage';
+export const TICKET_SORTS: readonly TicketSort[] = Object.freeze(['newest', 'oldest', 'priority', 'triage']);
 export const isTicketSort = (value: string): value is TicketSort => (TICKET_SORTS as readonly string[]).includes(value);
 
 /**
  * Where a page of the agents' list ended, for the sort it was asked in. Every sort is a keyset on values that no write changes: `newest` and `oldest` on `(createdAt, id)` (in
- * opposite directions) and `priority` on `(priorityRank, createdAt, id)` (the rank ascending, the rest newest first). The cursor carries its sort, so one from another sort
+ * opposite directions), `priority` on `(priorityRank, createdAt, id)` (the rank ascending, the rest newest first) and `triage` on `(priorityRank, lastMessageAt, id)` (all ascending: the
+ * ticket that has waited longest first). The cursor carries its sort, so one from another sort
  * is refused instead of being read as something it is not. Unsigned on purpose, as `TicketCursor`: it only chooses where to start.
  */
 export interface ListCursor {
   readonly sort: TicketSort;
+  /** The instant the sort orders by: the creation of the last ticket of the page, or, for `triage`, its last activity. */
   readonly createdAt: Date;
   readonly id: string;
-  /** Only for `priority`: the rank (`PRIORITY_RANK`) of its last ticket. */
+  /** Only for `priority` and `triage`: the rank (`PRIORITY_RANK`) of its last ticket. */
   readonly priorityRank?: number;
 }
 
-const SORT_CODE: Readonly<Record<TicketSort, string>> = { newest: 'n', oldest: 'o', priority: 'p' };
+const SORT_CODE: Readonly<Record<TicketSort, string>> = { newest: 'n', oldest: 'o', priority: 'p', triage: 't' };
+const HAS_RANK: readonly TicketSort[] = ['priority', 'triage'];
 const MAX_RANK = Math.max(...Object.values(PRIORITY_RANK));
 
 export function encodeListCursor(cursor: ListCursor): string {
   const keys: unknown[] = [SORT_CODE[cursor.sort], cursor.createdAt.getTime(), cursor.id];
-  if (cursor.sort === 'priority') keys.push(cursor.priorityRank);
+  if (HAS_RANK.includes(cursor.sort)) keys.push(cursor.priorityRank);
   return Buffer.from(JSON.stringify(keys)).toString('base64url');
 }
 
@@ -82,7 +85,7 @@ export function decodeListCursor(text: string): Option<ListCursor> {
   if (typeof instant !== 'number' || !Number.isInteger(instant) || instant < 0 || instant > MAX_INSTANT) return None;
   const canonical = typeof id === 'string' ? canonicalUuid(id) : undefined;
   if (canonical === undefined) return None;
-  if (sort !== 'priority') return rank === undefined ? Some({ sort, createdAt: new Date(instant), id: canonical }) : None;
+  if (!HAS_RANK.includes(sort)) return rank === undefined ? Some({ sort, createdAt: new Date(instant), id: canonical }) : None;
   if (typeof rank !== 'number' || !Number.isInteger(rank) || rank < 0 || rank > MAX_RANK) return None;
   return Some({ sort, createdAt: new Date(instant), id: canonical, priorityRank: rank });
 }

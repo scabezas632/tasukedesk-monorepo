@@ -199,7 +199,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
     // A5: the inbox at scale. Each sort is a keyset of its own on values no write changes; walking a list a page at a time must show every ticket once, in its order.
     describe('the sorts', () => {
       const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
-      const walk = async (sort: 'newest' | 'oldest' | 'priority', size: number, extra: Partial<TicketListCriteria> = {}): Promise<string[]> => {
+      const walk = async (sort: 'newest' | 'oldest' | 'priority' | 'triage', size: number, extra: Partial<TicketListCriteria> = {}): Promise<string[]> => {
         const seen: string[] = [];
         let after: TicketListCriteria['after'];
         for (let pages = 0; pages < 30; pages += 1) {
@@ -207,7 +207,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
           seen.push(...rows.map((r) => r.id));
           const last = rows[rows.length - 1];
           if (rows.length < size || last === undefined) return seen;
-          after = { createdAt: last.createdAt, id: last.id, ...(sort === 'priority' ? { priorityRank: { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 }[last.priority] } : {}) };
+          after = { createdAt: sort === 'triage' ? last.lastMessageAt : last.createdAt, id: last.id, ...(sort === 'priority' || sort === 'triage' ? { priorityRank: { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 }[last.priority] } : {}) };
         }
         throw new Error('the list never ends');
       };
@@ -231,6 +231,32 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         }
       });
 
+      // A last activity that differs from the creation, and that two tickets share: the ids break that tie too.
+      const seedActive = async (): Promise<Record<string, string>> => ({
+        lowWaiting: await seed({ minutes: 1, priority: 'LOW', lastMessageAt: new Date(T0 + 5 * 60_000) }),
+        urgentRecent: await seed({ minutes: 2, priority: 'URGENT', lastMessageAt: new Date(T0 + 90 * 60_000) }),
+        urgentWaiting: await seed({ minutes: 9, priority: 'URGENT', lastMessageAt: new Date(T0 + 10 * 60_000) }), // created last, but waiting the longest of the URGENT ones
+        normalA: await seed({ minutes: 3, priority: 'NORMAL', lastMessageAt: new Date(T0 + 30 * 60_000) }),
+        normalB: await seed({ minutes: 4, priority: 'NORMAL', lastMessageAt: new Date(T0 + 30 * 60_000) }), // the same instant as normalA: the id breaks the tie
+        highWaiting: await seed({ minutes: 5, priority: 'HIGH', lastMessageAt: new Date(T0 + 20 * 60_000) }),
+      });
+
+      it('lists by priority and, within each priority, the ticket that has waited longest (the oldest last activity) first, the id breaking a tie', async () => {
+        const t = await seedActive();
+        const triage = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 50 });
+        const normals = [t['normalA'] as string, t['normalB'] as string].sort();
+        expect(triage.map((r) => r.id)).toEqual([t['urgentWaiting'], t['urgentRecent'], t['highWaiting'], ...normals, t['lowWaiting']]);
+        // a message on a ticket moves it behind the ones that wait: the order follows the last activity, not the creation
+        expect(triage.map((r) => r.priority)).toEqual(['URGENT', 'URGENT', 'HIGH', 'NORMAL', 'NORMAL', 'LOW']);
+      });
+
+      it('walks the triage list a page at a time, every ticket once, whatever the size of the page', async () => {
+        await seedActive();
+        const all = (await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 50 })).map((r) => r.id);
+        expect(all).toHaveLength(6);
+        for (const size of [1, 2, 4]) expect(await walk('triage', size)).toEqual(all);
+      });
+
       it.each(['newest', 'oldest', 'priority'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once, whatever the size of the page', async (sort) => {
         await seedMixed();
         const all = (await world.reader.page({ scope: scopeOf(everyone), sort, limit: 50 })).map((r) => r.id);
@@ -241,15 +267,15 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       it('never widens the scope, whatever the sort and the cursor', async () => {
         await seedMixed();
         const onlyA = agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]);
-        for (const sort of ['newest', 'oldest', 'priority'] as const) {
-          const rows = await world.reader.page({ scope: scopeOf(onlyA), sort, limit: 50, after: { createdAt: new Date(T0 + 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff', ...(sort === 'priority' ? { priorityRank: 0 } : {}) } });
+        for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) {
+          const rows = await world.reader.page({ scope: scopeOf(onlyA), sort, limit: 50, after: { createdAt: new Date(T0 + 86_400_000), id: 'ffffffff-ffff-7fff-8fff-ffffffffffff', ...(sort === 'priority' || sort === 'triage' ? { priorityRank: 0 } : {}) } });
           expect(rows.every((r) => r.productId === PRODUCT_A)).toBe(true);
         }
       });
 
       it('answers nothing for a cursor whose id is not an id, under any sort', async () => {
         await seed();
-        for (const sort of ['newest', 'oldest', 'priority'] as const) expect(await world.reader.page({ scope: scopeOf(everyone), sort, limit: 5, after: { createdAt: new Date(T0), id: 'nope', priorityRank: 1 } })).toEqual([]);
+        for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) expect(await world.reader.page({ scope: scopeOf(everyone), sort, limit: 5, after: { createdAt: new Date(T0), id: 'nope', priorityRank: 1 } })).toEqual([]);
       });
     });
 

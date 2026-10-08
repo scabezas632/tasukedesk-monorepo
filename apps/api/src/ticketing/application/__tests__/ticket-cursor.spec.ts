@@ -40,6 +40,7 @@ describe('the cursor of the agents\' list (one keyset per sort)', () => {
     ['newest', { sort: 'newest', createdAt: AT, id: ID }],
     ['oldest', { sort: 'oldest', createdAt: AT, id: ID }],
     ['priority', { sort: 'priority', createdAt: AT, id: ID, priorityRank: 2 }],
+    ['triage', { sort: 'triage', createdAt: AT, id: ID, priorityRank: 1 }], // `createdAt` is the instant the sort orders by: the last activity, for triage
   ] as const)('comes back as the sort, the instant, the id and (by priority) the rank it was made from: %s', (_, cursor) => {
     const text = encodeListCursor(cursor);
     expect(text).toMatch(/^[A-Za-z0-9_-]+$/);
@@ -47,8 +48,8 @@ describe('the cursor of the agents\' list (one keyset per sort)', () => {
   });
 
   it('is a different cursor for each sort, even over the same ticket', () => {
-    const texts = [encodeListCursor({ sort: 'newest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'oldest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'priority', createdAt: AT, id: ID, priorityRank: 0 })];
-    expect(new Set(texts).size).toBe(3);
+    const texts = [encodeListCursor({ sort: 'newest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'oldest', createdAt: AT, id: ID }), encodeListCursor({ sort: 'priority', createdAt: AT, id: ID, priorityRank: 0 }), encodeListCursor({ sort: 'triage', createdAt: AT, id: ID, priorityRank: 0 })];
+    expect(new Set(texts).size).toBe(4);
   });
 
   it('still reads the cursor of the plain list (the instant and the id) as a cursor of the newest sort, so the pair keeps working', () => {
@@ -61,6 +62,9 @@ describe('the cursor of the agents\' list (one keyset per sort)', () => {
     ['a rank outside the four', raw(['priority', AT.getTime(), ID, 4])],
     ['a rank that is not an integer', raw(['priority', AT.getTime(), ID, 1.5])],
     ['a rank on a sort that has none', raw(['newest', AT.getTime(), ID, 1])],
+    ['a triage cursor without its rank', raw(['t', AT.getTime(), ID])],
+    ['a triage rank outside the four', raw(['t', AT.getTime(), ID, 4])],
+    ['a triage cursor with a keyset of another sort in it', raw(['t', AT.getTime(), ID, 1, 2])],
     ['an id that is not a UUID', raw(['oldest', AT.getTime(), 'IBU-1'])],
     ['an instant that is negative', raw(['newest', -1, ID])],
     ['an object', raw({ s: 'newest' })],

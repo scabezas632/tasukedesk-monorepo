@@ -229,6 +229,14 @@ describe('MongoTicketListReader', () => {
       ['by priority, the personal inbox', { scope: asAgent, sort: 'priority', assignee: { agentId: ADA } }],
       ['by priority, one product', { scope: everything, sort: 'priority', productId: PRODUCT_A }],
       ['the second page by priority', { scope: everything, sort: 'priority', after: { ...after, priorityRank: 1 } }],
+      // The inbox of the panel: by priority, the ticket that has waited longest first. Its keyset is on the last activity, so it has indexes of its own, one per scope.
+      ['by triage, as a supervisor', { scope: everything, sort: 'triage' }],
+      ['by triage, as an agent of their teams', { scope: asAgent, sort: 'triage' }],
+      ['by triage, the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }],
+      ['by triage, one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }],
+      ['the second page by triage', { scope: everything, sort: 'triage', after: { ...after, priorityRank: 1 } }],
+      ['the second page by triage, as an agent of their teams', { scope: asAgent, sort: 'triage', after: { ...after, priorityRank: 2 } }],
+      ['the discarded tickets by triage', { scope: everything, discarded: true, sort: 'triage' }],
       ['the filter by priority', { scope: everything, priority: 'URGENT' }],
       ['the filter by topic, in one product', { scope: everything, productId: PRODUCT_A, topicId: '00000000-0000-7000-8000-0000000000f1' }],
       ['the exact number', { scope: everything, number: 'IBU-7' }],
@@ -239,6 +247,20 @@ describe('MongoTicketListReader', () => {
       const text = await plan(criteria);
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
+    });
+
+    // The triage sort reads in order through the index of its scope, with no sort stage and, for one product, the one that leads with the product.
+    it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
+      ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'productId_1_priorityRank_1_lastMessageAt_1__id_1'],
+      ['the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }, 'assigneeId_1_priorityRank_1_lastMessageAt_1__id_1'],
+      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamId: TEAM_1 }, 'ownerTeamId_1_priorityRank_1_lastMessageAt_1__id_1'],
+    ])('by triage, %s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
+      await seedForPlans();
+      const text = await plan(criteria);
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
+      expect(text).not.toContain('"stage":"SORT"');
+      expect(text).toContain(indexName);
     });
 
     // ADR-0032 (updated): the history of a company and of a customer. The company has an index of its own that ends in the order of the list, whatever the product; the customer's
@@ -266,6 +288,8 @@ describe('MongoTicketListReader', () => {
       ['by priority, as a supervisor', { scope: everything, companyId: PLAN_COMPANY, sort: 'priority' }],
       ['by priority, one product', { scope: everything, companyId: PLAN_COMPANY, sort: 'priority', productId: PRODUCT_A }],
       ['by priority, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY, sort: 'priority' }],
+      ['by triage, one product', { scope: everything, companyId: PLAN_COMPANY, sort: 'triage', productId: PRODUCT_A }],
+      ['by triage, as a supervisor', { scope: everything, companyId: PLAN_COMPANY, sort: 'triage' }],
     ])('the history of a company %s: through an index, never a scan of the collection', async (_, criteria) => {
       await seedForPlans();
       const text = await plan(criteria);
@@ -290,6 +314,9 @@ describe('MongoTicketListReader', () => {
         { productId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // A5: the sort by priority, and the filter by priority
         { ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
         { assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
+        { productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, // the inbox of the panel: priority, then the longest wait
+        { ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
+        { assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
         { productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
         { contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
         { 'contact.companyId': 1, createdAt: -1, _id: -1 }, // ADR-0032 (updated): the history of a company

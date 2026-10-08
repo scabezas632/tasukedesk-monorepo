@@ -19,6 +19,7 @@ export const TICKET_LIST_SORTS = {
   newest: TICKET_LIST_SORT,
   oldest: { createdAt: 1, _id: 1 },
   priority: { priorityRank: 1, createdAt: -1, _id: -1 },
+  triage: { priorityRank: 1, lastMessageAt: 1, _id: 1 },
 } as const;
 
 /** What the store reads of a ticket for a list: everything but the address of the requester (golden rule 7: the list does not need it, so it is not even read). */
@@ -95,7 +96,8 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
 
 /**
  * The tickets that come AFTER the cursor in the order of the sort. `newest` is `(createdAt, _id)` descending, `oldest` the same ascending, and `priority` is `(priorityRank)` ascending then
- * the newest first: the tickets of a worse (higher) rank, or of the same rank and older. `undefined` for a cursor whose id is not an id, like a filter that is not one.
+ * the newest first: the tickets of a worse (higher) rank, or of the same rank and older. `triage` is `(priorityRank, lastMessageAt, _id)` all ascending, and its cursor's instant is the
+ * last activity: the tickets of a higher rank, or of the same rank that have waited less (a later last activity), or the same instant and a greater id. `undefined` for a cursor whose id is not an id, like a filter that is not one.
  */
 function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['after']>): Clause | undefined {
   const { createdAt } = after;
@@ -106,6 +108,7 @@ function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['af
   if (sort === 'oldest') return { $or: [{ createdAt: { $gt: createdAt } }, { createdAt, _id: { $gt: toBinary(id) } }] };
   const rank = after.priorityRank;
   if (rank === undefined) return undefined; // a cursor of this sort always has one: without it there is no place to start
+  if (sort === 'triage') return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, $or: [{ lastMessageAt: { $gt: createdAt } }, { lastMessageAt: createdAt, _id: { $gt: toBinary(id) } }] }] };
   return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, ...older }] }; // `older` is an $or: spread keeps its key next to the rank
 }
 

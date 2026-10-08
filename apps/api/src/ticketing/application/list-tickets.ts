@@ -26,7 +26,7 @@ export interface ListTicketsQuery {
   readonly statusCategory?: string;
   /** An agent's id, `me` (the agent who asks: the personal inbox) or `unassigned` (the queue nobody has taken). */
   readonly assignee?: string;
-  /** `newest` (the default), `oldest` or `priority` (URGENT first, the newest first within each). Each has cursors of its own. */
+  /** `newest` (the default), `oldest`, `priority` (URGENT first, the newest first within each) or `triage` (URGENT first, the longest wait first within each). Each has cursors of its own. */
   readonly sort?: string;
   /** The exact number people use (`IBU-1042`, in capitals). */
   readonly number?: string;
@@ -93,7 +93,7 @@ export class ListTickets {
       items,
       nextCursor:
         rows.length > limit && last !== undefined
-          ? encodeListCursor({ sort, createdAt: last.createdAt, id: last.id, ...(sort === 'priority' ? { priorityRank: PRIORITY_RANK[last.priority] } : {}) })
+          ? encodeListCursor({ sort, createdAt: sort === 'triage' ? last.lastMessageAt : last.createdAt, id: last.id, ...(sort === 'priority' || sort === 'triage' ? { priorityRank: PRIORITY_RANK[last.priority] } : {}) })
           : null,
     });
   }

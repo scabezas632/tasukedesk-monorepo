@@ -1454,6 +1454,7 @@ export const TicketsListSort = {
   newest: 'newest',
   oldest: 'oldest',
   priority: 'priority',
+  triage: 'triage',
 } as const;
 
 export type TicketsListPriority = typeof TicketsListPriority[keyof typeof TicketsListPriority];

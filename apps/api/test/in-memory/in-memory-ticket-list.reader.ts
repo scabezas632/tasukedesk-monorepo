@@ -66,6 +66,10 @@ export class InMemoryTicketListReader implements TicketListReader {
     const afterCursor = (s: TicketSnapshot): boolean => {
       if (after === undefined) return true;
       const [at, id] = [time(after), after.id];
+      if (sort === 'triage') {
+        const [rank, last, active] = [PRIORITY_RANK[s.priority], after.priorityRank ?? -1, s.lastMessageAt.getTime()];
+        return rank > last || (rank === last && (active > at || (active === at && s.id > id))); // the cursor's instant is the last activity of its ticket
+      }
       if (sort === 'oldest') return time(s) > at || (time(s) === at && s.id > id);
       const newer = time(s) < at || (time(s) === at && s.id < id);
       if (sort === 'newest') return newer;
@@ -75,6 +79,7 @@ export class InMemoryTicketListReader implements TicketListReader {
     const order = (a: TicketSnapshot, b: TicketSnapshot): number => {
       if (sort === 'oldest') return time(a) - time(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       if (sort === 'priority') return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || newestFirst(a, b);
+      if (sort === 'triage') return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.lastMessageAt.getTime() - b.lastMessageAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       return newestFirst(a, b);
     };
     const rows = this.tickets

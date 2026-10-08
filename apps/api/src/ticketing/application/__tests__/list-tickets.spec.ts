@@ -221,7 +221,27 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(await idsOf({ sort: 'priority' })).toEqual([t.urgentNew, t.urgentOld, t.highMid, t.normal, t.lowOld]);
     });
 
-    it.each(['newest', 'oldest', 'priority'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once', async (sort) => {
+    // The inbox of the panel opens by triage: by priority and, within each, the ticket that has waited longest (the oldest last activity) first.
+    it('puts the ticket that has waited longest first within each priority by `triage`, and a message sends a ticket behind the others', async () => {
+      const [urgentRecent, urgentWaiting, normalOld, normalNew] = [
+        await seed({ minutes: 1, priority: 'URGENT', lastMessageAt: new Date(T0 + 80 * 60_000) }),
+        await seed({ minutes: 9, priority: 'URGENT', lastMessageAt: new Date(T0 + 10 * 60_000) }),
+        await seed({ minutes: 2, priority: 'NORMAL', lastMessageAt: new Date(T0 + 20 * 60_000) }),
+        await seed({ minutes: 3, priority: 'NORMAL', lastMessageAt: new Date(T0 + 60 * 60_000) }),
+      ];
+      expect(await idsOf({ sort: 'triage' })).toEqual([urgentWaiting, urgentRecent, normalOld, normalNew]);
+      expect(await idsOf({})).toEqual([urgentWaiting, normalNew, normalOld, urgentRecent]); // the default stays what it was: newest first
+    });
+
+    it('names where a triage page ends by the instant of the last activity, the rank and the id', async () => {
+      const first = await seed({ minutes: 1, priority: 'HIGH', lastMessageAt: new Date(T0 + 7 * 60_000) });
+      await seed({ minutes: 2, priority: 'LOW' });
+      const page = expectOk(await run(everyone, { sort: 'triage', limit: 1 }));
+      expect(page.items.map((i) => i.id)).toEqual([first]);
+      expect(decodeListCursor(page.nextCursor as string).unwrap()).toEqual({ sort: 'triage', createdAt: new Date(T0 + 7 * 60_000), id: first, priorityRank: 1 });
+    });
+
+    it.each(['newest', 'oldest', 'priority', 'triage'] as const)('walks the whole list in the order of %s, a page at a time, every ticket once', async (sort) => {
       await seedPriorities();
       await seed({ minutes: 3, priority: 'URGENT' }); // the same instant as another ticket: the id breaks the tie
       const all = await idsOf({ sort, limit: 100 });
@@ -240,6 +260,9 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       ['newest', 'oldest'],
       ['oldest', 'priority'],
       ['priority', 'newest'],
+      ['triage', 'priority'],
+      ['priority', 'triage'],
+      ['newest', 'triage'],
     ] as const)('refuses a cursor of %s under %s, reading nothing', async (made, asked) => {
       await seedPriorities();
       const cursor = expectOk(await run(everyone, { sort: made, limit: 1 })).nextCursor as string;

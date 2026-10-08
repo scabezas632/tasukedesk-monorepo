@@ -386,7 +386,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.parse({ companyId: ID, contactId: OTHER })).toEqual({ companyId: ID, contactId: OTHER });
       });
 
-      it.each([['newest'], ['oldest'], ['priority']])('takes the sort %s', (sort) => {
+      it.each([['newest'], ['oldest'], ['priority'], ['triage']])('takes the sort %s', (sort) => {
         expect(listTicketsQuerySchema.parse({ sort }).sort).toBe(sort);
       });
 
