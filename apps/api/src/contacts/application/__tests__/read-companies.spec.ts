@@ -66,7 +66,7 @@ describe('reading the companies: ListCompanies and GetCompany', () => {
     ])('refuses %s, before the store is asked', async (_, actor) => {
       const id = await seed('Acme');
       const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findById')];
-      expect(expectErr(await list.execute({ actor }), CompanyAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
+      expect(expectErr(await list.execute({ actor }), CompanyAdministrationNotAllowedError).required).toBe('ANY_PRODUCT_ROLE');
       expectErr(await get.execute({ actor, companyId: id }), CompanyAdministrationNotAllowedError);
       for (const spy of asked) expect(spy).not.toHaveBeenCalled();
     });

@@ -2,10 +2,11 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // Messages name fields and ids only: never a company name (free text) nor a domain a person typed (golden rule 7).
 
-/** The registry of companies is shared by every product, so only a platform admin keeps it (like products, agents and API keys; ADR-0032); any agent that holds a role in some product may also read it (ADR-0036, ADR-0038). */
+/** The registry of companies is shared by every product, so only a platform admin keeps it (like products, agents and API keys; ADR-0032); any agent that holds a role in some product may also read it (ADR-0036, ADR-0038). `ANY_PRODUCT_ROLE` is a role in ANY product (the registry has no product); do not confuse it with the `PRODUCT_MEMBER` of
+ * `ProductAdministrationNotAllowedError`, which is a role in THIS product. */
 export class CompanyAdministrationNotAllowedError extends DomainError {
   readonly code = 'COMPANY_ADMINISTRATION_NOT_ALLOWED';
-  constructor(readonly required: 'PLATFORM_ADMIN' | 'PRODUCT_MEMBER') {
+  constructor(readonly required: 'PLATFORM_ADMIN' | 'ANY_PRODUCT_ROLE') {
     super(`This action requires ${required}`);
   }
 }

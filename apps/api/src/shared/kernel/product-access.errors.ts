@@ -2,7 +2,7 @@ import { DomainError } from './domain-error.js';
 
 /**
  * ADR-0017, ADR-0038: the actor lacks the role a product action needs (PLATFORM_ADMIN creates products, PRODUCT_ADMIN of that product runs its teams, any role in the product
- * reads its configuration and its agents). One error in the kernel for every context that refuses on a product, so a client reads one stable code
+ * reads its configuration and its agents; `PRODUCT_MEMBER` is a role in THIS product, whereas the registry of companies asks for a role in ANY product and says so with its own value). One error in the kernel for every context that refuses on a product, so a client reads one stable code
  * (`PRODUCT_ADMINISTRATION_NOT_ALLOWED`) for "you are not a member of this product" whichever read it asked, as `InvalidListQueryError` does for lists. The products context
  * re-exports it from its own errors.
  */

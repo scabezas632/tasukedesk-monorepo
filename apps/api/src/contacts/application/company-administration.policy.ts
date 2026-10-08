@@ -15,6 +15,6 @@ export class CompanyAdministrationPolicy {
 
   checkRead(actor: ActorRef): Result<void, CompanyAdministrationNotAllowedError> {
     const allowed = actor.type === 'AGENT' && (actor.platformAdmin || actor.memberships.length > 0);
-    return allowed ? Ok(undefined) : Err(new CompanyAdministrationNotAllowedError('PRODUCT_MEMBER'));
+    return allowed ? Ok(undefined) : Err(new CompanyAdministrationNotAllowedError('ANY_PRODUCT_ROLE'));
   }
 }
