@@ -1,0 +1,320 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import type { ProductAgent, Team } from '@tasuke/sdk';
+import { useDialogAction } from '../../composables/useDialogAction';
+import type { SubmitAction } from '../../composables/useDialogAction';
+import { problemMessageKey } from '../../utils/problem';
+import { UNKNOWN } from '../../utils/directory';
+import { cleanName, levelValue, memberCandidates, memberViews, teamRows } from '../../utils/product-config';
+import UiButton from '../ui/UiButton.vue';
+import UiIcon from '../ui/UiIcon.vue';
+import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
+import UiState from '../ui/UiState.vue';
+import ConfigDialog from './ConfigDialog.vue';
+
+/**
+ * The teams of the product, the members of each by name, and what a product administrator can do to them: create a team, change its level and add or remove members. The API decides
+ * every rule (one help desk, a team with tickets, who is in the product); a refusal is said in words where it happened. There is no way to rename a team: the API has none.
+ */
+const props = defineProps<{ productId: string; teams: readonly Team[]; agents: readonly ProductAgent[]; submit: SubmitAction }>();
+const { t, te } = useI18n();
+
+const rows = computed(() => teamRows(props.teams));
+const members = (team: Team) => memberViews(team, props.agents);
+const memberText = (name: string | undefined, active: boolean): string => (name === undefined ? UNKNOWN : active ? name : `${name} ${t('inbox.row.inactive')}`);
+
+/** A refusal of an action that has no dialog (removing a member), said next to the table. */
+const notice = ref<string>();
+const removal = useDialogAction(props.submit);
+async function removeMember(team: Team, agentId: string): Promise<void> {
+  notice.value = undefined;
+  const done = await removal.run({ kind: 'team.removeMember', teamId: team.id, agentId });
+  if (!done) notice.value = removal.error.value;
+}
+
+// Creating a team.
+const creating = ref(false);
+const createAction = useDialogAction(props.submit);
+const newName = ref('');
+const newLevel = ref('2');
+const newFieldError = ref<string>();
+function openCreate(): void {
+  newName.value = '';
+  newLevel.value = '2';
+  newFieldError.value = undefined;
+  createAction.reset();
+  creating.value = true;
+}
+async function create(): Promise<void> {
+  const name = cleanName(newName.value);
+  if (!name.ok) return void (newFieldError.value = t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.name.tooLong'));
+  const level = levelValue(newLevel.value);
+  if (level === undefined) return void (newFieldError.value = t('config.teams.levelInvalid'));
+  newFieldError.value = undefined;
+  if (await createAction.run({ kind: 'team.create', productId: props.productId, name: name.value, level })) creating.value = false;
+}
+
+// Changing a level.
+const levelTarget = ref<Team>();
+const levelAction = useDialogAction(props.submit);
+const levelDraft = ref('');
+const levelFieldError = ref<string>();
+function openLevel(team: Team): void {
+  levelTarget.value = team;
+  levelDraft.value = String(team.level);
+  levelFieldError.value = undefined;
+  levelAction.reset();
+}
+async function changeLevel(): Promise<void> {
+  const team = levelTarget.value;
+  if (team === undefined) return;
+  const level = levelValue(levelDraft.value);
+  if (level === undefined) return void (levelFieldError.value = t('config.teams.levelInvalid'));
+  levelFieldError.value = undefined;
+  if (await levelAction.run({ kind: 'team.level', teamId: team.id, level })) levelTarget.value = undefined;
+}
+
+// Adding a member.
+const memberTarget = ref<Team>();
+const memberAction = useDialogAction(props.submit);
+const chosen = ref('');
+const candidates = computed(() => (memberTarget.value === undefined ? [] : memberCandidates(memberTarget.value, props.agents)));
+function openMember(team: Team): void {
+  memberTarget.value = team;
+  chosen.value = '';
+  memberAction.reset();
+}
+async function addMember(): Promise<void> {
+  const team = memberTarget.value;
+  if (team === undefined || chosen.value === '') return;
+  if (await memberAction.run({ kind: 'team.addMember', teamId: team.id, agentId: chosen.value })) memberTarget.value = undefined;
+}
+</script>
+
+<template>
+  <div class="panel">
+    <div class="panel__bar">
+      <UiButton
+        data-part="new-team"
+        @click="openCreate"
+      >
+        {{ t('config.teams.add') }}
+      </UiButton>
+    </div>
+
+    <p
+      v-if="notice"
+      class="panel__notice"
+      role="alert"
+      data-part="notice"
+    >
+      {{ t(problemMessageKey(notice, (key) => te(key))) }}
+    </p>
+
+    <UiState
+      v-if="rows.length === 0"
+      kind="empty"
+      :title="t('config.teams.empty.title')"
+      :description="t('config.teams.empty.text')"
+    />
+    <table
+      v-else
+      class="cfg-table"
+      role="table"
+      :aria-label="t('config.teams.table')"
+    >
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">
+            {{ t('config.teams.columns.team') }}
+          </th>
+          <th
+            scope="col"
+            role="columnheader"
+            class="cfg-table__narrow"
+          >
+            {{ t('config.teams.columns.level') }}
+          </th>
+          <th scope="col" role="columnheader">
+            {{ t('config.teams.columns.members') }}
+          </th>
+          <th
+            scope="col"
+            role="columnheader"
+            class="cfg-table__actions"
+          >
+            {{ t('config.actions') }}
+          </th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        <tr
+          role="row"
+          v-for="team in rows"
+          :key="team.id"
+        >
+          <td role="cell" :data-label="t('config.teams.columns.team')">
+            <span
+              class="cfg-strong"
+              data-part="name"
+            >{{ team.name }}</span>
+            <span
+              v-if="team.helpDesk"
+              class="cfg-tag"
+              data-part="help-desk"
+            >{{ t('config.teams.helpDesk') }}</span>
+          </td>
+          <td
+            role="cell"
+            :data-label="t('config.teams.columns.level')"
+            data-part="level"
+          >
+            {{ t('config.teams.level', { level: team.level }) }}
+          </td>
+          <td
+            role="cell"
+            :data-label="t('config.teams.columns.members')"
+            data-part="members"
+          >
+            <ul
+              v-if="team.memberIds.length > 0"
+              class="cfg-chips"
+            >
+              <li
+                v-for="member in members(team)"
+                :key="member.id"
+                class="cfg-chip"
+              >
+                <span>{{ memberText(member.name, member.active) }}</span>
+                <button
+                  class="cfg-chip__remove"
+                  type="button"
+                  :aria-label="t('config.teams.removeMember', { name: member.name ?? UNKNOWN, team: team.name })"
+                  :disabled="removal.busy.value || undefined"
+                  @click="removeMember(team, member.id)"
+                >
+                  <UiIcon
+                    name="x"
+                    :size="14"
+                  />
+                </button>
+              </li>
+            </ul>
+            <span
+              v-else
+              class="cfg-muted"
+            >{{ t('config.teams.noMembers') }}</span>
+          </td>
+          <td role="cell" :data-label="t('config.actions')">
+            <div class="cfg-actions">
+              <UiButton
+                variant="secondary"
+                data-part="add-member"
+                @click="openMember(team)"
+              >
+                {{ t('config.teams.addMember') }}
+              </UiButton>
+              <UiButton
+                variant="quiet"
+                data-part="change-level"
+                @click="openLevel(team)"
+              >
+                {{ t('config.teams.changeLevel') }}
+              </UiButton>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <ConfigDialog
+      :open="creating"
+      :title="t('config.teams.create.title')"
+      :submit-label="t('config.teams.create.submit')"
+      :busy="createAction.busy.value"
+      :error="createAction.error.value"
+      @submit="create"
+      @close="creating = false"
+    >
+      <UiInput
+        v-model="newName"
+        data-part="team-name"
+        :label="t('config.name.label')"
+        :maxlength="100"
+        required
+        :error="newFieldError !== undefined && cleanName(newName).ok === false ? newFieldError : undefined"
+      />
+      <UiInput
+        v-model="newLevel"
+        data-part="team-level"
+        :label="t('config.teams.create.level')"
+        :hint="t('config.teams.create.levelHint')"
+        required
+        :error="newFieldError !== undefined && cleanName(newName).ok && levelValue(newLevel) === undefined ? newFieldError : undefined"
+      />
+    </ConfigDialog>
+
+    <ConfigDialog
+      :open="levelTarget !== undefined"
+      :title="t('config.teams.levelDialog.title', { team: levelTarget?.name ?? '' })"
+      :submit-label="t('config.teams.levelDialog.submit')"
+      :busy="levelAction.busy.value"
+      :error="levelAction.error.value"
+      @submit="changeLevel"
+      @close="levelTarget = undefined"
+    >
+      <UiInput
+        v-model="levelDraft"
+        :label="t('config.teams.create.level')"
+        :error="levelFieldError"
+        required
+      />
+    </ConfigDialog>
+
+    <ConfigDialog
+      :open="memberTarget !== undefined"
+      :title="t('config.teams.memberDialog.title', { team: memberTarget?.name ?? '' })"
+      :submit-label="t('config.teams.memberDialog.submit')"
+      :busy="memberAction.busy.value"
+      :disabled="chosen === ''"
+      :error="memberAction.error.value"
+      @submit="addMember"
+      @close="memberTarget = undefined"
+    >
+      <p
+        v-if="candidates.length === 0"
+        class="cfg-muted"
+      >
+        {{ t('config.teams.memberDialog.none') }}
+      </p>
+      <UiSelect
+        v-else
+        v-model="chosen"
+        :label="t('config.teams.memberDialog.label')"
+        :placeholder="t('config.teams.memberDialog.choose')"
+        :options="candidates.map((agent) => ({ value: agent.id, label: agent.displayName }))"
+      />
+    </ConfigDialog>
+  </div>
+</template>
+
+<style scoped>
+.panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.panel__bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.panel__notice {
+  padding: var(--space-2) var(--space-3);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+</style>
