@@ -8,8 +8,19 @@ const UNREADABLE_BODY_MESSAGE = 'The response from Tasuke Desk could not be read
 const isAbort = (error: unknown): boolean =>
   error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 
+/**
+ * `encodeURIComponent` leaves "." and ".." as they are, and a client that normalizes the URL (every browser, many proxies) would turn `/v1/agents/../products` into `/v1/products`.
+ * A path parameter that is exactly one of them is refused before any request; the message does not repeat the value. The generated routes are built by orval with every parameter
+ * encoded (`path-encoding.spec.ts`), so any dot segment in what reaches here came from a parameter.
+ */
+function assertNoDotSegments(path: string): void {
+  const route = path.split('?')[0] ?? path;
+  if (route.split('/').some((segment) => segment === '.' || segment === '..')) throw new TypeError('A path parameter is a dot segment, which would leave the route');
+}
+
 export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
   const client = currentClient(); // synchronous on purpose, see client-context.ts
+  assertNoDotSegments(path);
 
   const headers = new Headers(options.headers);
   if (client.auth.type === 'bearer') {
@@ -17,6 +28,8 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
     if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
   } else if (client.auth.type === 'apiKey') {
     headers.set(API_KEY_HEADER, client.auth.key);
+  } else if (client.auth.type === 'none') {
+    // The session calls (open, refresh, revoke) carry their own credential in the body: no header is added.
   }
 
   let response: Response;

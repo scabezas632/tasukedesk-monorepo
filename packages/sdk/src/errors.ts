@@ -31,7 +31,7 @@ export class TasukeApiError extends Error {
   readonly instance: string | undefined;
   readonly traceId: string | undefined;
   readonly errors: readonly FieldProblem[];
-  /** Seconds to wait, from a `Retry-After` header in delay-seconds form (a 429 or a 503); `undefined` when absent or in any other form. */
+  /** Seconds to wait, from a `Retry-After` header in delay-seconds form (a 429 or a 503), at most a day; `undefined` when absent or in any other form. */
   readonly retryAfterSeconds: number | undefined;
 
   constructor(init: TasukeApiErrorInit) {
@@ -84,10 +84,14 @@ function toFieldProblem(entry: unknown): FieldProblem {
   };
 }
 
-/** `Retry-After` as whole seconds (RFC 9110 delay-seconds); the HTTP-date form is not read. */
+/** The longest wait the client reports: a header that asks for more (a mistake, or something hostile) is bounded to a day. */
+export const MAX_RETRY_AFTER_SECONDS = 86_400;
+
+/** `Retry-After` as whole seconds (RFC 9110 delay-seconds), at most a day; the HTTP-date form and anything that is not plain digits are not read. */
 function retryAfterSecondsOf(response: Response): number | undefined {
   const value = response.headers.get('retry-after')?.trim();
-  return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
+  if (value === undefined || !/^\d+$/.test(value)) return undefined;
+  return Math.min(Number(value), MAX_RETRY_AFTER_SECONDS);
 }
 
 /** Called by the fetch mutator for every non-2xx response. */

@@ -61,6 +61,21 @@ describe('toApiError', () => {
     },
   );
 
+  // F30: a server (or an intermediary) can say anything; the client keeps what makes sense to wait for.
+  it.each([
+    ['a day', '86400', 86_400],
+    ['more than a day', '86401', 86_400],
+    ['an absurd number', '99999999999999999999', 86_400],
+  ])('bounds Retry-After to a day: %s', async (_label, header, seconds) => {
+    const response = new Response(JSON.stringify({ status: 429 }), { status: 429, headers: { 'content-type': 'application/problem+json', 'retry-after': header } });
+    expect((await toApiError(response)).retryAfterSeconds).toBe(seconds);
+  });
+
+  it.each([['Infinity'], ['1e3'], ['0x10'], ['+5'], [''], ['5 seconds']])('ignores a Retry-After that is not whole seconds: %j', async (header) => {
+    const response = new Response(JSON.stringify({ status: 429 }), { status: 429, headers: { 'content-type': 'application/problem+json', 'retry-after': header } });
+    expect((await toApiError(response)).retryAfterSeconds).toBeUndefined();
+  });
+
   it('reads Retry-After from an answer that is not a problem too', async () => {
     const response = new Response('slow down', { status: 503, headers: { 'content-type': 'text/plain', 'retry-after': '10' } });
     expect((await toApiError(response)).retryAfterSeconds).toBe(10);
