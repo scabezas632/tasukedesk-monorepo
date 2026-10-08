@@ -39,6 +39,33 @@ describe('toApiError', () => {
     });
   });
 
+  it.each([
+    ['whole seconds', '37', 37],
+    ['zero', '0', 0],
+    ['a value with spaces around it', ' 5 ', 5],
+  ])('reads Retry-After as %s', async (_label, header, seconds) => {
+    const response = new Response(JSON.stringify({ status: 429, code: 'RATE_LIMITED' }), {
+      status: 429,
+      headers: { 'content-type': 'application/problem+json', 'retry-after': header },
+    });
+    expect((await toApiError(response)).retryAfterSeconds).toBe(seconds);
+  });
+
+  it.each([['absent', undefined], ['an HTTP date', 'Wed, 21 Oct 2026 07:28:00 GMT'], ['negative', '-3'], ['not a number', 'soon'], ['fractional', '1.5']])(
+    'leaves retryAfterSeconds undefined when Retry-After is %s',
+    async (_label, header) => {
+      const headers: Record<string, string> = { 'content-type': 'application/problem+json' };
+      if (header !== undefined) headers['retry-after'] = header;
+      const error = await toApiError(new Response(JSON.stringify({ status: 429 }), { status: 429, headers }));
+      expect(error.retryAfterSeconds).toBeUndefined();
+    },
+  );
+
+  it('reads Retry-After from an answer that is not a problem too', async () => {
+    const response = new Response('slow down', { status: 503, headers: { 'content-type': 'text/plain', 'retry-after': '10' } });
+    expect((await toApiError(response)).retryAfterSeconds).toBe(10);
+  });
+
   it('parses validation problems with field errors', async () => {
     const error = await toApiError(
       problemResponse(

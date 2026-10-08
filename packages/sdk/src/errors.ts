@@ -14,6 +14,7 @@ export interface TasukeApiErrorInit {
   instance?: string | undefined;
   traceId?: string | undefined;
   errors?: readonly FieldProblem[] | undefined;
+  retryAfterSeconds?: number | undefined;
 }
 
 /**
@@ -30,6 +31,8 @@ export class TasukeApiError extends Error {
   readonly instance: string | undefined;
   readonly traceId: string | undefined;
   readonly errors: readonly FieldProblem[];
+  /** Seconds to wait, from a `Retry-After` header in delay-seconds form (a 429 or a 503); `undefined` when absent or in any other form. */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(init: TasukeApiErrorInit) {
     super(init.detail ?? init.title ?? `HTTP ${init.status}`);
@@ -42,6 +45,7 @@ export class TasukeApiError extends Error {
     this.instance = init.instance;
     this.traceId = init.traceId;
     this.errors = init.errors ?? [];
+    this.retryAfterSeconds = init.retryAfterSeconds;
   }
 }
 
@@ -80,8 +84,15 @@ function toFieldProblem(entry: unknown): FieldProblem {
   };
 }
 
+/** `Retry-After` as whole seconds (RFC 9110 delay-seconds); the HTTP-date form is not read. */
+function retryAfterSecondsOf(response: Response): number | undefined {
+  const value = response.headers.get('retry-after')?.trim();
+  return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
 /** Called by the fetch mutator for every non-2xx response. */
 export async function toApiError(response: Response): Promise<TasukeApiError> {
+  const retryAfterSeconds = retryAfterSecondsOf(response);
   const isProblem = (response.headers.get('content-type') ?? '').toLowerCase().includes('application/problem+json');
   let body: unknown;
   if (isProblem) {
@@ -94,7 +105,7 @@ export async function toApiError(response: Response): Promise<TasukeApiError> {
     // Never leave an unread body behind: in Node the connection is not released until it is consumed.
     await response.body?.cancel().catch(() => undefined);
   }
-  if (!isRecord(body)) return new TasukeApiError({ status: response.status });
+  if (!isRecord(body)) return new TasukeApiError({ status: response.status, retryAfterSeconds });
   const errors = Array.isArray(body['errors']) ? (body['errors'] as unknown[]).filter(isRecord).map(toFieldProblem) : [];
   return new TasukeApiError({
     status: response.status,
@@ -105,5 +116,6 @@ export async function toApiError(response: Response): Promise<TasukeApiError> {
     instance: str(body['instance']),
     traceId: str(body['traceId']),
     errors,
+    retryAfterSeconds,
   });
 }

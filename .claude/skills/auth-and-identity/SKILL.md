@@ -278,6 +278,8 @@ All of it is the agents' (a Tasuke access token; a customer, an API key or no cr
 ```ts
 createClient({ baseUrl, auth: { type: 'bearer', getToken } }); // Nuxt BFF, widget, product fronts
 createClient({ baseUrl, auth: { type: 'apiKey', key } });      // servers only
+createClient({ baseUrl, auth: { type: 'none' } });             // servers only: the session calls (open, refresh, revoke) carry their own credential
+// TasukeApiError.retryAfterSeconds holds a 429/503 Retry-After (delay-seconds form)
 ```
 
 ## Testing

@@ -11,7 +11,9 @@ export type TasukeAuth =
   /** Agent or customer token: Nuxt BFF, widget, product fronts. `getToken` runs on every request. */
   | { readonly type: 'bearer'; readonly getToken: () => string | Promise<string> }
   /** Product API key, sent in `X-API-Key`. Servers only. */
-  | { readonly type: 'apiKey'; readonly key: string };
+  | { readonly type: 'apiKey'; readonly key: string }
+  /** No credentials: the calls that exchange a credential of their own for a session (`authOpenSession`, `authRefreshSession`, `authRevokeSession`). Servers only. */
+  | { readonly type: 'none' };
 
 export interface TasukeClientOptions {
   /** Origin (and optional prefix) of the API, for example `https://desk.example.com`. */

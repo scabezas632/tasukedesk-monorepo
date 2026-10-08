@@ -15,7 +15,7 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
   if (client.auth.type === 'bearer') {
     headers.set('Authorization', `Bearer ${await client.auth.getToken()}`);
     if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
-  } else {
+  } else if (client.auth.type === 'apiKey') {
     headers.set(API_KEY_HEADER, client.auth.key);
   }
 

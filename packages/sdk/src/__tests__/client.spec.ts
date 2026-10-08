@@ -154,6 +154,21 @@ describe('createClient', () => {
     });
   });
 
+  describe('no auth (the calls that open a session)', () => {
+    it('sends neither an Authorization header nor an API key', async () => {
+      const fetchMock = mockFetch();
+      const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'none' }, fetch: fetchMock });
+      await client.healthLive();
+      const { headers } = lastCall(fetchMock);
+      expect(headers.has('authorization')).toBe(false);
+      expect(headers.has('x-api-key')).toBe(false);
+    });
+
+    it('is refused together with a productKey, which only goes with a bearer token', () => {
+      expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'none' }, productKey: 'p' })).toThrow(TypeError);
+    });
+  });
+
   describe('errors', () => {
     it('turns an application/problem+json answer into a TasukeApiError', async () => {
       const client = createClient({
