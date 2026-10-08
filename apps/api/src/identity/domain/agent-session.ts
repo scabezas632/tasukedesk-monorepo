@@ -132,7 +132,7 @@ export class AgentSession extends AggregateRoot<string> {
   confirmGraceReplay(presented: string, successorHash: string, now: Date): Result<void, SessionTokenRejectedError> {
     const verdict = this.verdictFor(presented, now);
     if (verdict !== 'ROTATED_RECENTLY') return Err(new SessionTokenRejectedError(verdict));
-    return this.state.tokenHash === successorHash ? Ok(undefined) : Err(new SessionTokenRejectedError('ROTATED_RECENTLY'));
+    return this.state.tokenHash === successorHash ? Ok(undefined) : Err(new SessionTokenRejectedError('SUCCESSOR_MISMATCH'));
   }
 
   /** Idempotent: revoking a revoked session changes nothing and records nothing. */

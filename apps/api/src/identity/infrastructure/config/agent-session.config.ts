@@ -62,16 +62,14 @@ export function parseAgentSessionEnv(env: NodeJS.ProcessEnv): AgentSessionConfig
     return fallback;
   };
   const { policy, refreshBudget } = DEFAULT_AGENT_SESSION_CONFIG;
+  const rawSecret = read(env, VARIABLE.secret);
+  const tokenSecret = rawSecret === undefined ? undefined : decodeSecret(rawSecret);
+  if (rawSecret !== undefined && tokenSecret === undefined) invalid.push(VARIABLE.secret);
   const config: AgentSessionConfig = {
     policy: { maxSeconds: number(VARIABLE.max, lifetime, policy.maxSeconds), idleSeconds: number(VARIABLE.idle, lifetime, policy.idleSeconds) },
     refreshBudget: { ...refreshBudget, limit: number(VARIABLE.refreshLimit, count, refreshBudget.limit), windowSeconds: number(VARIABLE.refreshWindow, seconds, refreshBudget.windowSeconds) },
+    ...(tokenSecret === undefined ? {} : { tokenSecret }),
   };
-  const rawSecret = read(env, VARIABLE.secret);
-  if (rawSecret !== undefined) {
-    const tokenSecret = decodeSecret(rawSecret);
-    if (tokenSecret === undefined) invalid.push(VARIABLE.secret);
-    else (config as { tokenSecret?: Buffer }).tokenSecret = tokenSecret;
-  }
   if (invalid.length > 0) throw new InvalidEnvironmentError(invalid);
   return config;
 }

@@ -119,7 +119,7 @@ describe('AgentSession (ADR-0040)', () => {
       it('is refused, changing nothing, when the current token is not the successor that was derived (the secret changed, or the token is not the one retired last)', () => {
         const session = opened();
         rotated(session, 1, 2, 600);
-        expect(expectErr(session.confirmGraceReplay(hash(1), hash(9), at(601)), SessionTokenRejectedError).verdict).toBe('ROTATED_RECENTLY');
+        expect(expectErr(session.confirmGraceReplay(hash(1), hash(9), at(601)), SessionTokenRejectedError).verdict).toBe('SUCCESSOR_MISMATCH');
         expect(session.toSnapshot().tokenHash).toBe(hash(2));
       });
 

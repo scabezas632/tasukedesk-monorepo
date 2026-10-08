@@ -82,10 +82,13 @@ export class InvalidAgentSessionDataError extends DomainError {
 /** What a presented refresh token turned out to be when it was not a good one (`AgentSession.verdictFor`). Never reaches the caller: the use case answers the one generic 401. */
 export type SessionTokenVerdict = 'REFRESHABLE' | 'ROTATED_RECENTLY' | 'REUSED' | 'REVOKED' | 'EXPIRED' | 'UNKNOWN';
 
+/** Why a session refused a token: what the token is (`SessionTokenVerdict`), or, for a token retired a moment ago, that the current token is not the successor derived for it (`confirmGraceReplay`). */
+export type SessionTokenRejection = SessionTokenVerdict | 'SUCCESSOR_MISMATCH';
+
 /** A session was asked to rotate (or to confirm a grace replay) with a token that does not fit, or while it is revoked or expired; `verdict` is what the token turned out to be. Nothing was changed. */
 export class SessionTokenRejectedError extends DomainError {
   readonly code = 'SESSION_TOKEN_REJECTED';
-  constructor(readonly verdict: SessionTokenVerdict) {
+  constructor(readonly verdict: SessionTokenRejection) {
     super('The refresh token cannot be used');
   }
 }
