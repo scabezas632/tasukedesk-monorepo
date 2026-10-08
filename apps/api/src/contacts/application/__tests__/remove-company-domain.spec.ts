@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -8,6 +8,8 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { Company } from '../../domain/company.js';
 import { CompanyAdministrationNotAllowedError, CompanyNotFoundError, InvalidCompanyDataError } from '../../domain/company.errors.js';
 import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
@@ -86,6 +88,49 @@ describe('RemoveCompanyDomain (PLATFORM_ADMIN, ADR-0032)', () => {
     expect(expectErr(await remove.execute({ actor: PLATFORM_ADMIN, companyId: id, domain: 'jane@acme.example.com' }), InvalidCompanyDataError).field).toBe('domain');
     expect(await domainsOf(id)).toEqual(['acme.example.com']);
     expect(companies.outbox).toEqual([]);
+  });
+
+  // Two admins removing the same domain at once: the loser's versioned save is stale. The removal is idempotent, so it reads again and finds the work done.
+  it('does not fail when another admin removed the same domain between the read and the save: it reads again and finds nothing to do', async () => {
+    const id = await aCompany('Acme', 'acme.example.com', 'acme.example.org');
+    const save = companies.save.bind(companies);
+    let raced = false;
+    vi.spyOn(companies, 'save').mockImplementation(async (company) => {
+      if (!raced) {
+        raced = true;
+        const rival = (await companies.findById(id)).unwrap();
+        expectOk(rival.removeDomain('acme.example.com', seed));
+        expectOk(await save(rival)); // the rival wins
+      }
+      return save(company);
+    });
+    expectOk(await remove.execute({ actor: PLATFORM_ADMIN, companyId: id, domain: 'acme.example.com' }));
+    expect(await domainsOf(id)).toEqual(['acme.example.org']);
+    expect(companies.outbox.map((e) => e.type)).toEqual(['contacts.company-domain-removed']); // the rival's, and only one
+  });
+
+  it('removes a different domain on top of the rival\'s change: the second read sees the new version', async () => {
+    const id = await aCompany('Acme', 'acme.example.com', 'acme.example.org');
+    const save = companies.save.bind(companies);
+    let raced = false;
+    vi.spyOn(companies, 'save').mockImplementation(async (company) => {
+      if (!raced) {
+        raced = true;
+        const rival = (await companies.findById(id)).unwrap();
+        expectOk(rival.removeDomain('acme.example.org', seed));
+        expectOk(await save(rival));
+      }
+      return save(company);
+    });
+    expectOk(await remove.execute({ actor: PLATFORM_ADMIN, companyId: id, domain: 'acme.example.com' }));
+    expect(await domainsOf(id)).toEqual([]);
+  });
+
+  it('gives up with the conflict when it keeps losing, so the caller may retry (it never loops)', async () => {
+    const id = await aCompany('Acme', 'acme.example.com');
+    const save = vi.spyOn(companies, 'save').mockImplementation(() => Promise.resolve(Err(new ConcurrencyError('Company', id))));
+    expectErr(await remove.execute({ actor: PLATFORM_ADMIN, companyId: id, domain: 'acme.example.com' }), ConcurrencyError);
+    expect(save).toHaveBeenCalledTimes(2); // the first try and one more
   });
 
   it('finds the company whatever the letter case of its id', async () => {

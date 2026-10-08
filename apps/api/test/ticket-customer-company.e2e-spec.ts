@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { TicketRepository } from '../src/ticketing/domain/ticket.repository.js';
+import { TICKET_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
+import { ConcurrencyError } from '../src/shared/kernel/domain-error.js';
+import { Err } from '../src/shared/kernel/result.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, UNKNOWN } from './support/ticketing-world.js';
@@ -95,6 +99,43 @@ describe('tickets through the app: linking the customer to a company from a tick
     }
     const everything = JSON.stringify([await w.connection.collection('outbox').find({}).toArray(), await w.connection.collection('audit_entries').find({}).toArray()]);
     for (const secret of [SECRET_BODY, SECRET_EMAIL, SECRET_NAME, 'Acme Canary Corp']) expect(everything, secret).not.toContain(secret);
+  });
+
+  // ADR-0041: the link of the contact and the snapshots of the tickets are ONE transaction. The contact is linked first (through the port of the contacts context, which writes in the same
+  // unit of work), so a ticket that cannot be saved afterwards has to take the link with it. Real store, real transaction: nothing here is a fake.
+  describe('when a ticket cannot be saved after the contact was linked', () => {
+    const stored = async (ticketId: string) => {
+      const doc = await w.stored(ticketId);
+      const contact = await w.connection.collection('contacts').findOne({ _id: doc?.['contactId'] as never });
+      return { ticketCompany: await companyOf(ticketId), contactCompany: contact?.['companyId'] === null || contact?.['companyId'] === undefined ? null : fromBinary(contact['companyId'] as never) };
+    };
+    const outboxOf = (types: string[]) => w.connection.collection('outbox').countDocuments({ type: { $in: types } });
+
+    it.each([
+      ['answers a conflict', 409, (id: string) => Promise.resolve(Err(new ConcurrencyError('Ticket', id)))],
+      ['throws', 500, (): Promise<never> => Promise.reject(new Error('the store went away'))],
+    ])('undoes the link of the contact, the snapshot already written and the events when the third save %s', async (_, status, failure) => {
+      const admin = await world.productAdminOf(w.productA);
+      const [here, o1, o2] = [await openFor(jane()), await openFor(jane()), await openFor(jane())];
+      const acme = await company();
+      const events = ['contacts.contact-company-changed', 'ticketing.ticket-company-changed'];
+      const before = await outboxOf(events);
+      const repository = w.app.get<TicketRepository>(TICKET_REPOSITORY);
+      const real = repository.save.bind(repository);
+      let saves = 0;
+      const spy = vi.spyOn(repository, 'save').mockImplementation((ticket) => ((saves += 1) === 3 ? (failure(ticket.id)) : real(ticket)));
+      try {
+        await link(admin, here, { companyId: acme, includeOtherOpenTickets: true }).expect(status);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(saves).toBe(3); // the contact was linked, this ticket and one more were saved: the third is the one that failed
+      for (const id of [here, o1, o2]) expect(await stored(id), id).toEqual({ ticketCompany: null, contactCompany: null });
+      expect(await outboxOf(events)).toBe(before);
+      // and the same request goes through once the store works again
+      await link(admin, here, { companyId: acme, includeOtherOpenTickets: true }).expect(204);
+      for (const id of [here, o1, o2]) expect(await stored(id), id).toEqual({ ticketCompany: acme, contactCompany: acme });
+    });
   });
 
   it('answers 404 COMPANY_NOT_FOUND for a company that does not exist and changes nothing at all', async () => {

@@ -104,10 +104,12 @@ describe('Company (docs/03: the requester\'s company, found by the e-mail domain
     });
 
     it('can take out a domain that is a free provider now: a list that changed since it was added must stay removable', () => {
-      const company = aCompany('Acme');
-      company.pullEvents();
+      // A company stored before the provider joined the list: it holds a domain that `addDomain` would refuse today.
+      const company = Company.fromSnapshot({ id: aCompany('Acme').id, version: 1, name: 'Acme', domains: ['gmail.com', 'acme.example.com'] });
+      expect(expectErr(company.addDomain('gmail.com', providers, ctx()), FreeEmailDomainNotAllowedError)).toBeDefined(); // the premise: adding it is refused
       expectOk(company.removeDomain('gmail.com', ctx()));
-      expect(company.peekEvents()).toEqual([]);
+      expect(company.toSnapshot().domains).toEqual(['acme.example.com']);
+      expect(eventsOf(company)).toEqual([['contacts.company-domain-removed', { companyId: company.id, domain: 'gmail.com' }]]);
     });
 
     it.each(['', 'jane@acme.example.com', 'localhost', 'https://acme.example.com'])('refuses %j as a domain, naming the field only', (raw) => {

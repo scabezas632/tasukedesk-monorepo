@@ -247,6 +247,8 @@ describe('MongoTicketListReader', () => {
       ['the history of a company, as a supervisor', { scope: everything, companyId: PLAN_COMPANY }, 'contact.companyId_1_createdAt_-1__id_-1'],
       ['the history of a company, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY }, 'contact.companyId_1_createdAt_-1__id_-1'],
       ['the second page of the history of a company', { scope: everything, companyId: PLAN_COMPANY, after }, 'contact.companyId_1_createdAt_-1__id_-1'],
+      ['the history of a company, oldest first (the same index read backwards)', { scope: everything, companyId: PLAN_COMPANY, sort: 'oldest' }, 'contact.companyId_1_createdAt_-1__id_-1'],
+      ['the history of a company, oldest first, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY, sort: 'oldest' }, 'contact.companyId_1_createdAt_-1__id_-1'],
       ['the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A }, 'contactId_1_productId_1_createdAt_-1__id_-1'],
       ['the second page of the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A, after }, 'contactId_1_productId_1_createdAt_-1__id_-1'],
     ])('%s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
@@ -256,6 +258,19 @@ describe('MongoTicketListReader', () => {
       expect(text).not.toContain('COLLSCAN');
       expect(text).not.toContain('"stage":"SORT"');
       expect(text).toContain(indexName);
+    });
+
+    // The sort by priority has no index that starts with the company: the planner reads through one of the priority indexes or the company's, and sorts what it found. What matters is that
+    // it is never a scan of the collection, and that a company is a few tickets among many, so the documents it reads stay a small multiple of what it returns.
+    it.each<[string, Omit<TicketListCriteria, 'limit'>]>([
+      ['by priority, as a supervisor', { scope: everything, companyId: PLAN_COMPANY, sort: 'priority' }],
+      ['by priority, one product', { scope: everything, companyId: PLAN_COMPANY, sort: 'priority', productId: PRODUCT_A }],
+      ['by priority, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY, sort: 'priority' }],
+    ])('the history of a company %s: through an index, never a scan of the collection', async (_, criteria) => {
+      await seedForPlans();
+      const text = await plan(criteria);
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
     });
 
     it('answers the history of a customer without a product through an index too, never a scan', async () => {

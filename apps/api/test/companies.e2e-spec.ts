@@ -1,8 +1,8 @@
 import { companyCreatedSchema, companyListSchema, companySchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
-import { LETTERED_COMPANY, storeCompany } from './support/lettered-ids.js';
+import { LETTERED_COMPANY, LETTERED_CONTACT, storeCompany, storeContact } from './support/lettered-ids.js';
 import { captureLogs } from './support/log-capture.js';
 import { UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -31,6 +31,13 @@ describe('companies through the app: /v1/companies', () => {
   const rename = (who: Headers, companyId: string, body: unknown) => w.as(w.http.put(`/v1/companies/${companyId}/name`), who).send(body as object);
   const removeDomain = (who: Headers, companyId: string, domain: string) => w.as(w.http.delete(`/v1/companies/${companyId}/domains/${encodeURIComponent(domain)}`), who);
   const addDomain = (who: Headers, companyId: string, body: unknown) => w.as(w.http.post(`/v1/companies/${companyId}/domains`), who).send(body as object);
+  const storedContact = (id: string) => w.connection.collection('contacts').findOne({ _id: toBinary(id) });
+  /** The company id of a stored contact, as text, or `null`: never `undefined` (a document without the field is a failure of the test, not a contact without company). */
+  const companyIdOf = (doc: Record<string, unknown> | null): string | null => {
+    expect(doc, 'the contact is stored').not.toBeNull();
+    expect(doc, 'the contact has the field').toHaveProperty('companyId');
+    return doc?.['companyId'] === null ? null : fromBinary(doc?.['companyId'] as never);
+  };
   const storedCompany = (id: string) => w.connection.collection('companies').findOne({ _id: toBinary(id) });
   const owner = () => world.owner;
   const aCompany = async (name: string, ...domains: string[]): Promise<string> => {
@@ -117,7 +124,12 @@ describe('companies through the app: /v1/companies', () => {
 
     it('keeps the contacts and their company link: the company is the same one under another name', async () => {
       const id = await aCompany('Acme');
+      await storeContact(w.app, LETTERED_CONTACT, w.productA, 'linked.person@acme.example.com');
+      const admin = await world.productAdminOf(w.productA);
+      await w.as(w.http.put(`/v1/products/${w.productA}/contacts/${LETTERED_CONTACT}/company`), admin).send({ companyId: id }).expect(204);
+      expect(companyIdOf(await storedContact(LETTERED_CONTACT))).toBe(id);
       await rename(owner(), id, { name: 'Acme Construcciones' }).expect(204);
+      expect(companyIdOf(await storedContact(LETTERED_CONTACT))).toBe(id);
       expect((await read(owner(), id).expect(200)).body).toMatchObject({ id, name: 'Acme Construcciones' });
     });
 
@@ -280,13 +292,14 @@ describe('companies through the app: /v1/companies', () => {
       const id = await aCompany('Acme', 'acme.example.com');
       const ticket = await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'Help', requester: { email: 'jane@acme.example.com', displayName: 'Jane' } }).expect(201);
       const before = await w.connection.collection('tickets').findOne({ _id: toBinary((ticket.body as { id: string }).id) });
-      const contactId = before?.['contactId'];
-      expect(String((await w.connection.collection('contacts').findOne({ _id: contactId as never }))?.['companyId'])).not.toBe('null');
+      const contactId = fromBinary(before?.['contactId'] as never);
+      expect(companyIdOf(await storedContact(contactId))).toBe(id); // resolved into the company by its domain
       await removeDomain(owner(), id, 'acme.example.com').expect(204);
-      const contact = await w.connection.collection('contacts').findOne({ _id: contactId as never });
-      expect(contact?.['companyId']).not.toBeNull();
+      expect(companyIdOf(await storedContact(contactId))).toBe(id); // the domain only found the company: the link is the contact's own
       await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'Again', requester: { email: 'jane@acme.example.com' } }).expect(201);
-      expect((await w.connection.collection('contacts').findOne({ _id: contactId as never }))?.['companyId']).not.toBeNull();
+      expect(companyIdOf(await storedContact(contactId))).toBe(id);
+      await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'New person', requester: { email: 'new.person@acme.example.com', displayName: 'New' } }).expect(201);
+      expect(companyIdOf(await w.connection.collection('contacts').findOne({ 'pii.email': 'new.person@acme.example.com' }))).toBeNull(); // a new address of the removed domain finds no company
     });
 
     it('finds the company by any spelling of its id', async () => {
