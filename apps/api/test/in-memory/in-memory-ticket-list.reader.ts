@@ -1,4 +1,4 @@
-import type { ContactTicketListCriteria, CustomerTicketRow, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -89,6 +89,32 @@ export class InMemoryTicketListReader implements TicketListReader {
       .sort(order)
       .slice(0, criteria.limit);
     return Promise.resolve(rows.map(rowOf));
+  }
+
+  /** The other open tickets of a contact in a product (ADR-0041), as the store counts them: in a workflow, neither SOLVED nor CLOSED, inside the scope; a value that is not an id counts nothing. */
+  private openOfContact(criteria: OpenTicketsOfContactCriteria): TicketSnapshot[] {
+    const [contact, product, excluded] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId), canonicalUuid(criteria.excludeTicketId)];
+    if (contact === undefined || product === undefined || excluded === undefined) return [];
+    return this.tickets
+      .snapshots()
+      .filter((s) => s.state.type === 'PRODUCT' && s.state.statusCategory !== 'SOLVED' && s.state.statusCategory !== 'CLOSED')
+      .filter((s) => s.contactId === contact && s.productId === product && s.id !== excluded && canSeeInScope(criteria.scope, s))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number> {
+    return Promise.resolve(this.openOfContact(criteria).length);
+  }
+
+  openIdsOfContact(criteria: OpenTicketsOfContactCriteria & { readonly afterId?: string; readonly limit: number }): Promise<readonly string[]> {
+    const after = criteria.afterId === undefined ? undefined : canonicalUuid(criteria.afterId);
+    if (criteria.afterId !== undefined && after === undefined) return Promise.resolve([]);
+    return Promise.resolve(
+      this.openOfContact(criteria)
+        .filter((s) => after === undefined || s.id > after)
+        .slice(0, criteria.limit)
+        .map((s) => s.id),
+    );
   }
 
   /** The customer's pages: the contact and the product decide which tickets are rows at all, and a value that is not an id answers nothing, like the store. */

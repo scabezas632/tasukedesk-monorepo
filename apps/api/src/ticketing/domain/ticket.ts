@@ -103,6 +103,7 @@ export const TICKET_RESTORED = 'ticketing.ticket-restored';
 export const TICKET_REOPENED = 'ticketing.ticket-reopened';
 export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
 export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
+export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
@@ -366,6 +367,24 @@ export class Ticket extends AggregateRoot<string> {
     if (from === raw) return Ok(undefined);
     this.state = { ...this.state, priority: raw };
     this.record(eventOf(TICKET_PRIORITY_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: raw }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * The company in the ticket's snapshot of its customer follows a link made from a ticket (ADR-0041, which amends the snapshot rule of ADR-0034 for this one field): an admin linked the
+   * customer to a company, or unlinked them with `null`. The name and the address in the snapshot stay as they were when the ticket was opened. A CLOSED ticket is immutable and a DISCARDED
+   * one takes nothing, as for a message; a SOLVED one takes it (the admin acts from it and it can be reopened). Idempotent: the company it already has changes nothing and records nothing. The
+   * event carries the two companies by id, never a name. Whether the actor may link, and the contact itself, are the use case's.
+   */
+  changeContactCompany(companyId: string | null, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    if (companyId !== null && !isCanonicalUuid(companyId)) return invalid('companyId');
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // nobody to tell it to
+    const from = this.state.contact.companyId;
+    if (from === companyId) return Ok(undefined);
+    this.state = { ...this.state, contact: { ...this.state.contact, companyId } };
+    this.record(eventOf(TICKET_COMPANY_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: companyId }, ctx));
     return Ok(undefined);
   }
 

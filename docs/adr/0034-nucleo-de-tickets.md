@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-04
+- Modificada por: [ADR-0041](0041-vinculo-de-empresa-desde-el-ticket.md) (la empresa de la instantánea del contacto sigue un vínculo hecho desde el ticket; el resto de la instantánea no cambia)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0018](0018-triage-y-numeracion.md) (número), [ADR-0020](0020-valores-iniciales-de-un-producto.md) (producto listo, prioridad y tema), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría), [ADR-0024](0024-descarte-de-tickets.md) (estados de sistema), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md) (equipo dueño), [ADR-0032](0032-contactos-resolucion-y-administracion.md) (contactos)
 
 ## Contexto

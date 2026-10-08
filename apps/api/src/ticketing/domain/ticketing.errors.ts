@@ -4,7 +4,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
-  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject';
+  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -206,6 +206,25 @@ export class PriorityChangeNotAllowedError extends DomainError {
   readonly code = 'PRIORITY_CHANGE_NOT_ALLOWED';
   constructor() {
     super('This actor cannot change the priority of this ticket');
+  }
+}
+
+/**
+ * Who links the customer of a ticket to a company from the ticket (ADR-0041): the PRODUCT_ADMIN of the ticket's product, the same agent who may link a contact in the contacts API
+ * (ADR-0032). The ones who see the ticket (an agent of the owner team, a supervisor, the customer) know it exists, so they are refused instead of told "not found".
+ */
+export class CustomerCompanyLinkNotAllowedError extends DomainError {
+  readonly code = 'CUSTOMER_COMPANY_LINK_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot link the customer of this ticket to a company');
+  }
+}
+
+/** The company the customer would be linked to does not exist. The same `code` as the contacts API answers for it, so a client has one case to handle. */
+export class LinkedCompanyNotFoundError extends DomainError {
+  readonly code = 'COMPANY_NOT_FOUND';
+  constructor() {
+    super('The company does not exist');
   }
 }
 

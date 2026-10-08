@@ -1,7 +1,7 @@
 import type { Model } from 'mongoose';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ContactTicketListCriteria, CustomerTicketRow, TicketListCriteria, TicketListReader, TicketListRow } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
@@ -26,6 +26,15 @@ export const TICKET_LIST_PROJECTION = { 'contact.pii.email': 0 } as const;
 
 type Clause = Record<string, unknown>;
 
+/** The scope as a clause of the query (`TicketAccessPolicy.viewerOf` for an agent), or `undefined` when it lets nothing through. */
+function visibleBy(scope: TicketVisibilityScope): Clause | undefined {
+  const visible: Clause[] = [];
+  if (scope.supervisedProductIds.length > 0) visible.push({ productId: { $in: scope.supervisedProductIds.map(toBinary) } });
+  if (scope.memberProductIds.length > 0 && scope.teamIds.length > 0) visible.push({ productId: { $in: scope.memberProductIds.map(toBinary) }, ownerTeamId: { $in: scope.teamIds.map(toBinary) } });
+  if (visible.length === 0) return undefined;
+  return visible.length === 1 ? visible[0] : { $or: visible };
+}
+
 /**
  * The query of a page, or `undefined` when nothing can match (an empty scope, or a filter that is not an id, which the BSON conversion would throw on).
  *
@@ -39,17 +48,14 @@ type Clause = Record<string, unknown>;
  * it decoded, and the reader does not depend on that.
  */
 export function ticketListFilter(criteria: TicketListCriteria): Clause | undefined {
-  const { scope } = criteria;
-  const visible: Clause[] = [];
-  if (scope.supervisedProductIds.length > 0) visible.push({ productId: { $in: scope.supervisedProductIds.map(toBinary) } });
-  if (scope.memberProductIds.length > 0 && scope.teamIds.length > 0) visible.push({ productId: { $in: scope.memberProductIds.map(toBinary) }, ownerTeamId: { $in: scope.teamIds.map(toBinary) } });
-  if (visible.length === 0) return undefined;
+  const visibleClause = visibleBy(criteria.scope);
+  if (visibleClause === undefined) return undefined;
 
   // What `rowOf` needs of a document: a ticket in a workflow has its owner team and its status; a discarded one has its owner team and the place it had (ADR-0024).
   const wanted: Clause = criteria.discarded === true
     ? { state: 'DISCARDED', ownerTeamId: { $type: 'binData' }, 'discard.previous.statusId': { $type: 'binData' }, 'discard.previous.statusCategory': { $type: 'string' } }
     : { state: 'PRODUCT', ownerTeamId: { $type: 'binData' }, statusId: { $type: 'binData' }, statusCategory: { $type: 'string' } };
-  const clauses: Clause[] = [wanted, visible.length === 1 ? (visible[0] as Clause) : { $or: visible }]; // the scope asks for the product
+  const clauses: Clause[] = [wanted, visibleClause]; // the scope asks for the product
   const [productId, ownerTeamId] = [criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId), criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId)];
   if ((criteria.productId !== undefined && productId === undefined) || (criteria.ownerTeamId !== undefined && ownerTeamId === undefined)) return undefined;
   if (productId !== undefined) clauses.push({ productId: toBinary(productId) });
@@ -149,6 +155,23 @@ const customerRowOf = (doc: TicketDoc): CustomerTicketRow => ({
   origin: doc.origin === undefined || doc.origin === null ? null : { kind: doc.origin.kind as TicketOriginKind, ticketId: fromBinary(doc.origin.ticketId) },
 });
 
+/**
+ * The query of the OTHER open tickets of a contact in a product (ADR-0041), or `undefined` when nothing can match (an id that is not one, an empty scope). Open is a ticket in a workflow
+ * (`state: PRODUCT`) whose category is neither SOLVED nor CLOSED: a discarded ticket has no category of its own here and one in triage has no product. The scope is part of the query.
+ * The contact and the product lead the filter, so the index `contactId, productId, createdAt, _id` serves it.
+ */
+export function openTicketsOfContactFilter(criteria: OpenTicketsOfContactCriteria): Clause | undefined {
+  const [contactId, productId, excluded] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId), canonicalUuid(criteria.excludeTicketId)];
+  const visible = visibleBy(criteria.scope);
+  if (contactId === undefined || productId === undefined || excluded === undefined || visible === undefined) return undefined;
+  return {
+    $and: [
+      { contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $nin: ['SOLVED', 'CLOSED'] }, _id: { $ne: toBinary(excluded) }, ownerTeamId: { $type: 'binData' } },
+      visible,
+    ],
+  };
+}
+
 export class MongoTicketListReader implements TicketListReader {
   constructor(private readonly tickets: Model<TicketDoc>) {}
 
@@ -158,6 +181,21 @@ export class MongoTicketListReader implements TicketListReader {
     // The driver's collection, like `page`: Mongoose cannot compare a BSON UUID with `$lt`, and the keyset needs it on `_id`.
     const docs = await this.tickets.collection.find(filter, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: criteria.limit }).toArray();
     return (docs as unknown as TicketDoc[]).map(customerRowOf);
+  }
+
+  async countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number> {
+    const filter = openTicketsOfContactFilter(criteria);
+    return filter === undefined ? 0 : this.tickets.collection.countDocuments(filter);
+  }
+
+  async openIdsOfContact(criteria: OpenTicketsOfContactCriteria & { readonly afterId?: string; readonly limit: number }): Promise<readonly string[]> {
+    const filter = openTicketsOfContactFilter(criteria);
+    if (filter === undefined) return [];
+    const after = criteria.afterId === undefined ? undefined : canonicalUuid(criteria.afterId);
+    if (criteria.afterId !== undefined && after === undefined) return [];
+    const walk = after === undefined ? filter : { $and: [filter, { _id: { $gt: toBinary(after) } }] };
+    const docs = await this.tickets.collection.find(walk, { projection: { _id: 1 }, sort: { _id: 1 }, limit: criteria.limit }).toArray();
+    return (docs as unknown as Array<Pick<TicketDoc, '_id'>>).map((doc) => fromBinary(doc._id));
   }
 
   async page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {

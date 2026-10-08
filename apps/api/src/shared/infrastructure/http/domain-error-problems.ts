@@ -77,6 +77,8 @@ import {
   TicketAlreadyExistsError,
   TicketDiscardNotAllowedError,
   PriorityChangeNotAllowedError,
+  CustomerCompanyLinkNotAllowedError,
+  LinkedCompanyNotFoundError,
   SubjectChangeNotAllowedError,
   TicketListNotAllowedError,
   TicketNotDiscardableError,
@@ -184,6 +186,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
   [SubjectChangeNotAllowedError, 403, 'Subject change not allowed'],
   [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],
+  [CustomerCompanyLinkNotAllowedError, 403, 'Customer company link not allowed'],
+  [LinkedCompanyNotFoundError, 404, 'Company to link not found'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;

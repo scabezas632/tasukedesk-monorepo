@@ -74,6 +74,15 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Link the customer of a ticket to a company, or unlink them, from the ticket (ADR-0041): the `PRODUCT_ADMIN` of the ticket's product, who sees every ticket of it. It is the rule of
+   * the contacts API for a contact (ADR-0032), asked here through the ticket: an owner-team AGENT or a SUPERVISOR sees the ticket and does not decide who the customer's company is.
+   */
+  canLinkCustomerCompany(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type !== 'AGENT' || ticket.productId === null || this.viewerOf(actor, ticket).isNone()) return false;
+    return roleIn(actor, ticket.productId).map((role) => hasAtLeast(role, 'PRODUCT_ADMIN')).unwrapOr(false);
+  }
+
+  /**
    * "Cambiar estado" (docs/04, ADR-0017): an agent that sees the ticket makes the transitions its conditions allow. They all must hold:
    * at least the role asked for in the product (a role includes the ones below it), only the assignee, members of some of the
    * teams named. No role replaces a membership the transition asks for, and none of them skips a condition: a `SUPERVISOR` outside

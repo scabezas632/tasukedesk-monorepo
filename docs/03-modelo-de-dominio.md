@@ -53,7 +53,7 @@ Decisiones de la slice 7a donde este documento no decía o era ambiguo:
 - Ingreso idempotente por `{ productId, source, externalId }`: un reintento responde el mismo ticket; un
   cliente nunca recibe el ticket de otro. El producto y la fuente salen del actor, no del cuerpo.
 - La petición que abre el ticket es su primer mensaje `PUBLIC`, escrito por el contacto. `Ticket` no tiene
-  asunto (ADR-0039 lo cambia: ahora tiene un `subject` opcional y un `excerpt`). La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API.
+  asunto (ADR-0039 lo cambia: ahora tiene un `subject` opcional y un `excerpt`). La instantánea del contacto guarda `companyId` y, bajo `pii`, nombre y correo; no sale por la API. La empresa de la instantánea sigue un vínculo hecho desde el ticket por un `PRODUCT_ADMIN` mientras el ticket está abierto (ADR-0041); el nombre y el correo no cambian.
 - El cliente ve su ticket y solo los mensajes `PUBLIC`; el agente ve todo, sin el correo del contacto.
 - Ve el ticket: el contacto que lo abrió, un `AGENT` del `ownerTeamId` y `SUPERVISOR` o más del producto. Quien
   no lo ve recibe 404; quien lo ve pero no puede la acción, 403.

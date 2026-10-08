@@ -397,7 +397,56 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         }
       });
 
-      describe('keyset pagination on (createdAt, id), newest first', () => {
+      // ADR-0041: the other open tickets of a customer in a product, among the ones the agent may see.
+    describe('the open tickets of a contact (ADR-0041): counted and walked by id, inside the scope', () => {
+      const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000ca';
+      const inCategory = (statusCategory: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED') => ({ state: { type: 'PRODUCT' as const, statusId: STATUS_OPEN, statusCategory, workflowVersion: 1 } });
+      const discarded = { state: { type: 'DISCARDED' as const, reason: 'SPAM' as const, discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW' as const, workflowVersion: 1 } } };
+      const supervisor = agent([role(PRODUCT_A, 'SUPERVISOR')], []);
+      const asked = (over: Partial<Parameters<TicketListReader['countOpenOfContact']>[0]> = {}) => ({ scope: scopeOf(supervisor), contactId: CONTACT, productId: PRODUCT_A, excludeTicketId: '00000000-0000-7000-8000-0000000000ff', ...over });
+
+      it('counts the NEW, OPEN, WAITING_CUSTOMER and ON_HOLD tickets of the contact in the product, and no solved, closed or discarded one', async () => {
+        const open = [await seed(inCategory('NEW')), await seed(inCategory('OPEN')), await seed(inCategory('WAITING_CUSTOMER')), await seed(inCategory('ON_HOLD'))];
+        await seed(inCategory('SOLVED'));
+        await seed(inCategory('CLOSED'));
+        await seed(discarded);
+        expect(await world.reader.countOpenOfContact(asked())).toBe(4);
+        expect(await world.reader.openIdsOfContact({ ...asked(), limit: 10 })).toEqual([...open].sort());
+      });
+
+      it('leaves out the ticket asked from, another contact and another product', async () => {
+        const mine = await seed(inCategory('OPEN'));
+        const here = await seed(inCategory('OPEN'));
+        await seed({ ...inCategory('OPEN'), contactId: OTHER_CONTACT });
+        await seed({ ...inCategory('OPEN'), productId: PRODUCT_B });
+        expect(await world.reader.countOpenOfContact(asked({ excludeTicketId: here }))).toBe(1);
+        expect(await world.reader.openIdsOfContact({ ...asked({ excludeTicketId: here }), limit: 10 })).toEqual([mine]);
+      });
+
+      it('only sees what the scope lets through: a member of another team counts nothing of a team that is not theirs', async () => {
+        await seed({ ...inCategory('OPEN'), ownerTeamId: TEAM_1 });
+        await seed({ ...inCategory('OPEN'), ownerTeamId: TEAM_2 });
+        const member = agent([role(PRODUCT_A, 'AGENT')], [TEAM_2]);
+        expect(await world.reader.countOpenOfContact(asked({ scope: scopeOf(member) }))).toBe(1);
+        expect(await world.reader.countOpenOfContact(asked({ scope: noScope }))).toBe(0);
+        expect(await world.reader.openIdsOfContact({ ...asked({ scope: noScope }), limit: 10 })).toEqual([]);
+      });
+
+      it('walks the ids in order, a page at a time, after the last one it gave', async () => {
+        const all = [await seed(inCategory('OPEN')), await seed(inCategory('OPEN')), await seed(inCategory('OPEN'))].sort();
+        const first = await world.reader.openIdsOfContact({ ...asked(), limit: 2 });
+        expect(first).toEqual(all.slice(0, 2));
+        expect(await world.reader.openIdsOfContact({ ...asked(), limit: 2, afterId: first[1] as string })).toEqual(all.slice(2));
+      });
+
+      it('answers nothing for a contact or a product that is not an id', async () => {
+        await seed(inCategory('OPEN'));
+        expect(await world.reader.countOpenOfContact(asked({ contactId: 'Jane' }))).toBe(0);
+        expect(await world.reader.openIdsOfContact({ ...asked({ productId: 'IBU' }), limit: 10 })).toEqual([]);
+      });
+    });
+
+    describe('keyset pagination on (createdAt, id), newest first', () => {
         it('walks the whole list page by page: every ticket once, in the same order as one big page', async () => {
           for (let i = 0; i < 7; i += 1) await seed({ minutes: i });
           const whole = await idsOf();

@@ -15,6 +15,7 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000de';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
@@ -382,6 +383,49 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       const discarded = loaded({ state: DISCARDED_STATE });
       expect(expectErr(discarded.changePriority('HIGH', undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
       expect(discarded.toSnapshot().priority).toBe('NORMAL');
+    });
+  });
+
+  describe('changeContactCompany (ADR-0041: the company in the snapshot of the customer follows a link made from the ticket)', () => {
+    it('puts the new company in the snapshot and records the two ends by id, nothing of the customer', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeContactCompany(OTHER_COMPANY, StatusCategory.OPEN, ctx()));
+      expect(ticket.toSnapshot().contact).toEqual({ companyId: OTHER_COMPANY, displayName: SECRET_NAME, email: SECRET_EMAIL });
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-company-changed', { ticketId: ticket.id, productId: PRODUCT, from: COMPANY, to: OTHER_COMPANY }]]);
+      expect(JSON.stringify(ticket.peekEvents())).not.toContain(SECRET_EMAIL);
+    });
+
+    it('takes the company out with null and puts one in a ticket that had none', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeContactCompany(null, StatusCategory.NEW, ctx()));
+      expectOk(ticket.changeContactCompany(COMPANY, StatusCategory.NEW, ctx()));
+      expect(eventsOf(ticket).map(([, payload]) => [(payload as { from: string | null }).from, (payload as { to: string | null }).to])).toEqual([[COMPANY, null], [null, COMPANY]]);
+    });
+
+    it('is idempotent: the company it already has changes nothing and records nothing', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeContactCompany(COMPANY, StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('also moves a SOLVED ticket: the admin acts from it, and it can be reopened', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeContactCompany(OTHER_COMPANY, StatusCategory.SOLVED, ctx()));
+      expect(ticket.toSnapshot().contact.companyId).toBe(OTHER_COMPANY);
+    });
+
+    it.each(['', 'Acme', 'not-a-uuid'])('refuses %j as a company, changing nothing', (companyId) => {
+      const ticket = loaded();
+      expect(expectErr(ticket.changeContactCompany(companyId, StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('companyId');
+      expect(ticket.toSnapshot().contact.companyId).toBe(COMPANY);
+    });
+
+    it('refuses a CLOSED ticket and a DISCARDED one, which are never rewritten', () => {
+      const closed = loaded();
+      expect(expectErr(closed.changeContactCompany(OTHER_COMPANY, StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const discarded = loaded({ state: DISCARDED_STATE });
+      expect(expectErr(discarded.changeContactCompany(OTHER_COMPANY, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      expect(discarded.toSnapshot().contact.companyId).toBe(COMPANY);
     });
   });
 

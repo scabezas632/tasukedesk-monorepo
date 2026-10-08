@@ -99,6 +99,17 @@ export interface CustomerTicketRow {
 }
 
 /**
+ * Which tickets are the OTHER open tickets of a customer (ADR-0041): the contact's, in one product, in a status category other than SOLVED and CLOSED, not discarded, not the ticket
+ * the admin acts from, and inside the visibility scope of the actor (the scope is part of the query, as for the list).
+ */
+export interface OpenTicketsOfContactCriteria {
+  readonly scope: TicketVisibilityScope;
+  readonly contactId: string;
+  readonly productId: string;
+  readonly excludeTicketId: string;
+}
+
+/**
  * The read side of the ticket list. The scope is part of the query, never a filter on the rows it returns: what the agent may not see
  * is never read. The order is `(createdAt, id)` newest first, which no write changes, so a page is the same page whatever happens to
  * the tickets meanwhile. It answers at most `limit` rows, as many as there are when fewer.
@@ -111,4 +122,8 @@ export interface TicketListReader {
    * same customer in another product, are never read. An id that is not an id answers nothing.
    */
   pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]>;
+  /** How many open tickets the contact has in the product besides the one named (ADR-0041), among the ones the scope lets through. A value that is not an id counts nothing. */
+  countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number>;
+  /** Their ids in ascending order, at most `limit`, after `afterId` when it is given: a stable walk that a write to those tickets does not move (the order is by id alone). */
+  openIdsOfContact(criteria: OpenTicketsOfContactCriteria & { readonly afterId?: string; readonly limit: number }): Promise<readonly string[]>;
 }

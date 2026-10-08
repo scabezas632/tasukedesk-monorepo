@@ -10,6 +10,7 @@ const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+const COMPANY = '00000000-0000-7000-8000-0000000000ee';
 
 const valid = {
   'ticketing.ticket-opened': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE },
@@ -21,6 +22,7 @@ const valid = {
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
+  'ticketing.ticket-company-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
@@ -157,6 +159,27 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       ['no starting priority', { from: undefined }],
       ['no final priority', { to: undefined }],
       ['anything that rides along', { reason: 'Jane Doe called again' }],
+    ])('refuses %s', (_, change) => {
+      expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
+    });
+  });
+
+  // ADR-0041: the company in a ticket's snapshot of its customer changed. Ids only: no name of the company, none of the customer.
+  describe('ticket-company-changed (the ticket, its product and the two companies by id)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-company-changed'];
+    const event = valid['ticketing.ticket-company-changed'];
+
+    it('takes a company to none and none to a company', () => {
+      expect(schema.safeParse({ ...event, from: COMPANY, to: null }).success).toBe(true);
+      expect(schema.safeParse(event).success).toBe(true);
+    });
+
+    it.each([
+      ['a company that is not an id', { to: 'Acme Corp' }],
+      ['a starting company that is not an id', { from: 'Acme Corp' }],
+      ['no final company (null is none)', { to: undefined }],
+      ['the name of the customer riding along', { displayName: 'Jane Doe' }],
+      ['an address riding along', { email: 'jane@acme.example.com' }],
     ])('refuses %s', (_, change) => {
       expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
     });

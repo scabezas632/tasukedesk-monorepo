@@ -42,9 +42,11 @@ import {
   CUSTOMER_IDENTITY_LOOKUP,
   CUSTOMER_TOKEN_VERIFIER,
   FREE_EMAIL_PROVIDERS,
+  TICKET_CONTACT_COMPANY_LINKER,
   TICKET_CONTACT_DIRECTORY,
 } from './contacts.tokens.js';
 import { ContactProfileDirectory } from './infrastructure/contact-profile.directory.js';
+import { ContactsCompanyLinker } from './infrastructure/contacts-company-linker.js';
 import { ContactsDirectory } from './infrastructure/contacts-directory.js';
 import { CompanySchema } from './infrastructure/persistence/company.schema.js';
 import type { CompanyDoc } from './infrastructure/persistence/company.schema.js';
@@ -128,6 +130,8 @@ class ContactsEventRegistration implements OnModuleInit {
     },
     // What the ticketing context asks of this one (port in `ticketing/application/ports`): the contact an API caller names.
     { provide: TICKET_CONTACT_DIRECTORY, useFactory: (resolve: ResolveContact, contacts: ContactRepository) => new ContactsDirectory(resolve, contacts), inject: [ResolveContact, CONTACT_REPOSITORY] },
+    // What the ticketing context asks of this one to link the customer of a ticket (ADR-0041): the same use case, with its errors translated.
+    { provide: TICKET_CONTACT_COMPANY_LINKER, useFactory: (link: LinkContactToCompany) => new ContactsCompanyLinker(link), inject: [LinkContactToCompany] },
     // What the identity context asks of this one (port in `identity/application/ports`): the customer's own name, for `GET /v1/me`.
     { provide: CONTACT_PROFILE_DIRECTORY, useFactory: (contacts: ContactRepository) => new ContactProfileDirectory(contacts), inject: [CONTACT_REPOSITORY] },
     // Customer authentication (ADR-0023): how a product verifies its customers comes from the products context.
@@ -138,7 +142,7 @@ class ContactsEventRegistration implements OnModuleInit {
   exports: [
     ResolveContact, CreateCompany, AddCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
-    TICKET_CONTACT_DIRECTORY, CONTACT_PROFILE_DIRECTORY,
+    TICKET_CONTACT_DIRECTORY, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
   ],
 })
 export class ContactsModule {}

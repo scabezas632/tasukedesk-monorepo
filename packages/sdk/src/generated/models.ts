@@ -512,6 +512,14 @@ export interface CustomerMessageCreated {
   ticketId: string;
 }
 
+export interface CustomerOpenTickets {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+}
+
 export type CustomerTicketListItemOriginKind = typeof CustomerTicketListItemOriginKind[keyof typeof CustomerTicketListItemOriginKind];
 
 
@@ -643,6 +651,15 @@ export interface LinkIdentityRequest {
      * @maxLength 255
      */
   subject: string;
+}
+
+export interface LinkTicketCustomerCompanyRequest {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  includeOtherOpenTickets?: boolean;
 }
 
 export type Me = AgentMe | ContactMe;

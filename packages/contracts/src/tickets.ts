@@ -173,6 +173,22 @@ export type ChangeTicketPriorityRequest = z.infer<typeof changeTicketPriorityReq
 export type ChangeTicketSubjectRequest = z.infer<typeof changeTicketSubjectRequestSchema>;
 
 /**
+ * `PUT /v1/tickets/:id/customer-company` (ADR-0041): a PRODUCT_ADMIN links the customer of a ticket to a company, or unlinks them with `null`, from the ticket. The customer is the one of
+ * the ticket (the body never names a contact: it is personal data), and the company snapshot of this ticket follows. `includeOtherOpenTickets` also updates the snapshot of the other open
+ * tickets of that customer in the product (never a solved, closed or discarded one); it only makes sense with a company, and unlinking never touches another ticket. STRICT.
+ */
+export const linkTicketCustomerCompanyRequestSchema = z
+  .strictObject({ companyId: id.nullable(), includeOtherOpenTickets: z.boolean().optional() }).meta({ id: 'LinkTicketCustomerCompanyRequest' });
+export type LinkTicketCustomerCompanyRequest = z.infer<typeof linkTicketCustomerCompanyRequestSchema>;
+
+/**
+ * `GET /v1/tickets/:id/customer-open-tickets` (ADR-0041): how many OTHER open tickets the customer of this one has in the product, among the ones the agent may see. A count and nothing
+ * else: the tickets themselves are listed with the filters of `GET /v1/tickets`. Open is a status category other than SOLVED and CLOSED, and not discarded.
+ */
+export const customerOpenTicketsSchema = z.object({ count: z.number().int().min(0) }).meta({ id: 'CustomerOpenTickets' });
+export type CustomerOpenTickets = z.infer<typeof customerOpenTicketsSchema>;
+
+/**
  * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket"): the agent the ticket goes to, which is the agent who asks to take it.
  * Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a transition, not by an assignment.
  */

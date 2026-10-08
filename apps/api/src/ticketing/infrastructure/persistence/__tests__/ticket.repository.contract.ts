@@ -86,6 +86,20 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, subject: null });
     });
 
+    // ADR-0041: the company in the snapshot follows a link made from the ticket, to another company, to none and back; the name and the address stay.
+    it('persists a changed company in the contact snapshot, to another one, to none and back, each with its event', async () => {
+      const other = '00000000-0000-7000-8000-0000000000de';
+      const ticket = aTicket();
+      expectOk(await world.repository.save(ticket));
+      for (const [version, companyId] of [[2, other], [3, null], [4, COMPANY]] as const) {
+        const loaded = await stored(ticket);
+        expectOk(loaded.changeContactCompany(companyId, StatusCategory.NEW, ctx));
+        expectOk(await world.repository.save(loaded));
+        expect((await stored(ticket)).toSnapshot()).toMatchObject({ version, contact: { companyId, displayName: 'Jane Doe', email: 'jane@acme.example.com' } });
+      }
+      expect(await world.outboxRows()).toBe(4); // ticket-opened + three ticket-company-changed
+    });
+
     it('persists a changed priority, up and down, each with its event', async () => {
       const ticket = aTicket();
       expectOk(await world.repository.save(ticket));

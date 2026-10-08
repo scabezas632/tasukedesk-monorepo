@@ -11,5 +11,7 @@ export const CONTACT_PROFILE_DIRECTORY = Symbol('ContactProfileDirectory');
 export const CUSTOMER_IDENTITY_LOOKUP = Symbol('CustomerIdentityLookup');
 /** What contacts offers ticketing: an implementation of ticketing's `ContactDirectory` (the contact an API caller names, and what a ticket keeps of it). */
 export const TICKET_CONTACT_DIRECTORY = Symbol('TicketContactDirectory');
+/** `ContactCompanyLinker`: implements the ticketing port of the same name (ADR-0041); bound here, used by ticketing. */
+export const TICKET_CONTACT_COMPANY_LINKER = Symbol('TicketContactCompanyLinker');
 /** `CustomerTokenVerifier` (implemented over jose by `JoseCustomerTokenVerifier`): verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
 export const CUSTOMER_TOKEN_VERIFIER = Symbol('CustomerTokenVerifier');

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { Connection, Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
-import { TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
+import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
@@ -22,6 +22,9 @@ import { AddCustomerMessage } from './application/add-customer-message.js';
 import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { ChangeTicketPriority } from './application/change-ticket-priority.js';
+import { CountCustomerOpenTickets } from './application/count-customer-open-tickets.js';
+import { LinkTicketCustomerToCompany } from './application/link-ticket-customer-to-company.js';
+import type { ContactCompanyLinker } from './application/ports/contact-company.linker.js';
 import { ChangeTicketSubject } from './application/change-ticket-subject.js';
 import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
@@ -163,6 +166,17 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
         new ChangeTicketPriority(tickets, statuses, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    {
+      provide: LinkTicketCustomerToCompany,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, reader: TicketListReader, linker: ContactCompanyLinker, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new LinkTicketCustomerToCompany(tickets, statuses, reader, linker, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_LIST_READER, TICKET_CONTACT_COMPANY_LINKER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: CountCustomerOpenTickets,
+      useFactory: (tickets: TicketRepository, reader: TicketListReader, policy: TicketAccessPolicy) => new CountCustomerOpenTickets(tickets, reader, policy),
+      inject: [TICKET_REPOSITORY, TICKET_LIST_READER, TicketAccessPolicy],
+    },
     { provide: TICKET_LIST_READER, useFactory: (model: Model<TicketDoc>) => new MongoTicketListReader(model), inject: [TICKET_MODEL] },
     {
       provide: ListTickets,
@@ -200,6 +214,6 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

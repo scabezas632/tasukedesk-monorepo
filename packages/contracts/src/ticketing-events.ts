@@ -63,6 +63,11 @@ export const ticketingEventSchemas = {
    */
   'ticketing.ticket-subject-changed': z.strictObject({ ticketId: id, productId: id }),
   /** The help desk changed the priority of the ticket (A7). Both ends are the fixed set of ADR-0020: not personal data, so the audit trail keeps them. */
+  /**
+   * The company in the ticket's snapshot of its customer changed (ADR-0041): a PRODUCT_ADMIN linked or unlinked the customer from a ticket. `from` and `to` are companies by id, `null` for none.
+   * Neither the name of the company nor anything of the customer travels.
+   */
+  'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
   'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),
   /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses

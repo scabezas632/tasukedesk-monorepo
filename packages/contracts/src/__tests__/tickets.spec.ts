@@ -4,6 +4,8 @@ import {
   assignTicketRequestSchema,
   changeTicketPriorityRequestSchema,
   changeTicketSubjectRequestSchema,
+  customerOpenTicketsSchema,
+  linkTicketCustomerCompanyRequestSchema,
   customerTicketListSchema,
   customerTicketViewSchema,
   discardTicketRequestSchema,
@@ -298,6 +300,34 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['anything next to it', { priority: 'HIGH', priorityRank: 0 }],
     ])('refuses %s', (_, body) => {
       expect(changeTicketPriorityRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('linking the customer of a ticket to a company (PUT /v1/tickets/:id/customer-company, ADR-0041)', () => {
+    it('takes a company, with or without the other open tickets of the customer', () => {
+      expect(linkTicketCustomerCompanyRequestSchema.parse({ companyId: ID })).toEqual({ companyId: ID });
+      expect(linkTicketCustomerCompanyRequestSchema.parse({ companyId: ID, includeOtherOpenTickets: true })).toEqual({ companyId: ID, includeOtherOpenTickets: true });
+    });
+
+    it('takes null to unlink', () => {
+      expect(linkTicketCustomerCompanyRequestSchema.parse({ companyId: null })).toEqual({ companyId: null });
+    });
+
+    it.each([
+      ['no company', {}],
+      ['a company that is not an id', { companyId: 'Acme' }],
+      ['an include flag that is not a boolean', { companyId: ID, includeOtherOpenTickets: 'yes' }],
+      ['anything next to it', { companyId: ID, contactId: OTHER }],
+    ])('refuses %s', (_, body) => {
+      expect(linkTicketCustomerCompanyRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('the count of the other open tickets of the customer (GET /v1/tickets/:id/customer-open-tickets)', () => {
+    it('is a count and nothing else: an allowlist, so the ids and the names of those tickets never leave', () => {
+      expect(customerOpenTicketsSchema.parse({ count: 3, tickets: [ID] })).toEqual({ count: 3 });
+      expect(customerOpenTicketsSchema.safeParse({ count: -1 }).success).toBe(false);
+      expect(customerOpenTicketsSchema.safeParse({ count: 1.5 }).success).toBe(false);
     });
   });
 

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, customerMessageCreatedSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, CustomerMessageCreated, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -16,6 +16,8 @@ import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
+import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
+import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
 import { DiscardTicket } from '../../application/discard-ticket.js';
 import { GetTicket } from '../../application/get-ticket.js';
@@ -70,6 +72,8 @@ export class TicketsController {
     private readonly assignTicket: AssignTicket,
     private readonly changeTicketSubject: ChangeTicketSubject,
     private readonly changeTicketPriority: ChangeTicketPriority,
+    private readonly linkCustomerCompany: LinkTicketCustomerToCompany,
+    private readonly countOpenTickets: CountCustomerOpenTickets,
     private readonly transitionTicket: TransitionTicket,
     private readonly discardTicket: DiscardTicket,
     private readonly restoreTicket: RestoreDiscardedTicket,
@@ -198,6 +202,29 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changePriority(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketPriorityRequestSchema }) body: ChangeTicketPriorityRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketPriority.execute({ actor, ticketId: path.id, priority: body.priority }));
+  }
+
+  /**
+   * ADR-0041: a PRODUCT_ADMIN of the product links the customer of the ticket to a company (or unlinks them with `null`) FROM the ticket. The customer is the ticket's: the body never names a
+   * contact. The snapshot of this ticket follows and, with `includeOtherOpenTickets`, so does that of the customer's other open tickets in the product (never a solved, closed or discarded one;
+   * unlinking touches this ticket only). 403 `CUSTOMER_COMPANY_LINK_NOT_ALLOWED` to one who sees the ticket and may not, 404 to whoever does not see it or for a company that does not exist,
+   * 422 for a company that is not an id or the other tickets asked for while unlinking. The same company writes nothing on a ticket that has it.
+   */
+  @Put(':id/customer-company')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The customer of the ticket belongs to that company (or to none)' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async linkCompany(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: linkTicketCustomerCompanyRequestSchema }) body: LinkTicketCustomerCompanyRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.linkCustomerCompany.execute({ actor, ticketId: path.id, companyId: body.companyId, includeOtherOpenTickets: body.includeOtherOpenTickets === true }));
+  }
+
+  /** ADR-0041: how many OTHER open tickets the customer of this one has in the product, among the ones the agent may see: what the link dialog says before it asks. Same roles as linking. */
+  @Get(':id/customer-open-tickets')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(customerOpenTicketsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async customerOpenTickets(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<CustomerOpenTickets> {
+    return orProblem(await this.countOpenTickets.execute({ actor, ticketId: path.id }));
   }
 
   /**
