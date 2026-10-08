@@ -20,6 +20,12 @@ export interface FakeApi {
   revokeAccessTokens(): void;
   /** Every refresh answers 401 from now on. */
   rejectRefresh(): void;
+  /** `GET /v1/me` answers 401 to any token from now on, even one just issued by a refresh. */
+  rejectMe(): void;
+  /** `GET /v1/me` answers a customer (not an agent) from now on. */
+  answerMeAsCustomer(): void;
+  /** The revocation answers 503 from now on. */
+  failRevocation(): void;
   /** Forgets the recorded calls but keeps the sessions (what a test did before the part it asserts on). */
   clearCalls(): void;
   reset(): void;
@@ -54,6 +60,9 @@ export async function startFakeApi(): Promise<FakeApi> {
   let currentRefresh: string | undefined; // the only refresh token that works
   let meFailure: { status: number; code: string; retryAfter?: number } | undefined;
   let refreshRejected = false;
+  let meRejected = false;
+  let meAsCustomer = false;
+  let revocationFails = false;
   const session = (expiresIn: number) => {
     counter += 1;
     const accessToken = `at-${counter}`;
@@ -84,17 +93,19 @@ export async function startFakeApi(): Promise<FakeApi> {
         return json(response, 200, session(900));
       }
       if (request.method === 'POST' && path === '/v1/auth/sessions/revocation') {
+        if (revocationFails) return problem(response, 503, 'UNKNOWN');
         response.writeHead(204);
         return response.end();
       }
       if (request.method === 'GET' && path === '/v1/me') {
         const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
-        if (token === undefined || !live.has(token)) return problem(response, 401, 'AUTHENTICATION_FAILED');
+        if (meRejected || token === undefined || !live.has(token)) return problem(response, 401, 'AUTHENTICATION_FAILED');
         if (meFailure !== undefined) {
           const failure = meFailure;
           meFailure = undefined;
           return problem(response, failure.status, failure.code, failure.retryAfter === undefined ? {} : { 'retry-after': String(failure.retryAfter) });
         }
+        if (meAsCustomer) return json(response, 200, { kind: 'CONTACT', id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6c', displayName: 'Jane Customer', productId: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6d' });
         return json(response, 200, { kind: 'AGENT', id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b', displayName: 'Ada Agent', platformAdmin: false, active: true, memberships: [], teamIds: [] });
       }
       return problem(response, 404, 'NOT_FOUND');
@@ -119,6 +130,15 @@ export async function startFakeApi(): Promise<FakeApi> {
     clearCalls: () => {
       calls.length = 0;
     },
+    rejectMe: () => {
+      meRejected = true;
+    },
+    answerMeAsCustomer: () => {
+      meAsCustomer = true;
+    },
+    failRevocation: () => {
+      revocationFails = true;
+    },
     reset: () => {
       calls.length = 0;
       counter = 0;
@@ -126,6 +146,9 @@ export async function startFakeApi(): Promise<FakeApi> {
       currentRefresh = undefined;
       meFailure = undefined;
       refreshRejected = false;
+      meRejected = false;
+      meAsCustomer = false;
+      revocationFails = false;
     },
     close: () =>
       new Promise<void>((resolve, reject) => {

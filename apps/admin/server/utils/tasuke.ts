@@ -17,11 +17,26 @@ export const tokenManager = createTokenManager({
   now: () => Date.now(),
 });
 
+/** Ends an API session by its refresh token, best effort: a failure is logged by a constant key and never stops what the caller was doing. */
+export async function revokeQuietly(refreshToken: string, clientAddress: string | undefined): Promise<void> {
+  try {
+    await sessionClient().authRevokeSession({ refreshToken }, forwardedFor(clientAddress));
+  } catch {
+    console.warn('session_revocation_failed'); // the API ends the session by its own limits (idle, absolute)
+  }
+}
+
 /** Ends the panel session: the sealed cookie and everything the process remembers about it. */
 export async function endSession(event: H3Event): Promise<void> {
   const session = await getUserSession(event);
   tokenManager.forget(session.id);
   await clearUserSession(event);
+}
+
+/** The one place a panel session is declared over: clear it, forget it and answer the 401 that sends the SPA to /login. */
+async function sessionEnded(event: H3Event): Promise<never> {
+  await endSession(event);
+  throw createError({ statusCode: 401, data: { code: 'SESSION_ENDED' } });
 }
 
 /**
@@ -31,19 +46,13 @@ export async function endSession(event: H3Event): Promise<void> {
 export async function freshAccessToken(event: H3Event, options: { readonly force?: boolean } = {}): Promise<string> {
   const session = await requireUserSession(event);
   const stored = session.secure;
-  if (stored === undefined) {
-    await endSession(event);
-    throw createError({ statusCode: 401, data: { code: 'SESSION_ENDED' } });
-  }
+  if (stored === undefined) return sessionEnded(event);
   try {
     const tokens = await tokenManager.fresh({ sessionId: session.id, tokens: stored, clientAddress: clientAddressOf(event), ...(options.force === true ? { force: true } : {}) });
     if (tokens !== stored) await setUserSession(event, { secure: tokens });
     return tokens.accessToken;
   } catch (error) {
-    if (error instanceof SessionEndedError) {
-      await endSession(event);
-      throw createError({ statusCode: 401, data: { code: 'SESSION_ENDED' } });
-    }
+    if (error instanceof SessionEndedError) return sessionEnded(event);
     throw error;
   }
 }
@@ -75,10 +84,7 @@ export async function callApi<T>(event: H3Event, call: (client: TasukeClient, op
       return await call(clientFor(event), forwarded);
     }
   } catch (error) {
-    if (error instanceof TasukeApiError && error.status === 401) {
-      await endSession(event);
-      throw createError({ statusCode: 401, data: { code: 'SESSION_ENDED' } });
-    }
+    if (error instanceof TasukeApiError && error.status === 401) return sessionEnded(event);
     return throwProblem(event, error);
   }
 }

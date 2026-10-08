@@ -1,7 +1,7 @@
 import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 import type { AgentSession } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { SessionEndedError, createTokenManager } from '../token-manager';
+import { InvalidSessionAnswerError, SessionEndedError, createTokenManager } from '../token-manager';
 import type { SessionTokens } from '../token-manager';
 
 const T0 = Date.parse('2030-01-01T00:00:00Z');
@@ -198,5 +198,54 @@ describe('TokenManager.fresh', () => {
     clock.now = T0 + 3 * HOUR; // s1 ended at T0 + 20 minutes
     await manage.fresh({ sessionId: 's2', tokens: tokens({ accessTokenExpiresAt: T0 + 4 * HOUR }), clientAddress: undefined, force: true });
     expect(manage.size()).toBe(1);
+  });
+});
+
+// F32: what the manager does with data it cannot trust.
+describe('TokenManager and values that make no sense', () => {
+  const answer = (overrides: Partial<AgentSession>): AgentSession => ({ accessToken: 'at-9', tokenType: 'Bearer', expiresIn: 900, refreshToken: 'rt-9', sessionExpiresAt: new Date(T0 + 10 * HOUR).toISOString(), ...overrides });
+
+  it.each([
+    ['a session end that is not a date', { sessionExpiresAt: 'soon' }],
+    ['a session end that is already past', { sessionExpiresAt: new Date(T0 - 1000).toISOString() }],
+    ['an access token that lives no time', { expiresIn: 0 }],
+    ['a negative life', { expiresIn: -5 }],
+    ['a life that is not a number', { expiresIn: Number.NaN }],
+  ])('does not store a refresh answer with %s: it is a fault, not a session', async (_label, bad) => {
+    const refresh = vi.fn().mockResolvedValueOnce(answer(bad));
+    const { tokens: manage, clock } = manager(refresh);
+    clock.now = T0 + 14 * 60_000;
+    await expect(manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined })).rejects.toBeInstanceOf(InvalidSessionAnswerError);
+    expect(manage.size()).toBe(0);
+    // Nothing was remembered, and the in-flight refresh was forgotten: the next call asks again, with the token the session still holds.
+    refresh.mockResolvedValueOnce(answer({}));
+    const retry = await manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined });
+    expect(retry.refreshToken).toBe('rt-9');
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh.mock.calls[1]?.[0]).toBe('rt-1');
+  });
+
+  it.each([[Number.NaN], [Number.POSITIVE_INFINITY * 0]])('ends a session whose stored end is %s, without asking the API: a value that is not a time is not a future', async (end) => {
+    const { tokens: manage, refresh } = manager();
+    await expect(manage.fresh({ sessionId: 's1', tokens: tokens({ sessionExpiresAt: end }), clientAddress: undefined })).rejects.toBeInstanceOf(SessionEndedError);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('refreshes when the stored access token expiry is not a number', async () => {
+    const { tokens: manage, refresh } = manager();
+    const result = await manage.fresh({ sessionId: 's1', tokens: tokens({ accessTokenExpiresAt: Number.NaN }), clientAddress: undefined });
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(result.refreshToken).toBe('rt-2');
+  });
+
+  it('forgets a failed in-flight refresh at once: the next call is a new attempt, not the old failure', async () => {
+    const failure = new TasukeNetworkError(new Error('down'));
+    const refresh = fakeRefresh();
+    refresh.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    const { tokens: manage, clock } = manager(refresh);
+    clock.now = T0 + 14 * 60_000;
+    await expect(manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined })).rejects.toBe(failure);
+    const next = await manage.fresh({ sessionId: 's1', tokens: tokens(), clientAddress: undefined });
+    expect(next.accessToken).toBe('at-2');
   });
 });

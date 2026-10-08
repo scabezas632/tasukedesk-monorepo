@@ -2,13 +2,7 @@
 export default defineEventHandler(async (event) => {
   const session = await getUserSession(event);
   const refreshToken = session.secure?.refreshToken;
-  if (refreshToken !== undefined) {
-    try {
-      await sessionClient().authRevokeSession({ refreshToken }, forwardedFor(clientAddressOf(event)));
-    } catch {
-      console.warn('logout_revocation_failed'); // the session still ends here; the API's own limits (idle, absolute) end the other one
-    }
-  }
+  if (refreshToken !== undefined) await revokeQuietly(refreshToken, clientAddressOf(event)); // the session still ends here if the API cannot be reached
   await endSession(event);
   setResponseStatus(event, 204);
   return null;

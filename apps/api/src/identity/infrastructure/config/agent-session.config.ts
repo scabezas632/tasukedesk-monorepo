@@ -13,7 +13,7 @@ export interface AgentSessionConfig {
    * The server secret the successor of a refresh token is derived from (`AGENT_SESSION_TOKEN_SECRET`, at least 32 random bytes). Unset only where sessions are not served; the module
    * refuses to boot without it where they are. Changing it ends only the retry of a refresh that was in flight at that moment: the hashes already stored still match.
    */
-  readonly tokenSecret?: Buffer;
+  readonly tokenSecret?: Buffer | undefined;
 }
 
 /** ADR-0040: 10 hours is a long working day; 2 idle hours is a lunch break and a meeting, not a night. A session refreshes about every 14 minutes, so 10 a minute leaves room for retries only. */

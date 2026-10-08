@@ -1,10 +1,15 @@
-/** Routes that work without a session: the login page's data, the start of a login and the provider's callback. `/api/_auth/session` only reports the session. */
+/**
+ * The only /api routes that answer without a session, each for a reason: the login page's data (`/api/auth/providers`), the start of a login (`/api/auth/login/<provider>`), the provider's
+ * form POST (`/api/auth/callback`, cross-site by design and protected by its own `state`) and nuxt-auth-utils' report of the session (`/api/_auth/session`, which only says whether there is one).
+ */
 const PUBLIC_API = [/^\/api\/auth\/providers$/, /^\/api\/auth\/login\/[^/]+$/, /^\/api\/auth\/callback$/, /^\/api\/_auth\/session$/];
 const PUBLIC_PAGES = new Set(['/login']);
 
 /**
- * The protection of the panel is here, on the server, not in the client router: an anonymous request for a BFF route is a 401 and an anonymous browser navigation
- * is sent to /login before the SPA shell is served. (Every BFF route also calls `requireUserSession`.)
+ * THIS is the check that protects the panel, on the server and not in the client router: an anonymous request for any /api route that is not in `PUBLIC_API` (a route that does not exist
+ * included) is a 401 before a handler runs, and an anonymous browser navigation is sent to /login before the SPA shell is served. Handlers do not each repeat it: the ones that talk to the API
+ * for the agent go through `callApi`/`freshAccessToken`, which need the sealed tokens anyway, and logout reads the session with `getUserSession` ON PURPOSE (a logout of a session that
+ * is already gone must still clear the cookie and answer 204). A test pins that every other route answers 401 to an anonymous caller.
  */
 export default defineEventHandler(async (event) => {
   const { pathname } = getRequestURL(event);

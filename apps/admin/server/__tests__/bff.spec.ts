@@ -55,7 +55,7 @@ class Jar {
 }
 
 const panelOrigin = (): string => new URL(url('/')).origin;
-const MUTATING = (): Record<string, string> => ({ origin: panelOrigin(), 'x-tasuke-csrf': '1' });
+const mutatingHeaders = (): Record<string, string> => ({ origin: panelOrigin(), 'x-tasuke-csrf': '1' });
 
 async function send(jar: Jar, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
@@ -66,14 +66,15 @@ async function send(jar: Jar, path: string, init: RequestInit = {}): Promise<Res
 }
 
 /** Node's fetch drops the `Sec-Fetch-*` headers a browser sends on a navigation, so those requests go through `node:http`. */
-function navigate(path: string, cookie = ''): Promise<{ status: number; location: string | undefined }> {
+function navigate(path: string, cookie = ''): Promise<{ status: number; location: string | undefined; body: string }> {
   return new Promise((resolve, reject) => {
     const target = new URL(url(path));
     const req = request(
       { host: target.hostname, port: target.port, path: target.pathname, headers: { 'sec-fetch-mode': 'navigate', accept: 'text/html', ...(cookie === '' ? {} : { cookie }) } },
       (response) => {
-        response.resume();
-        resolve({ status: response.statusCode ?? 0, location: response.headers.location });
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, location: response.headers.location, body: Buffer.concat(chunks).toString('utf8') }));
       },
     );
     req.on('error', reject);
@@ -250,14 +251,24 @@ describe('the routes of the BFF', () => {
   });
 
   it('sends an anonymous browser navigation to the login page before the app is served, and serves the login page itself', async () => {
-    expect(await navigate('/')).toEqual({ status: 302, location: '/login' });
-    expect(await navigate('/tickets/123')).toEqual({ status: 302, location: '/login' });
+    expect(await navigate('/')).toMatchObject({ status: 302, location: '/login' });
+    expect(await navigate('/tickets/123')).toMatchObject({ status: 302, location: '/login' });
     expect((await navigate('/login')).status).toBe(200);
   });
 
   it('serves the app to a browser with a session', async () => {
     const jar = await login();
     expect((await navigate('/', jar.header())).status).toBe(200);
+  });
+
+  // ADR-0012: the panel is a SPA (`ssr: false`). The shell is the same for everybody and carries nothing of the session; the page is rendered in the browser, which is why a refresh of the
+  // sealed cookie (a rewritten session) only ever happens in a BFF route's response, never while rendering a page.
+  it('serves a shell that is not rendered on the server: no name of the agent, no session payload', async () => {
+    const jar = await login();
+    const { body } = await navigate('/', jar.header());
+    expect(body).toContain('id="__nuxt"');
+    expect(body).not.toContain('Ada Agent');
+    expect(body).not.toMatch(/Hola, |"user"|at-\d|rt-\d/);
   });
 
   it('forwards the status and the problem of the API, and its Retry-After', async () => {
@@ -289,7 +300,7 @@ describe('CSRF protection of the mutating routes', () => {
 describe('logout', () => {
   it('revokes the API session with the refresh token, clears the cookie and ends access', async () => {
     const jar = await login();
-    const response = await send(jar, '/api/auth/logout', { method: 'POST', headers: MUTATING() });
+    const response = await send(jar, '/api/auth/logout', { method: 'POST', headers: mutatingHeaders() });
     expect(response.status).toBe(204);
     expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
     expect(jar.has('nuxt-session')).toBe(false);
@@ -357,5 +368,114 @@ describe('keeping the access token fresh', () => {
     expect(response.status).toBe(200);
     expect(api.count('/v1/auth/sessions/refresh')).toBe(1);
     expect(api.calls.filter((call) => call.path === '/v1/me')).toHaveLength(2);
+  });
+});
+
+// F32: the recovery of a session that the API stopped honoring.
+describe('recovering a session the API stopped honoring', () => {
+  it('uses the refreshed session for the repeated call: the second call carries the new access token', async () => {
+    const jar = await login();
+    api.clearCalls();
+    api.revokeAccessTokens();
+    expect((await send(jar, '/api/me')).status).toBe(200);
+    const calls = api.calls.filter((call) => call.path === '/v1/me');
+    expect(calls.map((call) => call.headers.authorization)).toEqual(['Bearer at-1', 'Bearer at-2']);
+  });
+
+  it('writes the rotated pair into the sealed session when the refresh changed it', async () => {
+    const jar = await login();
+    const before = jar.get('nuxt-session');
+    api.revokeAccessTokens();
+    await send(jar, '/api/me');
+    expect(jar.get('nuxt-session')).not.toBe(before);
+  });
+
+  it('writes nothing to the sealed session when nothing changed: a call with a fresh token does not set the cookie again', async () => {
+    const jar = await login();
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie().filter((line) => line.startsWith('nuxt-session='))).toEqual([]);
+  });
+
+  it('ends the session when the API still refuses the token after a refresh: 401 SESSION_ENDED, the cookie cleared, and the old cookie is no good either', async () => {
+    const jar = await login();
+    const stale = jar.clone();
+    api.rejectMe();
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ data: { code: 'SESSION_ENDED' } });
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(1); // one forced refresh, not a loop
+    expect((await send(stale, '/api/me')).status).toBe(401);
+  });
+});
+
+// F35: a login that fails after the API session was opened must not leave that session alive.
+describe('a login that fails after the API opened a session', () => {
+  const failedLogin = async (): Promise<{ jar: Jar; response: Response }> => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    const response = await callback(jar, { state, subject_token: 'good' });
+    return { jar, response };
+  };
+
+  it('revokes the session it just opened when reading who the agent is fails, and sends the user back to login', async () => {
+    api.failNextMe({ status: 503, code: 'UNKNOWN' });
+    const { jar, response } = await failedLogin();
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/login?error=UNKNOWN');
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
+  });
+
+  it('revokes it when the caller is not an agent', async () => {
+    api.answerMeAsCustomer();
+    const { jar, response } = await failedLogin();
+    expect(response.headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
+  });
+
+  it('still sends the user back with the reason when the revocation fails too (best effort)', async () => {
+    api.failNextMe({ status: 429, code: 'RATE_LIMITED', retryAfter: 4 });
+    api.failRevocation();
+    const { response } = await failedLogin();
+    expect(response.headers.get('location')).toBe('/login?error=RATE_LIMITED&retry=4');
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
+  });
+
+  it('opens nothing to revoke when the API refuses the token', async () => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    await callback(jar, { state, subject_token: 'bad' });
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(0);
+  });
+});
+
+describe('logging out when the API cannot revoke', () => {
+  it('still clears the cookie and answers 204: the session ends here, and the API ends its own by its limits', async () => {
+    const jar = await login();
+    api.failRevocation();
+    const response = await send(jar, '/api/auth/logout', { method: 'POST', headers: mutatingHeaders() });
+    expect(response.status).toBe(204);
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
+    expect((await send(jar, '/api/me')).status).toBe(401);
+  });
+});
+
+// F34: the gate is THE check of /api/**; no route needs to remember to ask.
+describe('the gate in front of /api', () => {
+  it.each([
+    ['GET', '/api/me'],
+    ['GET', '/api/something-that-does-not-exist'],
+    ['GET', '/api/auth/login'],
+    ['POST', '/api/auth/logout'],
+    ['POST', '/api/something-that-does-not-exist'],
+  ])('answers 401 to an anonymous %s %s, with no call to the API', async (method, path) => {
+    const response = await send(new Jar(), path, { method, headers: method === 'POST' ? mutatingHeaders() : {} });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ data: { code: 'AUTHENTICATION_REQUIRED' } });
+    expect(api.calls).toHaveLength(0);
   });
 });

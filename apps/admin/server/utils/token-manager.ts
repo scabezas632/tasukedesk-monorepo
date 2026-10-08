@@ -17,6 +17,14 @@ export class SessionEndedError extends Error {
   }
 }
 
+/** The API answered a refresh with something that cannot be a session (no usable end, no life): a fault of the API or of the contract, not a session to keep. Nothing was stored. */
+export class InvalidSessionAnswerError extends Error {
+  constructor() {
+    super('The API answered a refresh with an unusable session');
+    this.name = 'InvalidSessionAnswerError';
+  }
+}
+
 export interface TokenManagerDeps {
   /** `POST /v1/auth/sessions/refresh` with the address of the end user. Throws `TasukeApiError` / `TasukeNetworkError`. */
   readonly refresh: (refreshToken: string, clientAddress: string | undefined) => Promise<AgentSession>;
@@ -76,12 +84,15 @@ export function createTokenManager(deps: TokenManagerDeps) {
   async function refresh(input: FreshInput, from: SessionTokens): Promise<SessionTokens> {
     try {
       const answer = await callWithOneRetry(from, input.clientAddress);
+      const now = deps.now();
       const next: SessionTokens = {
         accessToken: answer.accessToken,
-        accessTokenExpiresAt: deps.now() + answer.expiresIn * 1000,
+        accessTokenExpiresAt: now + answer.expiresIn * 1000,
         refreshToken: answer.refreshToken,
         sessionExpiresAt: Date.parse(answer.sessionExpiresAt),
       };
+      // A value that is not a time is not a future: a NaN end would never be "past" and the session would never end. Nothing of such an answer is kept.
+      if (!(answer.expiresIn > 0) || !Number.isFinite(next.accessTokenExpiresAt) || !(next.sessionExpiresAt > now)) throw new InvalidSessionAnswerError();
       entries.set(input.sessionId, { current: next, retiredRefreshToken: from.refreshToken });
       purge();
       return next;
@@ -101,7 +112,7 @@ export function createTokenManager(deps: TokenManagerDeps) {
       const entry = entries.get(input.sessionId);
       const tokens = entry !== undefined && input.tokens.refreshToken === entry.retiredRefreshToken ? entry.current : input.tokens;
       const now = deps.now();
-      if (tokens.sessionExpiresAt <= now) {
+      if (!(tokens.sessionExpiresAt > now)) { // also true for a value that is not a time
         entries.delete(input.sessionId);
         throw new SessionEndedError();
       }
