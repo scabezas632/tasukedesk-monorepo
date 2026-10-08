@@ -6,7 +6,7 @@ import UiState from '../ui/UiState.vue';
  * The frame of every configuration screen: what it is (title, the product it is about, a line on what it is for) and the states a screen can be in before it can show
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
  */
-withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' }>(), {
+withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member' }>(), {
   description: undefined,
   code: undefined,
   audience: 'product',
@@ -44,6 +44,12 @@ const { t } = useI18n();
       kind="empty"
       :title="t('config.forbiddenPlatform.title')"
       :description="t('config.forbiddenPlatform.text')"
+    />
+    <UiState
+      v-else-if="state === 'forbidden' && audience === 'member'"
+      kind="empty"
+      :title="t('config.forbiddenMember.title')"
+      :description="t('config.forbiddenMember.text')"
     />
     <UiState
       v-else-if="state === 'forbidden'"

@@ -8,17 +8,17 @@ import { problemCode } from '../utils/problem';
 
 const { t } = useI18n();
 const api = useApi();
-const { me, products, agent } = useWorkspace();
+const { me, agent } = useWorkspace();
 const { refresh: refreshDirectory } = useDirectory();
 useHead({ title: () => t('config.companies.title') });
 
-const registry = useAsyncData('companies', () => api<{ items: Company[] }>('/api/companies'));
 const entitled = computed(() => agent.value !== undefined && (agent.value.platformAdmin || agent.value.memberships.length > 0));
-const workspaceFailure = computed<unknown>(() => me.error.value ?? products.error.value);
+// The registry is asked for only once the agent is known to be entitled to read it (and again if that turns out to change); the screen needs nothing else of the workspace.
+const registry = useAsyncData('companies', () => (entitled.value ? api<{ items: Company[] }>('/api/companies') : Promise.resolve(null)), { watch: [entitled] });
 const screen = computed(() =>
   platformScreenState({
     workspaceLoading: me.status.value === 'pending' && agent.value === undefined,
-    workspaceError: workspaceFailure.value === undefined || workspaceFailure.value === null ? undefined : problemCode(workspaceFailure.value),
+    workspaceError: me.error.value === undefined || me.error.value === null ? undefined : problemCode(me.error.value),
     entitled: entitled.value,
     dataError: registry.error.value === undefined || registry.error.value === null ? undefined : problemCode(registry.error.value),
     dataReady: registry.data.value !== undefined && registry.data.value !== null,
@@ -34,7 +34,7 @@ const submit = useConfigSubmit(() => Promise.all([registry.refresh(), refreshDir
     :title="t('config.companies.title')"
     :description="t('config.companies.description')"
     product-name=""
-    audience="platform"
+    audience="member"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

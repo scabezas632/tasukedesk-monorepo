@@ -39,6 +39,12 @@ describe('the frame of a configuration screen', () => {
     expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
   });
 
+  it('says a screen for every member needs a role in some product, with no product named', () => {
+    const wrapper = make({ state: 'forbidden', productName: '', audience: 'member' });
+    expect(wrapper.text()).toContain(es.config.forbiddenMember.title);
+    expect(wrapper.text()).not.toContain(es.config.forbiddenPlatform.title);
+  });
+
   it('says the error of the API in words and offers to try again', async () => {
     const wrapper = make({ state: 'error', code: 'API_UNREACHABLE' });
     expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);

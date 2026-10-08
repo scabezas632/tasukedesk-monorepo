@@ -54,6 +54,18 @@ describe('when the product changes under the screen', () => {
     wrapper.unmount();
   });
 
+  it('closes a step form that was open for the old product: its target and teams belong to that product', async () => {
+    const { wrapper, switchTo } = await host();
+    await tabOf(wrapper, 'Editar').trigger('click');
+    await wrapper.get('li[data-edge="new>prog"] [data-part="edit-step"]').trigger('click');
+    expect((wrapper.get('dialog').element as HTMLDialogElement).open).toBe(true);
+    await switchTo([version(1, [transition('wait', 'closed')])]);
+    expect(wrapper.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)).toHaveLength(0);
+    await tabOf(wrapper, 'Editar').trigger('click');
+    expect(wrapper.findAll('dialog').filter((d) => (d.element as HTMLDialogElement).open)).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('shows the new store\'s draft in the editor, and acts on that same store, when the switch happens while editing', async () => {
     const { wrapper, switchTo } = await host();
     await tabOf(wrapper, 'Editar').trigger('click');

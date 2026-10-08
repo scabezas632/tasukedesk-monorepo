@@ -662,6 +662,10 @@
     "forbiddenPlatform": {
       "title": "Only for platform administrators",
       "text": "This screen is for the people who administer the platform. If you need it, ask one of them."
+    },
+    "forbiddenMember": {
+      "title": "Only for people who work in a product",
+      "text": "You need a role in some product to see this screen. Ask a platform administrator to give you one."
     }
   },
   "platform": {

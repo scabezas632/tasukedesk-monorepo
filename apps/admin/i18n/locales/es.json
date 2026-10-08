@@ -662,6 +662,10 @@
     "forbiddenPlatform": {
       "title": "Solo para administradores de plataforma",
       "text": "Esta pantalla es de quienes administran la plataforma. Si la necesitas, pídesela a uno de ellos."
+    },
+    "forbiddenMember": {
+      "title": "Solo para quienes trabajan en un producto",
+      "text": "Para ver esta pantalla hace falta un rol en algún producto. Pídele a un administrador de plataforma que te dé uno."
     }
   },
   "platform": {
