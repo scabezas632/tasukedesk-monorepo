@@ -80,6 +80,13 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
       expect(w.problem(await read(await world.productAdminOf(LETTERED_PRODUCT), LETTERED_PRODUCT).expect(404))).toMatchObject({ code: 'PRODUCT_NOT_FOUND', status: 404 });
     });
 
+    it('lets every member of the product read the catalog, whatever the role (ADR-0038): an AGENT, a SUPERVISOR and the PRODUCT_ADMIN see the same one', async () => {
+      const stored = await catalogOf(w.productA);
+      for (const who of [w.agent(w.ada), w.agent(w.sam), await world.productAdminOf(w.productA)]) {
+        expect((await read(who, w.productA).expect(200)).body).toEqual({ productId: w.productA, defaultNewStatusId: stored.defaultNewStatusId, statuses: stored.statuses });
+      }
+    });
+
     it('refuses everybody who holds no role in the product (403), the platform admin without a membership included, before it is known whether the product exists', async () => {
       for (const who of await world.notMembersOfA()) {
         expect(w.problem(await read(who, w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');

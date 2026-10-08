@@ -322,5 +322,3 @@ describe('MongoTicketListReader', () => {
     });
   });
 });
-
-

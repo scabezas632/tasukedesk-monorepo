@@ -55,7 +55,7 @@ Stated in `docs/10-analisis-competitivo.md`, `docs/11-oportunidades-y-paridad.md
   are complete and free; basics such as SLA or round-robin are not paywalled; pricing is not per
   seat. The license itself is still undecided (ADR-0029, proposal).
 - Works without Slack; when Slack is enabled, its threads are internal by default and replying to
-  the customer is an explicit action (decided 2026-10-07; a new ADR amends ADR-0005, which made
+  the customer is an explicit action (decided 2026-10-07; ADR-0037 amends ADR-0005, which made
   Slack the primary interface).
 - The product is a first-class dimension of permissions (no multibrand bolt-on).
 - API-first: everything a UI does is available through the versioned public API (`/v1`).

@@ -112,7 +112,7 @@ describe('reading the products: ListProducts and GetProduct', () => {
       expect(all.every((row) => row.customerIdentity !== null)).toBe(true); // the platform admin reads it, as before
     });
 
-    it('answers an empty page, without asking the store, to an agent that holds no role, a platform admin included when it is not one (the mark alone is not a role)', async () => {
+    it('answers an empty page, without asking the store, to an agent that holds no role (a platform admin\'s mark alone is not a role)', async () => {
       await seed('A', 'AAA');
       const asked = vi.spyOn(reader, 'page');
       expect(expectOk(await list.execute({ actor: agentWith() }))).toEqual({ items: [], nextCursor: null });

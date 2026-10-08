@@ -13,14 +13,13 @@ describe('reading the configuration of a product as a member: /v1/products/:prod
   const { w } = world;
 
   const get = (who: Headers, path: string) => w.as(w.http.get(path), who);
-  const members = (): Array<[string, Headers]> => [
-    ['an AGENT', w.agent(w.ada)],
-    ['a SUPERVISOR', w.agent(w.sam)],
+  /** The members under test, each as the headers of a real agent of product A (built when the test runs, once the world exists). */
+  const members: ReadonlyArray<readonly [string, () => Headers]> = [
+    ['an AGENT', () => w.agent(w.ada)],
+    ['a SUPERVISOR', () => w.agent(w.sam)],
   ];
 
-  describe.each(['an AGENT', 'a SUPERVISOR'])('as %s of the product', (kind) => {
-    const who = (): Headers => members().find(([label]) => label === kind)![1];
-
+  describe.each(members)('as %s of the product', (_, who) => {
     it('reads the product, without how it verifies its customers', async () => {
       const res = await get(who(), `/v1/products/${w.productA}`).expect(200);
       expect(productSchema.parse(res.body)).toEqual(res.body);
@@ -95,12 +94,23 @@ describe('reading the configuration of a product as a member: /v1/products/:prod
     });
   });
 
-  it('pages the agents of a product and refuses a query nobody declared (422)', async () => {
+  it('pages the agents of a product without repeating or losing one, ends with a null cursor, and refuses a query nobody declared (422)', async () => {
     const who = w.agent(w.ada);
-    const first = (await get(who, `/v1/products/${w.productA}/agents?limit=1`).expect(200)).body as { items: unknown[]; nextCursor: string };
-    expect(first.items).toHaveLength(1);
-    const second = (await get(who, `/v1/products/${w.productA}/agents?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`).expect(200)).body as { items: unknown[] };
-    expect(second.items).toHaveLength(1);
+    const all = ((await get(who, `/v1/products/${w.productA}/agents`).expect(200)).body as { items: Array<{ id: string }> }).items.map((item) => item.id);
+    expect(all.length).toBeGreaterThan(1); // the paging below is only worth something with more than a page
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < all.length + 1; page += 1) {
+      const url = `/v1/products/${w.productA}/agents?limit=1${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`;
+      const body = (await get(who, url).expect(200)).body as { items: Array<{ id: string }>; nextCursor: string | null };
+      expect(body.items).toHaveLength(1);
+      seen.push(...body.items.map((item) => item.id));
+      cursor = body.nextCursor;
+      if (cursor === null) break;
+    }
+    expect(cursor).toBeNull(); // the last page says so
+    expect(new Set(seen).size).toBe(seen.length); // no page repeats an agent
+    expect(seen).toEqual(all); // and none is lost, in the same order
     expect(w.problem(await get(who, `/v1/products/${w.productA}/agents?productId=${w.productB}`).expect(422)).code).toBe('VALIDATION_FAILED');
     expect(w.problem(await get(who, `/v1/products/${w.productA}/agents?cursor=not-a-cursor`).expect(422)).code).toBe('INVALID_LIST_QUERY');
   });

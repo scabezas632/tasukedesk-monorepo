@@ -136,7 +136,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
         new DeactivateAgent(agents, policy, uow, contexts, sessions),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY],
     },
-    // The read side of the agents: the list and the detail of the platform admins (the policy of each use case decides who reads).
+    // The read side of the agents: the list and the detail for the platform admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
+    // (ADR-0038). The reader only reads; the policy of each use case decides who may.
     { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
     { provide: ProductMemberReadPolicy, useFactory: () => new ProductMemberReadPolicy() },
     { provide: ListProductAgents, useFactory: (reader: AgentReader, policy: ProductMemberReadPolicy) => new ListProductAgents(reader, policy), inject: [AGENT_READER, ProductMemberReadPolicy] },

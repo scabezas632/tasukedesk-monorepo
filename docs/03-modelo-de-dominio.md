@@ -352,7 +352,7 @@ reuso (robo), y emite `identity.agent-session-started` y `identity.agent-session
 
 ## Configuración por la API (slice 8b)
 
-Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo la lectura, que amplía [ADR-0038](adr/0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md). Las rutas están en [04](04-casos-de-uso.md).
+Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo la lectura, que [ADR-0038](adr/0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md) amplía respecto de [ADR-0036](adr/0036-lectura-de-agentes-y-empresas-para-product-admin.md). Las rutas están en [04](04-casos-de-uso.md).
 
 - **Quién lee la configuración.** Todo agente con un rol (`AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`) en el producto lee su configuración: producto, equipos, estados, versiones del flujo,
   temas y los agentes que tienen un rol en él (ADR-0038). Cambiarla sigue siendo del `PRODUCT_ADMIN` del producto, y cómo verifica a sus clientes solo lo leen los administradores. La
