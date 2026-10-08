@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 
 /** Where an internal note is written. It says, next to the field, that the note does not reach the customer. The parent empties it with `clear()` once the note was added. */
-defineProps<{ busy: boolean }>();
+const props = defineProps<{ busy: boolean }>();
 const emit = defineEmits<{ submit: [body: string] }>();
 const { t } = useI18n();
 
@@ -11,8 +11,20 @@ const id = useId();
 const body = ref('');
 const blank = computed(() => body.value.trim() === '');
 
+/**
+ * Set from the moment a note is sent until the attempt is over or the text changes: the text stays on screen while the note is on its way, and the parent only says it is busy a render
+ * later, so two Ctrl+Enter in a row would otherwise add the note twice.
+ */
+const sent = ref(false);
+watch(() => props.busy, (busy) => {
+  if (!busy) sent.value = false; // the attempt is over; if it worked the parent has emptied the field, if it failed the text is still there to send again
+});
+watch(body, () => (sent.value = false));
+
 function send(): void {
-  if (!blank.value) emit('submit', body.value.trim());
+  if (blank.value || props.busy || sent.value) return;
+  sent.value = true;
+  emit('submit', body.value.trim());
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -22,7 +34,7 @@ function onKey(event: KeyboardEvent): void {
   }
 }
 
-defineExpose({ clear: (): void => void (body.value = '') });
+defineExpose({ clear: (): void => void ((body.value = ''), (sent.value = false)) });
 </script>
 
 <template>
