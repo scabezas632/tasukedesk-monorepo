@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Company } from '@tasuke/sdk';
-import CompaniesPanel from '../components/config/CompaniesPanel.vue';
-import ConfigPage from '../components/config/ConfigPage.vue';
-import { platformScreenState } from '../utils/platform-screen';
-import { problemCode } from '../utils/problem';
+import CompaniesPanel from '../../components/config/CompaniesPanel.vue';
+import ConfigPage from '../../components/config/ConfigPage.vue';
+import { platformScreenState } from '../../utils/platform-screen';
+import { problemCode } from '../../utils/problem';
 
 const { t } = useI18n();
 const api = useApi();

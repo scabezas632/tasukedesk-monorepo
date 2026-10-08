@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
-import CompaniesPage from '../companies.vue';
+import CompaniesPage from '../companies/index.vue';
 
 /** The companies page outside Nuxt: the auto-imported composables are globals the test arranges, so what it asks of the API, and when, can be counted. */
 const problem = (code: string) => Object.assign(new Error(code), { statusCode: 500, data: { data: { code } } });

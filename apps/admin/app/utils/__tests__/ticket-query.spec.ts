@@ -17,6 +17,14 @@ describe('the filters of the inbox in the address', () => {
     });
   });
 
+  // ADR-0032 (updated): the history of one customer, opened from a ticket. The address carries the id the agent already sees, never an address or a name.
+  it('reads the customer of the history from the address, writes it back and counts it as a filter', () => {
+    expect(filtersFromRoute({ customer: ID })).toEqual({ ...DEFAULT_FILTERS, contactId: ID });
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, contactId: ID })).toEqual({ customer: ID });
+    expect(hasFilters({ ...DEFAULT_FILTERS, contactId: ID })).toBe(true);
+    expect(filtersFromRoute({ customer: 'jane@acme.test' })).toEqual(DEFAULT_FILTERS);
+  });
+
   it('ignores a value it does not know instead of passing it on', () => {
     expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(DEFAULT_FILTERS);
     expect(filtersFromRoute({ status: ['OPEN', 'NEW'] })).toEqual(DEFAULT_FILTERS);
@@ -44,6 +52,10 @@ describe('the request to the BFF for a view', () => {
   it('turns every filter into the parameter the API knows', () => {
     const filters = { ...DEFAULT_FILTERS, status: 'OPEN' as const, assignee: ID, priority: 'HIGH' as const, topicId: ID, teamId: ID, sort: 'priority' as const, number: 'IBU-1' };
     expect(listParams('inbox', filters, productId, 'next')).toEqual({ productId, statusCategory: 'OPEN', assignee: ID, priority: 'HIGH', topicId: ID, ownerTeamId: ID, sort: 'priority', number: 'IBU-1', limit: 30, cursor: 'next' });
+  });
+
+  it('asks for the tickets of the customer of the history', () => {
+    expect(listParams('inbox', { ...DEFAULT_FILTERS, contactId: ID }, productId)).toEqual({ productId, sort: 'newest', limit: 30, contactId: ID });
   });
 
   it('fixes the assignee in the views that are about it, whatever the filter says', () => {

@@ -18,6 +18,8 @@ export interface Filters {
   readonly teamId?: string;
   readonly sort: Sort;
   readonly number?: string;
+  /** The customer of the history (ADR-0032, updated): an id the agent got from a ticket, kept in the address as `customer`. */
+  readonly contactId?: string;
 }
 
 export const DEFAULT_FILTERS: Filters = { sort: 'newest' };
@@ -47,6 +49,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
   const topicId = id(query.topic);
   const teamId = id(query.team);
   const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
+  const contactId = id(query.customer);
   return {
     sort: oneOf(query.sort, SORTS) ?? 'newest',
     ...(status === undefined ? {} : { status }),
@@ -55,6 +58,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
     ...(topicId === undefined ? {} : { topicId }),
     ...(teamId === undefined ? {} : { teamId }),
     ...(number === undefined ? {} : { number }),
+    ...(contactId === undefined ? {} : { contactId }),
   };
 }
 
@@ -68,6 +72,7 @@ export function filtersToRoute(filters: Filters): Record<string, string> {
     ...(filters.topicId === undefined ? {} : { topic: filters.topicId }),
     ...(filters.teamId === undefined ? {} : { team: filters.teamId }),
     ...(filters.number === undefined ? {} : { q: filters.number }),
+    ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
   };
 }
 
@@ -87,6 +92,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(filters.topicId === undefined ? {} : { topicId: filters.topicId }),
     ...(filters.teamId === undefined ? {} : { ownerTeamId: filters.teamId }),
     ...(filters.number === undefined ? {} : { number: filters.number }),
+    ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
     ...(cursor === undefined ? {} : { cursor }),
   };

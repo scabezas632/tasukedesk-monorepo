@@ -171,10 +171,13 @@ async function addDomain(): Promise<void> {
             role="cell"
             :data-label="t('config.companies.columns.company')"
           >
-            <span
-              class="cfg-strong"
+            <NuxtLink
+              class="cfg-strong name"
               data-part="name"
-            >{{ company.name }}</span>
+              :to="`/companies/${company.id}`"
+            >
+              {{ company.name }}
+            </NuxtLink>
           </td>
           <td
             role="cell"
@@ -326,6 +329,15 @@ async function addDomain(): Promise<void> {
 .panel__search {
   flex: 1 1 16rem;
   max-width: 28rem;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--color-action);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .domain {

@@ -178,6 +178,13 @@ defineExpose({ settle });
           >
             {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
           </UiButton>
+          <NuxtLink
+            class="head__history"
+            data-part="customer-history"
+            :to="{ path: '/inbox', query: { customer: ticket.contact.contactId } }"
+          >
+            {{ t('tickets.detail.customerHistory') }}
+          </NuxtLink>
         </div>
         <div>
           <dt>{{ t('tickets.detail.topic') }}</dt>
@@ -303,5 +310,19 @@ defineExpose({ settle });
 .head__facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.head__history {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--color-action);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.head__history:hover {
+  color: var(--color-action-hover);
 }
 </style>

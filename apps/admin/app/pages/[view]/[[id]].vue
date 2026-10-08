@@ -117,6 +117,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
 const filtered = computed(() => hasFilters(filters.value));
+/** The customer of the history is named by the name the rows show: the first row has it (they all are their tickets). */
+const customerName = computed(() => (filters.value.contactId === undefined ? undefined : store.value?.state.items[0]?.contact.displayName));
 </script>
 
 <template>
@@ -186,6 +188,7 @@ const filtered = computed(() => hasFilters(filters.value));
         :topics="lookup.activeTopics()"
         :teams="lookup.teams()"
         :agents="directory.agents.filter((agent) => agent.active)"
+        :customer-name="customerName"
         @update:filters="setFilters"
       />
       <UiState

@@ -11,10 +11,11 @@ const companies: Company[] = [
   { id: 'c1', name: 'Acme', domains: ['acme.test', 'acme.example'] },
 ];
 const ok: ConfigOutcome = { ok: true };
+const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 
 function make(options: { list?: Company[]; canManage?: boolean; submit?: (action: ConfigAction) => Promise<ConfigOutcome> } = {}) {
   const submit = options.submit ?? vi.fn(() => Promise.resolve(ok));
-  const wrapper = mount(CompaniesPanel, { props: { companies: options.list ?? companies, canManage: options.canManage ?? true, submit }, attachTo: document.body });
+  const wrapper = mount(CompaniesPanel, { props: { companies: options.list ?? companies, canManage: options.canManage ?? true, submit }, attachTo: document.body, global: { stubs: { NuxtLink } } });
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
@@ -28,6 +29,16 @@ describe('the registry of companies', () => {
     expect(row(wrapper, 'Acme').findAll('[data-part="domain"]').map((d) => d.text())).toEqual(['acme.test', 'acme.example']);
     expect(row(wrapper, 'Globex').get('[data-part="no-domains"]').text()).toBe(es.config.companies.noDomains);
     wrapper.unmount();
+  });
+
+  // ADR-0032 (updated): the history of a company is its own page, for who may read the registry and for who keeps it.
+  it('links each company by name to its page, whoever the agent is', () => {
+    for (const canManage of [true, false]) {
+      const { wrapper } = make({ canManage });
+      expect(row(wrapper, 'Acme').get('[data-part="name"]').attributes('href')).toBe('/companies/c1');
+      expect(row(wrapper, 'Globex').get('[data-part="name"]').attributes('href')).toBe('/companies/c2');
+      wrapper.unmount();
+    }
   });
 
   it('labels every cell for the phone layout', () => {

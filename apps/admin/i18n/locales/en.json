@@ -160,7 +160,8 @@
       "changeCompany": "Change company",
       "linkCompany": "Link company",
       "changeCompanyOf": "Change the company of {name}",
-      "linkCompanyOf": "Link {name} to a company"
+      "linkCompanyOf": "Link {name} to a company",
+      "customerHistory": "Other tickets of this customer"
     },
     "actions": {
       "label": "Ticket actions",
@@ -298,7 +299,9 @@
       "topicAll": "Topic",
       "teamAll": "Team",
       "active": "Active filters",
-      "remove": "Remove filter {filter}"
+      "remove": "Remove filter {filter}",
+      "customer": "Customer",
+      "thisCustomer": "this customer"
     },
     "table": {
       "label": "Tickets",
@@ -338,6 +341,17 @@
       "discarded": {
         "title": "No discarded tickets",
         "text": "Tickets you discard will show up here for 30 days."
+      }
+    }
+  },
+  "companies": {
+    "back": "Companies",
+    "history": {
+      "title": "Tickets of the company",
+      "noProduct": "Choose a product to see the company's tickets in it.",
+      "empty": {
+        "title": "This company has no tickets",
+        "text": "No ticket of {product} has this company. They appear when a customer of the company writes in, or when an administrator links a customer from their ticket."
       }
     }
   },

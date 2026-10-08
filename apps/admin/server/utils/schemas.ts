@@ -23,6 +23,8 @@ export const ticketListQuery = z
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
     priority: z.enum(PRIORITIES).optional(),
     topicId: uuid.optional(),
+    companyId: uuid.optional(),
+    contactId: uuid.optional(),
     discarded: z.literal('true').optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().min(1).max(200).optional(),

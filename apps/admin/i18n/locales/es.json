@@ -160,7 +160,8 @@
       "changeCompany": "Cambiar empresa",
       "linkCompany": "Asociar empresa",
       "changeCompanyOf": "Cambiar la empresa de {name}",
-      "linkCompanyOf": "Asociar a {name} con una empresa"
+      "linkCompanyOf": "Asociar a {name} con una empresa",
+      "customerHistory": "Otros tickets de este cliente"
     },
     "actions": {
       "label": "Acciones del ticket",
@@ -298,7 +299,9 @@
       "topicAll": "Tema",
       "teamAll": "Equipo",
       "active": "Filtros activos",
-      "remove": "Quitar el filtro {filter}"
+      "remove": "Quitar el filtro {filter}",
+      "customer": "Cliente",
+      "thisCustomer": "este cliente"
     },
     "table": {
       "label": "Tickets",
@@ -338,6 +341,17 @@
       "discarded": {
         "title": "No hay tickets descartados",
         "text": "Los tickets que descartes aparecerán aquí durante 30 días."
+      }
+    }
+  },
+  "companies": {
+    "back": "Empresas",
+    "history": {
+      "title": "Tickets de la empresa",
+      "noProduct": "Elige un producto para ver los tickets de la empresa en él.",
+      "empty": {
+        "title": "Esta empresa no tiene tickets",
+        "text": "Ningún ticket de {product} tiene a esta empresa. Aparecen cuando un cliente de la empresa escribe, o cuando un administrador vincula a un cliente desde su ticket."
       }
     }
   },

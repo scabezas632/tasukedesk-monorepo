@@ -18,6 +18,8 @@ const props = defineProps<{
   topics: ReadonlyArray<{ id: string; name: string }>;
   teams: ReadonlyArray<{ id: string; name: string }>;
   agents: ReadonlyArray<{ id: string; displayName: string }>;
+  /** The name the rows show for the customer of the history (never their address); `undefined` until a row is known. */
+  customerName?: string | undefined;
 }>();
 const emit = defineEmits<{ 'update:filters': [filters: Filters] }>();
 const { t } = useI18n();
@@ -27,7 +29,7 @@ const typed = ref(props.filters.number ?? '');
 const numberError = ref(false);
 watch(() => props.filters.number, (number) => (typed.value = number ?? ''));
 
-type Key = 'status' | 'assignee' | 'priority' | 'topicId' | 'teamId' | 'number';
+type Key = 'status' | 'assignee' | 'priority' | 'topicId' | 'teamId' | 'number' | 'contactId';
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
 const count = computed(() => chips.value.length);
 
@@ -44,6 +46,7 @@ const chips = computed(() => {
   if (f.priority !== undefined) list.push({ key: 'priority', text: `${t('inbox.filters.priority')}: ${t(`tickets.priority.${f.priority}`)}` });
   if (f.topicId !== undefined) list.push({ key: 'topicId', text: `${t('inbox.filters.topic')}: ${props.topics.find((topic) => topic.id === f.topicId)?.name ?? '—'}` });
   if (f.teamId !== undefined) list.push({ key: 'teamId', text: `${t('inbox.filters.team')}: ${props.teams.find((team) => team.id === f.teamId)?.name ?? '—'}` });
+  if (f.contactId !== undefined) list.push({ key: 'contactId', text: `${t('inbox.filters.customer')}: ${props.customerName ?? t('inbox.filters.thisCustomer')}` });
   return list;
 });
 
@@ -53,7 +56,7 @@ function without(key: Key): Filters {
   return next as unknown as Filters;
 }
 
-function change(key: Exclude<Key, 'number'>, value: string): void {
+function change(key: Exclude<Key, 'number' | 'contactId'>, value: string): void {
   if (value === '') return void emit('update:filters', without(key));
   emit('update:filters', { ...props.filters, [key]: value });
 }

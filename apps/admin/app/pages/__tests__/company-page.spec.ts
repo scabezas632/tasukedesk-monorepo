@@ -1,0 +1,211 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reactive, ref, watch } from 'vue';
+import type { Ref } from 'vue';
+import es from '../../../i18n/locales/es.json';
+import { createLookup } from '../../utils/directory';
+import type { Directory } from '../../utils/directory';
+import CompanyPage from '../companies/[companyId].vue';
+
+/**
+ * The page of one company (ADR-0032, updated): its name and domains, and the history of its tickets in the product in use (the snapshot of each ticket says the company). Mounted outside
+ * Nuxt, so the auto-imported composables are globals the test arranges and what the page asks of the API can be read.
+ */
+const COMPANY = '8c7f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+const problem = (code: string, statusCode = 404) => Object.assign(new Error(code), { statusCode, data: { data: { code } } });
+const item = (id: string, number: string, subject = `Asunto ${number}`) => ({
+  id,
+  number,
+  productId: 'p',
+  ownerTeamId: 'team1',
+  priority: 'NORMAL',
+  statusId: 's-new',
+  statusCategory: 'NEW',
+  topicId: null,
+  assigneeId: null,
+  subject,
+  excerpt: '',
+  contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: COMPANY },
+  createdAt: '2026-10-08T08:00:00.000Z',
+  lastMessageAt: '2026-10-08T08:00:00.000Z',
+  messageCount: 1,
+  discard: null,
+});
+const acme = { id: COMPANY, name: 'Acme', domains: ['acme.test', 'acme.example'] };
+const directory: Directory = {
+  defaultNewStatusId: 's-new',
+  statuses: [{ id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }],
+  topics: [],
+  teams: [],
+  agents: [],
+  companies: [{ id: COMPANY, name: 'Acme', domains: [] }],
+};
+
+type Agent = { platformAdmin: boolean; memberships: unknown[] } | undefined;
+let route: { params: Record<string, string>; path: string; query: Record<string, string> };
+let agent: Ref<Agent>;
+let productId: Ref<string | undefined>;
+let calls: Array<{ url: string; query?: Record<string, unknown> }>;
+let companyOutcome: Array<() => unknown>;
+let listOutcome: Array<() => unknown>;
+
+beforeEach(() => {
+  route = reactive({ params: { companyId: COMPANY }, path: `/companies/${COMPANY}`, query: {} });
+  agent = ref<Agent>({ platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }] });
+  productId = ref<string | undefined>('p');
+  calls = [];
+  companyOutcome = [];
+  listOutcome = [];
+  const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
+    calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
+    const queue = url === '/api/tickets' ? listOutcome : companyOutcome;
+    const next = queue.shift();
+    return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : acme) : next()));
+  });
+  Object.assign(globalThis, {
+    definePageMeta: () => undefined,
+    useHead: () => undefined,
+    useRoute: () => route,
+    useApi: () => api,
+    useNow: () => ref(Date.parse('2026-10-08T12:00:00.000Z')),
+    useWorkspace: () => ({
+      me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
+      agent,
+      productId,
+      productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
+      products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() },
+    }),
+    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
+    useAsyncData: (_key: string, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
+      const data = ref<unknown>();
+      const error = ref<unknown>();
+      const refresh = async (): Promise<void> => {
+        try {
+          data.value = await handler();
+          error.value = undefined;
+        } catch (failure) {
+          error.value = failure;
+        }
+      };
+      void refresh();
+      if (options.watch !== undefined) watch(options.watch as Ref[], () => void refresh());
+      return { data, error, refresh };
+    },
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : to.path"><slot /></a>' };
+const mountPage = () => mount(CompanyPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
+const listCalls = () => calls.filter((call) => call.url === '/api/tickets');
+
+describe('the page of a company', () => {
+  it('shows its name and its domains, and the tickets whose snapshot has the company, in the product in use', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1'), item('tk2', 'UNO-2')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    expect(wrapper.findAll('[data-part="domain"]').map((d) => d.text())).toEqual(['acme.test', 'acme.example']);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(wrapper.text()).toContain('Asunto UNO-2');
+    expect(calls[0]).toEqual({ url: `/api/companies/${COMPANY}` });
+    expect(listCalls()[0]?.query).toEqual({ productId: 'p', companyId: COMPANY, sort: 'newest', limit: 30 });
+    wrapper.unmount();
+  });
+
+  it('says which product the history is about and offers the way back to the registry', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Producto Uno');
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/companies');
+    wrapper.unmount();
+  });
+
+  it('opens a ticket in the inbox, where the detail is', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.findAll('a[href="/inbox/tk1"]').length).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
+  it('says in words that the company has no ticket in this product', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.companies.history.empty.title);
+    wrapper.unmount();
+  });
+
+  it('pages the history: load more asks with the cursor and adds the rows, and the end is said', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: 'c2' }), () => ({ items: [item('tk2', 'UNO-2')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Asunto UNO-2');
+    await wrapper.findAll('button').find((b) => b.text() === es.inbox.loadMore)!.trigger('click');
+    await flushPromises();
+    expect(listCalls()[1]?.query).toEqual({ productId: 'p', companyId: COMPANY, sort: 'newest', limit: 30, cursor: 'c2' });
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(wrapper.text()).toContain('Asunto UNO-2');
+    expect(wrapper.text()).toContain(es.inbox.end);
+    wrapper.unmount();
+  });
+
+  it('never shows an address: the rows carry the name the list gives, and nothing else of the customer', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Jane Customer');
+    expect(wrapper.html()).not.toMatch(/@/);
+    wrapper.unmount();
+  });
+
+  it('says why the company could not be read, and reads it again on retry', async () => {
+    companyOutcome = [() => Promise.reject(problem('COMPANY_NOT_FOUND'))];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.errors.COMPANY_NOT_FOUND);
+    expect(listCalls()).toEqual([]);
+    companyOutcome = [() => acme];
+    await wrapper.findAll('button').find((b) => b.text() === es.common.retry)!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    wrapper.unmount();
+  });
+
+  it('keeps the company on screen when the history cannot be read, says why, and asks again on retry', async () => {
+    listOutcome = [() => Promise.reject(problem('RATE_LIMITED', 429)), () => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Acme');
+    expect(wrapper.text()).toContain(es.errors.RATE_LIMITED);
+    await wrapper.findAll('button').find((b) => b.text() === es.common.retry)!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    wrapper.unmount();
+  });
+
+  it('asks for the history again when the product in use changes, and asks for none without a product', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    productId.value = undefined;
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.companies.history.noProduct);
+    const before = listCalls().length;
+    productId.value = 'p';
+    await flushPromises();
+    expect(listCalls().length).toBe(before + 1);
+    wrapper.unmount();
+  });
+
+  it('asks for nothing of an agent with no role anywhere, and says the screen is not theirs', async () => {
+    agent.value = { platformAdmin: false, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(calls).toEqual([]);
+    expect(wrapper.text()).toContain(es.config.forbiddenMember.title);
+    wrapper.unmount();
+  });
+});

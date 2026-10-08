@@ -106,6 +106,7 @@ test.describe('the companies', () => {
     const requester = `jane-${tag()}@customers.example.test`; // a domain no company has: the customer starts with none
     const here = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso', requester });
     const other = await world.openTicket({ body: 'Otra vez lo mismo', subject: 'Segundo ticket', requester });
+    const stranger = await world.openTicket({ body: 'Una consulta de otra persona', subject: 'Otro cliente', requester: `ana-${tag()}@customers.example.test` });
     await signIn(page, world.agent);
     const detail = page.getByRole('region', { name: message('tickets.detail.label') });
     const open = async (number: string): Promise<void> => {
@@ -159,6 +160,32 @@ test.describe('the companies', () => {
       await open(other.number);
       await expect(contact()).toHaveText(`Jane Customer · ${second}`);
     });
+
+    await test.step('the page of the company lists the tickets whose snapshot carries it, and only those', async () => {
+      await page.goto('/companies');
+      await companyRow(page, second).getByRole('link', { name: second }).click();
+      await expect(page.getByRole('heading', { name: second, level: 1 })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: other.number })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: here.number })).toHaveCount(0); // unlinked above: it no longer carries the company
+      await expect(page.getByRole('row').filter({ hasText: stranger.number })).toHaveCount(0);
+      await page.getByRole('row').filter({ hasText: other.number }).getByRole('link', { name: other.number }).click();
+      await expect(detail.locator('[data-part="number"]')).toHaveText(other.number);
+    });
+
+    await test.step('the ticket links to the other tickets of its customer, as a chip that takes the filter off', async () => {
+      await open(here.number);
+      await detail.getByRole('link', { name: message('tickets.detail.customerHistory') }).click();
+      const chip = page.locator('[data-part="chip"]').filter({ hasText: message('inbox.filters.customer') });
+      await expect(chip).toHaveText(`${message('inbox.filters.customer')}: Jane Customer`);
+      await expect(page).toHaveURL(/customer=/);
+      await expect(page.getByRole('row').filter({ hasText: here.number })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: other.number })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: stranger.number })).toHaveCount(0);
+      await expect(page.getByText(requester)).toHaveCount(0); // the address of the customer is shown nowhere
+      await chip.getByRole('button').click();
+      await expect(page).not.toHaveURL(/customer=/);
+      await expect(page.getByRole('row').filter({ hasText: stranger.number })).toBeVisible();
+    });
   });
 
   test('a customer with no other open ticket is not asked anything', async ({ page }) => {
@@ -175,5 +202,19 @@ test.describe('the companies', () => {
     await expect(dialog(page).locator('[data-part="other-open"]')).toHaveCount(0);
     await dialog(page).getByRole('button', { name: message('tickets.company.submit') }).click();
     await expect(detail.locator('[data-part="contact"]')).toHaveText(`Jane Customer · ${name}`);
+  });
+
+  test('the page of a company reflows at 320 px: no horizontal scroll, the tickets and the way back in reach', async ({ page }) => {
+    const world = await seedWorkspace({ companyName: `Acme ${tag()}` });
+    const ticket = await world.openTicket({ body: 'Consulta de la empresa', subject: 'Una consulta con un asunto bastante largo para comprobar que el texto se reparte en varias líneas', requester: `jane-${tag()}@customers.example.test` });
+    const company = (await (await platformAdminClient()).companiesRead(world.company)).name;
+    await world.asAgent.ticketsLinkCompany(ticket.id, { companyId: world.company });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await signIn(page, world.agent);
+    await page.goto(`/companies/${world.company}`);
+    await expect(page.getByRole('heading', { name: company, level: 1 })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: ticket.number })).toBeVisible();
+    await expect(page.locator('[data-part="back"]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 });

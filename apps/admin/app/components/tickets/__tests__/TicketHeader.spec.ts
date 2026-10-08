@@ -1,13 +1,23 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
 import { describe, expect, it } from 'vitest';
 import TicketHeader from '../TicketHeader.vue';
 import { NOW, lookup, ticket } from './fixtures';
 
+const NuxtLink = defineComponent({
+  props: { to: { type: [String, Object], required: true } },
+  setup(props, { slots }) {
+    const href = (): string => {
+      const to = props.to as string | { path: string; query?: Record<string, string> };
+      return typeof to === 'string' ? to : `${to.path}?${new URLSearchParams(to.query).toString()}`;
+    };
+    return () => h('a', { href: href() }, slots.default?.());
+  },
+});
 const header = (overrides: Record<string, unknown> = {}, props: Record<string, unknown> = {}) =>
-  mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, saving: false, ...props } });
+  mount(TicketHeader, { props: { ticket: ticket(overrides as never), lookup, now: NOW, canEdit: true, saving: false, ...props }, global: { stubs: { NuxtLink } } });
 
 describe('linking the customer to a company from the header', () => {
   it('offers it by the contact when the agent may, naming the customer for a screen reader, and asks the page to open it', async () => {
@@ -27,6 +37,18 @@ describe('linking the customer to a company from the header', () => {
   it('is not offered to who may not', () => {
     expect(header({}, { canLinkCompany: false }).find('[data-part="link-company"]').exists()).toBe(false);
     expect(header().find('[data-part="link-company"]').exists()).toBe(false);
+  });
+});
+
+describe('the other tickets of the customer (ADR-0032, updated)', () => {
+  it('links to the inbox filtered by the customer, by id: the address of the page never carries a name or an e-mail', () => {
+    const link = header().get('[data-part="customer-history"]');
+    expect(link.text()).toBe(es.tickets.detail.customerHistory);
+    expect(link.attributes('href')).toBe('/inbox?customer=ct1');
+  });
+
+  it('is offered to whoever reads the ticket, not only to who may edit it or link a company', () => {
+    expect(header({}, { canEdit: false, canLinkCompany: false }).find('[data-part="customer-history"]').exists()).toBe(true);
   });
 });
 

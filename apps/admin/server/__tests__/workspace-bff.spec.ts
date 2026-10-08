@@ -55,6 +55,17 @@ describe('the ticket list', () => {
     expect(callTo('GET', `/v1/tickets?productId=${PRODUCT}&assignee=me&sort=priority&priority=URGENT&discarded=true&limit=30`)?.headers.authorization).toMatch(/^Bearer /);
   });
 
+  it('passes the history filters of a company and of a customer to the API, and refuses an id that is not one', async () => {
+    api.stub('GET', `/v1/tickets?companyId=${COMPANY}&contactId=${CONTACT}&limit=30`, { status: 200, body: { items: [], nextCursor: null } });
+    const response = await send(jar, `/api/tickets?companyId=${COMPANY}&contactId=${CONTACT}&limit=30`);
+    expect(response.status).toBe(200);
+    expect(callTo('GET', `/v1/tickets?companyId=${COMPANY}&contactId=${CONTACT}&limit=30`)?.headers.authorization).toMatch(/^Bearer /);
+    api.clearCalls();
+    expect((await send(jar, '/api/tickets?contactId=jane@acme.test')).status).toBe(422);
+    expect((await send(jar, '/api/tickets?companyId=acme')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('refuses a malformed query with VALIDATION_FAILED before it reaches the API', async () => {
     const response = await send(jar, '/api/tickets?priority=URGENTE&surprise=1');
     expect(response.status).toBe(422);

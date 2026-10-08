@@ -15,6 +15,7 @@ const base = {
   teams: [{ id: TEAM, name: 'Mesa de ayuda' }],
   agents: [{ id: A1, displayName: 'Ada Agent' }],
   productPrefix: 'MLS',
+  customerName: undefined as string | undefined,
 };
 const make = (props: Record<string, unknown> = {}) => mount(InboxFilters, { props: { ...base, ...props } as never });
 const lastUpdate = (wrapper: ReturnType<typeof make>): Filters => (wrapper.emitted('update:filters') ?? []).at(-1)?.[0] as Filters;
@@ -46,6 +47,34 @@ describe('the filter bar, in one compact row', () => {
     await wrapper.findAll('[data-part="chip-remove"]')[1]!.trigger('click');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignee: A1, priority: 'URGENT', topicId: TOPIC, teamId: TEAM, number: 'MLS-7' });
     expect(wrapper.findAll('[data-part="chip-remove"]')[1]!.attributes('aria-label')).toBe('Quitar el filtro Estado: Abierto');
+  });
+
+  // ADR-0032 (updated): "other tickets of this customer" opens the inbox filtered by customer. The chip names the customer by the name the rows show, never by address.
+  describe('the customer of the history', () => {
+    const CUSTOMER = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+
+    it('shows a chip with the name of the customer, and no other trace of them', () => {
+      const wrapper = make({ filters: { sort: 'newest', contactId: CUSTOMER }, customerName: 'Jane Customer' });
+      expect(wrapper.get('[data-part="chip"]').text()).toBe('Cliente: Jane Customer');
+      expect(wrapper.html()).not.toContain(CUSTOMER);
+    });
+
+    it('says "this customer" while the name is not known yet', () => {
+      expect(make({ filters: { sort: 'newest', contactId: CUSTOMER } }).get('[data-part="chip"]').text()).toBe('Cliente: este cliente');
+    });
+
+    it('takes the customer off with the chip, keeping the rest of the filters and the sort', async () => {
+      const wrapper = make({ filters: { sort: 'oldest', contactId: CUSTOMER, status: 'OPEN' }, customerName: 'Jane Customer' });
+      await wrapper.findAll('[data-part="chip-remove"]')[1]!.trigger('click');
+      expect(lastUpdate(wrapper)).toEqual({ sort: 'oldest', status: 'OPEN' });
+      expect(wrapper.findAll('[data-part="chip-remove"]')[0]!.attributes('aria-label')).toBe('Quitar el filtro Estado: Abierto');
+    });
+
+    it('clears it with the other filters', async () => {
+      const wrapper = make({ filters: { sort: 'priority', contactId: CUSTOMER }, customerName: 'Jane Customer' });
+      await wrapper.get('[data-part="clear"]').trigger('click');
+      expect(lastUpdate(wrapper)).toEqual({ sort: 'priority' });
+    });
   });
 
   it('shows no chips when nothing filters, and the sort is not a chip', () => {
