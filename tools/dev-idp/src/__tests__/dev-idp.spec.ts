@@ -219,8 +219,9 @@ describe('POST /tasuke/sso (the signed handoff)', () => {
     expect(await foreign.text()).not.toContain('subject_token');
   });
 
-  // A browser omits nothing: it tells where a request comes from in Sec-Fetch-Site, and sends `Origin: null` on a same-origin POST when the page said no-referrer.
-  // Node's fetch strips Sec-* headers, so these go through node:http.
+  // How the rule judges a post (see `isOwnPost`): a browser says where a request comes from in Sec-Fetch-Site, which a page cannot change, and sends `Origin: null` on a
+  // same-origin POST when the page said no-referrer. Without Sec-Fetch-Site only an Origin of the provider itself (its loopback aliases included) is taken, and a post that
+  // says neither is refused. Node's fetch strips Sec-* headers, so the tests that need them go through node:http.
   function postAsBrowser(idp: RunningDevIdp, headers: Record<string, string>): Promise<number> {
     const body = new URLSearchParams(validFields).toString();
     const target = new URL(idp.origin);
@@ -237,6 +238,35 @@ describe('POST /tasuke/sso (the signed handoff)', () => {
   it('accepts what the browser says is a same-origin post even when it sends Origin: null (the page said no-referrer)', async () => {
     const idp = await start();
     expect(await postAsBrowser(idp, { 'sec-fetch-site': 'same-origin', origin: 'null' })).toBe(200);
+  });
+
+  // F26: the chooser reached as localhost:<port> (the panel is also served on localhost) posts with that Origin, not the 127.0.0.1 one the server listens on.
+  it.each([['localhost'], ['127.0.0.1'], ['[::1]']])('accepts, without Sec-Fetch-Site, an Origin on its own port at the loopback alias %s', async (host) => {
+    const idp = await start();
+    const { port } = new URL(idp.origin);
+    expect(await postAsBrowser(idp, { origin: `http://${host}:${port}` })).toBe(200);
+  });
+
+  it.each([
+    ['another port of localhost', (port: string) => `http://localhost:${Number(port) + 1}`],
+    ['another host on its own port', (port: string) => `http://evil.example:${port}`],
+    ['https on its own port', (port: string) => `https://localhost:${port}`],
+    ['a host that only starts like a loopback alias', (port: string) => `http://localhost.evil.example:${port}`],
+  ])('refuses, without Sec-Fetch-Site, %s', async (_label, origin) => {
+    const idp = await start();
+    expect(await postAsBrowser(idp, { origin: origin(new URL(idp.origin).port) })).toBe(403);
+  });
+
+  it('refuses a post that says nothing about where it comes from: no Sec-Fetch-Site and no Origin', async () => {
+    const idp = await start();
+    expect(await postAsBrowser(idp, {})).toBe(403);
+  });
+
+  it('explains the refusal for what it is, not as a cross-origin request only', async () => {
+    const idp = await start();
+    const refused = await submit(idp, validFields, { origin: 'https://evil.example' });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain('must be posted from this page');
   });
 
   it.each([['cross-site'], ['same-site'], ['none']])('refuses a post the browser says is %s, whatever its Origin claims', async (site) => {

@@ -69,7 +69,7 @@ son los valores por defecto), y una entrada en la lista de proveedores del panel
 
 Paquete privado solo para desarrollo y CI: imita al producto del contrato anterior para entrar al panel en local y en Playwright. Ninguna app ni paquete puede depender de él
 (`pnpm check:boundaries` lo comprueba) y por tanto no forma parte de sus builds. Genera sus claves ES256 en memoria en cada arranque, no lee la base de datos de Tasuke y
-solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`; el `POST` del selector exige su propio origen.
+solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del selector, el que firma, se acepta si el navegador declara que es del mismo origen (`Sec-Fetch-Site: same-origin`, válido aunque `Origin` sea `null`) o, sin esa cabecera, si trae un `Origin` propio (su puerto en `localhost`, `127.0.0.1` o `[::1]`, o el de su emisor); un `POST` que no dice de dónde viene se rechaza.
 
 - Arranque: `corepack pnpm --filter dev-idp dev`. Escucha en `127.0.0.1:${DEV_IDP_PORT}` (por defecto 4010).
 - Variables (solo nombres): `DEV_IDP_PORT`, `DEV_IDP_ISSUER` (opcional; por defecto `http://127.0.0.1:<puerto>`), `DEV_IDP_IDENTITIES` (opcional; JSON `[{ label, subject, email }]` con

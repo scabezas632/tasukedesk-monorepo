@@ -103,12 +103,26 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
     return value;
   };
 
+  /** The origins this provider is reached at: its own port on each loopback name (the panel is served on `localhost`, the provider listens on `127.0.0.1`), and its issuer's origin. */
+  const ownOrigins = (): ReadonlySet<string> => {
+    const { port } = new URL(origin);
+    const issuerOrigin = URL.canParse(issuer) ? new URL(issuer).origin : origin;
+    return new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`, origin, issuerOrigin]);
+  };
+
   /**
-   * A browser says where a post comes from in `Sec-Fetch-Site` and nothing a page can do changes it. `Origin` is no use alone: a page that asked for no-referrer sends
-   * `Origin: null` even on a same-origin post. Without `Sec-Fetch-Site` (not a browser) only an exact `Origin` is taken.
+   * The rule for the POST that signs a token, in the order it is applied:
+   * 1. `Sec-Fetch-Site` present (a browser): the post must be `same-origin`. A page cannot change that header, and it is right even when `Origin` says `null`
+   *    (a page served with no-referrer sends `Origin: null` on its own same-origin POST). `same-site`, `cross-site` and `none` are refused whatever `Origin` claims.
+   * 2. Otherwise `Origin` must be one of this provider's own origins (`ownOrigins`: its port on `localhost`, `127.0.0.1` and `[::1]`, and its issuer).
+   * 3. A post that says neither is refused. Every browser sends `Origin` on a POST, so one that sends nothing is a script; this tool signs tokens for whoever is typed in, and it
+   *    is for a developer's machine, so it asks the caller to say where it comes from rather than guessing that silence is innocent.
    */
-  const isOwnPost = (headers: IncomingMessage['headers']): boolean =>
-    headers['sec-fetch-site'] !== undefined ? headers['sec-fetch-site'] === 'same-origin' : headers.origin === undefined || headers.origin === origin;
+  const isOwnPost = (headers: IncomingMessage['headers']): boolean => {
+    const site = headers['sec-fetch-site'];
+    if (site !== undefined) return site === 'same-origin';
+    return headers.origin !== undefined && ownOrigins().has(headers.origin);
+  };
 
   async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', origin);
@@ -124,8 +138,8 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
         return sendHtml(response, 200, chooserPage({ state, redirectUri: redirect.href, identities }));
       }
       if (method === 'POST') {
-        // Only the chooser page of this very server may ask for a token: a page of another site cannot post a chosen identity here.
-        if (!isOwnPost(request.headers)) throw new Refusal(403, 'Cross-origin request refused.');
+        // Only the chooser page of this very server may ask for a token: a page of another site cannot post a chosen identity here (rule in `isOwnPost`).
+        if (!isOwnPost(request.headers)) throw new Refusal(403, 'Refused: the form must be posted from this page, on this provider\'s own origin.');
         const form = await readForm(request);
         const state = stateOf(form.get('state'));
         const redirect = redirectOf(form.get('redirect_uri'));
