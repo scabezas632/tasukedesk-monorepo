@@ -172,7 +172,7 @@ defineExpose({ settle });
           <div class="head__links">
             <UiButton
               v-if="canLinkCompany"
-              variant="quiet"
+              variant="link"
               data-part="link-company"
               :aria-label="t(ticket.contact.companyId == null ? 'tickets.detail.linkCompanyOf' : 'tickets.detail.changeCompanyOf', { name: ticket.contact.displayName })"
               @click="emit('link-company')"

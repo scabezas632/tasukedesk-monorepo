@@ -240,6 +240,29 @@ test.describe('the ticket', () => {
   });
 });
 
+test.describe('the facts of the header', () => {
+  // The link that changes the company sits flush under the contact, on the left edge of the facts, with a target of at least 24 px: measured in the page, with the computed style.
+  test('lines the "change company" link up with the facts, on desktop and on a phone', async ({ page }) => {
+    const { world, number } = await withTicket({ subject: 'Sin acceso' });
+    await signIn(page, world.agent);
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/inbox');
+      await open(page, number);
+      const link = detail(page).locator('[data-part="link-company"]');
+      const contact = detail(page).locator('[data-part="contact"]');
+      await expect(link).toBeVisible();
+      const [linkBox, contactBox] = [await link.boundingBox(), await contact.boundingBox()];
+      expect(linkBox, 'the link has a box').not.toBeNull();
+      expect(contactBox, 'the contact has a box').not.toBeNull();
+      expect(Math.abs((linkBox?.x ?? -99) - (contactBox?.x ?? 99)), `the left edges meet at ${viewport.width}px`).toBeLessThan(1.5);
+      expect(linkBox?.height ?? 0, 'the target is at least 24 px tall').toBeGreaterThanOrEqual(24);
+      expect(linkBox?.width ?? 0, 'the target is at least 24 px wide').toBeGreaterThanOrEqual(24);
+      expect(await link.evaluate((element) => getComputedStyle(element).paddingInlineStart)).toBe('0px');
+    }
+  });
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
