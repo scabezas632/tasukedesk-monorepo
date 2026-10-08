@@ -437,6 +437,7 @@ describe('the companies', () => {
 
   const cases = [
     ['creates a company', 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies', 201, { id: COMPANY }],
+    ['renames a company', 'PUT', `/api/companies/${COMPANY}/name`, { name: 'Acme SA' }, `/v1/companies/${COMPANY}/name`, 204, undefined],
     ['adds a domain to a company', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`, 204, undefined],
     ['links the customer of a ticket to a company', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
     ['links the customer and the other open tickets', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY, includeOtherOpenTickets: true }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
@@ -466,6 +467,9 @@ describe('the companies', () => {
     ['a domain with nothing in it', 'POST', `/api/companies/${COMPANY}/domains`, { domain: '' }],
     ['a domain over 512 characters', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'x'.repeat(513) }],
     ['a company that is not an id', 'POST', '/api/companies/acme/domains', { domain: 'acme.test' }],
+    ['a rename with no name', 'PUT', `/api/companies/${COMPANY}/name`, {}],
+    ['a rename to a name over 200 characters', 'PUT', `/api/companies/${COMPANY}/name`, { name: 'x'.repeat(201) }],
+    ['a rename of a company that is not an id', 'PUT', '/api/companies/acme/name', { name: 'Acme' }],
     ['a company in the link that is not an id', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: 'acme' }],
     ['no company in the link', 'PUT', `/api/tickets/${TICKET}/customer-company`, {}],
     ['an include flag that is not a boolean', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY, includeOtherOpenTickets: 'yes' }],
@@ -481,6 +485,7 @@ describe('the companies', () => {
   it.each([
     ['COMPANY_ADMINISTRATION_NOT_ALLOWED', 403, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
     ['COMPANY_NAME_TAKEN', 409, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
+    ['COMPANY_NAME_TAKEN', 409, 'PUT', `/api/companies/${COMPANY}/name`, { name: 'Acme' }, `/v1/companies/${COMPANY}/name`],
     ['COMPANY_DOMAIN_TAKEN', 409, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`],
     ['FREE_EMAIL_DOMAIN_NOT_ALLOWED', 422, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'gmail.com' }, `/v1/companies/${COMPANY}/domains`],
     ['CUSTOMER_COMPANY_LINK_NOT_ALLOWED', 403, 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY }, `/v1/tickets/${TICKET}/customer-company`],
@@ -661,6 +666,7 @@ describe('without a session', () => {
     ['GET', '/api/api-keys'],
     ['POST', '/api/api-keys'],
     ['POST', '/api/companies'],
+    ['PUT', `/api/companies/${COMPANY}/name`],
     ['PUT', `/api/tickets/${TICKET}/customer-company`],
     ['GET', `/api/tickets/${TICKET}/customer-open-tickets`],
     ['POST', `/api/products/${PRODUCT}/topics`],

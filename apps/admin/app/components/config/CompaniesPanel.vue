@@ -10,7 +10,7 @@ import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
 
 /**
- * The registry of companies, read by every agent with a role (ADR-0038). Who keeps it (the platform admin, ADR-0032) can also create a company and add the e-mail domains whose
+ * The registry of companies, read by every agent with a role (ADR-0038). Who keeps it (the platform admin, ADR-0032) can also create a company, rename it and add the e-mail domains whose
  * customers belong to it; for everyone else it is a list to read. The panel offers what the agent may do and the API decides.
  */
 const props = defineProps<{ companies: readonly Company[]; canManage: boolean; submit: SubmitAction }>();
@@ -35,6 +35,26 @@ async function create(): Promise<void> {
   if (!name.ok) return void (createError.value = t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.companies.nameTooLong'));
   createError.value = undefined;
   if (await createAction.run({ kind: 'company.create', name: name.value })) creating.value = false;
+}
+
+// Renaming.
+const renaming = ref<Company>();
+const renameAction = useDialogAction(props.submit);
+const renameDraft = ref('');
+const renameError = ref<string>();
+function openRename(company: Company): void {
+  renaming.value = company;
+  renameDraft.value = company.name;
+  renameError.value = undefined;
+  renameAction.reset();
+}
+async function rename(): Promise<void> {
+  const company = renaming.value;
+  if (company === undefined) return;
+  const name = cleanCompanyName(renameDraft.value);
+  if (!name.ok) return void (renameError.value = t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.companies.nameTooLong'));
+  renameError.value = undefined;
+  if (name.value === company.name || (await renameAction.run({ kind: 'company.rename', companyId: company.id, name: name.value }))) renaming.value = undefined;
 }
 
 // Adding a domain.
@@ -173,6 +193,14 @@ async function addDomain(): Promise<void> {
             <div class="cfg-actions">
               <UiButton
                 variant="quiet"
+                data-part="rename"
+                :aria-label="t('config.companies.renameOf', { company: company.name })"
+                @click="openRename(company)"
+              >
+                {{ t('config.companies.rename') }}
+              </UiButton>
+              <UiButton
+                variant="quiet"
                 data-part="add-domain"
                 :aria-label="t('config.companies.addDomainOf', { company: company.name })"
                 @click="openDomain(company)"
@@ -200,6 +228,24 @@ async function addDomain(): Promise<void> {
         :maxlength="200"
         required
         :error="createError"
+      />
+    </ConfigDialog>
+
+    <ConfigDialog
+      :open="renaming !== undefined"
+      :title="t('config.companies.renameTitle', { company: renaming?.name ?? '' })"
+      :submit-label="t('config.companies.renameSubmit')"
+      :busy="renameAction.busy.value"
+      :error="renameAction.error.value"
+      @submit="rename"
+      @close="renaming = undefined"
+    >
+      <UiInput
+        v-model="renameDraft"
+        :label="t('config.name.label')"
+        :maxlength="200"
+        required
+        :error="renameError"
       />
     </ConfigDialog>
 

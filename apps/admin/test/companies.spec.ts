@@ -46,8 +46,25 @@ test.describe('the companies', () => {
       await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
     });
 
+    await test.step('renames it, keeping its domain, and a name another company has is refused in words', async () => {
+      const taken = `Hooli ${tag()}`;
+      await (await platformAdminClient()).companiesCreate({ name: taken });
+      await page.reload();
+      await companyRow(page, name).getByRole('button', { name: message('config.companies.renameOf', { company: name }) }).click();
+      await expect(dialog(page).getByLabel(message('config.name.label'))).toHaveValue(name);
+      await dialog(page).getByLabel(message('config.name.label')).fill(taken.toUpperCase());
+      await dialog(page).getByRole('button', { name: message('config.companies.renameSubmit') }).click();
+      await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.COMPANY_NAME_TAKEN'));
+      const renamed = `${name} SA`;
+      await dialog(page).getByLabel(message('config.name.label')).fill(renamed);
+      await dialog(page).getByRole('button', { name: message('config.companies.renameSubmit') }).click();
+      await expect(toast(page, 'config.toast.companyRenamed')).toBeVisible();
+      await expect(companyRow(page, renamed)).toContainText(domain);
+      await expect(companyRow(page, name).filter({ hasNotText: 'SA' })).toHaveCount(0);
+    });
+
     await test.step('a free e-mail provider cannot identify a company', async () => {
-      await companyRow(page, name).getByRole('button', { name: message('config.companies.addDomainOf', { company: name }) }).click();
+      await companyRow(page, `${name} SA`).getByRole('button', { name: message('config.companies.addDomainOf', { company: `${name} SA` }) }).click();
       await dialog(page).getByLabel(message('config.companies.domainLabel')).fill('gmail.com');
       await dialog(page).getByRole('button', { name: message('config.companies.domainSubmit') }).click();
       await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.FREE_EMAIL_DOMAIN_NOT_ALLOWED'));

@@ -58,6 +58,7 @@ describe('the registry of companies', () => {
     const { wrapper } = make({ canManage: false });
     expect(wrapper.find('[data-part="new-company"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="add-domain"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="rename"]').exists()).toBe(false);
     expect(wrapper.findAll('tbody [data-part="name"]').map((n) => n.text())).toEqual(['Acme', 'Globex']);
     wrapper.unmount();
   });
@@ -157,6 +158,76 @@ describe('adding a domain', () => {
     await dialog.get('[data-part="cancel"]').trigger('click');
     dialog = await open(wrapper, 'Globex');
     expect((dialog.get('input').element as HTMLInputElement).value).toBe('');
+    wrapper.unmount();
+  });
+});
+
+describe('renaming a company', () => {
+  const open = async (wrapper: W, name = 'Acme') => {
+    await row(wrapper, name).get('[data-part="rename"]').trigger('click');
+    return dialogOf(wrapper, es.config.companies.renameTitle.replace('{company}', name));
+  };
+
+  it('names the company, starts on its name, sends the new one trimmed and closes', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper, 'Globex');
+    expect((dialog.get('input').element as HTMLInputElement).value).toBe('Globex');
+    await dialog.get('input').setValue('  Globex Corp ');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'company.rename', companyId: 'c2', name: 'Globex Corp' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('labels the button with the company it renames, for who cannot see the row', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'Acme').get('[data-part="rename"]').attributes('aria-label')).toBe(es.config.companies.renameOf.replace('{company}', 'Acme'));
+    wrapper.unmount();
+  });
+
+  it('just closes when the name did not change, asking nothing', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue(' Acme ');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('refuses a blank name and a name over 200 characters before asking, and says why', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue('  ');
+    await dialog.get('form').trigger('submit');
+    expect(dialog.text()).toContain(es.config.name.empty);
+    await dialog.get('input').setValue('x'.repeat(201));
+    await dialog.get('form').trigger('submit');
+    expect(dialog.text()).toContain(es.config.companies.nameTooLong);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('stays open with what was typed and says why when the name is taken', async () => {
+    const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'COMPANY_NAME_TAKEN' })) });
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue('Globex');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.COMPANY_NAME_TAKEN);
+    expect((dialog.get('input').element as HTMLInputElement).value).toBe('Globex');
+    wrapper.unmount();
+  });
+
+  it('starts from the current name each time it is opened', async () => {
+    const { wrapper } = make();
+    let dialog = await open(wrapper);
+    await dialog.get('input').setValue('Something else');
+    await dialog.get('[data-part="cancel"]').trigger('click');
+    dialog = await open(wrapper);
+    expect((dialog.get('input').element as HTMLInputElement).value).toBe('Acme');
     wrapper.unmount();
   });
 });

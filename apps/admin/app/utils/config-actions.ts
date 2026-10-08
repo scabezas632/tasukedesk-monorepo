@@ -15,6 +15,7 @@ export type ConfigAction =
   | { readonly kind: 'topic.rename'; readonly topicId: string; readonly name: string }
   | { readonly kind: 'topic.archive'; readonly topicId: string }
   | { readonly kind: 'company.create'; readonly name: string }
+  | { readonly kind: 'company.rename'; readonly companyId: string; readonly name: string }
   | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
   | { readonly kind: 'agent.register'; readonly displayName: string; readonly email?: string }
   | { readonly kind: 'agent.linkIdentity'; readonly agentId: string; readonly provider: string; readonly subject: string }
@@ -61,6 +62,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/topics/${id(action.topicId)}/archive`, successKey: 'config.toast.topicArchived' };
     case 'company.create':
       return { method: 'POST', url: '/api/companies', body: { name: action.name }, successKey: 'config.toast.companyCreated' };
+    case 'company.rename':
+      return { method: 'PUT', url: `/api/companies/${id(action.companyId)}/name`, body: { name: action.name }, successKey: 'config.toast.companyRenamed' };
     case 'company.addDomain':
       return { method: 'POST', url: `/api/companies/${id(action.companyId)}/domains`, body: { domain: action.domain }, successKey: 'config.toast.domainAdded' };
     case 'agent.register':
