@@ -109,7 +109,7 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
 
 .row--selected,
 .row--selected:hover {
-  background: #e6edf9;
+  background: var(--color-selected);
   box-shadow: inset 0 0 0 2px var(--color-action);
 }
 

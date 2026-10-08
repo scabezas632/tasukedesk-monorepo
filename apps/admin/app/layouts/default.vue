@@ -158,7 +158,7 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     padding-inline: var(--space-2);
     color: var(--color-rail-ink);
     background: var(--color-rail);
-    --color-focus: #ffffff;
+    --color-focus: var(--color-focus-on-rail);
   }
 
   .topbar__menu {
@@ -206,7 +206,7 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     position: fixed;
     inset: 0;
     z-index: 35;
-    background: rgb(17 24 39 / 0.5);
+    background: var(--color-scrim);
   }
 }
 </style>

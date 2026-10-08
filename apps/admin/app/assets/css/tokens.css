@@ -8,9 +8,15 @@
   --color-rail-ink: #ffffff;
   --color-rail-muted: #c7d2fe; /* 7.6:1 on the rail */
   --color-rail-hover: rgb(255 255 255 / 0.12);
+  --color-rail-current: rgb(255 255 255 / 0.2); /* the page you are on, in the rail */
+  --color-rail-divider: rgb(255 255 255 / 0.25); /* a rule inside the rail */
+  --color-rail-edge: rgb(255 255 255 / 0.35); /* the edge of a control on the rail */
+  --color-focus-on-rail: #ffffff; /* the focus ring where the ground is navy: the action navy would vanish */
   --color-ground: #edf1f7;
   --color-surface: #ffffff;
   --color-surface-sunken: #f5f7fb;
+  --color-selected: #e6edf9; /* the selected row of a list (with the action-colored edge) */
+  --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
   --color-line: #d5dce8;
   --color-line-strong: #76839a; /* 3.9:1 on white: the edge of a control */
   --color-ink: #111827;
@@ -36,6 +42,7 @@
   --note-bg: #efeae3;
   --note-line: #7a6e60;
   --note-ink: #111827;
+  --note-text: #3f362c; /* the text written in a note: 8.6:1 on the note surface */
 
   /* Refusals and blocked states: a hatch and words, never color alone */
   --hatch-ink: rgb(17 24 39 / 0.16);

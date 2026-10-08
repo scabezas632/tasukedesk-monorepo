@@ -115,7 +115,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   padding: var(--space-4) var(--space-3);
   color: var(--color-rail-ink);
   background: var(--color-rail);
-  --color-focus: #ffffff;
+  --color-focus: var(--color-focus-on-rail);
 }
 
 .rail__nav {
@@ -152,7 +152,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 
 .rail__link[aria-current='page'] {
   font-weight: 700;
-  background: rgb(255 255 255 / 0.2);
+  background: var(--color-rail-current);
 }
 
 .rail__heading {
@@ -169,7 +169,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   display: grid;
   gap: var(--space-2);
   padding-top: var(--space-3);
-  border-top: 1px solid rgb(255 255 255 / 0.25);
+  border-top: 1px solid var(--color-rail-divider);
 }
 
 .rail__agent {
@@ -183,7 +183,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   padding: var(--space-1) var(--space-2);
   color: var(--color-rail-ink);
   background: var(--color-rail-hover);
-  border: 1px solid rgb(255 255 255 / 0.35);
+  border: 1px solid var(--color-rail-edge);
   border-radius: var(--radius-sm);
 }
 

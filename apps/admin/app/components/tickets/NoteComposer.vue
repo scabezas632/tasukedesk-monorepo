@@ -133,6 +133,6 @@ defineExpose({ clear: (): void => void ((body.value = ''), (sent.value = false))
 
 .composer__hint {
   font-size: var(--text-xs);
-  color: #3f362c;
+  color: var(--note-text);
 }
 </style>

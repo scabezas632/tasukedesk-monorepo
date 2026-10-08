@@ -89,6 +89,6 @@ const { t, locale } = useI18n();
   gap: var(--space-1) var(--space-3);
   margin-top: var(--space-2);
   font-size: var(--text-sm);
-  color: #3f362c; /* 8.6:1 on the note surface */
+  color: var(--note-text);
 }
 </style>

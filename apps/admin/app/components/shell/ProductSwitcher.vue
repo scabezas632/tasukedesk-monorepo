@@ -154,7 +154,7 @@ function choose(id: string): void {
 
 .switcher__trigger {
   background: var(--color-rail-hover);
-  border: 1px solid rgb(255 255 255 / 0.35);
+  border: 1px solid var(--color-rail-edge);
   border-radius: var(--radius-md);
   cursor: pointer;
 }

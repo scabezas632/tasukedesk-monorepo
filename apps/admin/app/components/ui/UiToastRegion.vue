@@ -60,7 +60,7 @@ const { t } = useI18n();
 
 .toast--error {
   color: var(--color-ink);
-  background: var(--hatch), #ffffff;
+  background: var(--hatch), var(--color-surface);
   border: 2px solid var(--color-ink);
 }
 

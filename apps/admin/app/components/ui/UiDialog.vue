@@ -66,7 +66,7 @@ watch(() => props.open, sync);
 }
 
 .dialog::backdrop {
-  background: rgb(17 24 39 / 0.5);
+  background: var(--color-scrim);
 }
 
 .dialog__head {
