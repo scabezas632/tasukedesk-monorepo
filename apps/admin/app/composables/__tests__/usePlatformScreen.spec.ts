@@ -88,6 +88,31 @@ describe('the platform screens that list things', () => {
     expect(listCalls()).toHaveLength(1);
   });
 
+  // F88: the rows on screen can be old (a reload failed) or incomplete (the next page failed): retry is the way out of both, with one read.
+  it('reads the first page again on retry when a reload failed and the rows on screen may be old', async () => {
+    const screen = usePlatformScreen<{ id: string }>('/api/agents');
+    await flushPromises();
+    answers = [() => Promise.reject(problem('API_UNREACHABLE'))];
+    await screen.list.reload();
+    expect(screen.stale.value).toBe(true);
+    await screen.retry();
+    await flushPromises();
+    expect(listCalls()).toHaveLength(3); // the first read, the failed reload and the one retry asked for
+    expect(screen.stale.value).toBe(false);
+  });
+
+  it('reads the first page again on retry when the next page could not be added, once', async () => {
+    answers = [() => ({ items: [{ id: 'a1' }], nextCursor: 'c2' }), () => Promise.reject(problem('RATE_LIMITED'))];
+    const screen = usePlatformScreen<{ id: string }>('/api/agents');
+    await flushPromises();
+    await screen.list.loadMore();
+    expect(screen.loadMoreError.value).toBe('RATE_LIMITED');
+    await screen.retry();
+    await flushPromises();
+    expect(listCalls()).toHaveLength(3);
+    expect(screen.loadMoreError.value).toBeUndefined();
+  });
+
   it('asks nothing of the list on retry for an agent who is not entitled', async () => {
     platformAdmin.value = false;
     const screen = usePlatformScreen<{ id: string }>('/api/agents');

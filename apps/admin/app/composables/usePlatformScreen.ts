@@ -43,6 +43,11 @@ export function usePlatformScreen<T extends { readonly id: string }>(url: string
     }),
   );
 
+  const listRead = (): Promise<void> | undefined => {
+    if (list.state.status === 'error') return list.load();
+    return list.state.stale || list.state.loadMoreError !== undefined ? list.reload() : undefined;
+  };
+
   return {
     agent,
     list,
@@ -50,9 +55,11 @@ export function usePlatformScreen<T extends { readonly id: string }>(url: string
     products: computed(() => catalog.data.value?.items ?? []),
     screen,
     submit: useConfigSubmit(() => list.reload()),
-    // Retry asks again for who the agent is and for the products; the list is read again here only for an agent who is entitled and whose read failed (`status` is `error`). For an agent who becomes known
-    // through the retry, the watch above owns the read: it fires when `entitled` turns true, and a second read here would double it.
-    retry: (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), entitled.value && list.state.status === 'error' ? list.load() : undefined]),
+    // Retry asks again for who the agent is and for the products; the list is read again here only for an agent who is entitled and whose list is not to be trusted: its read failed (`status` is
+    // `error`: read from scratch), a reload failed (`stale`: the rows may be old) or the next page could not be added (`loadMoreError`: the rows are incomplete), both read from the first page
+    // with the rows on screen meanwhile. One read in every case. For an agent who becomes known through the retry, the watch above owns the read: it fires when `entitled` turns true, and a
+    // second read here would double it.
+    retry: (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh(), entitled.value ? listRead() : undefined]),
     /** The rows on screen are the last ones read: a reload after an action failed. */
     stale: computed(() => list.state.stale),
     loadMoreError: computed(() => failure(list.state.loadMoreError)),

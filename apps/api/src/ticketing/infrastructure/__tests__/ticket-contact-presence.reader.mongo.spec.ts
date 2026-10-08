@@ -99,8 +99,10 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
     expect(asked).toHaveBeenCalledTimes(1);
     const filter = asked.mock.calls[0]?.[0] as unknown as Record<string, unknown>;
     expect(filter).toMatchObject({ contactId: expect.anything() as unknown, productId: expect.anything() as unknown });
-    const plan = await tickets.find(filter).limit(1).explain('queryPlanner');
-    expect(JSON.stringify(plan)).toContain('IXSCAN');
-    expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
+    const plan = (await tickets.find(filter).limit(1).explain('queryPlanner')) as unknown as { queryPlanner: { winningPlan: unknown } };
+    const winning = JSON.stringify(plan.queryPlanner.winningPlan); // the plan the planner chose, not the ones it turned down
+    expect(winning).toContain('IXSCAN');
+    expect(winning).not.toContain('COLLSCAN');
+    expect(winning).toContain('"indexName":"contactId_1_productId_1_createdAt_-1__id_-1"'); // the index of the contact and the product, by name
   });
 });
