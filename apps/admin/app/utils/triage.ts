@@ -30,7 +30,9 @@ export function waitSince(lastMessageAt: string, now: number): Wait {
 /** ADR-0024: a discarded ticket can be restored for 30 days after the discard, the exact instant included. */
 export const RESTORE_WINDOW_DAYS = 30;
 
-export function restoreDeadline(discardedAt: string, now: number): { readonly deadline: string; readonly expired: boolean } {
+/** The end of the window, or none (and not expired) when the discard date cannot be read: the stamp then says nothing about a deadline rather than failing. */
+export function restoreDeadline(discardedAt: string, now: number): { readonly deadline: string | undefined; readonly expired: boolean } {
   const end = Date.parse(discardedAt) + RESTORE_WINDOW_DAYS * DAY;
+  if (Number.isNaN(end)) return { deadline: undefined, expired: false };
   return { deadline: new Date(end).toISOString(), expired: now > end };
 }

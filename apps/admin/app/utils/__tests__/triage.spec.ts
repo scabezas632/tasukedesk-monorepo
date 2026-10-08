@@ -50,4 +50,8 @@ describe('the restore deadline of a discarded ticket', () => {
     expect(restoreDeadline('2026-09-20T10:00:00.000Z', NOW)).toEqual({ deadline: '2026-10-20T10:00:00.000Z', expired: false });
     expect(restoreDeadline('2026-09-08T12:00:00.000Z', NOW).expired).toBe(false);
   });
+
+  it('is no deadline, and not expired, when the discard date cannot be read', () => {
+    expect(restoreDeadline('not a date', NOW)).toEqual({ deadline: undefined, expired: false });
+  });
 });

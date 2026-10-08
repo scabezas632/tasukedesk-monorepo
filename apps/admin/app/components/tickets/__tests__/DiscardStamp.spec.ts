@@ -19,4 +19,10 @@ describe('the discard stamp', () => {
     expect(wrapper.get('[data-part="reason"]').text()).toBe('No es soporte');
     expect(wrapper.get('[data-part="deadline"]').text()).toBe('El plazo para restaurar terminó el 31 ago 2026');
   });
+
+  it('keeps the stamp and says no deadline when the discard date cannot be read', () => {
+    const wrapper = mount(DiscardStamp, { props: { reason: 'SPAM', discardedAt: 'garbage', now: NOW } });
+    expect(wrapper.get('[data-part="stamp"]').text()).toBe('Descartado');
+    expect(wrapper.find('[data-part="deadline"]').exists()).toBe(false);
+  });
 });

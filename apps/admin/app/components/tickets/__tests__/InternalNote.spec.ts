@@ -22,9 +22,10 @@ describe('the internal note surface', () => {
   });
 
   it('shows who wrote it and when, with a machine-readable time', () => {
-    const wrapper = mount(InternalNote, { props });
+    const wrapper = mount(InternalNote, { props: { ...props, timeZone: 'UTC' } });
     expect(wrapper.get('[data-part="author"]').text()).toBe('Ada Playwright');
     expect(wrapper.get('time').attributes('datetime')).toBe('2026-10-08T12:00:00.000Z');
+    expect(wrapper.get('time').text()).toBe('8 oct 2026, 12:00');
   });
 
   it('keeps the body as text, line breaks included, and never as markup', () => {
@@ -40,5 +41,11 @@ describe('the internal note surface', () => {
     expect(wrapper.attributes('aria-label')).toBe('Nota interna de Ada Playwright');
     expect(wrapper.classes()).toContain('note');
     expect(wrapper.classes().some((name) => name.startsWith('band'))).toBe(false);
+  });
+
+  it('shows a dash for a time it cannot read, and still shows the note', () => {
+    const wrapper = mount(InternalNote, { props: { ...props, createdAt: 'garbage' } });
+    expect(wrapper.get('time').text()).toBe('—');
+    expect(wrapper.get('[data-part="body"]').text()).toContain('Pedir logs');
   });
 });

@@ -8,7 +8,7 @@ const props = defineProps<{ reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'; discar
 const { t, locale } = useI18n();
 
 const window = computed(() => restoreDeadline(props.discardedAt, props.now));
-const date = computed(() => formatDate(window.value.deadline, locale.value, props.timeZone));
+const date = computed(() => (window.value.deadline === undefined ? undefined : formatDate(window.value.deadline, locale.value, props.timeZone)));
 </script>
 
 <template>
@@ -19,6 +19,7 @@ const date = computed(() => formatDate(window.value.deadline, locale.value, prop
     >{{ t('tickets.discard.stamp') }}</span>
     <span data-part="reason">{{ t(`tickets.discard.reason.${props.reason}`) }}</span>
     <time
+      v-if="window.deadline !== undefined"
       data-part="deadline"
       :datetime="window.deadline"
     >{{ t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date }) }}</time>
