@@ -438,8 +438,9 @@ describe('the companies', () => {
   const cases = [
     ['creates a company', 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies', 201, { id: COMPANY }],
     ['adds a domain to a company', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`, 204, undefined],
-    ['links a contact to a company', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: COMPANY }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`, 204, undefined],
-    ['takes a contact out of its company', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: null }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`, 204, undefined],
+    ['links the customer of a ticket to a company', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
+    ['links the customer and the other open tickets', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY, includeOtherOpenTickets: true }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
+    ['takes the customer of a ticket out of their company', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: null }, `/v1/tickets/${TICKET}/customer-company`, 204, undefined],
   ] as const;
 
   it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
@@ -465,9 +466,11 @@ describe('the companies', () => {
     ['a domain with nothing in it', 'POST', `/api/companies/${COMPANY}/domains`, { domain: '' }],
     ['a domain over 512 characters', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'x'.repeat(513) }],
     ['a company that is not an id', 'POST', '/api/companies/acme/domains', { domain: 'acme.test' }],
-    ['a company in the link that is not an id', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: 'acme' }],
-    ['no company in the link', 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, {}],
-    ['a contact that is not an id', 'PUT', `/api/products/${PRODUCT}/contacts/jane/company`, { companyId: null }],
+    ['a company in the link that is not an id', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: 'acme' }],
+    ['no company in the link', 'PUT', `/api/tickets/${TICKET}/customer-company`, {}],
+    ['an include flag that is not a boolean', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY, includeOtherOpenTickets: 'yes' }],
+    ['a contact in the link: the customer is the ticket\'s', 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: null, contactId: CONTACT }],
+    ['a ticket that is not an id', 'PUT', '/api/tickets/jane/customer-company', { companyId: null }],
   ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
     const response = await mutate(jar, method, path, body);
     expect(response.status).toBe(422);
@@ -480,13 +483,35 @@ describe('the companies', () => {
     ['COMPANY_NAME_TAKEN', 409, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
     ['COMPANY_DOMAIN_TAKEN', 409, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`],
     ['FREE_EMAIL_DOMAIN_NOT_ALLOWED', 422, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'gmail.com' }, `/v1/companies/${COMPANY}/domains`],
-    ['CONTACT_NOT_FOUND', 404, 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: COMPANY }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`],
-    ['CONTACT_ADMINISTRATION_NOT_ALLOWED', 403, 'PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`, { companyId: COMPANY }, `/v1/products/${PRODUCT}/contacts/${CONTACT}/company`],
+    ['CUSTOMER_COMPANY_LINK_NOT_ALLOWED', 403, 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY }, `/v1/tickets/${TICKET}/customer-company`],
+    ['COMPANY_NOT_FOUND', 404, 'PUT', `/api/tickets/${TICKET}/customer-company`, { companyId: COMPANY }, `/v1/tickets/${TICKET}/customer-company`],
   ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
     api.stub(method, apiPath, { status, code });
     const response = await mutate(jar, method, path, body);
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ data: { code } });
+  });
+});
+
+describe('the other open tickets of the customer of a ticket (ADR-0041)', () => {
+  it('counts them through the API and answers the count as it is', async () => {
+    api.stub('GET', `/v1/tickets/${TICKET}/customer-open-tickets`, { status: 200, body: { count: 3 } });
+    const response = await send(jar, `/api/tickets/${TICKET}/customer-open-tickets`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ count: 3 });
+    expect(callTo('GET', `/v1/tickets/${TICKET}/customer-open-tickets`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a ticket that is not an id without asking the API', async () => {
+    expect((await send(jar, '/api/tickets/jane/customer-open-tickets')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the refusal of the API with its code', async () => {
+    api.stub('GET', `/v1/tickets/${TICKET}/customer-open-tickets`, { status: 403, code: 'CUSTOMER_COMPANY_LINK_NOT_ALLOWED' });
+    const response = await send(jar, `/api/tickets/${TICKET}/customer-open-tickets`);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'CUSTOMER_COMPANY_LINK_NOT_ALLOWED' } });
   });
 });
 
@@ -636,7 +661,8 @@ describe('without a session', () => {
     ['GET', '/api/api-keys'],
     ['POST', '/api/api-keys'],
     ['POST', '/api/companies'],
-    ['PUT', `/api/products/${PRODUCT}/contacts/${CONTACT}/company`],
+    ['PUT', `/api/tickets/${TICKET}/customer-company`],
+    ['GET', `/api/tickets/${TICKET}/customer-open-tickets`],
     ['POST', `/api/products/${PRODUCT}/topics`],
     ['DELETE', `/api/teams/${TEAM}/members/${AGENT}`],
     ['PUT', `/api/products/${PRODUCT}/customer-identity`],

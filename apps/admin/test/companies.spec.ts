@@ -65,47 +65,84 @@ test.describe('the companies', () => {
     await expect(page.getByRole('button', { name: message('config.companies.addDomain') })).toHaveCount(0);
   });
 
-  // A product knows a customer that has a ticket in it, however the ticket was opened (ADR-0032, updated): the customer of a ticket opened by the product's backend is linkable. The ticket
-  // keeps the company the customer had when it was opened, so the effect shows on the NEXT ticket of the same customer.
-  test('the administrator of a product links the customer of a ticket to a company and takes them out of it @critical', async ({ page }) => {
+  // A product knows a customer that has a ticket in it, however the ticket was opened (ADR-0032, updated). Linking from a ticket updates THAT ticket at once; the customer's other open
+  // tickets follow only when the administrator ticks the box the dialog offers (ADR-0041), and unlinking changes the ticket it is made from only.
+  test('the administrator of a product links the customer of a ticket to a company, with or without their other open tickets, and takes them out of it @critical', async ({ page }) => {
     const world = await seedWorkspace();
-    const other = `Beta ${tag()}`;
-    await (await platformAdminClient()).companiesCreate({ name: other });
+    const [first, second] = [`Beta ${tag()}`, `Gamma ${tag()}`];
+    await (await platformAdminClient()).companiesCreate({ name: first });
+    await (await platformAdminClient()).companiesCreate({ name: second });
     const requester = `jane-${tag()}@customers.example.test`; // a domain no company has: the customer starts with none
-    const first = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso', requester });
+    const here = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso', requester });
+    const other = await world.openTicket({ body: 'Otra vez lo mismo', subject: 'Segundo ticket', requester });
     await signIn(page, world.agent);
-    await page.getByRole('row').filter({ hasText: first.number }).getByRole('link', { name: first.number }).click();
     const detail = page.getByRole('region', { name: message('tickets.detail.label') });
-    await expect(detail.locator('[data-part="number"]')).toHaveText(first.number);
-    await expect(detail.locator('[data-part="contact"]')).toHaveText('Jane Customer');
-
-    const contactOfNext = async (subject: string): Promise<string> => {
-      const next = await world.openTicket({ body: 'Otra vez lo mismo', subject, requester });
+    const open = async (number: string): Promise<void> => {
       await page.goto('/inbox');
-      await page.getByRole('row').filter({ hasText: next.number }).getByRole('link', { name: next.number }).click();
-      await expect(detail.locator('[data-part="number"]')).toHaveText(next.number);
-      return detail.locator('[data-part="contact"]').innerText();
+      await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
+      await expect(detail.locator('[data-part="number"]')).toHaveText(number);
     };
-
-    await test.step('links the customer to a company, chosen by name', async () => {
+    const contact = (): Locator => detail.locator('[data-part="contact"]');
+    const choose = async (label: string): Promise<void> => {
       await detail.locator('[data-part="link-company"]').click();
-      await dialog(page).getByLabel(message('tickets.company.label')).selectOption({ label: other });
-      await expect(dialog(page).locator('select option:checked')).toHaveText(other);
+      await dialog(page).getByLabel(message('tickets.company.label')).selectOption({ label });
+      await expect(dialog(page).locator('select option:checked')).toHaveText(label);
+    };
+    await open(here.number);
+    await expect(contact()).toHaveText('Jane Customer');
+
+    await test.step('the dialog says the customer has another open ticket and offers, unticked, to link it too', async () => {
+      await choose(first);
+      await expect(dialog(page).locator('[data-part="other-open"]')).toHaveText(message('tickets.company.otherOpen', { name: 'Jane Customer', count: 1 }, 1));
+      await expect(dialog(page).getByRole('checkbox', { name: message('tickets.company.alsoLink', { company: first }, 1) })).not.toBeChecked();
+    });
+
+    await test.step('without ticking it, only this ticket carries the company', async () => {
       await dialog(page).getByRole('button', { name: message('tickets.company.submit') }).click();
       await expect(toast(page, 'config.toast.companyLinked')).toBeVisible();
       await expect(dialog(page)).toBeHidden();
+      await expect(contact()).toHaveText(`Jane Customer · ${first}`);
+      await open(other.number);
+      await expect(contact()).toHaveText('Jane Customer');
     });
 
-    await test.step('their next ticket carries the company', async () => {
-      expect(await contactOfNext('Segundo ticket')).toBe(`Jane Customer · ${other}`);
+    await test.step('ticking it links the other open ticket too', async () => {
+      await open(here.number);
+      await choose(second);
+      await dialog(page).getByRole('checkbox', { name: message('tickets.company.alsoLink', { company: second }, 1) }).check();
+      await dialog(page).getByRole('button', { name: message('tickets.company.submit') }).click();
+      await expect(toast(page, 'config.toast.companyLinkedMany')).toBeVisible();
+      await expect(contact()).toHaveText(`Jane Customer · ${second}`);
+      await open(other.number);
+      await expect(contact()).toHaveText(`Jane Customer · ${second}`);
     });
 
-    await test.step('takes them out of it, and the ticket after that carries none', async () => {
-      await detail.locator('[data-part="link-company"]').click();
-      await dialog(page).getByLabel(message('tickets.company.label')).selectOption({ label: message('tickets.company.none') });
+    await test.step('taking them out of the company changes this ticket only, and the dialog says so', async () => {
+      await open(here.number);
+      await choose(message('tickets.company.none'));
+      await expect(dialog(page).getByRole('checkbox')).toHaveCount(0);
+      await expect(dialog(page).locator('[data-part="other-open"]')).toContainText(message('tickets.company.unlinkOnlyThis'));
       await dialog(page).getByRole('button', { name: message('tickets.company.submit') }).click();
       await expect(toast(page, 'config.toast.companyUnlinked')).toBeVisible();
-      expect(await contactOfNext('Tercer ticket')).toBe('Jane Customer');
+      await expect(contact()).toHaveText('Jane Customer');
+      await open(other.number);
+      await expect(contact()).toHaveText(`Jane Customer · ${second}`);
     });
+  });
+
+  test('a customer with no other open ticket is not asked anything', async ({ page }) => {
+    const world = await seedWorkspace();
+    const name = `Delta ${tag()}`;
+    await (await platformAdminClient()).companiesCreate({ name });
+    const only = await world.openTicket({ body: 'Una sola consulta', subject: 'Único', requester: `solo-${tag()}@customers.example.test` });
+    await signIn(page, world.agent);
+    await page.getByRole('row').filter({ hasText: only.number }).getByRole('link', { name: only.number }).click();
+    const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+    await detail.locator('[data-part="link-company"]').click();
+    await dialog(page).getByLabel(message('tickets.company.label')).selectOption({ label: name });
+    await expect(dialog(page).getByRole('checkbox')).toHaveCount(0);
+    await expect(dialog(page).locator('[data-part="other-open"]')).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: message('tickets.company.submit') }).click();
+    await expect(detail.locator('[data-part="contact"]')).toHaveText(`Jane Customer · ${name}`);
   });
 });

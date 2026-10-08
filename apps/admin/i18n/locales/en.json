@@ -73,6 +73,7 @@
     "COMPANY_DOMAIN_TAKEN": "Another company already has that domain.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Only the product administrator can change the company of a customer.",
+    "CUSTOMER_COMPANY_LINK_NOT_ALLOWED": "Only the product administrator can change the company of a customer from a ticket.",
     "CONTACT_NOT_FOUND": "We could not find that customer in this product.",
     "INSUFFICIENT_ROLE": "You do not have the role needed to do this.",
     "SELF_ADMINISTRATION_NOT_ALLOWED": "You cannot change your own account: ask another platform administrator.",
@@ -206,7 +207,11 @@
       "title": "Company of {name}",
       "label": "Company",
       "none": "No company",
-      "hint": "Only a product administrator changes the company of a customer. This person's tickets will show it right away.",
+      "hint": "Only a product administrator changes the company of a customer. This ticket will show it at once; the person's other open tickets only if you choose so.",
+      "otherOpen": "{name} has {count} more open ticket. | {name} has {count} more open tickets.",
+      "alsoLink": "Also link that ticket to {company} | Also link those tickets to {company}",
+      "unlinkOnlyThis": "Removing the company changes this ticket only; the others keep theirs.",
+      "countFailed": "Could not check whether the person has more open tickets. You can still save: only this ticket will change.",
       "submit": "Save"
     }
   },
@@ -483,7 +488,8 @@
       "companyCreated": "Company created.",
       "domainAdded": "Domain added.",
       "companyLinked": "Customer linked to the company.",
-      "companyUnlinked": "Customer has no company now."
+      "companyUnlinked": "Customer has no company now.",
+      "companyLinkedMany": "Customer linked to the company, along with their other open tickets."
     },
     "roles": {
       "AGENT": "Agent",

@@ -12,11 +12,14 @@ const me: AgentMe = { kind: 'AGENT', id: 'a1', displayName: 'Ada Agent', active:
 interface Call {
   readonly url: string;
   readonly method: string;
+  readonly body?: unknown;
 }
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error };
+/** How many other open tickets the fake API says the customer has (ADR-0041). */
+let otherOpen = 0;
 /** When set, the subject request waits for it (to refuse or accept after the agent has moved on). */
 let holdSubject: Promise<void> | undefined;
 let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
@@ -25,13 +28,15 @@ let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
 function installApi(): void {
   calls = [];
   failing = {};
+  otherOpen = 0;
   holdSubject = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }) };
-  const api = vi.fn((url: string, options?: { method?: string }) => {
-    calls.push({ url, method: options?.method ?? 'GET' });
+  const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
+    calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
+    if (url.endsWith('/customer-open-tickets')) return failing.count === undefined ? Promise.resolve({ count: otherOpen }) : Promise.reject(failing.count);
     if (url.endsWith('/subject') && holdSubject !== undefined) return holdSubject.then(() => (failing.subject === undefined ? undefined : Promise.reject(failing.subject)));
     if (url.endsWith('/subject') && failing.subject !== undefined) return Promise.reject(failing.subject);
-    if (url.endsWith('/company') && failing.company !== undefined) return Promise.reject(failing.company);
+    if (url.endsWith('/customer-company') && failing.company !== undefined) return Promise.reject(failing.company);
     const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve(tickets[match[1]]);
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
@@ -175,13 +180,91 @@ describe('linking the customer to a company', () => {
     await dialogEl(wrapper).get('select').setValue('');
     await dialogEl(wrapper).get('form').trigger('submit');
     await flushPromises();
-    expect(calls.filter((call) => call.url.endsWith('/company'))).toEqual([{ url: '/api/products/p/contacts/ct1/company', method: 'PUT' }]);
+    expect(calls.filter((call) => call.url.endsWith('/customer-company'))).toEqual([{ url: '/api/tickets/tk1/customer-company', method: 'PUT', body: { companyId: null } }]);
     expect((dialogEl(wrapper).element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
   });
 
+  // ADR-0041: the dialog reads how many other open tickets the customer has when it opens, and asks only when there are some.
+  describe('the other open tickets of the customer', () => {
+    const open = async (agent: AgentMe = admin) => {
+      const wrapper = mountDetail('tk1', agent);
+      await flushPromises();
+      await wrapper.get('[data-part="link-company"]').trigger('click');
+      await flushPromises();
+      return wrapper;
+    };
+
+    it('reads the count of the ticket on screen when the dialog opens, and not before', async () => {
+      const wrapper = mountDetail('tk1', admin);
+      await flushPromises();
+      expect(calls.filter((call) => call.url.endsWith('/customer-open-tickets'))).toEqual([]);
+      await wrapper.get('[data-part="link-company"]').trigger('click');
+      await flushPromises();
+      expect(calls.filter((call) => call.url.endsWith('/customer-open-tickets'))).toEqual([{ url: '/api/tickets/tk1/customer-open-tickets', method: 'GET' }]);
+      wrapper.unmount();
+    });
+
+    it('asks nothing when there are none: the link goes without the flag', async () => {
+      const wrapper = await open();
+      await dialogEl(wrapper).get('select').setValue('c2');
+      expect(dialogEl(wrapper).find('input[type="checkbox"]').exists()).toBe(false);
+      await dialogEl(wrapper).get('form').trigger('submit');
+      await flushPromises();
+      expect(calls.filter((call) => call.url.endsWith('/customer-company')).map((call) => call.body)).toEqual([{ companyId: 'c2' }]);
+      wrapper.unmount();
+    });
+
+    it('says how many there are and links them too only when the box is ticked', async () => {
+      otherOpen = 3;
+      const wrapper = await open();
+      await dialogEl(wrapper).get('select').setValue('c2');
+      expect(dialogEl(wrapper).get('[data-part="other-open"]').text()).toBe('Jane Customer tiene 3 tickets abiertos más.');
+      await dialogEl(wrapper).get('input[type="checkbox"]').setValue(true);
+      await dialogEl(wrapper).get('form').trigger('submit');
+      await flushPromises();
+      expect(calls.filter((call) => call.url.endsWith('/customer-company')).map((call) => call.body)).toEqual([{ companyId: 'c2', includeOtherOpenTickets: true }]);
+      expect((dialogEl(wrapper).element as HTMLDialogElement).open).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('links only this ticket when the box is left alone', async () => {
+      otherOpen = 3;
+      const wrapper = await open();
+      await dialogEl(wrapper).get('select').setValue('c2');
+      await dialogEl(wrapper).get('form').trigger('submit');
+      await flushPromises();
+      expect(calls.filter((call) => call.url.endsWith('/customer-company')).map((call) => call.body)).toEqual([{ companyId: 'c2' }]);
+      wrapper.unmount();
+    });
+
+    it('says it could not check when the count fails, and still lets the admin link this ticket', async () => {
+      failing = { count: new Error('down') };
+      const wrapper = await open();
+      await dialogEl(wrapper).get('select').setValue('c2');
+      expect(dialogEl(wrapper).get('[data-part="other-open-failed"]').text()).toBe(es.tickets.company.countFailed);
+      await dialogEl(wrapper).get('form').trigger('submit');
+      await flushPromises();
+      expect(calls.filter((call) => call.url.endsWith('/customer-company')).map((call) => call.body)).toEqual([{ companyId: 'c2' }]);
+      wrapper.unmount();
+    });
+
+    it('does not show the count of the ticket before when the agent moves on and opens the dialog again', async () => {
+      otherOpen = 3;
+      const wrapper = await open();
+      await wrapper.setProps({ ticketId: 'tk2' });
+      await flushPromises();
+      otherOpen = 0;
+      await wrapper.get('[data-part="link-company"]').trigger('click');
+      await flushPromises();
+      await dialogEl(wrapper).get('select').setValue('c2');
+      expect(dialogEl(wrapper).find('[data-part="other-open"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
   it('stays open and says why when the API refuses', async () => {
-    failing = { company: Object.assign(new Error('refused'), { statusCode: 403, data: { data: { code: 'CONTACT_ADMINISTRATION_NOT_ALLOWED' } } }) };
+    failing = { company: Object.assign(new Error('refused'), { statusCode: 403, data: { data: { code: 'CUSTOMER_COMPANY_LINK_NOT_ALLOWED' } } }) };
     const wrapper = mountDetail('tk1', admin);
     await flushPromises();
     await wrapper.get('[data-part="link-company"]').trigger('click');
@@ -189,7 +272,7 @@ describe('linking the customer to a company', () => {
     await dialogEl(wrapper).get('form').trigger('submit');
     await flushPromises();
     expect((dialogEl(wrapper).element as HTMLDialogElement).open).toBe(true);
-    expect(dialogEl(wrapper).get('[data-part="error"]').text()).toBe(es.errors.CONTACT_ADMINISTRATION_NOT_ALLOWED);
+    expect(dialogEl(wrapper).get('[data-part="error"]').text()).toBe(es.errors.CUSTOMER_COMPANY_LINK_NOT_ALLOWED);
     wrapper.unmount();
   });
 

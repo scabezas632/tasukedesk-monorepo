@@ -70,9 +70,9 @@ export const versionListQuery = z.object({ limit: z.coerce.number().int().min(1)
 /** The companies (docs/04, ADR-0032, ADR-0038): the registry is the platform admins', a contact is linked by the administrator of a product that knows it. */
 export const companyBody = z.object({ name: z.string().min(1).max(200) }).strict();
 export const companyDomainBody = z.object({ domain: z.string().min(1).max(512) }).strict();
-export const contactCompanyBody = z.object({ companyId: uuid.nullable() }).strict();
+/** The customer is the ticket's (ADR-0041): the body never names a contact, which is personal data. */
+export const customerCompanyBody = z.object({ companyId: uuid.nullable(), includeOtherOpenTickets: z.boolean().optional() }).strict();
 export const companyParams = z.object({ companyId: uuid });
-export const contactParams = z.object({ productId: uuid, contactId: uuid });
 
 /**
  * The administration of the platform (docs/04, ADR-0017): agents and API keys. Shape and bounds of the wire only; who may do it, never on oneself, the last platform admin and a taken identity are

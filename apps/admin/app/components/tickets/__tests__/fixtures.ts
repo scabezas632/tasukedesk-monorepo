@@ -15,7 +15,7 @@ export const lookup = createLookup({
     { id: 'a1', displayName: 'Ada Agent', active: true },
     { id: 'a2', displayName: 'Bruno Baja', active: true },
   ],
-  companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+  companies: [{ id: 'c1', name: 'Acme', domains: [] }, { id: 'c2', name: 'Globex', domains: [] }],
 });
 
 export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketView => ({

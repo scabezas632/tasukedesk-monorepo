@@ -68,34 +68,42 @@ describe('opening a ticket', () => {
   });
 });
 
-describe('linking the customer to a company', () => {
+describe('linking the customer to a company (ADR-0041: from the ticket, so the ticket follows)', () => {
   const customer = view({ contact: { contactId: 'ct1', displayName: 'Jane', companyId: null } });
 
-  it('asks the product to link the contact of the ticket, announces it, reads the ticket again and tells the list', async () => {
+  it('links through the ticket, announces it, reads the ticket again and tells the list; the customer is never named', async () => {
     const { store, api, notify, changed, serve } = setup(customer);
     await store.open('t1');
     serve(view({ contact: { contactId: 'ct1', displayName: 'Jane', companyId: 'c1' } }));
     expect(await store.linkCompany('c1')).toBe(true);
-    expect(api).toHaveBeenCalledWith('/api/products/p/contacts/ct1/company', { method: 'PUT', body: { companyId: 'c1' } });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/customer-company', { method: 'PUT', body: { companyId: 'c1' } });
     expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'config.toast.companyLinked' });
     expect(store.state.ticket?.contact.companyId).toBe('c1');
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it('takes the customer out of the company with null, and says so', async () => {
+  it('also updates the other open tickets only when asked, and says so', async () => {
+    const { store, api, notify } = setup(customer);
+    await store.open('t1');
+    expect(await store.linkCompany('c1', true)).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/customer-company', { method: 'PUT', body: { companyId: 'c1', includeOtherOpenTickets: true } });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'config.toast.companyLinkedMany' });
+  });
+
+  it('takes the customer out of the company with null, this ticket only, whatever else was asked, and says so', async () => {
     const { store, api, notify } = setup(view({ contact: { contactId: 'ct1', displayName: 'Jane', companyId: 'c1' } }));
     await store.open('t1');
-    expect(await store.linkCompany(null)).toBe(true);
-    expect(api).toHaveBeenCalledWith('/api/products/p/contacts/ct1/company', { method: 'PUT', body: { companyId: null } });
+    expect(await store.linkCompany(null, true)).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/customer-company', { method: 'PUT', body: { companyId: null } });
     expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'config.toast.companyUnlinked' });
   });
 
   it('keeps the reason in the failure for the dialog that asked, announces nothing and does not touch the list when the API refuses', async () => {
     const { store, api, notify, changed } = setup(customer);
     await store.open('t1');
-    api.mockRejectedValueOnce(problem('CONTACT_ADMINISTRATION_NOT_ALLOWED'));
+    api.mockRejectedValueOnce(problem('CUSTOMER_COMPANY_LINK_NOT_ALLOWED'));
     expect(await store.linkCompany('c1')).toBe(false);
-    expect(store.state.failure).toBe('CONTACT_ADMINISTRATION_NOT_ALLOWED');
+    expect(store.state.failure).toBe('CUSTOMER_COMPANY_LINK_NOT_ALLOWED');
     expect(notify).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
   });
@@ -104,6 +112,42 @@ describe('linking the customer to a company', () => {
     const { store, api } = setup(customer);
     expect(await store.linkCompany('c1')).toBe(false);
     expect(calls(api, 'PUT')).toEqual([]);
+  });
+});
+
+describe('counting the other open tickets of the customer', () => {
+  it('asks the API about the ticket on screen and answers the number', async () => {
+    const { store, api } = setup();
+    await store.open('t1');
+    api.mockResolvedValueOnce({ count: 3 } as never);
+    expect(await store.countOtherOpenTickets()).toBe(3);
+    expect(api).toHaveBeenLastCalledWith('/api/tickets/t1/customer-open-tickets');
+  });
+
+  it('answers nothing when the count cannot be read, without announcing an error or blocking the link', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('INTERNAL'));
+    expect(await store.countOtherOpenTickets()).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
+    expect(store.state.failure).toBeUndefined();
+  });
+
+  it('drops the answer of a ticket the agent already left', async () => {
+    const { store, api } = setup();
+    await store.open('t1');
+    let release: (value: { count: number }) => void = () => undefined;
+    api.mockImplementationOnce(() => new Promise<{ count: number }>((resolve) => (release = resolve)) as never);
+    const asking = store.countOtherOpenTickets();
+    await store.open('t2');
+    release({ count: 9 });
+    expect(await asking).toBeUndefined();
+  });
+
+  it('answers nothing without an open ticket', async () => {
+    const { store, api } = setup();
+    expect(await store.countOtherOpenTickets()).toBeUndefined();
+    expect(api).not.toHaveBeenCalled();
   });
 });
 

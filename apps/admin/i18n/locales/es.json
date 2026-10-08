@@ -73,6 +73,7 @@
     "COMPANY_DOMAIN_TAKEN": "Otra empresa ya tiene ese dominio.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "Ese dominio es de un proveedor de correo gratuito y no puede identificar a una empresa.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador del producto puede cambiar la empresa de un cliente.",
+    "CUSTOMER_COMPANY_LINK_NOT_ALLOWED": "Solo el administrador del producto puede cambiar la empresa de un cliente desde un ticket.",
     "CONTACT_NOT_FOUND": "No encontramos a ese cliente en este producto.",
     "INSUFFICIENT_ROLE": "No tienes el rol necesario para hacer esto.",
     "SELF_ADMINISTRATION_NOT_ALLOWED": "No puedes cambiar tu propia cuenta: pídeselo a otro administrador de plataforma.",
@@ -206,7 +207,11 @@
       "title": "Empresa de {name}",
       "label": "Empresa",
       "none": "Sin empresa",
-      "hint": "Solo un administrador del producto cambia la empresa de un cliente. Los tickets de esta persona la mostrarán de inmediato.",
+      "hint": "Solo un administrador del producto cambia la empresa de un cliente. Este ticket la mostrará de inmediato; los demás tickets abiertos de la persona, solo si lo eliges.",
+      "otherOpen": "{name} tiene {count} ticket abierto más. | {name} tiene {count} tickets abiertos más.",
+      "alsoLink": "Vincular también ese ticket a {company} | Vincular también esos tickets a {company}",
+      "unlinkOnlyThis": "Al quitar la empresa solo cambia este ticket; los demás conservan la suya.",
+      "countFailed": "No se pudo comprobar si la persona tiene más tickets abiertos. Puedes guardar igualmente: solo cambiará este ticket.",
       "submit": "Guardar"
     }
   },
@@ -483,7 +488,8 @@
       "companyCreated": "Empresa creada.",
       "domainAdded": "Dominio añadido.",
       "companyLinked": "Cliente asociado a la empresa.",
-      "companyUnlinked": "Cliente sin empresa."
+      "companyUnlinked": "Cliente sin empresa.",
+      "companyLinkedMany": "Cliente asociado a la empresa, junto con sus demás tickets abiertos."
     },
     "roles": {
       "AGENT": "Agente",

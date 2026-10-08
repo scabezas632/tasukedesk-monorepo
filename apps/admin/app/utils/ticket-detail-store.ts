@@ -145,21 +145,41 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     if (!done && state.ticket !== undefined && state.ticket.id === ticket.id) state.ticket = { ...state.ticket, priority: previous };
   }
 
-  /** Links the contact of the open ticket to a company, or takes them out of theirs with `null`. The refusal stays in `state.failure` for the dialog that asked. */
-  async function linkCompany(companyId: string | null): Promise<boolean> {
-    const ticket = state.ticket;
-    if (ticket === undefined) return false;
+  /**
+   * Links the customer of the open ticket to a company, or takes them out of theirs with `null` (ADR-0041): the request goes through the TICKET, so the API updates this ticket's company
+   * and, with `includeOthers`, the other open tickets of the customer. Unlinking never touches another ticket, so the flag is not sent with `null`. The refusal stays in `state.failure`
+   * for the dialog that asked.
+   */
+  async function linkCompany(companyId: string | null, includeOthers = false): Promise<boolean> {
+    if (state.ticket === undefined) return false;
+    const withOthers = includeOthers && companyId !== null;
     return change(
-      () => api(`/api/products/${ticket.productId}/contacts/${ticket.contact.contactId}/company`, { method: 'PUT', body: { companyId } }),
-      () => ok(companyId === null ? 'config.toast.companyUnlinked' : 'config.toast.companyLinked'),
+      (id) => send(id, 'customer-company', 'PUT', withOthers ? { companyId, includeOtherOpenTickets: true } : { companyId }),
+      () => ok(companyId === null ? 'config.toast.companyUnlinked' : withOthers ? 'config.toast.companyLinkedMany' : 'config.toast.companyLinked'),
       () => true, // the dialog says why, next to the choice it keeps
     );
+  }
+
+  /**
+   * How many OTHER open tickets the customer of the open ticket has in the product (what the link dialog says before it asks). `undefined` when it cannot be read or the agent moved to
+   * another ticket meanwhile: the dialog then asks nothing about the others and says it could not check. A failed count announces nothing and does not block the link.
+   */
+  async function countOtherOpenTickets(): Promise<number | undefined> {
+    const id = state.id;
+    if (id === undefined) return undefined;
+    try {
+      const answer = await api<{ count: number }>(`/api/tickets/${id}/customer-open-tickets`);
+      return state.id === id ? answer.count : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   return {
     state,
     open,
     linkCompany,
+    countOtherOpenTickets,
     addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
     changePriority,
     changeSubject: (subject: string | null) =>

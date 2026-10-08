@@ -44,14 +44,24 @@ async function confirmSplit(): Promise<void> {
 const linkingCompany = ref(false);
 /** Why the API refused the last link, until the dialog is opened again (the store's failure may be the one of any earlier change). */
 const linkFailure = ref<string>();
-const openCompanyLink = (): void => {
-  linkFailure.value = undefined;
-  linkingCompany.value = true;
-};
-async function linkCompany(companyId: string | null): Promise<void> {
+/** The other open tickets of the customer (ADR-0041), read when the dialog opens: `undefined` until known, `failed` when it could not be read. */
+const otherOpenCount = ref<number>();
+const otherOpenCountFailed = ref(false);
+const openCompanyLink = async (): Promise<void> => {
   const forTicket = props.ticketId;
   linkFailure.value = undefined;
-  const done = await store.linkCompany(companyId);
+  otherOpenCount.value = undefined;
+  otherOpenCountFailed.value = false;
+  linkingCompany.value = true;
+  const count = await store.countOtherOpenTickets();
+  if (forTicket !== props.ticketId) return; // the agent moved on: the count belongs to the ticket before
+  otherOpenCount.value = count;
+  otherOpenCountFailed.value = count === undefined;
+};
+async function linkCompany(companyId: string | null, includeOthers: boolean): Promise<void> {
+  const forTicket = props.ticketId;
+  linkFailure.value = undefined;
+  const done = await store.linkCompany(companyId, includeOthers);
   if (forTicket !== props.ticketId) return;
   if (done) linkingCompany.value = false;
   else linkFailure.value = store.state.failure ?? 'UNKNOWN';
@@ -78,6 +88,8 @@ watch(
     splittingFor.value = undefined;
     confirmingSplit.value = false;
     linkingCompany.value = false;
+    otherOpenCount.value = undefined;
+    otherOpenCountFailed.value = false;
     void store.open(id);
   },
   { immediate: true },
@@ -251,6 +263,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :companies="lookup.companies()"
         :busy="store.state.busy"
         :error="linkFailure"
+        :other-open-count="otherOpenCount"
+        :other-open-count-failed="otherOpenCountFailed"
         @submit="linkCompany"
         @close="linkingCompany = false"
       />
