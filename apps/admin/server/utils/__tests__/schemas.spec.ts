@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
+import { ticketListQuery, validationProblem } from '../schemas';
+
+const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+
+describe('the query of the ticket list', () => {
+  it('accepts every filter the API has, as the strings of a query', () => {
+    const query = ticketListQuery.parse({
+      productId: ID,
+      ownerTeamId: ID,
+      statusCategory: 'OPEN',
+      assignee: 'me',
+      sort: 'priority',
+      number: 'IBU-1042',
+      priority: 'URGENT',
+      topicId: ID,
+      discarded: 'true',
+      limit: '30',
+      cursor: 'abc',
+    });
+    expect(query).toMatchObject({ productId: ID, assignee: 'me', sort: 'priority', priority: 'URGENT', discarded: 'true', limit: 30, cursor: 'abc' });
+  });
+
+  it('accepts unassigned or an agent id as the assignee', () => {
+    expect(ticketListQuery.parse({ assignee: 'unassigned' }).assignee).toBe('unassigned');
+    expect(ticketListQuery.parse({ assignee: ID }).assignee).toBe(ID);
+  });
+
+  it.each([
+    ['a status category the API does not have', { statusCategory: 'DONE' }],
+    ['a priority the API does not have', { priority: 'URGENTE' }],
+    ['a sort the API does not have', { sort: 'oldest-first' }],
+    ['an assignee that is neither a keyword nor an id', { assignee: 'someone' }],
+    ['a ticket number that is not one', { number: 'ibu-1042; drop' }],
+    ['an id that is not one', { productId: 'x' }],
+    ['a limit that is not a number', { limit: 'many' }],
+    ['a limit over what the API allows', { limit: '101' }],
+    ['discarded=false, which is the default and not a filter', { discarded: 'false' }],
+    ['a parameter the API does not know', { admin: 'true' }],
+  ])('refuses %s', (_label, query) => {
+    expect(() => ticketListQuery.parse(query)).toThrow(ZodError);
+  });
+});
+
+describe('the problem of a malformed request', () => {
+  it('is a 422 VALIDATION_FAILED that points at the fields and never repeats what was sent', () => {
+    let error: unknown;
+    try {
+      ticketListQuery.parse({ priority: 'secret-value@example.test', limit: '999' });
+    } catch (caught) {
+      error = caught;
+    }
+    const problem = validationProblem(error as ZodError);
+    expect(problem.statusCode).toBe(422);
+    expect(problem.data.code).toBe('VALIDATION_FAILED');
+    expect(problem.data.errors.map((e) => e.pointer).sort()).toEqual(['/limit', '/priority']);
+    expect(JSON.stringify(problem)).not.toContain('secret-value');
+  });
+});

@@ -26,6 +26,10 @@ export interface FakeApi {
   answerMeAsCustomer(): void;
   /** The revocation answers 503 from now on. */
   failRevocation(): void;
+  /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. */
+  stub(method: string, path: string, answer: { status: number; body?: unknown; code?: string }): void;
+  /** Makes `GET /v1/me` answer an agent with these fields over the default ones. */
+  setMe(overrides: Record<string, unknown>): void;
   /** Forgets the recorded calls but keeps the sessions (what a test did before the part it asserts on). */
   clearCalls(): void;
   reset(): void;
@@ -63,6 +67,8 @@ export async function startFakeApi(): Promise<FakeApi> {
   let meRejected = false;
   let meAsCustomer = false;
   let revocationFails = false;
+  const stubs = new Map<string, { status: number; body?: unknown; code?: string }>();
+  let meOverrides: Record<string, unknown> = {};
   const session = (expiresIn: number) => {
     counter += 1;
     const accessToken = `at-${counter}`;
@@ -106,7 +112,16 @@ export async function startFakeApi(): Promise<FakeApi> {
           return problem(response, failure.status, failure.code, failure.retryAfter === undefined ? {} : { 'retry-after': String(failure.retryAfter) });
         }
         if (meAsCustomer) return json(response, 200, { kind: 'CONTACT', id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6c', displayName: 'Jane Customer', productId: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6d' });
-        return json(response, 200, { kind: 'AGENT', id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b', displayName: 'Ada Agent', platformAdmin: false, active: true, memberships: [], teamIds: [] });
+        return json(response, 200, { kind: 'AGENT', id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b', displayName: 'Ada Agent', platformAdmin: false, active: true, memberships: [], teamIds: [], ...meOverrides });
+      }
+      const stubbed = stubs.get(`${request.method ?? ''} ${path}`);
+      if (stubbed !== undefined) {
+        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN');
+        if (stubbed.body === undefined) {
+          response.writeHead(stubbed.status);
+          return response.end();
+        }
+        return json(response, stubbed.status, stubbed.body);
       }
       return problem(response, 404, 'NOT_FOUND');
     })();
@@ -126,6 +141,12 @@ export async function startFakeApi(): Promise<FakeApi> {
     },
     rejectRefresh: () => {
       refreshRejected = true;
+    },
+    stub: (method, path, answer) => {
+      stubs.set(`${method} ${path}`, answer);
+    },
+    setMe: (overrides) => {
+      meOverrides = overrides;
     },
     clearCalls: () => {
       calls.length = 0;
@@ -149,6 +170,8 @@ export async function startFakeApi(): Promise<FakeApi> {
       meRejected = false;
       meAsCustomer = false;
       revocationFails = false;
+      stubs.clear();
+      meOverrides = {};
     },
     close: () =>
       new Promise<void>((resolve, reject) => {

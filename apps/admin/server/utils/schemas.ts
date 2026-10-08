@@ -1,0 +1,48 @@
+import { z } from 'zod';
+import type { ZodError } from 'zod';
+
+/**
+ * The shape of what the browser may send to the BFF. Only malformed requests are refused here; authorization, invariants and the workflow are the API's job (golden rule 9).
+ * Every object is strict: a parameter the panel does not know is not passed on.
+ */
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+export const uuid = z.string().regex(UUID);
+
+export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
+export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+export const DISCARD_REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
+
+/** `GET /api/tickets`: the filters, sort and cursor of `GET /v1/tickets`. `discarded=false` is the default, so only `true` is a filter. */
+export const ticketListQuery = z
+  .object({
+    productId: uuid.optional(),
+    ownerTeamId: uuid.optional(),
+    statusCategory: z.enum(STATUS_CATEGORIES).optional(),
+    assignee: z.union([z.enum(['me', 'unassigned']), uuid]).optional(),
+    sort: z.enum(['newest', 'oldest', 'priority']).optional(),
+    number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
+    priority: z.enum(PRIORITIES).optional(),
+    topicId: uuid.optional(),
+    discarded: z.literal('true').optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(200).optional(),
+  })
+  .strict();
+
+export const noteBody = z.object({ body: z.string().min(1).max(20_000) }).strict();
+export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
+export const subjectBody = z.object({ subject: z.string().min(1).max(200).nullable() }).strict();
+export const assigneeBody = z.object({ agentId: uuid }).strict();
+export const transitionBody = z.object({ statusId: uuid }).strict();
+export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
+
+export const ticketParams = z.object({ id: uuid });
+export const splitParams = z.object({ id: uuid, messageId: uuid });
+export const productParams = z.object({ productId: uuid });
+export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/) });
+
+/** A 422 that points at the fields (JSON pointers) and never repeats what was sent: a request can carry personal data. */
+export function validationProblem(error: ZodError): { readonly statusCode: 422; readonly data: { readonly code: 'VALIDATION_FAILED'; readonly errors: ReadonlyArray<{ readonly pointer: string; readonly detail: string }> } } {
+  const errors = error.issues.map((issue) => ({ pointer: `/${issue.path.map(String).join('/')}`, detail: 'Invalid value' }));
+  return { statusCode: 422, data: { code: 'VALIDATION_FAILED', errors } };
+}
