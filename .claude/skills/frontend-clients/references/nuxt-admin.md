@@ -87,11 +87,11 @@ session (`POST /v1/auth/sessions/refresh`, ADR-0040) and rewrites the session wi
 - Every refresh rotates it: the response carries a new access token AND a new refresh token, and
   the old one stops working, so ALWAYS store both from the response. A refresh that fails with
   401 ends the session (clear it and send the user to login); a 429 honors `Retry-After`.
-- Serialize refreshes per session (a per-session in-flight promise): two simultaneous refreshes
-  with the same token would retire each other's pair, and a retired token that comes back after 30 seconds
-  revokes the whole session.
-- Retry a refresh ONCE, with the same refresh token, on a network error or a 5xx (the answer may have been lost after the API rotated; the API accepts the just-retired token once more inside its 30 s
-  grace, R4). Do not retry a 401 (the session is over), a 409 or a 429. The retry belongs to the same serialized in-flight refresh, not to each waiting request (`server/utils/token-manager.ts`).
+- Serialize refreshes per session (a per-session in-flight promise): one call to the API per session at a time keeps the stored pair the latest one. (Two overlapping calls with the same token are harmless
+  to the API, which answers both with the same pair; but a retired token that comes back after 30 seconds revokes the whole session, so the BFF must always hold the newest pair.)
+- Retry a refresh ONCE, with the same refresh token, on a network error or a 5xx (the answer may have been lost after the API rotated). It is safe even when the original call is still running: the API
+  derives the successor of a token from a server secret, so inside its 30 s grace both calls get the same pair and the session does not fork (R4 revised, ADR-0040). Do not retry a 401 (the session is over), a 409
+  (not expected) or a 429. The retry belongs to the same serialized in-flight refresh, not to each waiting request (`server/utils/token-manager.ts`); a jittered delay before it is not needed.
 - A session ends at `sessionExpiresAt` at the latest (10 hours by default) or after 2 idle hours;
   then the user logs in again. Logout calls `POST /v1/auth/sessions/revocation` with the refresh
   token and then `clearUserSession`.

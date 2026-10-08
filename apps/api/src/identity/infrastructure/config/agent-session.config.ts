@@ -9,6 +9,11 @@ export interface AgentSessionConfig {
   readonly policy: AgentSessionPolicy;
   /** The refreshes of one session, counted once its token is found (the brake per address is the exchange's). */
   readonly refreshBudget: ExchangeRateLimit;
+  /**
+   * The server secret the successor of a refresh token is derived from (`AGENT_SESSION_TOKEN_SECRET`, at least 32 random bytes). Unset only where sessions are not served; the module
+   * refuses to boot without it where they are. Changing it ends only the retry of a refresh that was in flight at that moment: the hashes already stored still match.
+   */
+  readonly tokenSecret?: Buffer;
 }
 
 /** ADR-0040: 10 hours is a long working day; 2 idle hours is a lunch break and a meeting, not a night. A session refreshes about every 14 minutes, so 10 a minute leaves room for retries only. */
@@ -22,7 +27,18 @@ const VARIABLE = {
   idle: 'AGENT_SESSION_IDLE_SECONDS',
   refreshLimit: 'AGENT_SESSION_REFRESH_LIMIT',
   refreshWindow: 'AGENT_SESSION_REFRESH_WINDOW_SECONDS',
+  secret: 'AGENT_SESSION_TOKEN_SECRET',
 } as const;
+
+const MIN_SECRET_BYTES = 32;
+
+/** Hex (an even number of digits) or base64url, decoded; `undefined` for anything else or for fewer than 32 bytes. Never echoes the input. */
+function decodeSecret(text: string): Buffer | undefined {
+  let bytes: Buffer | undefined;
+  if (/^(?:[0-9a-fA-F]{2})+$/.test(text)) bytes = Buffer.from(text, 'hex');
+  else if (/^[A-Za-z0-9_-]+$/.test(text)) bytes = Buffer.from(text, 'base64url');
+  return bytes !== undefined && bytes.length >= MIN_SECRET_BYTES ? bytes : undefined;
+}
 
 /** From the lifetime of an access token (15 minutes) to 30 days: a session shorter than a token could never be refreshed in time. */
 const lifetime = z.coerce.number().int().min(900).max(2_592_000);
@@ -50,6 +66,12 @@ export function parseAgentSessionEnv(env: NodeJS.ProcessEnv): AgentSessionConfig
     policy: { maxSeconds: number(VARIABLE.max, lifetime, policy.maxSeconds), idleSeconds: number(VARIABLE.idle, lifetime, policy.idleSeconds) },
     refreshBudget: { ...refreshBudget, limit: number(VARIABLE.refreshLimit, count, refreshBudget.limit), windowSeconds: number(VARIABLE.refreshWindow, seconds, refreshBudget.windowSeconds) },
   };
+  const rawSecret = read(env, VARIABLE.secret);
+  if (rawSecret !== undefined) {
+    const tokenSecret = decodeSecret(rawSecret);
+    if (tokenSecret === undefined) invalid.push(VARIABLE.secret);
+    else (config as { tokenSecret?: Buffer }).tokenSecret = tokenSecret;
+  }
   if (invalid.length > 0) throw new InvalidEnvironmentError(invalid);
   return config;
 }

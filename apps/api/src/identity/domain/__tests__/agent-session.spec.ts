@@ -81,50 +81,60 @@ describe('AgentSession (ADR-0040)', () => {
       expect(session.verdictFor(hash(1), at(615))).toBe('REUSED');
     });
 
-    // R4 (amends ADR-0040): a refresh whose answer was lost leaves the caller with the token it just used. Inside the grace window that token, and only that one, rotates once more.
-    describe('rotating with the token retired a moment ago (a refresh whose answer was lost)', () => {
-      it('issues a fresh pair, retires the successor nobody received and slides the idle expiry', () => {
-        const session = opened();
-        rotated(session, 1, 2, 600);
-        clock.advance({ seconds: 5 });
-        expectOk(session.rotate(hash(1), hash(3), POLICY, ctx()));
-        expect(session.toSnapshot()).toMatchObject({ tokenHash: hash(3), retiredHashes: [hash(1), hash(2)], idleExpiresAt: at(605 + 7_200), absoluteExpiresAt: at(36_000) });
-        expect(session.verdictFor(hash(3), at(606))).toBe('REFRESHABLE');
-      });
+    it('refuses to rotate with the token retired a moment ago: that token does not rotate again, its successor is re-derived (see confirmGraceReplay)', () => {
+      const session = opened();
+      rotated(session, 1, 2, 600);
+      const before = JSON.stringify(session.toSnapshot());
+      expect(expectErr(session.rotate(hash(1), hash(3), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('ROTATED_RECENTLY');
+      expect(JSON.stringify(session.toSnapshot())).toBe(before);
+    });
 
-      it('is accepted once: neither the token used again nor the successor it replaced can be presented, inside the window or not', () => {
+    // R4 revised (ADR-0040, second modification): the answer of a refresh can be lost, and the caller repeats it with the token it used. Inside the grace window that repetition
+    // gets the SAME successor and changes nothing: no second rotation, nothing retired.
+    describe('confirmGraceReplay: the token retired a moment ago asks for its successor again', () => {
+      it('is confirmed when the presented token is the one retired last, inside the window, and the current token is its successor; the session does not change', () => {
         const session = opened();
         rotated(session, 1, 2, 600);
-        clock.advance({ seconds: 5 });
-        expectOk(session.rotate(hash(1), hash(3), POLICY, ctx()));
-        expect(session.verdictFor(hash(1), at(606))).toBe('REUSED');
-        expect(session.verdictFor(hash(2), at(606))).toBe('REUSED');
-        expect(expectErr(session.rotate(hash(1), hash(4), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('REUSED');
-        expect(session.toSnapshot().tokenHash).toBe(hash(3));
-      });
-
-      it('is refused after the grace window, changing nothing', () => {
-        const session = opened();
-        rotated(session, 1, 2, 600);
-        clock.advance({ seconds: REFRESH_GRACE_SECONDS + 1 });
         const before = JSON.stringify(session.toSnapshot());
-        expect(expectErr(session.rotate(hash(1), hash(3), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('REUSED');
+        expectOk(session.confirmGraceReplay(hash(1), hash(2), at(600 + REFRESH_GRACE_SECONDS)));
         expect(JSON.stringify(session.toSnapshot())).toBe(before);
+        expect(session.peekEvents().map((e) => e.type)).toEqual([AGENT_SESSION_STARTED]);
       });
 
-      it('is refused for a token retired two rotations ago, even inside the window of the last one', () => {
+      it('can be asked again and again inside the window: it is idempotent', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        for (const seconds of [601, 610, 630]) expectOk(session.confirmGraceReplay(hash(1), hash(2), at(seconds)));
+        expect(session.toSnapshot()).toMatchObject({ tokenHash: hash(2), retiredHashes: [hash(1)] });
+      });
+
+      it('is refused after the window (reuse), and for a token retired before the last one, even inside it', () => {
         const session = opened();
         rotated(session, 1, 2, 600);
         rotated(session, 2, 3, 610);
-        expect(expectErr(session.rotate(hash(1), hash(4), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('REUSED');
-        expect(session.toSnapshot().tokenHash).toBe(hash(3));
+        expect(expectErr(session.confirmGraceReplay(hash(2), hash(3), at(620 + REFRESH_GRACE_SECONDS)), SessionTokenRejectedError).verdict).toBe('REUSED');
+        expect(expectErr(session.confirmGraceReplay(hash(1), hash(2), at(615)), SessionTokenRejectedError).verdict).toBe('REUSED');
       });
 
-      it('records no event: a refresh is not audited', () => {
+      it('is refused, changing nothing, when the current token is not the successor that was derived (the secret changed, or the token is not the one retired last)', () => {
         const session = opened();
         rotated(session, 1, 2, 600);
-        expectOk(session.rotate(hash(1), hash(3), POLICY, ctx()));
-        expect(session.peekEvents().map((e) => e.type)).toEqual([AGENT_SESSION_STARTED]);
+        expect(expectErr(session.confirmGraceReplay(hash(1), hash(9), at(601)), SessionTokenRejectedError).verdict).toBe('ROTATED_RECENTLY');
+        expect(session.toSnapshot().tokenHash).toBe(hash(2));
+      });
+
+      it('is refused for the current token, which rotates instead, and for a token the session never issued', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        expect(expectErr(session.confirmGraceReplay(hash(2), hash(3), at(601)), SessionTokenRejectedError).verdict).toBe('REFRESHABLE');
+        expect(expectErr(session.confirmGraceReplay(hash(9), hash(2), at(601)), SessionTokenRejectedError).verdict).toBe('UNKNOWN');
+      });
+
+      it('is refused once the session is revoked or expired', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        session.revoke('LOGOUT', ctx());
+        expect(expectErr(session.confirmGraceReplay(hash(1), hash(2), at(601)), SessionTokenRejectedError).verdict).toBe('REVOKED');
       });
     });
 

@@ -45,3 +45,37 @@ describe('parseAgentSessionEnv (ADR-0040, docs/07)', () => {
     expect((thrown as Error).message).not.toContain(value);
   });
 });
+
+// R4 revised: the secret the deterministic successor of a refresh token is derived from. Optional here (sessions may be disabled); the module requires it where sessions are served.
+describe('AGENT_SESSION_TOKEN_SECRET', () => {
+  const hex = 'ab'.repeat(32);
+  const base64url = Buffer.alloc(32, 9).toString('base64url');
+
+  it('is absent by default: the defaults are unchanged', () => {
+    expect(parseAgentSessionEnv({}).tokenSecret).toBeUndefined();
+    expect(parseAgentSessionEnv({ AGENT_SESSION_TOKEN_SECRET: '  ' }).tokenSecret).toBeUndefined();
+  });
+
+  it('reads 32 or more random bytes written as hex or as base64url', () => {
+    expect(parseAgentSessionEnv({ AGENT_SESSION_TOKEN_SECRET: hex }).tokenSecret).toEqual(Buffer.from(hex, 'hex'));
+    expect(parseAgentSessionEnv({ AGENT_SESSION_TOKEN_SECRET: base64url }).tokenSecret).toEqual(Buffer.alloc(32, 9));
+    expect(parseAgentSessionEnv({ AGENT_SESSION_TOKEN_SECRET: 'cd'.repeat(48) }).tokenSecret).toHaveLength(48);
+  });
+
+  it.each([
+    ['fewer than 32 bytes in hex', 'ab'.repeat(31)],
+    ['fewer than 32 bytes in base64url', Buffer.alloc(31, 9).toString('base64url')],
+    ['text that is neither', 'a secret with spaces and ! symbols that is long enough to look right'],
+    ['a short run of hex digits of odd length', 'a'.repeat(33)],
+  ])('fails the boot naming only the variable for %s, never the value', (_, value) => {
+    let thrown: unknown;
+    try {
+      parseAgentSessionEnv({ AGENT_SESSION_TOKEN_SECRET: value });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(InvalidEnvironmentError);
+    expect((thrown as InvalidEnvironmentError).variables).toEqual(['AGENT_SESSION_TOKEN_SECRET']);
+    expect((thrown as Error).message).not.toContain(value);
+  });
+});

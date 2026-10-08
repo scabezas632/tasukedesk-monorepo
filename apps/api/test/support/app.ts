@@ -38,6 +38,9 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
+/** The server secret of the session tokens in tests: fixed, so a token derived in one test app is the same in another. */
+export const TEST_SESSION_TOKEN_SECRET = Buffer.alloc(32, 0x5a);
+
 export interface TestAppOptions {
   /** Extra modules imported next to the AppModule (test-only contexts). */
   readonly imports?: Array<Type | DynamicModule>;
@@ -91,7 +94,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .overrideProvider(PROBLEM_TYPE_BASE_URI)
     .useValue('https://desk.example.com/problems');
   if (options.bootstrapAdmin !== 'process-env') builder = builder.overrideProvider(bootstrapAdminConfig.KEY).useValue({ admin: options.bootstrapAdmin });
-  builder = builder.overrideProvider(agentSessionConfig.KEY).useValue({ ...DEFAULT_AGENT_SESSION_CONFIG, ...options.agentSession });
+  builder = builder.overrideProvider(agentSessionConfig.KEY).useValue({ ...DEFAULT_AGENT_SESSION_CONFIG, tokenSecret: TEST_SESSION_TOKEN_SECRET, ...options.agentSession });
   builder = builder.overrideProvider(SESSION_REFRESH_RATE_LIMITER).useValue(options.sessionRefreshRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);

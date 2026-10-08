@@ -84,6 +84,7 @@ Variables (solo nombres; los valores van en el `.env` local, que no se versiona)
 
 | Variable | Dónde | Para qué |
 |---|---|---|
+| `AGENT_SESSION_TOKEN_SECRET` | API | Secreto del servidor (al menos 32 bytes aleatorios, hexadecimal o base64url) del que se deriva el sucesor de cada refresh token. Obligatorio donde hay un proveedor configurado. Generarlo: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Cambiarlo solo rompe un reintento en vuelo |
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
 | `NUXT_AGENT_PROVIDERS` | panel | JSON `[{ "name", "label", "ssoUrl" }]`: los proveedores que ofrece la página de inicio de sesión; `name` coincide con el de `AGENT_IDENTITY_PROVIDERS` |
@@ -113,7 +114,7 @@ La rotación de la clave que firma estos tokens (`kid`) no está construida: hay
 15 minutos (el token del puente de usuarios es de un solo uso y de 60 segundos como máximo). Abre una sesión en el servidor con la misma admisión del intercambio y recibe, además
 del token de acceso, un refresh token opaco (`tsr_…`; solo su hash se guarda) que rota en cada refresco. Dura como máximo `AGENT_SESSION_MAX_SECONDS` (10 horas) y se pierde tras
 `AGENT_SESSION_IDLE_SECONDS` (2 horas) sin refrescar. Cada refresco vuelve a comprobar que el agente esté activo y siga con la identidad vinculada, y lee los roles de nuevo;
-el token recién retirado se acepta una vez más durante 30 segundos (reintento de un refresco cuya respuesta se perdió) y cualquier otro token retirado, o ese fuera de la ventana, revoca la sesión entera. Se audita el inicio y el fin anticipado de la sesión, no cada refresco. Es solo para
+el refresco es idempotente: el sucesor de un token se deriva de un secreto del servidor (`AGENT_SESSION_TOKEN_SECRET`), así que repetir dentro de 30 segundos el token recién retirado (la respuesta se perdió, o un original lento termina después de su reintento) devuelve el mismo par sin cambiar la sesión; cualquier otro token retirado, o ese fuera de la ventana, revoca la sesión entera. Se audita el inicio y el fin anticipado de la sesión, no cada refresco. Es solo para
 servidores: el refresh token vive en la sesión cifrada `httpOnly` del BFF y nunca llega al navegador.
 
 **Quién llama:** `GET /v1/me` dice quién es el agente (nombre, si está activo, marca de plataforma, roles por producto y equipos,

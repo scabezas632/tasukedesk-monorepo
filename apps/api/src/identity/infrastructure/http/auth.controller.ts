@@ -47,7 +47,7 @@ export class AuthController {
   @ApiRateLimited()
   async exchange(@Body({ schema: exchangeTokenRequestSchema }) body: ExchangeTokenRequest, @Req() request: { readonly ip?: string }): Promise<AccessToken> {
     const result = await this.exchangeAgentToken.execute({ subjectToken: body.subjectToken });
-    this.logRefusal(result, 'token_exchange', 'identity');
+    this.logOrThrowRefusal(result, 'token_exchange', 'identity');
     const issued = orProblem(result);
     // A token was issued: this was a login, not a knock. The guard spent a unit of the address before anything was verified; every other outcome (garbage, a provider outage, a
     // verified identity no active agent holds, the budget of an identity) keeps it. The signal is the success itself, not a reason.
@@ -67,7 +67,7 @@ export class AuthController {
   @ApiRateLimited()
   async openSession(@Body({ schema: openSessionRequestSchema }) body: OpenSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
     const result = await this.openAgentSession.execute({ subjectToken: body.subjectToken });
-    this.logRefusal(result, 'session_open', 'identity');
+    this.logOrThrowRefusal(result, 'session_open', 'identity');
     const opened = orProblem(result);
     await this.refundQuietly(request.ip); // a session was opened: a login, not a knock
     return sessionOf(opened);
@@ -75,9 +75,10 @@ export class AuthController {
 
   /**
    * ADR-0040. A refresh token for a new access token AND a new refresh token; the one presented is retired. Every refusal is the same 401 (an unknown, retired, expired or revoked token
-   * look alike). The token retired a moment ago is accepted once more inside a 30 second grace window (a retry of a refresh whose answer was lost, R4), and the successor nobody received
-   * is retired; any other retired token, or that one after the window, revokes the session. A 409 says two refreshes of one session kept racing: repeat it. Limits: the address brake
-   * of the exchange (a success gives its unit back) and a budget per session (429 with `Retry-After`).
+   * look alike). The new refresh token is DERIVED from the one presented and a server secret, so the call is idempotent inside a 30 second grace window: repeating it with the token that
+   * was just retired (the answer was lost, or a slow original finishes after its retry; R4 revised) gives the same pair and changes nothing. Any other retired token, or that one after the
+   * window, revokes the session. The 409 is declared but not expected: a refresh that loses a write race re-reads and settles on what the winner wrote; the BFF does not repeat a 409.
+   * Limits: the address brake of the exchange (a success gives its unit back) and a budget per session (429 with `Retry-After`).
    */
   @Post('sessions/refresh')
   @UseGuards(ExchangeAddressGuard)
@@ -88,7 +89,7 @@ export class AuthController {
   @ApiRateLimited()
   async refreshSession(@Body({ schema: refreshSessionRequestSchema }) body: RefreshSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
     const result = await this.refreshAgentSession.execute({ refreshToken: body.refreshToken });
-    this.logRefusal(result, 'session_refresh', 'session');
+    this.logOrThrowRefusal(result, 'session_refresh', 'session');
     const refreshed = orProblem(result);
     await this.refundQuietly(request.ip);
     return sessionOf(refreshed);
@@ -109,10 +110,11 @@ export class AuthController {
   }
 
   /**
-   * What operators see of a refused attempt, under the keys of the door that was knocked on (`token_exchange`, `session_open`, `session_refresh`): a constant reason, the configured provider
-   * slug when the provider vouched for the token, and which budget said no. Never the token, the subject or an address. A 429 also gets its `Retry-After`.
+   * Logs what operators see of a refused attempt, under the keys of the door that was knocked on (`token_exchange`, `session_open`, `session_refresh`): a constant reason, the configured
+   * provider slug when the provider vouched for the token, and which budget said no. Never the token, the subject or an address. It THROWS when the budget said no (a 429 with its
+   * `Retry-After`); every other refusal is returned by the use case and raised by `orProblem` at the call site.
    */
-  private logRefusal(result: Result<unknown, DomainError>, door: string, scope: 'identity' | 'session'): void {
+  private logOrThrowRefusal(result: Result<unknown, DomainError>, door: string, scope: 'identity' | 'session'): void {
     if (result.isOk()) return;
     const error = result.unwrapErr();
     if (error instanceof AuthenticationFailedError) this.logger.warn(`${door}_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);

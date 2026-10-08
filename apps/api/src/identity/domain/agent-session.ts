@@ -10,7 +10,7 @@ import type { SessionTokenVerdict } from './identity.errors.js';
 export const AGENT_SESSION_STARTED = 'identity.agent-session-started';
 export const AGENT_SESSION_REVOKED = 'identity.agent-session-revoked';
 
-/** How long the token that was just replaced is not taken as theft but accepted once more (R4, amending ADR-0040): a refresh whose answer was lost is retried with the token it used. */
+/** How long the token that was just replaced is not taken as theft: presenting it again is answered with the same successor (R4 revised, ADR-0040): a refresh whose answer was lost is repeated with the token it used. */
 export const REFRESH_GRACE_SECONDS = 30;
 /** Retired tokens that are remembered per session, newest last. A refresh every few minutes over the longest session is far under it; an older token is unknown, not reuse. */
 export const MAX_RETIRED_HASHES = 100;
@@ -44,7 +44,7 @@ export interface AgentSessionSnapshot {
   tokenHash: string;
   /** Hashes of the tokens this session replaced, oldest first, at most `MAX_RETIRED_HASHES`. */
   retiredHashes: string[];
-  /** When the token that was retired last was retired, for as long as it may still be presented once more (the grace window of `REFRESH_GRACE_SECONDS`); null when no retired token may. */
+  /** When the session last rotated, that is, when the token retired last was retired: the grace window of `REFRESH_GRACE_SECONDS` counts from it. */
   rotatedAt: Date | null;
   revokedAt: Date | null;
   revokedReason: SessionRevocationReason | null;
@@ -112,22 +112,27 @@ export class AgentSession extends AggregateRoot<string> {
     return presented === lastRetired && inGrace ? 'ROTATED_RECENTLY' : 'REUSED';
   }
 
-  /**
-   * Retires the current token and installs the next, sliding the idle expiry. It records no event: a refresh is not audited (ADR-0040).
-   *
-   * Two tokens rotate: the current one, and (R4, amending ADR-0040) the one retired a moment ago, once. The second is a caller whose refresh succeeded here but whose answer was lost
-   * (a timeout, a dropped connection, a crash): it still holds the token it used and retries. It gets a fresh pair, and the successor that nobody received is retired too. After that
-   * no retired token is accepted until the next rotation: `rotatedAt` is cleared, so neither the token used twice nor the successor can be presented again (reuse, which revokes).
-   * A thief holding a token that was just retired has the same window; that is the price of a retry that does not log the owner out.
-   */
+  /** Retires the current token and installs the next, sliding the idle expiry. It records no event: a refresh is not audited (ADR-0040). Only the CURRENT token rotates. */
   rotate(presented: string, nextHash: string, policy: AgentSessionPolicy, ctx: DomainContext): Result<void, SessionTokenRejectedError | InvalidAgentSessionDataError> {
     const verdict = this.verdictFor(presented, ctx.now);
-    if (verdict !== 'REFRESHABLE' && verdict !== 'ROTATED_RECENTLY') return Err(new SessionTokenRejectedError(verdict));
+    if (verdict !== 'REFRESHABLE') return Err(new SessionTokenRejectedError(verdict));
     if (!SHA256_HEX.test(nextHash)) return Err(new InvalidAgentSessionDataError('tokenHash'));
     const retiredHashes = [...this.state.retiredHashes, this.state.tokenHash].slice(-MAX_RETIRED_HASHES);
-    const rotatedAt = verdict === 'REFRESHABLE' ? ctx.now : null;
-    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt, idleExpiresAt: after(ctx.now, policy.idleSeconds) };
+    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt: ctx.now, idleExpiresAt: after(ctx.now, policy.idleSeconds) };
     return Ok(undefined);
+  }
+
+  /**
+   * The answer of a refresh can be lost (a timeout, a dropped connection, a crash), and its caller repeats it with the token it used; a slow original can also finish after its retry
+   * (R4 revised, ADR-0040, second modification). The successor of a token is DERIVED from a server secret, so the repetition is answered with that same successor and the session does not
+   * change: no second rotation, nothing retired, no fork of the chain. This confirms that `presented` is the token retired last, still inside the grace window, and that the current token
+   * is the successor the caller derived for it (`successorHash`); anything else is refused, changing nothing: another retired token or the same one after the window is reuse (the use
+   * case revokes), and a current token that is not the derived successor (the secret changed since) simply cannot be replayed.
+   */
+  confirmGraceReplay(presented: string, successorHash: string, now: Date): Result<void, SessionTokenRejectedError> {
+    const verdict = this.verdictFor(presented, now);
+    if (verdict !== 'ROTATED_RECENTLY') return Err(new SessionTokenRejectedError(verdict));
+    return this.state.tokenHash === successorHash ? Ok(undefined) : Err(new SessionTokenRejectedError('ROTATED_RECENTLY'));
   }
 
   /** Idempotent: revoking a revoked session changes nothing and records nothing. */

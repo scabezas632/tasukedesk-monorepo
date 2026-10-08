@@ -8,10 +8,9 @@ import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-me
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
-import { Err, Ok } from '../../../shared/kernel/result.js';
+import { Err, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { RateLimiter } from '../../../shared/application/rate-limiter.js';
-import { Some } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
 import type { AgentByIdentityQuery } from '../ports/agent-by-identity.query.js';
 import { AGENT_SESSION_REVOKED, AGENT_SESSION_STARTED, REFRESH_GRACE_SECONDS } from '../../domain/agent-session.js';
@@ -162,44 +161,98 @@ describe('agent session use cases (ADR-0040)', () => {
       expect(unauthenticated(await refresh().execute({ refreshToken: second.refreshToken })).reason).toBe('SESSION_REVOKED'); // the thief and the owner are both out
     });
 
-    // R4 (amends ADR-0040): the answer of a refresh can be lost (timeout, dropped connection, a crash of the BFF). The caller still holds the token it used and retries it.
-    describe('a refresh retried with the token retired a moment ago', () => {
-      it('is accepted inside the grace window: a fresh pair, and the session goes on', async () => {
+    // R4 revised (ADR-0040, second modification): the answer of a refresh can be lost (timeout, dropped connection, a crash of the BFF) and a slow original can finish after its retry.
+    // The successor of a token is derived from a server secret, so repeating a refresh inside the grace window gives the SAME pair and changes nothing.
+    describe('a refresh repeated with the token retired a moment ago', () => {
+      it('is answered with the same refresh token (a fresh access token) and changes nothing in the session', async () => {
         const first = await opened();
         const lost = expectOk(await refresh().execute({ refreshToken: first.refreshToken })); // the answer never arrived
+        const stored = JSON.stringify(sessions.snapshots());
         clock.advance({ seconds: REFRESH_GRACE_SECONDS });
         const retry = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
-        expect(retry.refreshToken).not.toBe(first.refreshToken);
-        expect(retry.refreshToken).not.toBe(lost.refreshToken);
-        expect(sessions.snapshots()[0]).toMatchObject({ revokedAt: null, tokenHash: tokens.hashOf(retry.refreshToken) });
-        expect(sessions.snapshots()[0]?.retiredHashes).toEqual([tokens.hashOf(first.refreshToken), tokens.hashOf(lost.refreshToken)]);
-        expectOk(await refresh().execute({ refreshToken: retry.refreshToken }));
-        expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]); // nothing of it is audited
+        expect(retry.refreshToken).toBe(lost.refreshToken);
+        expect(retry.accessToken).toBe(lost.accessToken);
+        expect(retry.sessionExpiresAt).toEqual(lost.sessionExpiresAt);
+        expect(JSON.stringify(sessions.snapshots())).toBe(stored); // no second rotation: nothing retired, the version did not move
+        expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]);
+        expectOk(await refresh().execute({ refreshToken: retry.refreshToken })); // and that pair is the live one
       });
 
-      it('makes the successor that nobody received unusable: using it is reuse and revokes the session', async () => {
+      it('can be repeated as often as needed inside the window: every answer is that same pair', async () => {
         const first = await opened();
-        const lost = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
-        const retry = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
-        expect(unauthenticated(await refresh().execute({ refreshToken: lost.refreshToken })).reason).toBe('SESSION_REUSED');
-        expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'REUSE_DETECTED' });
-        expect(unauthenticated(await refresh().execute({ refreshToken: retry.refreshToken })).reason).toBe('SESSION_REVOKED');
+        const pairs = [];
+        for (let n = 0; n < 4; n += 1) pairs.push(expectOk(await refresh().execute({ refreshToken: first.refreshToken })).refreshToken);
+        expect(new Set(pairs).size).toBe(1);
+        expect(sessions.snapshots()[0]?.retiredHashes).toEqual([tokens.hashOf(first.refreshToken)]);
       });
 
-      it('is accepted once: the same token a third time is reuse', async () => {
+      it('gives the successor derived from the token and the session, so the next one differs and the chain goes on', async () => {
         const first = await opened();
-        expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
-        expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
+        const second = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
+        const third = expectOk(await refresh().execute({ refreshToken: second.refreshToken }));
+        expect(new Set([first.refreshToken, second.refreshToken, third.refreshToken]).size).toBe(3);
+        const { id } = sessions.snapshots()[0] as { id: string };
+        expect(second.refreshToken).toBe(tokens.successorOf(id, tokens.hashOf(first.refreshToken) as string).plaintext);
+      });
+
+      it('survives the exact race of a slow original and its retry: the retry commits first, the original finds the version moved, re-reads and answers the same pair, without revoking', async () => {
+        const first = await opened();
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const realSave = sessions.save.bind(sessions);
+        let held = false;
+        vi.spyOn(sessions, 'save').mockImplementation(async (session) => {
+          if (!held) {
+            held = true; // the slow original reaches its save first and waits
+            await gate;
+          }
+          return realSave(session);
+        });
+        const original = refresh().execute({ refreshToken: first.refreshToken });
+        await vi.waitFor(() => expect(held).toBe(true));
+        const retry = expectOk(await refresh().execute({ refreshToken: first.refreshToken })); // the BFF timed out and repeated the call: this one commits (T0 -> T1)
+        release();
+        const slow = expectOk(await original); // its save lost the version race; it re-read, found T0 retired a moment ago, and re-derived T1
+        expect(slow.refreshToken).toBe(retry.refreshToken);
+        expect(sessions.snapshots()[0]).toMatchObject({ revokedAt: null, revokedReason: null, tokenHash: tokens.hashOf(retry.refreshToken), retiredHashes: [tokens.hashOf(first.refreshToken)] });
+        expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]); // no REUSE_DETECTED revocation, no false theft audit
+        expectOk(await refresh().execute({ refreshToken: retry.refreshToken })); // the chain the BFF stored is the live one
+      });
+
+      it('gives every one of many simultaneous refreshes with the same token the same pair', async () => {
+        const first = await opened();
+        const results = await Promise.all(Array.from({ length: 8 }, () => refresh().execute({ refreshToken: first.refreshToken })));
+        expect(new Set(results.map((r) => expectOk(r).refreshToken)).size).toBe(1);
+        expect(sessions.snapshots()[0]).toMatchObject({ revokedAt: null });
+        expect(sessions.snapshots()[0]?.retiredHashes).toEqual([tokens.hashOf(first.refreshToken)]);
+      });
+
+      // The trade-off, stated: a holder of the token retired a moment ago is indistinguishable from its owner's retry for 30 seconds, and gets the pair the owner holds. Nothing forks:
+      // there is one chain, and the first use of the successor by anyone is the next rotation, after which the older token is reuse.
+      it('gives a holder of the just-retired token the very pair the owner holds, for the window only', async () => {
+        const first = await opened();
+        const owner = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
+        const thief = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
+        expect(thief.refreshToken).toBe(owner.refreshToken);
+        clock.advance({ seconds: REFRESH_GRACE_SECONDS + 1 });
         expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
         expect(sessions.snapshots()[0]?.revokedReason).toBe('REUSE_DETECTED');
       });
 
-      it('is not accepted for a token older than the one retired last, even inside the window', async () => {
+      it('is not allowed for a token older than the one retired last, even inside the window: that is reuse', async () => {
         const first = await opened();
         const second = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
         expectOk(await refresh().execute({ refreshToken: second.refreshToken }));
         expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
         expect(sessions.snapshots()[0]?.revokedReason).toBe('REUSE_DETECTED');
+      });
+
+      it('is not allowed after the window: that is reuse, and the whole session goes', async () => {
+        const first = await opened();
+        const second = expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
+        clock.advance({ seconds: REFRESH_GRACE_SECONDS + 1 });
+        expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
+        expect(unauthenticated(await refresh().execute({ refreshToken: second.refreshToken })).reason).toBe('SESSION_REVOKED');
       });
 
       it('is still checked against the agent: a deactivated agent revokes the session instead of getting a pair', async () => {
@@ -212,24 +265,14 @@ describe('agent session use cases (ADR-0040)', () => {
         expect(sessions.snapshots()[0]?.revokedReason).toBe('AGENT_UNAVAILABLE');
       });
 
-      it('is not accepted after the window: that is reuse', async () => {
+      it('is refused without revoking when the secret changed in between (the derived successor is no longer the stored one): only that in-flight retry is lost', async () => {
         const first = await opened();
         expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
-        clock.advance({ seconds: REFRESH_GRACE_SECONDS + 1 });
-        expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
+        const rotatedSecret = new RefreshAgentSession(agents, issuer, sessions, new FakeSessionTokens('another-secret'), contexts, sessionBudget, POLICY);
+        expect(unauthenticated(await rotatedSecret.execute({ refreshToken: first.refreshToken })).reason).toBe('SESSION_INVALID');
+        expect(sessions.snapshots()[0]?.revokedAt).toBeNull();
+        expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]);
       });
-    });
-
-    it('lets two simultaneous refreshes with the same token both succeed, and only the later pair stays current', async () => {
-      const first = await opened();
-      const [a, b] = await Promise.all([refresh().execute({ refreshToken: first.refreshToken }), refresh().execute({ refreshToken: first.refreshToken })]);
-      const [pairA, pairB] = [expectOk(a), expectOk(b)];
-      expect(pairA.refreshToken).not.toBe(pairB.refreshToken);
-      const current = sessions.snapshots()[0]?.tokenHash;
-      expect([tokens.hashOf(pairA.refreshToken), tokens.hashOf(pairB.refreshToken)]).toContain(current);
-      expect(sessions.snapshots()[0]?.revokedAt).toBeNull();
-      const live = tokens.hashOf(pairA.refreshToken) === current ? pairA : pairB;
-      expectOk(await refresh().execute({ refreshToken: live.refreshToken }));
     });
 
     it('expires after the idle time without a refresh, and after the absolute cap however recently it was refreshed', async () => {

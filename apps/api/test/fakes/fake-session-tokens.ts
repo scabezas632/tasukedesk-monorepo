@@ -8,9 +8,18 @@ const sha256 = (value: string): string => createHash('sha256').update(value).dig
 export class FakeSessionTokens implements SessionTokens {
   private counter = 0;
 
+  /** `secret` stands for the server secret: another one derives other successors. */
+  constructor(private readonly secret = 'fake-secret') {}
+
   generate(): GeneratedSessionToken {
     this.counter += 1;
     const secret = `fake-refresh-${this.counter}`.padEnd(43, 'x');
+    return { plaintext: `tsr_${secret}`, hash: sha256(secret) };
+  }
+
+  /** Deterministic like the real one, and different for another session or another token. */
+  successorOf(sessionId: string, presentedHash: string): GeneratedSessionToken {
+    const secret = createHash('sha256').update(`fake-successor\0${this.secret}\0${sessionId}\0${presentedHash}`).digest('base64url');
     return { plaintext: `tsr_${secret}`, hash: sha256(secret) };
   }
 

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -7,6 +8,7 @@ import type { Connection, Model } from 'mongoose';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { InvalidEnvironmentError } from '../config/env.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
@@ -218,7 +220,17 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
     },
-    { provide: SESSION_TOKENS, useFactory: () => new CryptoSessionTokens() },
+    // The secret the successor of a refresh token is derived from (R4 revised, ADR-0040). Required where sessions are served (a provider is configured); where they are not, a random
+    // one that nothing uses keeps the provider buildable.
+    {
+      provide: SESSION_TOKENS,
+      useFactory: (config: ConfigType<typeof agentSessionConfig>, verifier: ExternalTokenVerifier | undefined) => {
+        if (config.tokenSecret !== undefined) return new CryptoSessionTokens(config.tokenSecret);
+        if (verifier !== undefined) throw new InvalidEnvironmentError(['AGENT_SESSION_TOKEN_SECRET']);
+        return new CryptoSessionTokens(randomBytes(32));
+      },
+      inject: [agentSessionConfig.KEY, EXTERNAL_TOKEN_VERIFIER],
+    },
     {
       provide: SESSION_REFRESH_RATE_LIMITER,
       useFactory: (config: ConfigType<typeof agentSessionConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.refreshBudget),

@@ -2,7 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-08
-- Modificación 2026-10-08: ver la nota al final (la ventana de gracia acepta una vez más el token recién retirado)
+- Modificación 2026-10-08 (segunda): ver la nota al final (el sucesor de un refresh token se deriva de un secreto del servidor, de modo que repetir un refresco dentro de la gracia devuelve el mismo par)
 - Modifica a: [ADR-0016](0016-api-first-y-consumidores.md) («el token emitido dura 15 minutos y no incluye refresh: el backoffice vuelve a intercambiar»)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (los roles se leen de Tasuke en cada petición), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría con ids), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio de trabajo completo)
 
@@ -41,9 +41,9 @@ Cada refresco emite un refresh token nuevo y retira el presentado, en una sola e
 token solo uno gana; el otro relee y encuentra su token recién retirado.
 
 Presentar un token **retirado** revoca la sesión entera (motivo `REUSE_DETECTED`): o lo tiene otra persona o hay un fallo, y en ambos casos lo seguro es obligar a iniciar sesión de nuevo.
-**Excepción, la ventana de gracia de 30 segundos** (redacción vigente tras la modificación del final): el token retirado **inmediatamente anterior** al vigente, y solo ese, se acepta **una vez más** si
-su rotación fue hace 30 segundos o menos. Rota otra vez: emite un par nuevo y retira también al sucesor que nadie recibió. Cualquier otro token retirado, o ese mismo fuera de la ventana,
-revoca la sesión. Los hashes retirados se recuerdan hasta 100 por sesión; uno más antiguo ya no es reconocido y se trata como desconocido (401, sin revocar).
+**Excepción, la ventana de gracia de 30 segundos** (redacción vigente tras la segunda modificación del final): el token retirado **inmediatamente anterior** al vigente, y solo ese, presentado dentro de los
+30 segundos siguientes a su rotación, no es robo sino la repetición de un refresco: se responde con **el mismo** sucesor y un access token nuevo, y la sesión no cambia. Cualquier otro token retirado, o ese mismo fuera
+de la ventana, revoca la sesión. Los hashes retirados se recuerdan hasta 100 por sesión; uno más antiguo ya no es reconocido y se trata como desconocido (401, sin revocar).
 
 ### 4. Vencimientos
 - **Absoluto:** `AGENT_SESSION_MAX_SECONDS` desde la apertura, 36000 (10 horas) por defecto. Ningún refresco lo alarga.
@@ -79,17 +79,27 @@ Se registran el **inicio** (`identity.agent-session-started`: `sessionId`, `agen
 - Las variables nuevas son opcionales y con valores por defecto: `AGENT_SESSION_MAX_SECONDS`, `AGENT_SESSION_IDLE_SECONDS`, `AGENT_SESSION_REFRESH_LIMIT`, `AGENT_SESSION_REFRESH_WINDOW_SECONDS`.
 - El BFF debe guardar el refresh token solo en su sesión cifrada, serializar los refrescos de una misma sesión (uno a la vez) y reemplazar el token en la sesión con la respuesta de cada refresco.
 
-## Modificación 2026-10-08: la ventana de gracia acepta una vez más el token recién retirado
-**Por qué.** El refresco no se podía reintentar tras una respuesta perdida (un tiempo de espera, una conexión caída, la caída del BFF, o un fallo posterior al guardado, como el de devolver la unidad
-del freno por dirección). El BFF solo conserva el token que acaba de usar: reintentarlo dentro de los 30 segundos recibía 401 (el agente quedaba fuera) y pasados los 30 segundos revocaba la sesión
-como `REUSE_DETECTED`. Decisión del usuario (2026-10-08), al estilo de Okta: dentro de la ventana de 30 segundos, el token **inmediatamente anterior** al vigente se acepta **una vez más**; rota de
-nuevo (par nuevo), retira al sucesor pendiente y la sesión sigue. Fuera de la ventana, o para tokens anteriores a ese, la detección de reutilización queda como estaba.
+## Modificación 2026-10-08 (segunda): el sucesor de un refresh token es determinista
+**Qué falló.** La respuesta de un refresco puede perderse (un tiempo de espera, una conexión caída, la caída del BFF, un fallo posterior al guardado), y el BFF solo conserva el token que acaba de usar. Reintentarlo
+dentro de los 30 segundos recibía 401 y, pasados los 30 s, revocaba la sesión como `REUSE_DETECTED`. La primera corrección (la mañana de ese día) aceptaba **una vez más** el token recién retirado y lo **rotaba de nuevo**.
+Una revisión demostró una carrera: el BFF vence por tiempo con T0 y reintenta de inmediato; el reintento rota T0→T1 primero (el BFF guarda T1); el original, que sigue ejecutándose, pierde la comprobación de versión,
+relee, encuentra T0 «retirado hace un momento» y rota otra vez T0→T2 retirando T1; nadie recibe T2 y el siguiente refresco con T1 es reutilización: sesión revocada y una falsa auditoría de robo.
 
-**Compromiso.** Quien tenga el token recién retirado dispone de esos 30 segundos para canjearlo, y con ello retira el par legítimo: el agente, al usar el suyo, lo encontrará retirado y la sesión
-se revocará (`REUSE_DETECTED`), de modo que el robo se detecta, pero durante la ventana el ladrón puede obtener un access token de 15 minutos. Es la misma exposición que ya tenía el token vigente. Con
-dos procesos del BFF refrescando a la vez con el mismo token, ambos tienen éxito y solo el par del segundo queda vigente, por lo que cada sesión del panel necesita afinidad a un proceso (el
-BFF ya serializa por sesión dentro de uno). La comprobación del agente (activo, con la identidad vinculada) se hace igual en el reintento.
+**Decisión del usuario (2026-10-08).** El refresco es **idempotente** con un sucesor **determinista**, sin guardar el token en claro ni cifrado. El sucesor del token de hash `H` en la sesión `S` es
+`tsr_` + base64url(HMAC-SHA256(secreto, «tasuke-session-successor-v1» ‖ NUL ‖ `S` ‖ NUL ‖ `H`)); el primer token de la sesión sigue siendo aleatorio. El secreto es una variable nueva, `AGENT_SESSION_TOKEN_SECRET` (al menos 32 bytes
+aleatorios, en hexadecimal o base64url): es obligatoria donde se sirven sesiones (hay un proveedor configurado) y el arranque falla nombrando solo la variable si falta o es corta.
+- Presentar el token **vigente** rota como siempre: el vigente pasa a ser el hash del sucesor derivado y el presentado queda retirado (con `rotatedAt`).
+- Presentar el **inmediatamente anterior** dentro de los 30 s: se **vuelve a derivar el mismo** sucesor y se devuelve con un access token nuevo; **no cambia nada en la sesión** (ni segunda rotación, ni nada retirado, ni guardado).
+  Dos peticiones con T0 (la original y el reintento, en cualquier orden, también por la relectura tras un conflicto de versión) reciben las dos T1. Nunca se bifurca la cadena.
+- Fuera de la ventana, o un token anterior al último retirado: `REUSE_DETECTED`, se revoca la sesión, como antes. Se deja de «rotar otra vez y retirar al sucesor pendiente».
 
-**Implementación.** El guardado sigue condicionado por la versión: de dos refrescos simultáneos con el mismo token gana uno, y el otro relee y encuentra su token recién retirado, que ahora se acepta (rota
-de nuevo). Nada posterior al guardado puede convertir una rotación confirmada en un error: devolver la unidad del freno por dirección es de mejor esfuerzo (si falla, se registra `address_brake_refund_failed`
-y se responde el par). El BFF reintenta **una vez** el refresco ante un error de red o un 5xx (con el mismo token, serializado por sesión); no lo reintenta ante 401, 409 ni 429.
+**Compromiso.** Quien tenga el token recién retirado es indistinguible, durante 30 s, de un reintento legítimo: recibe el mismo par que el dueño. Es la misma exposición de 30 s de antes, pero ya no hay cadena
+bifurcada: es una sola, y el primer uso del sucesor por cualquiera es la siguiente rotación, tras la cual el token anterior es reutilización. La comprobación del agente (activo, con la identidad vinculada) se repite igual en el reintento.
+
+**Rotación del secreto.** Cambiar `AGENT_SESSION_TOKEN_SECRET` no invalida ninguna sesión (los hashes guardados siguen valiendo, y los refresh tokens que el BFF conserva siguen siendo los vigentes). Solo rompe un
+reintento que estuviera en vuelo en ese instante: el sucesor derivado con el secreto nuevo ya no coincide con el guardado y esa petición recibe 401 sin revocar nada; el BFF vuelve a iniciar sesión. No hay rotación gradual de claves.
+
+**Implementación.** El guardado sigue condicionado por la versión. De dos refrescos simultáneos con el mismo token gana uno; el otro relee y encuentra su token retirado hace un momento, y responde el mismo par sin
+escribir: por eso un 409 por conflicto ya no es esperable (se declara, y el BFF no lo reintenta). Nada posterior al guardado puede convertir una rotación confirmada en un error: devolver la unidad del freno por
+dirección es de mejor esfuerzo (si falla se registra `address_brake_refund_failed` y se responde el par). El BFF reintenta **una vez** el refresco ante un error de red o un 5xx, con el mismo token y serializado por
+sesión; no lo reintenta ante 401, 409 ni 429, y un retraso mínimo antes del reintento no hace falta. Con dos procesos del BFF refrescando a la vez ambos reciben el mismo par, así que ya no se necesita afinidad por la carrera.

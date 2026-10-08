@@ -198,10 +198,12 @@ person. Rules:
 `POST /v1/auth/sessions` (same body and admission as the exchange; 201), `POST /v1/auth/sessions/refresh` (200, a new access token AND a new refresh token) and
 `POST /v1/auth/sessions/revocation` (204, the logout). The exchange is unchanged. Servers only: the refresh token never reaches a browser.
 - Refresh token: `tsr_` + 256 random bits (base64url), only its SHA-256 is stored (`agent_sessions`, aggregate `AgentSession`); never in a log, event, audit entry or span.
-- Rotation is a version-checked save, so of two refreshes with the same token one wins and the other re-reads. A RETIRED token coming back revokes the whole session (`REUSE_DETECTED`) except the
-  JUST-retired one (the immediate predecessor of the current token): within 30 s of its rotation (`REFRESH_GRACE_SECONDS`) it is accepted ONCE more (R4, ADR-0040 amendment), because the answer of a refresh
-  can be lost and the caller only holds the token it used. That retry rotates again (fresh pair, `rotatedAt` cleared) and retires the successor nobody received; after it no retired token is accepted until the
-  next rotation. Older retired tokens (last 100 kept) are reuse; beyond that, unknown. Nothing after the committed save may fail the response (the address-brake refund is best effort).
+- Rotation is a version-checked save. The successor of a token is DERIVED, not random: `tsr_` + base64url(HMAC-SHA256(`AGENT_SESSION_TOKEN_SECRET`, "tasuke-session-successor-v1" NUL sessionId NUL hash of the
+  presented token)); only the first token of a session is random. A RETIRED token coming back revokes the whole session (`REUSE_DETECTED`) except the JUST-retired one (the immediate predecessor of the current
+  token): within 30 s of its rotation (`REFRESH_GRACE_SECONDS`) it is a repetition of a refresh whose answer was lost, or a slow original finishing after its retry, and gets the SAME successor with a fresh access
+  token; the session does not change (no second rotation, no save), so the chain never forks. A holder of that token gets the owner's pair for 30 s (accepted trade-off). Older retired tokens (last 100 kept)
+  are reuse; beyond that, unknown. Changing the secret only breaks a retry in flight (401, nothing revoked). The secret is required where sessions are served (a provider is configured). Nothing after the
+  committed save may fail the response (the address-brake refund is best effort). A 409 on refresh is declared but not expected, and the BFF never repeats it.
 - Expiry: absolute `AGENT_SESSION_MAX_SECONDS` (36000) from opening, idle `AGENT_SESSION_IDLE_SECONDS` (7200) from the last refresh. A state, not an event; documents are purged by a TTL index.
 - Every refresh re-checks the agent is ACTIVE and still holds the identity (provider + subject) that opened the session, else it revokes (`AGENT_UNAVAILABLE`); roles are read when the
   new access token is issued (the token names the agent only). `DeactivateAgent` revokes all the agent's sessions in its unit of work (`AGENT_DEACTIVATED`).

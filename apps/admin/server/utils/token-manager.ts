@@ -60,8 +60,8 @@ export function createTokenManager(deps: TokenManagerDeps) {
 
   /**
    * One call to the API, repeated ONCE with the same refresh token when it may have succeeded without the answer reaching us: no answer at all (a timeout, a dropped connection) or a 5xx.
-   * The API accepts the token it just retired once more inside its grace window (R4, amending ADR-0040), so the repeat gets a fresh pair; before that, the token was lost with the answer.
-   * A 401 ends the session, a 429 says wait and a 409 is the API's own race: none of them is repeated.
+   * The repetition is safe (R4 revised, ADR-0040, second modification): the API derives the successor of a token from a server secret, so inside its 30 second grace window the same token
+   * gets the same pair back, even when the first call is still running and commits after the retry. A 401 ends the session, a 429 says wait, and a 409 (not expected) is not repeated.
    */
   async function callWithOneRetry(from: SessionTokens, clientAddress: string | undefined): Promise<AgentSession> {
     try {

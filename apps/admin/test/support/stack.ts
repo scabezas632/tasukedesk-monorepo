@@ -82,6 +82,7 @@ export async function startStack(): Promise<Stack> {
         AGENT_IDENTITY_PROVIDERS: JSON.stringify([{ name: agent.provider, issuer: urls.idp, jwksUri: `${urls.idp}/.well-known/jwks.json`, audience: 'tasuke-agent' }]),
         AGENT_TOKEN_SIGNING_KEY: signingKey,
         AGENT_TOKEN_KEY_ID: 'e2e-key',
+        AGENT_SESSION_TOKEN_SECRET: randomBytes(32).toString('hex'), // required where sessions are served: the successor of a refresh token is derived from it
         BOOTSTRAP_ADMIN_PROVIDER: agent.provider,
         BOOTSTRAP_ADMIN_SUBJECT: agent.subject,
         BOOTSTRAP_ADMIN_NAME: agent.displayName,

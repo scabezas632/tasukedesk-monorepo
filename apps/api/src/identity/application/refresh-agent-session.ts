@@ -27,9 +27,10 @@ const MAX_ROUNDS = 3;
  * reason for the log only): the caller cannot tell an unknown token from a retired, expired or revoked one.
  *
  * Order of the checks: the shape of the token (no lookup for garbage), the session of its hash, the budget of that session, then what the token is for the session
- * (`AgentSession.verdictFor`). A retired token outside the grace window revokes the whole session (theft). The token retired a moment ago, and only that one, is accepted once more
- * inside the window (R4, amending ADR-0040): the answer of a refresh can be lost, and its caller retries with the token it used; it gets a fresh pair and the successor nobody received is
- * retired. A current token or that one is then checked against the agent: it must still be ACTIVE and still hold the identity that opened the session, otherwise the session is revoked. The roles are those of the moment (the access token names the
+ * (`AgentSession.verdictFor`). A retired token outside the grace window revokes the whole session (theft). The token retired a moment ago, and only that one, is the retry of a refresh
+ * whose answer was lost, or a slow original that finishes after its retry (R4 revised, ADR-0040, second modification): the successor of a token is derived from a server secret, so it is
+ * answered with the same successor and a fresh access token, and the session does not change. A current token or that one is then checked against the agent: it must still be ACTIVE and
+ * still hold the identity that opened the session, otherwise the session is revoked. The roles are those of the moment (the access token names the
  * agent only, and the guard loads the rest per request). Expiry is a state, not an event, and a refresh is not audited: the trail has the start and the end of a session.
  */
 export class RefreshAgentSession {
@@ -76,15 +77,23 @@ export class RefreshAgentSession {
       case 'REUSED':
         return this.revokeAndRefuse(session, SessionRevocationReason.REUSE_DETECTED, 'SESSION_REUSED', ctx);
       case 'REFRESHABLE':
-      case 'ROTATED_RECENTLY': // a retry of a refresh whose answer was lost (R4): the same checks, and the session rotates again
+      case 'ROTATED_RECENTLY':
         break;
     }
     const { provider, subject, agentId } = session.toSnapshot();
     const access = await this.agents.findActive(provider, subject);
     if (access.isNone() || access.unwrap().agentId !== agentId) return this.revokeAndRefuse(session, SessionRevocationReason.AGENT_UNAVAILABLE, 'AGENT_UNAVAILABLE', ctx, provider);
-    const next = this.tokens.generate();
+    // The successor is DERIVED from the token that was presented (never drawn at random): the same token always yields the same successor, so repeating a refresh cannot fork the chain.
+    const next = this.tokens.successorOf(session.id, hash);
+    if (verdict === 'ROTATED_RECENTLY') {
+      // A repetition (the answer was lost, or a slow original finishing after its retry) inside the grace window: the session already holds the successor. Nothing changes and nothing is saved.
+      const confirmed = session.confirmGraceReplay(hash, next.hash, ctx.now);
+      if (confirmed.isErr()) return Err(new AuthenticationFailedError('SESSION_INVALID')); // the current token is not that successor (the secret changed since): only this retry is lost
+      const replayed = await (this.issuer as AgentTokenIssuer).issue(agentId);
+      return Ok({ accessToken: replayed.accessToken, expiresIn: replayed.expiresIn, refreshToken: next.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+    }
     const rotated = session.rotate(hash, next.hash, this.policy, ctx);
-    if (rotated.isErr()) return Err(new AuthenticationFailedError('SESSION_INVALID')); // cannot happen: the verdict allowed a rotation a moment ago with the same clock reading
+    if (rotated.isErr()) return Err(new AuthenticationFailedError('SESSION_INVALID')); // cannot happen: the verdict was REFRESHABLE a moment ago with the same clock reading
     const issued = await (this.issuer as AgentTokenIssuer).issue(agentId);
     const saved = await this.sessions.save(session);
     if (saved.isErr()) return saved.unwrapErr();
