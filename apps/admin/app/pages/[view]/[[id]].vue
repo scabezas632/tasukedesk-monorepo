@@ -9,7 +9,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { isView } from '../../utils/navigation';
-import { neighbour, queueKey } from '../../utils/queue';
+import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
@@ -75,9 +75,8 @@ watch([selectedId, ids], () => {
 
 async function go(direction: 'next' | 'previous'): Promise<void> {
   if (view.value === undefined) return;
-  if (direction === 'next' && position.value === ids.value.length - 1) await store.value?.loadMore();
-  const target = neighbour(ids.value, selectedId.value, direction === 'next' ? 1 : -1);
-  if (target === undefined || target === selectedId.value) return;
+  const target = await stepTarget(direction, () => ids.value, selectedId.value, () => store.value?.loadMore() ?? Promise.resolve());
+  if (target === undefined) return;
   focusedId.value = target;
   await router.replace({ path: `/${view.value}/${target}`, query: route.query });
 }

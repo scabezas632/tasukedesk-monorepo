@@ -5,6 +5,17 @@ export function neighbour(ids: readonly string[], current: string | undefined, d
   return ids[index + delta];
 }
 
+/**
+ * The ticket to open when the agent goes to the next or the previous one. On the last ticket of what is loaded, "next" is on the following page: it is loaded first, and `ids` is read again
+ * after, because loading adds to it. A page that cannot be loaded (the list says so itself) leaves the agent where they are: no target. `loadMore` is the list's, which does nothing when there
+ * is no next page.
+ */
+export async function stepTarget(direction: 'next' | 'previous', ids: () => readonly string[], current: string | undefined, loadMore: () => Promise<void>): Promise<string | undefined> {
+  if (direction === 'next' && current !== undefined && ids().indexOf(current) === ids().length - 1) await loadMore();
+  const target = neighbour(ids(), current, direction === 'next' ? 1 : -1);
+  return target === current ? undefined : target;
+}
+
 export type QueueKey = 'next' | 'previous' | 'close';
 
 interface KeyLike {

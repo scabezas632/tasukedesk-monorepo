@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { neighbour, queueKey } from '../queue';
+import { describe, expect, it, vi } from 'vitest';
+import { neighbour, queueKey, stepTarget } from '../queue';
 
 describe('the neighbour of a ticket in the queue', () => {
   const ids = ['a', 'b', 'c'];
@@ -51,5 +51,48 @@ describe('the keys of the queue', () => {
 
   it('lets a field keep its own Escape', () => {
     expect(queueKey(key('Escape', { target: { tagName: 'INPUT' } }))).toBeUndefined();
+  });
+});
+
+// The next ticket at the end of the loaded page is on the next page: loading it is part of going there, and a page that cannot be loaded leaves the agent where they are.
+describe('stepping to the next or the previous ticket', () => {
+  const queue = (initial: string[], more: string[] = [], failing = false) => {
+    let ids = initial;
+    const loadMore = vi.fn(() => {
+      if (!failing) ids = [...ids, ...more];
+      return Promise.resolve();
+    });
+    return { ids: () => ids, loadMore };
+  };
+
+  it('goes to the neighbour without loading anything in the middle of the page', async () => {
+    const q = queue(['a', 'b', 'c'], ['d']);
+    expect(await stepTarget('next', q.ids, 'a', q.loadMore)).toBe('b');
+    expect(await stepTarget('previous', q.ids, 'b', q.loadMore)).toBe('a');
+    expect(q.loadMore).not.toHaveBeenCalled();
+  });
+
+  it('loads the next page when the agent is on the last ticket, and goes to the first of it', async () => {
+    const q = queue(['a', 'b'], ['c', 'd']);
+    expect(await stepTarget('next', q.ids, 'b', q.loadMore)).toBe('c');
+    expect(q.loadMore).toHaveBeenCalledOnce();
+  });
+
+  it('stays put when the next page cannot be loaded, and at the very end of the queue', async () => {
+    const failing = queue(['a', 'b'], ['c'], true);
+    expect(await stepTarget('next', failing.ids, 'b', failing.loadMore)).toBeUndefined();
+    const end = queue(['a', 'b']);
+    expect(await stepTarget('next', end.ids, 'b', end.loadMore)).toBeUndefined();
+  });
+
+  it('never loads for the previous ticket, and stops at the first one', async () => {
+    const q = queue(['a', 'b'], ['c']);
+    expect(await stepTarget('previous', q.ids, 'a', q.loadMore)).toBeUndefined();
+    expect(q.loadMore).not.toHaveBeenCalled();
+  });
+
+  it('does not go anywhere when it is already on the target (nothing selected and an empty queue)', async () => {
+    const q = queue([]);
+    expect(await stepTarget('next', q.ids, undefined, q.loadMore)).toBeUndefined();
   });
 });
