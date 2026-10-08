@@ -15,6 +15,8 @@ const search = useTemplateRef<HTMLInputElement>('search');
 const trigger = useTemplateRef<HTMLButtonElement>('trigger');
 
 const current = computed(() => props.products.find((product) => product.id === props.current));
+/** What the block says: the product in use, or the platform on the screens that belong to no product. */
+const name = computed(() => current.value?.name ?? t('shell.switcher.platform'));
 const found = computed(() => searchProducts(props.products, query.value));
 
 const root = useTemplateRef<HTMLElement>('root');
@@ -62,7 +64,7 @@ function choose(id: string): void {
       v-if="products.length < 2"
       class="switcher__single"
     >
-      <span class="switcher__name">{{ current?.name }}</span>
+      <span class="switcher__name">{{ name }}</span>
     </p>
     <template v-else>
       <button
@@ -72,14 +74,14 @@ function choose(id: string): void {
         data-part="trigger"
         aria-haspopup="listbox"
         :aria-expanded="open ? 'true' : 'false'"
-        :aria-label="t('shell.switcher.label', { product: current?.name ?? '' })"
+        :aria-label="t('shell.switcher.label', { product: name })"
         @click="toggle"
       >
         <UiIcon
           name="swap"
           :size="16"
         />
-        <span class="switcher__name">{{ current?.name }}</span>
+        <span class="switcher__name">{{ name }}</span>
         <span class="switcher__change">{{ t('shell.switcher.change') }}</span>
         <UiIcon
           name="chevron-down"

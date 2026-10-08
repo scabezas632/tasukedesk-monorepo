@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
+import es from '../../../../i18n/locales/es.json';
 import ProductSwitcher from '../ProductSwitcher.vue';
 
 const products = [
@@ -63,6 +64,14 @@ describe('the product switcher', () => {
     const wrapper = mount(ProductSwitcher, { props: { products: [products[0]!], current: 'p1' } });
     expect(wrapper.find('button').exists()).toBe(false);
     expect(wrapper.text()).toContain('iBuilder');
+  });
+
+  it('names the platform instead of leaving an empty block when no product is in use', () => {
+    const single = mount(ProductSwitcher, { props: { products: [products[0]!], current: '' } });
+    expect(single.get('.switcher__name').text()).toBe(es.shell.switcher.platform);
+    const several = make('');
+    expect(several.get('[data-part="trigger"]').text()).toContain(es.shell.switcher.platform);
+    several.unmount();
   });
 
   it('closes when the pointer goes down outside of it, and when Escape is pressed anywhere', async () => {
