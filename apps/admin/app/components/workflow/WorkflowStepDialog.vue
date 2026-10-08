@@ -9,8 +9,8 @@ import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * The form of one step of the workflow: where it leads, who can take it (minimum role, only the assignee, members of some teams) and what must hold (no open escalations). Adding chooses the
- * target among the active statuses the origin has no step to yet; editing keeps the target. A step that leads to a SOLVED status needs the validator (golden rule 6): choosing such a target
- * checks it and says it is required. It can still be unchecked: the draft then flags the step before publishing, and the API refuses it if it ever got there. The form only builds the step.
+ * target among the active statuses the origin has no step to yet; editing keeps the target. A step that leads to a SOLVED status needs the validator (golden rule 6): the box is checked and
+ * disabled, with the reason, and the step is always built with it (even one loaded without it). The form only builds the step; the draft still flags a loaded graph the API would refuse.
  */
 const props = defineProps<{
   open: boolean;
@@ -54,10 +54,8 @@ watch(
   { immediate: true },
 );
 
-// Choosing a way into a SOLVED status checks the validator it needs.
-watch(required, (now) => {
-  if (now && props.edge === undefined) validator.value = true;
-});
+// A way into a SOLVED status always carries the validator; the user's own choice comes back when the target stops being one.
+const validatorChecked = computed(() => required.value || validator.value);
 
 const teamChecked = (id: string): boolean => teamIds.value.includes(id);
 function toggleTeam(id: string, checked: boolean): void {
@@ -77,7 +75,7 @@ function submit(): void {
       minimumRole: role.value === '' ? null : (role.value as Role),
       assigneeOnly: assigneeOnly.value,
       teamIds: teamIds.value,
-      validators: validator.value ? [NO_OPEN_ESCALATIONS] : [],
+      validators: validatorChecked.value ? [NO_OPEN_ESCALATIONS] : [],
     }),
   );
 }
@@ -153,9 +151,11 @@ function submit(): void {
     </fieldset>
     <div class="step__validator">
       <UiCheckbox
-        v-model="validator"
+        :model-value="validatorChecked"
+        :disabled="required"
         data-part="validator"
         :label="t('config.workflow.step.validator')"
+        @update:model-value="(checked) => (validator = checked)"
       />
       <p
         class="cfg-muted"

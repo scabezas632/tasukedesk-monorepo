@@ -548,7 +548,7 @@
         "validatorHint": "El ticket no podrá dar este paso mientras tenga derivaciones abiertas.",
         "submitAdd": "Añadir paso",
         "submitEdit": "Guardar paso",
-        "validatorRequired": "Es obligatorio para llegar a un estado Resuelto: sin él, el flujo no se puede publicar."
+        "validatorRequired": "Obligatorio para los estados Resueltos: un ticket no puede resolverse con derivaciones abiertas."
       },
       "compare": {
         "left": "Versión de la izquierda",

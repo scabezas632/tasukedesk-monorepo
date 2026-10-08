@@ -52,6 +52,12 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
 - Agregado `Escalation` (con instantánea del nivel): derivar, tomar, solicitar información, resolver, redirigir,
   devolver, vincular varios tickets. Se operan **en el panel y en Slack** (ADR-0037).
 - Sincronización con estados del ticket; validador de `SOLVED`.
+- Resolver un ticket con derivaciones abiertas desde el panel: cuando un agente mueve el ticket a un estado
+  `SOLVED` y quedan derivaciones abiertas, el panel muestra un aviso y ofrece, detrás de una casilla de
+  confirmación explícita previa al botón de la acción, cerrar primero las derivaciones abiertas y luego resolver
+  el ticket. Requiere un ADR que decida quién puede cerrar la derivación de otro equipo, el motivo de cierre, el
+  aviso al equipo derivado y la auditoría. La regla de oro 6 no cambia: las derivaciones se cierran antes de
+  resolver.
 - Canales de Slack por equipo; App Home.
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
   `ReplyToCustomer` (ADR-0003).

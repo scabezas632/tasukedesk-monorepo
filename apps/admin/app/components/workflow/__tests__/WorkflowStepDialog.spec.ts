@@ -57,19 +57,26 @@ describe('adding a step', () => {
     wrapper.unmount();
   });
 
-  it('checks the validator by itself when the step leads to a SOLVED status, says it is required, and lets it be unchecked so the draft can flag it', async () => {
+  it('forces the validator when the step leads to a SOLVED status: checked, disabled, and saved with it', async () => {
     const wrapper = open();
     await wrapper.get('[data-part="target"] select').setValue('done');
     const box = wrapper.get('[data-part="validator"] input');
     expect((box.element as HTMLInputElement).checked).toBe(true);
+    expect((box.element as HTMLInputElement).disabled).toBe(true);
     expect(wrapper.get('[data-part="validator-note"]').text()).toBe(es.config.workflow.step.validatorRequired);
+    await box.trigger('change'); // a disabled box cannot be unticked, whatever the event says
     expect((await save(wrapper))?.validators).toEqual(['NO_OPEN_ESCALATIONS']);
     wrapper.unmount();
-    const unchecked = open();
-    await unchecked.get('[data-part="target"] select').setValue('done');
-    await unchecked.get('[data-part="validator"] input').setValue(false);
-    expect((await save(unchecked))?.validators).toEqual([]);
-    unchecked.unmount();
+  });
+
+  it('frees the validator again when the target is not a SOLVED status', async () => {
+    const wrapper = open();
+    await wrapper.get('[data-part="target"] select').setValue('done');
+    await wrapper.get('[data-part="target"] select').setValue('wait');
+    const box = wrapper.get('[data-part="validator"] input');
+    expect((box.element as HTMLInputElement).disabled).toBe(false);
+    expect((box.element as HTMLInputElement).checked).toBe(false);
+    wrapper.unmount();
   });
 
   it('leaves the validator unchecked for any other target, with its explanation', async () => {
@@ -115,6 +122,15 @@ describe('editing a step', () => {
     await wrapper.get('[data-part="role"] select').setValue('');
     await wrapper.get('[data-team="t2"] input').setValue(false);
     expect(await save(wrapper)).toEqual(edgeOf({ fromStatusId: 'prog', toStatusId: 'done', assigneeOnly: true, validators: ['NO_OPEN_ESCALATIONS'] }));
+    wrapper.unmount();
+  });
+
+  it('forces the validator on a step into a SOLVED status that was loaded without it', async () => {
+    const wrapper = open({ edge: edgeOf({ fromStatusId: 'prog', toStatusId: 'done' }) });
+    const box = wrapper.get('[data-part="validator"] input').element as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(true);
+    expect((await save(wrapper))?.validators).toEqual(['NO_OPEN_ESCALATIONS']);
     wrapper.unmount();
   });
 

@@ -548,7 +548,7 @@
         "validatorHint": "The ticket cannot take this step while it has open escalations.",
         "submitAdd": "Add step",
         "submitEdit": "Save step",
-        "validatorRequired": "It is required to reach a Solved status: without it the workflow cannot be published."
+        "validatorRequired": "Required for solved statuses: a ticket cannot be solved while it has open escalations."
       },
       "compare": {
         "left": "Left version",

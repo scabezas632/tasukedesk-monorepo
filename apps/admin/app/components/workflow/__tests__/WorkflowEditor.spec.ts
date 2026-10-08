@@ -103,12 +103,10 @@ describe('changing the draft', () => {
 });
 
 describe('what the API would refuse, said before publishing', () => {
-  it('flags a way into a SOLVED status without the validator, on the step and in the list, and does not publish it', async () => {
+  it('flags a way into a SOLVED status loaded without the validator, on the step and in the list, and does not publish it', async () => {
+    // The form can no longer build such a step; a graph loaded from data can still hold one, and the API would refuse it.
     const { wrapper, calls } = await open([version(1, [transition('new', 'prog'), transition('prog', 'done')])]);
-    await edge(wrapper, 'new>prog').get('[data-part="remove-step"]').trigger('click');
-    await edge(wrapper, 'prog>done').get('[data-part="edit-step"]').trigger('click'); // any change makes something to publish
-    await dialogOf(wrapper).get('[data-part="role"] select').setValue('AGENT');
-    await dialogOf(wrapper).get('form').trigger('submit');
+    await edge(wrapper, 'new>prog').get('[data-part="remove-step"]').trigger('click'); // any change makes something to publish
     expect(wrapper.get('[data-issue="SOLVED_NEEDS_VALIDATOR"]').text()).toBe('El paso de En progreso a Resuelto lleva a un estado Resuelto y debe exigir que no haya derivaciones abiertas.');
     expect(edge(wrapper, 'prog>done').get('[data-part="flagged"]').text()).toBe(es.config.workflow.editor.flagged);
     expect(publishButton(wrapper).attributes('aria-disabled')).toBe('true');

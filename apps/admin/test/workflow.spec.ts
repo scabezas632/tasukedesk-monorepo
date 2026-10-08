@@ -121,33 +121,25 @@ test.describe('the workflow of a product', () => {
     expect(latest.transitions).toContainEqual(expect.objectContaining({ fromStatusId: named('Esperando cliente'), toStatusId: named('Cerrado') }));
   });
 
-  test('a way into Resuelto without the open-escalations check is flagged before publishing, and cannot be published', async ({ page }) => {
+  test('a way into Resuelto always requires the open-escalations check: it is ticked, disabled and explained, and the published step carries it', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await openEditor(page);
 
     const form = await addStep(page, 'Nuevo', 'Resuelto');
-    await expect(form.getByLabel(message('config.workflow.step.validator'))).toBeChecked(); // chosen for the administrator
-    await form.getByLabel(message('config.workflow.step.validator')).uncheck();
+    const validator = form.getByLabel(message('config.workflow.step.validator'));
+    await expect(validator).toBeChecked();
+    await expect(validator).toBeDisabled();
+    await expect(form.locator('[data-part="validator-note"]')).toHaveText(message('config.workflow.step.validatorRequired'));
     await form.getByRole('button', { name: message('config.workflow.step.submitAdd') }).click();
 
-    const problems = page.locator('[data-part="problems"]');
-    await expect(problems).toBeVisible();
-    await expect(problems.locator('[data-issue="SOLVED_NEEDS_VALIDATOR"]')).toHaveText('El paso de Nuevo a Resuelto lleva a un estado Resuelto y debe exigir que no haya derivaciones abiertas.');
-    await expect(page.locator('li[data-edge] [data-part="flagged"]')).toHaveText(message('config.workflow.editor.flagged'));
-    await expect(publishButton(page)).toHaveAttribute('aria-disabled', 'true');
-    await expect(publishButton(page)).toContainText(message('config.workflow.editor.blockedReason'));
-    await publishButton(page).click({ force: true });
-    expect((await world.asAgent.workflowsList(world.productId)).items.map((v) => v.number)).toEqual([1]);
-
-    await test.step('checking it again clears the problem and allows publishing', async () => {
-      await page.getByRole('button', { name: message('config.workflow.editor.editStepOf', { from: 'Nuevo', to: 'Resuelto' }) }).click();
-      await dialog(page).getByLabel(message('config.workflow.step.validator')).check();
-      await dialog(page).getByRole('button', { name: message('config.workflow.step.submitEdit') }).click();
-      await expect(problems).toBeHidden();
-      await publishButton(page).click();
-      await expect(toast(page, 'config.toast.workflowPublished', { number: '2' })).toBeVisible();
-    });
+    await expect(page.locator('[data-part="problems"]')).toBeHidden();
+    await publishButton(page).click();
+    await expect(toast(page, 'config.toast.workflowPublished', { number: '2' })).toBeVisible();
+    const catalog = await world.asAgent.statusesRead(world.productId);
+    const named = (name: string): string => catalog.statuses.find((status) => status.name === name)!.id;
+    const latest = await world.asAgent.workflowsRead(world.productId, '2');
+    expect(latest.transitions).toContainEqual(expect.objectContaining({ fromStatusId: named('Nuevo'), toStatusId: named('Resuelto'), validators: ['NO_OPEN_ESCALATIONS'] }));
   });
 
   test('is usable on a phone: the versions, the editor and the comparison reflow and nothing scrolls sideways', async ({ page }) => {

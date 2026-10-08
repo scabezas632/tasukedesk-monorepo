@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 
-defineProps<{ label: string; modelValue: boolean; value?: string }>();
+defineProps<{ label: string; modelValue: boolean; value?: string; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 const id = useId();
 </script>
@@ -13,6 +13,7 @@ const id = useId();
       type="checkbox"
       :checked="modelValue"
       :value="value"
+      :disabled="disabled || undefined"
       @change="emit('update:modelValue', ($event.target as HTMLInputElement).checked)"
     >
     <label :for="id">{{ label }}</label>
