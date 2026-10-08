@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
+import { afterEach, describe, expect, it } from 'vitest';
 import { capabilitiesOf } from '../../../utils/ticket-capabilities';
 import TicketActions from '../TicketActions.vue';
+import en from '../../../../i18n/locales/en.json';
+import { setLocale } from '../../../test-support/setup';
 import { NOW, ticket } from './fixtures';
 
 const me = { kind: 'AGENT' as const, id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' as const }], teamIds: ['team1'] };
@@ -83,7 +86,9 @@ describe('the assignee', () => {
   });
 
   it('is not offered again to who already has the ticket', () => {
-    expect(actions({ assigneeId: 'a1' }).find('[data-part="take"]').exists()).toBe(false);
+    const wrapper = actions({ assigneeId: 'a1' });
+    expect(wrapper.find('[data-part="take"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it('is chosen from the members when the agent can give the ticket to anyone', async () => {
@@ -128,7 +133,9 @@ describe('discarding', () => {
   });
 
   it('is not offered on a ticket that is already past new', () => {
-    expect(actions({ statusCategory: 'OPEN' }).find('[data-part="discard"]').exists()).toBe(false);
+    const wrapper = actions({ statusCategory: 'OPEN' });
+    expect(wrapper.find('[data-part="discard"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 });
 
@@ -145,6 +152,24 @@ describe('restoring', () => {
   });
 
   it('is not offered once the window is over: the API would refuse it', () => {
-    expect(actions(discarded('2026-08-01T09:00:00.000Z')).find('[data-part="restore"]').exists()).toBe(false);
+    const wrapper = actions(discarded('2026-08-01T09:00:00.000Z'));
+    expect(wrapper.find('[data-part="restore"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('the discard reasons', () => {
+  afterEach(() => setLocale('es'));
+
+  it('follow the language when it changes while the actions are on screen', async () => {
+    const wrapper = actions({ statusCategory: 'NEW' });
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    const labels = () => wrapper.findAll('dialog select option').map((o) => o.text());
+    const spanish = labels();
+    setLocale('en');
+    await nextTick();
+    expect(labels()).not.toEqual(spanish);
+    expect(labels()).toEqual(expect.arrayContaining(Object.values(en.tickets.discard.reason)));
+    wrapper.unmount();
   });
 });

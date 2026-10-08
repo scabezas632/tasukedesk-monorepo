@@ -36,7 +36,8 @@ const { t, te } = useI18n();
 
 const discarding = ref(false);
 const reason = ref('');
-const reasonOptions = (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) }));
+/** Computed, so the labels follow the language when the agent switches it with the dialog's parent still mounted. */
+const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
 const takeTarget = computed(() => (props.assignTargets.length === 1 && props.assignTargets[0]?.id !== props.ticket.assigneeId ? props.assignTargets[0] : undefined));
 
