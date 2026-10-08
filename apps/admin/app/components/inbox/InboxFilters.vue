@@ -204,9 +204,11 @@ const all = (key: string) => t(key);
   align-items: end;
   gap: var(--space-3);
   flex: 2 1 18rem;
+  min-width: 0;
 }
 
 .filters__number {
+  min-width: 0;
   flex: 1 1 14rem;
   display: grid;
   gap: var(--space-1);
@@ -224,6 +226,7 @@ const all = (key: string) => t(key);
 
 .filters__input {
   flex: 1;
+  width: 100%; /* a text field's own width would set the minimum of the whole row: a phone is 320 px */
   min-width: 0;
   min-height: var(--tap);
   padding: var(--space-2) var(--space-3);

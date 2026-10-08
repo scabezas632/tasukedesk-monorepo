@@ -55,6 +55,13 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="category"]').text()).toBe('Abierto');
   });
 
+  it('says the category once when the status is called like it', () => {
+    const named = createLookup({ defaultNewStatusId: 's1', statuses: [{ id: 's1', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [], companies: [] });
+    const wrapper = mount(TicketRow, { props: { item: item({ statusCategory: 'NEW' }), lookup: named, now: NOW, selected: false, to: '/inbox/tk1' }, global: { stubs: { NuxtLink } }, attachTo: document.createElement('tbody') });
+    expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
+    expect(wrapper.find('[data-part="category"]').exists()).toBe(false);
+  });
+
   it('shows the subject, and the start of the first message under it', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="subject"]').text()).toBe('No puedo entrar al panel');

@@ -16,6 +16,7 @@ const { t } = useI18n();
 const status = computed(() => props.lookup.status(props.item.statusId));
 const assignee = computed(() => props.lookup.agent(props.item.assigneeId));
 const company = computed(() => props.lookup.companyName(props.item.contact.companyId));
+const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
 const contact = computed(() => (company.value === undefined ? props.item.contact.displayName : `${props.item.contact.displayName} · ${company.value}`));
 </script>
 
@@ -45,9 +46,10 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
         data-part="status"
       >{{ status?.name ?? '—' }}</span>
       <span
+        v-if="status?.name !== categoryText"
         class="row__category"
         data-part="category"
-      >{{ t(`tickets.category.${item.statusCategory}`) }}</span>
+      >{{ categoryText }}</span>
     </td>
     <td class="row__summary" role="cell">
       <span
@@ -69,7 +71,11 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
       />
     </td>
     <td class="row__people" role="cell">
-      <span data-part="contact">{{ contact }}</span>
+      <span
+        class="row__contact"
+        data-part="contact"
+        :title="contact"
+      >{{ contact }}</span>
       <span
         class="row__topic"
         data-part="topic"
@@ -117,6 +123,7 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
 
 .row__number {
   display: block;
+  white-space: nowrap;
   font-weight: 700;
   color: var(--color-ink);
   text-decoration: none;
@@ -180,6 +187,14 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
 
 .row__people {
   font-size: var(--text-sm);
+}
+
+.row__contact,
+.row__topic {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row__topic {
