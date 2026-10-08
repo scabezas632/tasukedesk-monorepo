@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber } from '../ticket-query';
+
+const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+
+describe('the filters of the inbox in the address', () => {
+  it('reads what the address says, and the defaults when it says nothing', () => {
+    expect(filtersFromRoute({})).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ status: 'OPEN', assignee: 'me', priority: 'URGENT', topic: ID, team: ID, sort: 'priority', q: 'IBU-1042' })).toEqual({
+      status: 'OPEN',
+      assignee: 'me',
+      priority: 'URGENT',
+      topicId: ID,
+      teamId: ID,
+      sort: 'priority',
+      number: 'IBU-1042',
+    });
+  });
+
+  it('ignores a value it does not know instead of passing it on', () => {
+    expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ status: ['OPEN', 'NEW'] })).toEqual(DEFAULT_FILTERS);
+  });
+
+  it('writes only what differs from the defaults, so the address stays short and the inbox has one address', () => {
+    expect(filtersToRoute(DEFAULT_FILTERS)).toEqual({});
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, status: 'OPEN', sort: 'oldest', number: 'IBU-7' })).toEqual({ status: 'OPEN', sort: 'oldest', q: 'IBU-7' });
+  });
+
+  it('knows whether any filter is on, the sort not being a filter', () => {
+    expect(hasFilters(DEFAULT_FILTERS)).toBe(false);
+    expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'priority' })).toBe(false);
+    expect(hasFilters({ ...DEFAULT_FILTERS, topicId: ID })).toBe(true);
+  });
+});
+
+describe('the request to the BFF for a view', () => {
+  const productId = ID;
+
+  it('asks for the product in use, newest first, a page at a time', () => {
+    expect(listParams('inbox', DEFAULT_FILTERS, productId)).toEqual({ productId, sort: 'newest', limit: 30 });
+  });
+
+  it('turns every filter into the parameter the API knows', () => {
+    const filters = { ...DEFAULT_FILTERS, status: 'OPEN' as const, assignee: ID, priority: 'HIGH' as const, topicId: ID, teamId: ID, sort: 'priority' as const, number: 'IBU-1' };
+    expect(listParams('inbox', filters, productId, 'next')).toEqual({ productId, statusCategory: 'OPEN', assignee: ID, priority: 'HIGH', topicId: ID, ownerTeamId: ID, sort: 'priority', number: 'IBU-1', limit: 30, cursor: 'next' });
+  });
+
+  it('fixes the assignee in the views that are about it, whatever the filter says', () => {
+    const filters = { ...DEFAULT_FILTERS, assignee: ID };
+    expect(listParams('assigned', filters, productId).assignee).toBe('me');
+    expect(listParams('unassigned', filters, productId).assignee).toBe('unassigned');
+  });
+
+  it('lists the discarded tickets in their own view', () => {
+    expect(listParams('discarded', DEFAULT_FILTERS, productId)).toMatchObject({ discarded: 'true' });
+    expect(listParams('inbox', DEFAULT_FILTERS, productId)).not.toHaveProperty('discarded');
+  });
+});
+
+describe('the ticket number the agent types', () => {
+  it.each([
+    ['IBU-1042', 'IBU-1042'],
+    ['ibu-1042', 'IBU-1042'],
+    ['  ibu 1042 ', 'IBU-1042'],
+    ['IBU1042', 'IBU-1042'],
+  ])('reads %j as %s', (typed, number) => {
+    expect(normalizeNumber(typed)).toBe(number);
+  });
+
+  it.each(['', '1042', 'IBU-', 'IBU-0', 'TOOLONG-1', 'IBU-1042; drop', 'IBU-12345678901234567'])('does not read %j as a number', (typed) => {
+    expect(normalizeNumber(typed)).toBeUndefined();
+  });
+});

@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createTicketListStore } from '../ticket-list-store';
+
+interface Item {
+  readonly id: string;
+}
+const page = (...ids: string[]) => ids.map((id) => ({ id }));
+
+/** A list of 5 tickets served two at a time, the way a keyset cursor serves them. */
+function server(all: string[], size = 2) {
+  const fetchPage = vi.fn((cursor?: string) => {
+    const start = cursor === undefined ? 0 : Number(cursor);
+    const end = start + size;
+    return Promise.resolve({ items: page(...all.slice(start, end)), nextCursor: end < all.length ? String(end) : null });
+  });
+  return { fetchPage, all };
+}
+
+describe('the ticket list store', () => {
+  it('loads the first page', async () => {
+    const { fetchPage } = server(['a', 'b', 'c', 'd', 'e']);
+    const store = createTicketListStore<Item>(fetchPage);
+    expect(store.state.status).toBe('idle');
+    const loading = store.load();
+    expect(store.state.status).toBe('loading');
+    await loading;
+    expect(store.state).toMatchObject({ status: 'ready', hasMore: true });
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b']);
+  });
+
+  it('adds the next page below the first, and knows when there is no more', async () => {
+    const { fetchPage } = server(['a', 'b', 'c']);
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    await store.loadMore();
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    expect(store.state.hasMore).toBe(false);
+    await store.loadMore();
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes as many pages as are on screen and swaps the rows in one go', async () => {
+    const data = ['a', 'b', 'c', 'd', 'e'];
+    const { fetchPage } = server(data);
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    await store.loadMore();
+    const before = store.state.items;
+    data.splice(0, 1, 'z'); // a ticket changed and is now first
+    await store.refresh();
+    expect(store.state.items.map((item) => item.id)).toEqual(['z', 'b', 'c', 'd']);
+    expect(store.state.items).not.toBe(before);
+    expect(store.state.hasMore).toBe(true);
+  });
+
+  it('keeps what is on screen when a refresh fails, and says so', async () => {
+    const { fetchPage } = server(['a', 'b', 'c']);
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    fetchPage.mockRejectedValueOnce(Object.assign(new Error('down'), { data: { code: 'API_UNREACHABLE' } }));
+    await store.refresh();
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(store.state.status).toBe('ready');
+    expect(store.state.refreshFailed).toBe(true);
+    await store.refresh();
+    expect(store.state.refreshFailed).toBe(false);
+  });
+
+  it('fails the first load with the error, and offers to try again', async () => {
+    const fetchPage = vi.fn().mockRejectedValueOnce(Object.assign(new Error('no'), { data: { code: 'TICKET_LIST_NOT_ALLOWED' } })).mockResolvedValueOnce({ items: page('a'), nextCursor: null });
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    expect(store.state.status).toBe('error');
+    expect(store.state.error).toMatchObject({ data: { code: 'TICKET_LIST_NOT_ALLOWED' } });
+    await store.load();
+    expect(store.state).toMatchObject({ status: 'ready', error: undefined });
+  });
+
+  it('does not start a refresh or another page while one is running', async () => {
+    const { fetchPage } = server(['a', 'b', 'c', 'd']);
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    fetchPage.mockClear();
+    await Promise.all([store.loadMore(), store.loadMore(), store.refresh()]);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the answer of a load that a newer load replaced', async () => {
+    let release: (value: { items: Item[]; nextCursor: null }) => void = () => undefined;
+    const slow = new Promise<{ items: Item[]; nextCursor: null }>((resolve) => (release = resolve));
+    const fetchPage = vi.fn().mockReturnValueOnce(slow).mockResolvedValueOnce({ items: page('new'), nextCursor: null });
+    const store = createTicketListStore<Item>(fetchPage);
+    const stale = store.load();
+    await store.load();
+    release({ items: page('old'), nextCursor: null });
+    await stale;
+    expect(store.state.items.map((item) => item.id)).toEqual(['new']);
+  });
+});

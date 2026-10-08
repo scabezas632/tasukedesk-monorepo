@@ -1,0 +1,93 @@
+import type { TicketsListParams } from '@tasuke/sdk';
+import type { View } from './navigation';
+
+export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
+export const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
+export const SORTS = ['newest', 'oldest', 'priority'] as const;
+
+export type StatusCategoryName = (typeof STATUS_CATEGORIES)[number];
+export type PriorityName = (typeof PRIORITIES)[number];
+export type Sort = (typeof SORTS)[number];
+
+/** What the filter bar holds. `assignee` is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory. */
+export interface Filters {
+  readonly status?: StatusCategoryName;
+  readonly assignee?: string;
+  readonly priority?: PriorityName;
+  readonly topicId?: string;
+  readonly teamId?: string;
+  readonly sort: Sort;
+  readonly number?: string;
+}
+
+export const DEFAULT_FILTERS: Filters = { sort: 'newest' };
+export const PAGE_SIZE = 30;
+
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** The ticket number as the API wants it (`IBU-1042`) from what the agent typed (`ibu 1042`, `IBU1042`); `undefined` when it is not one. */
+export function normalizeNumber(typed: string): string | undefined {
+  const match = /^([A-Za-z]{2,5})[\s-]*([1-9][0-9]{0,14})$/.exec(typed.trim());
+  return match === null ? undefined : `${(match[1] ?? '').toUpperCase()}-${match[2] ?? ''}`;
+}
+
+const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+const oneOf = <T extends string>(value: unknown, options: readonly T[]): T | undefined => options.find((option) => option === value);
+const id = (value: unknown): string | undefined => {
+  const candidate = text(value);
+  return candidate !== undefined && UUID.test(candidate) ? candidate : undefined;
+};
+
+/** Reads the filters from the address. A value it does not know is dropped, not passed on. */
+export function filtersFromRoute(query: Record<string, unknown>): Filters {
+  const assignee = oneOf(query.assignee, ['me', 'unassigned'] as const) ?? id(query.assignee);
+  const typedNumber = text(query.q);
+  const status = oneOf(query.status, STATUS_CATEGORIES);
+  const priority = oneOf(query.priority, PRIORITIES);
+  const topicId = id(query.topic);
+  const teamId = id(query.team);
+  const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
+  return {
+    sort: oneOf(query.sort, SORTS) ?? 'newest',
+    ...(status === undefined ? {} : { status }),
+    ...(assignee === undefined ? {} : { assignee }),
+    ...(priority === undefined ? {} : { priority }),
+    ...(topicId === undefined ? {} : { topicId }),
+    ...(teamId === undefined ? {} : { teamId }),
+    ...(number === undefined ? {} : { number }),
+  };
+}
+
+/** Writes only what differs from the defaults. */
+export function filtersToRoute(filters: Filters): Record<string, string> {
+  return {
+    ...(filters.sort === 'newest' ? {} : { sort: filters.sort }),
+    ...(filters.status === undefined ? {} : { status: filters.status }),
+    ...(filters.assignee === undefined ? {} : { assignee: filters.assignee }),
+    ...(filters.priority === undefined ? {} : { priority: filters.priority }),
+    ...(filters.topicId === undefined ? {} : { topic: filters.topicId }),
+    ...(filters.teamId === undefined ? {} : { team: filters.teamId }),
+    ...(filters.number === undefined ? {} : { q: filters.number }),
+  };
+}
+
+/** Whether any filter narrows the list. The sort is not a filter. */
+export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: 'newest' })).length > 0;
+
+/** The query of `GET /api/tickets` for a view of the queue. The views that are about the assignee fix it; the discarded view lists the discarded tickets instead. */
+export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketsListParams {
+  const assignee = view === 'assigned' ? 'me' : view === 'unassigned' ? 'unassigned' : filters.assignee;
+  return {
+    productId,
+    sort: filters.sort,
+    limit: PAGE_SIZE,
+    ...(filters.status === undefined ? {} : { statusCategory: filters.status }),
+    ...(assignee === undefined ? {} : { assignee }),
+    ...(filters.priority === undefined ? {} : { priority: filters.priority }),
+    ...(filters.topicId === undefined ? {} : { topicId: filters.topicId }),
+    ...(filters.teamId === undefined ? {} : { ownerTeamId: filters.teamId }),
+    ...(filters.number === undefined ? {} : { number: filters.number }),
+    ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
+    ...(cursor === undefined ? {} : { cursor }),
+  };
+}
