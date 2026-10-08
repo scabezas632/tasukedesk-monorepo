@@ -124,54 +124,93 @@ const { t } = useI18n();
     clip-path: inset(50%);
   }
 
+  /* Three lines a ticket: number, status and assignee; the subject (two lines at most); contact, company and topic. The band spans them all. */
   .inbox :deep(.row) {
     display: grid;
-    grid-template-columns: var(--band-width) minmax(0, 1fr);
+    grid-template-columns: var(--band-width) minmax(0, 1fr) auto;
     grid-template-areas:
-      'band ticket'
-      'band summary'
-      'band people'
-      'band assignee';
+      'band ticket assignee'
+      'band summary summary'
+      'band people people';
   }
 
   .inbox :deep(.row > td) {
     display: block;
+    min-width: 0;
+    padding: var(--space-1) var(--space-3);
   }
 
   .inbox :deep(.row__band) {
     grid-area: band;
+    padding: 0;
+  }
+
+  .inbox :deep(.row__band .band) {
+    height: 100%;
   }
 
   .inbox :deep(.row__ticket) {
     grid-area: ticket;
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
+    gap: var(--space-2);
     align-items: baseline;
+    padding-top: var(--space-2);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .inbox :deep(.row__ticket > *) {
+    display: inline;
+  }
+
+  .inbox :deep(.row__category)::before {
+    content: '· ';
+  }
+
+  .inbox :deep(.row__assignee) {
+    grid-area: assignee;
+    padding-top: var(--space-2);
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-ink-muted);
   }
 
   .inbox :deep(.row__summary) {
     grid-area: summary;
   }
 
+  /* With a subject, it alone: two lines at most. The start of the message is for the ticket that has no subject. */
+  .inbox :deep(.row__subject) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+
+  .inbox :deep(.row__subject + .row__excerpt) {
+    display: none;
+  }
+
   .inbox :deep(.row__people) {
     grid-area: people;
+    display: flex;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
   }
 
-  .inbox :deep(.row__assignee) {
-    grid-area: assignee;
-    padding-top: 0;
+  .inbox :deep(.row__contact) {
+    flex: 0 1 auto;
   }
 
-  .inbox :deep(.row > td) {
-    padding-block: var(--space-1);
+  .inbox :deep(.row__topic) {
+    flex: 0 100 auto;
+    min-width: 0;
   }
 
-  .inbox :deep(.row > td:first-of-type + td) {
-    padding-top: var(--space-3);
-  }
-
-  .inbox :deep(.row__category)::before {
+  .inbox :deep(.row__topic)::before {
     content: '· ';
   }
 }
