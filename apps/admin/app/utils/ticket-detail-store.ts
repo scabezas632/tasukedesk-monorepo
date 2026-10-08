@@ -1,0 +1,159 @@
+import { reactive } from 'vue';
+import type { AgentTicketView, MessageCreated, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
+import { problemCode } from './problem';
+import type { createTicketCache } from './ticket-cache';
+import type { PriorityName } from './ticket-query';
+import { BLOCKING_CODES } from './transitions';
+
+export type Notice = { readonly kind: 'success'; readonly key: string; readonly params?: Record<string, unknown> } | { readonly kind: 'error'; readonly code: string };
+type Api = <T>(url: string, options?: { method?: string; body?: unknown }) => Promise<T>;
+
+export interface TicketDetailDeps {
+  readonly api: Api;
+  readonly cache: ReturnType<typeof createTicketCache<AgentTicketView>>;
+  readonly notify: (notice: Notice) => void;
+  /** The ticket changed on the server: the list should be read again. */
+  readonly onChanged: () => void;
+}
+
+export interface TicketDetailState {
+  id: string | undefined;
+  ticket: AgentTicketView | undefined;
+  workflow: WorkflowVersion | undefined;
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  error: unknown;
+  workflowError: unknown;
+  /** Moves the workflow refused, by status id, with the code of the refusal. They stay blocked until the ticket changes status. */
+  blocked: Record<string, string>;
+  busy: boolean;
+}
+
+/**
+ * The ticket that is open and everything an agent does to it. Opening shows what the cache has at once and then the fresh ticket; every change asks the API through the BFF, says what
+ * happened (with the words of the API's code when it refused), reads the ticket again and tells the list. Only the priority repaints before the API answers, because it is the one
+ * change that can be taken back without a trace; the others wait for the server.
+ */
+export function createTicketDetailStore({ api, cache, notify, onChanged }: TicketDetailDeps) {
+  const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false });
+  const workflows = new Map<string, Promise<WorkflowVersion>>();
+  let generation = 0;
+
+  const setTicket = (ticket: AgentTicketView): void => {
+    if (state.ticket !== undefined && (state.ticket.statusId !== ticket.statusId || state.ticket.assigneeId !== ticket.assigneeId)) state.blocked = {}; // the conditions of a move depend on both
+    state.ticket = ticket;
+  };
+
+  async function loadWorkflow(ticket: AgentTicketView, mine: number): Promise<void> {
+    const key = `${ticket.productId}:${String(ticket.workflowVersion)}`;
+    let pending = workflows.get(key);
+    if (pending === undefined) {
+      pending = api<WorkflowVersion>(`/api/products/${ticket.productId}/workflow-versions/${String(ticket.workflowVersion)}`);
+      workflows.set(key, pending);
+      pending.catch(() => workflows.delete(key)); // a failure is not kept
+    }
+    try {
+      const workflow = await pending;
+      if (mine !== generation) return;
+      state.workflow = workflow;
+      state.workflowError = undefined;
+    } catch (error) {
+      if (mine === generation) state.workflowError = error;
+    }
+  }
+
+  async function open(id: string): Promise<void> {
+    const mine = ++generation;
+    const known = cache.peek(id);
+    state.id = id;
+    state.blocked = {};
+    state.error = undefined;
+    state.workflow = undefined;
+    state.workflowError = undefined;
+    state.ticket = known;
+    state.status = known === undefined ? 'loading' : 'ready';
+    if (known !== undefined) {
+      void loadWorkflow(known, mine);
+      cache.invalidate(id); // what was shown is only as old as the cache; the real one is asked for now
+    }
+    try {
+      const fresh = await cache.get(id);
+      if (mine !== generation) return;
+      setTicket(fresh);
+      state.status = 'ready';
+      await loadWorkflow(fresh, mine);
+    } catch (error) {
+      if (mine !== generation) return;
+      if (known === undefined) {
+        state.error = error;
+        state.status = 'error';
+      }
+    }
+  }
+
+  async function reload(id: string): Promise<void> {
+    cache.invalidate(id);
+    try {
+      const fresh = await cache.get(id);
+      if (state.id === id) setTicket(fresh);
+    } catch {
+      // The change went through; what is on screen is a little older than it looks until the next refresh.
+    }
+  }
+
+  /** Runs one change: one at a time, announced, followed by a fresh read of the ticket and of the list. */
+  async function change<T>(call: (id: string) => Promise<T>, success: (result: T) => Notice, onRefused?: (code: string) => boolean): Promise<boolean> {
+    const id = state.id;
+    if (id === undefined || state.busy) return false;
+    state.busy = true;
+    try {
+      const result = await call(id);
+      state.blocked = {}; // something changed that went through: what was refused may be allowed now
+      notify(success(result));
+      await reload(id);
+      onChanged();
+      return true;
+    } catch (error) {
+      const code = problemCode(error);
+      if (onRefused?.(code) !== true) notify({ kind: 'error', code });
+      return false;
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  const send = (id: string, path: string, method: string, body?: unknown) => api(`/api/tickets/${id}/${path}`, body === undefined ? { method } : { method, body });
+  const ok = (key: string, params?: Record<string, unknown>): Notice => (params === undefined ? { kind: 'success', key } : { kind: 'success', key, params });
+
+  async function changePriority(priority: PriorityName): Promise<void> {
+    const ticket = state.ticket;
+    if (ticket === undefined || ticket.priority === priority || state.busy) return;
+    const previous = ticket.priority;
+    state.ticket = { ...ticket, priority }; // the band repaints at once; a refusal puts it back
+    const done = await change((id) => send(id, 'priority', 'PUT', { priority }), () => ok('tickets.toast.priorityChanged'));
+    if (!done && state.ticket !== undefined && state.ticket.id === ticket.id) state.ticket = { ...state.ticket, priority: previous };
+  }
+
+  return {
+    state,
+    open,
+    addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
+    changePriority,
+    changeSubject: (subject: string | null) => change((id) => send(id, 'subject', 'PUT', { subject }), () => ok('tickets.toast.subjectChanged')),
+    assign: (agentId: string) => change((id) => send(id, 'assignee', 'PUT', { agentId }), () => ok('tickets.toast.assigned')),
+    transition: (statusId: string, statusName: string) =>
+      change(
+        (id) => send(id, 'transitions', 'POST', { statusId }),
+        () => ok('tickets.toast.moved', { status: statusName }),
+        (code) => {
+          if (!BLOCKING_CODES.has(code)) return false;
+          state.blocked = { ...state.blocked, [statusId]: code };
+          return true; // shown on the move itself, with its reason, not as a toast
+        },
+      ),
+    discard: (reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT') => change((id) => send(id, 'discard', 'POST', { reason }), () => ok('tickets.toast.discarded')),
+    restore: () => change((id) => send(id, 'restore', 'POST'), () => ok('tickets.toast.restored')),
+    split: (messageId: string) => change((id) => send(id, `messages/${messageId}/split`, 'POST') as Promise<TicketOpened>, (opened) => ok('tickets.toast.split', { number: opened.number })),
+  };
+}
+
+export type TicketDetailStore = ReturnType<typeof createTicketDetailStore>;

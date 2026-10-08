@@ -1,9 +1,13 @@
-/** The code of a failed BFF call: the `code` of the Problem Details it forwarded (the copy is chosen by it, never by `title` or `detail`), else UNKNOWN. */
+const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined);
+
+/**
+ * The code of a failed BFF call: the `code` of the Problem Details it forwarded (the copy is chosen by it, never by `title` or `detail`), else UNKNOWN.
+ * `$fetch` puts the body of the answer in `error.data`, and Nitro makes that body from the error of the route, so the problem is one level further in: `error.data.data.code`.
+ * An error that already is the problem (`error.data.code`) reads too.
+ */
 export function problemCode(error: unknown): string {
-  if (typeof error !== 'object' || error === null) return 'UNKNOWN';
-  const data = (error as { data?: unknown }).data;
-  if (typeof data !== 'object' || data === null) return 'UNKNOWN';
-  const code = (data as { code?: unknown }).code;
+  const body = record(record(error)?.data);
+  const code = record(body?.data)?.code ?? body?.code;
   return typeof code === 'string' ? code : 'UNKNOWN';
 }
 

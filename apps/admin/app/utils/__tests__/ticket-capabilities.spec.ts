@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { assignTargets, capabilitiesOf } from '../ticket-capabilities';
+import { createLookup } from '../directory';
+import type { AgentMe } from '@tasuke/sdk';
+
+const PRODUCT = 'p1';
+const TEAM = 'team-help';
+const OTHER_TEAM = 'team-tech';
+const me = (overrides: Partial<AgentMe> = {}): AgentMe => ({ kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM], ...overrides });
+const ticket = (overrides: Record<string, unknown> = {}) => ({ productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null as string | null, statusCategory: 'OPEN' as const, discard: null, ...overrides });
+
+describe('what the panel offers on a ticket', () => {
+  it('lets a member of the owner team work the ticket', () => {
+    expect(capabilitiesOf(me(), ticket())).toMatchObject({ edit: true, note: true, split: true, discard: false, restore: false });
+  });
+
+  it('does not offer the help desk edits to someone outside the owner team, a supervisor included', () => {
+    const outsider = me({ teamIds: [OTHER_TEAM], memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] });
+    expect(capabilitiesOf(outsider, ticket())).toMatchObject({ edit: false, note: true, split: true });
+  });
+
+  it('offers to discard a new ticket and to restore a discarded one, to the owner team only', () => {
+    expect(capabilitiesOf(me(), ticket({ statusCategory: 'NEW' })).discard).toBe(true);
+    expect(capabilitiesOf(me(), ticket({ statusCategory: 'OPEN' })).discard).toBe(false);
+    const discarded = ticket({ statusCategory: 'NEW', discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } });
+    expect(capabilitiesOf(me(), discarded)).toMatchObject({ discard: false, restore: true });
+    expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM] }), discarded).restore).toBe(false);
+  });
+
+  it('offers nothing that changes a ticket that is discarded or closed, notes and splits included: the API refuses them', () => {
+    const discarded = capabilitiesOf(me(), ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }));
+    expect(discarded).toMatchObject({ edit: false, note: false, split: false, transition: false });
+    expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' }))).toMatchObject({ edit: false, note: false, split: false, transition: false });
+  });
+
+  it('offers to move a ticket that can be changed, to anyone who sees it (the API weighs the conditions of the edge)', () => {
+    expect(capabilitiesOf(me({ teamIds: [OTHER_TEAM] }), ticket()).transition).toBe(true);
+  });
+});
+
+describe('who a ticket can be given to', () => {
+  const lookup = createLookup({
+    defaultNewStatusId: 's',
+    statuses: [],
+    topics: [],
+    teams: [{ id: TEAM, name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: ['me', 'bruno', 'gone'], productId: PRODUCT }],
+    agents: [
+      { id: 'me', displayName: 'Ada', active: true },
+      { id: 'bruno', displayName: 'Bruno', active: true },
+      { id: 'gone', displayName: 'Gone', active: false },
+    ],
+    companies: [],
+  });
+
+  it('lets a member of the owner team take a ticket nobody has, or their own', () => {
+    expect(assignTargets(me(), ticket(), lookup).map((a) => a.id)).toEqual(['me']);
+    expect(assignTargets(me(), ticket({ assigneeId: 'me' }), lookup).map((a) => a.id)).toEqual(['me']);
+  });
+
+  it('does not let them take a ticket somebody else has, or give it to someone else', () => {
+    expect(assignTargets(me(), ticket({ assigneeId: 'bruno' }), lookup)).toEqual([]);
+  });
+
+  it('lets a supervisor give it to any active member of the owner team', () => {
+    const supervisor = me({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] });
+    expect(assignTargets(supervisor, ticket({ assigneeId: 'bruno' }), lookup).map((a) => a.id)).toEqual(['me', 'bruno']);
+  });
+
+  it('offers no one on a ticket that cannot be changed', () => {
+    expect(assignTargets(me(), ticket({ statusCategory: 'CLOSED' }), lookup)).toEqual([]);
+    expect(assignTargets(me({ teamIds: [OTHER_TEAM] }), ticket(), lookup)).toEqual([]);
+  });
+});

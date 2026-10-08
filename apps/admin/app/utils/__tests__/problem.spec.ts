@@ -9,6 +9,11 @@ describe('the code of a failed call', () => {
     expect(problemCode({ data: { code: 'TICKET_NOT_FOUND', title: 'Ticket not found' }, statusCode: 404 })).toBe('TICKET_NOT_FOUND');
   });
 
+  it('is found in the body Nitro makes of the error of a BFF route, where the problem is the `data` of the error', () => {
+    const fetchError = { statusCode: 409, data: { statusCode: 409, statusMessage: 'Conflict', data: { code: 'TRANSITION_NOT_ALLOWED' } } };
+    expect(problemCode(fetchError)).toBe('TRANSITION_NOT_ALLOWED');
+  });
+
   it('is UNKNOWN when the answer has no code', () => {
     expect(problemCode({ statusCode: 500 })).toBe('UNKNOWN');
     expect(problemCode(new Error('boom'))).toBe('UNKNOWN');
