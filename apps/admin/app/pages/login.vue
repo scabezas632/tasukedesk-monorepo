@@ -1,13 +1,13 @@
 <script setup lang="ts">
 const { t, te } = useI18n();
 const route = useRoute();
-const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers' });
+const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
 
 /** The reason a login failed, as a code the BFF put in the query; only codes with copy are shown, anything else reads as unknown. */
 const failure = computed(() => {
   const code = typeof route.query.error === 'string' ? route.query.error : undefined;
   if (code === undefined) return undefined;
-  const key = te(`errors.${code}`) ? code : 'UNKNOWN';
+  const key = LOGIN_ERROR_CODES.includes(code) && te(`errors.${code}`) ? code : 'UNKNOWN'; // not any key of the catalog: `?error=retryAfter` is not a reason
   const retry = typeof route.query.retry === 'string' ? Number(route.query.retry) : undefined;
   return { key, retry: Number.isInteger(retry) ? retry : undefined };
 });

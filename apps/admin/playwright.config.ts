@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 import { urls } from './test/support/ports';
 
 // Browser flows of the panel (playwright skill). The stack (MongoDB, API, development identity provider, panel) is started by test/global-setup.ts.
-// One-time setup on a machine: `corepack pnpm --filter admin exec playwright install chromium`. Run: `corepack pnpm --filter admin test:e2e`.
+// One-time setup on a machine: `corepack pnpm --filter admin exec playwright install chromium`. Run: `corepack pnpm turbo run test:e2e --filter=admin`, which builds what the stack starts (the
+// API, the development identity provider and the panel). Calling `playwright test` directly needs those builds to exist already (`corepack pnpm turbo run build --filter=admin...`).
 export default defineConfig({
   testDir: './test',
   testMatch: /.*\.spec\.ts/,

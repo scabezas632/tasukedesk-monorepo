@@ -91,7 +91,7 @@ Variables (solo nombres; los valores van en el `.env` local, que no se versiona)
 | `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
-| `E2E_API_PORT`, `E2E_ADMIN_PORT`, `E2E_IDP_PORT`, `E2E_MONGODB_URI` | prueba de navegador | Opcionales: puertos distintos de los de la prueba (3100, 3101, 4110) o un MongoDB propio en vez del efímero |
+| `E2E_API_PORT`, `E2E_ADMIN_PORT`, `E2E_IDP_PORT`, `E2E_MONGODB_URI` | prueba de navegador | Opcionales: cambian los puertos que usa la prueba (por defecto 3100 la API, 3101 el panel y 4110 el proveedor de desarrollo, distintos de los de desarrollo) o usan un MongoDB propio en vez del efímero |
 
 Pasos: con MongoDB en marcha (`docker compose up -d mongo`) y la API configurada con el proveedor `dev-idp` y un administrador inicial (`BOOTSTRAP_ADMIN_*`), arrancar
 `corepack pnpm --filter dev-idp dev`, `corepack pnpm --filter api dev` y `corepack pnpm --filter admin dev` (el panel escucha en el puerto 3001). En `NUXT_AGENT_PROVIDERS`

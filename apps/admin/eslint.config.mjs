@@ -45,4 +45,20 @@ export default tseslint.config(
     rules: { '@typescript-eslint/unbound-method': 'off' },
   },
   adminBoundary,
+  {
+    // F37: the SPA talks to the BFF through the handler of `plugins/api-session.ts` (CSRF header, and a 401 ends the session). `useFetch` and a bare `$fetch` do not use it unless told to.
+    files: ['app/**/*.{ts,vue}'],
+    ignores: ['app/plugins/**', 'app/composables/useApi.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.name=/^(useFetch|useLazyFetch)$/]:not(:has(Property[key.name="$fetch"]))',
+          message: 'Pass `$fetch: useApi()` so that a 401 ends the session and the CSRF header is sent (plugins/api-session.ts).',
+        },
+        { selector: 'CallExpression[callee.name="$fetch"]', message: 'Use `useApi()`: the bare $fetch is not the one that handles a 401 and carries the CSRF header.' },
+        { selector: 'CallExpression[callee.name="useAsyncData"]:has(CallExpression[callee.name="$fetch"])', message: 'Use `useApi()` inside useAsyncData.' },
+      ],
+    },
+  },
 );

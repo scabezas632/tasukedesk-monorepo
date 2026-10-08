@@ -1,4 +1,6 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -13,7 +15,7 @@ export interface Stack {
   stop(): Promise<void>;
 }
 
-const repositoryRoot = new URL('../../../../', import.meta.url).pathname;
+const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url)); // not `.pathname`: that keeps percent encoding (a path with a space) and breaks on Windows
 
 function start(name: string, filter: string, env: Record<string, string>): ChildProcess {
   const child = spawn('corepack', ['pnpm', '--filter', filter, 'start'], {
@@ -32,7 +34,7 @@ async function waitFor(name: string, url: string): Promise<void> {
   const deadline = Date.now() + 60_000;
   for (;;) {
     try {
-      if ((await fetch(url)).ok) return;
+      if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return; // a server that accepts the connection and never answers must not hang the wait
     } catch {
       // not listening yet
     }
@@ -57,8 +59,8 @@ export async function startStack(): Promise<Stack> {
   let memory: MongoMemoryReplSet | undefined;
   let mongoUri = process.env.E2E_MONGODB_URI;
   if (mongoUri === undefined) {
-    // Keep in sync with config.mongodbMemoryServer.version in apps/api/package.json: it is the binary the API tests already cache.
-    process.env.MONGOMS_VERSION ??= '8.2.1';
+    // The version is the one the API tests use and cache (config.mongodbMemoryServer.version in apps/api/package.json), read from there so there is one source; CI exports it as MONGOMS_VERSION.
+    process.env.MONGOMS_VERSION ??= (JSON.parse(readFileSync(`${repositoryRoot}apps/api/package.json`, 'utf8')) as { config: { mongodbMemoryServer: { version: string } } }).config.mongodbMemoryServer.version;
     memory = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     mongoUri = memory.getUri();
   }

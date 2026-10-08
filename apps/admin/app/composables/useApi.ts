@@ -1,11 +1,7 @@
 /**
- * `$fetch` for the BFF routes: every request carries the CSRF header (the BFF refuses a mutating request without it), and a 401 means the session is over, so the user goes to login.
+ * `$fetch` for the BFF routes. The global one already carries the CSRF header and sends the user to /login on a 401 (`plugins/api-session.ts`), so this is that same function under a name
+ * that says what it is for; a page that calls `$fetch` or `useFetch` directly gets the same behavior.
  */
-export function useApi() {
-  return $fetch.create({
-    headers: { [CSRF_HEADER]: '1' },
-    onResponseError({ response }) {
-      if (response.status === 401) void navigateTo('/login');
-    },
-  });
+export function useApi(): typeof $fetch {
+  return globalThis.$fetch; // not the bare `$fetch`: the build may resolve that name to the library's own function, which the plugin did not wrap
 }
