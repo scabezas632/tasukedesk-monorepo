@@ -24,6 +24,17 @@ describe('parseTrustedProxiesEnv (docs/07)', () => {
     expect(parseTrustedProxiesEnv({ TRUSTED_PROXIES: '10.0.0.1/32,::1/128,10.0.0.0/8,2001:db8::/32' })).toEqual(['10.0.0.1/32', '::1/128', '10.0.0.0/8', '2001:db8::/32']);
   });
 
+  it('accepts the shortest prefix of each family (IPv4 /8, IPv6 /16), also for an IPv4-mapped range judged as the IPv4 prefix', () => {
+    expect(parseTrustedProxiesEnv({ TRUSTED_PROXIES: '10.0.0.0/8,2001::/16,::ffff:10.0.0.0/104,::ffff:a00:0/104,::ffff:10.1.2.3/128,::ffff:10.1.2.3' })).toEqual([
+      '10.0.0.0/8',
+      '2001::/16',
+      '::ffff:10.0.0.0/104',
+      '::ffff:a00:0/104',
+      '::ffff:10.1.2.3/128',
+      '::ffff:10.1.2.3',
+    ]);
+  });
+
   it.each([
     ['a host name', 'proxy.internal'],
     ['a malformed IPv4 address', '10.0.0.256'],
@@ -45,6 +56,17 @@ describe('parseTrustedProxiesEnv (docs/07)', () => {
     ['a catch-all range with a zero-padded prefix', '10.0.0.0/00'],
     ['a catch-all range of another base address', '192.168.1.1/0'],
     ['a catch-all range next to a valid entry', 'loopback,::/0'],
+    // proxy-addr turns an IPv4-mapped IPv6 range into the IPv4 one, so ::ffff:0.0.0.0/96 is 0.0.0.0/0 in disguise.
+    ['the IPv4 catch-all written as an IPv4-mapped IPv6 range', '::ffff:0.0.0.0/96'],
+    ['the IPv4-mapped catch-all in hexadecimal form', '::ffff:0:0/96'],
+    ['an IPv4-mapped range narrower than an IPv4 /8', '::ffff:10.0.0.0/103'],
+    ['an IPv4-mapped range shorter than the mapping prefix', '::ffff:0:0/80'],
+    // Two halves of the address space are as good as /0: no IPv4 range wider than /8 is accepted.
+    ['half of the IPv4 space', '0.0.0.0/1'],
+    ['the other half of the IPv4 space', '128.0.0.0/1'],
+    ['an IPv4 /7 range', '10.0.0.0/7'],
+    ['an IPv6 /15 range', '2000::/15'],
+    ['half of the IPv6 space', '8000::/1'],
   ])('fails the boot, naming only the variable, for %s', (_label, value) => {
     let thrown: unknown;
     try {
