@@ -11,7 +11,7 @@ import type { Workspace } from './support/seed';
 
 /**
  * Pictures for design review, not assertions about behavior: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e --filter=admin` writes them to apps/admin/.impeccable/review/ (git-ignored).
- * The tickets are real, made through the API; only the clock of what the browser is told is moved, so that the bands show the waiting times of a working day: the API cannot back-date a ticket.
+ * The tickets are real, made through the API from the longest wait to the shortest within each priority, so the order of the inbox is the real triage order; only the clock of what the browser is told is moved, so that the bands show the waiting times of a working day: the API cannot back-date a ticket.
  */
 test.skip(process.env.E2E_SCREENSHOTS === undefined, 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
@@ -20,21 +20,34 @@ interface Made {
   readonly id: string;
   readonly number: string;
   readonly minutes: number;
+  readonly priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+}
+
+const RANK = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 } as const;
+
+/** The order the triage sort promises: priority first, then who has waited longest. The capture must show it, so the bands read from the longest wait to the shortest within a priority. */
+const triageOrder = (made: readonly Made[]): string[] => [...made].sort((a, b) => RANK[a.priority] - RANK[b.priority] || b.minutes - a.minutes).map((ticket) => ticket.id);
+
+async function expectTriageOrder(page: Page, made: readonly Made[]): Promise<void> {
+  await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+  const shown = await page.locator('tbody [data-ticket-id]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-ticket-id')));
+  expect(shown).toEqual(triageOrder(made));
 }
 
 async function realisticInbox(world: Workspace): Promise<Made[]> {
+  // Created from the longest wait to the shortest within each priority: the API stamps the time of a ticket itself, so creation order is what the triage sort reads (the browser only moves the clock of what it shows).
   const specs = [
     { body: 'El panel de facturación responde error 500 desde hace una hora y no podemos emitir facturas.', subject: 'Facturación caída', priority: 'URGENT', minutes: 12, topicId: world.topics.billing },
     { body: 'No puedo iniciar sesión desde ayer, me dice que mi cuenta no existe aunque ya la usaba.', priority: 'HIGH', minutes: 47, topicId: world.topics.access },
-    { body: 'Necesito que me envíen de nuevo el certificado de la última obra, el archivo adjunto no abre.', subject: 'Reenvío de certificado', priority: 'NORMAL', minutes: 190, topicId: world.topics.access },
-    { body: '¿Cómo agrego a un nuevo usuario a mi empresa? No encuentro la opción en el menú de configuración.', priority: 'NORMAL', minutes: 5 * 60, topicId: world.topics.access },
     { body: 'Quisiera cambiar el contacto de facturación de mi cuenta cuando sea posible, gracias.', priority: 'NORMAL', minutes: 26 * 60, topicId: world.topics.billing },
+    { body: '¿Cómo agrego a un nuevo usuario a mi empresa? No encuentro la opción en el menú de configuración.', priority: 'NORMAL', minutes: 5 * 60, topicId: world.topics.access },
+    { body: 'Necesito que me envíen de nuevo el certificado de la última obra, el archivo adjunto no abre.', subject: 'Reenvío de certificado', priority: 'NORMAL', minutes: 190, topicId: world.topics.access },
     { body: 'Una sugerencia: sería útil poder exportar el listado de obras a una planilla.', subject: 'Exportar obras a planilla', priority: 'LOW', minutes: 3 * 24 * 60 },
   ] as const;
   const made: Made[] = [];
   for (const spec of specs) {
     const { minutes, ...ticket } = spec;
-    made.push({ ...(await world.openTicket(ticket)), minutes });
+    made.push({ ...(await world.openTicket(ticket)), minutes, priority: spec.priority });
   }
   return made;
 }
@@ -75,7 +88,7 @@ test.describe('screenshots for design review', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, world.agent);
-    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+    await expectTriageOrder(page, made);
     await page.getByRole('row').filter({ hasText: urgent.number }).getByRole('link', { name: urgent.number }).click();
     await expect(page.locator('.note')).toHaveCount(1);
     await expect(page.locator('[data-part="move"]').first()).toBeVisible();
@@ -261,7 +274,7 @@ test.describe('screenshots of a discarded ticket and of the narrowest screens', 
     await ageTickets(page, made);
     await page.setViewportSize({ width: 320, height: 640 });
     await signIn(page, world.agent);
-    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+    await expectTriageOrder(page, made);
     await page.screenshot({ path: `${directory}inbox-320.png`, fullPage: true });
     await page.getByRole('row').filter({ hasText: made[0]!.number }).getByRole('link', { name: made[0]!.number }).click();
     await expect(page.locator('[data-part="move"]').first()).toBeVisible();
