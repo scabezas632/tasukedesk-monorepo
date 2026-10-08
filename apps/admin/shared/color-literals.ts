@@ -57,7 +57,7 @@ export function findColorLiteralsIn(appRoot: string): ColorLiteralInFile[] {
   const palette = join(appRoot, 'assets', 'css', 'tokens.css');
   const found: ColorLiteralInFile[] = [];
   const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) {
         if (entry.name !== '__tests__' && entry.name !== 'node_modules') walk(path);

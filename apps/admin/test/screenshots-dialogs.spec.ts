@@ -12,7 +12,7 @@ import { seedWorkspace, signIn } from './support/seed';
  * dialogs of a company, the change of a role and the inbox filtered by a customer. Taken on request (`E2E_SCREENSHOTS=1`), never part of the gate; the images go to the git-ignored
  * apps/admin/.impeccable/review/. The tickets are real, made through the API.
  */
-test.skip(process.env.E2E_SCREENSHOTS === undefined, 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
+test.skip(process.env.E2E_SCREENSHOTS !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
 const WIDE = { width: 1440, height: 900 } as const;
 const PHONE = { width: 390, height: 844 } as const;
@@ -68,8 +68,9 @@ test.describe('screenshots of the dialogs of the history work', () => {
     const { id } = await admin.companiesCreate({ name });
     await admin.companiesAddDomain(id, { domain: `sur-${tag()}.test` });
     await admin.companiesAddDomain(id, { domain: `sur-grupo-${tag()}.test` });
+    const colleague = `Barbara Liskov ${tag()}`; // tagged like every other entity of the run, so the row is found exactly
     const world = await seedWorkspace();
-    const { id: other } = await admin.agentsRegister({ displayName: 'Barbara Liskov' });
+    const { id: other } = await admin.agentsRegister({ displayName: colleague });
     await admin.agentsLinkIdentity(other, { provider: agent.provider, subject: `shot-${tag()}` });
     await admin.agentsGrantRole(other, world.productId, { role: 'SUPERVISOR' });
     await signIn(page, agent);
@@ -91,7 +92,7 @@ test.describe('screenshots of the dialogs of the history work', () => {
 
     await both(page, 'dialog-change-role', async () => {
       await page.goto('/platform/agents');
-      const barbara = page.getByRole('row').filter({ hasText: 'Barbara Liskov' }).first();
+      const barbara = page.getByRole('row').filter({ hasText: colleague });
       await barbara.locator('[data-part="change-role"]').first().click();
       await expect(page.getByRole('dialog').getByRole('button', { name: message('platform.agents.changeRoleSubmit') })).toBeVisible();
     });

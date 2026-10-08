@@ -37,8 +37,9 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
 const items = (): HTMLElement[] => (panel.value === null ? [] : [...panel.value.querySelectorAll<HTMLElement>(FOCUSABLE)]);
 const triggerElement = (): HTMLElement | undefined => trigger.value?.$el;
 
+/** Asks for the state. A menu with an owner (`open` given) only asks: the owner's answer arrives through the prop, so the menu never drifts from it; a menu without one decides for itself. */
 function set(open: boolean): void {
-  isOpen.value = open;
+  if (props.open === undefined) isOpen.value = open;
   emit('update:open', open);
 }
 
@@ -55,8 +56,9 @@ function close(returnFocus = true): void {
 }
 
 async function toggle(): Promise<void> {
-  set(!isOpen.value);
-  if (isOpen.value && props.focusOnOpen) await enter();
+  const next = !isOpen.value;
+  set(next);
+  if (next && props.focusOnOpen) await enter();
 }
 
 function onTriggerKey(event: KeyboardEvent): void {

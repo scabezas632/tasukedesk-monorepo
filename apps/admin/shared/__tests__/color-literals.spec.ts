@@ -99,6 +99,12 @@ describe('the color literals of a tree of files', () => {
     expect(findColorLiteralsIn(root)).toEqual([{ file: 'assets/css/config.css', line: 1, literal: '#fff' }]);
   });
 
+  it('reports in a fixed order, by name, whatever order the file system lists the entries in', () => {
+    const bad = style('.a { color: #fff; }');
+    const root = tree({ 'd.vue': bad, 'b/z.vue': bad, 'b/a.vue': bad, 'c.vue': bad, 'a.vue': bad });
+    expect(findColorLiteralsIn(root).map((found) => found.file)).toEqual(['a.vue', 'b/a.vue', 'b/z.vue', 'c.vue', 'd.vue']);
+  });
+
   it('says nothing for a tree with no literal', () => {
     expect(findColorLiteralsIn(tree({ 'components/A.vue': style('.a { color: var(--color-ink); }') }))).toEqual([]);
   });

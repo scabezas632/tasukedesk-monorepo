@@ -287,8 +287,8 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
   min-width: 0;
 }
 
-.filters__toggle {
-  display: none; /* shown by the container query below, when the controls fold */
+.filters__row .filters__toggle {
+  display: none; /* shown by the container query below, when the controls fold; the row in the selector outweighs the display of .btn, whatever order the styles load in */
 }
 
 .filters__error {
@@ -311,7 +311,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
     max-width: none;
   }
 
-  .filters__toggle {
+  .filters__row .filters__toggle {
     display: inline-flex;
     flex-direction: row;
     min-height: 2.125rem;

@@ -10,7 +10,7 @@ import { signIn } from './support/seed';
  * Pictures of the component catalog for design review: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e --filter=admin` writes them to apps/admin/.impeccable/review/ (git-ignored). The catalog
  * exists only in development, so this spec starts a development server of its own (on its own port, apart from the one of design.spec.ts).
  */
-test.skip(process.env.E2E_SCREENSHOTS === undefined, 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
+test.skip(process.env.E2E_SCREENSHOTS !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
 
 test.describe('screenshots of the component catalog', () => {

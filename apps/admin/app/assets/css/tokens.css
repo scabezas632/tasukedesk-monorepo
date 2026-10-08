@@ -15,7 +15,7 @@
   --color-ground: #edf1f7;
   --color-surface: #ffffff;
   --color-surface-sunken: #f5f7fb;
-  --color-selected: #e6edf9; /* the selected row of a list (with the action-colored edge) */
+  --color-selected: #e6edf9; /* the selected row of a list (drawn with a full 2 px inset outline in the action color) */
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
   --color-line: #d5dce8;
   --color-line-strong: #76839a; /* 3.9:1 on white: the edge of a control */

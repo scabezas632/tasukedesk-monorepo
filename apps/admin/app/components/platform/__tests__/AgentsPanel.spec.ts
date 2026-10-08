@@ -166,7 +166,8 @@ describe('the menu of more actions and Escape', () => {
     expect(row(wrapper, 'Barbara').find('[data-part="menu-panel"]').exists()).toBe(true);
     await row(wrapper, 'Barbara').get('[data-part="menu-panel"]').trigger('keydown', { key: 'Escape' });
     expect(row(wrapper, 'Barbara').find('[data-part="menu-panel"]').exists()).toBe(false);
-    expect(row(wrapper, 'Carlos').find('[data-part="menu-panel"]').exists()).toBe(false);
+    expect(row(wrapper, 'Barbara').get('[data-part="menu-trigger"]').attributes('aria-expanded')).toBe('false');
+    expect(row(wrapper, 'Carlos').find('[data-part="menu-trigger"]').attributes('aria-expanded')).toBe('false'); // Carlos' menu was never open: Escape does not open or move anything
     wrapper.unmount();
   });
 });

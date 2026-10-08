@@ -10,6 +10,16 @@ const toast = (page: Page, key: string): Locator => page.getByRole('status').fil
 const tag = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const companyRow = (page: Page, name: string): Locator => page.getByRole('row').filter({ hasText: name });
 
+/** The opacity of a color as the browser serializes it: rgb(r, g, b), rgba(r, g, b, a) or color(srgb r g b / a); a keyword (`transparent`) or anything unreadable is 0. */
+function alphaOf(color: string): number {
+  if (color === 'transparent') return 0;
+  const slash = /\/\s*([\d.]+%?)\s*\)$/.exec(color);
+  const comma = /^rgba\(.*,\s*([\d.]+)\)$/.exec(color);
+  const raw = slash?.[1] ?? comma?.[1];
+  if (raw === undefined) return /^(rgb\(|color\()/.test(color) ? 1 : 0;
+  return raw.endsWith('%') ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+}
+
 test.describe('the companies', () => {
   test('a platform administrator creates a company and gives it a domain; a name that is taken is refused in words @critical', async ({ page }) => {
     const name = `Initech ${tag()}`;
@@ -36,8 +46,7 @@ test.describe('the companies', () => {
       await dialog(page).getByLabel(message('config.name.label')).fill(name);
       // The page behind a dialog is dimmed by the scrim token (resolved on the backdrop itself, which does not always inherit custom properties).
       const scrim = await dialog(page).evaluate((element) => getComputedStyle(element, '::backdrop').backgroundColor);
-      expect(scrim).toMatch(/^rgba?\(/);
-      expect(scrim).not.toMatch(/, 0\)$|\/ 0\)$/); // not transparent
+      expect(alphaOf(scrim), `the scrim resolves to ${scrim}`).toBeGreaterThan(0); // any resolved color that is not transparent: rgb(), rgba() or color(srgb ...) from a color-mix
       await dialog(page).getByRole('button', { name: message('config.companies.createSubmit') }).click();
       await expect(toast(page, 'config.toast.companyCreated')).toBeVisible();
       await expect(companyRow(page, name)).toContainText(message('config.companies.noDomains'));

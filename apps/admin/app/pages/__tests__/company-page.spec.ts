@@ -125,11 +125,23 @@ describe('the page of a company', () => {
     wrapper.unmount();
   });
 
+  it('lists the domains as a real list: every child of the list is an item', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const children = [...wrapper.get('ul.cfg-chips').element.children];
+    expect(children).toHaveLength(2);
+    expect(children.every((child) => child.tagName === 'LI')).toBe(true);
+    wrapper.unmount();
+  });
+
   it('does not repeat the company in the contact cell of each row: the page is about it', async () => {
     listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
     const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
+    const contact = wrapper.get('[data-part="contact"]').text();
+    expect(wrapper.text()).toContain('Acme'); // the page shows the company once, in its title...
+    expect(contact).toBe('Jane Customer'); // ...and the directory knows it (it is in `directory`), so only the flag leaves it out of the row
+    expect(contact).not.toContain('Acme');
     wrapper.unmount();
   });
 

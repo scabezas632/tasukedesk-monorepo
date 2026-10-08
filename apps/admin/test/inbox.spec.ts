@@ -60,6 +60,22 @@ test.describe('the inbox', () => {
     expect(subject?.width ?? 0).toBeGreaterThan(200);
   });
 
+  test('folds the filters behind their toggle only where the bar is narrow', async ({ page }) => {
+    const world = await seedWorkspace();
+    await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    const toggle = page.locator('[data-part="toggle"]');
+    await expect(page.locator('#filter-status')).toBeVisible();
+    await expect(toggle, 'the toggle shows where nothing is folded').toBeHidden();
+    expect(await toggle.evaluate((element) => getComputedStyle(element).display)).toBe('none');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(toggle, 'the toggle is the way to the filters on a phone').toBeVisible();
+    await expect(page.locator('#filter-status')).toBeHidden();
+    await toggle.click();
+    await expect(page.locator('#filter-status')).toBeVisible();
+  });
+
   test('narrows the list with filters that live in the address, and finds a ticket by its exact number', async ({ page }) => {
     const { world, urgent, normal, low } = await worldWithThreeTickets();
     await signIn(page, world.agent);

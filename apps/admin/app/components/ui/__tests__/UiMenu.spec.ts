@@ -1,15 +1,18 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import UiMenu from '../UiMenu.vue';
 
+/** Every wrapper is attached to the body, so each one is unmounted after its test: a menu left mounted keeps its listeners on the document and answers the next test's keys and presses. */
+const mounted: Array<ReturnType<typeof mount>> = [];
 afterEach(() => {
+  for (const wrapper of mounted.splice(0)) wrapper.unmount();
   document.body.innerHTML = '';
 });
 
-const menu = (props: Record<string, unknown> = {}) =>
-  mount(UiMenu, {
+const menu = (props: Record<string, unknown> = {}) => {
+  const wrapper = mount(UiMenu, {
     props: { label: 'Más acciones de Barbara', ...props },
     slots: {
       trigger: 'Más acciones',
@@ -17,6 +20,9 @@ const menu = (props: Record<string, unknown> = {}) =>
     },
     attachTo: document.body,
   });
+  mounted.push(wrapper);
+  return wrapper;
+};
 const trigger = (wrapper: ReturnType<typeof menu>) => wrapper.get('[data-part="menu-trigger"]');
 
 /** The disclosure of "more actions": a button and, under it, what it opens. It opens in the row (no floating layer a table would clip), closes with Escape or a press outside, and gives the focus back. */
@@ -123,6 +129,31 @@ describe('the menu', () => {
     await wrapper.setProps({ open: true });
     await trigger(wrapper).trigger('keydown', { key: 'Escape' });
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
+  });
+
+  it('stays as its owner says when it is controlled: a press asks to open, and it opens only when the owner agrees', async () => {
+    const wrapper = menu({ open: false });
+    await trigger(wrapper).trigger('click');
+    expect(wrapper.emitted('update:open')).toEqual([[true]]);
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false); // the owner did not change `open`
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('false');
+    await wrapper.setProps({ open: true });
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(true);
+    await trigger(wrapper).trigger('click');
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(true); // asked to close, not closed by itself
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);
+  });
+
+  it('lets go of every listener it put on the document when it is unmounted', () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const wrapper = menu();
+    const mine = added.mock.calls.filter(([type]) => type === 'pointerdown' || type === 'keydown');
+    expect(mine.length).toBeGreaterThan(0);
+    wrapper.unmount();
+    for (const [type, listener] of mine) expect(removed.mock.calls.some(([t, l]) => t === type && l === listener), `${String(type)} stays on the document`).toBe(true);
+    added.mockRestore();
+    removed.mockRestore();
   });
 
   it('moves the focus between the items with the arrows, and to the ends with Home and End, without leaving the menu', async () => {

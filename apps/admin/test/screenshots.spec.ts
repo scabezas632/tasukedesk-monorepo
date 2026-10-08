@@ -13,7 +13,7 @@ import type { Workspace } from './support/seed';
  * Pictures for design review, not assertions about behavior: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e --filter=admin` writes them to apps/admin/.impeccable/review/ (git-ignored).
  * The tickets are real, made through the API from the longest wait to the shortest within each priority, so the order of the inbox is the real triage order; only the clock of what the browser is told is moved, so that the bands show the waiting times of a working day: the API cannot back-date a ticket.
  */
-test.skip(process.env.E2E_SCREENSHOTS === undefined, 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
+test.skip(process.env.E2E_SCREENSHOTS !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
 
 interface Made {
