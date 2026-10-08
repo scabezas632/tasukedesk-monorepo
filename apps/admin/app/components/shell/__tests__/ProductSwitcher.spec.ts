@@ -69,8 +69,10 @@ describe('the product switcher', () => {
   it('names the platform instead of leaving an empty block when no product is in use', () => {
     const single = mount(ProductSwitcher, { props: { products: [products[0]!], current: '' } });
     expect(single.get('.switcher__name').text()).toBe(es.shell.switcher.platform);
+    single.unmount();
     const several = make('');
     expect(several.get('[data-part="trigger"]').text()).toContain(es.shell.switcher.platform);
+    expect(several.get('[data-part="trigger"]').attributes('aria-label')).toBe(es.shell.switcher.label.replace('{product}', es.shell.switcher.platform));
     several.unmount();
   });
 
