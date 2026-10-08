@@ -90,6 +90,26 @@ describe('creating a team', () => {
     wrapper.unmount();
   });
 
+  // F73: one message for both fields showed the message of the name under the level once the name was fixed.
+  it('says what is wrong with each field under that field, both at once, and drops a message as soon as its field is fixed', async () => {
+    const { wrapper, submit } = make();
+    const dialog = (await open(wrapper))!;
+    const errorOf = (part: string) => dialog.find(`[data-part="${part}"] [role="alert"], [data-part="${part}"] .field__error`);
+    await dialog.get('[data-part="team-name"] input').setValue('   ');
+    await dialog.get('[data-part="team-level"] input').setValue('0');
+    await dialog.get('form').trigger('submit');
+    expect(errorOf('team-name').text()).toBe(es.config.name.empty);
+    expect(errorOf('team-level').text()).toBe(es.config.teams.levelInvalid);
+    await dialog.get('[data-part="team-name"] input').setValue('Soporte');
+    expect(errorOf('team-name').exists()).toBe(false);
+    expect(errorOf('team-level').text()).toBe(es.config.teams.levelInvalid); // still wrong, still said under its own field
+    expect(dialog.text()).not.toContain(es.config.name.empty); // and the name's message is nowhere
+    await dialog.get('[data-part="team-level"] input').setValue('2');
+    expect(errorOf('team-level').exists()).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('stays open with what was typed and says why when the API refuses', async () => {
     const submit = vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'HELP_DESK_ALREADY_EXISTS' }));
     const { wrapper } = make({ submit });

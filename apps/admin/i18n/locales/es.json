@@ -459,10 +459,11 @@
         "jwksUri": "Dirección de las claves públicas (JWKS)",
         "jwksHint": "Por seguridad no se muestra la dirección actual. Escribe la nueva para reemplazarla.",
         "algorithmsLegend": "Algoritmos permitidos",
-        "algorithmsHint": "Sin ninguno marcado se aceptan los tres.",
+        "algorithmsHint": "Marca los que firma el producto; hace falta al menos uno.",
         "submit": "Guardar configuración",
         "issuerInvalid": "Escribe el emisor (hasta 255 caracteres).",
-        "jwksInvalid": "Escribe una dirección web válida (http o https, hasta 2048 caracteres)."
+        "jwksInvalid": "Escribe una dirección web válida (http o https, hasta 2048 caracteres).",
+        "algorithmsInvalid": "Marca al menos un algoritmo."
       }
     },
     "toast": {

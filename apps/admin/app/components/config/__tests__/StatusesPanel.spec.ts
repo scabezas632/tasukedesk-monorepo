@@ -80,6 +80,31 @@ describe('adding a status', () => {
     wrapper.unmount();
   });
 
+  // F74: closing on success was never asserted.
+  it('closes when the API accepts, and starts empty the next time it is opened', async () => {
+    const { wrapper } = make();
+    let dialog = await open(wrapper);
+    await dialog.get('[data-part="status-name"] input').setValue('Esperando legal');
+    await dialog.get('select').setValue('ON_HOLD');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    dialog = await open(wrapper);
+    expect((dialog.get('[data-part="status-name"] input').element as HTMLInputElement).value).toBe('');
+    expect((dialog.get('select').element as HTMLSelectElement).value).toBe('OPEN'); // the category it opens on
+    wrapper.unmount();
+  });
+
+  it('refuses a name over 100 characters before asking', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await open(wrapper);
+    await dialog.get('[data-part="status-name"] input').setValue('x'.repeat(101));
+    await dialog.get('form').trigger('submit');
+    expect(dialog.text()).toContain(es.config.name.tooLong);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('does not send a blank name, and stays open with the words of the API when the name is taken', async () => {
     const submit = vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'STATUS_NAME_TAKEN' }));
     const { wrapper } = make(submit);

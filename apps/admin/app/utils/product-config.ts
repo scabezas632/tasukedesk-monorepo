@@ -79,7 +79,7 @@ export interface IdentityDraft {
 }
 
 /** The customer identity as typed, ready to send: trimmed, with the keys address a web one. Only the shape; the API decides what is acceptable and names the field it refuses. */
-export function identityDraft(draft: IdentityDraft): { readonly ok: true; readonly value: ConfigureCustomerIdentityRequest } | { readonly ok: false; readonly field: 'issuer' | 'jwksUri' } {
+export function identityDraft(draft: IdentityDraft): { readonly ok: true; readonly value: ConfigureCustomerIdentityRequest } | { readonly ok: false; readonly field: 'issuer' | 'jwksUri' | 'algorithms' } {
   const issuer = draft.issuer.trim();
   if (issuer === '' || issuer.length > 255) return { ok: false, field: 'issuer' };
   const jwksUri = draft.jwksUri.trim();
@@ -90,8 +90,10 @@ export function identityDraft(draft: IdentityDraft): { readonly ok: true; readon
   } catch {
     return { ok: false, field: 'jwksUri' };
   }
+  // The API reads a field that is left out as "all of them" and refuses an empty list, so "none chosen" means nothing to it: at least one is asked for, and the list is always sent.
   const algorithms = IDENTITY_ALGORITHMS.filter((algorithm) => draft.algorithms.includes(algorithm));
-  return { ok: true, value: { issuer, jwksUri, ...(algorithms.length === 0 ? {} : { algorithms }) } };
+  if (algorithms.length === 0) return { ok: false, field: 'algorithms' };
+  return { ok: true, value: { issuer, jwksUri, algorithms } };
 }
 
 export type ScreenState = { readonly state: 'ready' | 'loading' | 'forbidden' | 'noProduct' } | { readonly state: 'error'; readonly code: string };

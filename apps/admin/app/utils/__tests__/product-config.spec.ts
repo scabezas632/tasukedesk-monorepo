@@ -101,11 +101,13 @@ describe('the level of a team', () => {
 });
 
 describe('the customer identity form', () => {
-  it('needs an issuer and a web address of the keys, trimmed, and at least one algorithm when some are chosen', () => {
-    expect(identityDraft({ issuer: ' https://acme.test ', jwksUri: ' https://acme.test/.well-known/jwks.json ', algorithms: [] })).toEqual({
+  it('needs an issuer and a web address of the keys, trimmed, and at least one algorithm, always sent: leaving the field out means "all of them" for the API, which is never what none chosen says', () => {
+    expect(identityDraft({ issuer: ' https://acme.test ', jwksUri: ' https://acme.test/.well-known/jwks.json ', algorithms: ['RS256', 'ES256'] })).toEqual({
       ok: true,
-      value: { issuer: 'https://acme.test', jwksUri: 'https://acme.test/.well-known/jwks.json' },
+      value: { issuer: 'https://acme.test', jwksUri: 'https://acme.test/.well-known/jwks.json', algorithms: ['ES256', 'RS256'] },
     });
+    expect(identityDraft({ issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: [] })).toEqual({ ok: false, field: 'algorithms' });
+    expect(identityDraft({ issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: ['HS256'] })).toEqual({ ok: false, field: 'algorithms' }); // only the three the API knows count
     expect(identityDraft({ issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: ['ES256', 'RS256'] })).toEqual({
       ok: true,
       value: { issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: ['ES256', 'RS256'] },

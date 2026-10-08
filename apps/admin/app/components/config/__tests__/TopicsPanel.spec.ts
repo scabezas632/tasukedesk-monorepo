@@ -119,3 +119,95 @@ describe('renaming and archiving a topic', () => {
     wrapper.unmount();
   });
 });
+
+// F75: the refusal paths of renaming and archiving.
+describe('renaming a topic that cannot be renamed', () => {
+  const openRename = async (wrapper: W, name = 'Acceso') => {
+    await row(wrapper, name).get('[data-part="rename"]').trigger('click');
+    return dialogOf(wrapper, `Renombrar ${name}`);
+  };
+
+  it('stays open with what was typed and says why when the API refuses (a name that is taken)', async () => {
+    const { wrapper } = make(topics, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_NAME_TAKEN' })));
+    const dialog = await openRename(wrapper);
+    await dialog.get('input').setValue('Facturación');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.TOPIC_NAME_TAKEN);
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    expect((dialog.get('input').element as HTMLInputElement).value).toBe('Facturación');
+    wrapper.unmount();
+  });
+
+  it('says the topic was archived meanwhile when the API says so', async () => {
+    const { wrapper } = make(topics, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_ARCHIVED' })));
+    const dialog = await openRename(wrapper);
+    await dialog.get('input').setValue('Ingreso');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.TOPIC_ARCHIVED);
+    wrapper.unmount();
+  });
+
+  it('refuses a blank name and a name over 100 characters before asking', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await openRename(wrapper);
+    await dialog.get('input').setValue('  ');
+    await dialog.get('form').trigger('submit');
+    expect(dialog.text()).toContain(es.config.name.empty);
+    await dialog.get('input').setValue('x'.repeat(101));
+    await dialog.get('form').trigger('submit');
+    expect(dialog.text()).toContain(es.config.name.tooLong);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('closes without asking when the name did not change, and closes when the API accepts', async () => {
+    const { wrapper, submit } = make();
+    let dialog = await openRename(wrapper);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    dialog = await openRename(wrapper);
+    await dialog.get('input').setValue('Ingreso');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledOnce();
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('does not carry the refusal of one topic into the dialog of another', async () => {
+    const { wrapper } = make(topics, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_NAME_TAKEN' })));
+    let dialog = await openRename(wrapper);
+    await dialog.get('input').setValue('Facturación');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    await dialog.get('[data-part="cancel"]').trigger('click');
+    dialog = await openRename(wrapper, 'Facturación');
+    expect(dialog.find('[data-part="error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('archiving a topic that cannot be archived', () => {
+  it('stays open and says why when the API refuses, and closes when it accepts', async () => {
+    const refusing = make(topics, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_NOT_FOUND' })));
+    await row(refusing.wrapper, 'Acceso').get('[data-part="archive"]').trigger('click');
+    const dialog = dialogOf(refusing.wrapper, 'Archivar Acceso');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.TOPIC_NOT_FOUND);
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    refusing.wrapper.unmount();
+
+    const accepting = make();
+    await row(accepting.wrapper, 'Acceso').get('[data-part="archive"]').trigger('click');
+    const done = dialogOf(accepting.wrapper, 'Archivar Acceso');
+    await done.get('form').trigger('submit');
+    await flushPromises();
+    expect((done.element as HTMLDialogElement).open).toBe(false);
+    accepting.wrapper.unmount();
+  });
+});

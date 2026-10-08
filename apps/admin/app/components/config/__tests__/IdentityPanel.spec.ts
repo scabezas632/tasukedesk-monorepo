@@ -56,21 +56,51 @@ describe('configuring it', () => {
     await wrapper.get('[data-part="configure"]').trigger('click');
     await field(wrapper, 'issuer-input').setValue(' https://shop.test ');
     await field(wrapper, 'jwks-uri-input').setValue(' https://shop.test/.well-known/jwks.json ');
-    await dialog(wrapper).get('input[type="checkbox"][value="ES256"]').setValue(true);
+    await dialog(wrapper).get('input[type="checkbox"][value="RS256"]').setValue(false);
+    await dialog(wrapper).get('input[type="checkbox"][value="EdDSA"]').setValue(false);
     await dialog(wrapper).get('form').trigger('submit');
     await flushPromises();
     expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/.well-known/jwks.json', algorithms: ['ES256'] });
     wrapper.unmount();
   });
 
-  it('sends no algorithms when none are ticked', async () => {
+  // F76: leaving the field out means "all of them" for the API (an empty list is refused), so "none ticked" must never be sent as nothing.
+  it('starts with the three algorithms ticked for a new configuration, and with the ones the product has for a configured one', async () => {
+    const fresh = make(null);
+    await fresh.wrapper.get('[data-part="configure"]').trigger('click');
+    const ticked = (w: ReturnType<typeof make>['wrapper']) => w.findAll('dialog input[type="checkbox"]').map((box) => [(box.element as HTMLInputElement).value, (box.element as HTMLInputElement).checked]);
+    expect(ticked(fresh.wrapper)).toEqual([['ES256', true], ['RS256', true], ['EdDSA', true]]);
+    fresh.wrapper.unmount();
+    const configuredPanel = make();
+    await configuredPanel.wrapper.get('[data-part="configure"]').trigger('click');
+    expect(ticked(configuredPanel.wrapper)).toEqual([['ES256', true], ['RS256', true], ['EdDSA', false]]);
+    configuredPanel.wrapper.unmount();
+  });
+
+  it('sends the three algorithms, explicitly, when nothing was changed', async () => {
     const { wrapper, submit } = make(null);
     await wrapper.get('[data-part="configure"]').trigger('click');
     await field(wrapper, 'issuer-input').setValue('https://shop.test');
     await field(wrapper, 'jwks-uri-input').setValue('https://shop.test/jwks');
     await dialog(wrapper).get('form').trigger('submit');
     await flushPromises();
-    expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/jwks' });
+    expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/jwks', algorithms: ['ES256', 'RS256', 'EdDSA'] });
+    wrapper.unmount();
+  });
+
+  it('asks for at least one algorithm when all were unticked, and asks nothing of the API', async () => {
+    const { wrapper, submit } = make(null);
+    await wrapper.get('[data-part="configure"]').trigger('click');
+    await field(wrapper, 'issuer-input').setValue('https://shop.test');
+    await field(wrapper, 'jwks-uri-input').setValue('https://shop.test/jwks');
+    for (const algorithm of ['ES256', 'RS256', 'EdDSA']) await dialog(wrapper).get(`input[type="checkbox"][value="${algorithm}"]`).setValue(false);
+    await dialog(wrapper).get('form').trigger('submit');
+    expect(dialog(wrapper).get('[data-part="algorithms-error"]').text()).toBe(es.config.identity.dialog.algorithmsInvalid);
+    expect(submit).not.toHaveBeenCalled();
+    await dialog(wrapper).get('input[type="checkbox"][value="RS256"]').setValue(true);
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ algorithms: ['RS256'] }));
     wrapper.unmount();
   });
 

@@ -38,20 +38,25 @@ const creating = ref(false);
 const createAction = useDialogAction(props.submit);
 const newName = ref('');
 const newLevel = ref('2');
-const newFieldError = ref<string>();
+/** Set by the first attempt to send: from then on each field says what is wrong with it NOW (derived, so a message never outlives the problem nor lands under the other field). */
+const createAttempted = ref(false);
+const newNameError = computed(() => {
+  const name = cleanName(newName.value);
+  return createAttempted.value && !name.ok ? t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.name.tooLong') : undefined;
+});
+const newLevelError = computed(() => (createAttempted.value && levelValue(newLevel.value) === undefined ? t('config.teams.levelInvalid') : undefined));
 function openCreate(): void {
   newName.value = '';
   newLevel.value = '2';
-  newFieldError.value = undefined;
+  createAttempted.value = false;
   createAction.reset();
   creating.value = true;
 }
 async function create(): Promise<void> {
   const name = cleanName(newName.value);
-  if (!name.ok) return void (newFieldError.value = t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.name.tooLong'));
+  createAttempted.value = true;
   const level = levelValue(newLevel.value);
-  if (level === undefined) return void (newFieldError.value = t('config.teams.levelInvalid'));
-  newFieldError.value = undefined;
+  if (!name.ok || level === undefined) return;
   if (await createAction.run({ kind: 'team.create', productId: props.productId, name: name.value, level })) creating.value = false;
 }
 
@@ -243,7 +248,7 @@ async function addMember(): Promise<void> {
         :label="t('config.name.label')"
         :maxlength="100"
         required
-        :error="newFieldError !== undefined && cleanName(newName).ok === false ? newFieldError : undefined"
+        :error="newNameError"
       />
       <UiInput
         v-model="newLevel"
@@ -251,7 +256,7 @@ async function addMember(): Promise<void> {
         :label="t('config.teams.create.level')"
         :hint="t('config.teams.create.levelHint')"
         required
-        :error="newFieldError !== undefined && cleanName(newName).ok && levelValue(newLevel) === undefined ? newFieldError : undefined"
+        :error="newLevelError"
       />
     </ConfigDialog>
 

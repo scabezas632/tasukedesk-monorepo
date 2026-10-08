@@ -20,13 +20,13 @@ const editing = ref(false);
 const action = useDialogAction(props.submit);
 const issuer = ref('');
 const jwksUri = ref('');
-const chosen = ref<Record<string, boolean>>(Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, false])));
-const invalid = ref<'issuer' | 'jwksUri'>();
+const chosen = ref<Record<string, boolean>>(Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, true])));
+const invalid = ref<'issuer' | 'jwksUri' | 'algorithms'>();
 
 function open(): void {
   issuer.value = props.identity?.issuer ?? '';
   jwksUri.value = '';
-  chosen.value = Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, props.identity?.algorithms.includes(algorithm) ?? false]));
+  chosen.value = Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, props.identity === null ? true : props.identity.algorithms.includes(algorithm)]));
   invalid.value = undefined;
   action.reset();
   editing.value = true;
@@ -43,7 +43,7 @@ async function save(): Promise<void> {
   if (!draft.ok) return void (invalid.value = draft.field);
   invalid.value = undefined;
   const { issuer: cleanIssuer, jwksUri: cleanUri, algorithms } = draft.value;
-  if (await action.run({ kind: 'identity.configure', productId: props.productId, issuer: cleanIssuer, jwksUri: cleanUri, ...(algorithms === undefined ? {} : { algorithms }) })) close();
+  if (await action.run({ kind: 'identity.configure', productId: props.productId, issuer: cleanIssuer, jwksUri: cleanUri, algorithms })) close();
 }
 </script>
 
@@ -136,6 +136,14 @@ async function save(): Promise<void> {
         <p class="algorithms__hint">
           {{ t('config.identity.dialog.algorithmsHint') }}
         </p>
+        <p
+          v-if="invalid === 'algorithms'"
+          class="algorithms__error"
+          role="alert"
+          data-part="algorithms-error"
+        >
+          {{ t('config.identity.dialog.algorithmsInvalid') }}
+        </p>
       </fieldset>
     </ConfigDialog>
   </div>
@@ -184,6 +192,11 @@ async function save(): Promise<void> {
 .algorithms legend {
   padding: 0;
   font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.algorithms__error {
+  margin: 0;
   font-weight: 600;
 }
 

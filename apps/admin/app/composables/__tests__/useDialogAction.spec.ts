@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ConfigAction, ConfigOutcome } from '../../utils/config-actions';
+import { useDialogAction } from '../useDialogAction';
+
+const action: ConfigAction = { kind: 'topic.archive', topicId: 't' };
+const deferred = () => {
+  let settle: (outcome: ConfigOutcome) => void = () => undefined;
+  const promise = new Promise<ConfigOutcome>((resolve) => (settle = resolve));
+  return { promise, settle };
+};
+
+describe('the state of a dialog that sends an action', () => {
+  it('is busy while the request is on its way and says whether it worked when it is done', async () => {
+    const wait = deferred();
+    const dialog = useDialogAction(() => wait.promise);
+    expect(dialog.busy.value).toBe(false);
+    const running = dialog.run(action);
+    expect(dialog.busy.value).toBe(true);
+    wait.settle({ ok: true });
+    expect(await running).toBe(true);
+    expect(dialog.busy.value).toBe(false);
+    expect(dialog.error.value).toBeUndefined();
+  });
+
+  it('does not send a second request while the first is on its way', async () => {
+    const wait = deferred();
+    const submit = vi.fn(() => wait.promise);
+    const dialog = useDialogAction(submit);
+    const first = dialog.run(action);
+    expect(await dialog.run(action)).toBe(false);
+    expect(submit).toHaveBeenCalledTimes(1);
+    wait.settle({ ok: true });
+    await first;
+  });
+
+  it('keeps the code of a refusal for the dialog to say, answers false, and can be sent again', async () => {
+    const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockResolvedValueOnce({ ok: false, code: 'TOPIC_NOT_FOUND' }).mockResolvedValueOnce({ ok: true });
+    const dialog = useDialogAction(submit);
+    expect(await dialog.run(action)).toBe(false);
+    expect(dialog.error.value).toBe('TOPIC_NOT_FOUND');
+    expect(dialog.busy.value).toBe(false);
+    expect(await dialog.run(action)).toBe(true);
+    expect(dialog.error.value).toBeUndefined(); // the next try starts clean
+  });
+
+  it('forgets the refusal when the dialog is opened again', async () => {
+    const dialog = useDialogAction(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_NOT_FOUND' }));
+    await dialog.run(action);
+    dialog.reset();
+    expect(dialog.error.value).toBeUndefined();
+  });
+
+  // F72: a submit that rejects (not one that answers a refusal) used to leave the rejection unhandled in the dialog's handler.
+  it('treats a submit that rejects as a failure it cannot name: the dialog stays usable, says so, and does not throw', async () => {
+    const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true });
+    const dialog = useDialogAction(submit);
+    expect(await dialog.run(action)).toBe(false);
+    expect(dialog.error.value).toBe('UNKNOWN');
+    expect(dialog.busy.value).toBe(false);
+    expect(await dialog.run(action)).toBe(true);
+  });
+
+  it('says the code of a rejection that carries one', async () => {
+    const dialog = useDialogAction(() => Promise.reject(Object.assign(new Error('x'), { statusCode: 503, data: { data: { code: 'API_UNREACHABLE' } } })));
+    expect(await dialog.run(action)).toBe(false);
+    expect(dialog.error.value).toBe('API_UNREACHABLE');
+  });
+});

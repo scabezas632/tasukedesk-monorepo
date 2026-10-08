@@ -459,10 +459,11 @@
         "jwksUri": "Address of the public keys (JWKS)",
         "jwksHint": "For safety the current address is not shown. Type the new one to replace it.",
         "algorithmsLegend": "Allowed algorithms",
-        "algorithmsHint": "With none ticked all three are accepted.",
+        "algorithmsHint": "Tick the ones the product signs with; at least one is needed.",
         "submit": "Save configuration",
         "issuerInvalid": "Write the issuer (up to 255 characters).",
-        "jwksInvalid": "Write a valid web address (http or https, up to 2048 characters)."
+        "jwksInvalid": "Write a valid web address (http or https, up to 2048 characters).",
+        "algorithmsInvalid": "Tick at least one algorithm."
       }
     },
     "toast": {
