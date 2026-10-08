@@ -85,7 +85,7 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del sel
 
 ### Panel en local (`apps/admin`)
 
-Variables (solo nombres; los valores van en el `.env` de cada app, que no se versiona; cada app trae su plantilla al lado: `apps/api/.env.template` y `apps/admin/.env.template`):
+Variables (solo nombres; los valores van en el `.env` de cada app, que no se versiona; cada app trae su plantilla al lado: `apps/api/.env.template` y `apps/admin/.env.template`; la API lee `apps/api/.env`, el panel lee `apps/admin/.env`, y un `.env` en la raíz del repositorio se ignora sin avisar):
 
 | Variable | Dónde | Para qué |
 |---|---|---|

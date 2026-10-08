@@ -107,10 +107,10 @@ stop and ask.
 
 One-time setup per developer machine: `corepack enable` (the pnpm version comes from
 `packageManager` in `package.json`) and one env file per app, each copied from the template that
-sits next to the app: `apps/api/.env.template` and `apps/admin/.env.template` (there is no root
-template). The panel reads `apps/admin/.env`; the API's `dev` script loads the `.env` named in
-`apps/api/package.json` (`--env-file-if-exists=../../.env`, today the repository root). Never read
-or write `.env*` files from agents; real values stay out of git.
+sits next to the app: `cp apps/api/.env.template apps/api/.env` and
+`cp apps/admin/.env.template apps/admin/.env`. The API reads `apps/api/.env` and the panel reads
+`apps/admin/.env`; there is no root `.env` or template, and a `.env` at the repository root is
+ignored silently. Never read or write `.env*` files from agents; real values stay out of git.
 
 ```bash
 corepack enable                      # once; then plain `pnpm` works
