@@ -33,6 +33,8 @@ const AGENT = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
 const STATUS = '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06';
 const TEAM = '6a5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
 const TOPIC = '7b6f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
+const COMPANY = '8c7f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+const CONTACT = '9d8f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10';
 
 let jar: Jar;
 beforeEach(async () => {
@@ -411,6 +413,76 @@ describe('what a product administrator configures', () => {
   });
 });
 
+describe('the companies', () => {
+  it('lists every company, following the cursors, as { items }', async () => {
+    api.stub('GET', '/v1/companies?limit=100', { status: 200, body: { items: [{ id: COMPANY, name: 'Acme', domains: ['acme.test'] }], nextCursor: 'p2' } });
+    api.stub('GET', '/v1/companies?limit=100&cursor=p2', { status: 200, body: { items: [{ id: CONTACT, name: 'Globex', domains: [] }], nextCursor: null } });
+    const response = await send(jar, '/api/companies');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      items: [
+        { id: COMPANY, name: 'Acme', domains: ['acme.test'] },
+        { id: CONTACT, name: 'Globex', domains: [] },
+      ],
+    });
+    expect(callTo('GET', '/v1/companies?limit=100')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards the refusal of the API when the agent has no role anywhere', async () => {
+    api.stub('GET', '/v1/companies?limit=100', { status: 403, code: 'COMPANY_ADMINISTRATION_NOT_ALLOWED' });
+    const response = await send(jar, '/api/companies');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'COMPANY_ADMINISTRATION_NOT_ALLOWED' } });
+  });
+
+  const cases = [
+    ['creates a company', 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies', 201, { id: COMPANY }],
+    ['adds a domain to a company', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`, 204, undefined],
+  ] as const;
+
+  it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
+    api.stub(method, apiPath, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status === 204 ? 204 : 200);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    const call = callTo(method, apiPath);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it.each(cases)('%s: refuses a body with a field it does not know, without asking the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, { ...body, extra: true });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['a company with no name', 'POST', '/api/companies', { name: '' }],
+    ['a company name over 200 characters', 'POST', '/api/companies', { name: 'x'.repeat(201) }],
+    ['a domain with nothing in it', 'POST', `/api/companies/${COMPANY}/domains`, { domain: '' }],
+    ['a domain over 512 characters', 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'x'.repeat(513) }],
+    ['a company that is not an id', 'POST', '/api/companies/acme/domains', { domain: 'acme.test' }],
+  ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['COMPANY_ADMINISTRATION_NOT_ALLOWED', 403, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
+    ['COMPANY_NAME_TAKEN', 409, 'POST', '/api/companies', { name: 'Acme' }, '/v1/companies'],
+    ['COMPANY_DOMAIN_TAKEN', 409, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'acme.test' }, `/v1/companies/${COMPANY}/domains`],
+    ['FREE_EMAIL_DOMAIN_NOT_ALLOWED', 422, 'POST', `/api/companies/${COMPANY}/domains`, { domain: 'gmail.com' }, `/v1/companies/${COMPANY}/domains`],
+  ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
+    api.stub(method, apiPath, { status, code });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/products'],
@@ -423,6 +495,8 @@ describe('without a session', () => {
     ['POST', `/api/tickets/${TICKET}/notes`],
     ['PUT', `/api/tickets/${TICKET}/priority`],
     ['GET', `/api/products/${PRODUCT}`],
+    ['GET', '/api/companies'],
+    ['POST', '/api/companies'],
     ['POST', `/api/products/${PRODUCT}/topics`],
     ['DELETE', `/api/teams/${TEAM}/members/${AGENT}`],
     ['PUT', `/api/products/${PRODUCT}/customer-identity`],

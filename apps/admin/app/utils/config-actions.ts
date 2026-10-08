@@ -14,6 +14,8 @@ export type ConfigAction =
   | { readonly kind: 'topic.add'; readonly productId: string; readonly name: string }
   | { readonly kind: 'topic.rename'; readonly topicId: string; readonly name: string }
   | { readonly kind: 'topic.archive'; readonly topicId: string }
+  | { readonly kind: 'company.create'; readonly name: string }
+  | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
   | { readonly kind: 'identity.configure'; readonly productId: string; readonly issuer: string; readonly jwksUri: string; readonly algorithms?: readonly string[] };
 
 export interface ConfigRequest {
@@ -49,6 +51,10 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/topics/${id(action.topicId)}/name`, body: { name: action.name }, successKey: 'config.toast.topicRenamed' };
     case 'topic.archive':
       return { method: 'POST', url: `/api/topics/${id(action.topicId)}/archive`, successKey: 'config.toast.topicArchived' };
+    case 'company.create':
+      return { method: 'POST', url: '/api/companies', body: { name: action.name }, successKey: 'config.toast.companyCreated' };
+    case 'company.addDomain':
+      return { method: 'POST', url: `/api/companies/${id(action.companyId)}/domains`, body: { domain: action.domain }, successKey: 'config.toast.domainAdded' };
     case 'identity.configure':
       return {
         method: 'PUT',

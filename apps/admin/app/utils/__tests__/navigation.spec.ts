@@ -13,8 +13,8 @@ describe('the views of the queue', () => {
 });
 
 describe('the entries a role is entitled to', () => {
-  it('give every agent the queue and nothing else', () => {
-    expect(entitledEntries(me(), P1)).toEqual({ product: [], platform: [] });
+  it('give every agent with a role the queue and the directory of companies, nothing else', () => {
+    expect(entitledEntries(me(), P1)).toEqual({ product: [], platform: [], directory: [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] });
   });
 
   it('give the product entries to the admin of THIS product only', () => {
@@ -24,7 +24,13 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'companies']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys']);
+  });
+
+  it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
+    expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).directory.map((item) => item.id)).toEqual(['companies']);
+    expect(entitledEntries(me({ platformAdmin: true, memberships: [] }), P1).directory.map((item) => item.id)).toEqual(['companies']);
+    expect(entitledEntries(me({ memberships: [] }), P1).directory).toEqual([]);
   });
 
   it('do not mistake a supervisor for an admin', () => {
@@ -38,6 +44,7 @@ describe('the navigation by role', () => {
   it('shows the product screens that exist (B5) to the admin of the product, and no entry of a screen that does not exist yet, so no platform section', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
+    expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
     expect(nav.platform).toBeNull();
   });
 
@@ -47,11 +54,13 @@ describe('the navigation by role', () => {
   });
 
   it('shows an entry once its screen exists, and only to those entitled to it', () => {
-    const built = new Set(['teams', 'agents']);
+    const built = new Set(['teams', 'agents', 'companies']);
     const nav = navigation(everything, P1, built);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams']);
     expect(nav.platform?.map((item) => item.id)).toEqual(['agents']);
-    expect(navigation(me(), P1, built)).toEqual({ product: null, platform: null });
+    expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
+    expect(navigation(me(), P1, built)).toEqual({ product: null, platform: null, directory: [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] });
+    expect(navigation(me({ memberships: [] }), P1, built)).toEqual({ product: null, platform: null, directory: null });
   });
 });
 

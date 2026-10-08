@@ -16,7 +16,7 @@ export function useWorkspace() {
   const agent = computed<AgentMe | undefined>(() => (me.data.value?.kind === 'AGENT' ? me.data.value : undefined));
   const productList = computed<Product[]>(() => products.data.value?.items ?? []);
   const productId = computed(() => pickProduct(productList.value, preferred.value));
-  const nav = computed(() => (agent.value === undefined ? { product: null, platform: null } : navigation(agent.value, productId.value)));
+  const nav = computed(() => (agent.value === undefined ? { product: null, platform: null, directory: null } : navigation(agent.value, productId.value)));
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 
   return {

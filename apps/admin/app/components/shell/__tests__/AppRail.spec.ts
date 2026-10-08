@@ -7,7 +7,7 @@ const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const mountRail = (props: Record<string, unknown>) => mount(AppRail, { props: props as never, global: { stubs: { NuxtLink } } });
 
 const products = [{ id: 'p1', name: 'iBuilder', prefix: 'IBU' }];
-const base = { products, productId: 'p1', view: 'inbox' as const, agentName: 'Ada Agent', navigation: { product: null, platform: null } };
+const base = { products, productId: 'p1', view: 'inbox' as const, agentName: 'Ada Agent', navigation: { product: null, platform: null, directory: null } };
 const item = (id: string, labelKey: string, to: string) => ({ id, labelKey, to });
 
 describe('the rail', () => {
@@ -38,7 +38,7 @@ describe('the rail', () => {
   });
 
   it('shows the product section, with links, when the navigation has entries', () => {
-    const wrapper = mountRail({ ...base, navigation: { product: [item('teams', 'shell.product.teams', '/product/teams')], platform: null } });
+    const wrapper = mountRail({ ...base, navigation: { product: [item('teams', 'shell.product.teams', '/product/teams')], platform: null, directory: null } });
     const section = wrapper.get('[data-part="product-section"]');
     expect(section.text()).toContain('Producto');
     expect(section.get('a').attributes('href')).toBe('/product/teams');
@@ -46,8 +46,21 @@ describe('the rail', () => {
   });
 
   it('shows the platform section only when the navigation has one', () => {
-    const wrapper = mountRail({ ...base, navigation: { product: null, platform: [item('agents', 'shell.platform.agents', '/platform/agents')] } });
+    const wrapper = mountRail({ ...base, navigation: { product: null, platform: [item('agents', 'shell.platform.agents', '/platform/agents')], directory: null } });
     expect(wrapper.get('[data-part="platform-section"]').text()).toContain('Agentes');
+  });
+
+  it('shows the directory section, after the product and platform ones, with its link', () => {
+    const wrapper = mountRail({
+      ...base,
+      navigation: { product: [item('teams', 'shell.product.teams', '/product/teams')], platform: [item('agents', 'shell.platform.agents', '/platform/agents')], directory: [item('companies', 'shell.directory.companies', '/companies')] },
+    });
+    const sections = wrapper.findAll('section[data-part]').map((section) => section.attributes('data-part'));
+    expect(sections).toEqual(['product-section', 'platform-section', 'directory-section']);
+    const directory = wrapper.get('[data-part="directory-section"]');
+    expect(directory.text()).toContain('Directorio');
+    expect(directory.get('a').attributes('href')).toBe('/companies');
+    expect(directory.get('a').text()).toBe('Empresas');
   });
 
   it('is visibly a switcher when there is more than one product', () => {

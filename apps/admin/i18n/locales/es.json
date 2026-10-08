@@ -65,7 +65,13 @@
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Todo paso que lleva a un estado Resuelto debe exigir que no haya derivaciones abiertas.",
     "REOPEN_STATUS_NOT_REFERENCED": "El flujo debe incluir el estado de reapertura (donde un mensaje del cliente reabre un ticket resuelto) en algún paso.",
     "INVALID_WORKFLOW_DATA": "El flujo no es válido: revisa que no repita pasos, que cada paso una dos estados distintos y que los equipos sean de este producto.",
-    "WORKFLOW_VERSION_NOT_FOUND": "Esa versión del flujo no existe."
+    "WORKFLOW_VERSION_NOT_FOUND": "Esa versión del flujo no existe.",
+    "COMPANY_ADMINISTRATION_NOT_ALLOWED": "Solo los administradores de plataforma mantienen el registro de empresas.",
+    "COMPANY_NOT_FOUND": "La empresa ya no existe.",
+    "INVALID_COMPANY_DATA": "Los datos de la empresa no son válidos: el nombre va de 1 a 200 caracteres y el dominio debe ser un dominio.",
+    "COMPANY_NAME_TAKEN": "Ya hay una empresa con ese nombre.",
+    "COMPANY_DOMAIN_TAKEN": "Otra empresa ya tiene ese dominio.",
+    "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "Ese dominio es de un proveedor de correo gratuito y no puede identificar a una empresa."
   },
   "tickets": {
     "priority": {
@@ -212,7 +218,10 @@
       "title": "Plataforma",
       "products": "Productos",
       "agents": "Agentes",
-      "apiKeys": "Claves de API",
+      "apiKeys": "Claves de API"
+    },
+    "directory": {
+      "title": "Directorio",
       "companies": "Empresas"
     },
     "language": "Idioma",
@@ -445,7 +454,9 @@
       "topicRenamed": "Tema renombrado.",
       "topicArchived": "Tema archivado.",
       "identityConfigured": "Verificación de clientes guardada.",
-      "workflowPublished": "Versión {number} del flujo publicada."
+      "workflowPublished": "Versión {number} del flujo publicada.",
+      "companyCreated": "Empresa creada.",
+      "domainAdded": "Dominio añadido."
     },
     "roles": {
       "AGENT": "Agente",
@@ -587,6 +598,43 @@
         "text": "Se movieron {carried} cambios tuyos. Revisa y publica de nuevo.",
         "conflicts": "Estos pasos los habíais cambiado los dos de forma distinta y se quedaron como los publicó la otra persona. Si quieres tu versión, vuelve a hacerlo:"
       }
+    },
+    "companies": {
+      "title": "Empresas",
+      "description": "Las empresas a las que pertenecen los clientes. Un cliente se asocia a su empresa por el dominio de su correo o la asocia un administrador del producto.",
+      "readOnly": "Solo lectura: el registro de empresas lo mantienen los administradores de plataforma.",
+      "add": "Nueva empresa",
+      "search": "Buscar por nombre o dominio",
+      "table": "Empresas",
+      "columns": {
+        "company": "Empresa",
+        "domains": "Dominios"
+      },
+      "noDomains": "Sin dominios",
+      "addDomain": "Añadir dominio",
+      "addDomainOf": "Añadir un dominio a {company}",
+      "empty": {
+        "title": "Todavía no hay empresas",
+        "text": "Un administrador de plataforma las crea.",
+        "textAdmin": "Crea la primera con «Nueva empresa»."
+      },
+      "noMatch": {
+        "title": "Ninguna empresa coincide",
+        "text": "Prueba con otro nombre o dominio."
+      },
+      "createTitle": "Nueva empresa",
+      "createSubmit": "Crear empresa",
+      "nameTooLong": "El nombre admite hasta 200 caracteres.",
+      "domainTitle": "Añadir un dominio a {company}",
+      "domainLabel": "Dominio",
+      "domainHint": "Solo el dominio, por ejemplo acme.com. Los clientes con un correo de ese dominio pasan a esta empresa.",
+      "domainSubmit": "Añadir dominio",
+      "domainEmpty": "Escribe un dominio.",
+      "domainTooLong": "El dominio admite hasta 512 caracteres."
+    },
+    "forbiddenPlatform": {
+      "title": "Solo para administradores de plataforma",
+      "text": "Esta pantalla es de quienes administran la plataforma. Si la necesitas, pídesela a uno de ellos."
     }
   }
 }

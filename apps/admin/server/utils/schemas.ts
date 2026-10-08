@@ -67,6 +67,11 @@ const workflowEdge = z
 export const publishWorkflowBody = z.object({ basedOnVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER), transitions: z.array(workflowEdge).min(1).max(1000) }).strict();
 export const versionListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 
+/** The companies (docs/04, ADR-0032, ADR-0038): the registry is the platform admins', */
+export const companyBody = z.object({ name: z.string().min(1).max(200) }).strict();
+export const companyDomainBody = z.object({ domain: z.string().min(1).max(512) }).strict();
+export const companyParams = z.object({ companyId: uuid });
+
 export const teamParams = z.object({ teamId: uuid });
 export const teamMemberParams = z.object({ teamId: uuid, agentId: uuid });
 export const statusParams = z.object({ productId: uuid, statusId: uuid });

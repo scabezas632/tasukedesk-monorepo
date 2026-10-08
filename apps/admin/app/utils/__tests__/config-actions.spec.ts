@@ -15,6 +15,8 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['adds a topic', { kind: 'topic.add', productId: P, name: 'Pagos' }, { method: 'POST', url: `/api/products/${P}/topics`, body: { name: 'Pagos' }, successKey: 'config.toast.topicAdded' }],
   ['renames a topic', { kind: 'topic.rename', topicId: 'tp', name: 'Cobros' }, { method: 'PUT', url: '/api/topics/tp/name', body: { name: 'Cobros' }, successKey: 'config.toast.topicRenamed' }],
   ['archives a topic', { kind: 'topic.archive', topicId: 'tp' }, { method: 'POST', url: '/api/topics/tp/archive', successKey: 'config.toast.topicArchived' }],
+  ['creates a company', { kind: 'company.create', name: 'Acme' }, { method: 'POST', url: '/api/companies', body: { name: 'Acme' }, successKey: 'config.toast.companyCreated' }],
+  ['adds a domain to a company', { kind: 'company.addDomain', companyId: 'c', domain: 'acme.test' }, { method: 'POST', url: '/api/companies/c/domains', body: { domain: 'acme.test' }, successKey: 'config.toast.domainAdded' }],
   [
     'configures the identity',
     { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] },

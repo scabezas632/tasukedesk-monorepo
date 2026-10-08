@@ -32,6 +32,13 @@ describe('the frame of a configuration screen', () => {
     expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
   });
 
+  it('says a platform screen is for platform administrators, with no product named', () => {
+    const wrapper = make({ state: 'forbidden', productName: '', audience: 'platform' });
+    expect(wrapper.text()).toContain(es.config.forbiddenPlatform.title);
+    expect(wrapper.text()).not.toContain(es.config.forbidden.title);
+    expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
+  });
+
   it('says the error of the API in words and offers to try again', async () => {
     const wrapper = make({ state: 'error', code: 'API_UNREACHABLE' });
     expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);

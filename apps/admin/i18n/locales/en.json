@@ -65,7 +65,13 @@
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Every step that leads to a Solved status must require that there are no open escalations.",
     "REOPEN_STATUS_NOT_REFERENCED": "The workflow must include the reopening status (where a customer message reopens a solved ticket) in some step.",
     "INVALID_WORKFLOW_DATA": "The workflow is not valid: check that it repeats no step, that each step joins two different statuses and that the teams belong to this product.",
-    "WORKFLOW_VERSION_NOT_FOUND": "That workflow version does not exist."
+    "WORKFLOW_VERSION_NOT_FOUND": "That workflow version does not exist.",
+    "COMPANY_ADMINISTRATION_NOT_ALLOWED": "Only platform administrators keep the registry of companies.",
+    "COMPANY_NOT_FOUND": "The company no longer exists.",
+    "INVALID_COMPANY_DATA": "The company data is not valid: the name has 1 to 200 characters and the domain must be a domain.",
+    "COMPANY_NAME_TAKEN": "A company with that name already exists.",
+    "COMPANY_DOMAIN_TAKEN": "Another company already has that domain.",
+    "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company."
   },
   "tickets": {
     "priority": {
@@ -212,7 +218,10 @@
       "title": "Platform",
       "products": "Products",
       "agents": "Agents",
-      "apiKeys": "API keys",
+      "apiKeys": "API keys"
+    },
+    "directory": {
+      "title": "Directory",
       "companies": "Companies"
     },
     "language": "Language",
@@ -445,7 +454,9 @@
       "topicRenamed": "Topic renamed.",
       "topicArchived": "Topic archived.",
       "identityConfigured": "Customer verification saved.",
-      "workflowPublished": "Workflow version {number} published."
+      "workflowPublished": "Workflow version {number} published.",
+      "companyCreated": "Company created.",
+      "domainAdded": "Domain added."
     },
     "roles": {
       "AGENT": "Agent",
@@ -587,6 +598,43 @@
         "text": "{carried} of your changes moved. Review and publish again.",
         "conflicts": "You both changed these steps differently and they stayed as the other person published them. If you want yours, do it again:"
       }
+    },
+    "companies": {
+      "title": "Companies",
+      "description": "The companies customers belong to. A customer joins their company through the domain of their e-mail address, or a product administrator links them.",
+      "readOnly": "Read only: the registry of companies is kept by platform administrators.",
+      "add": "New company",
+      "search": "Search by name or domain",
+      "table": "Companies",
+      "columns": {
+        "company": "Company",
+        "domains": "Domains"
+      },
+      "noDomains": "No domains",
+      "addDomain": "Add domain",
+      "addDomainOf": "Add a domain to {company}",
+      "empty": {
+        "title": "There are no companies yet",
+        "text": "A platform administrator creates them.",
+        "textAdmin": "Create the first one with “New company”."
+      },
+      "noMatch": {
+        "title": "No company matches",
+        "text": "Try another name or domain."
+      },
+      "createTitle": "New company",
+      "createSubmit": "Create company",
+      "nameTooLong": "The name can have up to 200 characters.",
+      "domainTitle": "Add a domain to {company}",
+      "domainLabel": "Domain",
+      "domainHint": "Just the domain, for example acme.com. Customers with an e-mail address on it join this company.",
+      "domainSubmit": "Add domain",
+      "domainEmpty": "Type a domain.",
+      "domainTooLong": "The domain can have up to 512 characters."
+    },
+    "forbiddenPlatform": {
+      "title": "Only for platform administrators",
+      "text": "This screen is for the people who administer the platform. If you need it, ask one of them."
     }
   }
 }

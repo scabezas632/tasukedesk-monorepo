@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { VIEWS } from '../../utils/navigation';
-import type { NavItem, ProductRef, View } from '../../utils/navigation';
+import type { Navigation, ProductRef, View } from '../../utils/navigation';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
 import ProductSwitcher from './ProductSwitcher.vue';
@@ -10,10 +10,16 @@ import ProductSwitcher from './ProductSwitcher.vue';
  * The navy rail: the product in use, the views of the queue, then the sections that depend on role. A section appears only with entries whose screens exist.
  * It carries no counts: the API has no count to give, and the rail does not invent one.
  */
-defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: { product: NavItem[] | null; platform: NavItem[] | null } }>();
+const props = defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation }>();
 defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string] }>();
 const { t, locale, locales } = useI18n();
 
+/** The sections that depend on role, in the order they are read; one with no entry is not shown. */
+const sections = computed(() => ([
+  { id: 'product', items: props.navigation.product },
+  { id: 'platform', items: props.navigation.platform },
+  { id: 'directory', items: props.navigation.directory },
+] as const).flatMap((section) => (section.items === null ? [] : [{ id: section.id, items: section.items }])));
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
 const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { code: string; name?: string }>).map((entry) => (typeof entry === 'string' ? { code: entry, name: entry } : { code: entry.code, name: entry.name ?? entry.code })));
 </script>
@@ -45,36 +51,16 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
         </li>
       </ul>
       <section
-        v-if="navigation.product"
-        data-part="product-section"
+        v-for="section in sections"
+        :key="section.id"
+        :data-part="`${section.id}-section`"
       >
         <h2 class="rail__heading">
-          {{ t('shell.product.title') }}
+          {{ t(`shell.${section.id}.title`) }}
         </h2>
         <ul class="rail__list">
           <li
-            v-for="item in navigation.product"
-            :key="item.id"
-          >
-            <NuxtLink
-              class="rail__link"
-              :to="item.to"
-            >
-              <span>{{ t(item.labelKey) }}</span>
-            </NuxtLink>
-          </li>
-        </ul>
-      </section>
-      <section
-        v-if="navigation.platform"
-        data-part="platform-section"
-      >
-        <h2 class="rail__heading">
-          {{ t('shell.platform.title') }}
-        </h2>
-        <ul class="rail__list">
-          <li
-            v-for="item in navigation.platform"
+            v-for="item in section.items"
             :key="item.id"
           >
             <NuxtLink

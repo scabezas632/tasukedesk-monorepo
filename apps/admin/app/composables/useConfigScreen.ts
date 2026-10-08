@@ -1,6 +1,4 @@
 import { computed } from 'vue';
-import { runConfigAction } from '../utils/config-actions';
-import type { ConfigAction } from '../utils/config-actions';
 import { administersProduct } from '../utils/navigation';
 import { problemCode } from '../utils/problem';
 import { screenState } from '../utils/product-config';
@@ -11,8 +9,6 @@ import { screenState } from '../utils/product-config';
  * the configuration again. The screen reads and shows nothing for who is not the product's administrator.
  */
 export function useConfigScreen(options: { readonly alsoRefresh?: () => Promise<unknown> } = {}) {
-  const { t } = useI18n();
-  const api = useApi();
   const { me, products, agent, productId, productList } = useWorkspace();
   const { directory, ready, error, refresh } = useDirectory();
 
@@ -39,14 +35,9 @@ export function useConfigScreen(options: { readonly alsoRefresh?: () => Promise<
     state: computed(() => screen.value.state),
     code: computed(() => (screen.value.state === 'error' ? screen.value.code : undefined)),
     retry: (): Promise<unknown> => Promise.all([me.refresh(), products.refresh(), refresh()]),
-    submit: (action: ConfigAction) =>
-      runConfigAction(action, {
-        api: (url, request) => api(url, request as never),
-        refresh: async () => {
-          await refresh();
-          await options.alsoRefresh?.();
-        },
-        notify: (key) => pushToast({ kind: 'success', message: t(key) }),
-      }),
+    submit: useConfigSubmit(async () => {
+      await refresh();
+      await options.alsoRefresh?.();
+    }),
   };
 }
