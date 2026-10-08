@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { JWK } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -216,6 +217,36 @@ describe('POST /tasuke/sso (the signed handoff)', () => {
     const foreign = await submit(idp, validFields, { origin: 'https://evil.example' });
     expect(foreign.status).toBe(403);
     expect(await foreign.text()).not.toContain('subject_token');
+  });
+
+  // A browser omits nothing: it tells where a request comes from in Sec-Fetch-Site, and sends `Origin: null` on a same-origin POST when the page said no-referrer.
+  // Node's fetch strips Sec-* headers, so these go through node:http.
+  function postAsBrowser(idp: RunningDevIdp, headers: Record<string, string>): Promise<number> {
+    const body = new URLSearchParams(validFields).toString();
+    const target = new URL(idp.origin);
+    return new Promise((resolve, reject) => {
+      const req = request({ host: target.hostname, port: target.port, path: '/tasuke/sso', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(Buffer.byteLength(body)), ...headers } }, (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
+  }
+
+  it('accepts what the browser says is a same-origin post even when it sends Origin: null (the page said no-referrer)', async () => {
+    const idp = await start();
+    expect(await postAsBrowser(idp, { 'sec-fetch-site': 'same-origin', origin: 'null' })).toBe(200);
+  });
+
+  it.each([['cross-site'], ['same-site'], ['none']])('refuses a post the browser says is %s, whatever its Origin claims', async (site) => {
+    const idp = await start();
+    expect(await postAsBrowser(idp, { 'sec-fetch-site': site, origin: idp.origin })).toBe(403);
+  });
+
+  it('refuses Origin: null when the browser does not say where the post comes from', async () => {
+    const idp = await start();
+    expect(await postAsBrowser(idp, { origin: 'null' })).toBe(403);
   });
 
   it.each([

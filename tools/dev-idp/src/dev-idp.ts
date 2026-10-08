@@ -103,6 +103,13 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
     return value;
   };
 
+  /**
+   * A browser says where a post comes from in `Sec-Fetch-Site` and nothing a page can do changes it. `Origin` is no use alone: a page that asked for no-referrer sends
+   * `Origin: null` even on a same-origin post. Without `Sec-Fetch-Site` (not a browser) only an exact `Origin` is taken.
+   */
+  const isOwnPost = (headers: IncomingMessage['headers']): boolean =>
+    headers['sec-fetch-site'] !== undefined ? headers['sec-fetch-site'] === 'same-origin' : headers.origin === undefined || headers.origin === origin;
+
   async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', origin);
     const method = request.method ?? 'GET';
@@ -118,7 +125,7 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
       }
       if (method === 'POST') {
         // Only the chooser page of this very server may ask for a token: a page of another site cannot post a chosen identity here.
-        if (request.headers.origin !== undefined && request.headers.origin !== origin) throw new Refusal(403, 'Cross-origin request refused.');
+        if (!isOwnPost(request.headers)) throw new Refusal(403, 'Cross-origin request refused.');
         const form = await readForm(request);
         const state = stateOf(form.get('state'));
         const redirect = redirectOf(form.get('redirect_uri'));
