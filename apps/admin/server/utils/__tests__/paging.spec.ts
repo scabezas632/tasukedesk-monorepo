@@ -22,10 +22,14 @@ describe('collectPages', () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
-  it('stops at the page limit instead of looping on a directory that never ends', async () => {
+  it('fails at the page limit instead of returning half a list: a directory that does not end is not one that is served', async () => {
     const endless = vi.fn(() => Promise.resolve({ items: ['x'], nextCursor: 'again' }));
-    expect(await collectPages(endless, { maxPages: 3 })).toEqual(['x', 'x', 'x']);
+    await expect(collectPages(endless, { maxPages: 3 })).rejects.toThrow(/more than 3 pages/);
     expect(endless).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not fail when the last page allowed is the last page there is', async () => {
+    expect(await collectPages(pages(['a'], ['b'], ['c']), { maxPages: 3 })).toEqual(['a', 'b', 'c']);
   });
 
   it('lets a failure of a page fail the whole read: half a directory would show wrong names', async () => {

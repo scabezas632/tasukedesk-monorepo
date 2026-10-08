@@ -54,7 +54,9 @@ describe('the ticket list', () => {
   it('refuses a malformed query with VALIDATION_FAILED before it reaches the API', async () => {
     const response = await send(jar, '/api/tickets?priority=URGENTE&surprise=1');
     expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    const body = (await response.json()) as { data: { code: string; errors: { pointer: string }[] } };
+    expect(body.data.code).toBe('VALIDATION_FAILED');
+    expect(body.data.errors.map((e) => e.pointer).sort()).toEqual(['/priority', '/surprise']);
     expect(api.calls).toHaveLength(0);
   });
 
@@ -152,6 +154,11 @@ describe('the products of the agent', () => {
     expect(api.calls.filter((call) => call.path === `/v1/products/${PRODUCT}`)).toHaveLength(1);
   });
 
+  it('refuses someone who is not an agent', async () => {
+    api.setMe({ kind: 'CONTACT' });
+    expect((await send(jar, '/api/products')).status).toBe(403);
+  });
+
   it('lists nothing for an agent with no role in any product', async () => {
     expect((await (await send(jar, '/api/products')).json()) as unknown).toEqual({ items: [] });
   });
@@ -181,6 +188,18 @@ describe('the directory of a product', () => {
       agents: [{ id: AGENT, displayName: 'Ada Agent', active: true }],
       companies: [{ id: 'c1', name: 'Acme', domains: ['acme.test'] }],
     });
+  });
+
+  it('fails instead of serving half a directory when a list never ends', async () => {
+    api.stub('GET', `${dir}/statuses`, { status: 200, body: { productId: PRODUCT, defaultNewStatusId: STATUS, statuses: [] } });
+    const endless = { items: [], nextCursor: 'again' };
+    api.stub('GET', `${dir}/topics?limit=100`, { status: 200, body: endless });
+    api.stub('GET', `${dir}/topics?limit=100&cursor=again`, { status: 200, body: endless });
+    api.stub('GET', `${dir}/teams?limit=100`, { status: 200, body: { items: [], nextCursor: null } });
+    api.stub('GET', `${dir}/agents?limit=100`, { status: 200, body: { items: [], nextCursor: null } });
+    api.stub('GET', '/v1/companies?limit=100', { status: 200, body: { items: [], nextCursor: null } });
+    const response = await send(jar, `/api/products/${PRODUCT}/directory`);
+    expect(response.status).toBe(500);
   });
 
   it('fails as a whole when one read fails, so no name is ever taken for another', async () => {

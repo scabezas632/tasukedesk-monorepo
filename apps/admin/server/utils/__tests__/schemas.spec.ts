@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { ticketListQuery, validationProblem } from '../schemas';
+import { ticketListQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -56,5 +56,23 @@ describe('the problem of a malformed request', () => {
     expect(problem.data.code).toBe('VALIDATION_FAILED');
     expect(problem.data.errors.map((e) => e.pointer).sort()).toEqual(['/limit', '/priority']);
     expect(JSON.stringify(problem)).not.toContain('secret-value');
+  });
+
+  it('points at each unknown field of a strict object, one pointer per field', () => {
+    let error: unknown;
+    try {
+      ticketListQuery.parse({ surprise: '1', other: '2' });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(validationProblem(error as ZodError).data.errors.map((e) => e.pointer).sort()).toEqual(['/other', '/surprise']);
+  });
+});
+
+describe('the version of a workflow in the address', () => {
+  it('is a whole number the API can hold', () => {
+    expect(workflowParams.parse({ productId: ID, number: '12' }).number).toBe('12');
+    expect(() => workflowParams.parse({ productId: ID, number: '9007199254740993' })).toThrow(ZodError);
+    expect(() => workflowParams.parse({ productId: ID, number: '0' })).toThrow(ZodError);
   });
 });

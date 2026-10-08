@@ -39,10 +39,13 @@ export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict(
 export const ticketParams = z.object({ id: uuid });
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const productParams = z.object({ productId: uuid });
-export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/) });
+export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
 
-/** A 422 that points at the fields (JSON pointers) and never repeats what was sent: a request can carry personal data. */
+/** A 422 that points at the fields (JSON pointers) and never repeats what was sent: a request can carry personal data. A strict object names its unknown fields in one issue; each gets its own pointer. */
 export function validationProblem(error: ZodError): { readonly statusCode: 422; readonly data: { readonly code: 'VALIDATION_FAILED'; readonly errors: ReadonlyArray<{ readonly pointer: string; readonly detail: string }> } } {
-  const errors = error.issues.map((issue) => ({ pointer: `/${issue.path.map(String).join('/')}`, detail: 'Invalid value' }));
+  const pointer = (path: readonly PropertyKey[]): string => `/${path.map(String).join('/')}`;
+  const errors = error.issues.flatMap((issue) =>
+    issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ pointer: pointer([...issue.path, key]), detail: 'Unknown field' })) : [{ pointer: pointer(issue.path), detail: 'Invalid value' }],
+  );
   return { statusCode: 422, data: { code: 'VALIDATION_FAILED', errors } };
 }
