@@ -13,6 +13,7 @@ import type {
   Agent,
   AgentCreated,
   AgentList,
+  AgentSession,
   AgentsListParams,
   ApiKeyCreated,
   ApiKeyList,
@@ -40,6 +41,7 @@ import type {
   Me,
   MessageCreated,
   MyTicketsListParams,
+  OpenSessionRequest,
   OpenTicketRequest,
   Product,
   ProductAgentList,
@@ -49,9 +51,11 @@ import type {
   ProductsListParams,
   PublishWorkflowVersionRequest,
   ReadinessStatus,
+  RefreshSessionRequest,
   RegisterAgentRequest,
   RenameStatusRequest,
   RenameTopicRequest,
+  RevokeSessionRequest,
   SetDefaultNewStatusRequest,
   StatusCatalog,
   StatusCreated,
@@ -436,6 +440,111 @@ return tasukeFetch<AccessToken>(getAuthExchangeUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(exchangeTokenRequest)
+  }
+);}
+
+
+
+export const getAuthOpenSessionUrl = () => {
+
+
+
+
+  return `/v1/auth/sessions`
+}
+
+export const authOpenSession = async (openSessionRequest: OpenSessionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AgentSession>(getAuthOpenSessionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(openSessionRequest)
+  }
+);}
+
+
+
+export const getAuthRefreshSessionUrl = () => {
+
+
+
+
+  return `/v1/auth/sessions/refresh`
+}
+
+export const authRefreshSession = async (refreshSessionRequest: RefreshSessionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AgentSession>(getAuthRefreshSessionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(refreshSessionRequest)
+  }
+);}
+
+
+
+export const getAuthRevokeSessionUrl = () => {
+
+
+
+
+  return `/v1/auth/sessions/revocation`
+}
+
+export const authRevokeSession = async (revokeSessionRequest: RevokeSessionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getAuthRevokeSessionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(revokeSessionRequest)
   }
 );}
 

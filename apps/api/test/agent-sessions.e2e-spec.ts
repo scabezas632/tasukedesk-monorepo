@@ -1,0 +1,370 @@
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
+import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
+import { agentSessionSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { CryptoKey } from 'jose';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
+import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
+import type { AgentRepository } from '../src/identity/domain/agent.repository.js';
+import { AGENT_REPOSITORY } from '../src/identity/identity.tokens.js';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { IdentityModule } from '../src/identity/identity.module.js';
+import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
+import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
+import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { FakeClock } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+
+const ISSUER = 'https://accounts.example.test';
+const SUBJECT = 'external-subject-must-never-leak';
+const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+const KEY_ID = 'tasuke-agent-test';
+const START = new Date('2026-06-01T12:00:00.000Z');
+const MAX_SECONDS = 3_600;
+const IDLE_SECONDS = 1_800;
+const ADDRESS_LIMIT = 6;
+const REFRESH_LIMIT = 3;
+const WINDOW_SECONDS = 60;
+const GRACE_SECONDS = 30;
+
+/** Test-only protected route: proves that the access token of a session is an ordinary agent token. */
+@Controller({ path: 'probe/agent', version: '1' })
+@UseGuards(AgentAuthGuard)
+class AgentProbeController {
+  @Get()
+  whoAmI(@CurrentActor() actor: ActorRef): ActorRef {
+    return actor;
+  }
+}
+
+interface Session {
+  accessToken: string;
+  refreshToken: string;
+  sessionExpiresAt: string;
+  expiresIn: number;
+}
+
+/**
+ * The server-side session of the panel BFF through the real app (ADR-0040): open, refresh with rotation, reuse detection with its grace window, expiry on the injected clock,
+ * deactivation, logout, the limits and the audit trail. The refresh token is a secret between the BFF and the API: nothing here may find it, or the subject, anywhere but the response.
+ */
+describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
+  let testApp: TestApp;
+  let clock: FakeClock;
+  let idpKey: CryptoKey;
+  let http: ReturnType<typeof request>;
+  let agentId: string;
+  let sessionBudget: InMemoryRateLimiter;
+  let addressBudget: InMemoryRateLimiter;
+  const lines: string[] = [];
+
+  const externalToken = (claims: Record<string, unknown> = {}, key: CryptoKey = idpKey): Promise<string> => {
+    const now = Math.floor(clock.now().getTime() / 1000);
+    return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
+  };
+  const open = async (token?: string) => http.post('/v1/auth/sessions').send({ subjectToken: token ?? (await externalToken()) });
+  const opened = async (): Promise<Session> => (await (await open()).body) as Session;
+  const refresh = (refreshToken: string) => http.post('/v1/auth/sessions/refresh').send({ refreshToken });
+  const refreshed = async (refreshToken: string): Promise<Session> => (await refresh(refreshToken).expect(200)).body as Session;
+  const logout = (refreshToken: string) => http.post('/v1/auth/sessions/revocation').send({ refreshToken });
+  const whoAmI = (token: string) => http.get('/v1/probe/agent').set('Authorization', `Bearer ${token}`);
+  const connection = () => testApp.get<Connection>(MONGO_CONNECTION);
+
+  beforeAll(async () => {
+    clock = new FakeClock(START);
+    const pair = await generateKeyPair('ES256');
+    idpKey = pair.privateKey;
+    const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] });
+    const provider = { name: 'google', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
+    addressBudget = new InMemoryRateLimiter(clock, { limit: ADDRESS_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 });
+    sessionBudget = new InMemoryRateLimiter(clock, { limit: REFRESH_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 });
+    testApp = await createTestApp({
+      clock,
+      ids: new FakeIdGenerator(),
+      imports: [IdentityModule],
+      controllers: [AgentProbeController],
+      agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
+      agentSession: { policy: { maxSeconds: MAX_SECONDS, idleSeconds: IDLE_SECONDS } },
+      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, () => jwks),
+      exchangeAddressRateLimiter: addressBudget,
+      sessionRefreshRateLimiter: sessionBudget,
+    });
+    http = request(testApp.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    await Promise.all(['agents', 'agent_sessions', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
+    expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
+    lines.length = 0;
+    const record = (message: unknown): void => void lines.push(String(message));
+    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
+    clock.advance({ seconds: 3_600 }); // the limiters live as long as the file: a window of its own for every test
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('opening a session', () => {
+    it('answers 201 with an access token, a refresh token and when the session ends at the latest, never cached', async () => {
+      const startedAt = clock.now();
+      const res = await open();
+      expect(res.status).toBe(201);
+      expect(res.headers['cache-control']).toBe('no-store');
+      const session = agentSessionSchema.parse(res.body);
+      expect(session).toMatchObject({ tokenType: 'Bearer', expiresIn: 900, refreshToken: expect.stringMatching(/^tsr_[A-Za-z0-9_-]{43}$/) });
+      expect(new Date(session.sessionExpiresAt).getTime()).toBe(startedAt.getTime() + MAX_SECONDS * 1000);
+    });
+
+    it('gives an access token that is an ordinary agent token, with the roles of the moment', async () => {
+      const session = await opened();
+      expect((await whoAmI(session.accessToken).expect(200)).body).toEqual({ type: 'AGENT', agentId, platformAdmin: false, memberships: [], teamIds: [] });
+    });
+
+    it('stores only the hash of the refresh token', async () => {
+      const session = await opened();
+      const raw = JSON.stringify(await connection().collection('agent_sessions').find().toArray());
+      expect(raw).not.toContain(session.refreshToken);
+      expect(raw).not.toContain(session.refreshToken.slice('tsr_'.length));
+    });
+
+    it('is refused with the one generic 401 for anything that is not a provider token of an active agent: a customer token, an API key, a refresh token, garbage', async () => {
+      const now = Math.floor(clock.now().getTime() / 1000);
+      const customer = await new SignJWT({ iss: 'tasuke', aud: 'tasuke-contact', sub: agentId, iat: now, exp: now + 60 }).setProtectedHeader({ alg: 'EdDSA', kid: KEY_ID }).sign(createPrivateKey(tasukePem));
+      const existing = await opened();
+      const bodies = [];
+      for (const token of [customer, `tsk_${'a'.repeat(16)}_${'b'.repeat(43)}`, existing.refreshToken, existing.accessToken, await externalToken({ sub: 'nobody-linked' }), 'garbage']) {
+        const res = await open(token).then((r) => r);
+        expect(res.status).toBe(401);
+        bodies.push(JSON.stringify(problemDetailsSchema.parse(res.body)));
+      }
+      expect(new Set(bodies).size).toBe(1);
+    });
+
+    it('is refused for an agent that was deactivated', async () => {
+      expectOk(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }));
+      await open().then((res) => expect(res.status).toBe(401));
+    });
+
+    it('validates the body', async () => {
+      const res = await http.post('/v1/auth/sessions').send({}).expect(422);
+      expect(validationProblemDetailsSchema.parse(res.body).code).toBe('VALIDATION_FAILED');
+    });
+
+    it('keeps the exchange as it was: an access token and no refresh token', async () => {
+      const res = await http.post('/v1/auth/exchange').send({ subjectToken: await externalToken() }).expect(200);
+      expect(res.body).toEqual({ accessToken: expect.any(String), tokenType: 'Bearer', expiresIn: 900 });
+    });
+  });
+
+  describe('refreshing', () => {
+    it('rotates: a new access token and a new refresh token, and the end of the session does not move', async () => {
+      const first = await opened();
+      clock.advance({ minutes: 14 });
+      const res = await refresh(first.refreshToken).expect(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      const next = agentSessionSchema.parse(res.body);
+      expect(next.refreshToken).not.toBe(first.refreshToken);
+      expect(next.sessionExpiresAt).toBe(first.sessionExpiresAt);
+      expect((await whoAmI(next.accessToken).expect(200)).body).toMatchObject({ agentId });
+    });
+
+    it('takes the roles of the moment: a role granted after the session opened is in the actor of the new access token', async () => {
+      const first = await opened();
+      expect((await whoAmI(first.accessToken).expect(200)).body).toMatchObject({ platformAdmin: false });
+      expectOk(await testApp.get(SetPlatformAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
+      const next = await refreshed(first.refreshToken);
+      expect((await whoAmI(next.accessToken).expect(200)).body).toMatchObject({ agentId, platformAdmin: true });
+    });
+
+    it('revokes the whole session when a retired token comes back after the grace window, and the current token dies with it', async () => {
+      const first = await opened();
+      const second = await refreshed(first.refreshToken);
+      clock.advance({ seconds: GRACE_SECONDS + 1 });
+      const reuse = await refresh(first.refreshToken).expect(401);
+      expect(problemDetailsSchema.parse(reuse.body)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+      await refresh(second.refreshToken).expect(401);
+      expect(lines).toContain('session_refresh_failed reason=SESSION_REUSED');
+    });
+
+    it('only refuses a retired token inside the grace window: the BFF that raced itself keeps its session', async () => {
+      const first = await opened();
+      const second = await refreshed(first.refreshToken);
+      await refresh(first.refreshToken).expect(401);
+      expect(lines).toContain('session_refresh_failed reason=SESSION_ROTATED');
+      await refresh(second.refreshToken).expect(200);
+    });
+
+    it('lets exactly one of two simultaneous refreshes with the same token win, and keeps the session', async () => {
+      const first = await opened();
+      const [a, b] = await Promise.all([refresh(first.refreshToken), refresh(first.refreshToken)]);
+      expect([a.status, b.status].sort()).toEqual([200, 401]);
+      const winner = (a.status === 200 ? a : b).body as Session;
+      await refresh(winner.refreshToken).expect(200);
+    });
+
+    it('expires after the idle time without a refresh', async () => {
+      const first = await opened();
+      clock.advance({ seconds: IDLE_SECONDS });
+      await refresh(first.refreshToken).expect(401);
+      expect(lines).toContain('session_refresh_failed reason=SESSION_EXPIRED');
+    });
+
+    it('expires at the absolute cap, however recently it was refreshed', async () => {
+      let current = (await opened()).refreshToken;
+      for (let n = 0; n < 3; n += 1) {
+        clock.advance({ minutes: 19 });
+        current = (await refreshed(current)).refreshToken;
+      }
+      clock.advance({ minutes: 19 }); // 76 min > the hour of the cap, and never idle for 30
+      await refresh(current).expect(401);
+    });
+
+    it('is refused, and the session revoked, once the agent no longer holds the identity that opened it', async () => {
+      const first = await opened();
+      const repository = testApp.get<AgentRepository>(AGENT_REPOSITORY); // no use case unlinks an identity yet: the aggregate does, as a later one will
+      const agent = (await repository.findById(agentId)).unwrap();
+      expectOk(agent.unlinkIdentity({ provider: 'google', subject: SUBJECT }, { actor: admin, now: clock.now(), correlationId: 'c', causationId: 'c', nextId: () => crypto.randomUUID() }));
+      expectOk(await repository.save(agent));
+      await whoAmI(first.accessToken).expect(200); // the access token it holds lives out its 15 minutes: only the agent's deactivation cuts it (ADR-0040)
+      await refresh(first.refreshToken).expect(401);
+      expect(lines).toContain('session_refresh_failed reason=AGENT_UNAVAILABLE provider=google');
+      await vi.waitFor(async () => expect(await connection().collection('outbox').countDocuments({ type: 'identity.agent-session-revoked', 'payload.reason': 'AGENT_UNAVAILABLE' })).toBe(1));
+    });
+
+    it.each([['not shaped like a token', 'garbage'], ['shaped like one but unknown', `tsr_${'a'.repeat(43)}`]])('answers the generic 401 for a token that is %s', async (_, token) => {
+      const res = await refresh(token).expect(401);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 401, code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    });
+
+    it('refuses an access token as a refresh token, and a refresh token as an access token', async () => {
+      const session = await opened();
+      await refresh(session.accessToken).expect(401);
+      await whoAmI(session.refreshToken).expect(401);
+    });
+
+    it('validates the body', async () => {
+      await http.post('/v1/auth/sessions/refresh').send({}).expect(422);
+    });
+  });
+
+  describe('deactivating the agent', () => {
+    it('kills every session at once: the refresh fails and the trail names the reason', async () => {
+      const [phone, laptop] = [await opened(), await opened()];
+      expectOk(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }));
+      await refresh(phone.refreshToken).expect(401);
+      await refresh(laptop.refreshToken).expect(401);
+      await vi.waitFor(async () => expect(await connection().collection('outbox').countDocuments({ type: 'identity.agent-session-revoked' })).toBe(2));
+      const rows = await connection().collection('outbox').find({ type: 'identity.agent-session-revoked' }).toArray();
+      expect(rows.map((r) => (r['payload'] as { reason: string }).reason)).toEqual(['AGENT_DEACTIVATED', 'AGENT_DEACTIVATED']);
+    });
+  });
+
+  describe('logging out', () => {
+    it('answers 204 and ends the session: the refresh token stops working', async () => {
+      const session = await opened();
+      const res = await logout(session.refreshToken);
+      expect(res.status).toBe(204);
+      expect(res.text).toBe('');
+      await refresh(session.refreshToken).expect(401);
+    });
+
+    it('also ends the session with a retired token', async () => {
+      const first = await opened();
+      const second = await refreshed(first.refreshToken);
+      await logout(first.refreshToken).expect(204);
+      await refresh(second.refreshToken).expect(401);
+    });
+
+    it('answers 204 for a token that is unknown, malformed or of a session that is over, so it reveals nothing', async () => {
+      const session = await opened();
+      await logout(session.refreshToken).expect(204);
+      for (const token of [session.refreshToken, `tsr_${'a'.repeat(43)}`, 'garbage']) await logout(token).expect(204);
+    });
+
+    it('validates the body', async () => {
+      await http.post('/v1/auth/sessions/revocation').send({}).expect(422);
+    });
+  });
+
+  describe('the audit trail: the start and the end of a session, never a refresh', () => {
+    const entries = async () => (await connection().collection('outbox').find({ type: /^identity\.agent-session/ }).toArray()).map((row) => row['type'] as string);
+    const everythingStored = async (): Promise<string> =>
+      JSON.stringify([await connection().collection('outbox').find().toArray(), await connection().collection('audit_entries').find().toArray(), lines]);
+
+    it('records the start, no refresh and the logout, with ids and facts only', async () => {
+      const first = await opened();
+      const second = await refreshed(first.refreshToken);
+      const third = await refreshed(second.refreshToken);
+      await logout(third.refreshToken).expect(204);
+      expect(await entries()).toEqual(['identity.agent-session-started', 'identity.agent-session-revoked']);
+      await vi.waitFor(async () => expect((await connection().collection('audit_entries').countDocuments({ eventType: /agent-session/ })).valueOf()).toBe(2));
+      const stored = await everythingStored();
+      for (const secret of [first.refreshToken, second.refreshToken, third.refreshToken, first.accessToken, SUBJECT, 'Ada Lovelace', 'ada@example']) expect(stored).not.toContain(secret);
+      for (const secret of [first, second, third]) expect(stored).not.toContain(secret.refreshToken.slice('tsr_'.length));
+    });
+
+    it('records a reuse as a revocation with its reason, the system as the actor', async () => {
+      const first = await opened();
+      await refreshed(first.refreshToken);
+      clock.advance({ seconds: GRACE_SECONDS + 1 });
+      await refresh(first.refreshToken).expect(401);
+      const revoked = await connection().collection('outbox').findOne({ type: 'identity.agent-session-revoked' });
+      expect(revoked).toMatchObject({ payload: { agentId, reason: 'REUSE_DETECTED' }, actor: { type: 'SYSTEM' } });
+    });
+  });
+
+  describe('limits', () => {
+    it('spends the address brake of the exchange on every attempt, gives the unit back on a success, and refuses past it with a 429 and a Retry-After', async () => {
+      const first = await opened();
+      for (let n = 0; n < ADDRESS_LIMIT; n += 1) await refresh('garbage').expect(401);
+      const res = await refresh(first.refreshToken).expect(429);
+      expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 429, code: 'RATE_LIMITED' });
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      await open().then((r) => expect(r.status).toBe(429)); // the same door as the exchange
+      await logout(first.refreshToken).expect(429);
+    });
+
+    it('counts the refreshes of one session: past its budget, a 429 with a Retry-After, and another session is not affected', async () => {
+      const [one, other] = [await opened(), await opened()];
+      let current = one.refreshToken;
+      for (let n = 0; n < REFRESH_LIMIT; n += 1) current = (await refreshed(current)).refreshToken;
+      const res = await refresh(current).expect(429);
+      expect(res.headers['retry-after']).toBeDefined();
+      expect(lines).toContain('session_refresh_rate_limited scope=session');
+      await refresh(other.refreshToken).expect(200);
+      clock.advance({ seconds: WINDOW_SECONDS });
+      await refresh(current).expect(200);
+    });
+  });
+});
+
+describe('agent sessions where the deployment configured no identity provider', () => {
+  let testApp: TestApp;
+  beforeAll(async () => {
+    testApp = await createTestApp({ imports: [IdentityModule], agentAuth: { providers: [] } });
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  it('answers 404 to opening and to refreshing: the feature does not exist there, which a 503 would hide as an outage', async () => {
+    const http = request(testApp.app.getHttpServer());
+    await http.post('/v1/auth/sessions').send({ subjectToken: 'x' }).expect(404);
+    await http.post('/v1/auth/sessions/refresh').send({ refreshToken: `tsr_${'a'.repeat(43)}` }).expect(404);
+    await http.post('/v1/auth/sessions/revocation').send({ refreshToken: `tsr_${'a'.repeat(43)}` }).expect(204);
+  });
+});

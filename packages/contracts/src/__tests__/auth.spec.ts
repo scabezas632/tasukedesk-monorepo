@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { accessTokenSchema, exchangeTokenRequestSchema } from '../index.js';
+import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from '../index.js';
 
 describe('exchangeTokenRequestSchema', () => {
   it('accepts a token and strips undeclared keys', () => {
@@ -27,5 +27,53 @@ describe('accessTokenSchema', () => {
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(accessTokenSchema)?.id).toBe('AccessToken');
+  });
+});
+
+// ADR-0040: the server-side session of the panel BFF. The body that opens one is the exchange's; the refresh token is opaque and only ever travels between the BFF and the API.
+describe('openSessionRequestSchema', () => {
+  it('is the body of the exchange: a provider token, undeclared keys stripped', () => {
+    expect(openSessionRequestSchema.parse({ subjectToken: 'a.b.c', provider: 'x' })).toEqual({ subjectToken: 'a.b.c' });
+  });
+
+  it.each([{}, { subjectToken: '' }, { subjectToken: 1 }, { subjectToken: 'x'.repeat(8193) }])('rejects %j', (input) => {
+    expect(openSessionRequestSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(openSessionRequestSchema)?.id).toBe('OpenSessionRequest');
+  });
+});
+
+describe.each([
+  ['refreshSessionRequestSchema', refreshSessionRequestSchema, 'RefreshSessionRequest'],
+  ['revokeSessionRequestSchema', revokeSessionRequestSchema, 'RevokeSessionRequest'],
+])('%s', (_, schema, id) => {
+  it('is a refresh token, undeclared keys stripped', () => {
+    expect(schema.parse({ refreshToken: `tsr_${'a'.repeat(43)}`, agentId: 'x' })).toEqual({ refreshToken: `tsr_${'a'.repeat(43)}` });
+  });
+
+  it.each([{}, { refreshToken: '' }, { refreshToken: 7 }, { refreshToken: 'x'.repeat(2049) }])('rejects %j', (input) => {
+    expect(schema.safeParse(input).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(schema)?.id).toBe(id);
+  });
+});
+
+describe('agentSessionSchema', () => {
+  const session = { accessToken: 't', tokenType: 'Bearer', expiresIn: 900, refreshToken: `tsr_${'a'.repeat(43)}`, sessionExpiresAt: '2026-06-01T22:00:00.000Z' };
+
+  it('accepts the answer of opening or refreshing a session and strips undeclared keys (no roles, no agent)', () => {
+    expect(agentSessionSchema.parse({ ...session, roles: ['x'], agentId: 'a' })).toEqual(session);
+  });
+
+  it.each([{ tokenType: 'MAC' }, { expiresIn: 0 }, { refreshToken: undefined }, { sessionExpiresAt: 'tomorrow' }])('rejects %j', (override) => {
+    expect(agentSessionSchema.safeParse({ ...session, ...override }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(agentSessionSchema)?.id).toBe('AgentSession');
   });
 });

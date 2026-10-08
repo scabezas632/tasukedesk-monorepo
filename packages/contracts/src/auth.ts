@@ -19,3 +19,39 @@ export const accessTokenSchema = z
   })
   .meta({ id: 'AccessToken' });
 export type AccessToken = z.infer<typeof accessTokenSchema>;
+
+/** Body of `POST /v1/auth/sessions` (ADR-0040): the same as the exchange's, a token of a configured agent identity provider. */
+export const openSessionRequestSchema = z
+  .object({ subjectToken: z.string().min(1).max(8192) })
+  .meta({ id: 'OpenSessionRequest' });
+export type OpenSessionRequest = z.infer<typeof openSessionRequestSchema>;
+
+/** Body of `POST /v1/auth/sessions/refresh`. The token is opaque: the API says nothing about why a token is refused, so its shape is not checked here. */
+export const refreshSessionRequestSchema = z
+  .object({ refreshToken: z.string().min(1).max(2048) })
+  .meta({ id: 'RefreshSessionRequest' });
+export type RefreshSessionRequest = z.infer<typeof refreshSessionRequestSchema>;
+
+/** Body of `POST /v1/auth/sessions/revocation` (the logout of the panel). The current refresh token or a retired one of the session. */
+export const revokeSessionRequestSchema = z
+  .object({ refreshToken: z.string().min(1).max(2048) })
+  .meta({ id: 'RevokeSessionRequest' });
+export type RevokeSessionRequest = z.infer<typeof revokeSessionRequestSchema>;
+
+/**
+ * A session of the panel BFF (ADR-0040): the access token of the exchange plus a refresh token that rotates, and when the session ends at the latest. SERVER-ONLY: the refresh
+ * token lives in the BFF's encrypted httpOnly session and never reaches a browser. Roles are never in it.
+ */
+export const agentSessionSchema = z
+  .object({
+    accessToken: z.string(),
+    tokenType: z.literal('Bearer'),
+    /** Seconds until the access token expires. */
+    expiresIn: z.number().int().positive(),
+    /** Opaque (`tsr_...`), shown once and replaced by every refresh: the previous one stops working. */
+    refreshToken: z.string(),
+    /** The latest the session can last whatever the refreshes (the access token of the last refresh may outlive it by its own lifetime). */
+    sessionExpiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'AgentSession' });
+export type AgentSession = z.infer<typeof agentSessionSchema>;
