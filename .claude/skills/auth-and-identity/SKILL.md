@@ -159,7 +159,7 @@ Rules:
   `Secure`, `SameSite=Lax` session cookie. The browser never holds a bearer token.
 - Panel requests go through Nuxt server routes, which call the API with `@tasuke/sdk`
   in bearer mode. CSRF protection on mutating routes.
-- Short-lived access token issued by Tasuke Desk after login; refresh handled server-side.
+- Short-lived access token issued by Tasuke Desk after login; refresh handled server-side with the API session below (ADR-0040): the refresh token lives only in the encrypted httpOnly session.
 
 ## Token exchange (ADR-0016)
 
@@ -170,7 +170,7 @@ person. Rules:
 - Require the staff-only audience `tasuke-agent`; a customer token (`tasuke-contact`) or a
   generic product token is rejected.
 - The identity must be linked to an active `Agent`; roles come from Tasuke, never from claims.
-- Issued token: 15 min, no refresh token; callers exchange again. Audit records the agent.
+- Issued token: 15 min, no refresh token; backoffices exchange again. The panel BFF cannot (the product-user bridge token is single use and <= 60 s): it uses the session below. Audit records the agent.
 - Callers are servers only (BFF, backoffice backend); never call it from a browser.
 - Built: `ExchangeAgentToken` records its own audit event through an `EventRecorder` (the exchange changes no aggregate): `identity.token-exchanged` (`agentId`,
   `provider`; actor the agent) once an active agent was let in. The token is issued FIRST and the event recorded after, so the audit never claims a token that was
@@ -183,6 +183,23 @@ person. Rules:
   The budget is the VERIFIED identity's (provider + subject), consumed after the provider vouched for the token: the caller is the panel BFF, so a per-address budget would
   cap every login. The address (IPv6 by /64) is only a brake: every attempt spends one unit up front (atomic `consume`), decided before the body schema is validated or the token
   verified, and the unit is refunded only when a token was issued (garbage, 503s and verified non-agents count; a login never does) (on Express the body parser runs before guards; see `nestjs`). The address is the end user's only when the hop in front of the API is trusted: optional `TRUSTED_PROXIES` (addresses, CIDR ranges, `loopback`/`linklocal`/`uniquelocal`; unset trusts nobody) becomes Express `trust proxy` in `configureApp`, so `request.ip` honors `X-Forwarded-For` from those hops only (docs/07). Not built: rotating the signing key (`kid`; there is one key) and a limiter shared by the replicas.
+
+
+## Panel session with a rotating refresh token (ADR-0040)
+
+`POST /v1/auth/sessions` (same body and admission as the exchange; 201), `POST /v1/auth/sessions/refresh` (200, a new access token AND a new refresh token) and
+`POST /v1/auth/sessions/revocation` (204, the logout). The exchange is unchanged. Servers only: the refresh token never reaches a browser.
+- Refresh token: `tsr_` + 256 random bits (base64url), only its SHA-256 is stored (`agent_sessions`, aggregate `AgentSession`); never in a log, event, audit entry or span.
+- Rotation is a version-checked save, so of two refreshes with the same token one wins. A RETIRED token coming back revokes the whole session (`REUSE_DETECTED`) except within
+  30 s of its rotation (`REFRESH_GRACE_SECONDS`), where it is only refused: a benign BFF race must not kill the session. Older retired tokens (last 100 kept) are reuse; beyond that, unknown.
+- Expiry: absolute `AGENT_SESSION_MAX_SECONDS` (36000) from opening, idle `AGENT_SESSION_IDLE_SECONDS` (7200) from the last refresh. A state, not an event; documents are purged by a TTL index.
+- Every refresh re-checks the agent is ACTIVE and still holds the identity (provider + subject) that opened the session, else it revokes (`AGENT_UNAVAILABLE`); roles are read when the
+  new access token is issued (the token names the agent only). `DeactivateAgent` revokes all the agent's sessions in its unit of work (`AGENT_DEACTIVATED`).
+- Every refusal is the same 401 `AUTHENTICATION_FAILED` (reason only in the log: `session_refresh_failed reason=...`). Logout answers 204 for an unknown token too.
+- Limits: opening uses the exchange's two limits; refresh and logout use the exchange's per-address brake (a good refresh gives its unit back, a logout does not); a refresh also has a
+  per-session budget (`AGENT_SESSION_REFRESH_LIMIT`/`_WINDOW_SECONDS`, 10/60 s). 429 + `Retry-After`.
+- Audit: `identity.agent-session-started` and `identity.agent-session-revoked` (ids, provider, reason). A refresh and an expiry are NOT audited.
+- Offboarding: disabling only the provider identity no longer cuts a panel session within 15 minutes; DEACTIVATING THE AGENT does, at once, and is mandatory.
 
 ## Customers: product-signed tokens
 

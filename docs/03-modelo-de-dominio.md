@@ -343,6 +343,13 @@ rutas están en [04](04-casos-de-uso.md).
   (el texto de un UUID no distingue) y un valor que no es un id nunca llega al almacén, cuyos ids son UUID BSON: es «no existe» (o
   el error de datos del caso) sin repetir lo escrito, que puede ser un correo. Es lo que ya hacían `loadCompany` y `loadContact`.
 
+## Sesión del panel (ADR-0040)
+
+`AgentSession` es un agregado del contexto de identidad que respalda el refresh token del BFF del panel. Guarda solo hashes de los tokens (el vigente y los retirados), la
+identidad con la que se abrió (proveedor y sujeto), el vencimiento absoluto y el de inactividad, y si terminó antes de tiempo y por qué (`LOGOUT`, `AGENT_DEACTIVATED`,
+`REUSE_DETECTED`, `AGENT_UNAVAILABLE`). No es un dato de negocio de los tickets: decide si un token es el vigente, uno retirado hace un momento (carrera benigna, 30 s) o un
+reuso (robo), y emite `identity.agent-session-started` y `identity.agent-session-revoked` con ids y el motivo. Las reglas están en [ADR-0040](adr/0040-sesion-del-panel-con-refresh-en-el-servidor.md).
+
 ## Configuración por la API (slice 8b)
 
 Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo la lectura, que amplía [ADR-0038](adr/0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md). Las rutas están en [04](04-casos-de-uso.md).

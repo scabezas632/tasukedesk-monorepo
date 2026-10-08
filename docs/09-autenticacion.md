@@ -28,9 +28,9 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
 - Roles: membresía por producto (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) y marca global
   `PLATFORM_ADMIN`, almacenadas en el agregado `Agent`; la pertenencia a equipos, en `Team`.
   Ver ADR-0017.
-- Baja: deshabilitar la identidad en el proveedor corta el acceso por panel y por intercambio
-  de token en como máximo 15 minutos; el acceso por Slack (por correo verificado) se corta al
-  desactivar el agente, lo que siempre debe hacerse.
+- Baja: **desactivar al agente** corta de inmediato el acceso por panel (revoca sus sesiones y su token deja de servir), por intercambio y por Slack
+  (por correo verificado), y siempre debe hacerse. Deshabilitar solo la identidad en el proveedor corta el intercambio de token y la
+  apertura de sesiones, pero **no** una sesión del panel ya abierta, que puede durar hasta 10 horas (ADR-0040).
 
 **Intercambio de tokens** (`POST /v1/auth/exchange`, ADR-0016): el token de un proveedor configurado se cambia por un token de
 agente de Tasuke de 15 minutos, sin refresh. Cuenta a sus llamadores (el presupuesto de cada identidad verificada y un freno por dirección que gasta una unidad
@@ -39,6 +39,13 @@ auditoría: `identity.token-exchanged` (agente y proveedor) cuando entra un agen
 que el proveedor respaldó pero que ningún agente activo tiene, solo se registran en el log con una razón constante (el segundo
 caso, con el nombre del proveedor). Nunca el token, el sujeto ni los claims. El evento se registra después de emitir el token.
 La rotación de la clave que firma estos tokens (`kid`) no está construida: hay una sola clave.
+
+**Sesión del panel** (`POST /v1/auth/sessions`, `/sessions/refresh` y `/sessions/revocation`, ADR-0040): el intercambio no cambia, pero el BFF del panel no puede repetirlo cada
+15 minutos (el token del puente de usuarios es de un solo uso y de 60 segundos como máximo). Abre una sesión en el servidor con la misma admisión del intercambio y recibe, además
+del token de acceso, un refresh token opaco (`tsr_…`; solo su hash se guarda) que rota en cada refresco. Dura como máximo `AGENT_SESSION_MAX_SECONDS` (10 horas) y se pierde tras
+`AGENT_SESSION_IDLE_SECONDS` (2 horas) sin refrescar. Cada refresco vuelve a comprobar que el agente esté activo y siga con la identidad vinculada, y lee los roles de nuevo;
+un token retirado que vuelve fuera de 30 segundos de gracia revoca la sesión entera. Se audita el inicio y el fin anticipado de la sesión, no cada refresco. Es solo para
+servidores: el refresh token vive en la sesión cifrada `httpOnly` del BFF y nunca llega al navegador.
 
 **Quién llama:** `GET /v1/me` dice quién es el agente (nombre, si está activo, marca de plataforma, roles por producto y equipos,
 todo cargado de Tasuke para esa petición) o el cliente (su nombre y el producto de su token). Una API key no es una persona: 401.
@@ -51,6 +58,8 @@ nadie administra sus propios roles ni se desactiva a sí mismo (ADR-0026).
 
 El servidor de Nuxt hace el login y guarda la sesión en una cookie cifrada `httpOnly`. El
 navegador no maneja tokens; las llamadas pasan por rutas del servidor de Nuxt que usan el SDK.
+El login abre una sesión de la API (`POST /v1/auth/sessions`) y guarda en esa cookie el token de acceso y el refresh token; antes de que el de acceso venza, el servidor
+lo refresca (un refresco a la vez por sesión) y reemplaza ambos tokens. Cerrar sesión revoca la de la API y borra la cookie.
 
 ## Clientes
 

@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-03
+- Modificada por: [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md) (el BFF del panel abre una sesión en el servidor con un refresh token rotativo; el intercambio de este ADR no cambia y sigue siendo el camino de los backoffices)
 
 ## Contexto
 Tasuke Desk es agnóstica al producto (ADR-0015). El backoffice de iBuilder, que vive en otro
@@ -31,7 +32,7 @@ directamente con Tasuke.
    su proveedor de identidad por un token de agente de Tasuke (`POST /auth/exchange`). Tasuke
    acepta solo emisores configurados como proveedores de agentes, exige una audiencia exclusiva
    para personal interno (`tasuke-agent`) y que la identidad esté vinculada a un `Agent` activo.
-   El token emitido dura 15 minutos y no incluye refresh: el backoffice vuelve a intercambiar.
+   El token emitido dura 15 minutos y no incluye refresh: el backoffice vuelve a intercambiar (el panel, que no puede, usa la sesión de ADR-0040).
    La auditoría registra a la persona, no al backoffice. El mismo intercambio lo usa el BFF del
    panel de Tasuke.
 3. **Operación completa:** enlace directo al panel de Tasuke, con el mismo proveedor de

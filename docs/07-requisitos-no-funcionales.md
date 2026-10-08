@@ -49,6 +49,18 @@
   sustituirlo); si lo reenvía sin cuidado, o si se confía en un rango que alcanza a clientes, cualquiera puede falsificar su
   dirección y esquivar el freno. Confiar en un proxy también hace que Express acepte de él `X-Forwarded-Proto` y
   `X-Forwarded-Host`: configura solo saltos que controlas.
+- **Sesión del panel** (`POST /v1/auth/sessions`, `/refresh` y `/revocation`, [ADR-0040](adr/0040-sesion-del-panel-con-refresh-en-el-servidor.md)).
+  El token de agente dura 15 minutos y el token del puente de usuarios de los productos es de un solo uso, así que el BFF no puede volver a intercambiarlo; por eso
+  guarda en su sesión cifrada un refresh token opaco (`tsr_…`, solo su hash está en la API) que rota en cada refresco. *Límites:* abrir una sesión usa los del intercambio
+  (presupuesto de la identidad y freno por dirección); refrescar y revocar usan el mismo freno por dirección (un refresco correcto devuelve su unidad) y el refresco tiene
+  además un presupuesto por sesión, `AGENT_SESSION_REFRESH_LIMIT` por `AGENT_SESSION_REFRESH_WINDOW_SECONDS` (10 por 60 s), con 429 y `Retry-After`. *Vida de la sesión,
+  opcionales con valores por defecto, un valor mal formado o fuera de rango (900 a 2.592.000 s) falla el arranque nombrando solo la variable:* `AGENT_SESSION_MAX_SECONDS`
+  (36000, 10 horas desde la apertura, sin alargarse) y `AGENT_SESSION_IDLE_SECONDS` (7200, 2 horas sin refrescar). *Rotación:* presentar un token ya retirado revoca la sesión
+  entera, salvo en los 30 segundos siguientes a su rotación (la carrera de un BFF que refresca dos veces a la vez), donde solo se rechaza. *Compromiso de baja:* deshabilitar
+  solo la identidad en el proveedor **ya no corta** el acceso en 15 minutos, porque el refresco no consulta al proveedor: la sesión puede durar hasta 10 horas. Lo que corta el
+  acceso al instante es **desactivar al agente** en Tasuke (revoca sus sesiones y su token de acceso deja de servir en la siguiente petición); esa desactivación es obligatoria en
+  toda baja. Desvincular la identidad corta en el siguiente refresco (hasta 15 minutos). Como en el intercambio, los contadores son por proceso. Nunca se registran ni se
+  auditan el token, su hash ni el sujeto; se audita el inicio y el fin anticipado de la sesión, no cada refresco.
 
 ## Privacidad y datos personales
 

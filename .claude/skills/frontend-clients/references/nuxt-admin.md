@@ -79,9 +79,21 @@ export async function useTasuke(event: H3Event) {
 ```
 
 `freshAccessToken` reads the access token from the session's server-only `secure` data and,
-when it is near expiry, refreshes it server-side and rewrites the session with
-`setUserSession(event, { secure: {...} })`. The token exchange itself is the API's contract
-(`auth-and-identity`); do not invent endpoints here.
+when it is near expiry (refresh a minute or two early), refreshes it server-side with the API
+session (`POST /v1/auth/sessions/refresh`, ADR-0040) and rewrites the session with
+`setUserSession(event, { secure: { accessToken, refreshToken, ... } })`. Rules:
+- The refresh token lives only in the encrypted httpOnly session (`secure`); it never reaches
+  the browser, a response, a log or a client payload.
+- Every refresh rotates it: the response carries a new access token AND a new refresh token, and
+  the old one stops working, so ALWAYS store both from the response. A refresh that fails with
+  401 ends the session (clear it and send the user to login); a 429 honors `Retry-After`.
+- Serialize refreshes per session (a per-session in-flight promise): two simultaneous refreshes
+  with the same token make the loser fail, and a retired token that comes back after 30 seconds
+  revokes the whole session.
+- A session ends at `sessionExpiresAt` at the latest (10 hours by default) or after 2 idle hours;
+  then the user logs in again. Logout calls `POST /v1/auth/sessions/revocation` with the refresh
+  token and then `clearUserSession`.
+The contract itself is the API's (`auth-and-identity`); do not invent endpoints here.
 
 ```ts
 // server/api/tickets/[id]/replies.post.ts
@@ -122,8 +134,9 @@ export default defineEventHandler(async (event) => {
   from the environment.
 - Verify the cookie flags in the module configuration: `HttpOnly`, `Secure` in production,
   `SameSite=Lax`.
-- Login handlers perform the identity-provider flow, exchange the verified identity with the
-  API, then `setUserSession`. Logout calls `clearUserSession` and revokes server-side.
+- Login handlers perform the identity-provider flow, open a session with the verified identity
+  (`POST /v1/auth/sessions`), then `setUserSession` with the access and refresh tokens. Logout
+  revokes the API session (`POST /v1/auth/sessions/revocation`) and calls `clearUserSession`.
 - A global route middleware redirects anonymous users to login (UX only). Every BFF route calls
   `requireUserSession` through `useTasuke`.
 
