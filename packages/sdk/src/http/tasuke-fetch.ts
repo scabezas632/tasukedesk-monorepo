@@ -23,13 +23,17 @@ export const tasukeFetch = async <T>(path: string, options: RequestInit = {}): P
   assertNoDotSegments(path);
 
   const headers = new Headers(options.headers);
-  if (client.auth.type === 'bearer') {
-    headers.set('Authorization', `Bearer ${await client.auth.getToken()}`);
-    if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
-  } else if (client.auth.type === 'apiKey') {
-    headers.set(API_KEY_HEADER, client.auth.key);
-  } else if (client.auth.type === 'none') {
-    // The session calls (open, refresh, revoke) carry their own credential in the body: no header is added.
+  const { auth } = client;
+  switch (auth.type) {
+    case 'bearer':
+      headers.set('Authorization', `Bearer ${await auth.getToken()}`);
+      if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
+      break;
+    case 'apiKey':
+      headers.set(API_KEY_HEADER, auth.key);
+      break;
+    case 'none':
+      break; // the session calls (open, refresh, revoke) carry their own credential in the body: no header is added
   }
 
   let response: Response;
