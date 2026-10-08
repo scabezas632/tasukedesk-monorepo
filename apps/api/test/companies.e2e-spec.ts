@@ -29,6 +29,7 @@ describe('companies through the app: /v1/companies', () => {
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/companies${query}`), who);
   const read = (who: Headers, companyId: string) => w.as(w.http.get(`/v1/companies/${companyId}`), who);
   const rename = (who: Headers, companyId: string, body: unknown) => w.as(w.http.put(`/v1/companies/${companyId}/name`), who).send(body as object);
+  const removeDomain = (who: Headers, companyId: string, domain: string) => w.as(w.http.delete(`/v1/companies/${companyId}/domains/${encodeURIComponent(domain)}`), who);
   const addDomain = (who: Headers, companyId: string, body: unknown) => w.as(w.http.post(`/v1/companies/${companyId}/domains`), who).send(body as object);
   const storedCompany = (id: string) => w.connection.collection('companies').findOne({ _id: toBinary(id) });
   const owner = () => world.owner;
@@ -243,6 +244,83 @@ describe('companies through the app: /v1/companies', () => {
       await addDomain(await w.customer(), id, { domain: 'acme.cl' }).expect(401);
       await addDomain(w.service(w.serviceKeyA), id, { domain: 'acme.cl' }).expect(401);
       await w.http.post(`/v1/companies/${id}/domains`).send({ domain: 'acme.cl' }).expect(401);
+    });
+  });
+
+  describe('removing a domain (PLATFORM_ADMIN)', () => {
+    it('takes the domain out: 204 with no body, in any form it is typed, and audited with the company and the domain', async () => {
+      const id = await aCompany('Acme', 'acme.example.com', 'acme.example.org');
+      const res = await removeDomain(owner(), id, ' @ACME.example.com ').expect(204);
+      expect(res.text).toBe('');
+      expect((await storedCompany(id))?.['domains']).toEqual(['acme.example.org']);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Company', id)).filter((e) => e.eventType === 'contacts.company-domain-removed');
+      expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ companyId: id, domain: 'acme.example.com' }, { type: 'AGENT', id: w.root }]]);
+    });
+
+    it('is a no-op for a domain the company does not have: 204 and nothing is written', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      const outbox = await w.count('outbox');
+      await removeDomain(owner(), id, 'other.example.com').expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+      expect((await storedCompany(id))?.['domains']).toEqual(['acme.example.com']);
+    });
+
+    it('frees the domain for another company, and no longer finds the company for a new customer of that domain', async () => {
+      const first = await aCompany('Acme', 'shared.example.com');
+      const second = await aCompany('Globex');
+      expect(w.problem(await addDomain(owner(), second, { domain: 'shared.example.com' }).expect(409)).code).toBe('COMPANY_DOMAIN_TAKEN');
+      await removeDomain(owner(), first, 'shared.example.com').expect(204);
+      await addDomain(owner(), second, { domain: 'shared.example.com' }).expect(204);
+      expect((await storedCompany(first))?.['domains']).toEqual([]);
+      expect((await storedCompany(second))?.['domains']).toEqual(['shared.example.com']);
+    });
+
+    it('leaves a contact that was already linked in the company: the domain only found it, the link is the contact\'s own (ADR-0032)', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      const ticket = await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'Help', requester: { email: 'jane@acme.example.com', displayName: 'Jane' } }).expect(201);
+      const before = await w.connection.collection('tickets').findOne({ _id: toBinary((ticket.body as { id: string }).id) });
+      const contactId = before?.['contactId'];
+      expect(String((await w.connection.collection('contacts').findOne({ _id: contactId as never }))?.['companyId'])).not.toBe('null');
+      await removeDomain(owner(), id, 'acme.example.com').expect(204);
+      const contact = await w.connection.collection('contacts').findOne({ _id: contactId as never });
+      expect(contact?.['companyId']).not.toBeNull();
+      await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'Again', requester: { email: 'jane@acme.example.com' } }).expect(201);
+      expect((await w.connection.collection('contacts').findOne({ _id: contactId as never }))?.['companyId']).not.toBeNull();
+    });
+
+    it('finds the company by any spelling of its id', async () => {
+      await storeCompany(w.app, LETTERED_COMPANY, 'Lettered');
+      await addDomain(owner(), LETTERED_COMPANY, { domain: 'lettered.example.com' }).expect(204);
+      await removeDomain(owner(), LETTERED_COMPANY.toUpperCase(), 'lettered.example.com').expect(204);
+      expect((await storedCompany(LETTERED_COMPANY))?.['domains']).toEqual([]);
+    });
+
+    it('answers 404 COMPANY_NOT_FOUND for a company that does not exist or is not an id, without repeating it', async () => {
+      expect(w.problem(await removeDomain(owner(), UNKNOWN, 'acme.cl').expect(404))).toMatchObject({ code: 'COMPANY_NOT_FOUND', status: 404 });
+      const res = await removeDomain(owner(), encodeURIComponent('ada@example.test'), 'acme.cl').expect(404);
+      expect(JSON.stringify(res.body)).not.toContain('ada@example.test');
+    });
+
+    it('answers 422 INVALID_COMPANY_DATA, naming the field and never the value, for what is not a plain DNS name', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      const res = await removeDomain(owner(), id, 'jane@acme.example.com').expect(422);
+      expect(w.problem(res).code).toBe('INVALID_COMPANY_DATA');
+      expect(JSON.stringify(res.body)).not.toContain('jane@acme');
+      expect((await storedCompany(id))?.['domains']).toEqual(['acme.example.com']);
+    });
+
+    it('refuses everybody who is not a PLATFORM_ADMIN (403), a PRODUCT_ADMIN included, changing nothing', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      for (const who of await notPlatformAdmins()) expect(w.problem(await removeDomain(who, id, 'acme.example.com').expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      expect((await storedCompany(id))?.['domains']).toEqual(['acme.example.com']);
+    });
+
+    it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+      const id = await aCompany('Acme', 'acme.example.com');
+      await removeDomain(await w.customer(), id, 'acme.example.com').expect(401);
+      await removeDomain(w.service(w.serviceKeyA), id, 'acme.example.com').expect(401);
+      await w.http.delete(`/v1/companies/${id}/domains/acme.example.com`).expect(401);
     });
   });
 

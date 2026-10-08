@@ -20,6 +20,8 @@ export const contactsEventSchemas = {
   /** A platform admin renamed the company. The name is free text, so neither the old nor the new one travels. */
   'contacts.company-renamed': z.strictObject({ companyId: id }),
   'contacts.company-domain-added': z.strictObject({ companyId: id, domain }),
+  /** A platform admin took a domain out of the company. Contacts already linked to the company stay linked; the domain is bounded by its pattern, so the audit trail can keep it. */
+  'contacts.company-domain-removed': z.strictObject({ companyId: id, domain }),
   'contacts.contact-created': z.strictObject({ contactId: id, companyId: id.nullable() }),
   'contacts.contact-identity-linked': z.strictObject({ contactId: id, productId: id }),
   'contacts.contact-details-changed': z.strictObject({ contactId: id }),

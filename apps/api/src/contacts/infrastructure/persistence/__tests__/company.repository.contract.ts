@@ -99,6 +99,44 @@ export function companyRepositoryContract(make: () => Promise<CompanyRepositoryW
       });
     });
 
+    describe('removing a domain', () => {
+      it('persists the smaller list, and the domain no longer finds the company', async () => {
+        const company = aCompany('Acme', 'acme.example.com', 'acme.example.org');
+        expectOk(await world.repository.save(company));
+        const loaded = await stored(company);
+        expectOk(loaded.removeDomain('acme.example.com', ctx));
+        expectOk(await world.repository.save(loaded));
+        expect((await stored(company)).toSnapshot()).toMatchObject({ version: 2, domains: ['acme.example.org'] });
+        expect((await world.repository.findByDomain('acme.example.com')).isNone()).toBe(true);
+        expect((await world.repository.findByDomain('acme.example.org')).unwrap().id).toBe(company.id);
+      });
+
+      it('frees the domain: another company may own it afterwards', async () => {
+        const [acme, globex] = [aCompany('Acme', 'shared.example.com'), aCompany('Globex')];
+        expectOk(await world.repository.save(acme));
+        expectOk(await world.repository.save(globex));
+        const taking = await stored(globex);
+        expectOk(taking.addDomain('shared.example.com', providers, ctx));
+        expectErr(await world.repository.save(taking), CompanyDomainTakenError);
+        const leaving = await stored(acme);
+        expectOk(leaving.removeDomain('shared.example.com', ctx));
+        expectOk(await world.repository.save(leaving));
+        const retry = await stored(globex);
+        expectOk(retry.addDomain('shared.example.com', providers, ctx));
+        expectOk(await world.repository.save(retry));
+        expect((await world.repository.findByDomain('shared.example.com')).unwrap().id).toBe(globex.id);
+      });
+
+      it('can empty the list', async () => {
+        const company = aCompany('Acme', 'acme.example.com');
+        expectOk(await world.repository.save(company));
+        const loaded = await stored(company);
+        expectOk(loaded.removeDomain('acme.example.com', ctx));
+        expectOk(await world.repository.save(loaded));
+        expect((await stored(company)).toSnapshot().domains).toEqual([]);
+      });
+    });
+
     describe('the domain of an e-mail address finds its company (docs/03, step 3)', () => {
       it('finds the company that owns the domain, and nobody for another domain', async () => {
         const acme = aCompany('Acme', 'acme.example.com', 'acme-group.example.org');

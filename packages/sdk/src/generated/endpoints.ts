@@ -674,6 +674,29 @@ return tasukeFetch<void>(getCompaniesAddDomainUrl(companyId),
 
 
 
+export const getCompaniesRemoveDomainUrl = (companyId: string,
+    domain: string,) => {
+
+
+
+
+  return `/v1/companies/${encodeURIComponent(String(companyId))}/domains/${encodeURIComponent(String(domain))}`
+}
+
+export const companiesRemoveDomain = async (companyId: string,
+    domain: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCompaniesRemoveDomainUrl(companyId,domain),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export const getCompaniesRenameUrl = (companyId: string,) => {
 
 

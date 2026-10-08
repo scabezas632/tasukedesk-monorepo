@@ -27,6 +27,7 @@ import { GetCompany } from './application/get-company.js';
 import { LinkContactToCompany } from './application/link-contact-to-company.js';
 import { ListCompanies } from './application/list-companies.js';
 import type { CompanyReader } from './application/ports/company.reader.js';
+import { RemoveCompanyDomain } from './application/remove-company-domain.js';
 import { RenameCompany } from './application/rename-company.js';
 import { ResolveContact } from './application/resolve-contact.js';
 import type { CompanyRepository } from './domain/company.repository.js';
@@ -116,6 +117,11 @@ class ContactsEventRegistration implements OnModuleInit {
       useFactory: (companies: CompanyRepository, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RenameCompany(companies, policy, uow, contexts),
       inject: [COMPANY_REPOSITORY, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    {
+      provide: RemoveCompanyDomain,
+      useFactory: (companies: CompanyRepository, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RemoveCompanyDomain(companies, policy, uow, contexts),
+      inject: [COMPANY_REPOSITORY, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     // The read side of the registry (platform admins read it: `CompanyAdministrationPolicy`).
     { provide: COMPANY_READER, useFactory: (model: Model<CompanyDoc>) => new MongoCompanyReader(model), inject: [COMPANY_MODEL] },
     {
@@ -146,7 +152,7 @@ class ContactsEventRegistration implements OnModuleInit {
     ContactsEventRegistration,
   ],
   exports: [
-    ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, LinkContactToCompany, ListCompanies, GetCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
+    ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
     TICKET_CONTACT_DIRECTORY, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
   ],

@@ -83,6 +83,39 @@ describe('Company (docs/03: the requester\'s company, found by the e-mail domain
     });
   });
 
+  describe('removeDomain', () => {
+    it('takes the domain out, in any form it is typed, keeping the others, and records the company and the domain', () => {
+      const company = aCompany('Acme');
+      expectOk(company.addDomain('acme.example.com', providers, ctx()));
+      expectOk(company.addDomain('acme.example.org', providers, ctx()));
+      company.pullEvents();
+      expectOk(company.removeDomain(' @ACME.example.com ', ctx()));
+      expect(company.toSnapshot().domains).toEqual(['acme.example.org']);
+      expect(eventsOf(company)).toEqual([['contacts.company-domain-removed', { companyId: company.id, domain: 'acme.example.com' }]]);
+    });
+
+    it('is idempotent: a domain the company does not have changes nothing and records nothing', () => {
+      const company = aCompany('Acme');
+      expectOk(company.addDomain('acme.example.com', providers, ctx()));
+      company.pullEvents();
+      expectOk(company.removeDomain('other.example.com', ctx()));
+      expect(company.toSnapshot().domains).toEqual(['acme.example.com']);
+      expect(company.peekEvents()).toEqual([]);
+    });
+
+    it('can take out a domain that is a free provider now: a list that changed since it was added must stay removable', () => {
+      const company = aCompany('Acme');
+      company.pullEvents();
+      expectOk(company.removeDomain('gmail.com', ctx()));
+      expect(company.peekEvents()).toEqual([]);
+    });
+
+    it.each(['', 'jane@acme.example.com', 'localhost', 'https://acme.example.com'])('refuses %j as a domain, naming the field only', (raw) => {
+      const company = aCompany('Acme');
+      expect(expectErr(company.removeDomain(raw, ctx()), InvalidCompanyDataError).field).toBe('domain');
+    });
+  });
+
   describe('companyNameKey (what makes two names "the same company")', () => {
     it.each([
       ['letter case', 'Construcción Sur', 'CONSTRUCCIÓN SUR'],

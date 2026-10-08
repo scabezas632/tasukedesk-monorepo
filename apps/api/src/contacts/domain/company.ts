@@ -23,6 +23,7 @@ export interface CreateCompanyInput {
 export const COMPANY_CREATED = 'contacts.company-created';
 export const COMPANY_RENAMED = 'contacts.company-renamed';
 export const COMPANY_DOMAIN_ADDED = 'contacts.company-domain-added';
+export const COMPANY_DOMAIN_REMOVED = 'contacts.company-domain-removed';
 
 const MAX_NAME = 200;
 const MAX_DOMAINS = 50;
@@ -87,6 +88,20 @@ export class Company extends AggregateRoot<string> {
     if (this.state.domains.length >= MAX_DOMAINS) return Err(new InvalidCompanyDataError('domain'));
     this.state = { ...this.state, domains: [...this.state.domains, domain] };
     this.record(eventOf(COMPANY_DOMAIN_ADDED, { type: 'Company', id: this.id, productId: null }, { companyId: this.id, domain }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * Takes a domain out (a platform admin). Idempotent, like adding one: a domain the company does not have changes nothing and records nothing. What is not a plain DNS name is refused
+   * naming the field. A free mailbox provider is NOT refused here: the list of providers may have grown since the domain was added, and it must stay removable. The contacts already
+   * linked to the company are not this aggregate's: the domain only found the company, the link is the contact's own (ADR-0032).
+   */
+  removeDomain(raw: string, ctx: DomainContext): Result<void, InvalidCompanyDataError> {
+    const domain = normalizeDomain(raw);
+    if (domain === undefined) return Err(new InvalidCompanyDataError('domain'));
+    if (!this.state.domains.includes(domain)) return Ok(undefined);
+    this.state = { ...this.state, domains: this.state.domains.filter((d) => d !== domain) };
+    this.record(eventOf(COMPANY_DOMAIN_REMOVED, { type: 'Company', id: this.id, productId: null }, { companyId: this.id, domain }, ctx));
     return Ok(undefined);
   }
 

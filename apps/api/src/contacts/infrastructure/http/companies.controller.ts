@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from '@tasuke/contracts';
 import type { AddCompanyDomainRequest, Company, CompanyCreated, CompanyList, CreateCompanyRequest, ListCompaniesQuery, RenameCompanyRequest } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -13,11 +13,15 @@ import { CreateCompany } from '../../application/create-company.js';
 import { GetCompany } from '../../application/get-company.js';
 import { ListCompanies } from '../../application/list-companies.js';
 import type { CompanyRow } from '../../application/ports/company.reader.js';
+import { RemoveCompanyDomain } from '../../application/remove-company-domain.js';
 import { RenameCompany } from '../../application/rename-company.js';
 
 /** The id of a company in a path. Any text up to a bound: what is not a company's id is "not found" (404), the same as an id that does not exist. */
 const companyPath = z.object({ companyId: z.string().min(1).max(100) });
 type CompanyPath = z.infer<typeof companyPath>;
+/** A company and one of its domains in a path. The domain is any text up to a bound: what is not a plain DNS name is a 422 naming the field, and a domain the company does not have is a no-op. */
+const companyDomainPath = z.object({ companyId: z.string().min(1).max(100), domain: z.string().min(1).max(512) });
+type CompanyDomainPath = z.infer<typeof companyDomainPath>;
 
 /** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
 const toWire = (row: CompanyRow): Company => ({ ...row, domains: [...row.domains] });
@@ -36,6 +40,7 @@ export class CompaniesController {
     private readonly listCompanies: ListCompanies,
     private readonly getCompany: GetCompany,
     private readonly renameCompany: RenameCompany,
+    private readonly removeCompanyDomain: RemoveCompanyDomain,
   ) {}
 
   /** ADR-0032: a platform admin adds a company to the registry. 409 `COMPANY_NAME_TAKEN` when another has the name (compared without regard to letter case, blanks or accent form). */
@@ -96,5 +101,18 @@ export class CompaniesController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async addDomain(@Param({ schema: companyPath }) path: CompanyPath, @Body({ schema: addCompanyDomainRequestSchema }) body: AddCompanyDomainRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.addCompanyDomain.execute({ actor, companyId: path.companyId, domain: body.domain }));
+  }
+
+  /**
+   * ADR-0032 (updated): a platform admin takes a domain out of a company, in any form it is typed (`@ACME.example.com` and the case are fine). 204; a domain the company does not have
+   * is a no-op (204, nothing written), as adding one it has. The contacts already linked to the company stay linked. 404 `COMPANY_NOT_FOUND`; 422 `INVALID_COMPANY_DATA` (the field,
+   * never the value) for what is not a plain DNS name.
+   */
+  @Delete(':companyId/domains/:domain')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The company does not have that domain (any more)' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async removeDomain(@Param({ schema: companyDomainPath }) path: CompanyDomainPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.removeCompanyDomain.execute({ actor, companyId: path.companyId, domain: path.domain }));
   }
 }

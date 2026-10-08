@@ -9,6 +9,7 @@ const valid = {
   'contacts.company-created': { companyId: COMPANY },
   'contacts.company-renamed': { companyId: COMPANY },
   'contacts.company-domain-added': { companyId: COMPANY, domain: 'acme.example.com' },
+  'contacts.company-domain-removed': { companyId: COMPANY, domain: 'acme.example.com' },
   'contacts.contact-created': { contactId: CONTACT, companyId: COMPANY },
   'contacts.contact-identity-linked': { contactId: CONTACT, productId: PRODUCT },
   'contacts.contact-details-changed': { contactId: CONTACT },
@@ -55,6 +56,7 @@ describe('contactsEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a label of 64 characters', `${'a'.repeat(64)}.example.com`],
   ])('refuses a company domain that is %s', (_, domain) => {
     expect(contactsEventSchemas['contacts.company-domain-added'].safeParse({ companyId: COMPANY, domain }).success).toBe(false);
+    expect(contactsEventSchemas['contacts.company-domain-removed'].safeParse({ companyId: COMPANY, domain }).success).toBe(false);
   });
 
   it('accepts a punycode domain, the form every internationalized domain is stored in', () => {
