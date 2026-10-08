@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeProductExistence } from '../../../../test/fakes/fake-product-existence.js';
+import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -8,6 +9,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Agent } from '../../domain/agent.js';
+import { AgentSession } from '../../domain/agent-session.js';
 import {
   AgentNotFoundError,
   IdentityAlreadyLinkedError,
@@ -34,6 +36,7 @@ describe('identity use cases', () => {
   let admin: ActorRef;
   let uses: ReturnType<typeof build>;
   let products: FakeProductExistence;
+  let sessions: InMemoryAgentSessionRepository;
 
   function build(repo: InMemoryAgentRepository) {
     const args = [repo, new AgentAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator())] as const;
@@ -43,13 +46,14 @@ describe('identity use cases', () => {
       grant: new GrantProductRole(repo, products, args[1], args[2], args[3]),
       revoke: new RevokeProductRole(...args),
       setAdmin: new SetPlatformAdmin(...args),
-      deactivate: new DeactivateAgent(...args),
+      deactivate: new DeactivateAgent(...args, sessions),
     };
   }
   const eventTypes = () => agents.outbox.map((e) => e.type);
 
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
+    sessions = new InMemoryAgentSessionRepository();
     products = new FakeProductExistence([PRODUCT]);
     uses = build(agents);
     admin = { type: 'AGENT', agentId: 'admin-1', platformAdmin: true, memberships: [], teamIds: [] };
@@ -212,6 +216,31 @@ describe('identity use cases', () => {
     await uses.link.execute({ actor: admin, agentId: id, provider: 'google', subject: 's-1' });
     expectOk(await uses.deactivate.execute({ actor: admin, agentId: id }));
     expect((await agents.findActive('google', 's-1')).isNone()).toBe(true);
+  });
+
+  // ADR-0040: offboarding cuts the panel's refresh too. The sessions are revoked in the same unit of work as the deactivation, each with its own event.
+  it('DeactivateAgent revokes every open session of the agent, and only that agent\'s, with one event each', async () => {
+    const id = await registerAgent('Ada');
+    const other = await registerAgent('Grace');
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const open = async (agentId: string, n: number) => expectOk(await sessions.save(expectOk(AgentSession.open({ agentId, provider: 'google', subject: `s-${n}`, tokenHash: n.toString(16).padStart(64, '0') }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx))));
+    await open(id, 1);
+    await open(id, 2);
+    await open(other, 3);
+    sessions.outbox.length = 0;
+    expectOk(await uses.deactivate.execute({ actor: admin, agentId: id }));
+    expect(sessions.snapshots().filter((s) => s.agentId === id).map((s) => s.revokedReason)).toEqual(['AGENT_DEACTIVATED', 'AGENT_DEACTIVATED']);
+    expect(sessions.snapshots().find((s) => s.agentId === other)?.revokedAt).toBeNull();
+    expect(sessions.outbox.map((e) => e.type)).toEqual(['identity.agent-session-revoked', 'identity.agent-session-revoked']);
+    expect(sessions.outbox[0]).toMatchObject({ actor: { type: 'AGENT', id: 'admin-1' }, payload: { agentId: id, reason: 'AGENT_DEACTIVATED' } });
+  });
+
+  it('DeactivateAgent leaves the sessions alone when it is refused', async () => {
+    const id = await registerAgent('Ada');
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    expectOk(await sessions.save(expectOk(AgentSession.open({ agentId: id, provider: 'google', subject: 's-1', tokenHash: 'a'.repeat(64) }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx))));
+    expectErr(await uses.deactivate.execute({ actor: { type: 'AGENT', agentId: id, platformAdmin: false, memberships: [], teamIds: [] }, agentId: id }), InsufficientRoleError);
+    expect(sessions.snapshots()[0]?.revokedAt).toBeNull();
   });
 
   // The id of the agent a platform admin acts on arrives as text in a path. UUID text is case insensitive, and a value that is not an id must never reach a store whose

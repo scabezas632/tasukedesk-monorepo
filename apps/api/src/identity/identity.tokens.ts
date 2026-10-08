@@ -15,3 +15,10 @@ export const EXTERNAL_TOKEN_VERIFIER = Symbol('ExternalTokenVerifier');
 export const EXCHANGE_ADDRESS_RATE_LIMITER = Symbol('ExchangeAddressRateLimiter');
 /** `RateLimiter` of `POST /v1/auth/exchange` per verified identity (provider + subject): the budget of each agent (`InMemoryRateLimiter`, per process). */
 export const EXCHANGE_IDENTITY_RATE_LIMITER = Symbol('ExchangeIdentityRateLimiter');
+/** The model of the sessions behind the panel BFF's refresh tokens (ADR-0040). */
+export const AGENT_SESSION_MODEL = Symbol('AgentSessionModel');
+export const AGENT_SESSION_REPOSITORY = Symbol('AgentSessionRepository');
+/** `CryptoSessionTokens`: generation and hashing of refresh tokens. */
+export const SESSION_TOKENS = Symbol('SessionTokens');
+/** `RateLimiter` of the refreshes of one session (key: the session id; `InMemoryRateLimiter`, per process). */
+export const SESSION_REFRESH_RATE_LIMITER = Symbol('SessionRefreshRateLimiter');

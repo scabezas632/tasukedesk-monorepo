@@ -3,7 +3,7 @@ import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { identityEventSchemas } from '@tasuke/contracts';
-import type { Model } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -12,7 +12,9 @@ import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { IdGenerator } from '../shared/kernel/id-generator.js';
@@ -23,6 +25,9 @@ import { AgentAdministrationPolicy } from './application/agent-administration.po
 import { BootstrapPlatformAdmin } from './application/bootstrap-platform-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
+import { OpenAgentSession } from './application/open-agent-session.js';
+import { RefreshAgentSession } from './application/refresh-agent-session.js';
+import { RevokeAgentSession } from './application/revoke-agent-session.js';
 import { GetAgent } from './application/get-agent.js';
 import { GetMe } from './application/get-me.js';
 import { GrantProductRole } from './application/grant-product-role.js';
@@ -40,18 +45,22 @@ import { RegisterAgent } from './application/register-agent.js';
 import { RevokeProductRole } from './application/revoke-product-role.js';
 import { SetPlatformAdmin } from './application/set-platform-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
+import type { AgentSessionRepository } from './domain/agent-session.repository.js';
+import type { SessionTokens } from './application/ports/session-tokens.js';
 import { PRODUCT_EXISTENCE_DIRECTORY, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
+import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
+import { CryptoSessionTokens } from './infrastructure/crypto-session-tokens.js';
 import { exchangeRateLimitConfig } from './infrastructure/config/exchange-rate-limit.config.js';
 import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
@@ -63,6 +72,9 @@ import { AuthController } from './infrastructure/http/auth.controller.js';
 import { ExchangeAddressBrake } from './infrastructure/http/exchange-address-brake.js';
 import { ExchangeAddressGuard } from './infrastructure/http/exchange-address.guard.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
+import { AgentSessionSchema } from './infrastructure/persistence/agent-session.schema.js';
+import type { AgentSessionDoc } from './infrastructure/persistence/agent-session.schema.js';
+import { MongoAgentSessionRepository } from './infrastructure/persistence/mongo-agent-session.repository.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
 
 /** Registers the payload contract of every identity event before the dispatcher starts (ADR-0021). */
@@ -76,9 +88,9 @@ class IdentityEventRegistration implements OnModuleInit {
 }
 
 /** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof SetPlatformAdmin | typeof DeactivateAgent;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, SetPlatformAdmin, DeactivateAgent];
-const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as const;
+type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof SetPlatformAdmin;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, SetPlatformAdmin];
+const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, DeactivateAgent] as const;
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark, plus agent
@@ -89,7 +101,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -110,6 +122,19 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
       useFactory: (agents: AgentRepository, products: ProductExistenceQuery, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new GrantProductRole(agents, products, policy, uow, contexts),
       inject: [AGENT_REPOSITORY, PRODUCT_EXISTENCE_QUERY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    // The panel sessions (ADR-0040): the store, and offboarding, which revokes the sessions of the agent it deactivates in the same unit of work.
+    { provide: AGENT_SESSION_MODEL, useFactory: (connection: Connection) => connection.model<AgentSessionDoc>('AgentSession', AgentSessionSchema), inject: [MONGO_CONNECTION] },
+    {
+      provide: AGENT_SESSION_REPOSITORY,
+      useFactory: (model: Model<AgentSessionDoc>, writer: AggregateWriter) => new MongoAgentSessionRepository(model, writer),
+      inject: [AGENT_SESSION_MODEL, AGGREGATE_WRITER],
+    },
+    {
+      provide: DeactivateAgent,
+      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sessions: AgentSessionRepository) =>
+        new DeactivateAgent(agents, policy, uow, contexts, sessions),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY],
     },
     // The read side of the agents: the list and the detail of the platform admins (the policy of each use case decides who reads).
     { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
@@ -184,6 +209,46 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
       provide: EXCHANGE_ADDRESS_RATE_LIMITER,
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
+    },
+    { provide: SESSION_TOKENS, useFactory: () => new CryptoSessionTokens() },
+    {
+      provide: SESSION_REFRESH_RATE_LIMITER,
+      useFactory: (config: ConfigType<typeof agentSessionConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.refreshBudget),
+      inject: [agentSessionConfig.KEY, CLOCK],
+    },
+    // The session of the panel BFF (ADR-0040). Opening one admits the agent exactly as the token exchange does (same verifier, same budget of the verified identity); a refresh
+    // re-checks the agent; the three share the per-address brake of the exchange.
+    {
+      provide: OpenAgentSession,
+      useFactory: (
+        verifier: ExternalTokenVerifier | undefined,
+        agents: AgentByIdentityQuery,
+        tokens: AgentTokenIssuer | undefined,
+        sessions: AgentSessionRepository,
+        secrets: SessionTokens,
+        contexts: DomainContextFactory,
+        identityLimiter: RateLimiter,
+        config: ConfigType<typeof agentSessionConfig>,
+      ) => new OpenAgentSession(verifier, agents, tokens, sessions, secrets, contexts, identityLimiter, config.policy),
+      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, EXCHANGE_IDENTITY_RATE_LIMITER, agentSessionConfig.KEY],
+    },
+    {
+      provide: RefreshAgentSession,
+      useFactory: (
+        agents: AgentByIdentityQuery,
+        tokens: AgentTokenIssuer | undefined,
+        sessions: AgentSessionRepository,
+        secrets: SessionTokens,
+        contexts: DomainContextFactory,
+        sessionLimiter: RateLimiter,
+        config: ConfigType<typeof agentSessionConfig>,
+      ) => new RefreshAgentSession(agents, tokens, sessions, secrets, contexts, sessionLimiter, config.policy),
+      inject: [AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, SESSION_REFRESH_RATE_LIMITER, agentSessionConfig.KEY],
+    },
+    {
+      provide: RevokeAgentSession,
+      useFactory: (sessions: AgentSessionRepository, secrets: SessionTokens, contexts: DomainContextFactory) => new RevokeAgentSession(sessions, secrets, contexts),
+      inject: [AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY],
     },
     ExchangeAddressBrake,
     ExchangeAddressGuard,

@@ -1,0 +1,65 @@
+import type { RateLimiter } from '../../shared/application/rate-limiter.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { AgentSession } from '../domain/agent-session.js';
+import type { AgentSessionPolicy } from '../domain/agent-session.js';
+import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
+import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
+import { admitAgentIdentity } from './admit-agent-identity.js';
+import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
+import type { AgentTokenIssuer, ExternalTokenVerifier } from './ports/agent-tokens.js';
+import type { SessionTokens } from './ports/session-tokens.js';
+
+export interface OpenAgentSessionCommand {
+  /** A token of a configured agent identity provider. Never logged, never recorded. */
+  readonly subjectToken: string;
+}
+
+export interface OpenedAgentSession {
+  readonly accessToken: string;
+  /** Seconds until the access token expires. */
+  readonly expiresIn: number;
+  /** Shown once. Never logged, never recorded: the session keeps its hash. */
+  readonly refreshToken: string;
+  /** The latest the session can last, whatever the refreshes: the access token of the last refresh may outlive it by its own lifetime. */
+  readonly sessionExpiresAt: Date;
+}
+
+export type OpenAgentSessionError = AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
+
+/**
+ * ADR-0040: the server-side session of the panel BFF. It admits the agent like the token exchange does (the same verifier, the same budget of the verified identity, an ACTIVE agent that
+ * holds the identity) and, besides the access token, opens a session and answers a refresh token that the BFF keeps in its encrypted session. The access token is issued FIRST and the
+ * session saved after, so a token is never handed out for a session that was not stored; the session's own event (`agent-session-started`, ids and the provider) is saved with it.
+ */
+export class OpenAgentSession {
+  constructor(
+    private readonly verifier: ExternalTokenVerifier | undefined,
+    private readonly agents: AgentByIdentityQuery,
+    private readonly issuer: AgentTokenIssuer | undefined,
+    private readonly sessions: AgentSessionRepository,
+    private readonly tokens: SessionTokens,
+    private readonly contexts: DomainContextFactory,
+    /** The budget of each verified identity, shared with the token exchange. Its keys are never logged or recorded. */
+    private readonly identityLimiter: RateLimiter,
+    private readonly policy: AgentSessionPolicy,
+  ) {}
+
+  async execute(command: OpenAgentSessionCommand): Promise<Result<OpenedAgentSession, OpenAgentSessionError>> {
+    if (this.verifier === undefined || this.issuer === undefined) return Err(new TokenExchangeDisabledError());
+    const admitted = await admitAgentIdentity(this.verifier, this.agents, this.identityLimiter, command.subjectToken);
+    if (admitted.isErr()) return admitted;
+    const { agentId, platformAdmin, memberships, provider, subject } = admitted.unwrap();
+    const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
+    const refresh = this.tokens.generate();
+    // Everything checked above is valid by construction (a uuid, a configured provider slug, a verified subject, a SHA-256 digest): a failure here is a bug, not a caller's error.
+    const session = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx).unwrap();
+    const access = await this.issuer.issue(agentId);
+    const saved = await this.sessions.save(session);
+    if (saved.isErr()) return saved;
+    return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken: refresh.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+  }
+}

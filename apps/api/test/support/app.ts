@@ -12,8 +12,10 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
+import { agentSessionConfig, DEFAULT_AGENT_SESSION_CONFIG } from '../../src/identity/infrastructure/config/agent-session.config.js';
+import type { AgentSessionConfig } from '../../src/identity/infrastructure/config/agent-session.config.js';
 import type { AgentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
 import { UnlimitedRateLimiter } from '../fakes/fake-rate-limiter.js';
@@ -59,6 +61,10 @@ export interface TestAppOptions {
   readonly exchangeAddressRateLimiter?: RateLimiter;
   /** The per-verified-identity budget of `POST /v1/auth/exchange`. Left out: nobody is limited. */
   readonly exchangeIdentityRateLimiter?: RateLimiter;
+  /** The life and the refresh budget of the panel sessions (ADR-0040). Left out: the defaults, with nobody limited. */
+  readonly agentSession?: Partial<AgentSessionConfig>;
+  /** The refresh budget of one session. Left out: nobody is limited. */
+  readonly sessionRefreshRateLimiter?: RateLimiter;
   /** The hops whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). Left out: none, whatever the process environment holds. */
   readonly trustedProxies?: readonly string[];
   /** Replaces the verifier of customer tokens (tests verify against local keys: no network). */
@@ -85,6 +91,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .overrideProvider(PROBLEM_TYPE_BASE_URI)
     .useValue('https://desk.example.com/problems');
   if (options.bootstrapAdmin !== 'process-env') builder = builder.overrideProvider(bootstrapAdminConfig.KEY).useValue({ admin: options.bootstrapAdmin });
+  builder = builder.overrideProvider(agentSessionConfig.KEY).useValue({ ...DEFAULT_AGENT_SESSION_CONFIG, ...options.agentSession });
+  builder = builder.overrideProvider(SESSION_REFRESH_RATE_LIMITER).useValue(options.sessionRefreshRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(agentAuthConfig.KEY).useValue(options.agentAuth ?? { providers: [] });
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);

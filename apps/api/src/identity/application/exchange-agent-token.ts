@@ -4,8 +4,9 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { AuthenticationFailedError, RateLimitedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
-import type { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
+import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
+import { admitAgentIdentity } from './admit-agent-identity.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier, IssuedAgentToken } from './ports/agent-tokens.js';
 
@@ -43,15 +44,9 @@ export class ExchangeAgentToken {
 
   async execute(command: ExchangeAgentTokenCommand): Promise<Result<IssuedAgentToken, ExchangeAgentTokenError>> {
     if (this.verifier === undefined || this.issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const verified = await this.verifier.verify(command.subjectToken);
-    if (verified.isErr()) return verified;
-    const { provider, subject } = verified.unwrap();
-    // The budget is the verified identity's, not the caller's address: the caller is a server (the panel BFF) that logs every agent in. A provider slug has no `:`, so the key is unambiguous.
-    const budget = await this.identityLimiter.consume(`${provider}:${subject}`);
-    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
-    const access = await this.agents.findActive(provider, subject);
-    if (access.isNone()) return Err(new AuthenticationFailedError('AGENT_UNAVAILABLE', provider));
-    const { agentId, platformAdmin, memberships } = access.unwrap();
+    const admitted = await admitAgentIdentity(this.verifier, this.agents, this.identityLimiter, command.subjectToken);
+    if (admitted.isErr()) return admitted;
+    const { agentId, platformAdmin, memberships, provider } = admitted.unwrap();
     // The actor of the event is the agent that was let in (only its id is kept: roles and teams are not what is audited, and the teams are not asked for here).
     const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
     const issued = await this.issuer.issue(agentId);

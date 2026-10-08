@@ -22,6 +22,7 @@ import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
 import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
+import { InMemoryAgentSessionRepository } from '../../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
 
 /**
@@ -100,7 +101,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
 
   it('two concurrent deactivations of two different admins never leave zero admins', async () => {
     for (let round = 0; round < 5; round += 1) {
-      const deactivate = new DeactivateAgent(meetingAt(repository, 'findById', 2), new AgentAdministrationPolicy(), unitOfWork, contexts); // a fresh rendezvous per round
+      const deactivate = new DeactivateAgent(meetingAt(repository, 'findById', 2), new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository()); // a fresh rendezvous per round; sessions are not what this is about
       await reset();
       const [a, b] = [await seedAdmin(`A${round}`), await seedAdmin(`B${round}`)];
       const results = await Promise.all([
