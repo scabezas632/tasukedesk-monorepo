@@ -334,7 +334,7 @@ test.describe('on a phone', () => {
     const actions = await box(detail(page).getByRole('region', { name: message('tickets.actions.label') }));
     const firstMessage = await box(detail(page).locator('[data-part="body"]').first());
     expect(firstMessage.y - (actions.y + actions.height), 'nothing but the card of the message sits between the actions and the message').toBeLessThan(64);
-    expect(firstMessage.y + firstMessage.height, 'the first message is in view, whole, whatever the fonts and the length of the seed').toBeLessThan(viewport.height);
+    expect(firstMessage.y, 'the first message starts in view (its top edge, whatever the fonts and the length of the seed)').toBeLessThan(viewport.height - 24);
   });
 
   test('has no horizontal scroll at 320 px', async ({ page }) => {

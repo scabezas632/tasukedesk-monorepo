@@ -56,6 +56,19 @@ describe('the ticket list store', () => {
     expect(store.state.hasMore).toBe(false);
   });
 
+  it('updates the row on screen with the newer data of a ticket that comes again, in the place it already has', async () => {
+    interface Row extends Item { readonly priority: string }
+    const pages: Array<{ items: Row[]; nextCursor: string | null }> = [
+      { items: [{ id: 'a', priority: 'NORMAL' }, { id: 'b', priority: 'NORMAL' }], nextCursor: '2' },
+      { items: [{ id: 'c', priority: 'NORMAL' }, { id: 'a', priority: 'URGENT' }], nextCursor: null }, // `a` was raised meanwhile and is read again, with its new priority
+    ];
+    const fetchPage = vi.fn((cursor?: string) => Promise.resolve(pages[cursor === undefined ? 0 : 1] as (typeof pages)[number]));
+    const store = createTicketListStore<Row>(fetchPage);
+    await store.load();
+    await store.loadMore();
+    expect(store.state.items.map((item) => [item.id, item.priority])).toEqual([['a', 'URGENT'], ['b', 'NORMAL'], ['c', 'NORMAL']]);
+  });
+
   it('does not show a ticket twice after a refresh that read several pages either', async () => {
     const pages: Record<string, { items: Item[]; nextCursor: string | null }> = {
       first: { items: page('a', 'b'), nextCursor: '2' },
