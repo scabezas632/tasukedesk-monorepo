@@ -9,10 +9,6 @@
       "action": "Cerrar sesión"
     }
   },
-  "home": {
-    "title": "Tasuke Desk",
-    "welcome": "Hola, {name}"
-  },
   "errors": {
     "AUTHENTICATION_FAILED": "No pudimos iniciar tu sesión. Comprueba que tu cuenta esté activa y vuelve a intentarlo.",
     "RATE_LIMITED": "Demasiados intentos de inicio de sesión.",
@@ -79,5 +75,41 @@
     "dismiss": "Descartar aviso",
     "loading": "Cargando…",
     "retry": "Reintentar"
+  },
+  "shell": {
+    "nav": {
+      "label": "Principal"
+    },
+    "queue": {
+      "inbox": "Bandeja",
+      "assigned": "Asignados a mí",
+      "unassigned": "Sin asignar",
+      "discarded": "Descartados"
+    },
+    "product": {
+      "title": "Producto",
+      "teams": "Equipos",
+      "statuses": "Estados",
+      "workflow": "Flujo",
+      "topics": "Temas",
+      "identity": "Identidad de clientes"
+    },
+    "platform": {
+      "title": "Plataforma",
+      "products": "Productos",
+      "agents": "Agentes",
+      "apiKeys": "Claves de API",
+      "companies": "Empresas"
+    },
+    "soon": "Pronto",
+    "language": "Idioma",
+    "switcher": {
+      "label": "Producto: {product}. Cambiar de producto",
+      "search": "Buscar producto",
+      "products": "Productos",
+      "none": "Ningún producto coincide"
+    },
+    "skip": "Saltar al contenido",
+    "menu": "Menú"
   }
 }

@@ -1,0 +1,66 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import ProductSwitcher from '../ProductSwitcher.vue';
+
+const products = [
+  { id: 'p1', name: 'iBuilder', prefix: 'IBU' },
+  { id: 'p2', name: 'Alfa', prefix: 'ALF' },
+  { id: 'p3', name: 'Facturación', prefix: 'FAC' },
+];
+const make = (current = 'p1') => mount(ProductSwitcher, { props: { products, current }, attachTo: document.body });
+
+describe('the product switcher', () => {
+  it('shows the product in use and keeps the list closed', () => {
+    const wrapper = make();
+    const trigger = wrapper.get('[data-part="trigger"]');
+    expect(trigger.text()).toContain('iBuilder');
+    expect(trigger.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens a searchable list of the products', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    expect(wrapper.get('[data-part="trigger"]').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual(['iBuilder IBU', 'Alfa ALF', 'Facturación FAC']);
+    await wrapper.get('input[type="search"]').setValue('factura');
+    expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual(['Facturación FAC']);
+    wrapper.unmount();
+  });
+
+  it('says so when the search finds nothing', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    await wrapper.get('input[type="search"]').setValue('zzz');
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(0);
+    expect(wrapper.get('[data-part="none"]').text()).toBe('Ningún producto coincide');
+    wrapper.unmount();
+  });
+
+  it('marks the product in use and reports the one chosen, closing the list', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    expect(wrapper.findAll('[role="option"]').map((o) => o.attributes('aria-selected'))).toEqual(['true', 'false', 'false']);
+    await wrapper.findAll('[role="option"]')[1]!.trigger('click');
+    expect(wrapper.emitted('select')).toEqual([['p2']]);
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('closes on Escape without choosing', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="trigger"]').trigger('click');
+    await wrapper.get('input[type="search"]').trigger('keydown', { key: 'Escape' });
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
+    expect(wrapper.emitted('select')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('is only a label when there is one product: nothing to switch to', () => {
+    const wrapper = mount(ProductSwitcher, { props: { products: [products[0]!], current: 'p1' } });
+    expect(wrapper.find('button').exists()).toBe(false);
+    expect(wrapper.text()).toContain('iBuilder');
+  });
+});

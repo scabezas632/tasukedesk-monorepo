@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { computed, ref, useTemplateRef, watch } from 'vue';
+import UiIcon from '../components/ui/UiIcon.vue';
+import AppRail from '../components/shell/AppRail.vue';
+
+const { t, setLocale } = useI18n();
+const route = useRoute();
+const api = useApi();
+const { fetch: refreshSession } = useUserSession();
+const { agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
+
+const menuOpen = ref(false);
+const menuButton = useTemplateRef<HTMLButtonElement>('menuButton');
+watch(() => route.fullPath, () => (menuOpen.value = false));
+
+function closeMenu(): void {
+  menuOpen.value = false;
+  menuButton.value?.focus();
+}
+
+async function logout(): Promise<void> {
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch {
+    return; // a 401 already sent the user to /login; anything else leaves them where they are, still signed in
+  }
+  await refreshSession(); // the server cleared the cookie; this drops the copy the client keeps
+  await navigateTo('/login');
+}
+
+const currentProductName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
+</script>
+
+<template>
+  <div
+    class="shell"
+    @keydown.esc="menuOpen && closeMenu()"
+  >
+    <a
+      class="skip"
+      href="#main"
+    >{{ t('shell.skip') }}</a>
+    <header class="topbar">
+      <button
+        ref="menuButton"
+        class="topbar__menu"
+        type="button"
+        aria-controls="rail"
+        :aria-expanded="menuOpen ? 'true' : 'false'"
+        :aria-label="t('shell.menu')"
+        @click="menuOpen = !menuOpen"
+      >
+        <UiIcon name="menu" />
+      </button>
+      <span class="topbar__product">{{ currentProductName }}</span>
+    </header>
+    <aside
+      id="rail"
+      class="shell__rail"
+      :class="{ 'shell__rail--open': menuOpen }"
+    >
+      <AppRail
+        :products="productList"
+        :product-id="productId ?? ''"
+        :view="view"
+        :agent-name="agent?.displayName ?? ''"
+        :navigation="navigation"
+        @select-product="selectProduct"
+        @locale="(code: string) => setLocale(code as 'es' | 'en')"
+        @logout="logout"
+      />
+    </aside>
+    <div
+      v-if="menuOpen"
+      class="shell__scrim"
+      aria-hidden="true"
+      @click="closeMenu"
+    />
+    <main
+      id="main"
+      class="shell__main"
+      tabindex="-1"
+    >
+      <slot />
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.shell__rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.shell__main {
+  min-width: 0;
+  outline: none;
+}
+
+.topbar {
+  display: none;
+}
+
+.skip {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  top: -4rem;
+  z-index: 60;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-action-ink);
+  background: var(--color-action);
+  border-radius: var(--radius-md);
+}
+
+.skip:focus {
+  top: var(--space-2);
+}
+
+/* Phones and small tablets: a top bar and a drawer. */
+@media (max-width: 63.99rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    min-height: 3.5rem;
+    padding-inline: var(--space-2);
+    color: var(--color-rail-ink);
+    background: var(--color-rail);
+    --color-focus: #ffffff;
+  }
+
+  .topbar__menu {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .topbar__product {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shell__rail {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 40;
+    width: min(18rem, 85vw);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform var(--motion-pane) var(--ease),
+      visibility 0s linear var(--motion-pane);
+  }
+
+  .shell__rail--open {
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  .shell__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgb(17 24 39 / 0.5);
+  }
+}
+</style>

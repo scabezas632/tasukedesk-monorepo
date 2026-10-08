@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { createLookup } from '../directory';
+import type { Directory } from '../directory';
+
+const directory: Directory = {
+  defaultNewStatusId: 's-new',
+  statuses: [
+    { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+    { id: 's-old', name: 'En revisión (antiguo)', category: 'ON_HOLD', archived: true, syncRole: null },
+  ],
+  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p' }],
+  teams: [{ id: 'team1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: ['a1'], productId: 'p' }],
+  agents: [
+    { id: 'a1', displayName: 'Ada Agent', active: true },
+    { id: 'a2', displayName: 'Bruno Baja', active: false },
+  ],
+  companies: [{ id: 'c1', name: 'Acme', domains: ['acme.test'] }],
+};
+const lookup = createLookup(directory);
+
+describe('the directory lookup', () => {
+  it('turns ids into names', () => {
+    expect(lookup.statusName('s-new')).toBe('Nuevo');
+    expect(lookup.topicName('t1')).toBe('Acceso');
+    expect(lookup.teamName('team1')).toBe('Mesa de ayuda');
+    expect(lookup.agentName('a1')).toBe('Ada Agent');
+    expect(lookup.companyName('c1')).toBe('Acme');
+  });
+
+  it('says nothing for an id it does not know, and for no id: the screen shows a dash, never the id', () => {
+    expect(lookup.statusName('nope')).toBeUndefined();
+    expect(lookup.agentName(null)).toBeUndefined();
+    expect(lookup.topicName(undefined)).toBeUndefined();
+  });
+
+  it('keeps an archived status readable and marks it, because tickets keep the status they have', () => {
+    expect(lookup.status('s-old')).toMatchObject({ name: 'En revisión (antiguo)', archived: true, category: 'ON_HOLD' });
+  });
+
+  it('knows whether an agent is still active, so a deactivated assignee can be marked', () => {
+    expect(lookup.agent('a2')).toMatchObject({ displayName: 'Bruno Baja', active: false });
+  });
+
+  it('lists the agents of the team that owns a ticket, for assigning, and only the active ones', () => {
+    expect(lookup.assignableAgents('team1').map((agent) => agent.id)).toEqual(['a1']);
+    expect(lookup.assignableAgents('unknown-team')).toEqual([]);
+  });
+
+  it('lists the active topics for a filter, in name order, leaving the archived ones out', () => {
+    const topics = createLookup({ ...directory, topics: [{ id: 't2', name: 'Zeta', archived: false, productId: 'p' }, { id: 't3', name: 'Alfa', archived: true, productId: 'p' }, ...directory.topics] });
+    expect(topics.activeTopics().map((topic) => topic.name)).toEqual(['Acceso', 'Zeta']);
+  });
+});

@@ -9,10 +9,6 @@
       "action": "Sign out"
     }
   },
-  "home": {
-    "title": "Tasuke Desk",
-    "welcome": "Hello, {name}"
-  },
   "errors": {
     "AUTHENTICATION_FAILED": "We could not sign you in. Check that your account is active and try again.",
     "RATE_LIMITED": "Too many sign-in attempts.",
@@ -79,5 +75,41 @@
     "dismiss": "Dismiss notice",
     "loading": "Loading…",
     "retry": "Try again"
+  },
+  "shell": {
+    "nav": {
+      "label": "Main"
+    },
+    "queue": {
+      "inbox": "Inbox",
+      "assigned": "Assigned to me",
+      "unassigned": "Unassigned",
+      "discarded": "Discarded"
+    },
+    "product": {
+      "title": "Product",
+      "teams": "Teams",
+      "statuses": "Statuses",
+      "workflow": "Workflow",
+      "topics": "Topics",
+      "identity": "Customer identity"
+    },
+    "platform": {
+      "title": "Platform",
+      "products": "Products",
+      "agents": "Agents",
+      "apiKeys": "API keys",
+      "companies": "Companies"
+    },
+    "soon": "Soon",
+    "language": "Language",
+    "switcher": {
+      "label": "Product: {product}. Change product",
+      "search": "Search product",
+      "products": "Products",
+      "none": "No product matches"
+    },
+    "skip": "Skip to content",
+    "menu": "Menu"
   }
 }

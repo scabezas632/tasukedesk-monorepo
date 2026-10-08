@@ -19,8 +19,8 @@ test.describe('signing in through the identity provider', () => {
     });
 
     await test.step('the panel shows who is signed in', async () => {
-      await expect(page).toHaveURL('/');
-      await expect(page.getByTestId('agent-name')).toHaveText(message('home.welcome', { name: agent.displayName }));
+      await expect(page).toHaveURL('/inbox');
+      await expect(page.getByTestId('agent-name')).toHaveText(agent.displayName);
     });
 
     await test.step('the browser holds no token', async () => {
