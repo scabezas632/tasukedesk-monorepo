@@ -6,7 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
-import { admitAgentIdentity } from './admit-agent-identity.js';
+import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier, IssuedAgentToken } from './ports/agent-tokens.js';
 
@@ -43,14 +43,19 @@ export class ExchangeAgentToken {
   ) {}
 
   async execute(command: ExchangeAgentTokenCommand): Promise<Result<IssuedAgentToken, ExchangeAgentTokenError>> {
-    if (this.verifier === undefined || this.issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const admitted = await admitAgentIdentity(this.verifier, this.agents, this.identityLimiter, command.subjectToken);
+    const { verifier, issuer } = this;
+    if (verifier === undefined || issuer === undefined) return Err(new TokenExchangeDisabledError());
+    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken);
     if (admitted.isErr()) return admitted;
-    const { agentId, platformAdmin, memberships, provider } = admitted.unwrap();
+    const admittedAgent = admitted.unwrap();
+    const { agentId, platformAdmin, memberships, provider } = admittedAgent;
     // The actor of the event is the agent that was let in (only its id is kept: roles and teams are not what is audited, and the teams are not asked for here).
     const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
-    const issued = await this.issuer.issue(agentId);
-    await this.events.record([eventOf(TOKEN_EXCHANGED, { type: 'Agent', id: agentId, productId: null }, { agentId, provider }, ctx)]);
-    return Ok(issued);
+    // A failure from here on is not the token's: it is given back, so the same token can be presented again.
+    return releasingOnFailure<IssuedAgentToken, ExchangeAgentTokenError>(admittedAgent, async () => {
+      const issued = await issuer.issue(agentId);
+      await this.events.record([eventOf(TOKEN_EXCHANGED, { type: 'Agent', id: agentId, productId: null }, { agentId, provider }, ctx)]);
+      return Ok(issued);
+    });
   }
 }

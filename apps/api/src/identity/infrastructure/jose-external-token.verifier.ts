@@ -31,7 +31,7 @@ const remoteKeys = (provider: AgentIdentityProviderConfig): JWTVerifyGetKey =>
  *
  * A8: a provider token is a bearer credential, so each provider also sets how long one may live (`maxTokenAgeSeconds`, default 60: `exp - iat` above it, or no `iat`, is refused) and whether
  * it is single use (`requireJti`, default true: the `jti` is required and remembered until the token could no longer verify, and a second presentation is `TOKEN_REPLAYED`). A provider
- * whose tokens carry no `jti` (an OIDC ID token) is configured with `requireJti: false` and relies on the age alone. The token is remembered only after every other check passed.
+ * whose tokens carry no `jti` (an OIDC ID token) is configured with `requireJti: false` and relies on the age alone. The token is remembered only after every other check passed, and a login that fails afterwards for another reason gives it back (`ExternalIdentity.release`).
  */
 export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
   private readonly byIssuer: ReadonlyMap<string, { provider: AgentIdentityProviderConfig; keys: JWTVerifyGetKey }>;
@@ -69,17 +69,24 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       if (subject === undefined || subject === '' || subject.length > MAX_SUBJECT_LENGTH) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       const { requireJti, maxTokenAgeSeconds } = providerSettings(entry.provider);
       const { iat, exp, jti } = payload;
+      const nowSeconds = Math.floor(this.clock.now().getTime() / 1000);
       if (typeof iat !== 'number' || exp === undefined) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       if (exp - iat > maxTokenAgeSeconds) return Err(new AuthenticationFailedError('TOKEN_TOO_LONG_LIVED'));
+      // `exp - iat` bounds the life only relative to `iat`: an `iat` (and `exp`) far ahead would pass it and live until `exp`. With `iat` no later than now plus the tolerance, the
+      // remaining life is at most `maxTokenAgeSeconds` plus the tolerance, so one check covers both. Done here rather than with the `maxTokenAge` option of `jwtVerify`, which counts
+      // the age from `iat` against the clock (it does not bound `exp`, and a missing `iat` is a different failure than the one this verifier reports).
+      if (iat > nowSeconds + CLOCK_TOLERANCE_SECONDS) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       const hasJti = jti !== undefined;
       if (hasJti && (typeof jti !== 'string' || jti === '' || jti.length > MAX_JTI_LENGTH)) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       if (!hasJti && requireJti) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
-      if (hasJti) {
-        // Until the token could no longer verify (its `exp` plus the tolerance `jwtVerify` allows): a replay inside the tolerance is still a replay. A store that cannot answer throws.
-        const fresh = await this.usedTokens.claim(entry.provider.name, jti, new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000));
-        if (!fresh) return Err(new AuthenticationFailedError('TOKEN_REPLAYED', entry.provider.name));
-      }
-      return Ok({ provider: entry.provider.name, subject });
+      if (!hasJti) return Ok({ provider: entry.provider.name, subject });
+      // Until the token could no longer verify (its `exp` plus the tolerance `jwtVerify` allows): a replay inside the tolerance is still a replay. A store that cannot answer throws.
+      const fresh = await this.usedTokens.claim(entry.provider.name, jti, new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000));
+      if (!fresh) return Err(new AuthenticationFailedError('TOKEN_REPLAYED', entry.provider.name));
+      // F43: the claim is taken here, atomically with the verification (so of concurrent presentations exactly one wins), but the login still has steps that can fail for reasons that are
+      // not the token's. The caller gives the claim back through `release` when one does, instead of this verifier claiming later and opening a window where two presentations both pass.
+      const provider = entry.provider.name;
+      return Ok({ provider, subject, release: () => this.usedTokens.release(provider, jti) });
     } catch (error) {
       // Order matters: what is wrong with the credential (401), then what is wrong with the provider (503); an error
       // that is neither is a fault of ours and surfaces as a 500 instead of being blamed on the caller.

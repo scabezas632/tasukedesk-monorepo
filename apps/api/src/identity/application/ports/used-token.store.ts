@@ -8,4 +8,10 @@ export interface UsedTokenStore {
    * token exactly one gets `true`. A store that cannot answer throws: a token is never accepted on a guess.
    */
   claim(provider: string, jti: string, expiresAt: Date): Promise<boolean>;
+
+  /**
+   * Forgets the claim of `jti` of `provider`, so the same token can be presented again: used when the login that claimed it failed afterwards for a reason that is not the token's (the
+   * budget of the identity, a store that could not write), so a retry is not told its token was replayed. Nothing to forget is not an error. A store that cannot answer throws.
+   */
+  release(provider: string, jti: string): Promise<void>;
 }

@@ -56,11 +56,16 @@ nunca se hablan servidor a servidor: el navegador del agente lleva el traspaso.
 
 | Campo | Por defecto | Efecto |
 |---|---|---|
-| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por proveedor hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions` |
-| `maxTokenAgeSeconds` | `60` | Se rechaza el token cuando `exp - iat` lo supera, o cuando no lleva `iat` (razones en el log: `TOKEN_TOO_LONG_LIVED`, `INVALID_CLAIMS`). Entre 1 y 86400 |
+| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por proveedor hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions`. Si el inicio de sesión falla después de verificar el token por una razón que no es del token (el límite de la identidad, un error al escribir la sesión), el `jti` se libera y el mismo token puede presentarse de nuevo; si el inicio de sesión se completa, queda gastado |
+| `maxTokenAgeSeconds` | `60` | Se rechaza el token cuando `exp - iat` lo supera, cuando no lleva `iat` o cuando su `iat` está en el futuro más allá de la tolerancia de reloj de 5 s: así la vida que queda nunca pasa de `maxTokenAgeSeconds` más la tolerancia (razones en el log: `TOKEN_TOO_LONG_LIVED`, `INVALID_CLAIMS`). Entre 1 y 86400 |
 
 Un proveedor OIDC cuyos tokens no llevan `jti` (los ID tokens de Google) se configura con `"requireJti": false` y, por ejemplo, `"maxTokenAgeSeconds": 3600`: sin `jti` no hay nada que recordar, y
 su vida corta es la única defensa contra el reuso (si el token lleva `jti`, también se recuerda). Que `state` coincida lo comprueba el BFF; la API no lee `email` (la identidad es proveedor + `sub`).
+
+**Al actualizar un entorno con proveedores ya configurados.** Los valores por defecto (`requireJti: true`, `maxTokenAgeSeconds: 60`) se aplican también a las entradas que ya existen en
+`AGENT_IDENTITY_PROVIDERS` y no dicen nada: no hace falta cambiarlas, pero se vuelven más estrictas al desplegar. Un proveedor OIDC cuyos ID tokens no llevan `jti` o viven más de 60 segundos
+(Google Workspace) dejaría de poder entrar: antes de desplegar, añade a su entrada `"requireJti": false` y un `maxTokenAgeSeconds` acorde a la vida de su token (3600 para Google). El puente de
+usuarios de un producto, que firma `jti` y vive 60 segundos como máximo, no necesita cambios. Un rechazo por esta razón aparece en el log como `INVALID_CLAIMS` o `TOKEN_TOO_LONG_LIVED`, con el proveedor.
 
 Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }` (más `requireJti` y `maxTokenAgeSeconds` si no
 son los valores por defecto), y una entrada en la lista de proveedores del panel (nombre, etiqueta y `ssoUrl`).

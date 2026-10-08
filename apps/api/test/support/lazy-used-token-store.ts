@@ -7,11 +7,13 @@ import type { TestApp } from './app.js';
  * when the verifier is made, so the e2e tests exercise the shipped single-use rule against the database.
  */
 export function lazyUsedTokenStore(app: () => TestApp | undefined): UsedTokenStore {
+  const store = (): UsedTokenStore => {
+    const testApp = app();
+    if (testApp === undefined) throw new Error('the test app is not up yet');
+    return testApp.get<UsedTokenStore>(USED_TOKEN_STORE);
+  };
   return {
-    claim: (provider, jti, expiresAt) => {
-      const testApp = app();
-      if (testApp === undefined) throw new Error('the test app is not up yet');
-      return testApp.get<UsedTokenStore>(USED_TOKEN_STORE).claim(provider, jti, expiresAt);
-    },
+    claim: (provider, jti, expiresAt) => store().claim(provider, jti, expiresAt),
+    release: (provider, jti) => store().release(provider, jti),
   };
 }

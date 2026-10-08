@@ -8,7 +8,7 @@ import type { AgentSessionPolicy } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
 import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
-import { admitAgentIdentity } from './admit-agent-identity.js';
+import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
@@ -49,20 +49,25 @@ export class OpenAgentSession {
   ) {}
 
   async execute(command: OpenAgentSessionCommand): Promise<Result<OpenedAgentSession, OpenAgentSessionError>> {
-    if (this.verifier === undefined || this.issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const admitted = await admitAgentIdentity(this.verifier, this.agents, this.identityLimiter, command.subjectToken);
+    const { verifier, issuer } = this;
+    if (verifier === undefined || issuer === undefined) return Err(new TokenExchangeDisabledError());
+    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken);
     if (admitted.isErr()) return admitted;
-    const { agentId, platformAdmin, memberships, provider, subject } = admitted.unwrap();
+    const admittedAgent = admitted.unwrap();
+    const { agentId, platformAdmin, memberships, provider, subject } = admittedAgent;
     const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
-    const refresh = this.tokens.generate();
-    // What was checked above is valid by construction (a uuid from the store, a configured provider slug, a verified non-empty subject, a SHA-256 digest of our own token), so this
-    // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
-    const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
-    if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
-    const session = opened.unwrap();
-    const access = await this.issuer.issue(agentId);
-    const saved = await this.sessions.save(session);
-    if (saved.isErr()) return saved;
-    return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken: refresh.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+    // A failure from here on is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
+    return releasingOnFailure<OpenedAgentSession, OpenAgentSessionError>(admittedAgent, async () => {
+      const refresh = this.tokens.generate();
+      // What was checked above is valid by construction (a uuid from the store, a configured provider slug, a verified non-empty subject, a SHA-256 digest of our own token), so this
+      // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
+      const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
+      if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
+      const session = opened.unwrap();
+      const access = await issuer.issue(agentId);
+      const saved = await this.sessions.save(session);
+      if (saved.isErr()) return saved;
+      return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken: refresh.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+    });
   }
 }

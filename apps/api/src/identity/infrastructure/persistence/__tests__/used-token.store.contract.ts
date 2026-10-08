@@ -44,5 +44,25 @@ export function usedTokenStoreContract(create: () => Promise<{ store: UsedTokenS
         expect(results.filter(Boolean)).toHaveLength(1);
       }
     });
+
+    it('lets a released token be claimed again, once, and leaves other tokens alone', async () => {
+      const { store, reset } = await create();
+      await reset?.();
+      expect(await store.claim('google', 'rel-1', IN_AN_HOUR)).toBe(true);
+      expect(await store.claim('google', 'rel-2', IN_AN_HOUR)).toBe(true);
+      await store.release('google', 'rel-1');
+      expect(await store.claim('google', 'rel-2', IN_AN_HOUR)).toBe(false);
+      const again = await Promise.all(Array.from({ length: 10 }, () => store.claim('google', 'rel-1', IN_AN_HOUR)));
+      expect(again.filter(Boolean)).toHaveLength(1);
+    });
+
+    it('releases nothing for a token that was never claimed, and a release is scoped to its provider', async () => {
+      const { store, reset } = await create();
+      await reset?.();
+      await expect(store.release('google', 'never-claimed')).resolves.toBeUndefined();
+      expect(await store.claim('bridge', 'scoped', IN_AN_HOUR)).toBe(true);
+      await store.release('google', 'scoped');
+      expect(await store.claim('bridge', 'scoped', IN_AN_HOUR)).toBe(false);
+    });
   });
 }

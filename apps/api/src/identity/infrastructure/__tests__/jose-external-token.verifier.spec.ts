@@ -71,12 +71,12 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
 
   it.each(['rs256', 'es256', 'eddsa'] as const)('accepts a valid %s token and maps it to the configured provider name and subject', async (name) => {
     const key = { rs256, es256, eddsa }[name];
-    expect(expectOk(await verifier.verify(await token({ key })))).toEqual({ provider: 'google', subject: SECRET_SUBJECT });
+    expect(expectOk(await verifier.verify(await token({ key })))).toMatchObject({ provider: 'google', subject: SECRET_SUBJECT });
   });
 
   it('matches the issuer per provider, so the same subject maps to the provider whose issuer signed it', async () => {
     const jwt = await token({ claims: { iss: OTHER_ISSUER } });
-    expect(expectOk(await verifier.verify(jwt))).toEqual({ provider: 'bridge', subject: SECRET_SUBJECT });
+    expect(expectOk(await verifier.verify(jwt))).toMatchObject({ provider: 'bridge', subject: SECRET_SUBJECT });
   });
 
   it('rejects an unknown issuer', async () => {
@@ -137,6 +137,17 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expect(JSON.stringify([error.message, error.reason, error.provider])).not.toMatch(new RegExp(`${jti}|${SECRET_SUBJECT}`));
     });
 
+    it('gives the claim back on release, so the same token verifies again once, and a token without jti has nothing to release', async () => {
+      const jwt = await token();
+      const identity = expectOk(await verifier.verify(jwt));
+      expect(await reasonOf(jwt)).toBe('TOKEN_REPLAYED');
+      await identity.release?.();
+      expectOk(await verifier.verify(jwt));
+      expect(await reasonOf(jwt)).toBe('TOKEN_REPLAYED');
+      const noJti = expectOk(await verifier.verify(await token({ claims: { iss: OIDC_ISSUER, jti: undefined, exp: nowSeconds + 3600 } })));
+      expect(noJti.release).toBeUndefined();
+    });
+
     it('lets concurrent presentations of one token win once', async () => {
       const jwt = await token();
       const results = await Promise.all(Array.from({ length: 10 }, () => verifier.verify(jwt)));
@@ -175,6 +186,20 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expect(await reasonOf(await token({ claims: { iat: undefined } }))).toBe('INVALID_CLAIMS');
     });
 
+    it('refuses a token issued in the future: a far-future iat must not stretch its life to a far-future exp', async () => {
+      const farFuture = nowSeconds + 86_400;
+      // exp - iat is within the age, but the token would be usable for a day.
+      expect(await reasonOf(await token({ claims: { iat: farFuture, exp: farFuture + 60 } }))).toBe('INVALID_CLAIMS');
+      expect(await reasonOf(await token({ claims: { iss: OIDC_ISSUER, jti: undefined, iat: farFuture, exp: farFuture + 3600 } }))).toBe('INVALID_CLAIMS');
+      expect(await reasonOf(await token({ claims: { iat: nowSeconds + 6, exp: nowSeconds + 66 } }))).toBe('INVALID_CLAIMS'); // just beyond the 5 s tolerance
+    });
+
+    it('tolerates the clock skew on iat, and still caps the remaining life at the age plus the tolerance', async () => {
+      expectOk(await verifier.verify(await token({ claims: { iat: nowSeconds + 5, exp: nowSeconds + 65 } })));
+      // exp - now above max + tolerance can only come with an iat beyond the tolerance (or an exp - iat above the max): both are refused.
+      expect(await reasonOf(await token({ claims: { iat: nowSeconds + 5, exp: nowSeconds + 66 } }))).toBe('TOKEN_TOO_LONG_LIVED');
+    });
+
     it('applies the life of each provider: an hour for the OIDC one, not a second more', async () => {
       expectOk(await verifier.verify(await token({ claims: { iss: OIDC_ISSUER, exp: nowSeconds + 3600 } })));
       expect(await reasonOf(await token({ claims: { iss: OIDC_ISSUER, exp: nowSeconds + 3601 } }))).toBe('TOKEN_TOO_LONG_LIVED');
@@ -194,7 +219,7 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
 
     it('keeps the entry until the token could no longer verify, clock tolerance included', async () => {
       const claimed: Array<{ provider: string; expiresAt: Date }> = [];
-      const spy = { claim: (provider: string, _jti: string, expiresAt: Date) => (claimed.push({ provider, expiresAt }), Promise.resolve(true)) };
+      const spy = { claim: (provider: string, _jti: string, expiresAt: Date) => (claimed.push({ provider, expiresAt }), Promise.resolve(true)), release: () => Promise.resolve() };
       const keys = createLocalJWKSet({ keys: [es256.jwk] });
       const recording = new JoseExternalTokenVerifier(PROVIDERS, clock, spy, () => keys);
       expectOk(await recording.verify(await token()));
@@ -204,7 +229,7 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     });
 
     it('does not accept a token on a guess: a store that cannot answer surfaces as a server error', async () => {
-      const broken = { claim: () => Promise.reject(new Error('the store is down')) };
+      const broken = { claim: () => Promise.reject(new Error('the store is down')), release: () => Promise.resolve() };
       const keys = createLocalJWKSet({ keys: [es256.jwk] });
       await expect(new JoseExternalTokenVerifier(PROVIDERS, clock, broken, () => keys).verify(await token())).rejects.toThrow('the store is down');
     });
