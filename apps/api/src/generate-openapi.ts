@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { configureApp } from './configure-app.js';
 import { createOpenApiDocument, serializeOpenApi } from './shared/infrastructure/http/openapi/create-openapi-document.js';
@@ -15,7 +16,7 @@ export async function generateOpenApi(): Promise<string> {
   const needsPlaceholder = original === undefined || original.trim() === '';
   if (needsPlaceholder) process.env['MONGODB_URI'] = 'mongodb://127.0.0.1:27017/openapi-placeholder';
   try {
-    const app = await NestFactory.create(AppModule, { logger: false });
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
     try {
       configureApp(app);
       return serializeOpenApi(createOpenApiDocument(app));

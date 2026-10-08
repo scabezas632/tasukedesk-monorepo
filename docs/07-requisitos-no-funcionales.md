@@ -35,13 +35,13 @@
 - **Proxies de confianza y dirección del usuario final** (`TRUSTED_PROXIES`). *Riesgo operativo:* sin proxies de confianza, el
   freno por dirección ve siempre la dirección del BFF, de modo que **todos los inicios de sesión del panel comparten un solo
   freno**: una caída del proveedor de identidad (cada intento fallido gasta una unidad) o unas pocas cuentas abusivas del
-  proveedor pueden agotar las 600 unidades de la ventana y bloquear el inicio de sesión de todo el panel hasta que termine. Para
+  proveedor pueden agotar el presupuesto por dirección de la ventana (`EXCHANGE_RATE_LIMIT_ADDRESS`, ver su valor por defecto arriba) y bloquear el inicio de sesión de todo el panel hasta que termine. Para
   evitarlo, el BFF reenvía la dirección del usuario final en `X-Forwarded-For` y la API confía en los saltos configurados, de modo
   que `request.ip` (y con él el freno y la devolución de la unidad en un inicio de sesión correcto) es la del usuario final.
   *Configuración:* variable opcional `TRUSTED_PROXIES`, lista separada por comas de direcciones IPv4/IPv6, rangos CIDR
   (`10.0.0.0/8`) o las palabras clave de Express `loopback`, `linklocal` y `uniquelocal`. Sin definir o en blanco no se confía en
-  ningún proxy (el comportamiento anterior: la dirección es la del socket); una entrada mal formada falla el arranque nombrando solo
-  la variable. Valores recomendados: en producción, la dirección o el rango del BFF o del balanceador que de verdad está delante de
+  ningún proxy (el comportamiento anterior: la dirección es la del socket); una entrada mal formada, o un rango que abarca todas las direcciones (`0.0.0.0/0`, `::/0`, cualquier prefijo `/0`), falla el
+  arranque nombrando solo la variable. Valores recomendados: en producción, la dirección o el rango del BFF o del balanceador que de verdad está delante de
   la API (sin definir si la API se expone directamente); en desarrollo local con el BFF en la misma máquina, `loopback`. Con
   varios saltos de confianza, Express lee `X-Forwarded-For` de derecha a izquierda y toma como cliente la primera dirección que
   no es de confianza: lo que un cliente escriba a la izquierda no le da un presupuesto nuevo. *Advertencia:* un proxy de confianza

@@ -20,8 +20,8 @@ describe('parseTrustedProxiesEnv (docs/07)', () => {
     ]);
   });
 
-  it('accepts the widest and the narrowest prefix of each family', () => {
-    expect(parseTrustedProxiesEnv({ TRUSTED_PROXIES: '0.0.0.0/0,10.0.0.1/32,::/0,::1/128' })).toEqual(['0.0.0.0/0', '10.0.0.1/32', '::/0', '::1/128']);
+  it('accepts the narrowest prefix of each family and a broad one that is not a catch-all', () => {
+    expect(parseTrustedProxiesEnv({ TRUSTED_PROXIES: '10.0.0.1/32,::1/128,10.0.0.0/8,2001:db8::/32' })).toEqual(['10.0.0.1/32', '::1/128', '10.0.0.0/8', '2001:db8::/32']);
   });
 
   it.each([
@@ -39,6 +39,12 @@ describe('parseTrustedProxiesEnv (docs/07)', () => {
     ['an unknown keyword', 'private'],
     ['a keyword in another case', 'Loopback'],
     ['a valid entry next to an invalid one', 'loopback,10.0.0.256'],
+    // A /0 trusts every hop: any client could then forge X-Forwarded-For and take a fresh budget of the exchange brake each time (docs/07).
+    ['the IPv4 catch-all range', '0.0.0.0/0'],
+    ['the IPv6 catch-all range', '::/0'],
+    ['a catch-all range with a zero-padded prefix', '10.0.0.0/00'],
+    ['a catch-all range of another base address', '192.168.1.1/0'],
+    ['a catch-all range next to a valid entry', 'loopback,::/0'],
   ])('fails the boot, naming only the variable, for %s', (_label, value) => {
     let thrown: unknown;
     try {

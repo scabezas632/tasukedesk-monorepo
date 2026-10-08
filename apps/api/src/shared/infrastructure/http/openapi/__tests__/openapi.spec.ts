@@ -1,5 +1,5 @@
 import { Controller, Delete, Get, Post } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { healthStatusSchema } from '@tasuke/contracts';
 import request from 'supertest';
@@ -55,12 +55,12 @@ class WidgetsController {
 type Doc = ReturnType<typeof createOpenApiDocument>;
 
 describe('OpenAPI document', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let doc: Doc;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ controllers: [WidgetsController] }).compile();
-    app = moduleRef.createNestApplication({ logger: false });
+    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
     configureApp(app);
     await app.init();
     doc = createOpenApiDocument(app);

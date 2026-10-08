@@ -1,6 +1,6 @@
 import { VersioningType } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { parseTrustedProxiesEnv } from './config/trusted-proxies.config.js';
 
 export interface ConfigureAppOptions {
   /**
@@ -10,10 +10,15 @@ export interface ConfigureAppOptions {
   readonly trustedProxies?: readonly string[];
 }
 
-/** Global HTTP setup shared by main.ts and the e2e tests (ADR-0016: major version in the path). */
-export function configureApp(app: INestApplication, options: ConfigureAppOptions = {}): void {
+/** The options of the process environment (`TRUSTED_PROXIES`); a malformed value throws, so main.ts calls it before anything opens. */
+export function appOptionsFromEnv(env: NodeJS.ProcessEnv): ConfigureAppOptions {
+  return { trustedProxies: parseTrustedProxiesEnv(env) };
+}
+
+/** Global HTTP setup shared by main.ts and the e2e tests (ADR-0016: major version in the path). The Nest adapter is Express (`platform-express`). */
+export function configureApp(app: NestExpressApplication, options: ConfigureAppOptions = {}): void {
   app.enableVersioning({ type: VersioningType.URI, prefix: 'v' });
   const { trustedProxies = [] } = options;
-  // The Nest adapter is Express (`platform-express`): `request.ip` is the end user only behind the hops listed here.
-  if (trustedProxies.length > 0) (app as NestExpressApplication).set('trust proxy', [...trustedProxies]);
+  // `request.ip` is the end user only behind the hops listed here.
+  if (trustedProxies.length > 0) app.set('trust proxy', [...trustedProxies]);
 }

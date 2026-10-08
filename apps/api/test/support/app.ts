@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
+import type { DynamicModule, Type } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import mongoose from 'mongoose';
 import type { Connection } from 'mongoose';
@@ -27,7 +28,7 @@ import type { Clock } from '../../src/shared/kernel/clock.js';
 import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
 
 export interface TestApp {
-  readonly app: INestApplication;
+  readonly app: NestExpressApplication;
   readonly dbName: string;
   /** Typed lookup of a provider of any module (strict: false). */
   get<T>(token: symbol | Type<T>): T;
@@ -93,7 +94,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
   try {
     configureApp(app, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
     await app.init();
