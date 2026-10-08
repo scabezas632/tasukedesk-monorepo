@@ -1,0 +1,24 @@
+import { CSRF_HEADER } from '../../shared/utils/csrf-header';
+
+/** Where the unwrapped `$fetch` is kept, on the object that holds the global one: shared by every run of the install, however the module was loaded. */
+const ORIGINAL = Symbol.for('tasuke.api-session.original');
+
+interface FetchHolder {
+  $fetch: { create: (defaults: Record<string, unknown>) => FetchHolder['$fetch'] };
+  [ORIGINAL]?: FetchHolder['$fetch'];
+}
+
+/**
+ * Installs the handler of the BFF's answers on the global `$fetch`: the CSRF header on every request and, on a 401, the end of the session (the user goes to /login). Idempotent: the
+ * original `$fetch` is kept the first time, and every run derives from it, so a second run (hot reload, a second app) replaces the wrapper instead of wrapping the wrapper, which would
+ * send the header twice and navigate twice.
+ */
+export function installApiSession(target: FetchHolder, navigate: (path: string) => unknown): void {
+  const original = (target[ORIGINAL] ??= target.$fetch);
+  target.$fetch = original.create({
+    headers: { [CSRF_HEADER]: '1' },
+    onResponseError({ response }: { response: { status: number } }) {
+      if (response.status === 401) void navigate('/login');
+    },
+  });
+}
