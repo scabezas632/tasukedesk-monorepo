@@ -69,6 +69,18 @@ describe('the single-use claim of a provider token when the login fails afterwar
     new OpenAgentSession(verifier, agents, tokenIssuer, repository, tokens, contexts, limiter, { maxSeconds: 36_000, idleSeconds: 7_200 });
   const exchange = (tokenIssuer: AgentTokenIssuer = issuer) => new ExchangeAgentToken(verifier, agents, tokenIssuer, recorder, contexts, limiter);
 
+  it('says in the log when the claim could not be given back on the exchange too, with the same constant event and the provider only', async () => {
+    const jwt = await providerToken();
+    const logger = new FakeAppLogger();
+    const stuck: UsedTokenStore = { claim: (p, j, e) => used.claim(p, j, e), release: () => Promise.reject(new Error('the store cannot answer')) };
+    const stuckVerifier = new JoseExternalTokenVerifier([PROVIDER], clock, stuck, () => keys);
+    const useCase = new ExchangeAgentToken(stuckVerifier, agents, issuer, recorder, contexts, limiter, logger);
+    expectOk(await useCase.execute({ subjectToken: await providerToken() })); // spends the budget
+    expectErr(await useCase.execute({ subjectToken: jwt }), RateLimitedError);
+    expect(logger.warnings).toEqual([{ event: 'token_claim_release_failed', fields: { provider: 'bridge' } }]);
+    expect(JSON.stringify(logger.warnings)).not.toContain('sub-1');
+  });
+
   it('lets the same token log in again after the budget of the identity refused it (429)', async () => {
     const jwt = await providerToken();
     expectOk(await open().execute({ subjectToken: await providerToken() })); // spends the whole budget of the identity

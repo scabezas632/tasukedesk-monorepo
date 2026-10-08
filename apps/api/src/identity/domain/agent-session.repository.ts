@@ -10,6 +10,10 @@ export interface AgentSessionRepository {
   /**
    * Aggregate + outbox rows, one transaction, on the version the session was loaded with: of two concurrent changes (two refreshes with one token, a refresh and a revocation)
    * exactly one wins and the other gets `Err(ConcurrencyError)` and must reload.
+   *
+   * Contract for every adapter: `Err` means NOTHING was written (a refused version check or a duplicate key); a write that may have been committed but whose outcome is unknown (a lost
+   * connection at commit, a timeout) THROWS. `OpenAgentSession` gives the provider token back on an `Err` and keeps it burned on a throw, so mapping an unsure outcome to `Err` would let
+   * the same token open a second session.
    */
   save(session: AgentSession): Promise<Result<void, ConcurrencyError>>;
 }

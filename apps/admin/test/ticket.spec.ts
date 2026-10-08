@@ -72,14 +72,15 @@ test.describe('the ticket', () => {
 
     await signIn(page, second);
     await expect(page.getByTestId('agent-name')).toHaveText('Barbara Liskov');
-    // Opening the first agent's ticket by the router, not by a reload (a reload empties the memory by itself, which made the old check prove nothing): the second agent is told it does not
-    // exist, and nothing of it is on screen. What the client forgets between two agents is pinned by the unit tests of `trackAgent` and `forgetAgentData`: the sign-in is a cross-site
-    // navigation that reloads the page, so a browser test cannot observe the in-memory caches of the first agent.
+    // Opening the first agent's ticket without a reload (a reload empties the memory by itself, which made the old check prove nothing): a history entry and the popstate of the browser, the
+    // way the back button does it, which the router follows. The second agent must be TOLD the ticket does not exist before the absence of its content means anything.
+    // What the client forgets between two agents is pinned by the unit tests of `trackAgent` and `forgetAgentData`: the sign-in is a cross-site navigation that reloads the page, so a
+    // browser test cannot observe the in-memory caches of the first agent.
     await page.evaluate((path) => {
-      const app = (document.querySelector('#__nuxt') as unknown as { __vue_app__: { config: { globalProperties: { $router: { push: (to: string) => unknown } } } } }).__vue_app__;
-      void app.config.globalProperties.$router.push(path);
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
     }, `/inbox/${id}`);
-    await expect(page).toHaveURL(new RegExp(`/inbox/${id}$`));
+    await expect(detail(page).getByText(message('errors.TICKET_NOT_FOUND'))).toBeVisible();
     for (const secret of ['Asunto que solo ve el primer agente', number, world.agent.displayName]) await expect(page.getByText(secret)).toHaveCount(0);
   });
 

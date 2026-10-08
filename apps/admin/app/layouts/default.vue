@@ -3,6 +3,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import { trackAgent } from '../utils/agent-data';
+import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 
@@ -13,7 +14,7 @@ const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
-const agentTracker = trackAgent(forgetAgentData, () => void refreshNuxtData());
+const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());
 watch(() => agent.value?.id, (id) => agentTracker.seen(id), { immediate: true });
 
 const menuOpen = ref(false);
@@ -31,7 +32,7 @@ function closeMenu(): void {
 const logoutFailed = ref(false);
 async function logout(): Promise<void> {
   logoutFailed.value = false;
-  const result = await leavePanel({ api, forgetAgentData, refreshSession, navigate: (path) => navigateTo(path), currentPath: () => route.path });
+  const result = await leavePanel({ api, forgetAgentData, refreshSession, navigate: (path) => (path === '/login' ? redirectToLogin(navigateTo) : navigateTo(path)), currentPath: () => route.path });
   if (result === 'stayed') logoutFailed.value = true; // still signed in: say so
 }
 

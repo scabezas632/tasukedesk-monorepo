@@ -104,6 +104,27 @@ describe('configuring it', () => {
     wrapper.unmount();
   });
 
+  // F85: the message was kept after the field was fixed; and a product the panel was not told about (undefined) is a new configuration like null.
+  it('drops the algorithms message as soon as one is ticked again', async () => {
+    const { wrapper } = make(null);
+    await wrapper.get('[data-part="configure"]').trigger('click');
+    await field(wrapper, 'issuer-input').setValue('https://shop.test');
+    await field(wrapper, 'jwks-uri-input').setValue('https://shop.test/jwks');
+    for (const algorithm of ['ES256', 'RS256', 'EdDSA']) await dialog(wrapper).get(`input[type="checkbox"][value="${algorithm}"]`).setValue(false);
+    await dialog(wrapper).get('form').trigger('submit');
+    expect(dialog(wrapper).find('[data-part="algorithms-error"]').exists()).toBe(true);
+    await dialog(wrapper).get('input[type="checkbox"][value="EdDSA"]').setValue(true);
+    expect(dialog(wrapper).find('[data-part="algorithms-error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens with the three ticked when the product has no identity yet, whether it says null or says nothing', async () => {
+    const wrapper = mount(IdentityPanel, { props: { productId: 'p', identity: undefined, submit: vi.fn() }, attachTo: document.body }); // `make` would fill in its default
+    await wrapper.get('[data-part="configure"]').trigger('click');
+    expect(dialog(wrapper).findAll('input[type="checkbox"]').map((box) => (box.element as HTMLInputElement).checked)).toEqual([true, true, true]);
+    wrapper.unmount();
+  });
+
   it('names the field that is wrong and asks nothing of the API', async () => {
     const { wrapper, submit } = make(null);
     await wrapper.get('[data-part="configure"]').trigger('click');

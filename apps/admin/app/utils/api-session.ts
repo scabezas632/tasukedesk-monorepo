@@ -1,4 +1,5 @@
 import { CSRF_HEADER } from '../../shared/utils/csrf-header';
+import { redirectToLogin } from './login-redirect';
 
 /** Where the unwrapped `$fetch` is kept, on the object that holds the global one: shared by every run of the install, however the module was loaded. */
 const ORIGINAL = Symbol.for('tasuke.api-session.original');
@@ -20,7 +21,7 @@ export function installApiSession(target: FetchHolder, navigate: (path: string) 
     onResponseError({ response }: { response: { status: number } }) {
       if (response.status !== 401) return;
       onSessionEnded(); // what the client holds for this agent goes first: the login page must not be able to show it
-      void navigate('/login');
+      void redirectToLogin(navigate).catch(() => undefined); // a navigation the router cancelled is not a failure of the request
     },
   });
 }

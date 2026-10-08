@@ -49,7 +49,7 @@ describe('reading the new agent again after the data of the old one was forgotte
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('does not take the echo of its own clear (the identity read as empty) for the session ending, which would clear what was just read again', () => {
+  it('does not take the echo of its own clear (the identity read as empty) for the session ending, which would clear what was just read again', async () => {
     const clear = vi.fn();
     const reload = vi.fn();
     const tracker = trackAgent(clear, reload);
@@ -59,7 +59,46 @@ describe('reading the new agent again after the data of the old one was forgotte
     expect(clear).toHaveBeenCalledOnce();
     tracker.seen('agent-b'); // read again
     expect(clear).toHaveBeenCalledOnce();
+    await Promise.resolve(); // the read is over
+    await Promise.resolve();
     tracker.seen(undefined); // now the session really ends
+    expect(clear).toHaveBeenCalledTimes(2);
+  });
+
+  // F85: the echo is tied to the clear it follows, so a clear that never passes the identity through "empty" cannot leave a flag that swallows the real end of a session later.
+  it('takes the echo only while the new agent is being read again: once that is done, an empty identity is the end of a session', async () => {
+    const clear = vi.fn();
+    let finish: () => void = () => undefined;
+    const reload = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const tracker = trackAgent(clear, reload);
+    tracker.seen('agent-a');
+    tracker.seen('agent-b');
+    expect(clear).toHaveBeenCalledOnce();
+    finish(); // the new agent was read again, and the identity never went through "empty"
+    await Promise.resolve();
+    await Promise.resolve();
+    tracker.seen(undefined); // the session really ends
+    expect(clear).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes the echo that arrives while the new agent is being read again', () => {
+    const clear = vi.fn();
+    let finish: () => void = () => undefined;
+    const tracker = trackAgent(clear, () => new Promise<void>((resolve) => (finish = resolve)));
+    tracker.seen('agent-a');
+    tracker.seen('agent-b');
+    tracker.seen(undefined); // the echo, during the read
+    expect(clear).toHaveBeenCalledOnce();
+    finish();
+  });
+
+  it('does not take an echo for a read that failed either: the flag is gone once the read ended, however it ended', async () => {
+    const clear = vi.fn();
+    const tracker = trackAgent(clear, () => Promise.reject(new Error('offline')));
+    tracker.seen('agent-a');
+    tracker.seen('agent-b');
+    await new Promise((resolve) => setTimeout(resolve));
+    tracker.seen(undefined);
     expect(clear).toHaveBeenCalledTimes(2);
   });
 

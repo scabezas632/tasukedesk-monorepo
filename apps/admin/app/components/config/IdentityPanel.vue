@@ -13,7 +13,7 @@ import ConfigDialog from './ConfigDialog.vue';
  * How the product verifies its customers (ADR-0023): the issuer of their tokens, where the public keys come from and the algorithms. The panel shows the issuer and the HOST of the keys and
  * never the full address (its query can carry a secret), so the form cannot be pre-filled with it: replacing it means typing the new one.
  */
-const props = defineProps<{ productId: string; identity: { readonly issuer: string; readonly jwksHost: string; readonly algorithms: readonly string[] } | null; submit: SubmitAction }>();
+const props = defineProps<{ productId: string; identity: { readonly issuer: string; readonly jwksHost: string; readonly algorithms: readonly string[] } | null | undefined; submit: SubmitAction }>();
 const { t } = useI18n();
 
 const editing = ref(false);
@@ -26,7 +26,7 @@ const invalid = ref<'issuer' | 'jwksUri' | 'algorithms'>();
 function open(): void {
   issuer.value = props.identity?.issuer ?? '';
   jwksUri.value = '';
-  chosen.value = Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, props.identity === null ? true : props.identity.algorithms.includes(algorithm)]));
+  chosen.value = Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, props.identity === null || props.identity === undefined ? true : props.identity.algorithms.includes(algorithm)]));
   invalid.value = undefined;
   action.reset();
   editing.value = true;
@@ -50,7 +50,7 @@ async function save(): Promise<void> {
 <template>
   <div class="panel">
     <UiState
-      v-if="identity === null"
+      v-if="identity === null || identity === undefined"
       kind="empty"
       :title="t('config.identity.empty.title')"
       :description="t('config.identity.empty.text')"
@@ -137,7 +137,7 @@ async function save(): Promise<void> {
           {{ t('config.identity.dialog.algorithmsHint') }}
         </p>
         <p
-          v-if="invalid === 'algorithms'"
+          v-if="invalid === 'algorithms' && IDENTITY_ALGORITHMS.every((algorithm) => chosen[algorithm] !== true)"
           class="algorithms__error"
           role="alert"
           data-part="algorithms-error"
