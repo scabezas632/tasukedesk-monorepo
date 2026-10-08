@@ -4,11 +4,12 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { expectOk } from '../../../../../test/support/result.js';
 import type { ActorRef, ProductMembership, ProductRole } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
-import type { TicketListCriteria, TicketListReader, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
+import type { TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
+import { PRIORITY_RANK } from '../../../domain/ticket-vocabulary.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
 
 export interface TicketListReaderWorld {
@@ -259,6 +260,20 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
 
       // The keys of `priority` and `triage` can change while somebody pages (a message moves the last activity, a change of priority moves the rank), unlike the creation of the other
       // sorts. A ticket then moves ahead of where the cursor is and can come again: pages are not a snapshot. This pins that behavior, so that a client dedupes by id and nobody counts on more.
+      // Where a page ended, as the list use case writes it into the cursor: the instant the sort orders by (the last activity, for triage), the id and the rank.
+      const cursorOf = (row: TicketListRow, sort: 'priority' | 'triage'): NonNullable<TicketListCriteria['after']> => ({ createdAt: sort === 'triage' ? row.lastMessageAt : row.createdAt, id: row.id, priorityRank: PRIORITY_RANK[row.priority] });
+
+      // ...and the other way: a ticket whose priority is raised after the page it would have been in is skipped, because it now sorts before the cursor.
+      it('skips a ticket whose priority is raised while paging, because it now sorts before where the first page ended', async () => {
+        const [a, b, c] = [await seed({ minutes: 1, lastMessageAt: new Date(T0 + 10 * 60_000) }), await seed({ minutes: 2, lastMessageAt: new Date(T0 + 20 * 60_000) }), await seed({ minutes: 3, priority: 'LOW', lastMessageAt: new Date(T0 + 30 * 60_000) })];
+        const [row] = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 1 });
+        expect(row?.id).toBe(a);
+        const stored = (await world.tickets.findById(c)).unwrap().toSnapshot();
+        expectOk(await world.tickets.save(Ticket.fromSnapshot({ ...stored, priority: 'URGENT' }))); // it would have been the last of the list: now it is the first
+        const rest = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 10, after: cursorOf(row as TicketListRow, 'triage') });
+        expect(rest.map((r) => r.id)).toEqual([b]); // `c` is behind the cursor now: this walk never shows it
+      });
+
       it('lets a ticket that is answered while paging by triage come again in a later page, after the ones that kept waiting', async () => {
         const [a, b, c] = [await seed({ minutes: 1, lastMessageAt: new Date(T0 + 10 * 60_000) }), await seed({ minutes: 2, lastMessageAt: new Date(T0 + 20 * 60_000) }), await seed({ minutes: 3, lastMessageAt: new Date(T0 + 30 * 60_000) })];
         const first = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 1 });
@@ -266,7 +281,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const [row] = first;
         const stored = (await world.tickets.findById(a)).unwrap().toSnapshot();
         expectOk(await world.tickets.save(Ticket.fromSnapshot({ ...stored, lastMessageAt: new Date(T0 + 60 * 60_000) }))); // answered: its last activity is now the latest
-        const rest = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 10, after: { createdAt: row?.lastMessageAt as Date, id: a, priorityRank: 2 } });
+        const rest = await world.reader.page({ scope: scopeOf(everyone), sort: 'triage', limit: 10, after: cursorOf(row as TicketListRow, 'triage') }); // the position the first page ended at
         expect(rest.map((r) => r.id)).toEqual([b, c, a]); // it moved later, past the cursor, and it comes again
       });
 
