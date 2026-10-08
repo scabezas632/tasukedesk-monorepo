@@ -19,10 +19,19 @@ export interface TicketListState<T> {
 }
 
 /**
+ * The rows of a page that are not on screen yet, to add under the ones shown: a ticket already on screen is not shown again, it keeps its first place. The orders that follow a value that changes (triage by last activity,
+ * priority) can bring a ticket again in a later page when it moved while the agent scrolled; showing it twice would give two rows the same key and the same selection.
+ */
+function notShown<T extends { readonly id: string }>(shown: readonly T[], more: readonly T[]): T[] {
+  const known = new Set(shown.map((item) => item.id));
+  return more.filter((item) => !known.has(item.id) && known.add(item.id));
+}
+
+/**
  * The list on screen. `load` starts over; `loadMore` adds the next page; `refresh` fetches again as many pages as are shown and swaps the rows in one go, so selection and scroll stay put.
  * A failed refresh keeps the rows and says so. Only one request runs at a time, and the answer of a load that a newer load replaced is dropped.
  */
-export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
+export function createTicketListStore<T extends { readonly id: string }>(fetchPage: FetchPage<T>) {
   const state = reactive<TicketListState<T>>({ items: [], status: 'idle', hasMore: false, loadingMore: false, refreshing: false, refreshFailed: false, error: undefined, loadMoreError: undefined }) as TicketListState<T>;
   let cursor: string | null = null;
   let pages = 0;
@@ -59,7 +68,7 @@ export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
     try {
       const result = await fetchPage(cursor);
       if (mine !== generation) return;
-      state.items = [...state.items, ...result.items];
+      state.items = [...state.items, ...notShown(state.items, result.items)];
       cursor = result.nextCursor;
       pages += 1;
       state.hasMore = cursor !== null;
@@ -81,7 +90,7 @@ export function createTicketListStore<T>(fetchPage: FetchPage<T>) {
       let fetched = 0;
       for (let page = 0; page < Math.min(pages, REFRESH_PAGES); page += 1) {
         const result: Awaited<ReturnType<FetchPage<T>>> = await fetchPage(next ?? undefined);
-        items.push(...result.items);
+        items.push(...notShown(items, result.items));
         next = result.nextCursor;
         fetched += 1;
         if (next === null) break;

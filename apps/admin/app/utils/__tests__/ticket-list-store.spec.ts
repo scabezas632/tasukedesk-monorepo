@@ -39,6 +39,36 @@ describe('the ticket list store', () => {
     expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
+  // The triage and priority orders use keys that change (the last activity, the priority): a ticket that moves while the agent scrolls can come again in a later page.
+  it('does not show a ticket twice when a later page brings one that is already on screen, and keeps its first place', async () => {
+    const pages: Array<{ items: Item[]; nextCursor: string | null }> = [
+      { items: page('a', 'b'), nextCursor: '2' },
+      { items: page('c', 'a'), nextCursor: '4' }, // `a` was answered meanwhile and came again, later in the order
+      { items: page('d', 'c', 'e'), nextCursor: null },
+    ];
+    const fetchPage = vi.fn((cursor?: string) => Promise.resolve(pages[cursor === undefined ? 0 : cursor === '2' ? 1 : 2] as (typeof pages)[number]));
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    await store.loadMore();
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    await store.loadMore();
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(store.state.hasMore).toBe(false);
+  });
+
+  it('does not show a ticket twice after a refresh that read several pages either', async () => {
+    const pages: Record<string, { items: Item[]; nextCursor: string | null }> = {
+      first: { items: page('a', 'b'), nextCursor: '2' },
+      '2': { items: page('b', 'c'), nextCursor: null }, // `b` moved between the two reads
+    };
+    const fetchPage = vi.fn((cursor?: string) => Promise.resolve(pages[cursor ?? 'first'] as (typeof pages)[string]));
+    const store = createTicketListStore<Item>(fetchPage);
+    await store.load();
+    await store.loadMore();
+    await store.refresh();
+    expect(store.state.items.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+  });
+
   it('refreshes as many pages as are on screen and swaps the rows in one go', async () => {
     const data = ['a', 'b', 'c', 'd', 'e'];
     const { fetchPage } = server(data);
