@@ -363,7 +363,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
   imposibles de adivinar).
 - **Qué se ve.** Los equipos dicen sus miembros por id de agente, nunca por nombre (los nombres los lee un miembro del producto con `GET /v1/products/:productId/agents`, en una vista reducida de id, nombre y si está activo: ADR-0038; y los administradores, con la vista completa: ADR-0036). Del cliente de un producto se
   ve el emisor, el **host** de las claves y los algoritmos, nunca la URL (su query puede llevar un secreto). Los temas se listan con los archivados, marcados. Los contactos
-  no se leen ni se listan: ningún documento dice que un administrador pueda ver su correo o su nombre; solo se vinculan a una empresa.
+  no se leen ni se listan: ningún documento dice que un administrador pueda ver su correo o su nombre; solo se vinculan a una empresa (desde la ruta del contacto, o desde un ticket: ADR-0041). Su historial es el listado de tickets filtrado por `contactId` o por `companyId` (la empresa de la instantánea de cada ticket); no hay forma de buscar un cliente por nombre o correo.
 - **Los ids llegan como texto**, en cualquier capitalización, también en los cuerpos (un estado, un equipo, un agente, una empresa); un valor que no es un id es «no existe» sin
   repetirlo y sin llegar al almacén. Las aristas de una versión del flujo se normalizan igual antes de validarlas.
 - **Versiones del flujo.** Publicar es el caso de uso de siempre: el grafo completo y la versión que se editó; si ya no es la vigente, 409. Los límites del cable son los del

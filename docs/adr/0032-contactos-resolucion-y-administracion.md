@@ -112,3 +112,23 @@ El anonimizador no existe todavía (Fase 4).
   después resuelve a una dirección privada (rebinding) pasaría.
 - **Que `PRODUCT_ADMIN` administre empresas:** no tiene un producto al que atarse; permitiría a cualquiera
   de ellos editar el registro de todos.
+
+## Actualización (2026-10-08): quién conoce a un contacto, renombrar, quitar un dominio e historial
+Cambios posteriores a la slice 6, decididos con el panel de administración (slice 8c). Ninguno cambia lo decidido arriba sobre unicidad, resolución ni datos personales.
+
+- **Un producto conoce a un contacto** cuando un token del producto lo identificó **o** cuando tiene al menos un ticket en él, sea cual sea el canal por el que llegó (una API key, un correo).
+  Con eso se cumple lo que este ADR dejó anotado para la slice 7: el cliente que solo escribió por correo o por el servidor del producto es vinculable por el `PRODUCT_ADMIN` de ese
+  producto. `contacts` lo pregunta por un puerto (`ContactTicketPresenceReader`) que `ticketing` implementa con una lectura indexada; ningún contexto importa al otro. Un contacto sin
+  token del producto y sin tickets en él sigue siendo «no encontrado», y un ticket de otro producto no abre nada.
+- **Renombrar una empresa** (`PUT /v1/companies/:companyId/name`, solo `PLATFORM_ADMIN`): las mismas reglas de nombre que al crear (recortado, NFC, de 1 a 200 caracteres, único sin distinguir
+  mayúsculas ni la forma de los acentos, por `companyNameKey`). El nombre que ya tiene responde 204 y no escribe nada; cambiar solo las mayúsculas sí es un cambio. El evento
+  `contacts.company-renamed` lleva el id de la empresa y nunca el nombre. Los contactos vinculados siguen vinculados: el vínculo es el id.
+- **Quitar un dominio** (`DELETE /v1/companies/:companyId/domains/:domain`, solo `PLATFORM_ADMIN`): el dominio se normaliza como al agregarlo. Quitar uno que la empresa no tiene **no es un
+  error** (204, no escribe nada), igual que agregar uno que ya tiene: es idempotente y el administrador que pierde una carrera relee una vez. Lo que no es un nombre DNS simple es 422
+  `INVALID_COMPANY_DATA`. Un proveedor gratuito sigue pudiendo quitarse si la lista creció después de agregarlo. Los contactos ya vinculados **siguen vinculados** (el dominio nunca reemplaza
+  a una empresa vinculada); el dominio solo deja de encontrar a la empresa para direcciones nuevas, y queda libre para otra empresa. El evento `contacts.company-domain-removed` lleva el id de
+  la empresa y el dominio, que no es un dato personal.
+- **Historial.** `GET /v1/tickets` acepta `companyId` (los tickets cuya instantánea del contacto tiene esa empresa, ADR-0041) y `contactId` (los de ese cliente, un id que el agente ya tiene de un
+  ticket). Son el mismo listado con un filtro más: el alcance de lo que el agente ve es parte de la consulta y los filtros solo quitan. La empresa tiene un índice propio
+  (`contact.companyId`, `createdAt`, `_id`); el cliente usa el de «mis tickets». No hay lista de clientes ni lectura de contactos: se llega a un cliente desde uno de sus tickets.
+- **Vincular desde el ticket** cambia además la empresa de la instantánea de ese ticket y, a pedido, la de los demás tickets abiertos del cliente: ADR-0041.
