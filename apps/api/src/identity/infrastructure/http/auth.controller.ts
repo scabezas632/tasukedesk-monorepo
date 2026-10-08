@@ -1,6 +1,8 @@
 import { Body, Controller, Header, HttpCode, Logger, Post, Req, UseGuards } from '@nestjs/common';
 import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from '@tasuke/contracts';
 import type { AccessToken, AgentSession, ExchangeTokenRequest, OpenSessionRequest, RefreshSessionRequest, RevokeSessionRequest } from '@tasuke/contracts';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import type { Result } from '../../../shared/kernel/result.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
@@ -45,23 +47,11 @@ export class AuthController {
   @ApiRateLimited()
   async exchange(@Body({ schema: exchangeTokenRequestSchema }) body: ExchangeTokenRequest, @Req() request: { readonly ip?: string }): Promise<AccessToken> {
     const result = await this.exchangeAgentToken.execute({ subjectToken: body.subjectToken });
-    if (result.isErr()) {
-      const error = result.unwrapErr();
-      // The caller learns nothing; operators get a constant reason code (never the token or the subject).
-      if (error instanceof AuthenticationFailedError) {
-        this.logger.warn(`token_exchange_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
-      }
-      if (error instanceof RateLimitedError) {
-        this.logger.warn('token_exchange_rate_limited scope=identity'); // nothing about the identity
-        throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });
-      }
-      // The configured provider slug and a constant reason: enough to page the right team, nothing about the token.
-      if (error instanceof IdentityProviderUnavailableError) this.logger.warn(`token_exchange_provider_unavailable provider=${error.provider} reason=${error.reason}`);
-    }
+    this.logRefusal(result, 'token_exchange', 'identity');
     const issued = orProblem(result);
     // A token was issued: this was a login, not a knock. The guard spent a unit of the address before anything was verified; every other outcome (garbage, a provider outage, a
     // verified identity no active agent holds, the budget of an identity) keeps it. The signal is the success itself, not a reason.
-    await this.addressBrake.refund(request.ip);
+    await this.refundQuietly(request.ip);
     return { accessToken: issued.accessToken, tokenType: 'Bearer', expiresIn: issued.expiresIn };
   }
 
@@ -77,26 +67,17 @@ export class AuthController {
   @ApiRateLimited()
   async openSession(@Body({ schema: openSessionRequestSchema }) body: OpenSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
     const result = await this.openAgentSession.execute({ subjectToken: body.subjectToken });
-    if (result.isErr()) {
-      const error = result.unwrapErr();
-      if (error instanceof AuthenticationFailedError) {
-        this.logger.warn(`token_exchange_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
-      }
-      if (error instanceof RateLimitedError) {
-        this.logger.warn('token_exchange_rate_limited scope=identity');
-        throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });
-      }
-      if (error instanceof IdentityProviderUnavailableError) this.logger.warn(`token_exchange_provider_unavailable provider=${error.provider} reason=${error.reason}`);
-    }
+    this.logRefusal(result, 'session_open', 'identity');
     const opened = orProblem(result);
-    await this.addressBrake.refund(request.ip); // a session was opened: a login, not a knock
+    await this.refundQuietly(request.ip); // a session was opened: a login, not a knock
     return sessionOf(opened);
   }
 
   /**
    * ADR-0040. A refresh token for a new access token AND a new refresh token; the one presented is retired. Every refusal is the same 401 (an unknown, retired, expired or revoked token
-   * look alike); a retired token that comes back outside a 30 second grace window revokes the session. Limits: the address brake of the exchange (a success gives its unit back) and
-   * a budget per session (429 with `Retry-After`).
+   * look alike). The token retired a moment ago is accepted once more inside a 30 second grace window (a retry of a refresh whose answer was lost, R4), and the successor nobody received
+   * is retired; any other retired token, or that one after the window, revokes the session. A 409 says two refreshes of one session kept racing: repeat it. Limits: the address brake
+   * of the exchange (a success gives its unit back) and a budget per session (429 with `Retry-After`).
    */
   @Post('sessions/refresh')
   @UseGuards(ExchangeAddressGuard)
@@ -107,19 +88,9 @@ export class AuthController {
   @ApiRateLimited()
   async refreshSession(@Body({ schema: refreshSessionRequestSchema }) body: RefreshSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
     const result = await this.refreshAgentSession.execute({ refreshToken: body.refreshToken });
-    if (result.isErr()) {
-      const error = result.unwrapErr();
-      // The caller learns nothing; operators get a constant reason code (never the token, the subject or the session).
-      if (error instanceof AuthenticationFailedError) {
-        this.logger.warn(`session_refresh_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
-      }
-      if (error instanceof RateLimitedError) {
-        this.logger.warn('session_refresh_rate_limited scope=session');
-        throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });
-      }
-    }
+    this.logRefusal(result, 'session_refresh', 'session');
     const refreshed = orProblem(result);
-    await this.addressBrake.refund(request.ip);
+    await this.refundQuietly(request.ip);
     return sessionOf(refreshed);
   }
 
@@ -136,12 +107,40 @@ export class AuthController {
   async revokeSession(@Body({ schema: revokeSessionRequestSchema }) body: RevokeSessionRequest): Promise<void> {
     orProblem(await this.revokeAgentSession.execute({ refreshToken: body.refreshToken }));
   }
+
+  /**
+   * What operators see of a refused attempt, under the keys of the door that was knocked on (`token_exchange`, `session_open`, `session_refresh`): a constant reason, the configured provider
+   * slug when the provider vouched for the token, and which budget said no. Never the token, the subject or an address. A 429 also gets its `Retry-After`.
+   */
+  private logRefusal(result: Result<unknown, DomainError>, door: string, scope: 'identity' | 'session'): void {
+    if (result.isOk()) return;
+    const error = result.unwrapErr();
+    if (error instanceof AuthenticationFailedError) this.logger.warn(`${door}_failed reason=${error.reason}${error.provider === undefined ? '' : ` provider=${error.provider}`}`);
+    if (error instanceof RateLimitedError) {
+      this.logger.warn(`${door}_rate_limited scope=${scope}`); // nothing about the identity or the session
+      throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });
+    }
+    // The configured provider slug and a constant reason: enough to page the right team, nothing about the token.
+    if (error instanceof IdentityProviderUnavailableError) this.logger.warn(`${door}_provider_unavailable provider=${error.provider} reason=${error.reason}`);
+  }
+
+  /**
+   * Gives the address unit back after a success. It runs AFTER the token was issued and the session saved or rotated, so it cannot be allowed to fail the request: the caller would
+   * lose an answer for something that is already committed (a rotated refresh token it never received). A failure costs the address one unit; it is logged by a constant key.
+   */
+  private async refundQuietly(address: string | undefined): Promise<void> {
+    try {
+      await this.addressBrake.refund(address);
+    } catch {
+      this.logger.warn('address_brake_refund_failed');
+    }
+  }
 }
 
-const sessionOf = (opened: OpenedAgentSession): AgentSession => ({
-  accessToken: opened.accessToken,
+const sessionOf = (session: OpenedAgentSession): AgentSession => ({
+  accessToken: session.accessToken,
   tokenType: 'Bearer',
-  expiresIn: opened.expiresIn,
-  refreshToken: opened.refreshToken,
-  sessionExpiresAt: opened.sessionExpiresAt.toISOString(),
+  expiresIn: session.expiresIn,
+  refreshToken: session.refreshToken,
+  sessionExpiresAt: session.sessionExpiresAt.toISOString(),
 });

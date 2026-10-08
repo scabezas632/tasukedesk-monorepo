@@ -66,7 +66,7 @@ describe('AgentSession (ADR-0040)', () => {
       expect(session.toSnapshot().tokenHash).toBe(hash(1));
     });
 
-    it('treats the token retired a moment ago as a benign race, only inside the grace window', () => {
+    it('recognizes the token retired a moment ago, only inside the grace window', () => {
       const session = opened();
       rotated(session, 1, 2, 600);
       expect(session.verdictFor(hash(1), at(600 + REFRESH_GRACE_SECONDS))).toBe('ROTATED_RECENTLY');
@@ -79,6 +79,53 @@ describe('AgentSession (ADR-0040)', () => {
       rotated(session, 2, 3, 610);
       expect(session.verdictFor(hash(2), at(615))).toBe('ROTATED_RECENTLY');
       expect(session.verdictFor(hash(1), at(615))).toBe('REUSED');
+    });
+
+    // R4 (amends ADR-0040): a refresh whose answer was lost leaves the caller with the token it just used. Inside the grace window that token, and only that one, rotates once more.
+    describe('rotating with the token retired a moment ago (a refresh whose answer was lost)', () => {
+      it('issues a fresh pair, retires the successor nobody received and slides the idle expiry', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        clock.advance({ seconds: 5 });
+        expectOk(session.rotate(hash(1), hash(3), POLICY, ctx()));
+        expect(session.toSnapshot()).toMatchObject({ tokenHash: hash(3), retiredHashes: [hash(1), hash(2)], idleExpiresAt: at(605 + 7_200), absoluteExpiresAt: at(36_000) });
+        expect(session.verdictFor(hash(3), at(606))).toBe('REFRESHABLE');
+      });
+
+      it('is accepted once: neither the token used again nor the successor it replaced can be presented, inside the window or not', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        clock.advance({ seconds: 5 });
+        expectOk(session.rotate(hash(1), hash(3), POLICY, ctx()));
+        expect(session.verdictFor(hash(1), at(606))).toBe('REUSED');
+        expect(session.verdictFor(hash(2), at(606))).toBe('REUSED');
+        expect(expectErr(session.rotate(hash(1), hash(4), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('REUSED');
+        expect(session.toSnapshot().tokenHash).toBe(hash(3));
+      });
+
+      it('is refused after the grace window, changing nothing', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        clock.advance({ seconds: REFRESH_GRACE_SECONDS + 1 });
+        const before = JSON.stringify(session.toSnapshot());
+        expect(expectErr(session.rotate(hash(1), hash(3), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('REUSED');
+        expect(JSON.stringify(session.toSnapshot())).toBe(before);
+      });
+
+      it('is refused for a token retired two rotations ago, even inside the window of the last one', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        rotated(session, 2, 3, 610);
+        expect(expectErr(session.rotate(hash(1), hash(4), POLICY, ctx()), SessionTokenRejectedError).verdict).toBe('REUSED');
+        expect(session.toSnapshot().tokenHash).toBe(hash(3));
+      });
+
+      it('records no event: a refresh is not audited', () => {
+        const session = opened();
+        rotated(session, 1, 2, 600);
+        expectOk(session.rotate(hash(1), hash(3), POLICY, ctx()));
+        expect(session.peekEvents().map((e) => e.type)).toEqual([AGENT_SESSION_STARTED]);
+      });
     });
 
     it('keeps the last retired hashes only: older ones are unknown', () => {

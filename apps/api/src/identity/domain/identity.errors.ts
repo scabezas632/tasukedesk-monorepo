@@ -106,7 +106,6 @@ export type AuthenticationFailureReason =
   | 'BROWSER_ORIGIN'
   // The session refresh (ADR-0040): for the log only, the caller always gets the same 401.
   | 'SESSION_INVALID'
-  | 'SESSION_ROTATED'
   | 'SESSION_REUSED'
   | 'SESSION_REVOKED'
   | 'SESSION_EXPIRED';

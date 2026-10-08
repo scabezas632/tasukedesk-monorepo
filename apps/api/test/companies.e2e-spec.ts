@@ -230,6 +230,18 @@ describe('companies through the app: /v1/companies', () => {
       expect((await read(who, UNKNOWN).expect(403)).status).toBe(403);
     });
 
+    // The Problem names the role the registry asks of a reader: a role in ANY product (the registry has no product), not a role in a given one.
+    it('names the role it asks of a reader in the Problem it answers: ANY_PRODUCT_ROLE, and nothing else', async () => {
+      const id = await aCompany('Acme');
+      const who = await world.agentWithoutRole();
+      for (const res of [await list(who).expect(403), await read(who, id).expect(403)]) {
+        const problem = w.problem(res);
+        expect(problem.code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+        expect(problem.detail).toBe('This action requires ANY_PRODUCT_ROLE');
+        expect(JSON.stringify(res.body)).not.toMatch(/PRODUCT_MEMBER|PRODUCT_ADMIN|PLATFORM_ADMIN/);
+      }
+    });
+
     it('lets an agent with any role in any product list and read the companies, as a platform admin does (ADR-0038)', async () => {
       const [a, b] = [await aCompany('Acme', 'acme.example.com'), await aCompany('Beta')];
       for (const who of [await world.productAdminOf(w.productA), await world.productAdminOf(w.productB), w.agent(w.ada), w.agent(w.sam), w.agent(w.bob)]) {

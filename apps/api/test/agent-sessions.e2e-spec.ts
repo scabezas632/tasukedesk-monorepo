@@ -1,4 +1,4 @@
-import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
+import { createHash, createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
 import { agentSessionSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -36,6 +36,8 @@ const ADDRESS_LIMIT = 6;
 const REFRESH_LIMIT = 3;
 const WINDOW_SECONDS = 60;
 const GRACE_SECONDS = 30;
+/** The hash the API keeps of a refresh token (`tsr_` + secret): what the stored session names, never the token. */
+const hashOf = (token: string): string => createHash('sha256').update(token.slice('tsr_'.length)).digest('hex');
 
 /** Test-only protected route: proves that the access token of a session is an ordinary agent token. */
 @Controller({ path: 'probe/agent', version: '1' })
@@ -73,7 +75,12 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
   };
   const open = async (token?: string) => http.post('/v1/auth/sessions').send({ subjectToken: token ?? (await externalToken()) });
-  const opened = async (): Promise<Session> => (await (await open()).body) as Session;
+  /** Opens a session and checks what every later step relies on: 201 and the documented shape. */
+  const opened = async (): Promise<Session> => {
+    const res = await open();
+    expect(res.status).toBe(201);
+    return agentSessionSchema.parse(res.body);
+  };
   const refresh = (refreshToken: string) => http.post('/v1/auth/sessions/refresh').send({ refreshToken });
   const refreshed = async (refreshToken: string): Promise<Session> => (await refresh(refreshToken).expect(200)).body as Session;
   const logout = (refreshToken: string) => http.post('/v1/auth/sessions/revocation').send({ refreshToken });
@@ -158,6 +165,25 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       await open().then((res) => expect(res.status).toBe(401));
     });
 
+    it('logs a refused opening under its own keys, not the exchange\'s, so an operator can tell the two doors apart', async () => {
+      await open('garbage').then((res) => expect(res.status).toBe(401));
+      expect(lines).toContain('session_open_failed reason=MALFORMED_TOKEN');
+      await open(await externalToken({ sub: 'nobody-linked' })).then((res) => expect(res.status).toBe(401));
+      expect(lines).toContain('session_open_failed reason=AGENT_UNAVAILABLE provider=google');
+      expect(lines.filter((line) => line.startsWith('token_exchange'))).toEqual([]);
+      await http.post('/v1/auth/exchange').send({ subjectToken: 'garbage' }).expect(401);
+      expect(lines).toContain('token_exchange_failed reason=MALFORMED_TOKEN');
+    });
+
+    it('answers the session even when giving the address unit back fails after it was stored', async () => {
+      vi.spyOn(addressBudget, 'refund').mockRejectedValueOnce(new Error('the shared store is down'));
+      const res = await open();
+      expect(res.status).toBe(201);
+      const session = agentSessionSchema.parse(res.body);
+      await refresh(session.refreshToken).expect(200);
+      expect(lines).toContain('address_brake_refund_failed');
+    });
+
     it('validates the body', async () => {
       const res = await http.post('/v1/auth/sessions').send({}).expect(422);
       expect(validationProblemDetailsSchema.parse(res.body).code).toBe('VALIDATION_FAILED');
@@ -199,20 +225,60 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect(lines).toContain('session_refresh_failed reason=SESSION_REUSED');
     });
 
-    it('only refuses a retired token inside the grace window: the BFF that raced itself keeps its session', async () => {
+    // R4 (amends ADR-0040): the answer of a refresh can be lost; the caller retries with the token it used and must not be logged out for it.
+    it('accepts the token retired a moment ago once more, as a retry of a refresh whose answer was lost: a fresh pair, and the session goes on', async () => {
       const first = await opened();
-      const second = await refreshed(first.refreshToken);
-      await refresh(first.refreshToken).expect(401);
-      expect(lines).toContain('session_refresh_failed reason=SESSION_ROTATED');
-      await refresh(second.refreshToken).expect(200);
+      const lost = await refreshed(first.refreshToken); // the answer never reached the BFF
+      clock.advance({ seconds: GRACE_SECONDS });
+      const retry = await refreshed(first.refreshToken);
+      expect(retry.refreshToken).not.toBe(lost.refreshToken);
+      expect((await whoAmI(retry.accessToken).expect(200)).body).toMatchObject({ agentId });
+      await refresh(retry.refreshToken).expect(200);
+      expect(lines.filter((line) => line.startsWith('session_refresh_failed'))).toEqual([]);
     });
 
-    it('lets exactly one of two simultaneous refreshes with the same token win, and keeps the session', async () => {
+    it('retires the successor that nobody received: using it revokes the session, and the pair of the retry dies with it', async () => {
+      const first = await opened();
+      const lost = await refreshed(first.refreshToken);
+      await refreshed(first.refreshToken);
+      await refresh(lost.refreshToken).expect(401);
+      expect(lines).toContain('session_refresh_failed reason=SESSION_REUSED');
+      const stored = (await connection().collection('agent_sessions').find().toArray())[0];
+      expect(stored?.['revokedReason']).toBe('REUSE_DETECTED'); // the pair of the retry is dead too: the session is over
+      await vi.waitFor(async () => expect(await connection().collection('outbox').countDocuments({ type: 'identity.agent-session-revoked', 'payload.reason': 'REUSE_DETECTED' })).toBe(1));
+    });
+
+    it('accepts that retry once only, and never for a token older than the one retired last', async () => {
+      const first = await opened();
+      const second = await refreshed(first.refreshToken);
+      await refreshed(second.refreshToken);
+      await refresh(first.refreshToken).expect(401); // two rotations ago: reuse, even inside the window
+      expect(lines).toContain('session_refresh_failed reason=SESSION_REUSED');
+    });
+
+    it('lets two simultaneous refreshes with the same token both succeed, keeping exactly one pair current', async () => {
       const first = await opened();
       const [a, b] = await Promise.all([refresh(first.refreshToken), refresh(first.refreshToken)]);
-      expect([a.status, b.status].sort()).toEqual([200, 401]);
-      const winner = (a.status === 200 ? a : b).body as Session;
-      await refresh(winner.refreshToken).expect(200);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const [pairA, pairB] = [agentSessionSchema.parse(a.body), agentSessionSchema.parse(b.body)];
+      expect(pairA.refreshToken).not.toBe(pairB.refreshToken);
+      const stored = (await connection().collection('agent_sessions').find().toArray())[0];
+      expect(stored?.['revokedAt']).toBeNull();
+      const [current, retired] = stored?.['tokenHash'] === hashOf(pairA.refreshToken) ? [pairA, pairB] : [pairB, pairA];
+      expect(stored?.['tokenHash']).toBe(hashOf(current.refreshToken));
+      expect(stored?.['retiredHashes']).toEqual([hashOf(first.refreshToken), hashOf(retired.refreshToken)]);
+      await refresh(current.refreshToken).expect(200);
+    });
+
+    // A rotation that is committed must reach its caller: what happens after the save cannot turn it into an error.
+    it('answers the new pair even when giving the address unit back fails after the rotation was committed', async () => {
+      const first = await opened();
+      vi.spyOn(addressBudget, 'refund').mockRejectedValueOnce(new Error('the shared store is down'));
+      const res = await refresh(first.refreshToken);
+      expect(res.status).toBe(200);
+      const next = agentSessionSchema.parse(res.body);
+      await refresh(next.refreshToken).expect(200); // the pair that was answered is the current one
+      expect(lines).toContain('address_brake_refund_failed');
     });
 
     it('expires after the idle time without a refresh', async () => {
@@ -230,6 +296,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       }
       clock.advance({ minutes: 19 }); // 76 min > the hour of the cap, and never idle for 30
       await refresh(current).expect(401);
+      expect(lines).toContain('session_refresh_failed reason=SESSION_EXPIRED');
     });
 
     it('is refused, and the session revoked, once the agent no longer holds the identity that opened it', async () => {

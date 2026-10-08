@@ -10,7 +10,7 @@ import type { SessionTokenVerdict } from './identity.errors.js';
 export const AGENT_SESSION_STARTED = 'identity.agent-session-started';
 export const AGENT_SESSION_REVOKED = 'identity.agent-session-revoked';
 
-/** How long the token that was just replaced is only refused, not taken as theft: the panel BFF may send two refreshes of one session at once (ADR-0040). */
+/** How long the token that was just replaced is not taken as theft but accepted once more (R4, amending ADR-0040): a refresh whose answer was lost is retried with the token it used. */
 export const REFRESH_GRACE_SECONDS = 30;
 /** Retired tokens that are remembered per session, newest last. A refresh every few minutes over the longest session is far under it; an older token is unknown, not reuse. */
 export const MAX_RETIRED_HASHES = 100;
@@ -44,6 +44,7 @@ export interface AgentSessionSnapshot {
   tokenHash: string;
   /** Hashes of the tokens this session replaced, oldest first, at most `MAX_RETIRED_HASHES`. */
   retiredHashes: string[];
+  /** When the token that was retired last was retired, for as long as it may still be presented once more (the grace window of `REFRESH_GRACE_SECONDS`); null when no retired token may. */
   rotatedAt: Date | null;
   revokedAt: Date | null;
   revokedReason: SessionRevocationReason | null;
@@ -111,13 +112,21 @@ export class AgentSession extends AggregateRoot<string> {
     return presented === lastRetired && inGrace ? 'ROTATED_RECENTLY' : 'REUSED';
   }
 
-  /** Retires the current token and installs the next, sliding the idle expiry. It records no event: a refresh is not audited (ADR-0040). */
+  /**
+   * Retires the current token and installs the next, sliding the idle expiry. It records no event: a refresh is not audited (ADR-0040).
+   *
+   * Two tokens rotate: the current one, and (R4, amending ADR-0040) the one retired a moment ago, once. The second is a caller whose refresh succeeded here but whose answer was lost
+   * (a timeout, a dropped connection, a crash): it still holds the token it used and retries. It gets a fresh pair, and the successor that nobody received is retired too. After that
+   * no retired token is accepted until the next rotation: `rotatedAt` is cleared, so neither the token used twice nor the successor can be presented again (reuse, which revokes).
+   * A thief holding a token that was just retired has the same window; that is the price of a retry that does not log the owner out.
+   */
   rotate(presented: string, nextHash: string, policy: AgentSessionPolicy, ctx: DomainContext): Result<void, SessionTokenRejectedError | InvalidAgentSessionDataError> {
     const verdict = this.verdictFor(presented, ctx.now);
-    if (verdict !== 'REFRESHABLE') return Err(new SessionTokenRejectedError(verdict));
+    if (verdict !== 'REFRESHABLE' && verdict !== 'ROTATED_RECENTLY') return Err(new SessionTokenRejectedError(verdict));
     if (!SHA256_HEX.test(nextHash)) return Err(new InvalidAgentSessionDataError('tokenHash'));
     const retiredHashes = [...this.state.retiredHashes, this.state.tokenHash].slice(-MAX_RETIRED_HASHES);
-    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt: ctx.now, idleExpiresAt: after(ctx.now, policy.idleSeconds) };
+    const rotatedAt = verdict === 'REFRESHABLE' ? ctx.now : null;
+    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt, idleExpiresAt: after(ctx.now, policy.idleSeconds) };
     return Ok(undefined);
   }
 

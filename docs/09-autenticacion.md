@@ -106,7 +106,7 @@ La rotación de la clave que firma estos tokens (`kid`) no está construida: hay
 15 minutos (el token del puente de usuarios es de un solo uso y de 60 segundos como máximo). Abre una sesión en el servidor con la misma admisión del intercambio y recibe, además
 del token de acceso, un refresh token opaco (`tsr_…`; solo su hash se guarda) que rota en cada refresco. Dura como máximo `AGENT_SESSION_MAX_SECONDS` (10 horas) y se pierde tras
 `AGENT_SESSION_IDLE_SECONDS` (2 horas) sin refrescar. Cada refresco vuelve a comprobar que el agente esté activo y siga con la identidad vinculada, y lee los roles de nuevo;
-un token retirado que vuelve fuera de 30 segundos de gracia revoca la sesión entera. Se audita el inicio y el fin anticipado de la sesión, no cada refresco. Es solo para
+el token recién retirado se acepta una vez más durante 30 segundos (reintento de un refresco cuya respuesta se perdió) y cualquier otro token retirado, o ese fuera de la ventana, revoca la sesión entera. Se audita el inicio y el fin anticipado de la sesión, no cada refresco. Es solo para
 servidores: el refresh token vive en la sesión cifrada `httpOnly` del BFF y nunca llega al navegador.
 
 **Quién llama:** `GET /v1/me` dice quién es el agente (nombre, si está activo, marca de plataforma, roles por producto y equipos,

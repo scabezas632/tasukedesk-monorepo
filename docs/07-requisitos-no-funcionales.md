@@ -56,7 +56,7 @@
   además un presupuesto por sesión, `AGENT_SESSION_REFRESH_LIMIT` por `AGENT_SESSION_REFRESH_WINDOW_SECONDS` (10 por 60 s), con 429 y `Retry-After`. *Vida de la sesión,
   opcionales con valores por defecto, un valor mal formado o fuera de rango (900 a 2.592.000 s) falla el arranque nombrando solo la variable:* `AGENT_SESSION_MAX_SECONDS`
   (36000, 10 horas desde la apertura, sin alargarse) y `AGENT_SESSION_IDLE_SECONDS` (7200, 2 horas sin refrescar). *Rotación:* presentar un token ya retirado revoca la sesión
-  entera, salvo en los 30 segundos siguientes a su rotación (la carrera de un BFF que refresca dos veces a la vez), donde solo se rechaza. *Compromiso de baja:* deshabilitar
+  entera, salvo el recién retirado (el inmediatamente anterior al vigente): en los 30 segundos siguientes a su rotación se acepta una vez más (reintento de un refresco cuya respuesta se perdió; rota otra vez y retira al sucesor que nadie recibió, ADR-0040, modificación 2026-10-08). Quien tenga ese token tiene esos 30 segundos; el agente legítimo, al usar el suyo, lo encontrará retirado y la sesión se revocará. Devolver la unidad del freno por dirección tras una rotación es de mejor esfuerzo. *Compromiso de baja:* deshabilitar
   solo la identidad en el proveedor **ya no corta** el acceso en 15 minutos, porque el refresco no consulta al proveedor: la sesión puede durar hasta 10 horas. Lo que corta el
   acceso al instante es **desactivar al agente** en Tasuke (revoca sus sesiones y su token de acceso deja de servir en la siguiente petición); esa desactivación es obligatoria en
   toda baja. Desvincular la identidad corta en el siguiente refresco (hasta 15 minutos). Como en el intercambio, los contadores son por proceso. Nunca se registran ni se
