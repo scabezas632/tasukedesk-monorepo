@@ -16,6 +16,7 @@ export default defineNuxtConfig({
     '@fontsource/barlow-condensed/latin-700.css',
     '~/assets/css/tokens.css',
     '~/assets/css/base.css',
+    '~/assets/css/config.css',
   ],
   devServer: { port: 3001 }, // 3000 is the API's default port
   typescript: { strict: true },

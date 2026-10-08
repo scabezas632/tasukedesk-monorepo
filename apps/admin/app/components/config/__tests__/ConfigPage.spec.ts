@@ -1,0 +1,48 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import es from '../../../../i18n/locales/es.json';
+import ConfigPage from '../ConfigPage.vue';
+
+const make = (props: Record<string, unknown> = {}) =>
+  mount(ConfigPage, {
+    props: { title: 'Equipos', description: 'Quién atiende', productName: 'iBuilder', state: 'ready', ...props },
+    slots: { default: '<p data-part="content">contenido</p>' },
+  });
+
+describe('the frame of a configuration screen', () => {
+  it('shows the title, the product it is about, the description, and the content when ready', () => {
+    const wrapper = make();
+    expect(wrapper.get('h1').text()).toBe('Equipos');
+    expect(wrapper.text()).toContain('iBuilder');
+    expect(wrapper.text()).toContain('Quién atiende');
+    expect(wrapper.find('[data-part="content"]').exists()).toBe(true);
+  });
+
+  it('shows only a loading state while it loads: no content', () => {
+    const wrapper = make({ state: 'loading' });
+    expect(wrapper.text()).toContain(es.config.loading);
+    expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
+  });
+
+  it('tells who can configure when the agent is not the administrator, and shows no content', () => {
+    const wrapper = make({ state: 'forbidden' });
+    expect(wrapper.text()).toContain(es.config.forbidden.title);
+    expect(wrapper.text()).toContain('iBuilder');
+    expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
+  });
+
+  it('says the error of the API in words and offers to try again', async () => {
+    const wrapper = make({ state: 'error', code: 'API_UNREACHABLE' });
+    expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);
+    expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
+    await wrapper.get('button').trigger('click');
+    expect(wrapper.emitted('retry')).toHaveLength(1);
+  });
+
+  it('says there is no product in use', () => {
+    const wrapper = make({ state: 'noProduct', productName: '' });
+    expect(wrapper.text()).toContain(es.config.noProduct.title);
+    expect(wrapper.find('[data-part="content"]').exists()).toBe(false);
+  });
+});

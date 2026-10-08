@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProductAgent, Status, Team } from '@tasuke/sdk';
 import { administersProduct } from '../navigation';
-import { cleanName, identityDraft, levelValue, memberCandidates, memberViews, statusActions, statusGroups, teamRows } from '../product-config';
+import { cleanName, identityDraft, levelValue, memberCandidates, memberViews, screenState, statusActions, statusGroups, teamRows } from '../product-config';
 
 const status = (id: string, name: string, category: Status['category'], extra: Partial<Status> = {}): Status => ({ id, name, category, archived: false, syncRole: null, ...extra });
 const team = (id: string, name: string, level: number, memberIds: string[] = []): Team => ({ id, name, level, helpDesk: level === 1, memberIds, productId: 'p' });
@@ -121,5 +121,32 @@ describe('the customer identity form', () => {
     ['a keys address over 2048 characters', { issuer: 'https://a.test', jwksUri: `https://a.test/${'x'.repeat(2048)}`, algorithms: [] }, 'jwksUri'],
   ])('refuses %s, naming the field', (_label, draft, field) => {
     expect(identityDraft(draft as never)).toEqual({ ok: false, field });
+  });
+});
+
+describe('the state of a configuration screen', () => {
+  const base = { workspaceLoading: false, workspaceError: undefined, hasProduct: true, entitled: true, directoryError: undefined, directoryReady: true };
+
+  it('is ready for the administrator of the product once the configuration is there', () => {
+    expect(screenState(base)).toEqual({ state: 'ready' });
+  });
+
+  it('loads while the workspace or the configuration is on its way', () => {
+    expect(screenState({ ...base, workspaceLoading: true })).toEqual({ state: 'loading' });
+    expect(screenState({ ...base, directoryReady: false })).toEqual({ state: 'loading' });
+  });
+
+  it('fails with the code of the error of the workspace or of the configuration', () => {
+    expect(screenState({ ...base, workspaceError: 'API_UNREACHABLE' })).toEqual({ state: 'error', code: 'API_UNREACHABLE' });
+    expect(screenState({ ...base, directoryError: 'PRODUCT_NOT_FOUND', directoryReady: false })).toEqual({ state: 'error', code: 'PRODUCT_NOT_FOUND' });
+  });
+
+  it('says there is no product when the agent works in none', () => {
+    expect(screenState({ ...base, hasProduct: false, entitled: false, directoryReady: false })).toEqual({ state: 'noProduct' });
+  });
+
+  it('is forbidden to whoever does not administer the product, and asks nothing of the configuration: it never shows it', () => {
+    expect(screenState({ ...base, entitled: false })).toEqual({ state: 'forbidden' });
+    expect(screenState({ ...base, entitled: false, directoryReady: false, directoryError: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' })).toEqual({ state: 'forbidden' });
   });
 });

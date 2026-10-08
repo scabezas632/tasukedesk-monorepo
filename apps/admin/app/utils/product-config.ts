@@ -93,3 +93,27 @@ export function identityDraft(draft: IdentityDraft): { readonly ok: true; readon
   const algorithms = IDENTITY_ALGORITHMS.filter((algorithm) => draft.algorithms.includes(algorithm));
   return { ok: true, value: { issuer, jwksUri, ...(algorithms.length === 0 ? {} : { algorithms }) } };
 }
+
+export type ScreenState = { readonly state: 'ready' | 'loading' | 'forbidden' | 'noProduct' } | { readonly state: 'error'; readonly code: string };
+
+export interface ScreenInput {
+  readonly workspaceLoading: boolean;
+  readonly workspaceError: string | undefined;
+  readonly hasProduct: boolean;
+  readonly entitled: boolean;
+  readonly directoryError: string | undefined;
+  readonly directoryReady: boolean;
+}
+
+/**
+ * What a configuration screen shows before it can show the configuration. Who is not the administrator of the product is told so and the configuration is never asked about or shown
+ * (their reads would be answered, ADR-0038, but the screen is for who changes it); the API still refuses every change that is not theirs.
+ */
+export function screenState(input: ScreenInput): ScreenState {
+  if (input.workspaceError !== undefined) return { state: 'error', code: input.workspaceError };
+  if (input.workspaceLoading) return { state: 'loading' };
+  if (!input.hasProduct) return { state: 'noProduct' };
+  if (!input.entitled) return { state: 'forbidden' };
+  if (input.directoryError !== undefined) return { state: 'error', code: input.directoryError };
+  return input.directoryReady ? { state: 'ready' } : { state: 'loading' };
+}

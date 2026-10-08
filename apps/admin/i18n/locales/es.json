@@ -38,7 +38,29 @@
     "TICKET_NOT_MODIFIABLE": "Este ticket está cerrado o descartado y ya no admite cambios.",
     "SPLIT_NOT_ALLOWED": "No puedes dividir mensajes de este ticket.",
     "MESSAGE_NOT_SPLITTABLE": "Solo se puede dividir un mensaje público que escribió el cliente.",
-    "MESSAGE_NOT_FOUND": "El mensaje ya no existe."
+    "MESSAGE_NOT_FOUND": "El mensaje ya no existe.",
+    "PRODUCT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de este producto puede cambiar su configuración.",
+    "PRODUCT_NOT_FOUND": "El producto no existe o no tienes acceso a él.",
+    "HELP_DESK_ALREADY_EXISTS": "Este producto ya tiene su mesa de ayuda (nivel 1). Un producto tiene una sola.",
+    "TEAM_NOT_FOUND": "El equipo ya no existe.",
+    "TEAM_MEMBER_NOT_FOUND": "Esa persona ya no es miembro del equipo.",
+    "TEAM_MEMBER_ALREADY_EXISTS": "Esa persona ya es miembro del equipo.",
+    "MEMBER_NOT_IN_PRODUCT": "Esa persona no tiene un rol en este producto, o ya no está activa. Pídele a un administrador de plataforma que le dé uno.",
+    "TEAM_OWNS_TICKETS": "La mesa de ayuda tiene tickets y no puede salir del nivel 1.",
+    "INVALID_TEAM_DATA": "Los datos del equipo no son válidos: el nombre va de 1 a 100 caracteres y el nivel es un número entero desde 1.",
+    "STATUS_NAME_TAKEN": "Ya hay un estado activo con ese nombre.",
+    "STATUS_ARCHIVED": "Ese estado está archivado y ya no admite cambios.",
+    "STATUS_NOT_FOUND": "El estado ya no existe.",
+    "STATUS_ARCHIVE_NOT_ALLOWED": "Ese estado no se puede archivar: es el estado nuevo por defecto, tiene un papel en la sincronización o es el último activo de su categoría.",
+    "STATUS_REFERENCED_BY_WORKFLOW": "Ese estado lo usa el flujo vigente. Publica un flujo que no lo use y vuelve a intentarlo.",
+    "INVALID_STATUS_DATA": "Los datos del estado no son válidos: el nombre va de 1 a 100 caracteres, y el estado por defecto debe ser de la categoría Nuevo.",
+    "TOPIC_NAME_TAKEN": "Ya hay un tema activo con ese nombre.",
+    "TOPIC_ARCHIVED": "Ese tema está archivado y ya no admite cambios.",
+    "TOPIC_NOT_FOUND": "El tema ya no existe.",
+    "INVALID_TOPIC_DATA": "El nombre del tema no es válido: va de 1 a 100 caracteres.",
+    "INVALID_CUSTOMER_IDENTITY": "La verificación de clientes no es válida. Revisa el emisor y la dirección de las claves.",
+    "CUSTOMER_ISSUER_TAKEN": "Otro producto ya usa ese emisor para verificar a sus clientes.",
+    "CONCURRENT_MODIFICATION": "Otra persona cambió esto al mismo tiempo. Recarga y vuelve a intentarlo."
   },
   "tickets": {
     "priority": {
@@ -158,7 +180,10 @@
     "dismiss": "Descartar aviso",
     "loading": "Cargando…",
     "retry": "Reintentar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "add": "Añadir",
+    "none": "—"
   },
   "shell": {
     "nav": {
@@ -271,6 +296,150 @@
         "title": "No hay tickets descartados",
         "text": "Los tickets que descartes aparecerán aquí durante 30 días."
       }
+    }
+  },
+  "config": {
+    "forbidden": {
+      "title": "Solo para administradores del producto",
+      "text": "Configurar un producto es cosa de su administrador. Si lo necesitas, pídeselo a quien administra {product}."
+    },
+    "noProduct": {
+      "title": "Ningún producto",
+      "text": "No tienes un producto en uso."
+    },
+    "loading": "Cargando la configuración…",
+    "name": {
+      "label": "Nombre",
+      "empty": "Escribe un nombre.",
+      "tooLong": "El nombre admite hasta 100 caracteres."
+    },
+    "archived": "Archivado",
+    "actions": "Acciones",
+    "teams": {
+      "title": "Equipos",
+      "description": "La mesa de ayuda (nivel 1) atiende al cliente; los equipos de nivel 2 o más trabajan las derivaciones. Un producto recibe tickets cuando tiene su mesa de ayuda.",
+      "add": "Nuevo equipo",
+      "empty": {
+        "title": "Aún no hay equipos",
+        "text": "Crea la mesa de ayuda (nivel 1) para que el producto reciba tickets, y después los equipos especialistas."
+      },
+      "table": "Equipos del producto",
+      "columns": {
+        "team": "Equipo",
+        "level": "Nivel",
+        "members": "Miembros"
+      },
+      "helpDesk": "Mesa de ayuda",
+      "level": "Nivel {level}",
+      "noMembers": "Sin miembros",
+      "addMember": "Añadir miembro",
+      "removeMember": "Quitar a {name} de {team}",
+      "changeLevel": "Cambiar nivel",
+      "create": {
+        "title": "Nuevo equipo",
+        "level": "Nivel",
+        "levelHint": "1 es la mesa de ayuda, y un producto tiene una sola. De 2 en adelante son equipos especialistas.",
+        "submit": "Crear equipo"
+      },
+      "levelDialog": {
+        "title": "Cambiar el nivel de {team}",
+        "submit": "Cambiar nivel"
+      },
+      "levelInvalid": "El nivel es un número entero desde 1.",
+      "memberDialog": {
+        "title": "Añadir un miembro a {team}",
+        "label": "Persona",
+        "choose": "Elige a quién añadir",
+        "submit": "Añadir",
+        "none": "No hay personas con rol en este producto que no sean ya miembros. Un administrador de plataforma da los roles."
+      }
+    },
+    "statuses": {
+      "title": "Estados",
+      "description": "Cada estado pertenece a una de las seis categorías fijas; el SLA, las estadísticas y las automatizaciones trabajan con categorías, no con nombres.",
+      "add": "Nuevo estado",
+      "categoryLabel": "Categoría",
+      "categoryEmpty": "Ningún estado en esta categoría.",
+      "default": "Por defecto",
+      "makeDefault": "Usar por defecto",
+      "defaultHint": "Recibe los tickets nuevos",
+      "syncRole": {
+        "INTERNAL_REVIEW": "Revisión interna",
+        "PENDING_COMMUNICATION": "Comunicación pendiente",
+        "REOPEN": "Reapertura"
+      },
+      "syncRoleLabel": "Papel en la sincronización: {role}",
+      "rename": "Renombrar",
+      "renameTitle": "Renombrar {status}",
+      "archive": "Archivar",
+      "archiveTitle": "Archivar {status}",
+      "archiveText": "Los estados no se borran: los tickets que lo tienen lo conservan, pero no se podrá elegir para tickets nuevos.",
+      "archiveSubmit": "Archivar estado",
+      "table": "Estados de la categoría {category}",
+      "addTitle": "Nuevo estado",
+      "status": "Estado",
+      "detail": "Detalle"
+    },
+    "topics": {
+      "title": "Temas",
+      "description": "La lista plana de temas con los que se clasifican los tickets. Un tema archivado deja de ofrecerse, pero los tickets que lo tienen lo conservan.",
+      "add": "Nuevo tema",
+      "addTitle": "Nuevo tema",
+      "empty": {
+        "title": "Aún no hay temas",
+        "text": "Los temas ayudan a clasificar y a filtrar la bandeja. Añade el primero."
+      },
+      "table": "Temas del producto",
+      "columns": {
+        "topic": "Tema",
+        "state": "Estado"
+      },
+      "active": "Activo",
+      "rename": "Renombrar",
+      "renameTitle": "Renombrar {topic}",
+      "archive": "Archivar",
+      "archiveTitle": "Archivar {topic}",
+      "archiveText": "Los temas no se borran: los tickets que lo tienen lo conservan, pero deja de ofrecerse y su nombre queda libre.",
+      "archiveSubmit": "Archivar tema"
+    },
+    "identity": {
+      "title": "Identidad de clientes",
+      "description": "Cómo verifica el producto a sus clientes: el emisor de los tokens que firma y de dónde salen sus claves públicas. Solo se muestra el emisor y el servidor de las claves, nunca su dirección completa.",
+      "configure": "Configurar",
+      "edit": "Cambiar la configuración",
+      "empty": {
+        "title": "Este producto aún no verifica clientes",
+        "text": "Sin esta configuración el widget y los tokens de cliente no funcionan. Indica el emisor y la dirección de las claves públicas de tu producto."
+      },
+      "issuer": "Emisor",
+      "jwksHost": "Servidor de las claves",
+      "algorithms": "Algoritmos",
+      "algorithmsDefault": "Los de siempre (ES256, RS256 y EdDSA)",
+      "dialog": {
+        "title": "Verificación de clientes",
+        "issuer": "Emisor",
+        "jwksUri": "Dirección de las claves públicas (JWKS)",
+        "jwksHint": "Por seguridad no se muestra la dirección actual. Escribe la nueva para reemplazarla.",
+        "algorithmsLegend": "Algoritmos permitidos",
+        "algorithmsHint": "Sin ninguno marcado se aceptan los tres.",
+        "submit": "Guardar configuración",
+        "issuerInvalid": "Escribe el emisor (hasta 255 caracteres).",
+        "jwksInvalid": "Escribe una dirección web válida (http o https, hasta 2048 caracteres)."
+      }
+    },
+    "toast": {
+      "teamCreated": "Equipo creado.",
+      "levelChanged": "Nivel cambiado.",
+      "memberAdded": "Miembro añadido.",
+      "memberRemoved": "Miembro quitado.",
+      "statusAdded": "Estado añadido.",
+      "statusRenamed": "Estado renombrado.",
+      "statusArchived": "Estado archivado.",
+      "defaultChanged": "Estado por defecto cambiado.",
+      "topicAdded": "Tema añadido.",
+      "topicRenamed": "Tema renombrado.",
+      "topicArchived": "Tema archivado.",
+      "identityConfigured": "Verificación de clientes guardada."
     }
   }
 }

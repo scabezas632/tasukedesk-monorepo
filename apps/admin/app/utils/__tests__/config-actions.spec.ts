@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from 'vitest';
+import { requestOf, runConfigAction } from '../config-actions';
+import type { ConfigAction } from '../config-actions';
+
+const P = 'p-1';
+const cases: Array<[string, ConfigAction, { method: string; url: string; body?: unknown; successKey: string }]> = [
+  ['creates a team', { kind: 'team.create', productId: P, name: 'Mesa', level: 1 }, { method: 'POST', url: `/api/products/${P}/teams`, body: { name: 'Mesa', level: 1 }, successKey: 'config.toast.teamCreated' }],
+  ['changes a level', { kind: 'team.level', teamId: 't', level: 3 }, { method: 'PUT', url: '/api/teams/t/level', body: { level: 3 }, successKey: 'config.toast.levelChanged' }],
+  ['adds a member', { kind: 'team.addMember', teamId: 't', agentId: 'a' }, { method: 'POST', url: '/api/teams/t/members', body: { agentId: 'a' }, successKey: 'config.toast.memberAdded' }],
+  ['removes a member', { kind: 'team.removeMember', teamId: 't', agentId: 'a' }, { method: 'DELETE', url: '/api/teams/t/members/a', successKey: 'config.toast.memberRemoved' }],
+  ['adds a status', { kind: 'status.add', productId: P, name: 'Esperando', category: 'ON_HOLD' }, { method: 'POST', url: `/api/products/${P}/statuses`, body: { name: 'Esperando', category: 'ON_HOLD' }, successKey: 'config.toast.statusAdded' }],
+  ['renames a status', { kind: 'status.rename', productId: P, statusId: 's', name: 'Nuevo nombre' }, { method: 'PUT', url: `/api/products/${P}/statuses/s/name`, body: { name: 'Nuevo nombre' }, successKey: 'config.toast.statusRenamed' }],
+  ['archives a status', { kind: 'status.archive', productId: P, statusId: 's' }, { method: 'POST', url: `/api/products/${P}/statuses/s/archive`, successKey: 'config.toast.statusArchived' }],
+  ['sets the default status', { kind: 'status.default', productId: P, statusId: 's' }, { method: 'PUT', url: `/api/products/${P}/default-new-status`, body: { statusId: 's' }, successKey: 'config.toast.defaultChanged' }],
+  ['adds a topic', { kind: 'topic.add', productId: P, name: 'Pagos' }, { method: 'POST', url: `/api/products/${P}/topics`, body: { name: 'Pagos' }, successKey: 'config.toast.topicAdded' }],
+  ['renames a topic', { kind: 'topic.rename', topicId: 'tp', name: 'Cobros' }, { method: 'PUT', url: '/api/topics/tp/name', body: { name: 'Cobros' }, successKey: 'config.toast.topicRenamed' }],
+  ['archives a topic', { kind: 'topic.archive', topicId: 'tp' }, { method: 'POST', url: '/api/topics/tp/archive', successKey: 'config.toast.topicArchived' }],
+  [
+    'configures the identity',
+    { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] },
+    { method: 'PUT', url: `/api/products/${P}/customer-identity`, body: { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] }, successKey: 'config.toast.identityConfigured' },
+  ],
+  [
+    'configures the identity without algorithms',
+    { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks' },
+    { method: 'PUT', url: `/api/products/${P}/customer-identity`, body: { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks' }, successKey: 'config.toast.identityConfigured' },
+  ],
+];
+
+describe('the request of each configuration action', () => {
+  it.each(cases)('%s', (_label, action, expected) => {
+    expect(requestOf(action)).toEqual(expected);
+  });
+
+  it('encodes the ids it puts in a path', () => {
+    expect(requestOf({ kind: 'topic.archive', topicId: 'a/b' }).url).toBe('/api/topics/a%2Fb/archive');
+  });
+});
+
+describe('running an action', () => {
+  const problem = (code: string) => Object.assign(new Error(code), { statusCode: 409, data: { data: { code } } });
+
+  it('sends the request, says it worked, reads the configuration again and reports success', async () => {
+    const api = vi.fn().mockResolvedValue(undefined);
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const notify = vi.fn();
+    const outcome = await runConfigAction({ kind: 'topic.add', productId: P, name: 'Pagos' }, { api, refresh, notify });
+    expect(outcome).toEqual({ ok: true });
+    expect(api).toHaveBeenCalledWith('/api/products/p-1/topics', { method: 'POST', body: { name: 'Pagos' } });
+    expect(notify).toHaveBeenCalledWith('config.toast.topicAdded');
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('sends no body when the action has none', async () => {
+    const api = vi.fn().mockResolvedValue(undefined);
+    await runConfigAction({ kind: 'topic.archive', topicId: 'tp' }, { api, refresh: vi.fn().mockResolvedValue(undefined), notify: vi.fn() });
+    expect(api).toHaveBeenCalledWith('/api/topics/tp/archive', { method: 'POST' });
+  });
+
+  it('reports the code of a refusal, announces nothing and does not read again', async () => {
+    const api = vi.fn().mockRejectedValue(problem('STATUS_NAME_TAKEN'));
+    const refresh = vi.fn();
+    const notify = vi.fn();
+    expect(await runConfigAction({ kind: 'status.add', productId: P, name: 'Nuevo', category: 'NEW' }, { api, refresh, notify })).toEqual({ ok: false, code: 'STATUS_NAME_TAKEN' });
+    expect(notify).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('still reports success when the write went through and the new reading failed: the change is not lost', async () => {
+    const outcome = await runConfigAction(
+      { kind: 'topic.archive', topicId: 'tp' },
+      { api: vi.fn().mockResolvedValue(undefined), refresh: vi.fn().mockRejectedValue(new Error('down')), notify: vi.fn() },
+    );
+    expect(outcome).toEqual({ ok: true });
+  });
+});

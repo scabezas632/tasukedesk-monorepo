@@ -1,0 +1,89 @@
+import type { StatusCategory } from '@tasuke/sdk';
+import { problemCode } from './problem';
+
+/** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
+export type ConfigAction =
+  | { readonly kind: 'team.create'; readonly productId: string; readonly name: string; readonly level: number }
+  | { readonly kind: 'team.level'; readonly teamId: string; readonly level: number }
+  | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
+  | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
+  | { readonly kind: 'status.add'; readonly productId: string; readonly name: string; readonly category: StatusCategory }
+  | { readonly kind: 'status.rename'; readonly productId: string; readonly statusId: string; readonly name: string }
+  | { readonly kind: 'status.archive'; readonly productId: string; readonly statusId: string }
+  | { readonly kind: 'status.default'; readonly productId: string; readonly statusId: string }
+  | { readonly kind: 'topic.add'; readonly productId: string; readonly name: string }
+  | { readonly kind: 'topic.rename'; readonly topicId: string; readonly name: string }
+  | { readonly kind: 'topic.archive'; readonly topicId: string }
+  | { readonly kind: 'identity.configure'; readonly productId: string; readonly issuer: string; readonly jwksUri: string; readonly algorithms?: readonly string[] };
+
+export interface ConfigRequest {
+  readonly method: 'POST' | 'PUT' | 'DELETE';
+  readonly url: string;
+  readonly body?: unknown;
+  readonly successKey: string;
+}
+
+const id = encodeURIComponent;
+
+export function requestOf(action: ConfigAction): ConfigRequest {
+  switch (action.kind) {
+    case 'team.create':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/teams`, body: { name: action.name, level: action.level }, successKey: 'config.toast.teamCreated' };
+    case 'team.level':
+      return { method: 'PUT', url: `/api/teams/${id(action.teamId)}/level`, body: { level: action.level }, successKey: 'config.toast.levelChanged' };
+    case 'team.addMember':
+      return { method: 'POST', url: `/api/teams/${id(action.teamId)}/members`, body: { agentId: action.agentId }, successKey: 'config.toast.memberAdded' };
+    case 'team.removeMember':
+      return { method: 'DELETE', url: `/api/teams/${id(action.teamId)}/members/${id(action.agentId)}`, successKey: 'config.toast.memberRemoved' };
+    case 'status.add':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/statuses`, body: { name: action.name, category: action.category }, successKey: 'config.toast.statusAdded' };
+    case 'status.rename':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/statuses/${id(action.statusId)}/name`, body: { name: action.name }, successKey: 'config.toast.statusRenamed' };
+    case 'status.archive':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/statuses/${id(action.statusId)}/archive`, successKey: 'config.toast.statusArchived' };
+    case 'status.default':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/default-new-status`, body: { statusId: action.statusId }, successKey: 'config.toast.defaultChanged' };
+    case 'topic.add':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/topics`, body: { name: action.name }, successKey: 'config.toast.topicAdded' };
+    case 'topic.rename':
+      return { method: 'PUT', url: `/api/topics/${id(action.topicId)}/name`, body: { name: action.name }, successKey: 'config.toast.topicRenamed' };
+    case 'topic.archive':
+      return { method: 'POST', url: `/api/topics/${id(action.topicId)}/archive`, successKey: 'config.toast.topicArchived' };
+    case 'identity.configure':
+      return {
+        method: 'PUT',
+        url: `/api/products/${id(action.productId)}/customer-identity`,
+        body: { issuer: action.issuer, jwksUri: action.jwksUri, ...(action.algorithms === undefined ? {} : { algorithms: action.algorithms }) },
+        successKey: 'config.toast.identityConfigured',
+      };
+  }
+}
+
+export type ConfigOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
+
+export interface ConfigDeps {
+  readonly api: (url: string, options: { method: string; body?: unknown }) => Promise<unknown>;
+  /** Reads the configuration again (the directory every screen shares). */
+  readonly refresh: () => Promise<unknown>;
+  readonly notify: (successKey: string) => void;
+}
+
+/**
+ * Sends one action and, when the API accepts it, says so and reads the configuration again. A refusal comes back as its code for the dialog to show; nothing is announced. A failed new
+ * reading does not undo the change: the write went through, and the next reading shows it.
+ */
+export async function runConfigAction(action: ConfigAction, { api, refresh, notify }: ConfigDeps): Promise<ConfigOutcome> {
+  const request = requestOf(action);
+  try {
+    await api(request.url, request.body === undefined ? { method: request.method } : { method: request.method, body: request.body });
+  } catch (error) {
+    return { ok: false, code: problemCode(error) };
+  }
+  notify(request.successKey);
+  try {
+    await refresh();
+  } catch {
+    // The change is made; what is on screen catches up with the next reading.
+  }
+  return { ok: true };
+}

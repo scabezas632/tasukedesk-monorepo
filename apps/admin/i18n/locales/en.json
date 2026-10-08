@@ -38,7 +38,29 @@
     "TICKET_NOT_MODIFIABLE": "This ticket is closed or discarded and takes no more changes.",
     "SPLIT_NOT_ALLOWED": "You cannot split messages of this ticket.",
     "MESSAGE_NOT_SPLITTABLE": "Only a public message written by the customer can be split.",
-    "MESSAGE_NOT_FOUND": "The message no longer exists."
+    "MESSAGE_NOT_FOUND": "The message no longer exists.",
+    "PRODUCT_ADMINISTRATION_NOT_ALLOWED": "Only the administrator of this product can change its configuration.",
+    "PRODUCT_NOT_FOUND": "The product does not exist or you do not have access to it.",
+    "HELP_DESK_ALREADY_EXISTS": "This product already has its help desk (level 1). A product has only one.",
+    "TEAM_NOT_FOUND": "The team no longer exists.",
+    "TEAM_MEMBER_NOT_FOUND": "That person is no longer a member of the team.",
+    "TEAM_MEMBER_ALREADY_EXISTS": "That person is already a member of the team.",
+    "MEMBER_NOT_IN_PRODUCT": "That person has no role in this product, or is no longer active. Ask a platform administrator to give them one.",
+    "TEAM_OWNS_TICKETS": "The help desk has tickets and cannot leave level 1.",
+    "INVALID_TEAM_DATA": "The team data is not valid: the name is 1 to 100 characters and the level is a whole number from 1.",
+    "STATUS_NAME_TAKEN": "An active status already has that name.",
+    "STATUS_ARCHIVED": "That status is archived and no longer accepts changes.",
+    "STATUS_NOT_FOUND": "The status no longer exists.",
+    "STATUS_ARCHIVE_NOT_ALLOWED": "That status cannot be archived: it is the default new status, it has a role in synchronization or it is the last active one of its category.",
+    "STATUS_REFERENCED_BY_WORKFLOW": "The current workflow uses that status. Publish a workflow that does not use it and try again.",
+    "INVALID_STATUS_DATA": "The status data is not valid: the name is 1 to 100 characters, and the default status must be in the New category.",
+    "TOPIC_NAME_TAKEN": "An active topic already has that name.",
+    "TOPIC_ARCHIVED": "That topic is archived and no longer accepts changes.",
+    "TOPIC_NOT_FOUND": "The topic no longer exists.",
+    "INVALID_TOPIC_DATA": "The topic name is not valid: it is 1 to 100 characters.",
+    "INVALID_CUSTOMER_IDENTITY": "The customer verification is not valid. Check the issuer and the address of the keys.",
+    "CUSTOMER_ISSUER_TAKEN": "Another product already uses that issuer to verify its customers.",
+    "CONCURRENT_MODIFICATION": "Someone else changed this at the same time. Reload and try again."
   },
   "tickets": {
     "priority": {
@@ -158,7 +180,10 @@
     "dismiss": "Dismiss notice",
     "loading": "Loading…",
     "retry": "Try again",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "save": "Save",
+    "add": "Add",
+    "none": "—"
   },
   "shell": {
     "nav": {
@@ -271,6 +296,150 @@
         "title": "No discarded tickets",
         "text": "Tickets you discard will show up here for 30 days."
       }
+    }
+  },
+  "config": {
+    "forbidden": {
+      "title": "For product administrators only",
+      "text": "Configuring a product is up to its administrator. If you need it, ask whoever administers {product}."
+    },
+    "noProduct": {
+      "title": "No product",
+      "text": "You have no product in use."
+    },
+    "loading": "Loading the configuration…",
+    "name": {
+      "label": "Name",
+      "empty": "Write a name.",
+      "tooLong": "The name can have up to 100 characters."
+    },
+    "archived": "Archived",
+    "actions": "Actions",
+    "teams": {
+      "title": "Teams",
+      "description": "The help desk (level 1) serves the customer; teams of level 2 or more work the escalations. A product receives tickets once it has its help desk.",
+      "add": "New team",
+      "empty": {
+        "title": "There are no teams yet",
+        "text": "Create the help desk (level 1) so the product receives tickets, then the specialist teams."
+      },
+      "table": "Teams of the product",
+      "columns": {
+        "team": "Team",
+        "level": "Level",
+        "members": "Members"
+      },
+      "helpDesk": "Help desk",
+      "level": "Level {level}",
+      "noMembers": "No members",
+      "addMember": "Add member",
+      "removeMember": "Remove {name} from {team}",
+      "changeLevel": "Change level",
+      "create": {
+        "title": "New team",
+        "level": "Level",
+        "levelHint": "1 is the help desk, and a product has only one. From 2 up they are specialist teams.",
+        "submit": "Create team"
+      },
+      "levelDialog": {
+        "title": "Change the level of {team}",
+        "submit": "Change level"
+      },
+      "levelInvalid": "The level is a whole number from 1.",
+      "memberDialog": {
+        "title": "Add a member to {team}",
+        "label": "Person",
+        "choose": "Choose who to add",
+        "submit": "Add",
+        "none": "Nobody with a role in this product is left to add. A platform administrator gives the roles."
+      }
+    },
+    "statuses": {
+      "title": "Statuses",
+      "description": "Every status belongs to one of the six fixed categories; SLA, statistics and automations work on categories, not on names.",
+      "add": "New status",
+      "categoryLabel": "Category",
+      "categoryEmpty": "No status in this category.",
+      "default": "Default",
+      "makeDefault": "Make default",
+      "defaultHint": "Receives new tickets",
+      "syncRole": {
+        "INTERNAL_REVIEW": "Internal review",
+        "PENDING_COMMUNICATION": "Pending communication",
+        "REOPEN": "Reopen"
+      },
+      "syncRoleLabel": "Role in synchronization: {role}",
+      "rename": "Rename",
+      "renameTitle": "Rename {status}",
+      "archive": "Archive",
+      "archiveTitle": "Archive {status}",
+      "archiveText": "Statuses are not deleted: tickets that have it keep it, but it can no longer be chosen for new tickets.",
+      "archiveSubmit": "Archive status",
+      "table": "Statuses of the {category} category",
+      "addTitle": "New status",
+      "status": "Status",
+      "detail": "Detail"
+    },
+    "topics": {
+      "title": "Topics",
+      "description": "The flat list of topics tickets are classified with. An archived topic is no longer offered, but tickets that have it keep it.",
+      "add": "New topic",
+      "addTitle": "New topic",
+      "empty": {
+        "title": "There are no topics yet",
+        "text": "Topics help classify and filter the inbox. Add the first one."
+      },
+      "table": "Topics of the product",
+      "columns": {
+        "topic": "Topic",
+        "state": "State"
+      },
+      "active": "Active",
+      "rename": "Rename",
+      "renameTitle": "Rename {topic}",
+      "archive": "Archive",
+      "archiveTitle": "Archive {topic}",
+      "archiveText": "Topics are not deleted: tickets that have it keep it, but it is no longer offered and its name becomes free.",
+      "archiveSubmit": "Archive topic"
+    },
+    "identity": {
+      "title": "Customer identity",
+      "description": "How the product verifies its customers: the issuer of the tokens it signs and where its public keys come from. Only the issuer and the keys server are shown, never the full address.",
+      "configure": "Configure",
+      "edit": "Change the configuration",
+      "empty": {
+        "title": "This product does not verify customers yet",
+        "text": "Without this configuration the widget and customer tokens do not work. Give the issuer and the address of your product's public keys."
+      },
+      "issuer": "Issuer",
+      "jwksHost": "Keys server",
+      "algorithms": "Algorithms",
+      "algorithmsDefault": "The usual ones (ES256, RS256 and EdDSA)",
+      "dialog": {
+        "title": "Customer verification",
+        "issuer": "Issuer",
+        "jwksUri": "Address of the public keys (JWKS)",
+        "jwksHint": "For safety the current address is not shown. Type the new one to replace it.",
+        "algorithmsLegend": "Allowed algorithms",
+        "algorithmsHint": "With none ticked all three are accepted.",
+        "submit": "Save configuration",
+        "issuerInvalid": "Write the issuer (up to 255 characters).",
+        "jwksInvalid": "Write a valid web address (http or https, up to 2048 characters)."
+      }
+    },
+    "toast": {
+      "teamCreated": "Team created.",
+      "levelChanged": "Level changed.",
+      "memberAdded": "Member added.",
+      "memberRemoved": "Member removed.",
+      "statusAdded": "Status added.",
+      "statusRenamed": "Status renamed.",
+      "statusArchived": "Status archived.",
+      "defaultChanged": "Default status changed.",
+      "topicAdded": "Topic added.",
+      "topicRenamed": "Topic renamed.",
+      "topicArchived": "Topic archived.",
+      "identityConfigured": "Customer verification saved."
     }
   }
 }

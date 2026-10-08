@@ -1,0 +1,164 @@
+/*
+ * The vocabulary of the configuration screens (teams, statuses, topics, customer identity): dense tables for the desktop that reflow into labelled blocks on a phone, small tags and chips
+ * that say a state in words, and the quiet text for what is empty. Action color stays on actionable controls; the triage scale is never used here.
+ */
+.cfg-table {
+  width: 100%;
+  table-layout: fixed; /* the same columns in every table of a screen, so the eye keeps its place from one category to the next */
+  border-collapse: collapse;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.cfg-table th {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+  background: var(--color-surface-sunken);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.cfg-table td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.cfg-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cfg-table th.cfg-table__actions {
+  width: 17rem;
+  text-align: end;
+}
+
+.cfg-table th.cfg-table__narrow {
+  width: 9rem;
+}
+
+.cfg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.cfg-strong {
+  font-weight: 600;
+}
+
+.cfg-muted {
+  color: var(--color-ink-muted);
+}
+
+/* A state said in words, with an outline: never color alone. */
+.cfg-tag {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.cfg-tag--archived {
+  background: var(--blocked-bg) var(--hatch);
+}
+
+.cfg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cfg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 0 0 var(--space-2);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.cfg-chip__remove {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.cfg-chip__remove:hover {
+  color: var(--color-ink);
+  background: var(--color-line);
+}
+
+.cfg-chip__remove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Phones: a row becomes a block, and each cell says what it is. Data tables stay tables; these are lists of records. */
+@media (max-width: 47.99rem) {
+  .cfg-table,
+  .cfg-table tbody,
+  .cfg-table tr,
+  .cfg-table td {
+    display: block;
+  }
+
+  .cfg-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cfg-table tr {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .cfg-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .cfg-table td {
+    border-bottom: 0;
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .cfg-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .cfg-actions {
+    justify-content: flex-start;
+  }
+}
