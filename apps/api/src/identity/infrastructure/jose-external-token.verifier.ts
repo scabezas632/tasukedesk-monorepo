@@ -4,7 +4,9 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ExternalIdentity, ExternalTokenVerifier } from '../application/ports/agent-tokens.js';
+import type { UsedTokenStore } from '../application/ports/used-token.store.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../domain/identity.errors.js';
+import { providerSettings } from './config/agent-auth.config.js';
 import type { AgentIdentityProviderConfig } from './config/agent-auth.config.js';
 import { jwksUnavailableReason } from '../../shared/infrastructure/jose/jose-errors.js';
 import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason } from './jose-shared.js';
@@ -12,6 +14,7 @@ import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason } from './jose-shared.
 /** Asymmetric only: `none` and the HS* family are never in the list (ADR-0016, golden rule 10). Frozen: nothing widens it at runtime. */
 export const EXTERNAL_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['RS256', 'ES256', 'EdDSA']);
 const MAX_SUBJECT_LENGTH = 255;
+const MAX_JTI_LENGTH = 255;
 
 /**
  * JWKS of a provider fetched on demand: keys are cached for 10 minutes, a `kid` the cache does not know refetches
@@ -25,6 +28,10 @@ const remoteKeys = (provider: AgentIdentityProviderConfig): JWTVerifyGetKey =>
  * `ExternalTokenVerifier` over `jose` (ADR-0016). Only issuers configured as agent providers are accepted, each
  * verified with its own JWKS; the audience must be the staff-only `tasuke-agent`. A rejection carries a reason
  * for the log; the caller only ever sees the generic error, or a 503 when the provider itself is unavailable.
+ *
+ * A8: a provider token is a bearer credential, so each provider also sets how long one may live (`maxTokenAgeSeconds`, default 60: `exp - iat` above it, or no `iat`, is refused) and whether
+ * it is single use (`requireJti`, default true: the `jti` is required and remembered until the token could no longer verify, and a second presentation is `TOKEN_REPLAYED`). A provider
+ * whose tokens carry no `jti` (an OIDC ID token) is configured with `requireJti: false` and relies on the age alone. The token is remembered only after every other check passed.
  */
 export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
   private readonly byIssuer: ReadonlyMap<string, { provider: AgentIdentityProviderConfig; keys: JWTVerifyGetKey }>;
@@ -32,6 +39,7 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
   constructor(
     providers: readonly AgentIdentityProviderConfig[],
     private readonly clock: Clock,
+    private readonly usedTokens: UsedTokenStore,
     /** Replaced in tests with a local key set: no network. */
     keyResolver: (provider: AgentIdentityProviderConfig) => JWTVerifyGetKey = remoteKeys,
   ) {
@@ -59,6 +67,18 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       });
       const subject = payload.sub;
       if (subject === undefined || subject === '' || subject.length > MAX_SUBJECT_LENGTH) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
+      const { requireJti, maxTokenAgeSeconds } = providerSettings(entry.provider);
+      const { iat, exp, jti } = payload;
+      if (typeof iat !== 'number' || exp === undefined) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
+      if (exp - iat > maxTokenAgeSeconds) return Err(new AuthenticationFailedError('TOKEN_TOO_LONG_LIVED'));
+      const hasJti = jti !== undefined;
+      if (hasJti && (typeof jti !== 'string' || jti === '' || jti.length > MAX_JTI_LENGTH)) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
+      if (!hasJti && requireJti) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
+      if (hasJti) {
+        // Until the token could no longer verify (its `exp` plus the tolerance `jwtVerify` allows): a replay inside the tolerance is still a replay. A store that cannot answer throws.
+        const fresh = await this.usedTokens.claim(entry.provider.name, jti, new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000));
+        if (!fresh) return Err(new AuthenticationFailedError('TOKEN_REPLAYED', entry.provider.name));
+      }
       return Ok({ provider: entry.provider.name, subject });
     } catch (error) {
       // Order matters: what is wrong with the credential (401), then what is wrong with the provider (503); an error

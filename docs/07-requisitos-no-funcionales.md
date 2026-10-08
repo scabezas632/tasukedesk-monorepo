@@ -50,7 +50,7 @@
   dirección y esquivar el freno. Confiar en un proxy también hace que Express acepte de él `X-Forwarded-Proto` y
   `X-Forwarded-Host`: configura solo saltos que controlas.
 - **Sesión del panel** (`POST /v1/auth/sessions`, `/refresh` y `/revocation`, [ADR-0040](adr/0040-sesion-del-panel-con-refresh-en-el-servidor.md)).
-  El token de agente dura 15 minutos y el token del puente de usuarios de los productos es de un solo uso, así que el BFF no puede volver a intercambiarlo; por eso
+  El token de agente dura 15 minutos y el token del puente de usuarios de los productos es de un solo uso (la API lo hace cumplir por proveedor: guarda cada `jti` hasta que el token caduca y rechaza un `exp - iat` mayor que `maxTokenAgeSeconds`, 60 s por defecto; ver [09](09-autenticacion.md)), así que el BFF no puede volver a intercambiarlo; por eso
   guarda en su sesión cifrada un refresh token opaco (`tsr_…`, solo su hash está en la API) que rota en cada refresco. *Límites:* abrir una sesión usa los del intercambio
   (presupuesto de la identidad y freno por dirección); refrescar y revocar usan el mismo freno por dirección (un refresco correcto devuelve su unidad) y el refresco tiene
   además un presupuesto por sesión, `AGENT_SESSION_REFRESH_LIMIT` por `AGENT_SESSION_REFRESH_WINDOW_SECONDS` (10 por 60 s), con 429 y `Retry-After`. *Vida de la sesión,

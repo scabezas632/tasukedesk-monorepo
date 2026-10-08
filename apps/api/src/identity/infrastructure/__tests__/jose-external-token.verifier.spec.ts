@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { Server, ServerResponse } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
@@ -6,6 +7,7 @@ import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from '
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { InMemoryUsedTokenStore } from '../../../../test/in-memory/in-memory-used-token.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
@@ -13,10 +15,13 @@ import { EXTERNAL_TOKEN_ALGORITHMS, JoseExternalTokenVerifier } from '../jose-ex
 
 const ISSUER = 'https://accounts.example.test';
 const OTHER_ISSUER = 'https://other.example.test';
+const OIDC_ISSUER = 'https://oidc.example.test';
 const SECRET_SUBJECT = 'subject-must-never-leak';
 const PROVIDERS = [
   { name: 'google', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' },
   { name: 'bridge', issuer: OTHER_ISSUER, jwksUri: `${OTHER_ISSUER}/jwks`, audience: 'tasuke-agent' },
+  // An OIDC provider whose ID tokens have no jti and live an hour (Google): it says so (A8).
+  { name: 'oidc', issuer: OIDC_ISSUER, jwksUri: `${OIDC_ISSUER}/jwks`, audience: 'tasuke-agent', requireJti: false, maxTokenAgeSeconds: 3600 },
 ] as const;
 const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
 const nowSeconds = Math.floor(clock.now().getTime() / 1000);
@@ -39,6 +44,8 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
   let eddsa: TestKey;
   let stranger: TestKey;
   let verifier: JoseExternalTokenVerifier;
+  let keySetOf: (provider: { issuer: string }) => JWTVerifyGetKey;
+  const used = new InMemoryUsedTokenStore(() => clock.now());
 
   beforeAll(async () => {
     [rs256, es256, eddsa, stranger] = await Promise.all([makeKey('RS256', 'rs'), makeKey('ES256', 'es'), makeKey('EdDSA', 'ed'), makeKey('ES256', 'stranger')]);
@@ -46,13 +53,15 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     const keySets: Record<string, JWTVerifyGetKey> = {
       [ISSUER]: createLocalJWKSet({ keys: [rs256.jwk, es256.jwk, eddsa.jwk] }),
       [OTHER_ISSUER]: createLocalJWKSet({ keys: [es256.jwk] }),
+      [OIDC_ISSUER]: createLocalJWKSet({ keys: [es256.jwk] }),
     };
-    verifier = new JoseExternalTokenVerifier(PROVIDERS, clock, (provider) => keySets[provider.issuer] as JWTVerifyGetKey);
+    keySetOf = (provider) => keySets[provider.issuer] as JWTVerifyGetKey;
+    verifier = new JoseExternalTokenVerifier(PROVIDERS, clock, used, keySetOf);
   });
 
   async function token(overrides: { key?: TestKey; claims?: Record<string, unknown>; header?: Record<string, unknown>; kid?: string | null } = {}): Promise<string> {
     const key = overrides.key ?? es256;
-    const claims = { iss: ISSUER, aud: 'tasuke-agent', sub: SECRET_SUBJECT, iat: nowSeconds, exp: nowSeconds + 60, ...overrides.claims } as JWTPayload; // an `undefined` override drops the claim when serialized
+    const claims = { iss: ISSUER, aud: 'tasuke-agent', sub: SECRET_SUBJECT, jti: randomUUID(), iat: nowSeconds, exp: nowSeconds + 60, ...overrides.claims } as JWTPayload; // an `undefined` override drops the claim when serialized
     const header = { alg: key.alg, ...(overrides.kid === null ? {} : { kid: overrides.kid ?? key.kid }), ...overrides.header };
     return new SignJWT(claims).setProtectedHeader(header).sign(key.privateKey);
   }
@@ -110,6 +119,97 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     expect(await reasonOf(await token({ claims: { sub: 'x'.repeat(256) } }))).toBe('INVALID_CLAIMS');
   });
 
+  // A8: a bridge token is a bearer credential that lives up to a minute; the API makes it work once and keeps its life short, per provider.
+  describe('single use and short life of the token', () => {
+    it('accepts a token once and refuses the same token again, as replayed', async () => {
+      const jwt = await token();
+      expectOk(await verifier.verify(jwt));
+      expect(await reasonOf(jwt)).toBe('TOKEN_REPLAYED');
+      expect(await reasonOf(jwt)).toBe('TOKEN_REPLAYED');
+    });
+
+    it('refuses a replay with the generic error: no jti, no subject, no token in what it says', async () => {
+      const jti = 'jti-that-must-never-leak';
+      const jwt = await token({ claims: { jti } });
+      expectOk(await verifier.verify(jwt));
+      const error = await rejection(jwt);
+      expect(error.message).toBe('Authentication failed');
+      expect(JSON.stringify([error.message, error.reason, error.provider])).not.toMatch(new RegExp(`${jti}|${SECRET_SUBJECT}`));
+    });
+
+    it('lets concurrent presentations of one token win once', async () => {
+      const jwt = await token();
+      const results = await Promise.all(Array.from({ length: 10 }, () => verifier.verify(jwt)));
+      expect(results.filter((r) => r.isOk())).toHaveLength(1);
+    });
+
+    it('scopes a jti to its provider', async () => {
+      const jti = randomUUID();
+      expectOk(await verifier.verify(await token({ claims: { jti } })));
+      expectOk(await verifier.verify(await token({ claims: { jti, iss: OTHER_ISSUER } })));
+    });
+
+    it('requires a jti where the provider has not said otherwise', async () => {
+      expect(await reasonOf(await token({ claims: { jti: undefined } }))).toBe('INVALID_CLAIMS');
+      expect(await reasonOf(await token({ claims: { jti: '' } }))).toBe('INVALID_CLAIMS');
+      expect(await reasonOf(await token({ claims: { jti: 'x'.repeat(256) } }))).toBe('INVALID_CLAIMS');
+      expect(await reasonOf(await token({ claims: { jti: 42 } }))).toBe('INVALID_CLAIMS');
+    });
+
+    it('accepts a token without a jti from a provider configured with requireJti false', async () => {
+      const jwt = await token({ claims: { iss: OIDC_ISSUER, jti: undefined, exp: nowSeconds + 3600 } });
+      expect(expectOk(await verifier.verify(jwt))).toEqual({ provider: 'oidc', subject: SECRET_SUBJECT });
+      expectOk(await verifier.verify(jwt)); // nothing identifies it, so nothing can be remembered: its short life is the only guard
+    });
+
+    it('still remembers the jti of such a provider when the token carries one', async () => {
+      const jwt = await token({ claims: { iss: OIDC_ISSUER, exp: nowSeconds + 3600 } });
+      expectOk(await verifier.verify(jwt));
+      expect(await reasonOf(jwt)).toBe('TOKEN_REPLAYED');
+    });
+
+    it('refuses a token that lives longer than the provider allows (60 seconds by default), and one without iat', async () => {
+      expectOk(await verifier.verify(await token({ claims: { exp: nowSeconds + 60 } })));
+      expect(await reasonOf(await token({ claims: { exp: nowSeconds + 61 } }))).toBe('TOKEN_TOO_LONG_LIVED');
+      expect(await reasonOf(await token({ claims: { exp: nowSeconds + 3600 } }))).toBe('TOKEN_TOO_LONG_LIVED');
+      expect(await reasonOf(await token({ claims: { iat: undefined } }))).toBe('INVALID_CLAIMS');
+    });
+
+    it('applies the life of each provider: an hour for the OIDC one, not a second more', async () => {
+      expectOk(await verifier.verify(await token({ claims: { iss: OIDC_ISSUER, exp: nowSeconds + 3600 } })));
+      expect(await reasonOf(await token({ claims: { iss: OIDC_ISSUER, exp: nowSeconds + 3601 } }))).toBe('TOKEN_TOO_LONG_LIVED');
+      expect(await reasonOf(await token({ claims: { iss: OIDC_ISSUER, jti: undefined, iat: undefined } }))).toBe('INVALID_CLAIMS');
+    });
+
+    it('remembers nothing of a token it refused for another reason, so a corrected token is not blocked', async () => {
+      const store = new InMemoryUsedTokenStore(() => clock.now());
+      const keys = createLocalJWKSet({ keys: [es256.jwk] });
+      const strict = new JoseExternalTokenVerifier(PROVIDERS, clock, store, () => keys);
+      const jti = randomUUID();
+      expectErr(await strict.verify(await token({ claims: { jti, exp: nowSeconds + 3600 } })), AuthenticationFailedError); // too long-lived
+      expectErr(await strict.verify(await token({ key: stranger, kid: 'es', claims: { jti } })), AuthenticationFailedError); // bad signature
+      expect(store.size()).toBe(0);
+      expectOk(await strict.verify(await token({ claims: { jti } })));
+    });
+
+    it('keeps the entry until the token could no longer verify, clock tolerance included', async () => {
+      const claimed: Array<{ provider: string; expiresAt: Date }> = [];
+      const spy = { claim: (provider: string, _jti: string, expiresAt: Date) => (claimed.push({ provider, expiresAt }), Promise.resolve(true)) };
+      const keys = createLocalJWKSet({ keys: [es256.jwk] });
+      const recording = new JoseExternalTokenVerifier(PROVIDERS, clock, spy, () => keys);
+      expectOk(await recording.verify(await token()));
+      expect(claimed).toHaveLength(1);
+      expect(claimed[0]?.provider).toBe('google');
+      expect(claimed[0]?.expiresAt.getTime()).toBeGreaterThanOrEqual((nowSeconds + 60 + 5) * 1000);
+    });
+
+    it('does not accept a token on a guess: a store that cannot answer surfaces as a server error', async () => {
+      const broken = { claim: () => Promise.reject(new Error('the store is down')) };
+      const keys = createLocalJWKSet({ keys: [es256.jwk] });
+      await expect(new JoseExternalTokenVerifier(PROVIDERS, clock, broken, () => keys).verify(await token())).rejects.toThrow('the store is down');
+    });
+  });
+
   it('rejects alg none and HMAC algorithms, even with the issuer and audience of a provider', async () => {
     const unsecured = `${base64url({ alg: 'none' })}.${base64url({ iss: ISSUER, aud: 'tasuke-agent', sub: 's', exp: nowSeconds + 60 })}.`;
     expect(await reasonOf(unsecured)).toBe('ALGORITHM_NOT_ALLOWED');
@@ -138,7 +238,7 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
   });
 
   describe('when the key set of the provider cannot be used (the provider is unavailable, not the credential bad)', () => {
-    const failing = (error: Error) => new JoseExternalTokenVerifier(PROVIDERS, clock, () => () => Promise.reject(error));
+    const failing = (error: Error) => new JoseExternalTokenVerifier(PROVIDERS, clock, new InMemoryUsedTokenStore(), () => () => Promise.reject(error));
     const fetchError = new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 127.0.0.1:1') }); // what a refused connection or a DNS failure throws
     const notOk = new errors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response'); // a 5xx of the JWKS endpoint
     const notJson = new errors.JOSEError('Failed to parse the JSON Web Key Set HTTP response as JSON');
@@ -184,7 +284,7 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       await new Promise<void>((resolve) => server.close(() => resolve()));
     });
 
-    const remote = (uri: string) => new JoseExternalTokenVerifier([{ ...PROVIDERS[0], jwksUri: uri }], clock); // default key resolver: createRemoteJWKSet
+    const remote = (uri: string) => new JoseExternalTokenVerifier([{ ...PROVIDERS[0], jwksUri: uri }], clock, new InMemoryUsedTokenStore()); // default key resolver: createRemoteJWKSet
     const reasonFor = async (verifier: JoseExternalTokenVerifier) => expectErr(await verifier.verify(await token()), IdentityProviderUnavailableError).reason;
 
     it('reports a 5xx answer as JWKS_FETCH_FAILED', async () => {

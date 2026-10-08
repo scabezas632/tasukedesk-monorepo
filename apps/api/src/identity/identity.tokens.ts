@@ -22,3 +22,7 @@ export const AGENT_SESSION_REPOSITORY = Symbol('AgentSessionRepository');
 export const SESSION_TOKENS = Symbol('SessionTokens');
 /** `RateLimiter` of the refreshes of one session (key: the session id; `InMemoryRateLimiter`, per process). */
 export const SESSION_REFRESH_RATE_LIMITER = Symbol('SessionRefreshRateLimiter');
+/** The model of the provider tokens that were already accepted (`agent_used_tokens`, TTL by their expiry). */
+export const USED_TOKEN_MODEL = Symbol('UsedTokenModel');
+/** `MongoUsedTokenStore`: single use of the tokens of the agent identity providers (A8). */
+export const USED_TOKEN_STORE = Symbol('UsedTokenStore');

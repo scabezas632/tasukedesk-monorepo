@@ -26,11 +26,19 @@ const isSecureOrLocalUrl = (value: string): boolean => {
 };
 const secureUrl = z.string().max(2048).refine(isSecureOrLocalUrl);
 
+/** What a bridge token must be unless the provider says otherwise (A8): single use (it carries a `jti`, which the API remembers) and issued for at most a minute. */
+export const DEFAULT_MAX_TOKEN_AGE_SECONDS = 60;
+const MAX_CONFIGURABLE_TOKEN_AGE_SECONDS = 86_400;
+
 const providerSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
   issuer: secureUrl,
   jwksUri: secureUrl,
   audience: z.literal(AGENT_AUDIENCE),
+  /** Default true. `false` only for a provider whose tokens have no `jti` (an OIDC ID token, for example Google's): it then relies on `maxTokenAgeSeconds` alone. */
+  requireJti: z.boolean().optional(),
+  /** Default 60. The most a token may live (`exp - iat`); an OIDC ID token of about an hour is configured with 3600. A token without `iat` is refused. */
+  maxTokenAgeSeconds: z.number().int().min(1).max(MAX_CONFIGURABLE_TOKEN_AGE_SECONDS).optional(),
 });
 const providersSchema = z
   .array(providerSchema)
@@ -41,6 +49,11 @@ const PKCS8_PEM = /^-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PRI
 const keyIdSchema = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/);
 
 export type AgentIdentityProviderConfig = z.infer<typeof providerSchema>;
+
+/** The token rules of a provider with the defaults applied. */
+export function providerSettings(provider: AgentIdentityProviderConfig): { readonly requireJti: boolean; readonly maxTokenAgeSeconds: number } {
+  return { requireJti: provider.requireJti ?? true, maxTokenAgeSeconds: provider.maxTokenAgeSeconds ?? DEFAULT_MAX_TOKEN_AGE_SECONDS };
+}
 
 export interface AgentAuthConfig {
   /** Empty: the token exchange is disabled. */

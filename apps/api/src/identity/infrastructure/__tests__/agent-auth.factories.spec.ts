@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { InMemoryUsedTokenStore } from '../../../../test/in-memory/in-memory-used-token.store.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { createAgentTokens, createExternalTokenVerifier } from '../agent-auth.factories.js';
 import type { AgentAuthConfig } from '../config/agent-auth.config.js';
@@ -22,7 +23,7 @@ describe('agent authentication wiring', () => {
 
   it.each(configs)('builds the token service and the external verifier only for what is configured: %s', (_, config, expected) => {
     const tokens = createAgentTokens(config, clock, new FakeIdGenerator());
-    const verifier = createExternalTokenVerifier(config, clock);
+    const verifier = createExternalTokenVerifier(config, clock, new InMemoryUsedTokenStore());
     expect(tokens === undefined).toBe(!expected.tokens);
     expect(verifier === undefined).toBe(!expected.verifier);
     if (tokens !== undefined) expect(tokens).toBeInstanceOf(JoseAgentTokens);

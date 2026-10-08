@@ -1,4 +1,4 @@
-import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
 import { problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -23,6 +23,7 @@ import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persi
 import type { Connection } from 'mongoose';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -54,7 +55,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
 
   const externalToken = (claims: Record<string, unknown> = {}, key: CryptoKey = idpKey): Promise<string> => {
     const now = Math.floor(clock.now().getTime() / 1000);
-    return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
+    return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, jti: randomUUID(), iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
   };
   const exchange = (subjectToken: string) => http.post('/v1/auth/exchange').send({ subjectToken });
   const accessTokenOf = async (): Promise<string> => ((await exchange(await externalToken())).body as { accessToken: string }).accessToken;
@@ -72,7 +73,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
       imports: [IdentityModule],
       controllers: [AgentProbeController],
       agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, () => jwks),
+      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => jwks),
     });
     http = request(testApp.app.getHttpServer());
   });
@@ -267,7 +268,7 @@ describe('agent authentication when the identity provider is unreachable', () =>
     testApp = await createTestApp({
       clock,
       agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, () => () => Promise.reject(new TypeError('fetch failed'))),
+      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => () => Promise.reject(new TypeError('fetch failed'))),
     });
   });
   afterAll(async () => {
@@ -283,7 +284,7 @@ describe('agent authentication when the identity provider is unreachable', () =>
     for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
     const now = Math.floor(START.getTime() / 1000);
     const { privateKey } = await generateKeyPair('ES256');
-    const external = await new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60 }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(privateKey);
+    const external = await new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, jti: randomUUID(), iat: now, exp: now + 60 }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(privateKey);
 
     const res = await request(testApp.app.getHttpServer()).post('/v1/auth/exchange').send({ subjectToken: external }).expect(503);
 

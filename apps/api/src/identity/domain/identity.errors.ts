@@ -100,6 +100,9 @@ export type AuthenticationFailureReason =
   | 'UNKNOWN_KEY'
   | 'TOKEN_EXPIRED'
   | 'INVALID_CLAIMS'
+  // A8: the provider token's single use and short life, enforced by the API per provider.
+  | 'TOKEN_REPLAYED'
+  | 'TOKEN_TOO_LONG_LIVED'
   | 'INVALID_TOKEN'
   | 'AGENT_UNAVAILABLE'
   | 'KEY_REVOKED'

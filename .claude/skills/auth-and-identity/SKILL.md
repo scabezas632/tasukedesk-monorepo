@@ -140,8 +140,12 @@ login into a verified `ExternalIdentity { provider, subject, email }`.
   2. The logged-in product backend signs a JWT (`iss` = product, `aud` = `tasuke-agent`,
      `sub`, `email`, `jti`, `exp` ≤ 60 s) and redirects to the panel callback.
   3. Nuxt server checks `state` against its sealed cookie and sends the token to the API, which
-     verifies signature (product JWKS), issuer, audience and expiry. The API does NOT yet
-     store `jti` values nor cap the token lifetime: the product must issue <= 60 s tokens.
+     verifies signature (product JWKS), issuer, audience, expiry, `exp - iat` <= the provider's
+     `maxTokenAgeSeconds` (default 60; no `iat` is refused) and that the `jti` was not used before
+     (default `requireJti: true`; stored per provider in `agent_used_tokens`, unique `_id` + TTL on
+     the token's `exp` plus the clock tolerance; a replay is the generic 401, logged as
+     `TOKEN_REPLAYED`, on `/auth/exchange` and `/auth/sessions` alike). A provider whose tokens have
+     no `jti` (Google ID tokens) is configured `requireJti: false` with a larger max age.
   The handoff reaches the panel as an auto-submitting HTML form POST (OIDC `form_post`; fields
   `state`, `subject_token`), never a token in a query string. Full contract: docs/09. In local
   development and CI `tools/dev-idp` plays the product (dev/CI only; `apps/*` never depend on it).

@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, generateKeyPairSync } from 'node:crypto';
+import { createHash, createPrivateKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
 import { agentSessionSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -20,11 +20,13 @@ import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persi
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
 
 const ISSUER = 'https://accounts.example.test';
+const OIDC_ISSUER = 'https://oidc.example.test';
 const SUBJECT = 'external-subject-must-never-leak';
 const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
@@ -72,7 +74,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
 
   const externalToken = (claims: Record<string, unknown> = {}, key: CryptoKey = idpKey): Promise<string> => {
     const now = Math.floor(clock.now().getTime() / 1000);
-    return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
+    return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, jti: randomUUID(), iat: now, exp: now + 60, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(key);
   };
   const open = async (token?: string) => http.post('/v1/auth/sessions').send({ subjectToken: token ?? (await externalToken()) });
   /** Opens a session and checks what every later step relies on: 201 and the documented shape. */
@@ -93,6 +95,8 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     idpKey = pair.privateKey;
     const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] });
     const provider = { name: 'google', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
+    // An OIDC provider whose ID tokens have no jti and live an hour (A8): configured to say so.
+    const oidc = { name: 'oidc', issuer: OIDC_ISSUER, jwksUri: `${OIDC_ISSUER}/jwks`, audience: 'tasuke-agent', requireJti: false, maxTokenAgeSeconds: 3600 } as const;
     addressBudget = new InMemoryRateLimiter(clock, { limit: ADDRESS_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 });
     sessionBudget = new InMemoryRateLimiter(clock, { limit: REFRESH_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 });
     testApp = await createTestApp({
@@ -102,7 +106,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       controllers: [AgentProbeController],
       agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
       agentSession: { policy: { maxSeconds: MAX_SECONDS, idleSeconds: IDLE_SECONDS } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, () => jwks),
+      externalTokenVerifier: new JoseExternalTokenVerifier([provider, oidc], clock, lazyUsedTokenStore(() => testApp), () => jwks),
       exchangeAddressRateLimiter: addressBudget,
       sessionRefreshRateLimiter: sessionBudget,
     });
@@ -112,7 +116,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['agents', 'agent_sessions', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'agent_sessions', 'agent_used_tokens', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
     lines.length = 0;
@@ -192,6 +196,76 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     it('keeps the exchange as it was: an access token and no refresh token', async () => {
       const res = await http.post('/v1/auth/exchange').send({ subjectToken: await externalToken() }).expect(200);
       expect(res.body).toEqual({ accessToken: expect.any(String), tokenType: 'Bearer', expiresIn: 900 });
+    });
+  });
+
+  // A8: a provider token is a bearer credential. The API makes it work once and keeps its life short, per provider, on both doors.
+  describe('single use and short life of the provider token', () => {
+    const exchange = (token: string) => http.post('/v1/auth/exchange').send({ subjectToken: token });
+    const stored = async (): Promise<string> => JSON.stringify(await connection().collection('agent_used_tokens').find().toArray());
+
+    it('opens a session once with a token and refuses the same token again, as a replay, with the generic 401', async () => {
+      const jti = 'the-jti-of-this-test';
+      const token = await externalToken({ jti });
+      expect((await open(token)).status).toBe(201);
+      const replay = await open(token);
+      expect(replay.status).toBe(401);
+      expect(problemDetailsSchema.parse(replay.body)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+      expect(lines).toContain('session_open_failed reason=TOKEN_REPLAYED provider=google');
+      expect(await connection().collection('agent_sessions').countDocuments()).toBe(1);
+      expect([...lines, await stored(), JSON.stringify(replay.body)].join('\n')).not.toContain(jti);
+    });
+
+    it('exchanges a token once and refuses the same token again', async () => {
+      const token = await externalToken();
+      await exchange(token).expect(200);
+      expect((await exchange(token)).status).toBe(401);
+      expect(lines).toContain('token_exchange_failed reason=TOKEN_REPLAYED provider=google');
+    });
+
+    it('counts one use across both doors: a token exchanged cannot open a session, nor the other way round', async () => {
+      const first = await externalToken();
+      await exchange(first).expect(200);
+      expect((await open(first)).status).toBe(401);
+      const second = await externalToken();
+      expect((await open(second)).status).toBe(201);
+      await exchange(second).expect(401);
+    });
+
+    it('lets exactly one of two simultaneous presentations of a token through, on the shared store', async () => {
+      const token = await externalToken();
+      const results = await Promise.all([open(token), open(token), open(token)]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 401, 401]);
+      expect(await connection().collection('agent_sessions').countDocuments()).toBe(1);
+    });
+
+    it('refuses a token that lives longer than a minute, on both doors, and one without iat or jti', async () => {
+      const now = Math.floor(clock.now().getTime() / 1000);
+      const long = await externalToken({ exp: now + 61 });
+      expect((await open(long)).status).toBe(401);
+      expect(lines).toContain('session_open_failed reason=TOKEN_TOO_LONG_LIVED');
+      expect((await exchange(await externalToken({ exp: now + 3600 }))).status).toBe(401);
+      expect(lines).toContain('token_exchange_failed reason=TOKEN_TOO_LONG_LIVED');
+      expect((await open(await externalToken({ iat: undefined }))).status).toBe(401);
+      expect((await open(await externalToken({ jti: undefined }))).status).toBe(401);
+      expect(lines).toContain('session_open_failed reason=INVALID_CLAIMS');
+      expect(await connection().collection('agent_sessions').countDocuments()).toBe(0);
+    });
+
+    it('accepts, from a provider configured with requireJti false and an hour of life, a token without jti', async () => {
+      expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'oidc', subject: SUBJECT }));
+      const now = Math.floor(clock.now().getTime() / 1000);
+      const idToken = await externalToken({ iss: OIDC_ISSUER, jti: undefined, exp: now + 3600 });
+      expect((await open(idToken)).status).toBe(201);
+      expect((await open(idToken)).status).toBe(201); // nothing identifies it: its life is the only guard
+      expect((await open(await externalToken({ iss: OIDC_ISSUER, jti: undefined, exp: now + 3601 }))).status).toBe(401);
+    });
+
+    it('forgets a used token once it could no longer verify: the row has an expiry for the TTL index', async () => {
+      await open();
+      const rows = await connection().collection('agent_used_tokens').find().toArray();
+      expect(rows).toHaveLength(1);
+      expect((rows[0]?.['expiresAt'] as Date).getTime()).toBeGreaterThanOrEqual(clock.now().getTime() + 60_000);
     });
   });
 

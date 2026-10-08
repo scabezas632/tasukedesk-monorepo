@@ -16,11 +16,23 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
 
 ## Agentes: proveedores enchufables
 
-- **Google Workspace (objetivo):** OIDC con PKCE, restringido al dominio de la empresa.
+- **Google Workspace (objetivo):** OIDC con PKCE, restringido al dominio de la empresa. Sus ID tokens no llevan `jti` y viven cerca de una hora: se configura con `requireJti: false` y un
+  `maxTokenAgeSeconds` acorde (ver «Reglas del token por proveedor»).
 - **Usuarios del producto propio (inicio):** si el producto expone OIDC, se configura como
-  un segundo proveedor OIDC. Si no, se usa un traspaso firmado: el panel redirige al
+  un segundo proveedor OIDC. Si no, se usa un traspaso firmado (contrato más abajo): el panel redirige al
   producto, el producto firma un JWT de un solo uso (60 s, audiencia `tasuke-agent`) y
-  redirige de vuelta; la API valida firma, audiencia, expiración y que no se haya usado antes.
+  redirige de vuelta; la API valida firma, emisor, audiencia, expiración, que no viva más de lo que el proveedor permite y que su `jti` no se haya usado antes.
+- El agente debe existir, estar activo y tener la identidad vinculada en Tasuke Desk antes de
+  poder entrar; no hay autoaprovisionamiento. Lo crea un administrador de plataforma
+  (`PLATFORM_ADMIN`). Un agente puede tener varias identidades vinculadas, lo que permite
+  migrar al SSO de Workspace sin perder historial y luego desactivar el proveedor del producto.
+- Roles: membresía por producto (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) y marca global
+  `PLATFORM_ADMIN`, almacenadas en el agregado `Agent`; la pertenencia a equipos, en `Team`.
+  Ver ADR-0017.
+- Baja: **desactivar al agente** corta de inmediato el acceso por panel (revoca sus sesiones y su token deja de servir), por intercambio y por Slack
+  (por correo verificado), y siempre debe hacerse. Deshabilitar solo la identidad en el proveedor corta el intercambio de token y la
+  apertura de sesiones, pero **no** una sesión del panel ya abierta, que puede durar hasta 10 horas (ADR-0040).
+
 ### Contrato del traspaso del puente de usuarios
 
 Es lo que debe implementar un producto para ser proveedor de agentes sin exponer OIDC (y lo que imita `tools/dev-idp` en desarrollo y CI). El panel (BFF) y el producto
@@ -31,21 +43,27 @@ nunca se hablan servidor a servidor: el navegador del agente lleva el traspaso.
 2. **Sesión del producto.** El producto exige que el agente tenga sesión en él. Debe aceptar solo `redirect_uri` de una lista cerrada (la dirección del callback del panel de cada
    entorno): nunca reflejar una dirección arbitraria. Si no la reconoce, responde 400 y no firma nada.
 3. **Token.** El producto firma un JWT con asimetría (`ES256`, `RS256` o `EdDSA`; nunca `none` ni HMAC) con estas claims: `iss` (el emisor configurado en la API, exacto), `aud` =
-   `tasuke-agent`, `sub` (identificador estable del usuario en el producto, hasta 255 caracteres), `email`, `jti` (único por token), `iat` y `exp`, con `exp - iat` de **60 segundos
-   como máximo**. Publica sus claves públicas en un JWKS (`jwksUri`, con `kid`).
+   `tasuke-agent`, `sub` (identificador estable del usuario en el producto, hasta 255 caracteres), `email`, `jti` (único por token, hasta 255 caracteres), `iat` y `exp`, con `exp - iat` de
+   **60 segundos como máximo** (el valor por defecto de la API). Publica sus claves públicas en un JWKS (`jwksUri`, con `kid`).
 4. **Entrega por `form_post`.** El producto responde una página HTML con un formulario que se envía solo por `POST` a `redirect_uri` con dos campos, `state` y `subject_token`
    (el JWT), y un botón dentro de `<noscript>`. El token **no** viaja en la query string (acabaría en logs, cabeceras `Referer` y el historial). La página lleva
    `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y una CSP que limita `form-action` al origen del callback.
 5. **Callback del panel.** El BFF recibe el `POST`, exige que `state` coincida con el de su cookie (y la borra, de un solo uso), y envía `subject_token` a
-   `POST /v1/auth/sessions` (ADR-0040). La API verifica firma contra el JWKS del proveedor configurado, emisor, audiencia `tasuke-agent`, expiración y que exista `sub`; después
-   exige un agente activo con esa identidad vinculada (proveedor + `sub`).
+   `POST /v1/auth/sessions` (ADR-0040). La API verifica firma contra el JWKS del proveedor configurado, emisor, audiencia `tasuke-agent`, expiración, que exista `sub`, que
+   `exp - iat` no pase del máximo del proveedor y que el `jti` no se haya usado antes; después exige un agente activo con esa identidad vinculada (proveedor + `sub`).
 
-Lo que **hoy no comprueba la API** y es responsabilidad de cada parte: que `state` coincida (lo hace el BFF), que el `jti` no se haya usado antes y que la vida del token sea de 60 segundos
-como máximo (la API acepta cualquier `exp` futuro). Hasta que la API guarde los `jti` usados, un token robado dentro de su vida puede abrir una sesión: por eso el producto debe emitirlo
-con 60 segundos como máximo y entregarlo solo por el `POST` descrito. La API no lee `email` (la identidad es proveedor + `sub`).
+**Reglas del token por proveedor** (la API las hace cumplir; entrada de `AGENT_IDENTITY_PROVIDERS`):
 
-Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }`, y una entrada en la lista de
-proveedores del panel (nombre, etiqueta y `ssoUrl`).
+| Campo | Por defecto | Efecto |
+|---|---|---|
+| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por proveedor hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions` |
+| `maxTokenAgeSeconds` | `60` | Se rechaza el token cuando `exp - iat` lo supera, o cuando no lleva `iat` (razones en el log: `TOKEN_TOO_LONG_LIVED`, `INVALID_CLAIMS`). Entre 1 y 86400 |
+
+Un proveedor OIDC cuyos tokens no llevan `jti` (los ID tokens de Google) se configura con `"requireJti": false` y, por ejemplo, `"maxTokenAgeSeconds": 3600`: sin `jti` no hay nada que recordar, y
+su vida corta es la única defensa contra el reuso (si el token lleva `jti`, también se recuerda). Que `state` coincida lo comprueba el BFF; la API no lee `email` (la identidad es proveedor + `sub`).
+
+Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }` (más `requireJti` y `maxTokenAgeSeconds` si no
+son los valores por defecto), y una entrada en la lista de proveedores del panel (nombre, etiqueta y `ssoUrl`).
 
 ### Proveedor de desarrollo (`tools/dev-idp`)
 
@@ -82,17 +100,6 @@ el `sub` del administrador inicial y cualquier correo.
 Prueba de navegador (Playwright, un flujo completo: proveedor de desarrollo, panel, nombre del agente, cierre de sesión): una vez por máquina,
 `corepack pnpm --filter admin exec playwright install chromium`; después `corepack pnpm turbo run test:e2e --filter=admin`. La prueba levanta su propio MongoDB efímero, la API, el
 proveedor de desarrollo y el panel a partir de sus builds, sin tocar el `.env`. En CI el paso instala Chromium y no necesita secretos.
-
-- El agente debe existir, estar activo y tener la identidad vinculada en Tasuke Desk antes de
-  poder entrar; no hay autoaprovisionamiento. Lo crea un administrador de plataforma
-  (`PLATFORM_ADMIN`). Un agente puede tener varias identidades vinculadas, lo que permite
-  migrar al SSO de Workspace sin perder historial y luego desactivar el proveedor del producto.
-- Roles: membresía por producto (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) y marca global
-  `PLATFORM_ADMIN`, almacenadas en el agregado `Agent`; la pertenencia a equipos, en `Team`.
-  Ver ADR-0017.
-- Baja: **desactivar al agente** corta de inmediato el acceso por panel (revoca sus sesiones y su token deja de servir), por intercambio y por Slack
-  (por correo verificado), y siempre debe hacerse. Deshabilitar solo la identidad en el proveedor corta el intercambio de token y la
-  apertura de sesiones, pero **no** una sesión del panel ya abierta, que puede durar hasta 10 horas (ADR-0040).
 
 **Intercambio de tokens** (`POST /v1/auth/exchange`, ADR-0016): el token de un proveedor configurado se cambia por un token de
 agente de Tasuke de 15 minutos, sin refresh. Cuenta a sus llamadores (el presupuesto de cada identidad verificada y un freno por dirección que gasta una unidad

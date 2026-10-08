@@ -53,7 +53,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
@@ -75,6 +75,10 @@ import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { AgentSessionSchema } from './infrastructure/persistence/agent-session.schema.js';
 import type { AgentSessionDoc } from './infrastructure/persistence/agent-session.schema.js';
 import { MongoAgentSessionRepository } from './infrastructure/persistence/mongo-agent-session.repository.js';
+import { MongoUsedTokenStore } from './infrastructure/persistence/mongo-used-token.store.js';
+import { UsedTokenSchema } from './infrastructure/persistence/used-token.schema.js';
+import type { UsedTokenDoc } from './infrastructure/persistence/used-token.schema.js';
+import type { UsedTokenStore } from './application/ports/used-token.store.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
 
 /** Registers the payload contract of every identity event before the dispatcher starts (ADR-0021). */
@@ -182,10 +186,13 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock, ids: IdGenerator) => createAgentTokens(config, clock, ids),
       inject: [agentAuthConfig.KEY, CLOCK, ID_GENERATOR],
     },
+    // Single use of the provider tokens (A8): shared by every replica, forgotten by a TTL index once the token could no longer verify.
+    { provide: USED_TOKEN_MODEL, useFactory: (connection: Connection) => connection.model<UsedTokenDoc>('UsedToken', UsedTokenSchema), inject: [MONGO_CONNECTION] },
+    { provide: USED_TOKEN_STORE, useFactory: (model: Model<UsedTokenDoc>) => new MongoUsedTokenStore(model), inject: [USED_TOKEN_MODEL] },
     {
       provide: EXTERNAL_TOKEN_VERIFIER,
-      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock) => createExternalTokenVerifier(config, clock),
-      inject: [agentAuthConfig.KEY, CLOCK],
+      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock, usedTokens: UsedTokenStore) => createExternalTokenVerifier(config, clock, usedTokens),
+      inject: [agentAuthConfig.KEY, CLOCK, USED_TOKEN_STORE],
     },
     {
       provide: ExchangeAgentToken,

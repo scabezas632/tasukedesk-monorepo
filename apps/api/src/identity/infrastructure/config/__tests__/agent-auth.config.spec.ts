@@ -5,9 +5,10 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { AgentSession } from '../../../domain/agent-session.js';
-import { parseAgentAuthEnv } from '../agent-auth.config.js';
+import { DEFAULT_MAX_TOKEN_AGE_SECONDS, parseAgentAuthEnv, providerSettings } from '../agent-auth.config.js';
+import type { AgentIdentityProviderConfig } from '../agent-auth.config.js';
 
-const PROVIDER = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
+const PROVIDER: AgentIdentityProviderConfig = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
 const pemOf = (type: 'ed25519' | 'rsa'): string =>
   (type === 'rsa' ? generateKeyPairSync('rsa', { modulusLength: 2048 }) : generateKeyPairSync('ed25519')).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const PEM = pemOf('ed25519');
@@ -60,6 +61,38 @@ describe('parseAgentAuthEnv', () => {
     const error = failure({ ...env, ...KEY });
     expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
     expect(error.message).not.toMatch(/example\.test|tasuke-contact|Not A Slug|not json/);
+  });
+
+  describe('per provider token rules (A8): requireJti and maxTokenAgeSeconds', () => {
+    it('defaults to a single-use token (jti required) that lives at most 60 seconds', () => {
+      expect(DEFAULT_MAX_TOKEN_AGE_SECONDS).toBe(60);
+      expect(providerSettings(PROVIDER)).toEqual({ requireJti: true, maxTokenAgeSeconds: 60 });
+      const [parsed] = parseAgentAuthEnv({ ...providers(PROVIDER), ...KEY }).providers;
+      expect(providerSettings(parsed as AgentIdentityProviderConfig)).toEqual({ requireJti: true, maxTokenAgeSeconds: 60 });
+    });
+
+    it('lets a provider that issues ID tokens without a jti, valid for an hour, say so', () => {
+      const oidc = { ...PROVIDER, requireJti: false, maxTokenAgeSeconds: 3600 };
+      const [parsed] = parseAgentAuthEnv({ ...providers(oidc), ...KEY }).providers;
+      expect(providerSettings(parsed as AgentIdentityProviderConfig)).toEqual({ requireJti: false, maxTokenAgeSeconds: 3600 });
+    });
+
+    it('settles each setting on its own', () => {
+      expect(providerSettings({ ...PROVIDER, requireJti: false })).toEqual({ requireJti: false, maxTokenAgeSeconds: 60 });
+      expect(providerSettings({ ...PROVIDER, maxTokenAgeSeconds: 300 })).toEqual({ requireJti: true, maxTokenAgeSeconds: 300 });
+    });
+
+    it.each([
+      ['a jti flag that is not a boolean', { requireJti: 'no' }],
+      ['a max age of zero', { maxTokenAgeSeconds: 0 }],
+      ['a negative max age', { maxTokenAgeSeconds: -5 }],
+      ['a fractional max age', { maxTokenAgeSeconds: 1.5 }],
+      ['a max age over a day', { maxTokenAgeSeconds: 86_401 }],
+      ['a max age that is text', { maxTokenAgeSeconds: '60' }],
+    ])('fails the boot naming only the variable for %s', (_, extra) => {
+      const error = failure({ ...providers({ ...PROVIDER, ...extra }), ...KEY });
+      expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    });
   });
 
   it('allows http for a local provider only', () => {
