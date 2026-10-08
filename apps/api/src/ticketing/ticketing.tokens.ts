@@ -11,3 +11,5 @@ export const TICKET_NUMBER_SEQUENCE = Symbol('TicketNumberSequence');
 export const TICKET_LIST_READER = Symbol('TicketListReader');
 /** `OpenEscalationsReader`: the validator of golden rule 6. Phase 1 binds `NoOpenEscalations`; the escalations context replaces it in Phase 3. */
 export const OPEN_ESCALATIONS_READER = Symbol('OpenEscalationsReader');
+/** `TicketContactPresenceReader`: implements the contacts port `ContactTicketPresenceReader` (ADR-0032). Bound in contacts through `TicketStoreModule`. */
+export const TICKET_CONTACT_PRESENCE_READER = Symbol('TicketContactPresenceReader');

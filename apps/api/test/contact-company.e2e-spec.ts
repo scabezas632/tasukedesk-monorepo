@@ -84,6 +84,44 @@ describe('linking a contact to a company through the app: PUT /v1/products/:prod
     expect(await storedCompanyOf(CONTACT_BY_EMAIL)).toBeNull();
   });
 
+  // ADR-0032 (update): a product also knows a contact that has at least one ticket in it, however the ticket was opened (here by the product's backend, with an API key).
+  describe('a contact known by a ticket in the product', () => {
+    const openTicketFor = async (key: string, email: string): Promise<void> => {
+      await w.as(w.http.post('/v1/tickets'), w.service(key)).send({ body: 'Help with my invoice', requester: { email, displayName: 'Mail Only' } }).expect(201);
+    };
+
+    it('is linked to a company, and unlinked, by the PRODUCT_ADMIN of that product once the backend opened a ticket for them', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const acme = await company();
+      expect(w.problem(await link(admin, w.productA, CONTACT_BY_EMAIL, { companyId: acme }).expect(404)).code).toBe('CONTACT_NOT_FOUND'); // no ticket yet
+      await openTicketFor(w.serviceKeyA, 'mail.only@acme.example.com');
+      await link(admin, w.productA, CONTACT_BY_EMAIL, { companyId: acme }).expect(204);
+      expect(await storedCompanyOf(CONTACT_BY_EMAIL)).toBe(acme);
+      await link(admin, w.productA, CONTACT_BY_EMAIL, { companyId: null }).expect(204);
+      expect(await storedCompanyOf(CONTACT_BY_EMAIL)).toBeNull();
+    });
+
+    it('stays unknown to every other product: a ticket in A does not open the contact to the admin of B, nor a ticket in B to the admin of A', async () => {
+      const acme = await company();
+      await openTicketFor(w.serviceKeyB, 'mail.only@acme.example.com');
+      expect(w.problem(await link(await world.productAdminOf(w.productA), w.productA, CONTACT_BY_EMAIL, { companyId: acme }).expect(404)).code).toBe('CONTACT_NOT_FOUND');
+      await openTicketFor(w.serviceKeyA, 'mail.only@acme.example.com');
+      const adminB = await world.productAdminOf(w.productB);
+      expect(w.problem(await link(adminB, w.productA, CONTACT_BY_EMAIL, { companyId: acme }).expect(403)).code).toBe('CONTACT_ADMINISTRATION_NOT_ALLOWED');
+      await link(adminB, w.productB, CONTACT_BY_EMAIL, { companyId: acme }).expect(204); // B knows them by its own ticket
+      expect(await storedCompanyOf(CONTACT_BY_EMAIL)).toBe(acme);
+    });
+
+    it('still answers CONTACT_NOT_FOUND for a contact with no token of the product and no ticket in it, and reveals nothing of the tickets', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const acme = await company();
+      await openTicketFor(w.serviceKeyA, 'someone.else@acme.example.com'); // a ticket of ANOTHER contact
+      const res = await link(admin, w.productA, CONTACT_BY_EMAIL, { companyId: acme }).expect(404);
+      expect(w.problem(res).code).toBe('CONTACT_NOT_FOUND');
+      expect(JSON.stringify(res.body)).not.toMatch(/someone\.else|mail\.only/);
+    });
+  });
+
   it('answers 404 COMPANY_NOT_FOUND for a company that does not exist, and changes nothing', async () => {
     const admin = await world.productAdminOf(w.productA);
     expect(w.problem(await link(admin, w.productA, CONTACT_A, { companyId: UNKNOWN }).expect(404))).toMatchObject({ code: 'COMPANY_NOT_FOUND', status: 404 });

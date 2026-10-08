@@ -73,7 +73,7 @@
     "COMPANY_DOMAIN_TAKEN": "Another company already has that domain.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Only the product administrator can change the company of a customer.",
-    "CONTACT_NOT_FOUND": "This customer has not identified themselves with an account of this product yet (for example through the widget), so their company cannot be changed from here.",
+    "CONTACT_NOT_FOUND": "We could not find that customer in this product.",
     "INSUFFICIENT_ROLE": "You do not have the role needed to do this.",
     "SELF_ADMINISTRATION_NOT_ALLOWED": "You cannot change your own account: ask another platform administrator.",
     "AGENT_NOT_FOUND": "The agent no longer exists.",

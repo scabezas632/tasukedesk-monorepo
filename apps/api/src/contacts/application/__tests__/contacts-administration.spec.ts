@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-company.repository.js';
 import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-contact.repository.js';
+import { FakeContactTicketPresence } from '../../../../test/fakes/fake-contact-ticket-presence.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -44,6 +45,7 @@ describe('company and contact administration (docs/04)', () => {
   let createCompany: CreateCompany;
   let addDomain: AddCompanyDomain;
   let link: LinkContactToCompany;
+  let presence: FakeContactTicketPresence;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const seed = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
   const providers = new StaticFreeEmailProviders();
@@ -54,7 +56,8 @@ describe('company and contact administration (docs/04)', () => {
     const uow = new InMemoryUnitOfWork();
     createCompany = new CreateCompany(companies, new CompanyAdministrationPolicy(), uow, contexts);
     addDomain = new AddCompanyDomain(companies, providers, new CompanyAdministrationPolicy(), uow, contexts);
-    link = new LinkContactToCompany(contacts, companies, new ContactAdministrationPolicy(), uow, contexts);
+    presence = new FakeContactTicketPresence();
+    link = new LinkContactToCompany(contacts, companies, new ContactAdministrationPolicy(), uow, contexts, presence);
   });
 
   const aCompany = async (name = 'Acme', ...domains: string[]): Promise<string> => {
@@ -170,6 +173,39 @@ describe('company and contact administration (docs/04)', () => {
       expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId: contactId.toUpperCase(), companyId: companyId.toUpperCase() }));
       expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId: GHOST }), CompanyNotFoundError);
       expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId: 'not-a-uuid' }), CompanyNotFoundError);
+    });
+
+    // ADR-0032 (update): a product also knows a contact that has at least one ticket in it, whoever opened it (an API key, an e-mail), not only one a token of the product identified.
+    it('links a contact known only by a ticket in the product, and unlinks it', async () => {
+      const [contactId, companyId] = [await aContact('john@acme.example.com'), await aCompany()];
+      presence.add(contactId, PRODUCT);
+      expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId }));
+      expect((await contacts.findById(contactId)).unwrap().companyId).toBe(companyId);
+      expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId: null }));
+      expect((await contacts.findById(contactId)).unwrap().companyId).toBeNull();
+    });
+
+    it('asks the tickets only about the product the admin acts for, and only when the contact has no identity there', async () => {
+      const [byToken, byTicket, companyId] = [await aContact('jane@acme.example.com', PRODUCT), await aContact('john@acme.example.com'), await aCompany()];
+      presence.add(byTicket, PRODUCT);
+      expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId: byToken, companyId }));
+      expect(presence.asked).toEqual([]);
+      expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId: byTicket, companyId }));
+      expect(presence.asked).toEqual([{ contactId: byTicket, productId: PRODUCT }]);
+    });
+
+    it('does not take a ticket in ANOTHER product for knowing the contact', async () => {
+      const [contactId, companyId] = [await aContact('john@acme.example.com'), await aCompany()];
+      presence.add(contactId, OTHER_PRODUCT);
+      expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId }), ContactNotFoundError);
+      expect((await contacts.findById(contactId)).unwrap().companyId).toBeNull();
+    });
+
+    it('does not ask the tickets for a contact that does not exist, nor for an actor who may not administer', async () => {
+      const companyId = await aCompany();
+      expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId: GHOST, companyId }), ContactNotFoundError);
+      expectErr(await link.execute({ actor: agent(PRODUCT, 'SUPERVISOR'), productId: PRODUCT, contactId: GHOST, companyId }), ContactAdministrationNotAllowedError);
+      expect(presence.asked).toEqual([]);
     });
 
     it('answers "not found" for a contact that does not exist or that the product does not know, revealing nothing', async () => {

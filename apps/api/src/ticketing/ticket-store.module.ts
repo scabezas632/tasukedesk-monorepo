@@ -11,8 +11,9 @@ import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persisten
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
+import { TicketContactPresenceReader } from './infrastructure/ticket-contact-presence.reader.js';
 import { TicketTeamOwnershipReader } from './infrastructure/ticket-team-ownership.reader.js';
-import { TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER } from './ticketing.tokens.js';
+import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER } from './ticketing.tokens.js';
 
 /**
  * Registers the payload contract of every ticketing event before the dispatcher starts (ADR-0021). Here, and not in the module that
@@ -45,8 +46,10 @@ class TicketingEventRegistration implements OnModuleInit {
     },
     // Implements the products context's `TeamTicketOwnershipReader`: a help desk that owns tickets cannot change level.
     { provide: TICKET_TEAM_OWNERSHIP_READER, useFactory: (model: Model<TicketDoc>) => new TicketTeamOwnershipReader(model), inject: [TICKET_MODEL] },
+    // Implements the contacts context's `ContactTicketPresenceReader`: a product knows a contact that has a ticket in it (ADR-0032).
+    { provide: TICKET_CONTACT_PRESENCE_READER, useFactory: (model: Model<TicketDoc>) => new TicketContactPresenceReader(model), inject: [TICKET_MODEL] },
     TicketingEventRegistration,
   ],
-  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER],
+  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_CONTACT_PRESENCE_READER],
 })
 export class TicketStoreModule {}

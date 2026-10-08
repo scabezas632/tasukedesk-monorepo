@@ -11,6 +11,7 @@ import { ContactNotFoundError } from '../domain/contact.errors.js';
 import type { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, InvalidContactDataError } from '../domain/contact.errors.js';
 import type { ContactRepository } from '../domain/contact.repository.js';
 import type { ContactAdministrationPolicy } from './contact-administration.policy.js';
+import type { ContactTicketPresenceReader } from './ports/contact-ticket-presence.reader.js';
 import { loadCompany } from './load-company.js';
 import { loadContact } from './load-contact.js';
 
@@ -40,6 +41,8 @@ export class LinkContactToCompany {
     private readonly policy: ContactAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** A product also knows a contact that has a ticket in it (ADR-0032, updated). */
+    private readonly presence: ContactTicketPresenceReader,
   ) {}
 
   async execute(command: LinkContactToCompanyCommand): Promise<Result<void, LinkContactToCompanyError>> {
@@ -51,7 +54,8 @@ export class LinkContactToCompany {
       const loaded = await loadContact(this.contacts, command.contactId);
       if (loaded.isErr()) return loaded;
       const contact = loaded.unwrap();
-      if (!contact.isKnownIn(productId)) return Err(new ContactNotFoundError(contact.id));
+      // Known by a token of the product, or by a ticket in it (asked only when the token did not settle it).
+      if (!contact.isKnownIn(productId) && !(await this.presence.hasTicketIn(contact.id, productId))) return Err(new ContactNotFoundError(contact.id));
       let companyId: string | null = null;
       if (command.companyId !== null) {
         const company = await loadCompany(this.companies, command.companyId);

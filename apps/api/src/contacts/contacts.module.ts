@@ -15,6 +15,9 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { ProductsModule } from '../products/products.module.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { TICKET_CONTACT_PRESENCE_READER } from '../ticketing/ticketing.tokens.js';
+import type { ContactTicketPresenceReader } from './application/ports/contact-ticket-presence.reader.js';
 import { CUSTOMER_IDENTITY_DIRECTORY } from '../products/products.tokens.js';
 import { AddCompanyDomain } from './application/add-company-domain.js';
 import { CompanyAdministrationPolicy } from './application/company-administration.policy.js';
@@ -71,7 +74,7 @@ class ContactsEventRegistration implements OnModuleInit {
  * this one, which exports what it injects.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule],
   providers: [
     { provide: COMPANY_MODEL, useFactory: (connection: Connection) => connection.model<CompanyDoc>('Company', CompanySchema), inject: [MONGO_CONNECTION] },
     { provide: CONTACT_MODEL, useFactory: (connection: Connection) => connection.model<ContactDoc>('Contact', ContactSchema), inject: [MONGO_CONNECTION] },
@@ -119,9 +122,9 @@ class ContactsEventRegistration implements OnModuleInit {
     },
     {
       provide: LinkContactToCompany,
-      useFactory: (contacts: ContactRepository, companies: CompanyRepository, policy: ContactAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new LinkContactToCompany(contacts, companies, policy, uow, contexts),
-      inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, ContactAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (contacts: ContactRepository, companies: CompanyRepository, policy: ContactAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, presence: ContactTicketPresenceReader) =>
+        new LinkContactToCompany(contacts, companies, policy, uow, contexts, presence),
+      inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, ContactAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TICKET_CONTACT_PRESENCE_READER],
     },
     // What the ticketing context asks of this one (port in `ticketing/application/ports`): the contact an API caller names.
     { provide: TICKET_CONTACT_DIRECTORY, useFactory: (resolve: ResolveContact, contacts: ContactRepository) => new ContactsDirectory(resolve, contacts), inject: [ResolveContact, CONTACT_REPOSITORY] },
