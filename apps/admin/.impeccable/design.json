@@ -1,0 +1,187 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-08T00:00:00Z",
+  "title": "Design System: Tasuke Desk admin panel",
+  "extensions": {
+    "colorMeta": {
+      "rail": { "role": "primary", "displayName": "Rail Navy", "canonical": "#1e3a8a", "tonalRamp": ["oklch(15.0% 0.138 265.5)", "oklch(26.4% 0.138 265.5)", "oklch(37.9% 0.138 265.5)", "oklch(49.3% 0.138 265.5)", "oklch(60.7% 0.138 265.5)", "oklch(72.1% 0.138 265.5)", "oklch(83.6% 0.138 265.5)", "oklch(95.0% 0.138 265.5)"] },
+      "action": { "role": "primary", "displayName": "Action Navy", "canonical": "#1e3a8a", "tonalRamp": ["oklch(15.0% 0.138 265.5)", "oklch(26.4% 0.138 265.5)", "oklch(37.9% 0.138 265.5)", "oklch(49.3% 0.138 265.5)", "oklch(60.7% 0.138 265.5)", "oklch(72.1% 0.138 265.5)", "oklch(83.6% 0.138 265.5)", "oklch(95.0% 0.138 265.5)"] },
+      "action-hover": { "role": "primary", "displayName": "Pressed Navy", "canonical": "#172e6e", "tonalRamp": ["oklch(15.0% 0.115 265.4)", "oklch(26.4% 0.115 265.4)", "oklch(37.9% 0.115 265.4)", "oklch(49.3% 0.115 265.4)", "oklch(60.7% 0.115 265.4)", "oklch(72.1% 0.115 265.4)", "oklch(83.6% 0.115 265.4)", "oklch(95.0% 0.115 265.4)"] },
+      "triage-urgent": { "role": "secondary", "displayName": "Urgent Red (URG, priority only)", "canonical": "#d92d20", "tonalRamp": ["oklch(15.0% 0.16 29.5)", "oklch(26.4% 0.16 29.5)", "oklch(37.9% 0.16 29.5)", "oklch(49.3% 0.16 29.5)", "oklch(60.7% 0.16 29.5)", "oklch(72.1% 0.16 29.5)", "oklch(83.6% 0.16 29.5)", "oklch(95.0% 0.16 29.5)"] },
+      "triage-high": { "role": "secondary", "displayName": "Coral (ALTA, priority only)", "canonical": "#ff7d61", "tonalRamp": ["oklch(15.0% 0.16 33.5)", "oklch(26.4% 0.16 33.5)", "oklch(37.9% 0.16 33.5)", "oklch(49.3% 0.16 33.5)", "oklch(60.7% 0.16 33.5)", "oklch(72.1% 0.16 33.5)", "oklch(83.6% 0.16 33.5)", "oklch(95.0% 0.16 33.5)"] },
+      "triage-normal": { "role": "secondary", "displayName": "Amber (NORM, priority only)", "canonical": "#fbbf24", "tonalRamp": ["oklch(15.0% 0.16 84.4)", "oklch(26.4% 0.16 84.4)", "oklch(37.9% 0.16 84.4)", "oklch(49.3% 0.16 84.4)", "oklch(60.7% 0.16 84.4)", "oklch(72.1% 0.16 84.4)", "oklch(83.6% 0.16 84.4)", "oklch(95.0% 0.16 84.4)"] },
+      "triage-low": { "role": "secondary", "displayName": "Signal Blue (BAJA, priority only)", "canonical": "#3b82f6", "tonalRamp": ["oklch(15.0% 0.16 259.8)", "oklch(26.4% 0.16 259.8)", "oklch(37.9% 0.16 259.8)", "oklch(49.3% 0.16 259.8)", "oklch(60.7% 0.16 259.8)", "oklch(72.1% 0.16 259.8)", "oklch(83.6% 0.16 259.8)", "oklch(95.0% 0.16 259.8)"] },
+      "note-bg": { "role": "tertiary", "displayName": "Warm Note Grey", "canonical": "#efeae3", "tonalRamp": ["oklch(15.0% 0.011 76.6)", "oklch(26.4% 0.011 76.6)", "oklch(37.9% 0.011 76.6)", "oklch(49.3% 0.011 76.6)", "oklch(60.7% 0.011 76.6)", "oklch(72.1% 0.011 76.6)", "oklch(83.6% 0.011 76.6)", "oklch(95.0% 0.011 76.6)"] },
+      "note-line": { "role": "tertiary", "displayName": "Note Line", "canonical": "#7a6e60", "tonalRamp": ["oklch(15.0% 0.026 71.5)", "oklch(26.4% 0.026 71.5)", "oklch(37.9% 0.026 71.5)", "oklch(49.3% 0.026 71.5)", "oklch(60.7% 0.026 71.5)", "oklch(72.1% 0.026 71.5)", "oklch(83.6% 0.026 71.5)", "oklch(95.0% 0.026 71.5)"] },
+      "ground": { "role": "neutral", "displayName": "Cool Ground", "canonical": "#edf1f7", "tonalRamp": ["oklch(15.0% 0.009 258.3)", "oklch(26.4% 0.009 258.3)", "oklch(37.9% 0.009 258.3)", "oklch(49.3% 0.009 258.3)", "oklch(60.7% 0.009 258.3)", "oklch(72.1% 0.009 258.3)", "oklch(83.6% 0.009 258.3)", "oklch(95.0% 0.009 258.3)"] },
+      "surface": { "role": "neutral", "displayName": "Surface White", "canonical": "#ffffff" },
+      "surface-sunken": { "role": "neutral", "displayName": "Sunken", "canonical": "#f5f7fb" },
+      "selected": { "role": "neutral", "displayName": "Selected Row", "canonical": "#e6edf9" },
+      "line": { "role": "neutral", "displayName": "Line", "canonical": "#d5dce8", "tonalRamp": ["oklch(15.0% 0.018 261.3)", "oklch(26.4% 0.018 261.3)", "oklch(37.9% 0.018 261.3)", "oklch(49.3% 0.018 261.3)", "oklch(60.7% 0.018 261.3)", "oklch(72.1% 0.018 261.3)", "oklch(83.6% 0.018 261.3)", "oklch(95.0% 0.018 261.3)"] },
+      "line-strong": { "role": "neutral", "displayName": "Line Strong (control edge)", "canonical": "#76839a", "tonalRamp": ["oklch(15.0% 0.038 261.9)", "oklch(26.4% 0.038 261.9)", "oklch(37.9% 0.038 261.9)", "oklch(49.3% 0.038 261.9)", "oklch(60.7% 0.038 261.9)", "oklch(72.1% 0.038 261.9)", "oklch(83.6% 0.038 261.9)", "oklch(95.0% 0.038 261.9)"] },
+      "ink": { "role": "neutral", "displayName": "Graphite Ink", "canonical": "#111827", "tonalRamp": ["oklch(15.0% 0.032 264.7)", "oklch(26.4% 0.032 264.7)", "oklch(37.9% 0.032 264.7)", "oklch(49.3% 0.032 264.7)", "oklch(60.7% 0.032 264.7)", "oklch(72.1% 0.032 264.7)", "oklch(83.6% 0.032 264.7)", "oklch(95.0% 0.032 264.7)"] },
+      "ink-muted": { "role": "neutral", "displayName": "Muted Ink", "canonical": "#4b5563", "tonalRamp": ["oklch(15.0% 0.026 256.8)", "oklch(26.4% 0.026 256.8)", "oklch(37.9% 0.026 256.8)", "oklch(49.3% 0.026 256.8)", "oklch(60.7% 0.026 256.8)", "oklch(72.1% 0.026 256.8)", "oklch(83.6% 0.026 256.8)", "oklch(95.0% 0.026 256.8)"] },
+      "blocked-bg": { "role": "neutral", "displayName": "Blocked", "canonical": "#f3f4f6" },
+      "scrim": { "role": "neutral", "displayName": "Scrim", "canonical": "rgb(17 24 39 / 0.5)" }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Page titles (h1)." },
+      "title": { "displayName": "Title", "purpose": "Section, dialog and state titles (h2)." },
+      "body": { "displayName": "Body", "purpose": "All running text, tabular figures; message and note bodies capped at 70ch." },
+      "label": { "displayName": "Label", "purpose": "Field labels, hints, chips, toggletip text, compact selects." },
+      "label-caps": { "displayName": "Label caps", "purpose": "Uppercase functional term labels only: table headers, dt facts, rail section headings, message visibility, the note notice." },
+      "band-code": { "displayName": "Band code", "purpose": "Priority code in the triage band (URG/ALTA/NORM/BAJA)." },
+      "band-wait": { "displayName": "Band wait", "purpose": "Time since the last message in the triage band." }
+    },
+    "patterns": [
+      { "name": "hatch", "value": "repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch-ink) 5px 6px)", "purpose": "Laid over --blocked-bg or the surface for blocked buttons, error states, invalid fields, error toasts, absent workflow steps, archived tags and the conflict head." },
+      { "name": "note-edge", "value": "repeating-linear-gradient(135deg, var(--note-line) 0 2px, transparent 2px 6px)", "purpose": "The 12 px hatched leading strip of an internal note." },
+      { "name": "changed-row-edge", "value": "repeating-linear-gradient(135deg, var(--color-ink) 0 2px, transparent 2px 4px) no-repeat left / 6px 100%", "purpose": "The striped leading edge of a changed row in the workflow compare grid." }
+    ],
+    "shadows": [
+      { "name": "shadow-pop", "value": "0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)", "purpose": "Only for layers above the page: dialog, floating menu, product switcher, toasts." },
+      { "name": "selected-row", "value": "inset 0 0 0 2px var(--color-action)", "purpose": "The selected inbox row, on --color-selected. An outline, not a lift." }
+    ],
+    "focus": [
+      { "name": "focus-ring", "value": "outline: 3px solid var(--color-focus); outline-offset: 2px", "purpose": "Every :focus-visible element." },
+      { "name": "focus-on-rail", "value": "outline-color: var(--color-focus-on-rail)", "purpose": "On the navy rail, where the navy ring would vanish." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "The single easing curve." },
+      { "name": "motion-quick", "value": "150ms", "purpose": "Button background and the triage band's in-place repaint." },
+      { "name": "motion-pane", "value": "180ms", "purpose": "Pane and toast opacity plus 0.5rem translate." },
+      { "name": "reduced-motion", "value": "transition: none; animation: none", "purpose": "Applied globally under prefers-reduced-motion: reduce." }
+    ],
+    "sizes": [
+      { "name": "tap", "value": "2.75rem", "purpose": "Minimum touch target (44 px); 32 px only for quiet actions in dense desktop tables; never under 24 px." },
+      { "name": "rail-width", "value": "13rem", "purpose": "Desktop navy rail." },
+      { "name": "detail-width", "value": "28.75rem", "purpose": "Ticket detail pane beside the list." },
+      { "name": "band-width", "value": "4rem", "purpose": "Triage band." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "max-width: 47.99rem", "purpose": "Configuration tables reflow into labelled blocks; filters take the full row." },
+      { "name": "drawer", "value": "max-width: 63.99rem", "purpose": "The rail becomes a top bar with a drawer." },
+      { "name": "split", "value": "min-width: 80rem", "purpose": "Detail pane beside the list; below it the detail replaces the list." },
+      { "name": "verified-widths", "value": "390px, 320px", "purpose": "Phone and reflow widths the shipped build is screenshotted and tested at." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Action Button",
+      "kind": "button",
+      "refersTo": "button-action",
+      "description": "The main move of a view: navy fill, white text.",
+      "html": "<button class=\"ds-btn ds-btn-action\" type=\"button\">Tomar ticket</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.5rem 1rem; font-family: var(--font-ui); font-weight: 600; line-height: 1.25; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; } .ds-btn-action { background: var(--color-action); color: var(--color-action-ink); } .ds-btn-action:hover { background: var(--color-action-hover); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Parallel moves such as workflow transitions: white with navy border and text.",
+      "html": "<button class=\"ds-btn2\" type=\"button\">En progreso</button>",
+      "css": ".ds-btn2 { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1rem; font-family: var(--font-ui); font-weight: 600; background: var(--color-surface); color: var(--color-action); border: 1px solid var(--color-action); border-radius: 6px; cursor: pointer; } .ds-btn2:hover { background: var(--color-surface-sunken); } .ds-btn2:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Blocked Button",
+      "kind": "button",
+      "refersTo": "button-blocked",
+      "description": "A move the API refused: hatched, dashed edge, the reason in words, not pressable.",
+      "html": "<button class=\"ds-btn-blocked\" type=\"button\" aria-disabled=\"true\"><span>Resuelto</span><span class=\"ds-btn-blocked__reason\">Tiene derivaciones abiertas</span></button>",
+      "css": ".ds-btn-blocked { display: inline-flex; flex-direction: column; align-items: center; gap: 0.25rem; min-height: 2.75rem; padding: 0.5rem 1rem; font-family: var(--font-ui); font-weight: 600; color: var(--color-ink); background: var(--hatch), var(--blocked-bg); border: 1px dashed var(--color-line-strong); border-radius: 6px; cursor: not-allowed; } .ds-btn-blocked__reason { font-size: 0.75rem; font-weight: 500; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, 1 px control edge; an error is a 2 px edge, the hatch and a sentence.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field__label\" for=\"ds-f\">Asunto</label><input id=\"ds-f\" class=\"ds-field__control\" value=\"Facturación caída\"></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 0.25rem; font-family: var(--font-ui); } .ds-field__label { font-size: 0.8125rem; font-weight: 600; color: var(--color-ink); } .ds-field__control { min-height: 2.75rem; padding: 0.5rem 0.75rem; font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-line-strong); border-radius: 6px; } .ds-field__control:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; } .ds-field__control[aria-invalid='true'] { border-width: 2px; background: var(--hatch), var(--color-surface); }"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "button-rail",
+      "description": "The navy shell: white items, 20% white for the current page, white focus ring.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail__item ds-rail__item--current\" href=\"#\" aria-current=\"page\">Bandeja</a><a class=\"ds-rail__item\" href=\"#\">Asignados a mí</a><p class=\"ds-rail__heading\">Producto</p><a class=\"ds-rail__item\" href=\"#\">Equipos</a></nav>",
+      "css": ".ds-rail { display: grid; gap: 0.25rem; width: 13rem; padding: 0.75rem; background: var(--color-rail); font-family: var(--font-ui); } .ds-rail__item { display: flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 0.75rem; color: var(--color-rail-ink); font-weight: 600; text-decoration: none; border-radius: 6px; } .ds-rail__item:hover { background: var(--color-rail-hover); } .ds-rail__item--current { background: var(--color-rail-current); } .ds-rail__item:focus-visible { outline: 3px solid var(--color-focus-on-rail); outline-offset: 2px; } .ds-rail__heading { margin: 0.75rem 0.75rem 0.25rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-rail-muted); }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A small fact in a list, with an action named for what it does to this chip.",
+      "html": "<ul class=\"ds-chips\"><li class=\"ds-chip\"><span>acme.test</span><button class=\"ds-chip__action\" type=\"button\" aria-label=\"Quitar el dominio acme.test\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12 M18 6L6 18\"/></svg></button></li></ul>",
+      "css": ".ds-chips { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; } .ds-chip { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.75rem; padding-inline-start: 0.5rem; font-family: var(--font-ui); font-size: 0.8125rem; color: var(--color-ink); background: var(--color-surface-sunken); border: 1px solid var(--color-line); border-radius: 4px; } .ds-chip__action { display: grid; place-items: center; min-width: 1.75rem; min-height: 1.75rem; padding: 0; color: var(--color-ink-muted); background: transparent; border: 0; border-radius: 4px; cursor: pointer; } .ds-chip__action:hover { color: var(--color-ink); background: var(--color-line); } .ds-chip__action:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Triage Band",
+      "kind": "custom",
+      "refersTo": "band-urgent",
+      "description": "Signature: priority code over waiting time at the leading edge of a row; the only saturated color in it.",
+      "html": "<div class=\"ds-bands\"><div class=\"ds-band ds-band--urgent\"><span class=\"ds-band__code\">URG</span><span class=\"ds-band__wait\">11M</span></div><div class=\"ds-band ds-band--high\"><span class=\"ds-band__code\">ALTA</span><span class=\"ds-band__wait\">46M</span></div><div class=\"ds-band ds-band--normal\"><span class=\"ds-band__code\">NORM</span><span class=\"ds-band__wait\">3H</span></div><div class=\"ds-band ds-band--low\"><span class=\"ds-band__code\">BAJA</span><span class=\"ds-band__wait\">2D</span></div></div>",
+      "css": ".ds-bands { display: grid; gap: 1px; } .ds-band { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 4rem; min-height: 3.25rem; padding: 0.25rem; font-family: var(--font-band); font-variant-numeric: tabular-nums lining-nums; text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.05; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-band__code { font-size: 1.25rem; font-weight: 700; } .ds-band__wait { font-size: 0.9375rem; font-weight: 500; } .ds-band--urgent { background: var(--triage-urgent); color: var(--triage-urgent-ink); } .ds-band--high { background: var(--triage-high); color: var(--triage-high-ink); } .ds-band--normal { background: var(--triage-normal); color: var(--triage-normal-ink); } .ds-band--low { background: var(--triage-low); color: var(--triage-low-ink); }"
+    },
+    {
+      "name": "Internal Note",
+      "kind": "card",
+      "refersTo": "internal-note",
+      "description": "The only surface for private content: warm grey, dashed border, hatched edge, the notice in words.",
+      "html": "<article class=\"ds-note\"><header class=\"ds-note__head\"><b>Nota interna</b><span class=\"ds-note__notice\">No sale al cliente</span></header><p class=\"ds-note__body\">Ya lo vimos con infraestructura.</p></article>",
+      "css": ".ds-note { position: relative; padding: 0.75rem 1rem 0.75rem 1.75rem; font-family: var(--font-ui); background: var(--note-bg); color: var(--note-ink); border: 1px dashed var(--note-line); border-radius: 4px; } .ds-note::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 0.75rem; background: repeating-linear-gradient(135deg, var(--note-line) 0 2px, transparent 2px 6px); } .ds-note__head { display: flex; gap: 0.75rem; align-items: baseline; margin-bottom: 0.5rem; font-size: 0.8125rem; } .ds-note__notice { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; } .ds-note__body { margin: 0; max-inline-size: 70ch; }"
+    },
+    {
+      "name": "Discard Stamp",
+      "kind": "custom",
+      "refersTo": "discard-stamp",
+      "description": "A discarded ticket stays visible, stamped with reason and restore deadline.",
+      "html": "<div class=\"ds-stamp\"><span class=\"ds-stamp__mark\">Descartado</span><span>Spam</span><time>Restaurable hasta el 7 nov 2026</time></div>",
+      "css": ".ds-stamp { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; padding: 0.25rem 0.75rem; font-family: var(--font-ui); font-size: 0.8125rem; color: var(--color-ink); background: var(--blocked-bg); border: 2px double var(--color-ink); border-radius: 4px; } .ds-stamp__mark { font-family: var(--font-band); font-size: 1.0625rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Error State",
+      "kind": "card",
+      "refersTo": "button-blocked",
+      "description": "Loading, empty and error in one voice; an error is a sentence on the hatch, never color alone.",
+      "html": "<div class=\"ds-state ds-state--error\" role=\"alert\"><p class=\"ds-state__text\">No se pudo cargar la bandeja. Inténtalo de nuevo.</p></div>",
+      "css": ".ds-state { display: grid; gap: 0.5rem; max-inline-size: 36rem; padding: 1.5rem 1rem; font-family: var(--font-ui); } .ds-state__text { margin: 0; color: var(--color-ink-muted); } .ds-state--error { background: var(--hatch), var(--blocked-bg); border: 1px dashed var(--color-line-strong); border-radius: 6px; } .ds-state--error .ds-state__text { color: var(--color-ink); font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Mesa de triage",
+    "overview": "The panel reads like an emergency triage desk (wristband, referral slip, waiting board), in Operate mode (direction seed `ecdf1777`). Every ticket wears its priority and waiting time as a band at its leading edge, so urgency is scanned before anything is read. It refuses the category default of a grey list with pastel status pills, where priority is one more column.\n\nThe world is a committed navy rail as the shell, a cool tinted ground, white work surfaces and graphite ink. Saturated color is rationed: the four-step triage scale exists only for priority, and navy outside the rail means \"this can be pressed\". Density is that of an all-day work tool: tables with 8 px / 12 px cell padding, a 15 px body, and no decorative motion. Private content and refusals are told apart by pattern and words, never by color alone. Triage is a grammar here, not a hospital costume: no medical iconography.",
+    "keyCharacteristics": [
+      "A 64 px triage band (code + wait) at the leading edge of every inbox row and of the ticket header; the only saturated color in a row.",
+      "A 208 px navy rail on desktop; a navy top bar with a drawer below 64rem.",
+      "Flat white surfaces on a cool ground, divided by 1 px lines; one shadow, only for what floats.",
+      "A hatch plus words for every refused, blocked, absent or erroneous state.",
+      "Public Sans for the interface; Barlow Condensed caps with tabular figures only for band codes, times and the discard stamp."
+    ],
+    "rules": [
+      { "name": "The Triage-Only Rule", "body": "The four triage colors mark priority and nothing else: never a button, a status, a chart series or an ornament. They appear only in the triage band.", "section": "colors" },
+      { "name": "The Pressable Navy Rule", "body": "Outside the rail, navy means \"press me\". Nothing non-interactive is drawn in action navy.", "section": "colors" },
+      { "name": "The One Palette Rule", "body": "A color is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or color function in a component `<style>` or stylesheet under `app/` other than tokens.css. A new color is a new token, not a literal.", "section": "colors" },
+      { "name": "The Band Face Rule", "body": "Barlow Condensed is for the band and the discard stamp only. Headings and body stay in Public Sans.", "section": "typography" },
+      { "name": "The Pop-Only Rule", "body": "One shadow exists, and only what floats over the page wears it. Selection is an inset outline, not a lift.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do take every color, size, space, radius, shadow and duration from `tokens.css` through `var(--…)`; add a token there when one is missing.",
+      "Do reuse a `Ui*` component before writing a raw `<button>`, `<input>`, `<select>`, dialog, menu or chip.",
+      "Do give every new `Ui*` component a catalog section: its id in `components/design/sections.ts`, its `design.sections.<id>` copy in both locales, and its section in `pages/_design.vue` (`test/design.spec.ts` lists the same ids).",
+      "Do say every refused, blocked, absent or failed state with the hatch and a sentence, as `UiButton` blocked, `UiState` error, the input error and the workflow grid do.",
+      "Do keep targets at 44 px (`--tap`); 32 px is allowed only for quiet actions in dense desktop tables, and nothing goes under 24 px.",
+      "Do keep the 3 px focus ring with 2 px offset in action navy, and white on the rail.",
+      "Do keep the panel usable at 320 px wide and complete from the keyboard."
+    ],
+    "donts": [
+      "Don't write a hex or color function outside `app/assets/css/tokens.css`; the lint fails.",
+      "Don't use a triage color for anything but priority: not a button, a status, a tag or an accent.",
+      "Don't use action navy on anything that cannot be pressed (outside the rail shell).",
+      "Don't tell states apart by color alone; private content, refusals and differences carry a pattern and words.",
+      "Don't add shadows to rows, cards or panels that sit on the page; Pop is for floating layers only.",
+      "Don't open help text on hover; use the `UiFieldHelp` toggletip.",
+      "Don't use Barlow Condensed outside the band and the discard stamp, or add medical iconography.",
+      "Don't animate anything for attention."
+    ]
+  }
+}
