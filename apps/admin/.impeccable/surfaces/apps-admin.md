@@ -72,6 +72,19 @@ DESIGN.md, and every shipping raster carrying its provenance
 - Conflict renders without color (from the exposure record): blocked transitions, 409 publish
   conflicts and other refusals carry a hatch pattern and text, never color alone.
 
+## Adaptations from the direction contract
+Where the shipped panel differs from FIRST VIEWPORT above, and why. Each one is a decision, not an omission.
+- **No counts in the rail.** The contract lists Inbox, Assigned to me, Unassigned and Discarded "with counts".
+  The API has no count endpoint and the rail does not invent one (`AppRail.vue`); counting the loaded page would
+  show a wrong number as soon as there is a second page. Revisit when the API exposes counts.
+- **Status and topic live under number and contact, not in their own columns.** The contract names a column per
+  field. With the ~460 px detail pane open, the inbox table is narrow, and two more columns would squeeze the
+  subject/excerpt (the text the agent reads to decide) into one truncated line. So the status sits under the
+  ticket number and the topic under the contact, and the status category is added only when its name differs
+  from the status name. Status and topic are still shown on every row, just not as sortable columns.
+- **Default inbox order is priority, then the longest time since last activity.** It is a stand-in for the
+  SLA ordering the triage thesis implies. It is replaced by SLA ordering when SLA exists (Phase 4).
+
 ## Unresolved decisions
 - Dark theme: not in 8c (scene: office daylight, long desktop sessions; revisit with user demand).
 - Analytics surfaces (Phase 4) and in-panel notifications (Phase 2) will extend this world, not replace it.
