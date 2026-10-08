@@ -92,7 +92,7 @@ const { t } = useI18n();
 }
 
 .col-people {
-  width: 11rem;
+  width: 12rem;
 }
 
 .col-assignee {

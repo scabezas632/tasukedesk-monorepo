@@ -39,6 +39,27 @@ test.describe('the inbox', () => {
     });
   });
 
+  // The company is triage data: it must be readable in the list while a ticket is open beside it, not cut with an ellipsis while the subject has room to spare.
+  test('keeps the company of the customer readable in every row while the detail is open beside the list', async ({ page }) => {
+    const company = 'Construcciones y Servicios Industriales Acme Limitada';
+    const world = await seedWorkspace({ companyName: company });
+    const first = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    const second = await world.openTicket({ body: 'Quisiera cambiar el logo de mi cuenta cuando pueda', subject: 'Cambiar el logo' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    await row(page, first.number).getByRole('link', { name: first.number }).click();
+    await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(first.number);
+    for (const ticket of [first, second]) {
+      const contact = row(page, ticket.number).locator('[data-part="contact"]');
+      await expect(contact).toHaveText(`Jane Customer · ${company}`);
+      const clipped = await contact.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
+      expect(clipped, `${ticket.number}: the company is cut`).toBe(false);
+    }
+    // the subject keeps a readable share of the row
+    const subject = await row(page, first.number).locator('[data-part="subject"]').boundingBox();
+    expect(subject?.width ?? 0).toBeGreaterThan(200);
+  });
+
   test('narrows the list with filters that live in the address, and finds a ticket by its exact number', async ({ page }) => {
     const { world, urgent, normal, low } = await worldWithThreeTickets();
     await signIn(page, world.agent);

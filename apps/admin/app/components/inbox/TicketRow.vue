@@ -206,6 +206,14 @@ const contact = computed(() => (company.value === undefined ? props.item.contact
   white-space: nowrap;
 }
 
+/* In the table the company is triage data: it wraps instead of being cut, and the subject is the column that gives way. (On a phone the three lines of a ticket stay three.) */
+@media (min-width: 48rem) {
+  .row__contact {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .row__topic {
   display: block;
   color: var(--color-ink-muted);
