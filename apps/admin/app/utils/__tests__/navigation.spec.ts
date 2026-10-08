@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navigation, pickProduct, searchProducts, VIEWS } from '../navigation';
+import { entitledEntries, navigation, pickProduct, searchProducts, VIEWS } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
 const P1 = 'p1';
@@ -12,28 +12,39 @@ describe('the views of the queue', () => {
   });
 });
 
-describe('the navigation by role', () => {
-  it('gives every agent the queue and nothing else', () => {
-    expect(navigation(me(), P1)).toEqual({ product: null, platform: null });
+describe('the entries a role is entitled to', () => {
+  it('give every agent the queue and nothing else', () => {
+    expect(entitledEntries(me(), P1)).toEqual({ product: [], platform: [] });
   });
 
-  it('gives the product section to the admin of THIS product only', () => {
+  it('give the product entries to the admin of THIS product only', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
-    expect(navigation(admin, P1).product).toBeNull();
-    expect(navigation(admin, P2).product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
+    expect(entitledEntries(admin, P1).product).toEqual([]);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
   });
 
-  it('gives the platform section to the platform admin, whatever the product', () => {
-    expect(navigation(me({ platformAdmin: true }), P1).platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'companies']);
+  it('give the platform entries to the platform admin, whatever the product', () => {
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'companies']);
   });
 
-  it('does not mistake a supervisor for an admin', () => {
-    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product).toBeNull();
+  it('do not mistake a supervisor for an admin', () => {
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product).toEqual([]);
+  });
+});
+
+describe('the navigation by role', () => {
+  const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
+
+  it('shows no entry for a screen that does not exist yet, so no section either', () => {
+    expect(navigation(everything, P1)).toEqual({ product: null, platform: null });
   });
 
-  it('marks the entries whose screens are not built yet as unavailable, never as links', () => {
-    const { product, platform } = navigation(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect([...(product ?? []), ...(platform ?? [])].every((item) => item.available === false)).toBe(true);
+  it('shows an entry once its screen exists, and only to those entitled to it', () => {
+    const built = new Set(['teams', 'agents']);
+    const nav = navigation(everything, P1, built);
+    expect(nav.product?.map((item) => item.id)).toEqual(['teams']);
+    expect(nav.platform?.map((item) => item.id)).toEqual(['agents']);
+    expect(navigation(me(), P1, built)).toEqual({ product: null, platform: null });
   });
 });
 

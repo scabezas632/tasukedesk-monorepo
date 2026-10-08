@@ -8,7 +8,7 @@ const mountRail = (props: Record<string, unknown>) => mount(AppRail, { props: pr
 
 const products = [{ id: 'p1', name: 'iBuilder', prefix: 'IBU' }];
 const base = { products, productId: 'p1', view: 'inbox' as const, agentName: 'Ada Agent', navigation: { product: null, platform: null } };
-const item = (id: string, labelKey: string) => ({ id, labelKey, available: false });
+const item = (id: string, labelKey: string, to: string) => ({ id, labelKey, to });
 
 describe('the rail', () => {
   it('is the navigation landmark, with the four views of the queue as links', () => {
@@ -30,20 +30,30 @@ describe('the rail', () => {
     expect(wrapper.find('[data-part="count"]').exists()).toBe(false);
   });
 
-  it('shows the product section only when the navigation has one, entries that are not built yet as plain text', () => {
-    expect(mountRail(base).text()).not.toContain('Producto');
-    const wrapper = mountRail({ ...base, navigation: { product: [item('teams', 'shell.product.teams')], platform: null } });
-    expect(wrapper.get('[data-part="product-section"]').text()).toContain('Producto');
-    expect(wrapper.get('[data-part="product-section"]').find('a').exists()).toBe(false);
-    expect(wrapper.get('[data-part="product-section"] li').attributes('aria-disabled')).toBe('true');
-    expect(wrapper.get('[data-part="product-section"] li').text()).toContain('Equipos');
-    expect(wrapper.get('[data-part="product-section"] li').text()).toContain('Pronto');
+  it('shows no Product or Platform section when there is no screen to go to', () => {
+    const text = mountRail(base).text();
+    expect(text).not.toContain('Producto');
+    expect(text).not.toContain('Plataforma');
+    expect(text).not.toContain('Pronto');
+  });
+
+  it('shows the product section, with links, when the navigation has entries', () => {
+    const wrapper = mountRail({ ...base, navigation: { product: [item('teams', 'shell.product.teams', '/product/teams')], platform: null } });
+    const section = wrapper.get('[data-part="product-section"]');
+    expect(section.text()).toContain('Producto');
+    expect(section.get('a').attributes('href')).toBe('/product/teams');
+    expect(section.get('a').text()).toBe('Equipos');
   });
 
   it('shows the platform section only when the navigation has one', () => {
-    const wrapper = mountRail({ ...base, navigation: { product: null, platform: [item('agents', 'shell.platform.agents')] } });
-    expect(wrapper.get('[data-part="platform-section"]').text()).toContain('Plataforma');
+    const wrapper = mountRail({ ...base, navigation: { product: null, platform: [item('agents', 'shell.platform.agents', '/platform/agents')] } });
     expect(wrapper.get('[data-part="platform-section"]').text()).toContain('Agentes');
+  });
+
+  it('is visibly a switcher when there is more than one product', () => {
+    const wrapper = mountRail({ ...base, products: [...products, { id: 'p2', name: 'Alfa', prefix: 'ALF' }] });
+    expect(wrapper.get('[data-part="trigger"]').text()).toContain('Cambiar');
+    expect(wrapper.find('[data-part="trigger"] svg').exists()).toBe(true);
   });
 
   it('says who is signed in and lets them sign out or change language', async () => {

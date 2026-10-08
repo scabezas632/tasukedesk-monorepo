@@ -7,7 +7,7 @@ import type { IconName } from '../ui/UiIcon.vue';
 import ProductSwitcher from './ProductSwitcher.vue';
 
 /**
- * The navy rail: the product in use, the views of the queue, then the sections that depend on role. A screen that is not built yet is named as plain text with "soon" and is never a link.
+ * The navy rail: the product in use, the views of the queue, then the sections that depend on role. A section appears only with entries whose screens exist.
  * It carries no counts: the API has no count to give, and the rail does not invent one.
  */
 defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: { product: NavItem[] | null; platform: NavItem[] | null } }>();
@@ -55,10 +55,13 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           <li
             v-for="item in navigation.product"
             :key="item.id"
-            class="rail__item rail__item--soon"
-            aria-disabled="true"
           >
-            <span>{{ t(item.labelKey) }}</span> <span class="rail__soon">{{ t('shell.soon') }}</span>
+            <NuxtLink
+              class="rail__link"
+              :to="item.to"
+            >
+              <span>{{ t(item.labelKey) }}</span>
+            </NuxtLink>
           </li>
         </ul>
       </section>
@@ -73,10 +76,13 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           <li
             v-for="item in navigation.platform"
             :key="item.id"
-            class="rail__item rail__item--soon"
-            aria-disabled="true"
           >
-            <span>{{ t(item.labelKey) }}</span> <span class="rail__soon">{{ t('shell.soon') }}</span>
+            <NuxtLink
+              class="rail__link"
+              :to="item.to"
+            >
+              <span>{{ t(item.labelKey) }}</span>
+            </NuxtLink>
           </li>
         </ul>
       </section>
@@ -142,7 +148,6 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 }
 
 .rail__link,
-.rail__item,
 .rail__logout {
   display: flex;
   align-items: center;
@@ -172,18 +177,6 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-rail-muted);
-}
-
-.rail__item--soon {
-  justify-content: space-between;
-  color: var(--color-rail-muted);
-}
-
-.rail__soon {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .rail__foot {

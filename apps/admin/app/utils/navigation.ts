@@ -8,19 +8,31 @@ export const isView = (value: unknown): value is View => typeof value === 'strin
 export interface NavItem {
   readonly id: string;
   readonly labelKey: string;
-  /** False while the screen is not built: the rail names it, as plain text, and does not link to a page that is not there. */
-  readonly available: boolean;
+  readonly to: string;
 }
 
-const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, available: false }));
+/** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set();
 
-/** The sections that depend on role. The queue is for everyone; the API still decides what each screen may do (the UI hides what the API forbids). */
-export function navigation(me: AgentMe, productId: string | undefined): { readonly product: NavItem[] | null; readonly platform: NavItem[] | null } {
+const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id}` }));
+
+/** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
+export function entitledEntries(me: AgentMe, productId: string | undefined): { readonly product: NavItem[]; readonly platform: NavItem[] } {
   const administersProduct = productId !== undefined && me.memberships.some((membership) => membership.productId === productId && membership.role === 'PRODUCT_ADMIN');
   return {
-    product: administersProduct ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity']) : null,
-    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'companies']) : null,
+    product: administersProduct ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity']) : [],
+    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'companies']) : [],
   };
+}
+
+/** The sections of the rail that depend on role: only entries that are entitled AND built, and a section with none is not shown. */
+export function navigation(me: AgentMe, productId: string | undefined, built: ReadonlySet<string> = BUILT_ENTRIES): { readonly product: NavItem[] | null; readonly platform: NavItem[] | null } {
+  const entitled = entitledEntries(me, productId);
+  const shown = (list: NavItem[]): NavItem[] | null => {
+    const available = list.filter((item) => built.has(item.id));
+    return available.length === 0 ? null : available;
+  };
+  return { product: shown(entitled.product), platform: shown(entitled.platform) };
 }
 
 export interface ProductRef {

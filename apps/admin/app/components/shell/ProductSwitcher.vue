@@ -56,7 +56,12 @@ function choose(id: string): void {
         :aria-label="t('shell.switcher.label', { product: current?.name ?? '' })"
         @click="toggle"
       >
+        <UiIcon
+          name="swap"
+          :size="16"
+        />
         <span class="switcher__name">{{ current?.name }}</span>
+        <span class="switcher__change">{{ t('shell.switcher.change') }}</span>
         <UiIcon
           name="chevron-down"
           :size="16"
@@ -131,6 +136,13 @@ function choose(id: string): void {
   border: 1px solid rgb(255 255 255 / 0.35);
   border-radius: var(--radius-md);
   cursor: pointer;
+}
+
+.switcher__change {
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-rail-muted);
 }
 
 .switcher__name {
