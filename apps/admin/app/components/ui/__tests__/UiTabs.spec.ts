@@ -34,6 +34,21 @@ describe('the tabs', () => {
     await wrapper.findAll('[role="tab"]')[0]!.trigger('keydown', { key: 'End' });
     await wrapper.findAll('[role="tab"]')[0]!.trigger('keydown', { key: 'Home' });
     expect(wrapper.emitted('update:modelValue')).toEqual([['b'], ['c'], ['c'], ['a']]);
+    expect(document.activeElement).toBe(wrapper.findAll('[role="tab"]')[0]!.element);
+    wrapper.unmount();
+  });
+
+  it('can still be reached by the keyboard when the model matches no tab: the first one takes the focus', () => {
+    const wrapper = make('gone');
+    expect(wrapper.findAll('[role="tab"]').map((b) => b.attributes('tabindex'))).toEqual(['0', '-1', '-1']);
+    wrapper.unmount();
+  });
+
+  it('gives every instance ids of its own', () => {
+    const Both = { components: { UiTabs }, setup: () => ({ tabs }), template: '<div><UiTabs :tabs="tabs" model-value="a" label="Uno" /><UiTabs :tabs="tabs" model-value="a" label="Dos" /></div>' };
+    const wrapper = mount(Both, { attachTo: document.body });
+    const ids = wrapper.findAll('[role="tab"]').map((b) => b.attributes('id'));
+    expect(new Set(ids).size).toBe(ids.length);
     wrapper.unmount();
   });
 });

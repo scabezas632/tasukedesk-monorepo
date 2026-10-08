@@ -2,7 +2,10 @@
 import UiIcon from './UiIcon.vue';
 import { onMounted, useId, useTemplateRef, watch } from 'vue';
 
-/** A modal dialog on the native element: it traps focus, Escape asks to close, and the page behind stays still. The parent owns `open`. */
+/**
+ * A modal dialog on the native element: it traps focus, Escape asks to close, and the page behind stays still. The parent owns `open`. When the browser closes the dialog by itself
+ * (a repeated Escape, a form with method=dialog) the native `close` event asks the parent to close it too, so that it can be opened again.
+ */
 const props = defineProps<{ open: boolean; title: string }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
@@ -26,6 +29,7 @@ watch(() => props.open, sync);
     class="dialog"
     :aria-labelledby="`${id}-title`"
     @cancel.prevent="emit('close')"
+    @close="props.open && emit('close')"
   >
     <div class="dialog__head">
       <h2 :id="`${id}-title`">

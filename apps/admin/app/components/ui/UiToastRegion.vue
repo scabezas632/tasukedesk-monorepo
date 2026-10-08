@@ -2,15 +2,12 @@
 import UiIcon from './UiIcon.vue';
 import { dismissToast, toasts } from '../../utils/toasts';
 
-/** Where the toasts appear: polite for what worked, assertive for what failed. */
+/** Where the toasts appear. Each one carries its own live role (status for what worked, alert for what failed), so the container is not a live region: nesting them reads twice. */
 const { t } = useI18n();
 </script>
 
 <template>
-  <div
-    class="toasts"
-    aria-live="polite"
-  >
+  <div class="toasts">
     <TransitionGroup name="toast">
       <div
         v-for="toast in toasts"

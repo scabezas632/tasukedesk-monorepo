@@ -1,7 +1,12 @@
 <script setup lang="ts">
+import { computed, useId } from 'vue';
+
 /** Tabs with automatic activation: the arrow keys move the selection (wrapping), Home and End jump, and only the selected tab is in the tab order. */
 const props = defineProps<{ tabs: ReadonlyArray<{ id: string; label: string }>; modelValue: string; label: string }>();
 const emit = defineEmits<{ 'update:modelValue': [id: string] }>();
+const uid = useId();
+/** The tab that takes the focus: the selected one, or the first when the model matches none, so the keyboard can always reach the list. */
+const tabbable = computed(() => (props.tabs.some((tab) => tab.id === props.modelValue) ? props.modelValue : props.tabs[0]?.id));
 
 function onKey(event: KeyboardEvent, index: number): void {
   const last = props.tabs.length - 1;
@@ -23,13 +28,13 @@ function onKey(event: KeyboardEvent, index: number): void {
   >
     <button
       v-for="(tab, index) in tabs"
-      :id="`tab-${tab.id}`"
+      :id="`${uid}-tab-${tab.id}`"
       :key="tab.id"
       class="tabs__tab"
       type="button"
       role="tab"
       :aria-selected="tab.id === modelValue ? 'true' : 'false'"
-      :tabindex="tab.id === modelValue ? 0 : -1"
+      :tabindex="tab.id === tabbable ? 0 : -1"
       @click="emit('update:modelValue', tab.id)"
       @keydown="onKey($event, index)"
     >
