@@ -24,7 +24,7 @@ export class ProductAgentsController {
 
   /**
    * The agents that hold a role in the product, newest first, a page at a time: id, display name and whether they are active, nothing else. Any agent with a role in THIS
-   * product; 403 `INSUFFICIENT_ROLE` to anybody else (a platform admin without a role included) before it is known whether the product exists.
+   * product; 403 `PRODUCT_ADMINISTRATION_NOT_ALLOWED` to anybody else (a platform admin without a role included) before it is known whether the product exists.
    */
   @Get(':productId/agents')
   @UseGuards(AgentAuthGuard)

@@ -224,11 +224,10 @@ describe('companies through the app: /v1/companies', () => {
     // ADR-0036, ADR-0038: any agent that holds a role in some product reads the registry; an agent with no role is refused before the store is asked.
     it('refuses an agent that holds no role anywhere (403), before it is known whether the company exists', async () => {
       const id = await aCompany('Acme');
-      for (const who of [await world.agentWithoutRole()]) {
-        expect(w.problem(await list(who).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
-        expect(w.problem(await read(who, id).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
-        expect((await read(who, UNKNOWN).expect(403)).status).toBe(403);
-      }
+      const who = await world.agentWithoutRole();
+      expect(w.problem(await list(who).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await read(who, id).expect(403)).code).toBe('COMPANY_ADMINISTRATION_NOT_ALLOWED');
+      expect((await read(who, UNKNOWN).expect(403)).status).toBe(403);
     });
 
     it('lets an agent with any role in any product list and read the companies, as a platform admin does (ADR-0038)', async () => {

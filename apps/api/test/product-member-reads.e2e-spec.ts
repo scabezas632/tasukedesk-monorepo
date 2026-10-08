@@ -120,16 +120,23 @@ describe('reading the configuration of a product as a member: /v1/products/:prod
       ]) {
         expect(w.problem(await get(who, path).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
       }
-      expect(w.problem(await get(who, `/v1/products/${w.productA}/agents`).expect(403)).code).toBe('INSUFFICIENT_ROLE');
-      expect(w.problem(await get(who, `/v1/products/${UNKNOWN}/agents`).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+      expect(w.problem(await get(who, `/v1/products/${w.productA}/agents`).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+      expect(w.problem(await get(who, `/v1/products/${UNKNOWN}/agents`).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     }
+  });
+
+  it('refuses a non-member of the product with ONE code on every read, the agents directory included', async () => {
+    const outsider = w.agent(w.bob);
+    const codes = new Set<string>();
+    for (const path of [`/v1/products/${w.productA}/statuses`, `/v1/products/${w.productA}/agents`]) codes.add(w.problem(await get(outsider, path).expect(403)).code as string);
+    expect([...codes]).toEqual(['PRODUCT_ADMINISTRATION_NOT_ALLOWED']);
   });
 
   it('refuses the platform mark without a role (403): it gives no access to the configuration of a product (ADR-0017)', async () => {
     for (const path of [`/v1/products/${w.productA}/statuses`, `/v1/products/${w.productA}/topics`, `/v1/products/${w.productA}/teams`, `/v1/products/${w.productA}/workflow-versions`]) {
       expect(w.problem(await get(world.owner, path).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     }
-    expect(w.problem(await get(world.owner, `/v1/products/${w.productA}/agents`).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+    expect(w.problem(await get(world.owner, `/v1/products/${w.productA}/agents`).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
   });
 
   it('refuses a customer token (401): it is not an agent', async () => {

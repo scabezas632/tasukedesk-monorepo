@@ -2,16 +2,8 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
 
-/**
- * ADR-0017: the actor lacks the role the action needs (PLATFORM_ADMIN creates products, PRODUCT_ADMIN of that product
- * runs its teams). The products context has its own error so that it never imports the identity domain.
- */
-export class ProductAdministrationNotAllowedError extends DomainError {
-  readonly code = 'PRODUCT_ADMINISTRATION_NOT_ALLOWED';
-  constructor(readonly required: 'PLATFORM_ADMIN' | 'PRODUCT_ADMIN' | 'PRODUCT_MEMBER') {
-    super(`This action requires ${required}`);
-  }
-}
+// The error of "not allowed on this product" is the kernel's, shared with the identity context (one code for clients); re-exported so the products context keeps importing it from here.
+export { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 
 export class ProductNotFoundError extends DomainError {
   readonly code = 'PRODUCT_NOT_FOUND';

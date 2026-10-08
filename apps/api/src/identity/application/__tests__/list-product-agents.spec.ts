@@ -7,8 +7,10 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { encodeIdCursor } from '../../../shared/application/page-query.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
+import { ProductMemberReadPolicy } from '../../../shared/kernel/product-member-read.policy.js';
 import { Agent } from '../../domain/agent.js';
-import { InsufficientRoleError, InvalidListQueryError } from '../../domain/identity.errors.js';
+import { InvalidListQueryError } from '../../domain/identity.errors.js';
 import { ListProductAgents } from '../list-product-agents.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
@@ -35,7 +37,7 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
   beforeEach(() => {
     repository = new InMemoryAgentRepository();
     reader = new InMemoryAgentReader(repository);
-    list = new ListProductAgents(reader);
+    list = new ListProductAgents(reader, new ProductMemberReadPolicy());
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   });
   const seed = async (name: string, ...roles: Array<[string, ProductRole]>): Promise<string> => {
@@ -63,13 +65,13 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
     ])('refuses %s, before the store is asked', async (_, actor) => {
       await seed('Ada', [PRODUCT, 'AGENT']);
       const asked = vi.spyOn(reader, 'page');
-      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), InsufficientRoleError).required).toBe('AGENT');
+      expect(expectErr(await list.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
       expect(asked).not.toHaveBeenCalled();
     });
 
     it('refuses the same way a product that does not exist or is not an id: it is no oracle for outsiders', async () => {
       const outsider = memberOf(OTHER, 'AGENT');
-      for (const productId of ['00000000-0000-7000-8000-0000000000ee', 'ada@example.test']) expectErr(await list.execute({ actor: outsider, productId }), InsufficientRoleError);
+      for (const productId of ['00000000-0000-7000-8000-0000000000ee', 'ada@example.test']) expectErr(await list.execute({ actor: outsider, productId }), ProductAdministrationNotAllowedError);
     });
   });
 

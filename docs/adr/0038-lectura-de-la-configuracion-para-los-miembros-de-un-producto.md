@@ -35,7 +35,7 @@ estado, tema, equipo o persona hay detrás de un id, así que la bandeja no se p
 - Nueva ruta `GET /v1/products/{productId}/agents`, para todo agente con un rol **en ese producto**: lista los agentes que tienen un rol en él con solo `id`,
   `displayName` y `active` (nunca correo, identidades, roles ni marca de plataforma). Se listan también los desactivados, marcados como inactivos: los
   tickets que atendieron siguen nombrándolos. Páginas por cursor sobre el id, el más nuevo primero; la consulta es estricta (`limit`, `cursor`).
-- Quien no es miembro recibe 403 `INSUFFICIENT_ROLE` antes de que se sepa si el producto existe.
+- Quien no es miembro recibe 403 `PRODUCT_ADMINISTRATION_NOT_ALLOWED` (el mismo código que toda lectura de configuración de un producto) antes de que se sepa si el producto existe. La política (`ProductMemberReadPolicy`) y el error viven en el kernel compartido, porque identidad no puede importar el contexto de productos; el contexto de productos los reexporta.
 - `GET /v1/agents` y `GET /v1/agents/{id}` **no cambian** (ADR-0036): siguen siendo la vista completa de los administradores.
 
 ### 4. Dónde se decide

@@ -1,10 +1,11 @@
 import { pageBounds, pageOf } from '../../shared/application/page-query.js';
-import { roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
+import type { ProductMemberReadPolicy } from '../../shared/kernel/product-member-read.policy.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { InsufficientRoleError, InvalidListQueryError } from '../domain/identity.errors.js';
+import { InvalidListQueryError } from '../domain/identity.errors.js';
 import type { AgentReader } from './ports/agent.reader.js';
 
 export interface ListProductAgentsQuery {
@@ -30,22 +31,25 @@ export interface ProductAgentPage {
   readonly nextCursor: string | null;
 }
 
-export type ListProductAgentsError = InsufficientRoleError | InvalidListQueryError;
+export type ListProductAgentsError = ProductAdministrationNotAllowedError | InvalidListQueryError;
 
 /**
  * The agents that hold a role in a product, as any member of that product reads them (ADR-0038, extending ADR-0036): a reduced directory (id, display name, active) so that the
  * panel can put a name on the ids of the tickets, the teams and the messages. The administrators' view of an agent (`GET /v1/agents`) is untouched. The caller must hold a
- * role in THIS product: the platform mark alone grants nothing (ADR-0017), a role elsewhere neither, and the check comes before anything is read so a product that does not
- * exist is no oracle for outsiders. Deactivated agents are listed, marked inactive: the tickets they worked still name them. The pages are keyset pages on the id. It writes
+ * role in THIS product (`ProductMemberReadPolicy`, the rule of every read of a product's configuration, refused with the same `PRODUCT_ADMINISTRATION_NOT_ALLOWED`): the platform
+ * mark alone grants nothing (ADR-0017), a role elsewhere neither, and the check comes before anything is read so a product that does not exist is no oracle for outsiders. Deactivated agents are listed, marked inactive: the tickets they worked still name them. The pages are keyset pages on the id. It writes
  * nothing and reads no personal data: the store hands over the whole `AgentRow` (never the e-mail) and this keeps three fields of it.
  */
 export class ListProductAgents {
-  constructor(private readonly reader: AgentReader) {}
+  constructor(
+    private readonly reader: AgentReader,
+    private readonly policy: ProductMemberReadPolicy,
+  ) {}
 
   async execute(query: ListProductAgentsQuery): Promise<Result<ProductAgentPage, ListProductAgentsError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
-    const member = query.actor.type === 'AGENT' && roleIn(query.actor, productId).isSome();
-    if (!member) return Err(new InsufficientRoleError('AGENT'));
+    const allowed = this.policy.check(query.actor, productId);
+    if (allowed.isErr()) return allowed;
     const bounds = pageBounds(query);
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
 

@@ -29,6 +29,7 @@ import { GrantProductRole } from './application/grant-product-role.js';
 import { LinkAgentIdentity } from './application/link-agent-identity.js';
 import { ListAgents } from './application/list-agents.js';
 import { ListProductAgents } from './application/list-product-agents.js';
+import { ProductMemberReadPolicy } from '../shared/kernel/product-member-read.policy.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
 import type { AgentReader } from './application/ports/agent.reader.js';
 import type { ContactProfileReader } from './application/ports/contact-profile.reader.js';
@@ -112,7 +113,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole] as 
     },
     // The read side of the agents: the list and the detail of the platform admins (the policy of each use case decides who reads).
     { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
-    { provide: ListProductAgents, useFactory: (reader: AgentReader) => new ListProductAgents(reader), inject: [AGENT_READER] },
+    { provide: ProductMemberReadPolicy, useFactory: () => new ProductMemberReadPolicy() },
+    { provide: ListProductAgents, useFactory: (reader: AgentReader, policy: ProductMemberReadPolicy) => new ListProductAgents(reader, policy), inject: [AGENT_READER, ProductMemberReadPolicy] },
     {
       provide: ListAgents,
       useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new ListAgents(reader, policy),
