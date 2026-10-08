@@ -1,0 +1,193 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import es from '../../../../i18n/locales/es.json';
+import { toasts } from '../../../utils/toasts';
+import WorkflowEditor from '../WorkflowEditor.vue';
+import { SOLVED_CHECK, lookup, makeStore, refusal, statuses, teams, transition, v1, version } from './fixtures';
+
+async function open(published = [structuredClone(v1)]) {
+  const made = makeStore(published);
+  await made.store.load();
+  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup }, attachTo: document.body });
+  return { ...made, wrapper };
+}
+type Wrapper = Awaited<ReturnType<typeof open>>['wrapper'];
+const statusCard = (wrapper: Wrapper, id: string) => wrapper.get(`li[data-status="${id}"]`);
+const edge = (wrapper: Wrapper, key: string) => wrapper.get(`li[data-edge="${key}"]`);
+const dialogOf = (wrapper: Wrapper) => wrapper.get('dialog');
+const publishButton = (wrapper: Wrapper) => wrapper.get('[data-part="publish"]');
+afterEach(() => {
+  document.body.innerHTML = '';
+  toasts.value = [];
+});
+
+describe('the steps of the workflow, status by status', () => {
+  it('lists the statuses by category with the steps that leave each one, the archived status hidden while nothing leaves it', async () => {
+    const { wrapper } = await open();
+    expect(wrapper.findAll('section[data-category] h2').map((h) => h.text())).toEqual(['Nuevo', 'Abierto', 'Esperando al cliente', 'Resuelto', 'Cerrado']);
+    expect(wrapper.findAll('[data-part="status-name"]').map((n) => n.text())).toEqual(['Nuevo', 'En progreso', 'Esperando cliente', 'Resuelto', 'Cerrado']);
+    expect(statusCard(wrapper, 'prog').findAll('[data-part="target"]').map((t) => t.text())).toEqual(['Hacia Esperando cliente', 'Hacia Resuelto']);
+    expect(statusCard(wrapper, 'closed').text()).toContain(es.config.workflow.editor.noSteps);
+    expect(wrapper.find('li[data-status="old"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says who can take each step and what must hold, and marks the status where a customer reopens a ticket', async () => {
+    const { wrapper } = await open([version(1, [transition('new', 'prog', { conditions: { minimumRole: 'SUPERVISOR', assigneeOnly: true, teamIds: ['t1', 't2'] } }), transition('prog', 'done', SOLVED_CHECK)])]);
+    const facts = edge(wrapper, 'new>prog').get('ul').text();
+    expect(facts).toContain('Desde el rol Supervisor');
+    expect(facts).toContain('Solo quien tiene el ticket asignado');
+    expect(facts).toContain('Equipos: Infraestructura, Mesa de ayuda');
+    expect(edge(wrapper, 'prog>done').text()).toContain(es.config.workflow.facts.NO_OPEN_ESCALATIONS);
+    expect(statusCard(wrapper, 'prog').get('[data-part="reopen"]').text()).toBe('Reapertura');
+    wrapper.unmount();
+  });
+
+  it('shows a status archived with a step still leaving it, so that step can be removed', async () => {
+    const { wrapper } = await open([version(1, [transition('old', 'prog'), transition('prog', 'wait')])]);
+    expect(statusCard(wrapper, 'old').text()).toContain(es.config.archived);
+    expect(statusCard(wrapper, 'old').find('[data-part="add-step"]').exists()).toBe(false);
+    expect(edge(wrapper, 'old>prog').find('[data-part="edit-step"]').exists()).toBe(false);
+    await edge(wrapper, 'old>prog').get('[data-part="remove-step"]').trigger('click');
+    expect(wrapper.find('li[data-status="old"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('changing the draft', () => {
+  it('adds a step from a status to one it has no step to yet, marks it as new and counts it', async () => {
+    const { wrapper, store } = await open();
+    expect(wrapper.get('[data-part="changes"]').text()).toBe('Sin cambios');
+    await statusCard(wrapper, 'prog').get('[data-part="add-step"]').trigger('click');
+    const targets = dialogOf(wrapper).findAll('[data-part="target"] option').map((o) => o.attributes('value'));
+    expect(targets).toEqual(['', 'new', 'closed']); // not itself, not the ones it already leads to, not the archived one
+    await dialogOf(wrapper).get('[data-part="target"] select').setValue('closed');
+    await dialogOf(wrapper).get('form').trigger('submit');
+    expect(store.state.draft.some((e) => e.fromStatusId === 'prog' && e.toStatusId === 'closed')).toBe(true);
+    expect(edge(wrapper, 'prog>closed').get('[data-part="marker"]').text()).toBe(es.config.workflow.editor.added);
+    expect(wrapper.get('[data-part="changes"]').text()).toBe('1 cambio sin publicar');
+    expect(wrapper.get('[data-part="pending"]').text()).toContain('Se añade el paso de En progreso a Cerrado');
+    expect((dialogOf(wrapper).element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('edits a step, marks it as modified and says what changed', async () => {
+    const { wrapper } = await open();
+    await edge(wrapper, 'new>prog').get('[data-part="edit-step"]').trigger('click');
+    await dialogOf(wrapper).get('[data-part="role"] select').setValue('SUPERVISOR');
+    await dialogOf(wrapper).get('form').trigger('submit');
+    expect(edge(wrapper, 'new>prog').get('[data-part="marker"]').text()).toBe(es.config.workflow.editor.changed);
+    expect(wrapper.get('[data-part="pending"]').text()).toContain('Cambia el paso de Nuevo a En progreso: rol mínimo');
+    wrapper.unmount();
+  });
+
+  it('removes a step, says so, and goes back to the version with Discard', async () => {
+    const { wrapper } = await open();
+    await edge(wrapper, 'wait>prog').get('[data-part="remove-step"]').trigger('click');
+    expect(wrapper.find('li[data-edge="wait>prog"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="pending"]').text()).toContain('Se quita el paso de Esperando cliente a En progreso');
+    await wrapper.get('[data-part="discard"]').trigger('click');
+    expect(wrapper.find('li[data-edge="wait>prog"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="pending"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('labels each action with the step it is about, for a screen reader', async () => {
+    const { wrapper } = await open();
+    expect(edge(wrapper, 'new>prog').get('[data-part="edit-step"]').attributes('aria-label')).toBe('Editar el paso de Nuevo a En progreso');
+    expect(edge(wrapper, 'new>prog').get('[data-part="remove-step"]').attributes('aria-label')).toBe('Quitar el paso de Nuevo a En progreso');
+    expect(statusCard(wrapper, 'new').get('[data-part="add-step"]').attributes('aria-label')).toBe('Añadir un paso desde Nuevo');
+    wrapper.unmount();
+  });
+});
+
+describe('what the API would refuse, said before publishing', () => {
+  it('flags a way into a SOLVED status without the validator, on the step and in the list, and does not publish it', async () => {
+    const { wrapper, calls } = await open([version(1, [transition('new', 'prog'), transition('prog', 'done')])]);
+    await edge(wrapper, 'new>prog').get('[data-part="remove-step"]').trigger('click');
+    await edge(wrapper, 'prog>done').get('[data-part="edit-step"]').trigger('click'); // any change makes something to publish
+    await dialogOf(wrapper).get('[data-part="role"] select').setValue('AGENT');
+    await dialogOf(wrapper).get('form').trigger('submit');
+    expect(wrapper.get('[data-issue="SOLVED_NEEDS_VALIDATOR"]').text()).toBe('El paso de En progreso a Resuelto lleva a un estado Resuelto y debe exigir que no haya derivaciones abiertas.');
+    expect(edge(wrapper, 'prog>done').get('[data-part="flagged"]').text()).toBe(es.config.workflow.editor.flagged);
+    expect(publishButton(wrapper).attributes('aria-disabled')).toBe('true');
+    expect(publishButton(wrapper).text()).toContain(es.config.workflow.editor.blockedReason);
+    await publishButton(wrapper).trigger('click');
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('flags a workflow that no longer mentions the reopening status, and one with no steps', async () => {
+    const { wrapper } = await open([version(1, [transition('new', 'prog')])]);
+    await edge(wrapper, 'new>prog').get('[data-part="remove-step"]').trigger('click');
+    expect(wrapper.get('[data-issue="EMPTY"]').text()).toBe(es.config.workflow.issue.EMPTY);
+    wrapper.unmount();
+    const other = await open([version(1, [transition('new', 'wait'), transition('wait', 'new')])]);
+    expect(other.wrapper.get('[data-issue="REOPEN_NOT_REFERENCED"]').text()).toContain('Ningún paso sale de En progreso ni llega a él');
+    other.wrapper.unmount();
+  });
+
+  it('has no problems list when the draft is sound, and publishing needs a change to publish', async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find('[data-part="problems"]').exists()).toBe(false);
+    expect((publishButton(wrapper).element as HTMLButtonElement).disabled).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe('publishing', () => {
+  async function edited() {
+    const made = await open();
+    await made.wrapper.get('li[data-edge="wait>prog"] [data-part="remove-step"]').trigger('click');
+    await made.wrapper.get('li[data-status="wait"] [data-part="add-step"]').trigger('click');
+    await made.wrapper.get('dialog [data-part="target"] select').setValue('prog');
+    await made.wrapper.get('dialog [data-team="t1"] input').setValue(true);
+    await made.wrapper.get('dialog form').trigger('submit');
+    return made;
+  }
+
+  it('sends the complete graph with the version it was edited from, says so, and starts the next draft from the new version', async () => {
+    const { wrapper, calls, store } = await edited();
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body).toMatchObject({ basedOnVersion: 1 });
+    expect((post?.body as { transitions: unknown[] }).transitions).toHaveLength(6);
+    expect(post?.body).toMatchObject({ transitions: expect.arrayContaining([{ fromStatusId: 'wait', toStatusId: 'prog', conditions: { minimumRole: null, assigneeOnly: false, teamIds: ['t1'] }, validators: [] }]) });
+    expect(toasts.value.map((toast) => toast.message)).toEqual(['Versión 2 del flujo publicada.']);
+    expect(store.state.basedOn).toBe(2);
+    expect(wrapper.get('[data-part="based-on"]').text()).toBe('Editas a partir de la versión 2');
+    expect(wrapper.get('[data-part="changes"]').text()).toBe('Sin cambios');
+    wrapper.unmount();
+  });
+
+  it('keeps the draft and says why in words when the API refuses a rule', async () => {
+    const { wrapper, behavior } = await edited();
+    behavior.publishing = () => Promise.reject(refusal(422, 'REOPEN_STATUS_NOT_REFERENCED'));
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="failure"]').text()).toBe(es.errors.REOPEN_STATUS_NOT_REFERENCED);
+    expect(wrapper.get('[data-part="changes"]').text()).toBe('1 cambio sin publicar'); // removing and adding the same two ends is one change
+    expect(toasts.value).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('shows the conflict in place of the list when someone else published first, and the rebase brings the draft back', async () => {
+    const { wrapper, behavior, published } = await edited();
+    published.unshift(version(2, [...v1.transitions, transition('closed', 'prog')]));
+    behavior.publishing = () => Promise.reject(refusal(409, 'CONCURRENT_MODIFICATION'));
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="conflict"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="publish"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="failure"]').exists()).toBe(false); // the conflict says it; the refusal is not repeated as an alert
+    await wrapper.get('[data-part="rebase"]').trigger('click');
+    expect(wrapper.find('[data-part="conflict"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="based-on"]').text()).toBe('Editas a partir de la versión 2');
+    expect(wrapper.get('[data-part="rebased"]').text()).toContain('Tus cambios están sobre la versión 2');
+    expect(wrapper.find('li[data-edge="closed>prog"]').exists()).toBe(true); // theirs
+    expect(wrapper.get('li[data-edge="wait>prog"]').text()).toContain('Mesa de ayuda'); // mine
+    wrapper.unmount();
+  });
+});

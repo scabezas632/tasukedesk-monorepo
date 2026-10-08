@@ -28,7 +28,7 @@ test.describe('the configuration of a product', () => {
 
     await test.step('the Product section is in the rail, with the screens that exist', async () => {
       const section = page.locator('[data-part="product-section"]');
-      await expect(section.getByRole('link')).toHaveText(['teams', 'statuses', 'topics', 'identity'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(section.getByRole('link')).toHaveText(['teams', 'statuses', 'workflow', 'topics', 'identity'].map((entry) => message(`shell.product.${entry}`)));
     });
 
     await test.step('creates a team of level 2', async () => {
@@ -162,7 +162,7 @@ test.describe('the configuration of a product', () => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await page.setViewportSize({ width: 360, height: 800 });
-    for (const path of ['/product/teams', '/product/statuses', '/product/topics', '/product/identity']) {
+    for (const path of ['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

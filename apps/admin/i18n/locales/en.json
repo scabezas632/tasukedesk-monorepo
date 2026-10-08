@@ -60,7 +60,12 @@
     "INVALID_TOPIC_DATA": "The topic name is not valid: it is 1 to 100 characters.",
     "INVALID_CUSTOMER_IDENTITY": "The customer verification is not valid. Check the issuer and the address of the keys.",
     "CUSTOMER_ISSUER_TAKEN": "Another product already uses that issuer to verify its customers.",
-    "CONCURRENT_MODIFICATION": "Someone else changed this at the same time. Reload and try again."
+    "CONCURRENT_MODIFICATION": "Someone else changed this at the same time. Reload and try again.",
+    "TRANSITION_STATUS_NOT_AVAILABLE": "A step of the workflow points at a status that is archived or not part of this product. Remove that step.",
+    "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Every step that leads to a Solved status must require that there are no open escalations.",
+    "REOPEN_STATUS_NOT_REFERENCED": "The workflow must include the reopening status (where a customer message reopens a solved ticket) in some step.",
+    "INVALID_WORKFLOW_DATA": "The workflow is not valid: check that it repeats no step, that each step joins two different statuses and that the teams belong to this product.",
+    "WORKFLOW_VERSION_NOT_FOUND": "That workflow version does not exist."
   },
   "tickets": {
     "priority": {
@@ -439,7 +444,149 @@
       "topicAdded": "Topic added.",
       "topicRenamed": "Topic renamed.",
       "topicArchived": "Topic archived.",
-      "identityConfigured": "Customer verification saved."
+      "identityConfigured": "Customer verification saved.",
+      "workflowPublished": "Workflow version {number} published."
+    },
+    "roles": {
+      "AGENT": "Agent",
+      "SUPERVISOR": "Supervisor",
+      "PRODUCT_ADMIN": "Product administrator"
+    },
+    "workflow": {
+      "title": "Workflow",
+      "description": "The workflow says which statuses a ticket can move through and who can take each step. Every change publishes a new version: earlier ones are never touched and each ticket keeps the version it was created with.",
+      "tabs": {
+        "label": "Product workflow",
+        "versions": "Versions",
+        "edit": "Edit",
+        "compare": "Compare"
+      },
+      "versions": {
+        "table": "Published workflow versions",
+        "columns": {
+          "version": "Version",
+          "situation": "Situation",
+          "published": "Published",
+          "steps": "Steps"
+        },
+        "version": "Version {number}",
+        "current": "Current",
+        "replaced": "Replaced",
+        "replacedBy": "Replaced by version {number}",
+        "steps": "{count} steps",
+        "read": "Read",
+        "compareWithCurrent": "Compare with the current one",
+        "loadMore": "Show earlier versions",
+        "empty": "This product has no workflow versions yet."
+      },
+      "editor": {
+        "basedOn": "You are editing from version {number}",
+        "changes": "No changes | 1 unpublished change | {count} unpublished changes",
+        "publish": "Publish version",
+        "discard": "Discard the changes",
+        "blockedReason": "Fix the problems above",
+        "noChanges": "Nothing to publish",
+        "problems": "It cannot be published yet",
+        "problemsText": "The server checks these same rules when you publish.",
+        "groupHint": "The steps that leave each status, by category.",
+        "noSteps": "No step leaves this status.",
+        "addStep": "Add step",
+        "addStepFrom": "Add a step from {status}",
+        "editStep": "Edit",
+        "editStepOf": "Edit the step from {from} to {to}",
+        "removeStep": "Remove",
+        "removeStepOf": "Remove the step from {from} to {to}",
+        "stepTo": "To {status}",
+        "added": "New",
+        "changed": "Modified",
+        "pending": "Unpublished changes",
+        "pendingAdded": "The step from {from} to {to} is added",
+        "pendingRemoved": "The step from {from} to {to} is removed",
+        "pendingChanged": "The step from {from} to {to} changes: {fields}",
+        "reopenHint": "Here a customer reopens a solved ticket",
+        "archived": "Archived",
+        "unknownStatus": "Unknown status",
+        "flagged": "Review"
+      },
+      "issue": {
+        "EMPTY": "The workflow needs at least one step.",
+        "TOO_MANY_EDGES": "A workflow has at most 1000 steps.",
+        "SOLVED_NEEDS_VALIDATOR": "The step from {from} to {to} leads to a Solved status and must require that there are no open escalations.",
+        "REOPEN_NOT_REFERENCED": "No step leaves {status} or reaches it. That is where a customer message reopens a solved ticket, and the workflow must include it.",
+        "STATUS_NOT_AVAILABLE": "The step from {from} to {to} uses {status}, which is archived or no longer exists. Remove that step.",
+        "TEAM_NOT_AVAILABLE": "The step from {from} to {to} names a team that is not part of this product.",
+        "TOO_MANY_TEAMS": "The step from {from} to {to} names more than 100 teams."
+      },
+      "facts": {
+        "open": "No conditions",
+        "role": "From the role {role}",
+        "assigneeOnly": "Only whoever has the ticket assigned",
+        "teams": "Teams: {teams}",
+        "NO_OPEN_ESCALATIONS": "Requires that there are no open escalations"
+      },
+      "fields": {
+        "role": "minimum role",
+        "assignee": "assignee only",
+        "teams": "teams",
+        "validators": "checks"
+      },
+      "step": {
+        "addTitle": "New step from {status}",
+        "editTitle": "Step from {from} to {to}",
+        "target": "Target status",
+        "targetChoose": "Choose the target status",
+        "targetRequired": "Choose which status the step leads to.",
+        "targetNone": "This status already has a step to every active status.",
+        "role": "Who can take it",
+        "roleAny": "Any agent who can work the ticket",
+        "assigneeOnly": "Only whoever has the ticket assigned",
+        "teams": "Only members of these teams",
+        "teamsHint": "With no team checked, any team.",
+        "teamsNone": "This product has no teams yet.",
+        "team": "{name} (level {level})",
+        "validator": "Require that there are no open escalations",
+        "validatorHint": "The ticket cannot take this step while it has open escalations.",
+        "submitAdd": "Add step",
+        "submitEdit": "Save step",
+        "validatorRequired": "It is required to reach a Solved status: without it the workflow cannot be published."
+      },
+      "compare": {
+        "left": "Left version",
+        "right": "Right version",
+        "rightNone": "Only read the left one",
+        "title": "Compare versions",
+        "loading": "Reading the versions…",
+        "table": "Workflow steps by origin and target status",
+        "from": "From",
+        "to": "To",
+        "version": "Version {number}",
+        "draft": "Your draft",
+        "theirs": "Version {number}, published by someone else",
+        "change": "Change",
+        "absent": "It does not exist in this version",
+        "same": "Same",
+        "added": "Added",
+        "removed": "Removed",
+        "changedFields": "Changes: {fields}",
+        "onlyChanges": "Show only the changes",
+        "summary": "{changed} of {total} steps differ",
+        "summaryRead": "{total} steps",
+        "identical": "The two versions have exactly the same steps.",
+        "emptyVersion": "This version has no steps."
+      },
+      "conflict": {
+        "title": "Someone else published before you",
+        "text": "Version {theirs} was published while you were editing from version {mine}. Nothing was lost: theirs and your draft are here, on the same grid, so you can see what changes.",
+        "preview": "If you apply your changes on top of version {theirs}: {carried} of your changes move.",
+        "previewConflicts": "{count} steps that you both changed differently will stay as the other person published them.",
+        "rebase": "Apply my changes on top of version {theirs}",
+        "startOver": "Discard my draft and edit version {theirs}"
+      },
+      "rebased": {
+        "title": "Your changes are on top of version {number}",
+        "text": "{carried} of your changes moved. Review and publish again.",
+        "conflicts": "You both changed these steps differently and they stayed as the other person published them. If you want yours, do it again:"
+      }
     }
   }
 }

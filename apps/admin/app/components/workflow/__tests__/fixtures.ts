@@ -1,0 +1,67 @@
+import { vi } from 'vitest';
+import type { Status, Team, WorkflowVersion } from '@tasuke/sdk';
+import { createLookup } from '../../../utils/directory';
+import { createWorkflowStore } from '../../../utils/workflow-store';
+
+const status = (id: string, name: string, category: Status['category'], extra: Partial<Status> = {}): Status => ({ id, name, category, archived: false, syncRole: null, ...extra });
+export const statuses: Status[] = [
+  status('new', 'Nuevo', 'NEW'),
+  status('prog', 'En progreso', 'OPEN', { syncRole: 'REOPEN' }),
+  status('wait', 'Esperando cliente', 'WAITING_CUSTOMER'),
+  status('done', 'Resuelto', 'SOLVED'),
+  status('closed', 'Cerrado', 'CLOSED'),
+  status('old', 'Antiguo', 'OPEN', { archived: true }),
+];
+export const teams: Team[] = [
+  { id: 't1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: [], productId: 'p' },
+  { id: 't2', name: 'Infraestructura', level: 2, helpDesk: false, memberIds: [], productId: 'p' },
+];
+export const lookup = createLookup({ defaultNewStatusId: 'new', statuses, topics: [], teams, agents: [], companies: [] });
+
+type Transition = WorkflowVersion['transitions'][number];
+export const transition = (from: string, to: string, extra: Partial<Transition> = {}): Transition => ({
+  fromStatusId: from,
+  toStatusId: to,
+  conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] },
+  validators: [],
+  ...extra,
+});
+export const SOLVED_CHECK = { validators: ['NO_OPEN_ESCALATIONS' as const] };
+export const version = (number: number, transitions: Transition[]): WorkflowVersion => ({ id: `w${String(number)}`, productId: 'p', number, publishedAt: `2026-10-0${String(number)}T10:00:00.000Z`, transitions });
+
+/** The flow every product starts with, reduced: a sound version 1. */
+export const v1 = version(1, [
+  transition('new', 'prog'),
+  transition('prog', 'wait'),
+  transition('wait', 'prog'),
+  transition('prog', 'done', SOLVED_CHECK),
+  transition('done', 'prog'),
+  transition('done', 'closed'),
+]);
+
+export const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
+
+/** A workflow store over a fake BFF that holds the published versions (newest first) and answers publishing as `behavior.publishing` says. */
+export function makeStore(published: WorkflowVersion[] = [v1]) {
+  const calls: Array<{ url: string; method: string; body?: unknown }> = [];
+  const behavior = {
+    publishing: (body: { basedOnVersion: number; transitions: WorkflowVersion['transitions'] }): unknown => {
+      const next = version(body.basedOnVersion + 1, body.transitions);
+      published.unshift(next);
+      return { number: next.number };
+    },
+  };
+  const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
+    const method = options?.method ?? 'GET';
+    calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
+    if (method === 'POST') return Promise.resolve().then(() => behavior.publishing(options?.body as never));
+    const one = /workflow-versions\/(\d+)$/.exec(url);
+    if (one?.[1] !== undefined) {
+      const found = published.find((v) => v.number === Number(one[1]));
+      return found === undefined ? Promise.reject(refusal(404, 'WORKFLOW_VERSION_NOT_FOUND')) : Promise.resolve(structuredClone(found));
+    }
+    return Promise.resolve({ items: published.map((v) => ({ id: v.id, productId: 'p', number: v.number, publishedAt: v.publishedAt, transitionCount: v.transitions.length })), nextCursor: null });
+  });
+  const store = createWorkflowStore({ api: api as never, productId: 'p' });
+  return { store, calls, published, behavior };
+}

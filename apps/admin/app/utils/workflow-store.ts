@@ -213,3 +213,5 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     },
   };
 }
+
+export type WorkflowStore = ReturnType<typeof createWorkflowStore>;

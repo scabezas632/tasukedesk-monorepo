@@ -37,7 +37,7 @@ describe('the navigation by role', () => {
 
   it('shows the product screens that exist (B5) to the admin of the product, and no entry of a screen that does not exist yet, so no platform section', () => {
     const nav = navigation(everything, P1);
-    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'topics', 'identity']); // the workflow editor is B6
+    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
     expect(nav.platform).toBeNull();
   });
 

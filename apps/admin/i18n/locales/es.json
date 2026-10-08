@@ -60,7 +60,12 @@
     "INVALID_TOPIC_DATA": "El nombre del tema no es válido: va de 1 a 100 caracteres.",
     "INVALID_CUSTOMER_IDENTITY": "La verificación de clientes no es válida. Revisa el emisor y la dirección de las claves.",
     "CUSTOMER_ISSUER_TAKEN": "Otro producto ya usa ese emisor para verificar a sus clientes.",
-    "CONCURRENT_MODIFICATION": "Otra persona cambió esto al mismo tiempo. Recarga y vuelve a intentarlo."
+    "CONCURRENT_MODIFICATION": "Otra persona cambió esto al mismo tiempo. Recarga y vuelve a intentarlo.",
+    "TRANSITION_STATUS_NOT_AVAILABLE": "Un paso del flujo llega a un estado archivado o que no es de este producto. Quita ese paso.",
+    "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Todo paso que lleva a un estado Resuelto debe exigir que no haya derivaciones abiertas.",
+    "REOPEN_STATUS_NOT_REFERENCED": "El flujo debe incluir el estado de reapertura (donde un mensaje del cliente reabre un ticket resuelto) en algún paso.",
+    "INVALID_WORKFLOW_DATA": "El flujo no es válido: revisa que no repita pasos, que cada paso una dos estados distintos y que los equipos sean de este producto.",
+    "WORKFLOW_VERSION_NOT_FOUND": "Esa versión del flujo no existe."
   },
   "tickets": {
     "priority": {
@@ -439,7 +444,149 @@
       "topicAdded": "Tema añadido.",
       "topicRenamed": "Tema renombrado.",
       "topicArchived": "Tema archivado.",
-      "identityConfigured": "Verificación de clientes guardada."
+      "identityConfigured": "Verificación de clientes guardada.",
+      "workflowPublished": "Versión {number} del flujo publicada."
+    },
+    "roles": {
+      "AGENT": "Agente",
+      "SUPERVISOR": "Supervisor",
+      "PRODUCT_ADMIN": "Administrador del producto"
+    },
+    "workflow": {
+      "title": "Flujo",
+      "description": "El flujo dice por qué estados puede pasar un ticket y quién puede dar cada paso. Cada cambio publica una versión nueva: las anteriores no se tocan y cada ticket sigue con la versión con la que nació.",
+      "tabs": {
+        "label": "Flujo del producto",
+        "versions": "Versiones",
+        "edit": "Editar",
+        "compare": "Comparar"
+      },
+      "versions": {
+        "table": "Versiones publicadas del flujo",
+        "columns": {
+          "version": "Versión",
+          "situation": "Situación",
+          "published": "Publicada",
+          "steps": "Pasos"
+        },
+        "version": "Versión {number}",
+        "current": "Vigente",
+        "replaced": "Reemplazada",
+        "replacedBy": "Reemplazada por la versión {number}",
+        "steps": "{count} pasos",
+        "read": "Leer",
+        "compareWithCurrent": "Comparar con la vigente",
+        "loadMore": "Ver versiones anteriores",
+        "empty": "Este producto todavía no tiene versiones del flujo."
+      },
+      "editor": {
+        "basedOn": "Editas a partir de la versión {number}",
+        "changes": "Sin cambios | 1 cambio sin publicar | {count} cambios sin publicar",
+        "publish": "Publicar versión",
+        "discard": "Descartar los cambios",
+        "blockedReason": "Resuelve los problemas de arriba",
+        "noChanges": "Nada que publicar",
+        "problems": "No se puede publicar todavía",
+        "problemsText": "El servidor comprueba estas mismas reglas al publicar.",
+        "groupHint": "Los pasos que salen de cada estado, por categoría.",
+        "noSteps": "Ningún paso sale de este estado.",
+        "addStep": "Añadir paso",
+        "addStepFrom": "Añadir un paso desde {status}",
+        "editStep": "Editar",
+        "editStepOf": "Editar el paso de {from} a {to}",
+        "removeStep": "Quitar",
+        "removeStepOf": "Quitar el paso de {from} a {to}",
+        "stepTo": "Hacia {status}",
+        "added": "Nuevo",
+        "changed": "Modificado",
+        "pending": "Cambios sin publicar",
+        "pendingAdded": "Se añade el paso de {from} a {to}",
+        "pendingRemoved": "Se quita el paso de {from} a {to}",
+        "pendingChanged": "Cambia el paso de {from} a {to}: {fields}",
+        "reopenHint": "Aquí reabre el cliente un ticket resuelto",
+        "archived": "Archivado",
+        "unknownStatus": "Estado desconocido",
+        "flagged": "Revisar"
+      },
+      "issue": {
+        "EMPTY": "El flujo necesita al menos un paso.",
+        "TOO_MANY_EDGES": "Un flujo tiene como máximo 1000 pasos.",
+        "SOLVED_NEEDS_VALIDATOR": "El paso de {from} a {to} lleva a un estado Resuelto y debe exigir que no haya derivaciones abiertas.",
+        "REOPEN_NOT_REFERENCED": "Ningún paso sale de {status} ni llega a él. Ahí es donde un mensaje del cliente reabre un ticket resuelto, y el flujo debe incluirlo.",
+        "STATUS_NOT_AVAILABLE": "El paso de {from} a {to} usa {status}, que está archivado o ya no existe. Quita ese paso.",
+        "TEAM_NOT_AVAILABLE": "El paso de {from} a {to} nombra un equipo que no es de este producto.",
+        "TOO_MANY_TEAMS": "El paso de {from} a {to} nombra más de 100 equipos."
+      },
+      "facts": {
+        "open": "Sin condiciones",
+        "role": "Desde el rol {role}",
+        "assigneeOnly": "Solo quien tiene el ticket asignado",
+        "teams": "Equipos: {teams}",
+        "NO_OPEN_ESCALATIONS": "Exige que no haya derivaciones abiertas"
+      },
+      "fields": {
+        "role": "rol mínimo",
+        "assignee": "solo el asignado",
+        "teams": "equipos",
+        "validators": "validaciones"
+      },
+      "step": {
+        "addTitle": "Nuevo paso desde {status}",
+        "editTitle": "Paso de {from} a {to}",
+        "target": "Estado de destino",
+        "targetChoose": "Elige el estado de destino",
+        "targetRequired": "Elige a qué estado lleva el paso.",
+        "targetNone": "Este estado ya tiene un paso hacia cada estado activo.",
+        "role": "Quién puede darlo",
+        "roleAny": "Cualquier agente que pueda trabajar el ticket",
+        "assigneeOnly": "Solo quien tiene el ticket asignado",
+        "teams": "Solo miembros de estos equipos",
+        "teamsHint": "Sin equipos marcados, cualquier equipo.",
+        "teamsNone": "Este producto todavía no tiene equipos.",
+        "team": "{name} (nivel {level})",
+        "validator": "Exigir que no haya derivaciones abiertas",
+        "validatorHint": "El ticket no podrá dar este paso mientras tenga derivaciones abiertas.",
+        "submitAdd": "Añadir paso",
+        "submitEdit": "Guardar paso",
+        "validatorRequired": "Es obligatorio para llegar a un estado Resuelto: sin él, el flujo no se puede publicar."
+      },
+      "compare": {
+        "left": "Versión de la izquierda",
+        "right": "Versión de la derecha",
+        "rightNone": "Solo leer la de la izquierda",
+        "title": "Comparar versiones",
+        "loading": "Leyendo las versiones…",
+        "table": "Pasos del flujo por estado de origen y de destino",
+        "from": "Desde",
+        "to": "Hacia",
+        "version": "Versión {number}",
+        "draft": "Tu borrador",
+        "theirs": "Versión {number}, publicada por otra persona",
+        "change": "Cambio",
+        "absent": "No existe en esta versión",
+        "same": "Igual",
+        "added": "Añadido",
+        "removed": "Quitado",
+        "changedFields": "Cambia: {fields}",
+        "onlyChanges": "Mostrar solo los cambios",
+        "summary": "{changed} de {total} pasos distintos",
+        "summaryRead": "{total} pasos",
+        "identical": "Las dos versiones tienen exactamente los mismos pasos.",
+        "emptyVersion": "Esta versión no tiene pasos."
+      },
+      "conflict": {
+        "title": "Otra persona publicó antes que tú",
+        "text": "Se publicó la versión {theirs} mientras editabas a partir de la {mine}. No se perdió nada: la suya y tu borrador están aquí, en la misma cuadrícula, para que veas qué cambia.",
+        "preview": "Si aplicas tus cambios sobre la versión {theirs}: se mueven {carried} cambios tuyos.",
+        "previewConflicts": "{count} pasos que ambos cambiasteis de forma distinta se quedarán como los publicó la otra persona.",
+        "rebase": "Aplicar mis cambios sobre la versión {theirs}",
+        "startOver": "Descartar mi borrador y editar la versión {theirs}"
+      },
+      "rebased": {
+        "title": "Tus cambios están sobre la versión {number}",
+        "text": "Se movieron {carried} cambios tuyos. Revisa y publica de nuevo.",
+        "conflicts": "Estos pasos los habíais cambiado los dos de forma distinta y se quedaron como los publicó la otra persona. Si quieres tu versión, vuelve a hacerlo:"
+      }
     }
   }
 }
