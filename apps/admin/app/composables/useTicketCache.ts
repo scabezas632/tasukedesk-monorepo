@@ -17,3 +17,12 @@ export function useTicketCache(): ReturnType<typeof createTicketCache<AgentTicke
 export function clearTicketCache(): void {
   cache?.clear();
 }
+
+/**
+ * Everything the client holds for the agent: the open and prefetched tickets and every keyed fetch of the app (who they are, their products, the directory). Called when the session ends
+ * (logout, a 401, the login page) and when another agent shows up; the panel never serves the data of one agent to the next.
+ */
+export function forgetAgentData(): void {
+  clearTicketCache();
+  clearNuxtData((key) => key !== 'auth-providers'); // the login page's own list of providers is nobody's data
+}

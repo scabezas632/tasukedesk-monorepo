@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
+import { trackAgent } from '../utils/agent-data';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 
@@ -10,6 +11,10 @@ const route = useRoute();
 const api = useApi();
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
+
+// Another agent in this window (or none) means the data of the one before must go.
+const agentTracker = trackAgent(forgetAgentData);
+watch(() => agent.value?.id, (id) => agentTracker.seen(id), { immediate: true });
 
 const menuOpen = ref(false);
 const menuButton = useTemplateRef<HTMLButtonElement>('menuButton');
@@ -23,7 +28,7 @@ function closeMenu(): void {
 const logoutFailed = ref(false);
 async function logout(): Promise<void> {
   logoutFailed.value = false;
-  const result = await leavePanel({ api, clearTicketCache, refreshSession, navigate: (path) => navigateTo(path) });
+  const result = await leavePanel({ api, forgetAgentData, refreshSession, navigate: (path) => navigateTo(path) });
   if (result === 'stayed') logoutFailed.value = true; // still signed in: say so
 }
 

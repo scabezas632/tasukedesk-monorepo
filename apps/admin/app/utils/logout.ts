@@ -21,7 +21,8 @@ export async function signOut(api: Api): Promise<'done' | 'ended' | 'failed'> {
 
 export interface LeavePanelDeps {
   readonly api: Api;
-  readonly clearTicketCache: () => void;
+  /** Forgets everything the client holds for the agent (tickets, directory, workspace): see `forgetAgentData`. */
+  readonly forgetAgentData: () => void;
   /** Re-reads the session from the server (`useUserSession().fetch`): the client keeps its own copy, which the auth middleware trusts. */
   readonly refreshSession: () => Promise<unknown>;
   readonly navigate: (path: string) => unknown;
@@ -34,7 +35,7 @@ export interface LeavePanelDeps {
  */
 export async function leavePanel(deps: LeavePanelDeps): Promise<'left' | 'stayed'> {
   if ((await signOut(deps.api)) === 'failed') return 'stayed';
-  deps.clearTicketCache();
+  deps.forgetAgentData();
   await deps.refreshSession();
   await deps.navigate('/login');
   return 'left';

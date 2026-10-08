@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
+import { agent } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
@@ -49,6 +51,29 @@ test.describe('the ticket', () => {
       await page.reload();
       await expect(detail(page).getByRole('article', { name: /Nota interna de Grace Hopper/ })).toContainText('Pedir los logs');
     });
+  });
+
+  // F62: the panel keeps what the agent opened (tickets, directory, who they are); the next agent in the same window must never find it.
+  test('shows a second agent none of the data of the first one after a logout @critical', async ({ page }) => {
+    const { world, id, number } = await withTicket({ subject: 'Asunto que solo ve el primer agente' });
+    const admin = await platformAdminClient();
+    const subject = `e2e-second-${Date.now().toString(36)}`;
+    const second = { subject, email: `${subject}@example.test` };
+    const { id: secondId } = await admin.agentsRegister({ displayName: 'Barbara Liskov', email: second.email });
+    await admin.agentsLinkIdentity(secondId, { provider: agent.provider, subject });
+    const { id: otherProduct } = await admin.productsCreate({ name: 'Otro producto', prefix: Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('') });
+    await admin.agentsGrantRole(secondId, otherProduct, { role: 'AGENT' });
+
+    await signIn(page, world.agent);
+    await open(page, number);
+    await expect(detail(page)).toContainText('Asunto que solo ve el primer agente');
+    await page.getByRole('button', { name: message('auth.logout.action') }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await signIn(page, second);
+    await expect(page.getByTestId('agent-name')).toHaveText('Barbara Liskov');
+    await page.goto(`/inbox/${id}`);
+    for (const secret of ['Asunto que solo ve el primer agente', number, world.agent.displayName]) await expect(page.getByText(secret)).toHaveCount(0);
   });
 
   test('repaints the band when the priority changes, in the header and in the list @critical', async ({ page }) => {

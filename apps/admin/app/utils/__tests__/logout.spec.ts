@@ -28,7 +28,7 @@ describe('leaving the panel', () => {
       calls,
       deps: {
         api: (url: string, options: { method: 'POST' }) => (calls.push('api'), api(url, options)),
-        clearTicketCache: () => void calls.push('clear'),
+        forgetAgentData: () => void calls.push('clear'),
         refreshSession: () => (calls.push('refresh'), Promise.resolve()),
         navigate: (path: string) => (calls.push(`go ${path}`), Promise.resolve()),
       },

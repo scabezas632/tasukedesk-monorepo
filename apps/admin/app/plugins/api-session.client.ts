@@ -5,6 +5,6 @@ import { installApiSession } from '../utils/api-session';
  * a bare `$fetch` use the library's own function, not this one, so the lint config refuses a `useFetch` without that option and a bare `$fetch` call in app code (F37: a page that used a
  * plain `useFetch` showed a generic error forever when the session ended). Client only: the panel is a SPA, and the session ends in the browser.
  */
-export default defineNuxtPlugin(() => {
-  installApiSession(globalThis, navigateTo);
+export default defineNuxtPlugin((nuxtApp) => {
+  installApiSession(globalThis, navigateTo, () => void nuxtApp.runWithContext(forgetAgentData));
 });
