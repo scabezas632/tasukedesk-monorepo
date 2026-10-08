@@ -1,100 +1,75 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, ref } from 'vue';
 import { searchProducts } from '../../utils/navigation';
 import type { ProductRef } from '../../utils/navigation';
 import UiIcon from '../ui/UiIcon.vue';
+import UiMenu from '../ui/UiMenu.vue';
 
-/** Chooses which product the panel works in. With one product there is nothing to choose, so it is only a label. */
+/** Chooses which product the panel works in. With one product there is nothing to choose, so it is only a label. The list is a menu (open, close, focus) with a search box in it. */
 const props = defineProps<{ products: readonly ProductRef[]; current: string }>();
 const emit = defineEmits<{ select: [productId: string] }>();
 const { t } = useI18n();
 
 const open = ref(false);
 const query = ref('');
-const search = useTemplateRef<HTMLInputElement>('search');
-const trigger = useTemplateRef<HTMLButtonElement>('trigger');
 
 const current = computed(() => props.products.find((product) => product.id === props.current));
 /** What the block says: the product in use, or the platform on the screens that belong to no product. */
 const name = computed(() => current.value?.name ?? t('shell.switcher.platform'));
 const found = computed(() => searchProducts(props.products, query.value));
 
-const root = useTemplateRef<HTMLElement>('root');
-const onPointerDown = (event: Event): void => {
-  if (open.value && !(event.target instanceof Node && root.value?.contains(event.target))) open.value = false;
-};
-const onKeyDown = (event: KeyboardEvent): void => {
-  if (open.value && event.key === 'Escape') close();
-};
-onMounted(() => {
-  document.addEventListener('pointerdown', onPointerDown);
-  document.addEventListener('keydown', onKeyDown);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onPointerDown);
-  document.removeEventListener('keydown', onKeyDown);
-});
-
-async function toggle(): Promise<void> {
-  open.value = !open.value;
+function onToggle(next: boolean): void {
+  open.value = next;
   query.value = '';
-  if (open.value) {
-    await nextTick();
-    search.value?.focus();
-  }
 }
 
-function close(): void {
-  open.value = false;
-  void nextTick(() => trigger.value?.focus());
-}
-
-function choose(id: string): void {
+function choose(id: string, close: () => void): void {
   emit('select', id);
   close();
 }
 </script>
 
 <template>
-  <div
-    ref="root"
-    class="switcher"
-  >
+  <div class="switcher">
     <p
       v-if="products.length < 2"
       class="switcher__single"
     >
-      <span class="switcher__name">{{ name }}</span>
+      <span
+          class="switcher__name"
+          data-part="switcher-name"
+        >{{ name }}</span>
     </p>
-    <template v-else>
-      <button
-        ref="trigger"
-        class="switcher__trigger"
-        type="button"
-        data-part="trigger"
-        aria-haspopup="listbox"
-        :aria-expanded="open ? 'true' : 'false'"
-        :aria-label="t('shell.switcher.label', { product: name })"
-        @click="toggle"
-      >
+    <UiMenu
+      v-else
+      :open="open"
+      part="trigger"
+      variant="rail"
+      haspopup="listbox"
+      focus-on-open
+      floating
+      trigger-class="switcher__trigger"
+      panel-class="switcher__panel"
+      :label="t('shell.switcher.label', { product: name })"
+      @update:open="onToggle"
+    >
+      <template #trigger>
         <UiIcon
           name="swap"
           :size="16"
         />
-        <span class="switcher__name">{{ name }}</span>
+        <span
+          class="switcher__name"
+          data-part="switcher-name"
+        >{{ name }}</span>
         <span class="switcher__change">{{ t('shell.switcher.change') }}</span>
         <UiIcon
           name="chevron-down"
           :size="16"
         />
-      </button>
-      <div
-        v-if="open"
-        class="switcher__panel"
-        @keydown.esc.stop="close"
-      >
+      </template>
+      <template #default="{ close }">
         <input
-          ref="search"
           v-model="query"
           class="switcher__search"
           type="search"
@@ -118,7 +93,7 @@ function choose(id: string): void {
               type="button"
               role="option"
               :aria-selected="product.id === current?.id ? 'true' : 'false'"
-              @click="choose(product.id)"
+              @click="choose(product.id, close)"
             >
               <span>{{ product.name }}</span> <span class="switcher__prefix">{{ product.prefix }}</span>
             </button>
@@ -128,9 +103,11 @@ function choose(id: string): void {
           v-else
           class="switcher__none"
           data-part="none"
-        >{{ t('shell.switcher.none') }}</p>
-      </div>
-    </template>
+        >
+          {{ t('shell.switcher.none') }}
+        </p>
+      </template>
+    </UiMenu>
   </div>
 </template>
 
@@ -139,8 +116,7 @@ function choose(id: string): void {
   position: relative;
 }
 
-.switcher__single,
-.switcher__trigger {
+.switcher__single {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -152,11 +128,15 @@ function choose(id: string): void {
   color: var(--color-rail-ink);
 }
 
-.switcher__trigger {
+.switcher :deep(.switcher__trigger) {
   background: var(--color-rail-hover);
   border: 1px solid var(--color-rail-edge);
-  border-radius: var(--radius-md);
-  cursor: pointer;
+  font-weight: 600;
+}
+
+.switcher :deep(.switcher__trigger .btn__label) {
+  justify-content: space-between;
+  width: 100%;
 }
 
 .switcher__change {
@@ -167,16 +147,12 @@ function choose(id: string): void {
 }
 
 .switcher__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a long name ("Tasuke Desk · Plataforma") goes to a second line: it is the name of where the agent is, not something to cut */
+  text-align: start;
 }
 
-.switcher__panel {
-  position: absolute;
-  inset-inline: 0;
-  z-index: 20;
-  margin-top: var(--space-1);
+.switcher :deep(.switcher__panel) {
   padding: var(--space-2);
   color: var(--color-ink);
   background: var(--color-surface);

@@ -22,7 +22,7 @@ const draft = ref('');
 /** The code of the refusal of the last save, shown next to the field until the next try. */
 const failure = ref<string>();
 const field = useTemplateRef<HTMLInputElement>('field');
-const opener = useTemplateRef<HTMLButtonElement>('opener');
+const opener = useTemplateRef<{ $el: HTMLElement }>('opener');
 
 const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
 const company = computed(() => (props.ticket.contact.companyId == null ? undefined : cellText(props.ticket.contact.companyId, props.lookup.companyName(props.ticket.contact.companyId))));
@@ -51,7 +51,7 @@ async function close(): Promise<void> {
   editing.value = false;
   failure.value = undefined;
   await nextTick();
-  opener.value?.focus();
+  opener.value?.$el.focus();
 }
 
 function save(): void {
@@ -143,11 +143,10 @@ defineExpose({ settle });
         class="head__title"
       >
         {{ title }}
-        <button
+        <UiButton
           v-if="canEdit"
           ref="opener"
-          class="head__edit"
-          type="button"
+          variant="icon"
           data-part="edit-subject"
           :aria-label="t('tickets.detail.editSubject')"
           @click="edit"
@@ -156,7 +155,7 @@ defineExpose({ settle });
             name="edit"
             :size="16"
           />
-        </button>
+        </UiButton>
       </h2>
       <DiscardStamp
         v-if="ticket.discard"
@@ -245,19 +244,6 @@ defineExpose({ settle });
 .head__title {
   font-size: var(--text-md);
   overflow-wrap: anywhere;
-}
-
-.head__edit {
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  vertical-align: middle;
-  color: var(--color-action);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
 }
 
 .head__form {

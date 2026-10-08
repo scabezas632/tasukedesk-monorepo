@@ -4,8 +4,8 @@ import type { Company } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { cleanCompanyName, cleanDomain, searchCompanies } from '../../utils/companies';
+import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
-import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
@@ -187,27 +187,16 @@ async function addDomain(): Promise<void> {
               v-if="company.domains.length > 0"
               class="cfg-chips"
             >
-              <li
+              <UiChip
                 v-for="domain in company.domains"
                 :key="domain"
-                class="cfg-chip domain"
                 data-part="domain"
+                :remove-label="canManage ? t('config.companies.removeDomainOf', { domain, company: company.name }) : undefined"
+                remove-part="remove-domain"
+                @remove="openRemoveDomain(company, domain)"
               >
-                <span>{{ domain }}</span>
-                <button
-                  v-if="canManage"
-                  class="cfg-chip__remove"
-                  type="button"
-                  data-part="remove-domain"
-                  :aria-label="t('config.companies.removeDomainOf', { domain, company: company.name })"
-                  @click="openRemoveDomain(company, domain)"
-                >
-                  <UiIcon
-                    name="x"
-                    :size="14"
-                  />
-                </button>
-              </li>
+                {{ domain }}
+              </UiChip>
             </ul>
             <span
               v-else
@@ -340,7 +329,4 @@ async function addDomain(): Promise<void> {
   text-underline-offset: 0.2em;
 }
 
-.domain {
-  padding: 0 0 0 var(--space-2);
-}
 </style>

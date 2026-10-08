@@ -25,6 +25,18 @@ describe('the button', () => {
     expect(wrapper.text()).toBe('Cambiar empresa');
   });
 
+  it('has an icon look for the button that is only a picture, and a rail look for the one on the navy rail', () => {
+    expect(mount(UiButton, { props: { variant: 'icon' }, slots: { default: 'x' } }).classes()).toContain('btn--icon');
+    expect(mount(UiButton, { props: { variant: 'rail' }, slots: { default: 'x' } }).classes()).toContain('btn--rail');
+  });
+
+  it('passes the attributes of its user to the button, so a disclosure can say what it controls and whether it is open', () => {
+    const wrapper = mount(UiButton, { attrs: { 'aria-controls': 'filter-controls', 'aria-expanded': 'true', 'data-part': 'toggle' }, slots: { default: 'Filtros' } });
+    expect(wrapper.attributes('aria-controls')).toBe('filter-controls');
+    expect(wrapper.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.attributes('data-part')).toBe('toggle');
+  });
+
   it('is disabled and busy while it works, so a second press does nothing', async () => {
     const wrapper = mount(UiButton, { props: { busy: true }, slots: { default: 'Guardar' } });
     expect(wrapper.attributes('disabled')).toBeDefined();

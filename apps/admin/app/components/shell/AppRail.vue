@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { VIEWS } from '../../utils/navigation';
 import type { Navigation, ProductRef, View } from '../../utils/navigation';
+import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
 import ProductSwitcher from './ProductSwitcher.vue';
@@ -93,15 +94,14 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           {{ option.name }}
         </option>
       </select>
-      <button
-        class="rail__logout"
-        type="button"
+      <UiButton
+        variant="rail"
         data-part="logout"
         @click="$emit('logout')"
       >
         <UiIcon name="logout" />
         <span>{{ t('auth.logout.action') }}</span>
-      </button>
+      </UiButton>
     </div>
   </div>
 </template>
@@ -133,8 +133,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   list-style: none;
 }
 
-.rail__link,
-.rail__logout {
+.rail__link {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -145,8 +144,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   border-radius: var(--radius-md);
 }
 
-.rail__link:hover,
-.rail__logout:hover {
+.rail__link:hover {
   background: var(--color-rail-hover);
 }
 
@@ -191,10 +189,4 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   color: var(--color-ink);
 }
 
-.rail__logout {
-  width: 100%;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
 </style>

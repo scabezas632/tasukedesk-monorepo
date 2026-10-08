@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { PRIORITIES, STATUS_CATEGORIES, hasFilters, normalizeNumber } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
+import UiButton from '../ui/UiButton.vue';
+import UiChip from '../ui/UiChip.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -171,9 +173,9 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           @update:model-value="change('teamId', $event)"
         />
       </div>
-      <button
+      <UiButton
         class="filters__toggle"
-        type="button"
+        variant="secondary"
         data-part="toggle"
         aria-controls="filter-controls"
         :aria-expanded="open ? 'true' : 'false'"
@@ -184,7 +186,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :name="open ? 'chevron-up' : 'chevron-down'"
           :size="16"
         />
-      </button>
+      </UiButton>
     </div>
     <p
       v-if="numberError"
@@ -197,35 +199,23 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
       class="filters__chips"
       :aria-label="t('inbox.filters.active')"
     >
-      <li
+      <UiChip
         v-for="chip in chips"
         :key="chip.key"
-        class="chip"
         data-part="chip"
+        :remove-label="t('inbox.filters.remove', { filter: chip.text })"
+        @remove="emit('update:filters', without(chip.key))"
       >
-        <span>{{ chip.text }}</span>
-        <button
-          class="chip__remove"
-          type="button"
-          data-part="chip-remove"
-          :aria-label="t('inbox.filters.remove', { filter: chip.text })"
-          @click="emit('update:filters', without(chip.key))"
-        >
-          <UiIcon
-            name="x"
-            :size="14"
-          />
-        </button>
-      </li>
+        {{ chip.text }}
+      </UiChip>
       <li v-if="hasFilters(filters)">
-        <button
-          class="filters__clear"
-          type="button"
+        <UiButton
+          variant="link"
           data-part="clear"
           @click="clear"
         >
           {{ t('inbox.filters.clear') }}
-        </button>
+        </UiButton>
       </li>
     </ul>
   </section>
@@ -298,18 +288,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
 }
 
 .filters__toggle {
-  display: none;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2.125rem;
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-action);
-  background: transparent;
-  border: 1px solid var(--color-action);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
+  display: none; /* shown by the container query below, when the controls fold */
 }
 
 .filters__error {
@@ -326,41 +305,6 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
   list-style: none;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-1) 0 var(--space-2);
-  min-height: 1.75rem;
-  font-size: var(--text-sm);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-line-strong);
-  border-radius: 999px;
-}
-
-.chip__remove {
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.filters__clear {
-  min-height: 1.75rem;
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-action);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
 @container (max-width: 44rem) {
   .filters__search {
     flex: 1 1 10rem;
@@ -369,6 +313,8 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
 
   .filters__toggle {
     display: inline-flex;
+    flex-direction: row;
+    min-height: 2.125rem;
   }
 
   .filters__controls {

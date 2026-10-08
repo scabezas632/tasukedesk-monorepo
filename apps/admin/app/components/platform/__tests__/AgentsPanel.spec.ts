@@ -112,21 +112,26 @@ describe('the agents of the platform', () => {
 
 // V6: four stacked links made each row ~215 px tall. The safe actions stay in the row; the rest are one press away in a menu, the destructive one apart.
 describe('the actions of a row', () => {
-  it('keeps linking an identity and giving a role in the row, and the platform mark and deactivation in a "more actions" menu named after the agent', () => {
+  const trigger = (wrapper: W, name: string) => row(wrapper, name).get('[data-part="menu-trigger"]');
+  const panel = (wrapper: W, name: string) => row(wrapper, name).find('[data-part="menu-panel"]');
+
+  it('keeps linking an identity and giving a role in the row, and the platform mark and deactivation in a "more actions" menu named after the agent', async () => {
     const { wrapper } = make();
     const barbara = row(wrapper, 'Barbara');
     const inline = barbara.findAll('[data-part="actions"] > button').map((b) => b.attributes('data-part'));
     expect(inline).toEqual(['link-identity', 'grant-role']);
-    const menu = barbara.get('[data-part="more-actions"]');
-    expect(menu.get('summary').text()).toBe(es.platform.agents.moreActions);
-    expect(menu.get('summary').attributes('aria-label')).toBe('Más acciones de Barbara');
-    expect(menu.findAll('button').map((b) => b.attributes('data-part'))).toEqual(['toggle-platform-admin', 'deactivate']);
+    expect(trigger(wrapper, 'Barbara').text()).toBe(es.platform.agents.moreActions);
+    expect(trigger(wrapper, 'Barbara').attributes('aria-label')).toBe('Más acciones de Barbara');
+    expect(panel(wrapper, 'Barbara').exists()).toBe(false); // closed until it is opened
+    await trigger(wrapper, 'Barbara').trigger('click');
+    expect(panel(wrapper, 'Barbara').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['toggle-platform-admin', 'deactivate']);
     wrapper.unmount();
   });
 
-  it('sets deactivation apart from the platform mark, in its own group', () => {
+  it('sets deactivation apart from the platform mark, in its own group', async () => {
     const { wrapper } = make();
-    const menu = row(wrapper, 'Barbara').get('[data-part="more-actions"]');
+    await trigger(wrapper, 'Barbara').trigger('click');
+    const menu = panel(wrapper, 'Barbara');
     expect(menu.find('[data-part="danger-zone"] [data-part="deactivate"]').exists()).toBe(true);
     expect(menu.find('[data-part="danger-zone"] [data-part="toggle-platform-admin"]').exists()).toBe(false);
     wrapper.unmount();
@@ -142,14 +147,13 @@ describe('the actions of a row', () => {
   it('closes the menu when an action in it is chosen, and opens one menu at a time', async () => {
     const list = [agent({ id: 'a2', displayName: 'Barbara' }), agent({ id: 'a3', displayName: 'Carlos' })];
     const { wrapper } = make({ list });
-    const details = (name: string) => row(wrapper, name).get('details').element as HTMLDetailsElement;
-    await row(wrapper, 'Barbara').get('summary').trigger('click');
-    expect(details('Barbara').open).toBe(true);
-    await row(wrapper, 'Carlos').get('summary').trigger('click');
-    expect(details('Carlos').open).toBe(true);
-    expect(details('Barbara').open).toBe(false);
+    await trigger(wrapper, 'Barbara').trigger('click');
+    expect(panel(wrapper, 'Barbara').exists()).toBe(true);
+    await trigger(wrapper, 'Carlos').trigger('click');
+    expect(panel(wrapper, 'Carlos').exists()).toBe(true);
+    expect(panel(wrapper, 'Barbara').exists()).toBe(false);
     await row(wrapper, 'Carlos').get('[data-part="deactivate"]').trigger('click');
-    expect(details('Carlos').open).toBe(false);
+    expect(panel(wrapper, 'Carlos').exists()).toBe(false);
     wrapper.unmount();
   });
 });
@@ -158,10 +162,11 @@ describe('the menu of more actions and Escape', () => {
   it('closes with Escape, and only that menu', async () => {
     const list = [agent({ id: 'a2', displayName: 'Barbara' }), agent({ id: 'a3', displayName: 'Carlos' })];
     const { wrapper } = make({ list });
-    await row(wrapper, 'Barbara').get('summary').trigger('click');
-    expect((row(wrapper, 'Barbara').get('details').element as HTMLDetailsElement).open).toBe(true);
-    await row(wrapper, 'Barbara').get('details').trigger('keydown', { key: 'Escape' });
-    expect((row(wrapper, 'Barbara').get('details').element as HTMLDetailsElement).open).toBe(false);
+    await openMore(wrapper, 'Barbara');
+    expect(row(wrapper, 'Barbara').find('[data-part="menu-panel"]').exists()).toBe(true);
+    await row(wrapper, 'Barbara').get('[data-part="menu-panel"]').trigger('keydown', { key: 'Escape' });
+    expect(row(wrapper, 'Barbara').find('[data-part="menu-panel"]').exists()).toBe(false);
+    expect(row(wrapper, 'Carlos').find('[data-part="menu-panel"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });
@@ -539,9 +544,13 @@ describe('linking an identity', () => {
   });
 });
 
+/** Opens the "more actions" menu of an agent's row: the platform mark and the deactivation are in it, out of the page until it is open. */
+const openMore = async (wrapper: W, name: string): Promise<void> => void (await row(wrapper, name).get('[data-part="menu-trigger"]').trigger('click'));
+
 describe('the platform mark', () => {
   it('asks before making someone a platform administrator, and then does', async () => {
     const { wrapper, submit } = make();
+    await openMore(wrapper, 'Barbara');
     const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
     expect(button.text()).toBe(es.platform.agents.makePlatformAdmin);
     await button.trigger('click');
@@ -555,6 +564,7 @@ describe('the platform mark', () => {
   it('asks before taking the mark away, and says the last administrator stays when the API refuses', async () => {
     const list = [agent({ id: 'me', displayName: 'Ada Admin' }), agent({ id: 'a2', displayName: 'Barbara', platformAdmin: true })];
     const { wrapper, submit } = make({ list, submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'LAST_PLATFORM_ADMIN' })) });
+    await openMore(wrapper, 'Barbara');
     const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
     expect(button.text()).toBe(es.platform.agents.removePlatformAdmin);
     await button.trigger('click');
@@ -569,6 +579,7 @@ describe('the platform mark', () => {
 describe('deactivating an agent', () => {
   it('says what it means first, and only then does it', async () => {
     const { wrapper, submit } = make();
+    await openMore(wrapper, 'Barbara');
     await row(wrapper, 'Barbara').get('[data-part="deactivate"]').trigger('click');
     const dialog = dialogOf(wrapper, '¿Desactivar a Barbara?');
     expect(dialog.text()).toContain(es.platform.agents.deactivateText);
@@ -581,9 +592,11 @@ describe('deactivating an agent', () => {
 
   it('does not carry a refusal into the next dialog', async () => {
     const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'AGENT_NOT_FOUND' })) });
+    await openMore(wrapper, 'Barbara');
     await row(wrapper, 'Barbara').get('[data-part="deactivate"]').trigger('click');
     await submitForm(dialogOf(wrapper, '¿Desactivar a Barbara?'));
     await dialogOf(wrapper, '¿Desactivar a Barbara?').get('[data-part="cancel"]').trigger('click');
+    await openMore(wrapper, 'Barbara');
     await row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').trigger('click');
     expect(dialogOf(wrapper, '¿Hacer a Barbara administrador de plataforma?').find('[data-part="error"]').exists()).toBe(false);
     wrapper.unmount();

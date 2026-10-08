@@ -9,9 +9,10 @@ import { agentRows, cleanAgentName, cleanEmail, cleanSubject, grantableProducts 
 import type { AgentRow, ProductChoice } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiChip from '../ui/UiChip.vue';
 import UiFieldHelp from '../ui/UiFieldHelp.vue';
-import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 
@@ -282,41 +283,19 @@ async function runConfirmed(): Promise<void> {
               v-if="row.roles.length > 0"
               class="cfg-chips"
             >
-              <li
+              <UiChip
                 v-for="role in row.roles"
                 :key="role.productId"
-                class="cfg-chip"
-                :class="{ 'cfg-chip--plain': !row.canAdminister }"
                 data-part="role"
+                :edit-label="row.canAdminister ? t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) }) : undefined"
+                :remove-label="row.canAdminister ? t('platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName }) : undefined"
+                edit-part="change-role"
+                remove-part="revoke-role"
+                @edit="openChange(row, role)"
+                @remove="askRevoke(row, role)"
               >
                 <span class="chip__text"><span class="chip__part">{{ role.productName }}</span> · <span class="chip__part">{{ roleLabel(role.role) }}</span></span>
-                <button
-                  v-if="row.canAdminister"
-                  class="cfg-chip__remove"
-                  type="button"
-                  data-part="change-role"
-                  :aria-label="t('platform.agents.changeRoleOf', { name: row.name, product: role.productName, role: roleLabel(role.role) })"
-                  @click="openChange(row, role)"
-                >
-                  <UiIcon
-                    name="edit"
-                    :size="16"
-                  />
-                </button>
-                <button
-                  v-if="row.canAdminister"
-                  class="cfg-chip__remove"
-                  type="button"
-                  data-part="revoke-role"
-                  :aria-label="t('platform.agents.revokeRoleOf', { name: row.name, role: roleLabel(role.role), product: role.productName })"
-                  @click="askRevoke(row, role)"
-                >
-                  <UiIcon
-                    name="x"
-                    :size="16"
-                  />
-                </button>
-              </li>
+              </UiChip>
             </ul>
             <span
               v-else
@@ -329,14 +308,13 @@ async function runConfirmed(): Promise<void> {
               v-if="row.providers.length > 0"
               class="cfg-chips"
             >
-              <li
+              <UiChip
                 v-for="(provider, index) in row.providers"
                 :key="`${provider}-${index}`"
-                class="cfg-chip cfg-chip--plain"
                 data-part="provider"
               >
                 {{ provider }}
-              </li>
+              </UiChip>
             </ul>
             <span
               v-else
@@ -367,19 +345,15 @@ async function runConfirmed(): Promise<void> {
                 >
                   {{ t('platform.agents.grantRole') }}
                 </UiButton>
-                <details
-                  class="more"
-                  data-part="more-actions"
+                <UiMenu
                   :open="openMenu === row.id"
-                  @toggle="(event) => menuToggled(row.id, (event.target as HTMLDetailsElement).open)"
-                  @keydown.esc="openMenu = undefined"
+                  :label="t('platform.agents.moreActionsOf', { name: row.name })"
+                  data-part="more-actions"
+                  @update:open="(open: boolean) => menuToggled(row.id, open)"
                 >
-                  <summary
-                    class="more__summary"
-                    :aria-label="t('platform.agents.moreActionsOf', { name: row.name })"
-                  >
+                  <template #trigger>
                     {{ t('platform.agents.moreActions') }}
-                  </summary>
+                  </template>
                   <div class="more__list">
                     <UiButton
                       variant="quiet"
@@ -403,7 +377,7 @@ async function runConfirmed(): Promise<void> {
                       </UiButton>
                     </div>
                   </div>
-                </details>
+                </UiMenu>
               </template>
             </div>
             <p
@@ -615,27 +589,6 @@ async function runConfirmed(): Promise<void> {
 </template>
 
 <style scoped>
-.more {
-  position: relative;
-  align-self: center;
-}
-
-.more__summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2rem;
-  padding: 0 var(--space-2);
-  font-weight: 600;
-  color: var(--color-action);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.more__summary:hover {
-  background: var(--color-surface-sunken);
-}
-
 /* The menu opens inside the row (no floating layer to be clipped by the table): what it holds is one press away, and deactivating sits under a rule of its own. */
 .more__list {
   display: grid;
@@ -670,10 +623,6 @@ async function runConfirmed(): Promise<void> {
 .chip__part {
   display: inline-block;
   white-space: nowrap;
-}
-
-.cfg-chip--plain {
-  padding: 0 var(--space-2);
 }
 
 .self {

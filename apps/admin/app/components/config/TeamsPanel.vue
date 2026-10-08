@@ -6,8 +6,8 @@ import type { SubmitAction } from '../../composables/useDialogAction';
 import { problemMessageKey } from '../../utils/problem';
 import { UNKNOWN } from '../../utils/directory';
 import { cleanName, levelValue, memberCandidates, memberViews, teamRows } from '../../utils/product-config';
+import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
-import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
@@ -186,25 +186,15 @@ async function addMember(): Promise<void> {
               v-if="team.memberIds.length > 0"
               class="cfg-chips"
             >
-              <li
+              <UiChip
                 v-for="member in members(team)"
                 :key="member.id"
-                class="cfg-chip"
+                :remove-label="t('config.teams.removeMember', { name: member.name ?? UNKNOWN, team: team.name })"
+                :disabled="removal.busy.value"
+                @remove="removeMember(team, member.id)"
               >
-                <span>{{ memberText(member.name, member.active) }}</span>
-                <button
-                  class="cfg-chip__remove"
-                  type="button"
-                  :aria-label="t('config.teams.removeMember', { name: member.name ?? UNKNOWN, team: team.name })"
-                  :disabled="removal.busy.value || undefined"
-                  @click="removeMember(team, member.id)"
-                >
-                  <UiIcon
-                    name="x"
-                    :size="14"
-                  />
-                </button>
-              </li>
+                {{ memberText(member.name, member.active) }}
+              </UiChip>
             </ul>
             <span
               v-else

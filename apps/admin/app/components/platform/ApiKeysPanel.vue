@@ -8,6 +8,7 @@ import { formatDate } from '../../utils/format';
 import { cleanKeyLabel, keyRows, scopeChoices } from '../../utils/platform-admin';
 import type { KeyRow, ProductChoice } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
+import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -198,14 +199,13 @@ async function revoke(): Promise<void> {
           </td>
           <td role="cell" :data-label="t('platform.keys.columns.scopes')">
             <ul class="cfg-chips">
-              <li
+              <UiChip
                 v-for="scope in row.scopes"
                 :key="scope"
-                class="cfg-chip cfg-chip--plain"
                 data-part="scope"
               >
                 {{ t(`platform.keys.scope.${scope}`) }}
-              </li>
+              </UiChip>
             </ul>
           </td>
           <td role="cell" :data-label="t('platform.keys.columns.use')">
@@ -340,10 +340,6 @@ async function revoke(): Promise<void> {
 
 .panel__filter {
   flex: 0 1 18rem;
-}
-
-.cfg-chip--plain {
-  padding: 0 var(--space-2);
 }
 
 .prefix,

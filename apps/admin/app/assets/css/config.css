@@ -97,39 +97,6 @@
   list-style: none;
 }
 
-.cfg-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 0 0 var(--space-2);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-}
-
-.cfg-chip__remove {
-  display: grid;
-  place-items: center;
-  min-width: 1.75rem;
-  min-height: 1.75rem;
-  padding: 0;
-  color: var(--color-ink-muted);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.cfg-chip__remove:hover {
-  color: var(--color-ink);
-  background: var(--color-line);
-}
-
-.cfg-chip__remove:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
 /* Dense rows on a desktop: a quiet action in a table needs 32 px (WCAG 2.2 AA asks 24), not the 44 px of a phone. */
 @media (min-width: 48rem) {
   .cfg-table td .btn {
