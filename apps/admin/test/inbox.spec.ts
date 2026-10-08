@@ -124,10 +124,15 @@ test.describe('the inbox', () => {
     await expect(rows).toHaveCount(3);
     await page.keyboard.press('j');
     await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
+    const selectedId = await rows.nth(0).getAttribute('data-ticket-id');
+    expect(selectedId).not.toBeNull();
 
     const fresh = await world.openTicket({ body: 'Un ticket que llega mientras se mira la bandeja' });
     await page.clock.fastForward(31_000);
     await expect(row(page, fresh.number)).toBeVisible();
+    // The new ticket arrives on top (newest first): the selection stays on the ticket that was selected, which is now the second row, not on the first row.
     await expect(page.locator('tbody [data-ticket-id][aria-selected="true"]')).toHaveCount(1);
+    await expect(page.locator(`tbody [data-ticket-id="${selectedId ?? ''}"]`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, fresh.number)).toHaveAttribute('aria-selected', 'false');
   });
 });

@@ -51,4 +51,13 @@ describe('the tabs', () => {
     expect(new Set(ids).size).toBe(ids.length);
     wrapper.unmount();
   });
+
+  it('keeps the id of a tab stable while the selection moves, and derived from the id of the tab', async () => {
+    const wrapper = make('a');
+    const before = wrapper.findAll('[role="tab"]').map((b) => b.attributes('id'));
+    await wrapper.setProps({ modelValue: 'c' });
+    expect(wrapper.findAll('[role="tab"]').map((b) => b.attributes('id'))).toEqual(before);
+    expect(before.map((id) => id?.split('-tab-')[1])).toEqual(['a', 'b', 'c']);
+    wrapper.unmount();
+  });
 });
