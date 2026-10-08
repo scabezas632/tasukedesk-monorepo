@@ -9,6 +9,7 @@ import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { InvalidEnvironmentError } from '../config/env.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
@@ -205,7 +206,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
         events: EventRecorder,
         contexts: DomainContextFactory,
         identityLimiter: RateLimiter,
-      ) => new ExchangeAgentToken(verifier, agents, tokens, events, contexts, identityLimiter),
+      ) => new ExchangeAgentToken(verifier, agents, tokens, events, contexts, identityLimiter, new NestAppLogger(ExchangeAgentToken.name)),
       inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY, EXCHANGE_IDENTITY_RATE_LIMITER],
     },
     // The token exchange counts its callers (docs/07), in this process; another adapter of the same port (a shared store) replaces them. The budget of each verified identity, and a
@@ -249,7 +250,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
         contexts: DomainContextFactory,
         identityLimiter: RateLimiter,
         config: ConfigType<typeof agentSessionConfig>,
-      ) => new OpenAgentSession(verifier, agents, tokens, sessions, secrets, contexts, identityLimiter, config.policy),
+      ) => new OpenAgentSession(verifier, agents, tokens, sessions, secrets, contexts, identityLimiter, config.policy, new NestAppLogger(OpenAgentSession.name)),
       inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, EXCHANGE_IDENTITY_RATE_LIMITER, agentSessionConfig.KEY],
     },
     {

@@ -5,15 +5,19 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import type { UsedTokenStore } from '../../application/ports/used-token.store.js';
 import { InMemoryUsedTokenStore } from '../../../../test/in-memory/in-memory-used-token.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Agent } from '../../domain/agent.js';
 import type { AgentSessionRepository } from '../../domain/agent-session.repository.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { AuthenticationFailedError, RateLimitedError } from '../../domain/identity.errors.js';
 import { ExchangeAgentToken } from '../../application/exchange-agent-token.js';
 import { OpenAgentSession } from '../../application/open-agent-session.js';
@@ -81,22 +85,56 @@ describe('the single-use claim of a provider token when the login fails afterwar
     expectOk(await exchange().execute({ subjectToken: jwt }));
   });
 
-  it('lets the same token retry after the session could not be written (a thrown fault)', async () => {
+  const replayed = (result: Awaited<ReturnType<ReturnType<typeof open>['execute']>>): string => expectErr(result, AuthenticationFailedError).reason;
+
+  it('keeps the token burned when the write of the session failed without an answer (F71): it may have been written, so the same token must not open a second session', async () => {
     const jwt = await providerToken();
-    const failing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), save: () => Promise.reject(new Error('the primary is down')) };
-    await expect(open(failing).execute({ subjectToken: jwt })).rejects.toThrow('the primary is down');
+    const failing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), save: () => Promise.reject(new Error('the primary went away')) };
+    await expect(open(failing).execute({ subjectToken: jwt })).rejects.toThrow('the primary went away');
+    limiter.reset();
+    expect(replayed(await open().execute({ subjectToken: jwt }))).toBe('TOKEN_REPLAYED');
+    expect(sessions.snapshots()).toHaveLength(0);
+  });
+
+  it('gives the token back when the write of the session was refused for certain (a concurrent change wrote nothing)', async () => {
+    const jwt = await providerToken();
+    const refusing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), save: () => Promise.resolve(Err(new ConcurrencyError('AgentSession', 's1'))) };
+    expect(expectErr(await open(refusing).execute({ subjectToken: jwt }), ConcurrencyError).code).toBe('CONCURRENT_MODIFICATION');
     limiter.reset();
     expectOk(await open().execute({ subjectToken: jwt }));
   });
 
-  it('lets the same token retry after the token issuer or the audit write failed', async () => {
+  it('gives the token back when the access token could not be issued, for the session and for the exchange: nothing was written yet', async () => {
     const jwt = await providerToken();
     const broken: AgentTokenIssuer = { issue: () => Promise.reject(new Error('the signing key is unavailable')) };
     await expect(open(sessions, broken).execute({ subjectToken: jwt })).rejects.toThrow('the signing key');
     limiter.reset();
-    await expect(exchange(broken).execute({ subjectToken: jwt })).rejects.toThrow('the signing key');
+    await expect(exchange(broken).execute({ subjectToken: jwt }), 'the exchange').rejects.toThrow('the signing key');
     limiter.reset();
     expectOk(await exchange().execute({ subjectToken: jwt }));
+  });
+
+  it('keeps the token burned when the audit write of the exchange failed (F70): the row may exist, and no access token was handed out', async () => {
+    const jwt = await providerToken();
+    recorder.failWith = new Error('the outbox could not be written');
+    await expect(exchange().execute({ subjectToken: jwt })).rejects.toThrow('the outbox');
+    recorder.failWith = undefined;
+    limiter.reset();
+    expect(replayed(await open().execute({ subjectToken: jwt }))).toBe('TOKEN_REPLAYED');
+    expect(recorder.events).toHaveLength(0);
+  });
+
+  it('says in the log, by a constant event and the provider, when the claim could not be given back, and still reports the failure of the login (R4)', async () => {
+    const jwt = await providerToken();
+    const logger = new FakeAppLogger();
+    const stuck: UsedTokenStore = { claim: (p, j, e) => used.claim(p, j, e), release: () => Promise.reject(new Error('the store cannot answer')) };
+    const stuckVerifier = new JoseExternalTokenVerifier([PROVIDER], clock, stuck, () => keys);
+    const useCase = new OpenAgentSession(stuckVerifier, agents, issuer, sessions, tokens, contexts, limiter, { maxSeconds: 36_000, idleSeconds: 7_200 }, logger);
+    expectOk(await useCase.execute({ subjectToken: await providerToken() })); // spends the budget
+    expectErr(await useCase.execute({ subjectToken: jwt }), RateLimitedError);
+    expect(logger.warnings).toEqual([{ event: 'token_claim_release_failed', fields: { provider: 'bridge' } }]);
+    limiter.reset();
+    expect(replayed(await useCase.execute({ subjectToken: jwt }))).toBe('TOKEN_REPLAYED'); // it stayed burned, the safe side
   });
 
   it('still burns the token of a login that succeeded, and a replay is refused', async () => {

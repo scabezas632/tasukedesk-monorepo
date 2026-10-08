@@ -1,4 +1,5 @@
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
@@ -40,22 +41,23 @@ export class ExchangeAgentToken {
     private readonly contexts: DomainContextFactory,
     /** The budget of each verified identity. Its keys are never logged or recorded: the subject is opaque and possibly personal. */
     private readonly identityLimiter: RateLimiter,
+    private readonly logger?: AppLogger,
   ) {}
 
   async execute(command: ExchangeAgentTokenCommand): Promise<Result<IssuedAgentToken, ExchangeAgentTokenError>> {
     const { verifier, issuer } = this;
     if (verifier === undefined || issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken);
+    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken, this.logger);
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
     const { agentId, platformAdmin, memberships, provider } = admittedAgent;
     // The actor of the event is the agent that was let in (only its id is kept: roles and teams are not what is audited, and the teams are not asked for here).
     const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
-    // A failure from here on is not the token's: it is given back, so the same token can be presented again.
-    return releasingOnFailure<IssuedAgentToken, ExchangeAgentTokenError>(admittedAgent, async () => {
-      const issued = await issuer.issue(agentId);
-      await this.events.record([eventOf(TOKEN_EXCHANGED, { type: 'Agent', id: agentId, productId: null }, { agentId, provider }, ctx)]);
-      return Ok(issued);
-    });
+    // Signing writes nothing: a failure of it is not the token's, so it is given back and the same token can be presented again.
+    const issued = await releasingOnFailure<IssuedAgentToken, ExchangeAgentTokenError>(admittedAgent, async () => Ok(await issuer.issue(agentId)));
+    if (issued.isErr()) return issued;
+    // The audit row is a write. If it fails without an answer it may exist, so the token stays burned (the same token must not be accepted twice); the access token was never handed out.
+    await this.events.record([eventOf(TOKEN_EXCHANGED, { type: 'Agent', id: agentId, productId: null }, { agentId, provider }, ctx)]);
+    return issued;
   }
 }

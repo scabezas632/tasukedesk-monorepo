@@ -9,7 +9,8 @@ export interface ExternalIdentity {
   readonly subject: string;
   /**
    * Gives back the single-use claim the verification took on the token, so the same token can be presented again. A login calls it when it fails after the verification for a reason that is
-   * not the token's (the budget of the identity, a store that could not write). Absent when nothing was claimed. A release that cannot be done leaves the token burned: it never throws.
+   * not the token's and BEFORE anything was written (the budget of the identity, no agent, a token that could not be signed, a write refused for certain). Absent when nothing was claimed.
+   * A release that cannot be done REJECTS (the store did not answer): callers do not call this directly but through `AdmittedAgent.release`, which logs it and leaves the token burned.
    */
   readonly release?: () => Promise<void>;
 }

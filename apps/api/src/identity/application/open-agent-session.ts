@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -46,28 +47,35 @@ export class OpenAgentSession {
     /** The budget of each verified identity, shared with the token exchange. Its keys are never logged or recorded. */
     private readonly identityLimiter: RateLimiter,
     private readonly policy: AgentSessionPolicy,
+    private readonly logger?: AppLogger,
   ) {}
 
   async execute(command: OpenAgentSessionCommand): Promise<Result<OpenedAgentSession, OpenAgentSessionError>> {
     const { verifier, issuer } = this;
     if (verifier === undefined || issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken);
+    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken, this.logger);
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
     const { agentId, platformAdmin, memberships, provider, subject } = admittedAgent;
     const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
-    // A failure from here on is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
-    return releasingOnFailure<OpenedAgentSession, OpenAgentSessionError>(admittedAgent, async () => {
+    // Until the session is written, a failure is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
+    const prepared = await releasingOnFailure<{ session: AgentSession; access: Awaited<ReturnType<AgentTokenIssuer['issue']>>; refreshToken: string }, OpenAgentSessionError>(admittedAgent, async () => {
       const refresh = this.tokens.generate();
       // What was checked above is valid by construction (a uuid from the store, a configured provider slug, a verified non-empty subject, a SHA-256 digest of our own token), so this
       // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
       const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
       if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
-      const session = opened.unwrap();
-      const access = await issuer.issue(agentId);
-      const saved = await this.sessions.save(session);
-      if (saved.isErr()) return saved;
-      return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken: refresh.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+      return Ok({ session: opened.unwrap(), access: await issuer.issue(agentId), refreshToken: refresh.plaintext });
     });
+    if (prepared.isErr()) return prepared;
+    const { session, access, refreshToken } = prepared.unwrap();
+    // The write. A refusal (`Err`) wrote nothing, so the token goes back. A write that FAILED WITHOUT AN ANSWER (it throws) may have been committed: the token stays burned, so that the same
+    // token cannot open a second session; the agent signs in again with a fresh token from the provider.
+    const saved = await this.sessions.save(session);
+    if (saved.isErr()) {
+      await admittedAgent.release();
+      return saved;
+    }
+    return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
   }
 }
