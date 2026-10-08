@@ -1,6 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { InvalidEnvironmentError } from '../../../../config/env.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { AgentSession } from '../../../domain/agent-session.js';
 import { parseAgentAuthEnv } from '../agent-auth.config.js';
 
 const PROVIDER = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
@@ -77,5 +81,29 @@ describe('parseAgentAuthEnv', () => {
       expect(error.variables).toEqual(['AGENT_TOKEN_SIGNING_KEY']);
       expect(error.message).not.toContain(bad.split('\n')[1]);
     }
+  });
+});
+
+// F18 of the review of the session code: a provider name enters the system through this configuration and ends up in an AgentSession, which refuses names of its own.
+// The two must agree, or a configured provider could never open a session (or the session would accept what no configuration produces).
+describe('provider names: the configuration and the agent session agree', () => {
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  const configured = (name: string): boolean => {
+    try {
+      parseAgentAuthEnv({ ...providers({ ...PROVIDER, name }), ...KEY });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const sessionAccepts = (name: string): boolean =>
+    AgentSession.open(
+      { agentId: '00000000-0000-7000-8000-00000000a001', provider: name, subject: 's', tokenHash: 'a'.repeat(64) },
+      { maxSeconds: 36_000, idleSeconds: 7_200 },
+      contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } }),
+    ).isOk();
+
+  it.each(['ab', 'a-b', 'a1', `a${'b'.repeat(31)}`, 'google', 'product-users', 'A', 'a', '1ab', 'a_b', 'a b', 'x'.repeat(33), '-ab', 'ab-', 'Google'])('treats %j the same way', (name) => {
+    expect(sessionAccepts(name)).toBe(configured(name));
   });
 });

@@ -6,8 +6,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentSession } from '../domain/agent-session.js';
 import type { AgentSessionPolicy } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
-import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
-import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
+import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import type { IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
 import { admitAgentIdentity } from './admit-agent-identity.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './ports/agent-tokens.js';
@@ -55,8 +55,11 @@ export class OpenAgentSession {
     const { agentId, platformAdmin, memberships, provider, subject } = admitted.unwrap();
     const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
     const refresh = this.tokens.generate();
-    // Everything checked above is valid by construction (a uuid, a configured provider slug, a verified subject, a SHA-256 digest): a failure here is a bug, not a caller's error.
-    const session = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx).unwrap();
+    // What was checked above is valid by construction (a uuid from the store, a configured provider slug, a verified non-empty subject, a SHA-256 digest of our own token), so this
+    // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
+    const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
+    if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
+    const session = opened.unwrap();
     const access = await this.issuer.issue(agentId);
     const saved = await this.sessions.save(session);
     if (saved.isErr()) return saved;

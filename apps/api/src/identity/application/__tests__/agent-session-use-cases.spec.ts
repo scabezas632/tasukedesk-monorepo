@@ -11,7 +11,9 @@ import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { RateLimiter } from '../../../shared/application/rate-limiter.js';
+import { Some } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
+import type { AgentByIdentityQuery } from '../ports/agent-by-identity.query.js';
 import { AGENT_SESSION_REVOKED, AGENT_SESSION_STARTED, REFRESH_GRACE_SECONDS } from '../../domain/agent-session.js';
 import type { AgentSessionPolicy } from '../../domain/agent-session.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
@@ -106,6 +108,21 @@ describe('agent session use cases (ADR-0040)', () => {
       const error = expectErr(await open(new StubVerifier(Ok({ provider: 'google', subject: 'nobody' }))).execute({ subjectToken: 't' }), AuthenticationFailedError);
       expect(error.reason).toBe('AGENT_UNAVAILABLE');
       expect(sessions.snapshots()).toEqual([]);
+    });
+
+    // F18 of the review: the identity was verified and an agent holds it, but the session cannot be made of it. That is a refusal of this login, never an exception (a 500).
+    it.each([
+      ['an agent id that is not a canonical uuid', { agentId: 'Agent-1', provider: 'google', subject: 'sub-1' }],
+      ['a provider that is not a slug', { agentId: undefined, provider: 'Google Workspace', subject: 'sub-1' }],
+    ])('refuses the login with the generic error, opening nothing and issuing no token, for %s', async (_label, identity) => {
+      const issue = vi.fn((id: string) => issuer.issue(id));
+      const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: identity.agentId ?? agentId, platformAdmin: false, memberships: [] })) };
+      const useCase = new OpenAgentSession(new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), holder, { issue }, sessions, tokens, contexts, new UnlimitedRateLimiter(), POLICY);
+      const error = expectErr(await useCase.execute({ subjectToken: 't' }), AuthenticationFailedError);
+      expect(error.reason).toBe('INVALID_CLAIMS');
+      expect(JSON.stringify(error)).not.toContain('sub-1');
+      expect(sessions.snapshots()).toEqual([]);
+      expect(issue).not.toHaveBeenCalled();
     });
   });
 
@@ -245,6 +262,25 @@ describe('agent session use cases (ADR-0040)', () => {
       expectOk(await revoke().execute({ refreshToken: 'garbage' }));
       expectOk(await revoke().execute({ refreshToken: `tsr_${'a'.repeat(43)}` }));
       expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]);
+    });
+
+    // F19 of the review: expiry is a state, not an event. A logout with the token of a session that ran out of time (idle or absolute) answers Ok and records nothing.
+    it.each([
+      ['idle time', POLICY.idleSeconds + 1],
+      ['absolute limit', POLICY.maxSeconds + 1],
+    ])('answers Ok and records nothing for a session that is over by its %s, and does not mark it revoked', async (_label, seconds) => {
+      const first = await opened();
+      clock.advance({ seconds });
+      expectOk(await revoke().execute({ refreshToken: first.refreshToken }));
+      expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]);
+      expect(sessions.snapshots()[0]).toMatchObject({ revokedAt: null, revokedReason: null });
+    });
+
+    it('still revokes a session that is about to expire', async () => {
+      const first = await opened();
+      clock.advance({ seconds: POLICY.idleSeconds - 1 });
+      expectOk(await revoke().execute({ refreshToken: first.refreshToken }));
+      expect(eventTypes()).toEqual([AGENT_SESSION_STARTED, AGENT_SESSION_REVOKED]);
     });
 
     it('is idempotent: a second logout records nothing', async () => {

@@ -51,7 +51,10 @@ export class DeactivateAgent {
       for (const session of await this.sessions.findActiveByAgent(agent.id)) {
         session.revoke(SessionRevocationReason.AGENT_DEACTIVATED, ctx);
         const revoked = await this.sessions.save(session);
-        if (revoked.isErr()) return revoked; // a refresh won the race for this session: the whole deactivation is refused and can be repeated
+        // A refresh that commits after the read above makes Mongo refuse this write of the transaction (a write conflict, thrown as a TransientTransactionError); the unit of work
+        // then runs the whole deactivation again against what the refresh wrote, so offboarding is not refused by a race (pinned by deactivate-agent-sessions.mongo.spec.ts). A version
+        // mismatch cannot happen inside a snapshot transaction; if a store ever reports one, the transaction rolls back (the agent stays active) and the caller gets the retryable 409.
+        if (revoked.isErr()) return revoked;
       }
       return Ok(undefined);
     });

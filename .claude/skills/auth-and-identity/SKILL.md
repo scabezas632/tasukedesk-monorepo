@@ -199,7 +199,7 @@ person. Rules:
 - Expiry: absolute `AGENT_SESSION_MAX_SECONDS` (36000) from opening, idle `AGENT_SESSION_IDLE_SECONDS` (7200) from the last refresh. A state, not an event; documents are purged by a TTL index.
 - Every refresh re-checks the agent is ACTIVE and still holds the identity (provider + subject) that opened the session, else it revokes (`AGENT_UNAVAILABLE`); roles are read when the
   new access token is issued (the token names the agent only). `DeactivateAgent` revokes all the agent's sessions in its unit of work (`AGENT_DEACTIVATED`).
-- Every refusal is the same 401 `AUTHENTICATION_FAILED` (reason only in the log: `session_refresh_failed reason=...`). Logout answers 204 for an unknown token too.
+- Every refusal is the same 401 `AUTHENTICATION_FAILED` (reason only in the log: `session_refresh_failed reason=...`). Logout answers 204 for an unknown token too, and for the token of a session that already expired (idle or absolute) it records nothing: expiry is a state, not an event.
 - Limits: opening uses the exchange's two limits; refresh and logout use the exchange's per-address brake (a good refresh gives its unit back, a logout does not); a refresh also has a
   per-session budget (`AGENT_SESSION_REFRESH_LIMIT`/`_WINDOW_SECONDS`, 10/60 s). 429 + `Retry-After`.
 - Audit: `identity.agent-session-started` and `identity.agent-session-revoked` (ids, provider, reason). A refresh and an expiry are NOT audited.
