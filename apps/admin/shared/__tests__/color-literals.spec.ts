@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { findColorLiterals } from '../color-literals';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { findColorLiterals, findColorLiteralsIn } from '../color-literals';
 
 const vue = (style: string, template = '<div />') => `<script setup lang="ts">\nconst a = 1;\n</script>\n\n<template>\n  ${template}\n</template>\n\n<style scoped>\n${style}\n</style>\n`;
 
@@ -51,5 +54,52 @@ describe('the color literals of a style', () => {
 
   it('is not fooled by a hex color in a comment of a style', () => {
     expect(findColorLiterals(vue('/* was #3f362c, now a token */\n.a { color: var(--color-note-text); }'), 'x.vue')).toEqual([]);
+  });
+
+  it('does not take the ids of a selector list for hex colors, however they are spelled', () => {
+    const css = '.a:hover,\n#fade,\n#add:focus-visible,\nli:nth-child(2) #bad { color: var(--color-ink); }\n@media (min-width: 48rem) { #cafe .b { color: var(--color-ink); } }\n';
+    expect(findColorLiterals(css, 'x.css')).toEqual([]);
+    expect(findColorLiterals('#fade, .a { color: #fff; }\n', 'x.css')).toEqual([{ line: 1, literal: '#fff' }]);
+  });
+
+  it('finds a literal in a declaration inside a media query, and one after a nested block', () => {
+    const css = '@media (min-width: 48rem) {\n  .a { color: #fff; }\n}\n.b { color: var(--color-ink); background: rgb(0 0 0 / 0.5); }\n';
+    expect(findColorLiterals(css, 'x.css')).toEqual([{ line: 2, literal: '#fff' }, { line: 4, literal: 'rgb(' }]);
+  });
+});
+
+/** The walk of the check: every component and stylesheet under the app, however deep, except the palette itself, the tests and node_modules. */
+describe('the color literals of a tree of files', () => {
+  const roots: string[] = [];
+  afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
+  const tree = (files: Record<string, string>): string => {
+    const root = mkdtempSync(join(tmpdir(), 'colors-'));
+    roots.push(root);
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), content);
+    }
+    return root;
+  };
+  const style = (css: string): string => `<template><div /></template>\n<style scoped>\n${css}\n</style>\n`;
+
+  it('finds a literal planted in a folder several levels down, with its path relative to the app', () => {
+    const root = tree({ 'components/deep/er/Planted.vue': style('.a { color: #ff00ff; }'), 'components/Fine.vue': style('.a { color: var(--color-ink); }') });
+    expect(findColorLiteralsIn(root)).toEqual([{ file: 'components/deep/er/Planted.vue', line: 3, literal: '#ff00ff' }]);
+  });
+
+  it('reads stylesheets too, and skips the palette, the tests and node_modules', () => {
+    const root = tree({
+      'assets/css/tokens.css': ':root { --color-ink: #111827; }',
+      'assets/css/config.css': '.a { color: #fff; }',
+      'components/__tests__/Spec.vue': style('.a { color: #fff; }'),
+      'node_modules/pkg/x.css': '.a { color: #fff; }',
+      'utils/not-style.ts': "export const color = '#fff';",
+    });
+    expect(findColorLiteralsIn(root)).toEqual([{ file: 'assets/css/config.css', line: 1, literal: '#fff' }]);
+  });
+
+  it('says nothing for a tree with no literal', () => {
+    expect(findColorLiteralsIn(tree({ 'components/A.vue': style('.a { color: var(--color-ink); }') }))).toEqual([]);
   });
 });
