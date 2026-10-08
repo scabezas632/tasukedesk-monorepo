@@ -18,3 +18,24 @@ export async function signOut(api: Api): Promise<'done' | 'ended' | 'failed'> {
     return statusOf(error) === 401 ? 'ended' : 'failed';
   }
 }
+
+export interface LeavePanelDeps {
+  readonly api: Api;
+  readonly clearTicketCache: () => void;
+  /** Re-reads the session from the server (`useUserSession().fetch`): the client keeps its own copy, which the auth middleware trusts. */
+  readonly refreshSession: () => Promise<unknown>;
+  readonly navigate: (path: string) => unknown;
+}
+
+/**
+ * The sign-out of the shell. When the session is over, by logout or because it had already ended (a 401), the client forgets the tickets it holds, re-reads its session (the server cleared the
+ * cookie; the cached copy would still say "logged in" and the auth middleware would send the user straight back) and goes to the login page. `stayed`: the sign-out failed and the agent is still
+ * signed in.
+ */
+export async function leavePanel(deps: LeavePanelDeps): Promise<'left' | 'stayed'> {
+  if ((await signOut(deps.api)) === 'failed') return 'stayed';
+  deps.clearTicketCache();
+  await deps.refreshSession();
+  await deps.navigate('/login');
+  return 'left';
+}

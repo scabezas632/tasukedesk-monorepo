@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
-import { signOut } from '../utils/logout';
+import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 
 const { t, setLocale } = useI18n();
@@ -23,12 +23,8 @@ function closeMenu(): void {
 const logoutFailed = ref(false);
 async function logout(): Promise<void> {
   logoutFailed.value = false;
-  const result = await signOut(api);
-  if (result === 'failed') return void (logoutFailed.value = true); // still signed in: say so
-  if (result === 'ended') return; // a 401 already sent the user to /login
-  clearTicketCache();
-  await refreshSession(); // the server cleared the cookie; this drops the copy the client keeps
-  await navigateTo('/login');
+  const result = await leavePanel({ api, clearTicketCache, refreshSession, navigate: (path) => navigateTo(path) });
+  if (result === 'stayed') logoutFailed.value = true; // still signed in: say so
 }
 
 const workspaceError = computed<unknown>(() => me.error.value ?? products.error.value);
