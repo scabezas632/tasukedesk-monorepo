@@ -1,0 +1,113 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+
+/**
+ * A button. Action (navy) is the one look that says "press me for the main thing"; secondary and quiet step back from it. The triage colors are never used here.
+ * `blocked` is for a move the API refused with a reason: hatched, with the reason in words, and not pressable.
+ */
+const props = withDefaults(defineProps<{ variant?: 'action' | 'secondary' | 'quiet'; type?: 'button' | 'submit'; busy?: boolean; disabled?: boolean; blocked?: boolean; blockedReason?: string }>(), {
+  variant: 'action',
+  type: 'button',
+  busy: false,
+  disabled: false,
+  blocked: false,
+  blockedReason: undefined,
+});
+
+const emit = defineEmits<{ click: [event: MouseEvent] }>();
+
+const inert = computed(() => props.disabled || props.busy);
+</script>
+
+<template>
+  <button
+    class="btn"
+    :class="[`btn--${variant}`, { 'btn--blocked': blocked }]"
+    :type="type"
+    :disabled="inert || undefined"
+    :aria-busy="busy ? 'true' : undefined"
+    :aria-disabled="blocked ? 'true' : undefined"
+    @click="(event) => (blocked ? event.preventDefault() : emit('click', event))"
+  >
+    <span class="btn__label"><slot /></span>
+    <span
+      v-if="blocked && blockedReason"
+      class="btn__reason"
+    >{{ blockedReason }}</span>
+  </button>
+</template>
+
+<style scoped>
+.btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color var(--motion-quick) var(--ease);
+}
+
+.btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.btn--action {
+  background: var(--color-action);
+  color: var(--color-action-ink);
+}
+
+.btn--action:hover:not(:disabled) {
+  background: var(--color-action-hover);
+}
+
+.btn--secondary {
+  background: var(--color-surface);
+  color: var(--color-action);
+  border-color: var(--color-action);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: var(--color-surface-sunken);
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--color-action);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  background: var(--color-surface-sunken);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+.btn--blocked {
+  background: var(--hatch), var(--blocked-bg);
+  color: var(--color-ink);
+  border: 1px dashed var(--color-line-strong);
+  cursor: not-allowed;
+}
+
+.btn__reason {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-ink);
+  text-align: center;
+}
+</style>

@@ -1,0 +1,59 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+
+/** The icons of the panel: drawn here on a 24 px grid with one 1.75 px round stroke, so they all weigh the same. Decorative unless a `label` is given. */
+const PATHS = {
+  inbox: 'M3 13l2.6-7.2A1 1 0 0 1 6.5 5.2h11a1 1 0 0 1 .9.6L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M3 13h5.5l1 2.5h5l1-2.5H21',
+  user: 'M12 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6',
+  unassigned: 'M12 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6 M17.5 4l3 3 M20.5 4l-3 3',
+  trash: 'M4 7h16 M9 7V4.5h6V7 M6 7l1 13h10l1-13 M10 11v6 M14 11v6',
+  search: 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M20 20l-4.2-4.2',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'chevron-up': 'M6 15l6-6 6 6',
+  'arrow-left': 'M19 12H5 M11 6l-6 6 6 6',
+  x: 'M6 6l12 12 M18 6L6 18',
+  menu: 'M4 7h16 M4 12h16 M4 17h16',
+  refresh: 'M20 11a8 8 0 1 0-2.3 5.7 M20 5v6h-6',
+  check: 'M5 12.5l4.5 4.5L19 7',
+  box: 'M12 3l8 4v10l-8 4-8-4V7z M4 7l8 4 8-4 M12 11v10',
+  sliders: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5',
+  shield: 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z',
+  note: 'M5 4h14v12l-4 4H5z M15 20v-4h4',
+  split: 'M12 3v7 M12 10l-6 5v6 M12 10l6 5v6',
+  clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4.5l3 1.5',
+  logout: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',
+  swap: 'M7 4L3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+const props = defineProps<{ name: IconName; label?: string; size?: number }>();
+const size = computed(() => props.size ?? 20);
+</script>
+
+<template>
+  <svg
+    class="icon"
+    :width="size"
+    :height="size"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    :role="label === undefined ? undefined : 'img'"
+    :aria-label="label"
+    :aria-hidden="label === undefined ? 'true' : undefined"
+    focusable="false"
+  >
+    <path :d="PATHS[name]" />
+  </svg>
+</template>
+
+<style scoped>
+.icon {
+  flex: none;
+  vertical-align: middle;
+}
+</style>

@@ -1,0 +1,108 @@
+<script setup lang="ts">
+import { useId } from 'vue';
+
+/** A text field with its label above it; an error is a sentence tied to the control, not a color. `multiline` makes it a text area. */
+const props = withDefaults(defineProps<{ label: string; modelValue: string; error?: string; hint?: string; multiline?: boolean; type?: string; required?: boolean; maxlength?: number; autocomplete?: string; rows?: number }>(), {
+  error: undefined,
+  hint: undefined,
+  multiline: false,
+  type: 'text',
+  required: false,
+  maxlength: undefined,
+  autocomplete: 'off',
+  rows: 3,
+});
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+
+const id = useId();
+const errorId = `${id}-error`;
+const hintId = `${id}-hint`;
+const describedBy = (): string | undefined => [props.error ? errorId : '', props.hint ? hintId : ''].filter(Boolean).join(' ') || undefined;
+const onInput = (event: Event): void => emit('update:modelValue', (event.target as HTMLInputElement | HTMLTextAreaElement).value);
+</script>
+
+<template>
+  <div class="field">
+    <label
+      class="field__label"
+      :for="id"
+    >{{ label }}</label>
+    <textarea
+      v-if="multiline"
+      :id="id"
+      class="field__control"
+      :value="modelValue"
+      :rows="rows"
+      :maxlength="maxlength"
+      :required="required || undefined"
+      :aria-invalid="error ? 'true' : undefined"
+      :aria-describedby="describedBy()"
+      @input="onInput"
+    />
+    <input
+      v-else
+      :id="id"
+      class="field__control"
+      :type="type"
+      :value="modelValue"
+      :maxlength="maxlength"
+      :autocomplete="autocomplete"
+      :required="required || undefined"
+      :aria-invalid="error ? 'true' : undefined"
+      :aria-describedby="describedBy()"
+      @input="onInput"
+    >
+    <p
+      v-if="hint"
+      :id="hintId"
+      class="field__hint"
+    >{{ hint }}</p>
+    <p
+      v-if="error"
+      :id="errorId"
+      class="field__error"
+      data-part="error"
+    >{{ error }}</p>
+  </div>
+</template>
+
+<style scoped>
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.field__control {
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+textarea.field__control {
+  resize: vertical;
+}
+
+.field__control[aria-invalid='true'] {
+  border-width: 2px;
+  background: var(--hatch), var(--color-surface);
+}
+
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.field__error {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+</style>
