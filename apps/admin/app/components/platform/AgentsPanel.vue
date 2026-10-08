@@ -69,8 +69,10 @@ async function register(): Promise<void> {
   if (!email.ok) return;
   // The e-mail goes only when it was filled, and is dropped with the dialog: it is never shown again.
   const sent = await registerAction.run({ kind: 'agent.register', displayName: name.value, ...(email.value === undefined ? {} : { email: email.value }) });
-  newEmail.value = '';
-  if (sent) registering.value = false;
+  if (sent) {
+    newEmail.value = '';
+    registering.value = false;
+  }
 }
 
 // Giving a role.

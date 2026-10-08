@@ -100,6 +100,17 @@ describe('the companies page', () => {
     wrapper.unmount();
   });
 
+  it('takes the registry away when the agent stops being entitled (the role was revoked and the identity is read again)', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Acme');
+    agent.value = { platformAdmin: false, memberships: [] };
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Acme');
+    expect(wrapper.text()).toContain(es.config.forbiddenMember.title);
+    wrapper.unmount();
+  });
+
   it('reads the registry once the agent turns out to be entitled', async () => {
     agent.value = undefined;
     me.status.value = 'pending';

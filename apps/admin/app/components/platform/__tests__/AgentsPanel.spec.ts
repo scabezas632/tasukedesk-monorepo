@@ -154,6 +154,18 @@ describe('the actions of a row', () => {
   });
 });
 
+describe('the menu of more actions and Escape', () => {
+  it('closes with Escape, and only that menu', async () => {
+    const list = [agent({ id: 'a2', displayName: 'Barbara' }), agent({ id: 'a3', displayName: 'Carlos' })];
+    const { wrapper } = make({ list });
+    await row(wrapper, 'Barbara').get('summary').trigger('click');
+    expect((row(wrapper, 'Barbara').get('details').element as HTMLDetailsElement).open).toBe(true);
+    await row(wrapper, 'Barbara').get('details').trigger('keydown', { key: 'Escape' });
+    expect((row(wrapper, 'Barbara').get('details').element as HTMLDetailsElement).open).toBe(false);
+    wrapper.unmount();
+  });
+});
+
 describe('one row per agent', () => {
   // V8: the same display name in two rows is two agents; an agent with several roles is one row with all of them.
   it('shows an agent with several roles once, with every role, and two agents of the same name twice', () => {
@@ -208,6 +220,23 @@ describe('registering an agent', () => {
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.register', displayName: 'Grace Hopper', email: 'grace@example.test' });
     expect(wrapper.html()).not.toContain('grace@example.test');
+    wrapper.unmount();
+  });
+
+  // F87: a refusal keeps the dialog open with what was typed, the e-mail included; it is cleared only when it was sent.
+  it('keeps the name and the e-mail when the API refuses, and clears them only when it accepts', async () => {
+    const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockResolvedValueOnce({ ok: false, code: 'INVALID_AGENT_DATA' }).mockResolvedValueOnce(ok);
+    const { wrapper } = make({ submit });
+    const dialog = await open(wrapper);
+    await dialog.get('input').setValue('Grace Hopper');
+    await dialog.get('[data-part="email"] input').setValue('grace@example.test');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.INVALID_AGENT_DATA);
+    expect((dialog.get('input').element as HTMLInputElement).value).toBe('Grace Hopper');
+    expect((dialog.get('[data-part="email"] input').element as HTMLInputElement).value).toBe('grace@example.test');
+    await submitForm(dialog); // the same form, sent again
+    expect(submit).toHaveBeenLastCalledWith({ kind: 'agent.register', displayName: 'Grace Hopper', email: 'grace@example.test' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
   });
 

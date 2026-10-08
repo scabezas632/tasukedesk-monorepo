@@ -111,6 +111,51 @@ describe('reading the new agent again after the data of the old one was forgotte
   });
 });
 
+// F87: a read that never settles cannot keep the echo window open forever, or a real end of session would be swallowed for good.
+describe('an echo window that cannot be kept open by a read that never ends', () => {
+  it('takes the echo once, and the next empty identity is the end of a session even while the read is still hanging', () => {
+    const clear = vi.fn();
+    const tracker = trackAgent(clear, () => new Promise<void>(() => undefined));
+    tracker.seen('agent-a');
+    tracker.seen('agent-b');
+    tracker.seen(undefined); // the echo
+    expect(clear).toHaveBeenCalledOnce();
+    tracker.seen('agent-b'); // the identity is read again, the first read still hanging
+    tracker.seen(undefined); // an empty identity now is not an echo: the window closed when it was taken
+    expect(clear).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the window when another agent is seen, whatever the read does', () => {
+    const clear = vi.fn();
+    const tracker = trackAgent(clear, () => new Promise<void>(() => undefined));
+    tracker.seen('agent-a');
+    tracker.seen('agent-b'); // window open, no echo came
+    tracker.seen('agent-b');
+    tracker.seen(undefined); // the session ends
+    expect(clear).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the window after a time limit when the read never settles and nothing else is seen', () => {
+    vi.useFakeTimers();
+    try {
+      const clear = vi.fn();
+      const tracker = trackAgent(clear, () => new Promise<void>(() => undefined), 5_000);
+      tracker.seen('agent-a');
+      tracker.seen('agent-b');
+      vi.advanceTimersByTime(4_999);
+      tracker.seen(undefined); // still inside the window: an echo
+      expect(clear).toHaveBeenCalledOnce();
+      tracker.seen('agent-b');
+      tracker.seen('agent-c'); // another switch, another window
+      vi.advanceTimersByTime(5_001);
+      tracker.seen(undefined);
+      expect(clear).toHaveBeenCalledTimes(3); // the second switch's clear and the real end
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('forgetting the data of an agent when the session ends', () => {
   it('on a logout and then a sign-in as another agent, the cached ticket of the first one is gone', async () => {
     const { cache } = await cacheWithTicketOfA();

@@ -1,0 +1,77 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reactive, ref } from 'vue';
+import type { Ref } from 'vue';
+import es from '../../../i18n/locales/es.json';
+import AgentsPage from '../platform/agents.vue';
+
+/** The agents page outside Nuxt: what it wires between the sign-in providers it reads and the form that links an identity. */
+const problem = (code: string) => Object.assign(new Error(code), { statusCode: 500, data: { data: { code } } });
+
+let providers: { data: Ref<unknown>; error: Ref<unknown>; status: Ref<string>; refresh: ReturnType<typeof vi.fn> };
+
+beforeEach(() => {
+  providers = { data: ref(undefined), error: ref(undefined), status: ref('pending'), refresh: vi.fn(() => Promise.resolve()) };
+  const list = reactive({ state: { items: [{ id: 'a2', displayName: 'Barbara', active: true, platformAdmin: false, identities: [], memberships: [] }], nextCursor: null, loadingMore: false, stale: false }, loadMore: vi.fn(), reload: vi.fn() });
+  Object.assign(globalThis, {
+    useHead: () => undefined,
+    useApi: () => vi.fn(),
+    usePlatformScreen: () => ({
+      agent: ref({ id: 'me', platformAdmin: true }),
+      list,
+      filter: ref(''),
+      products: ref([]),
+      screen: ref({ state: 'ready' }),
+      submit: vi.fn(),
+      retry: vi.fn(),
+      loadMoreError: ref(undefined),
+      stale: ref(false),
+    }),
+    useAsyncData: () => providers,
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const openLink = async (wrapper: ReturnType<typeof mount>) => {
+  await wrapper.get('[data-part="link-identity"]').trigger('click');
+  return wrapper.findAll('dialog').find((d) => d.text().includes('Vincular una identidad a Barbara'))!;
+};
+
+describe('the sign-in providers of the agents page', () => {
+  it('says they are loading while they are being read, never "no providers configured"', async () => {
+    const wrapper = mount(AgentsPage, { attachTo: document.body });
+    const dialog = await openLink(wrapper);
+    expect(dialog.get('[data-part="providers-loading"]').text()).toBe(es.platform.agents.providersLoading);
+    expect(dialog.find('[data-part="no-providers"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says why they could not be read, with the code, and reads them again on retry', async () => {
+    providers.status.value = 'error';
+    providers.error.value = problem('API_UNREACHABLE');
+    const wrapper = mount(AgentsPage, { attachTo: document.body });
+    const dialog = await openLink(wrapper);
+    expect(dialog.get('[data-part="providers-error"]').text()).toContain(es.errors.API_UNREACHABLE);
+    await dialog.get('[data-part="retry-providers"]').trigger('click');
+    expect(providers.refresh).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it('offers them once they are read, and says there are none only when the panel has none', async () => {
+    providers.status.value = 'success';
+    providers.data.value = [{ name: 'dev-idp', label: 'Development' }];
+    const wrapper = mount(AgentsPage, { attachTo: document.body });
+    let dialog = await openLink(wrapper);
+    expect(dialog.findAll('[data-part="provider"] option').map((o) => o.text())).toEqual([es.platform.agents.providerChoose, 'Development']);
+    wrapper.unmount();
+    providers.data.value = [];
+    const empty = mount(AgentsPage, { attachTo: document.body });
+    dialog = await openLink(empty);
+    expect(dialog.get('[data-part="no-providers"]').text()).toBe(es.platform.agents.noProviders);
+    await flushPromises();
+    empty.unmount();
+  });
+});
