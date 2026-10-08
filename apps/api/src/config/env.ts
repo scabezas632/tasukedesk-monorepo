@@ -11,8 +11,12 @@ export type Env = z.infer<typeof envSchema>;
 
 /** Names the invalid variables only. Values are never echoed: a connection string can hold credentials. */
 export class InvalidEnvironmentError extends Error {
-  constructor(readonly variables: readonly string[]) {
-    super(`Invalid environment configuration: ${variables.join(', ')}`);
+  /** `where` says which part of a list variable is wrong ("entry 2"): a position, never the value. */
+  constructor(
+    readonly variables: readonly string[],
+    where?: string,
+  ) {
+    super(`Invalid environment configuration: ${variables.join(', ')}${where === undefined ? '' : ` (${where})`}`);
     this.name = 'InvalidEnvironmentError';
   }
 }
