@@ -89,15 +89,15 @@ test.describe('the ticket', () => {
     await signIn(page, world.agent);
     await open(page, number);
     const headerCode = detail(page).locator('[data-part="code"]');
-    await expect(headerCode).toHaveText(message('tickets.band.code.NORMAL'));
+    await expect(headerCode).toHaveText(message('tickets.tape.code.NORMAL'));
 
     await detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }).selectOption('URGENT');
-    await expect(headerCode).toHaveText(message('tickets.band.code.URGENT'));
-    await expect(row(page, number).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.URGENT'));
+    await expect(headerCode).toHaveText(message('tickets.tape.code.URGENT'));
+    await expect(row(page, number).locator('[data-part="code"]')).toHaveText(message('tickets.tape.code.URGENT'));
     await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.priorityChanged') })).toBeVisible();
 
     await page.reload();
-    await expect(detail(page).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.URGENT'));
+    await expect(detail(page).locator('[data-part="code"]')).toHaveText(message('tickets.tape.code.URGENT'));
   });
 
   test('goes to the next and the previous ticket with j and k, and closes with Escape', async ({ page }) => {

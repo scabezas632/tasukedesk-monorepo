@@ -28,13 +28,14 @@ h1,
 h2,
 h3 {
   margin: 0;
+  font-family: var(--font-title);
   line-height: var(--leading-tight);
-  font-weight: 600;
+  font-weight: 800;
   text-wrap: balance;
 }
 
 h1 {
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
 }
 
 h2 {
@@ -56,6 +57,11 @@ textarea {
 a {
   color: var(--color-action);
   text-underline-offset: 0.2em;
+}
+
+/* The page of the planner: faint graph paper under the work area. Cards and rows on it are white. */
+.paper {
+  background: var(--paper-grid);
 }
 
 ::selection {

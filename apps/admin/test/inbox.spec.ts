@@ -15,14 +15,14 @@ async function worldWithThreeTickets(): Promise<{ world: Workspace; urgent: { id
 }
 
 test.describe('the inbox', () => {
-  test('shows each ticket with its triage band, its subject or the start of its first message, and names instead of ids @critical', async ({ page }) => {
+  test('shows each ticket with its priority tape, its subject or the start of its first message, and names instead of ids @critical', async ({ page }) => {
     const { world, urgent, normal, low } = await worldWithThreeTickets();
     await signIn(page, world.agent);
 
-    await test.step('the band leads each row with the priority code', async () => {
-      await expect(row(page, urgent.number).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.URGENT'));
-      await expect(row(page, normal.number).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.NORMAL'));
-      await expect(row(page, low.number).locator('[data-part="code"]')).toHaveText(message('tickets.band.code.LOW'));
+    await test.step('the tape leads each row with the priority code', async () => {
+      await expect(row(page, urgent.number).locator('[data-part="code"]')).toHaveText(message('tickets.tape.code.URGENT'));
+      await expect(row(page, normal.number).locator('[data-part="code"]')).toHaveText(message('tickets.tape.code.NORMAL'));
+      await expect(row(page, low.number).locator('[data-part="code"]')).toHaveText(message('tickets.tape.code.LOW'));
     });
 
     await test.step('a ticket with a subject shows it, one without shows the start of its first message', async () => {
@@ -31,11 +31,11 @@ test.describe('the inbox', () => {
       await expect(row(page, normal.number).locator('[data-part="excerpt"]')).toContainText('No me llega el correo');
     });
 
-    await test.step('the topic, the contact and the status are names', async () => {
-      await expect(row(page, urgent.number).locator('[data-part="topic"]')).toHaveText('Facturación');
-      await expect(row(page, urgent.number).locator('[data-part="contact"]')).toContainText('Jane Customer');
+    await test.step('the contact and the status are names, and the status has a seal column of its own', async () => {
+      await expect(row(page, urgent.number).locator('[data-part="contact"]')).toHaveText('Jane Customer');
       await expect(row(page, urgent.number).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
-      await expect(row(page, urgent.number).locator('[data-part="status"]')).toHaveText('Nuevo');
+      await expect(row(page, urgent.number).locator('.row__seal [data-part="status"]')).toHaveText('Nuevo');
+      await expect(row(page, urgent.number).locator('.row__seal .seal__kanji')).toHaveText('新');
     });
   });
 
@@ -50,13 +50,13 @@ test.describe('the inbox', () => {
     await row(page, first.number).getByRole('link', { name: first.number }).click();
     await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(first.number);
     for (const ticket of [first, second]) {
-      const contact = row(page, ticket.number).locator('[data-part="contact"]');
-      await expect(contact).toHaveText(`Jane Customer · ${company}`);
-      const clipped = await contact.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
+      const companyCell = row(page, ticket.number).locator('[data-part="company"]');
+      await expect(companyCell).toHaveText(company);
+      const clipped = await companyCell.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
       expect(clipped, `${ticket.number}: the company is cut`).toBe(false);
     }
-    // the subject keeps a readable share of the row
-    const subject = await row(page, first.number).locator('[data-part="subject"]').boundingBox();
+    // the summary (number and subject) keeps a readable share of the row
+    const subject = await row(page, first.number).locator('.row__summary').boundingBox();
     expect(subject?.width ?? 0).toBeGreaterThan(200);
   });
 

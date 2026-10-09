@@ -7,12 +7,12 @@ export type TokenScale = 'color' | 'triage' | 'type' | 'space' | 'shape' | 'layo
 export const SCALES: readonly Exclude<TokenScale, 'other'>[] = ['color', 'triage', 'type', 'space', 'shape', 'layout'];
 
 const RULES: ReadonlyArray<readonly [RegExp, Exclude<TokenScale, 'other'>]> = [
-  [/^--(color|note|hatch|blocked)(-|$)/, 'color'],
-  [/^--triage-/, 'triage'],
+  [/^--(color|note|hatch|blocked|brand|paper)(-|$)/, 'color'],
+  [/^--(triage|tape|seal)-/, 'triage'],
   [/^--(font|text|leading)(-|$)/, 'type'],
   [/^--space-/, 'space'],
   [/^--(radius|shadow|focus)(-|$)/, 'shape'],
-  [/^--(rail|detail|band|tap|ease|motion)(-|$)/, 'layout'],
+  [/^--(rail|detail|band|row|tap|ease|motion)(-|$)/, 'layout'],
 ];
 
 export function scaleOf(name: string): TokenScale {

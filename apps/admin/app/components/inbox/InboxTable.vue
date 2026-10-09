@@ -7,7 +7,7 @@ import type { Sort } from '../../utils/ticket-query';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import TicketRow from './TicketRow.vue';
 
-/** The inbox as a table: one row per ticket, the band first. Explicit roles keep the table a table when the phone layout restyles its cells. */
+/** The inbox as a table on graph paper: one dense line per ticket, the priority tape first. Explicit roles keep the table a table when the phone layout restyles its cells. */
 withDefaults(defineProps<{ items: readonly TicketListItem[]; lookup: Lookup; now: number; selectedId: string | undefined; view: View; sort: Sort; query: LocationQueryRaw; hideCompany?: boolean }>(), { hideCompany: false });
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t } = useI18n();
@@ -25,18 +25,11 @@ const { t } = useI18n();
     >
       <tr role="row">
         <UiSortHeader
-          class="col-band"
+          class="col-tape"
           :label="t('inbox.table.priority')"
           :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
           @sort="$emit('toggle-priority-sort')"
         />
-        <th
-          class="col-ticket"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.ticket') }}
-        </th>
         <th
           scope="col"
           role="columnheader"
@@ -44,11 +37,26 @@ const { t } = useI18n();
           {{ t('inbox.table.summary') }}
         </th>
         <th
-          class="col-people"
+          class="col-contact"
           scope="col"
           role="columnheader"
         >
-          {{ t('inbox.table.people') }}
+          {{ t('inbox.table.contact') }}
+        </th>
+        <th
+          v-if="!hideCompany"
+          class="col-company"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.company') }}
+        </th>
+        <th
+          class="col-seal"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.status') }}
         </th>
         <th
           class="col-assignee"
@@ -82,27 +90,31 @@ const { t } = useI18n();
   background: var(--color-surface);
 }
 
-.inbox__head .col-band {
+.inbox__head .col-tape {
   width: var(--band-width);
-  padding-inline: 0;
-  text-align: center;
+  padding-inline: var(--space-2) 0;
+  text-align: start;
 }
 
-.col-ticket {
-  width: 8rem;
+.col-contact {
+  width: 7.5rem;
 }
 
-.col-people {
-  width: 12rem;
+.col-company {
+  width: 9rem;
+}
+
+.col-seal {
+  width: 9.5rem;
 }
 
 .col-assignee {
-  width: 7.5rem;
+  width: 8rem;
 }
 
 .inbox__head th {
   padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: 700;
   text-align: start;
   color: var(--color-ink-muted);
@@ -110,7 +122,23 @@ const { t } = useI18n();
   border-bottom: 1px solid var(--color-line);
 }
 
-/* Phone: each ticket is a block, the band at its leading edge. The head is for assistive technology only. */
+/* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer columns, always in the same order of importance. The assignee goes first, then the contact: the
+   company, the status seal and the subject stay. (`.queue` of the page is the container.) */
+@container queue (max-width: 62rem) {
+  .col-assignee,
+  .inbox :deep(.row__assignee) {
+    display: none;
+  }
+}
+
+@container queue (max-width: 44rem) {
+  .col-contact,
+  .inbox :deep(.row__contact) {
+    display: none;
+  }
+}
+
+/* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; contact, company and assignee). The head is for assistive technology only. */
 @media (max-width: 47.99rem) {
   .inbox,
   .inbox tbody {
@@ -125,14 +153,16 @@ const { t } = useI18n();
     clip-path: inset(50%);
   }
 
-  /* Three lines a ticket: number, status and assignee; the subject (two lines at most); contact, company and topic. The band spans them all. */
   .inbox :deep(.row) {
     display: grid;
-    grid-template-columns: var(--band-width) minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'band ticket assignee'
-      'band summary summary'
-      'band people people';
+      'tape seal seal'
+      'summary summary summary'
+      'contact company assignee';
+    align-items: center;
+    height: auto;
+    padding-block: var(--space-1);
   }
 
   .inbox :deep(.row > td) {
@@ -141,78 +171,53 @@ const { t } = useI18n();
     padding: var(--space-1) var(--space-3);
   }
 
-  .inbox :deep(.row > td.row__band) {
-    grid-area: band;
-    padding: 0;
+  .inbox :deep(.row > td.row__tape) {
+    grid-area: tape;
   }
 
-  .inbox :deep(.row__band .band) {
-    height: 100%;
+  .inbox :deep(.row__tape .tape) {
+    width: auto;
+    min-width: var(--band-width);
   }
 
-  .inbox :deep(.row > td.row__ticket) {
-    grid-area: ticket;
-    display: flex;
-    gap: var(--space-2);
-    align-items: baseline;
-    padding-top: var(--space-2);
-    overflow: hidden;
-    white-space: nowrap;
-  }
-
-  .inbox :deep(.row__ticket > *) {
-    display: inline;
-  }
-
-  .inbox :deep(.row__category)::before {
-    content: '· ';
-  }
-
-  .inbox :deep(.row > td.row__assignee) {
-    grid-area: assignee;
-    padding-top: var(--space-2);
-    max-width: 9rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--color-ink-muted);
+  .inbox :deep(.row > td.row__seal) {
+    grid-area: seal;
+    justify-self: end;
   }
 
   .inbox :deep(.row > td.row__summary) {
     grid-area: summary;
-  }
-
-  /* With a subject, it alone: two lines at most. The start of the message is for the ticket that has no subject. */
-  .inbox :deep(.row__subject) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     white-space: normal;
+    font-size: var(--text-base);
   }
 
+  /* The start of the message is for the ticket that has no subject. */
   .inbox :deep(.row__subject + .row__excerpt) {
     display: none;
   }
 
-  .inbox :deep(.row > td.row__people) {
-    grid-area: people;
-    display: flex;
-    gap: var(--space-2);
-    padding-bottom: var(--space-2);
+  .inbox :deep(.row > td.row__contact) {
+    display: block;
+    grid-area: contact;
+    font-weight: 700;
   }
 
-  .inbox :deep(.row__contact) {
-    flex: 0 1 auto;
+  .inbox :deep(.row > td.row__company) {
+    grid-area: company;
   }
 
-  .inbox :deep(.row__topic) {
-    flex: 0 100 auto;
-    min-width: 0;
-  }
-
-  .inbox :deep(.row__topic)::before {
+  .inbox :deep(.row > td.row__company)::before {
     content: '· ';
+  }
+
+  .inbox :deep(.row > td.row__assignee) {
+    display: block;
+    grid-area: assignee;
+    max-width: 9rem;
   }
 }
 </style>

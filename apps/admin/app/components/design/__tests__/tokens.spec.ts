@@ -19,6 +19,8 @@ describe('the scales of the component catalog', () => {
     expect(scaleOf('--triage-urgent-ink')).toBe('triage');
     expect(scaleOf('--color-rail')).toBe('color');
     expect(scaleOf('--note-bg')).toBe('color');
+    expect(scaleOf('--seal-solved')).toBe('triage');
+    expect(scaleOf('--paper-grid')).toBe('color');
     expect(scaleOf('--hatch')).toBe('color');
   });
 });

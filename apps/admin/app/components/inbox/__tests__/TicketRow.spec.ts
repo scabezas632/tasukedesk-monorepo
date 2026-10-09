@@ -42,30 +42,33 @@ const row = (overrides: Partial<TicketListItem> = {}, props: Record<string, unkn
   mount(TicketRow, { props: { item: item(overrides), lookup, now: NOW, selected: false, to: '/inbox/tk1', ...props }, global: { stubs: { NuxtLink } }, attachTo: document.createElement('tbody') });
 
 describe('a row of the inbox', () => {
-  it('wears the triage band first: priority code and time since the last message', () => {
+  it('wears the priority tape first: priority code and time since the last message', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="code"]').text()).toBe('URG');
     expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
   });
 
   // On the page of a company every row is of that company: saying it in each row only takes room from the subject.
-  it('leaves the company out of the contact cell when the page is already about it', () => {
-    expect(row({}, { hideCompany: true }).get('[data-part="contact"]').text()).toBe('Jane Customer');
-    expect(row({}).get('[data-part="contact"]').text()).toContain('Acme');
+  it('leaves the company column out when the page is already about it', () => {
+    expect(row({}, { hideCompany: true }).find('[data-part="company"]').exists()).toBe(false);
+    expect(row({}).get('[data-part="company"]').text()).toBe('Acme');
+    expect(row({}).get('[data-part="contact"]').text()).toBe('Jane Customer');
   });
 
-  it('shows the number, the status and its category', () => {
+  it('shows the number as the link and the status in its own seal column', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
-    expect(wrapper.get('[data-part="status"]').text()).toBe('En progreso');
-    expect(wrapper.get('[data-part="category"]').text()).toBe('Abierto');
+    expect(wrapper.get('.row__seal [data-part="status"]').text()).toBe('En progreso');
+    expect(wrapper.get('.row__seal .seal__kanji').text()).toBe('進');
   });
 
-  it('says the category once when the status is called like it', () => {
-    const named = createLookup({ defaultNewStatusId: 's1', statuses: [{ id: 's1', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [], companies: [] });
-    const wrapper = mount(TicketRow, { props: { item: item({ statusCategory: 'NEW' }), lookup: named, now: NOW, selected: false, to: '/inbox/tk1' }, global: { stubs: { NuxtLink } }, attachTo: document.createElement('tbody') });
-    expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
-    expect(wrapper.find('[data-part="category"]').exists()).toBe(false);
+  // The status is read on every row without opening it: its word is text for a screen reader, the kanji is decoration.
+  it('exposes the status text of the row, and keeps the kanji of the seal away from assistive technology', () => {
+    const wrapper = row({ statusCategory: 'SOLVED' });
+    expect(wrapper.get('.row__seal').text()).toContain('En progreso');
+    expect(wrapper.get('.row__seal [data-part="seal"]').attributes('aria-hidden')).toBe('true');
+    expect(wrapper.get('.row__seal .seal').attributes('title')).toBe('Resuelto');
+    expect(wrapper.get('.row__seal .seal__kanji').text()).toBe('済');
   });
 
   it('shows the subject, and the start of the first message under it', () => {
@@ -81,18 +84,17 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="excerpt"]').classes()).toContain('row__excerpt--lead');
   });
 
-  it('names the contact and the company, the topic and the assignee, by name and never by id', () => {
+  it('names the contact, the company and the assignee, by name and never by id', () => {
     const wrapper = row();
-    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · Acme');
-    expect(wrapper.get('[data-part="topic"]').text()).toBe('Acceso');
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
+    expect(wrapper.get('[data-part="company"]').text()).toBe('Acme');
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Ada Agent');
     expect(wrapper.text()).not.toContain('a1');
   });
 
-  it('says what is missing in words: no company, no topic, no assignee', () => {
-    const wrapper = row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null }, topicId: null, assigneeId: null });
-    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
-    expect(wrapper.get('[data-part="topic"]').text()).toBe('Sin tema');
+  it('says what is missing in words: no assignee, and nothing for a contact without company', () => {
+    const wrapper = row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null }, assigneeId: null });
+    expect(wrapper.get('[data-part="company"]').text()).toBe('');
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
 
@@ -103,19 +105,14 @@ describe('a row of the inbox', () => {
     expect(wrapper.text()).not.toContain('ghost');
   });
 
-  it('shows a dash, not "Sin tema", for a topic the directory does not know', () => {
-    expect(row({ topicId: 'ghost' }).get('[data-part="topic"]').text()).toBe('—');
-  });
-
-  it('shows a dash for a company the directory does not know, and nothing for a contact without company', () => {
-    expect(row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: 'ghost' } }).get('[data-part="contact"]').text()).toBe('Jane Customer · —');
-    expect(row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null } }).get('[data-part="contact"]').text()).toBe('Jane Customer');
+  it('shows a dash for a company the directory does not know', () => {
+    expect(row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: 'ghost' } }).get('[data-part="company"]').text()).toBe('—');
   });
 
   it('marks an assignee who is no longer active, and shows a dash for a status the directory does not know', () => {
     const wrapper = row({ assigneeId: 'a2', statusId: 'unknown' });
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Bruno Baja (inactivo)');
-    expect(wrapper.get('[data-part="status"]').text()).toBe('—');
+    expect(wrapper.get('.row__seal [data-part="status"]').text()).toBe('—');
   });
 
   it('opens the ticket from the subject, and is named by number and subject for a screen reader', () => {

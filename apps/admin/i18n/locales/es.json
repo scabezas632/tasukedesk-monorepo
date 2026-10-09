@@ -94,7 +94,7 @@
       "NORMAL": "Normal",
       "LOW": "Baja"
     },
-    "band": {
+    "tape": {
       "code": {
         "URGENT": "URG",
         "HIGH": "ALTA",
@@ -308,10 +308,11 @@
     "table": {
       "label": "Tickets",
       "priority": "Prioridad",
-      "ticket": "Ticket",
-      "summary": "Asunto",
-      "people": "Contacto y tema",
-      "assignee": "Asignado"
+      "summary": "Ticket",
+      "assignee": "Asignado",
+      "contact": "Contacto",
+      "company": "Empresa",
+      "status": "Estado"
     },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",

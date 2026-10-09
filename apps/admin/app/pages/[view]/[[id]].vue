@@ -13,12 +13,13 @@ import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
+import { plannerDate } from '../../utils/format';
 import { problemCode } from '../../utils/problem';
 
 // The page is kept while only the ticket changes (j, k, a swipe): the list, its scroll and its selection stay where they are. A new view is a new page.
 definePageMeta({ validate: (route) => isView(route.params.view), key: (route) => String(route.params.view) });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const api = useApi();
@@ -115,6 +116,7 @@ function onKey(event: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
+const today = computed(() => plannerDate(now.value, locale.value));
 const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
 const filtered = computed(() => hasFilters(filters.value));
@@ -131,6 +133,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     <header class="queue__head">
       <div>
         <h1>{{ view ? t(`shell.queue.${view}`) : '' }}</h1>
+        <p
+          class="queue__date"
+          data-part="date"
+        >
+          {{ today }}
+        </p>
         <p class="queue__sub">
           {{ productName }}<template v-if="view === 'discarded'"> · {{ t('inbox.discardedNote') }}</template>
         </p>
@@ -343,6 +351,8 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 }
 
 .queue {
+  container: queue / inline-size;
+  background: var(--paper-grid);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -376,6 +386,17 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   .queue__tools :deep(.field) {
     flex: 1;
   }
+}
+
+.queue__date {
+  margin-top: var(--space-1);
+  font-family: var(--font-planner);
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+
+.queue__date::first-letter {
+  text-transform: uppercase;
 }
 
 .queue__sub {

@@ -7,7 +7,7 @@ import type { Lookup } from '../../utils/directory';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import DiscardStamp from './DiscardStamp.vue';
-import TriageBand from './TriageBand.vue';
+import PriorityTape from './PriorityTape.vue';
 
 /**
  * The top of an open ticket: the triage band as its leading edge, the number, the subject (or the start of the first message when there is none) and who and what it is about.
@@ -73,7 +73,7 @@ defineExpose({ settle });
 
 <template>
   <header class="head">
-    <TriageBand
+    <PriorityTape
       class="head__band"
       :priority="ticket.priority"
       :last-message-at="ticket.lastMessageAt"

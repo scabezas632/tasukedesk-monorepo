@@ -17,3 +17,8 @@ export function formatDateTime(iso: string, locale: string, timeZone?: string): 
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(timeZone === undefined ? {} : { timeZone }) }).format(date);
   return `${formatDate(iso, locale, timeZone)}, ${time}`;
 }
+
+/** The date line of the planner, in the user's language and without the year ("jueves, 8 de octubre"): the day the agent is working in. `now` is the clock of the panel. */
+export function plannerDate(now: number, locale: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', ...(timeZone === undefined ? {} : { timeZone }) }).format(new Date(now));
+}

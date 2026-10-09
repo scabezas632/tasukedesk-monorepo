@@ -41,7 +41,7 @@ const date = computed(() => (window.value.deadline === undefined ? undefined : f
 }
 
 .stamp__mark {
-  font-family: var(--font-band);
+  font-family: var(--font-title);
   font-size: var(--text-md);
   font-weight: 700;
   letter-spacing: 0.08em;

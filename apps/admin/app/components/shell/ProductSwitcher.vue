@@ -201,7 +201,7 @@ function choose(id: string, close: () => void): void {
 }
 
 .switcher__prefix {
-  font-family: var(--font-band);
+  font-family: var(--font-title);
   letter-spacing: 0.06em;
   color: var(--color-ink-muted);
 }

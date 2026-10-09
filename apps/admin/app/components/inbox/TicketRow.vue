@@ -5,19 +5,20 @@ import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
-import TriageBand from '../tickets/TriageBand.vue';
+import PriorityTape from '../tickets/PriorityTape.vue';
+import StatusSeal from '../tickets/StatusSeal.vue';
 
 /**
- * One ticket in the inbox. The band leads (priority and waiting time); the number is the link that opens the ticket and its hit area stretches over the row. Names come from the
- * directory: an id the directory does not know reads as a dash, never as the id. `hideCompany` leaves the company out of the contact cell on a page that is about one company.
+ * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, the contact,
+ * the company, the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the id. `hideCompany` leaves the company column out on a page that is about one company.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean }>(), { hideCompany: false });
 const { t } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
+const statusName = computed(() => status.value?.name ?? '—');
 const assignee = computed(() => props.lookup.agent(props.item.assigneeId));
 const company = computed(() => (props.item.contact.companyId == null ? undefined : cellText(props.item.contact.companyId, props.lookup.companyName(props.item.contact.companyId))));
-const topic = computed(() => cellText(props.item.topicId, props.lookup.topicName(props.item.topicId), t('inbox.row.noTopic')));
 /** Nobody, somebody the directory cannot name, or somebody (marked when no longer active). */
 const assigneeText = computed(() => {
   if (props.item.assigneeId == null) return t('inbox.row.unassigned');
@@ -26,7 +27,6 @@ const assigneeText = computed(() => {
   return found.active ? found.displayName : `${found.displayName} ${t('inbox.row.inactive')}`;
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
-const contact = computed(() => (company.value === undefined || props.hideCompany ? props.item.contact.displayName : `${props.item.contact.displayName} · ${company.value}`));
 </script>
 
 <template>
@@ -37,30 +37,26 @@ const contact = computed(() => (company.value === undefined || props.hideCompany
     :aria-selected="selected ? 'true' : 'false'"
     :data-ticket-id="item.id"
   >
-    <td class="row__band" role="cell">
-      <TriageBand
+    <td class="row__tape" role="cell">
+      <PriorityTape
         :priority="item.priority"
         :last-message-at="item.lastMessageAt"
         :now="now"
       />
     </td>
-    <td class="row__ticket" role="cell">
+    <td class="row__summary" role="cell">
       <NuxtLink
         class="row__number"
         data-part="number"
         :to="to"
       >{{ item.number }}</NuxtLink>
-      <span
-        class="row__status"
-        data-part="status"
-      >{{ status?.name ?? '—' }}</span>
-      <span
-        v-if="status?.name !== categoryText"
-        class="row__category"
-        data-part="category"
-      >{{ categoryText }}</span>
-    </td>
-    <td class="row__summary" role="cell">
+      <DiscardStamp
+        v-if="item.discard"
+        class="row__stamp"
+        :reason="item.discard.reason"
+        :discarded-at="item.discard.discardedAt"
+        :now="now"
+      />
       <span
         v-if="item.subject"
         class="row__subject"
@@ -71,24 +67,29 @@ const contact = computed(() => (company.value === undefined || props.hideCompany
         :class="{ 'row__excerpt--lead': !item.subject }"
         data-part="excerpt"
       >{{ item.excerpt }}</span>
-      <DiscardStamp
-        v-if="item.discard"
-        class="row__stamp"
-        :reason="item.discard.reason"
-        :discarded-at="item.discard.discardedAt"
-        :now="now"
-      />
     </td>
-    <td class="row__people" role="cell">
+    <td class="row__contact" role="cell">
       <span
-        class="row__contact"
         data-part="contact"
-        :title="contact"
-      >{{ contact }}</span>
+        :title="item.contact.displayName"
+      >{{ item.contact.displayName }}</span>
+    </td>
+    <td
+      v-if="!hideCompany"
+      class="row__company"
+      role="cell"
+    >
       <span
-        class="row__topic"
-        data-part="topic"
-      >{{ topic }}</span>
+        data-part="company"
+        :title="company"
+      >{{ company ?? '' }}</span>
+    </td>
+    <td class="row__seal" role="cell">
+      <StatusSeal
+        :category="item.statusCategory"
+        :name="statusName"
+        :title="categoryText"
+      />
     </td>
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
@@ -99,6 +100,7 @@ const contact = computed(() => (company.value === undefined || props.hideCompany
 <style scoped>
 .row {
   position: relative;
+  height: var(--row-height);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
 }
@@ -114,26 +116,36 @@ const contact = computed(() => (company.value === undefined || props.hideCompany
 }
 
 .row > td {
-  padding: var(--space-2) var(--space-3);
-  vertical-align: top;
+  padding: var(--space-1) var(--space-3);
+  vertical-align: middle;
   min-width: 0;
+  font-size: var(--text-sm);
 }
 
-.row > td.row__band {
+/* The tape fills its cell: the priority is a strip down the leading edge of the list, read before anything else. */
+.row > td.row__tape {
+  height: var(--row-height);
   padding: 0;
-  width: var(--band-width);
 }
 
-.row__ticket,
-.row__people,
-.row__summary {
-  display: table-cell;
+.row__tape :deep(.tape) {
+  --tape-min: 100%;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+}
+
+/* The summary is one line: the number, then the subject, then the start of the message in what is left. Each part gives way with an ellipsis, the subject last. */
+.row > td.row__summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row__number {
-  display: block;
   white-space: nowrap;
-  font-weight: 700;
+  font-family: var(--font-title);
+  font-weight: 800;
   color: var(--color-ink);
   text-decoration: none;
 }
@@ -154,72 +166,41 @@ const contact = computed(() => (company.value === undefined || props.hideCompany
   outline-offset: -3px;
 }
 
-.row__status {
-  display: block;
-  font-size: var(--text-sm);
-}
-
-.row__category {
-  display: block;
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-}
-
 .row__subject {
-  display: block;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-inline-start: var(--space-2);
+  font-weight: 700;
 }
 
 .row__excerpt {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  overflow: hidden;
-  font-size: var(--text-sm);
+  margin-inline-start: var(--space-2);
   color: var(--color-ink-muted);
 }
 
 .row__excerpt--lead {
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  font-size: var(--text-base);
   color: var(--color-ink);
 }
 
 .row__stamp {
-  margin-top: var(--space-1);
+  margin-inline-start: var(--space-2);
 }
 
-.row__people {
-  font-size: var(--text-sm);
-}
-
-.row__contact,
-.row__topic {
+.row__assignee span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* In the table the company is triage data: it wraps instead of being cut, and the subject is the column that gives way. (On a phone the three lines of a ticket stay three.) */
-@media (min-width: 48rem) {
-  .row__contact {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-.row__topic {
+/* The company is triage data: it wraps instead of being cut, so a long name makes its row taller rather than unreadable. */
+.row__contact span,
+.row__company span {
   display: block;
-  color: var(--color-ink-muted);
+  line-height: 1.25rem; /* a whole pixel count taller than the glyphs of the face: a wrapped name is never clipped by rounding */
+  overflow-wrap: anywhere;
 }
 
+.row__company,
 .row__assignee {
-  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 </style>

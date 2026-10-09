@@ -22,13 +22,14 @@ export default defineNuxtConfig({
   modules: ['@nuxtjs/i18n', 'nuxt-auth-utils', catalogGate],
   // The development server of the browser tests builds into a folder of its own (test/support/design-server.ts), so it never rewrites the `.nuxt/` that typecheck and the build use.
   ...(process.env.TASUKE_BUILD_DIR === undefined ? {} : { buildDir: process.env.TASUKE_BUILD_DIR }),
-  // Fonts are self-hosted (Public Sans for the interface, Barlow Condensed for the triage band): nothing is fetched from a font service at runtime.
+  // Fonts are self-hosted: Zen Kaku Gothic New for the interface, M PLUS Rounded 1c for titles, numbers and tape codes, Klee One for the planner date and the kanji of a seal (assets/css/fonts.css). Nothing is fetched from a font service at runtime.
   css: [
-    '@fontsource/public-sans/latin-400.css',
-    '@fontsource/public-sans/latin-600.css',
-    '@fontsource/public-sans/latin-700.css',
-    '@fontsource/barlow-condensed/latin-500.css',
-    '@fontsource/barlow-condensed/latin-700.css',
+    '@fontsource/zen-kaku-gothic-new/latin-400.css',
+    '@fontsource/zen-kaku-gothic-new/latin-500.css',
+    '@fontsource/zen-kaku-gothic-new/latin-700.css',
+    '@fontsource/m-plus-rounded-1c/latin-700.css',
+    '@fontsource/m-plus-rounded-1c/latin-800.css',
+    '~/assets/css/fonts.css',
     '~/assets/css/tokens.css',
     '~/assets/css/base.css',
     '~/assets/css/config.css',

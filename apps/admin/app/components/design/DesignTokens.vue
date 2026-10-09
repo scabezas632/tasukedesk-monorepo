@@ -22,6 +22,7 @@ const byScale = Object.fromEntries([...SCALES, 'other' as const].map((scale) => 
 const isColor = (value: string): boolean => /^(#|rgb|hsl|oklch|color\()/.test(value);
 const kind = (name: string): string => {
   if (name === '--hatch') return 'hatch';
+  if (name === '--paper-grid') return 'paper';
   if (name === '--shadow-pop') return 'shadow';
   if (name === '--focus-ring' || name === '--focus-offset') return 'focus';
   if (name.startsWith('--radius-')) return 'radius';
@@ -29,7 +30,7 @@ const kind = (name: string): string => {
   if (name.startsWith('--text-')) return 'size';
   if (name.startsWith('--leading-')) return 'leading';
   if (name.startsWith('--space-')) return 'space';
-  if (/^--(rail|detail|band)-width$|^--tap$/.test(name)) return 'length';
+  if (/^--(rail|detail|band)-width$|^--(tap|row-height|paper-size)$/.test(name)) return 'length';
   return 'plain';
 };
 const inkOf = (name: string): string | undefined => (name.startsWith('--triage-') && !name.endsWith('-ink') ? `var(${name}-ink)` : undefined);
@@ -53,6 +54,11 @@ const inkOf = (name: string): string | undefined => (name.startsWith('--triage-'
               v-if="kind(token.name) === 'hatch'"
               class="tok__swatch"
               style="background: var(--hatch), var(--blocked-bg)"
+            />
+            <span
+              v-else-if="kind(token.name) === 'paper'"
+              class="tok__swatch"
+              style="background: var(--paper-grid)"
             />
             <span
               v-else-if="isColor(token.value)"
@@ -159,7 +165,7 @@ const inkOf = (name: string): string | undefined => (name.startsWith('--triage-'
   place-items: center;
   width: 100%;
   min-height: 3.5rem;
-  font-family: var(--font-band);
+  font-family: var(--font-title);
   font-weight: 700;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);

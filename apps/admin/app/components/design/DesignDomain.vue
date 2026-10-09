@@ -3,7 +3,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import InternalNote from '../tickets/InternalNote.vue';
-import TriageBand from '../tickets/TriageBand.vue';
+import PriorityTape from '../tickets/PriorityTape.vue';
 import type { Priority } from '../../utils/triage';
 import DesignRow from './DesignRow.vue';
 import DesignSection from './DesignSection.vue';
@@ -29,9 +29,9 @@ const reasons = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
       <DesignSpecimen
         v-for="band in bands"
         :key="band.priority"
-        :caption="t(`tickets.band.priority.${band.priority}`)"
+        :caption="t(`tickets.tape.priority.${band.priority}`)"
       >
-        <TriageBand
+        <PriorityTape
           :priority="band.priority"
           :last-message-at="ago(band.minutes)"
           :now="NOW"

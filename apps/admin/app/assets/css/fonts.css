@@ -1,0 +1,30 @@
+/*
+ * Klee One, 600: only the planner date line (latin) and the kanji of the status seals. The full Japanese face is 2 MB, so the stylesheet of the package (one @font-face for every slice of it) is not loaded: only the
+ * latin subset and the two slices that hold the six kanji of the seals are declared here (新 進 待 止 済 閉), each served from the package files.
+ */
+@font-face {
+  font-family: 'Klee One';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/klee-one/files/klee-one-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Klee One';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/klee-one/files/klee-one-110-600-normal.woff2') format('woff2');
+  unicode-range: U+5f85, U+6b62, U+6e08, U+9032, U+9589;
+}
+
+@font-face {
+  font-family: 'Klee One';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/klee-one/files/klee-one-117-600-normal.woff2') format('woff2');
+  unicode-range: U+65b0;
+}

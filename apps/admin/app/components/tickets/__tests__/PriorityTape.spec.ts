@@ -2,15 +2,15 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from '../../../test-support/setup';
-import TriageBand from '../TriageBand.vue';
+import PriorityTape from '../PriorityTape.vue';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 const at = (minutesAgo: number): string => new Date(NOW - minutesAgo * 60_000).toISOString();
-const band = (priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', minutesAgo: number) => mount(TriageBand, { props: { priority, lastMessageAt: at(minutesAgo), now: NOW } });
+const band = (priority: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW', minutesAgo: number) => mount(PriorityTape, { props: { priority, lastMessageAt: at(minutesAgo), now: NOW } });
 
 afterEach(() => setLocale('es'));
 
-describe('the triage band', () => {
+describe('the priority tape', () => {
   it('shows the priority code and the time since the last message', () => {
     const wrapper = band('URGENT', 12);
     expect(wrapper.get('[data-part="code"]').text()).toBe('URG');
@@ -22,10 +22,10 @@ describe('the triage band', () => {
     ['HIGH', 'ALTA', 'high'],
     ['NORMAL', 'NORM', 'normal'],
     ['LOW', 'BAJA', 'low'],
-  ] as const)('wears %s as %s on the %s step of the scale', (priority, code, tone) => {
+  ] as const)('wears %s as %s on the %s step of the tape ramp', (priority, code, tone) => {
     const wrapper = band(priority, 5);
     expect(wrapper.get('[data-part="code"]').text()).toBe(code);
-    expect(wrapper.classes()).toContain(`band--${tone}`);
+    expect(wrapper.classes()).toContain(`tape--${tone}`);
   });
 
   it('counts hours and days with the unit in the compact wait', () => {
