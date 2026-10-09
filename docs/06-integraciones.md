@@ -69,6 +69,37 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
   con la API. Modos: `bearer` (panel vía BFF, widget, fronts) y `apiKey` (solo servidores).
 - Autenticación de cada actor: ver [09 Autenticación](09-autenticacion.md).
 
+### Widget para clientes
+
+El paquete `@tasuke/widget` (detalle técnico en su [README](../packages/widget/README.md)) ofrece cuatro elementos que
+un producto inserta en sus páginas para que su usuario escriba a soporte sin salir del producto:
+
+| Elemento | Qué hace |
+|---|---|
+| `<tasuke-launcher>` | Botón flotante que abre «Soporte» en un panel de unos 380 px (pantalla completa en teléfonos) con las tres vistas de abajo. Escape o «Cerrar» lo cierran y el foco vuelve al botón. |
+| `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto, de la más reciente a la más antigua, con las anteriores a pedido. |
+| `<tasuke-ticket-thread>` | Una consulta como correspondencia: cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
+| `<tasuke-new-ticket>` | «Nueva consulta»: asunto opcional de una línea y mensaje. |
+
+- **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen y mensajes
+  públicos. Soporte habla con una sola voz: nunca aparecen nombres de agentes, notas internas ni estados internos. El
+  estado por categoría y el asunto original (ADR-0043) se suman cuando lleguen a la API.
+- **Identidad:** el producto indica `api-url`, `product-key` y una función `getToken` que entrega un JWT firmado por el
+  producto para su usuario (ADR-0023). El widget pide uno nuevo antes de que venza y, si la API lo rechaza, pide otro y
+  repite la llamada una vez.
+- **Respuestas a consultas cerradas:** si la consulta estaba cerrada, la respuesta abre un seguimiento (ADR-0035) y el
+  widget pasa a esa consulta y lo dice. Si la conversación ya no recibe mensajes (`CONVERSATION_CLOSED`), el texto queda
+  en la caja y se ofrece escribir una consulta nueva.
+- **Eventos para el producto:** `tasuke:ticket-created`, `tasuke:ticket-selected`, `tasuke:new-ticket-requested` y
+  `tasuke:reply-sent`, con identificadores solamente (nunca el texto ni datos de la persona).
+- **Apariencia:** el producto la ajusta con seis variables CSS (`--tasuke-accent`, `--tasuke-font`,
+  `--tasuke-font-heading`, `--tasuke-radius`, `--tasuke-ink`, `--tasuke-surface`) y con `::part`. Sin variables se ve con
+  los valores de Tasuke. La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
+  `brand="off"`. Español por defecto, inglés con `lang="en"`.
+- **Pendiente:** la API todavía no responde a llamadas del navegador desde otro origen (CORS), así que hoy el widget
+  necesita que la API se sirva bajo el mismo dominio del producto. Tampoco hay todavía selector de tema (ADR-0042) ni
+  adjuntos.
+
 ## API externa
 
 Para que otros sistemas internos creen tickets. Autenticación por API key asociada a un

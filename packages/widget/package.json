@@ -13,15 +13,12 @@
   "files": [
     "dist"
   ],
-  "sideEffects": [
-    "./dist/index.js",
-    "./dist/tasuke-widget.js"
-  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
     "dev": "node scripts/bundle.mjs && node scripts/demo-server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -29,6 +26,7 @@
     "lit": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "esbuild": "0.28.2",
     "happy-dom": "20.14.5",

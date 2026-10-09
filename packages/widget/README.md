@@ -1,0 +1,139 @@
+# @tasuke/widget
+
+Customer Web Components of Tasuke Desk. A product embeds them so its signed-in users can open requests, follow them and
+reply to Support, without leaving the product. They are Lit elements in Shadow DOM: they work in any page (plain HTML,
+Vue, React, Angular), and they take the host's look through CSS custom properties and `::part`.
+
+Functional description (Spanish): [docs/06-integraciones.md](../../docs/06-integraciones.md#widget-para-clientes).
+
+## Embedding
+
+The single-file build is one ES module with everything inside. A plain HTML page loads it and places the launcher:
+
+```html
+<script type="module" src="https://cdn.example.com/tasuke-widget.js"></script>
+
+<tasuke-launcher api-url="https://desk.example.com" product-key="YOUR-PRODUCT-KEY" lang="es"></tasuke-launcher>
+
+<script type="module">
+  // Your backend signs a short-lived token for the signed-in user (ADR-0023): audience `tasuke-contact`.
+  document.querySelector('tasuke-launcher').getToken = async ({ forceRefresh }) => {
+    const answer = await fetch('/support/tasuke-token', { method: 'POST', credentials: 'include' });
+    return (await answer.json()).token;
+  };
+</script>
+```
+
+An application with a bundler imports the package instead (`import '@tasuke/widget';` defines the elements) and sets
+the same attributes and property.
+
+What the page must provide:
+
+- **`api-url`**: the Tasuke Desk API. The browser calls it directly, so the API must accept the host's origin (see
+  [Limits](#limits)).
+- **`product-key`**: the product the customer writes to. Its configured customer identity verifies the token.
+- **`getToken`** (property, a function): returns a JWT the product signed for the user, audience `tasuke-contact`, a few
+  minutes long (ADR-0023). The widget asks for one on first use, again shortly before it expires, and again with
+  `forceRefresh: true` after the API refuses it (then it repeats the call once). Return a NEW token when
+  `forceRefresh` is true. Never put an API key here: keys are for servers only.
+
+## Elements
+
+| Element | What it is |
+|---|---|
+| `<tasuke-launcher>` | A floating button that opens «Soporte» as a modal panel (about 380 px; the whole screen below 480 px) with the three views below. Escape or the close button closes it and focus returns to the button. |
+| `<tasuke-my-tickets>` | «Mis consultas»: the customer's requests in the product, newest first, with older pages on request. |
+| `<tasuke-ticket-thread ticket-id="…">` | One request as letters from «Tú» and «Soporte», and the reply box. Shows only what the API returns to the customer (public messages, never agent names). |
+| `<tasuke-new-ticket>` | «Nueva consulta»: an optional one-line subject and the message. |
+
+The standalone elements do not navigate by themselves: the host listens to their events and decides (for example, a
+`tasuke:ticket-selected` from the list sets `ticket-id` on a thread). The launcher does this wiring itself.
+
+### Attributes and properties (every element)
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `api-url` | attribute | Origin (and optional prefix) of the API. |
+| `product-key` | attribute | The product the customer talks to. |
+| `getToken` | property | `({ forceRefresh }) => string \| Promise<string>`, see above. |
+| `lang` | attribute | `es` (default) or `en`. Any `en-*` value is English; anything else is Spanish. |
+| `brand` | attribute | `off` removes the Tasuke brand layer: Tasu in empty and error states (and the solved seal, when it arrives). |
+| `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
+
+Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus()` focuses the first field;
+`TasukeLauncher.show()` / `hide()` open and close the panel.
+
+### Events
+
+All bubble and cross shadow roots (`composed`), so a listener on `document` hears them. Details carry ids only, never
+what the customer wrote or who they are.
+
+| Event | Fired by | `detail` |
+|---|---|---|
+| `tasuke:ticket-created` | `<tasuke-new-ticket>` | `{ ticketId, number }` |
+| `tasuke:ticket-selected` | `<tasuke-my-tickets>` | `{ ticketId }` |
+| `tasuke:new-ticket-requested` | `<tasuke-my-tickets>` («Nueva consulta») | `{}` |
+| `tasuke:reply-sent` | `<tasuke-ticket-thread>` | `{ ticketId, followUp }`: `followUp` is true when the request was closed and the reply opened a new one (ADR-0035) |
+
+## Styling
+
+### Custom properties
+
+Set them on the element or any ancestor. Each has a Tasuke default, so a page that sets nothing gets the Tasuke look.
+
+| Property | Default | Used for |
+|---|---|---|
+| `--tasuke-accent` | `#1e3a8a` | Everything that can be pressed: actions, links, focus. Never status. White text sits on it, so pick a colour with at least 4.5:1 against white. |
+| `--tasuke-font` | `'Zen Kaku Gothic New', system-ui, …` | Interface text. |
+| `--tasuke-font-heading` | `'M PLUS Rounded 1c', …` | Titles. |
+| `--tasuke-radius` | `10px` | Corners of controls and the panel. |
+| `--tasuke-ink` | `#111827` | Text. Muted text and lines are mixed from ink and surface. |
+| `--tasuke-surface` | `#ffffff` | Background. |
+
+The widget does not load fonts: it uses the faces the page already has, by these names.
+
+### Parts
+
+Style what the properties do not reach with `::part(...)` on the element that owns the part:
+
+| Element | Parts |
+|---|---|
+| `tasuke-launcher` | `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body` |
+| `tasuke-my-tickets` | `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `load-more`, `state`, `error`, `tasu` |
+| `tasuke-ticket-thread` | `header`, `ticket-number`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
+| `tasuke-new-ticket` | `form`, `subject`, `message`, `submit`, `status` |
+
+```css
+tasuke-launcher { --tasuke-accent: #0f766e; --tasuke-radius: 6px; }
+tasuke-launcher::part(launcher-button) { bottom: 5rem; }
+```
+
+The views inside the launcher have their own shadow roots: their parts are not reachable through the launcher, but the
+custom properties are inherited by them.
+
+## Limits
+
+- **The API must accept browser calls from the host's origin.** Today it sends no CORS headers, so a host on another
+  origin cannot call it. Until it does, serve the API under the host's origin (a reverse proxy on the same domain).
+- A product's customer identity needs a public `https` key set URL (ADR-0032).
+- Not yet: the status of each request and the customer's subject (ADR-0043), the topic selector (ADR-0042), the solved
+  seal, attachments.
+
+## Development
+
+```bash
+corepack pnpm --filter @tasuke/widget dev     # demo host page on http://127.0.0.1:3523 (WIDGET_DEMO_PORT)
+corepack pnpm --filter @tasuke/widget test    # component tests (Vitest, happy-dom)
+corepack pnpm turbo run test:e2e --filter=@tasuke/widget   # browser tests (Playwright, Shadow DOM)
+```
+
+The demo page (`demo/`) is a fictional product. By default the development server (`dev/`) answers `/v1` with an
+in-memory fake of the customer calls and mints demo tokens; `?customer=`, `?lang=en`, `?brand=off` and `?theme=cargo`
+change what it shows. `TASUKE_API_URL=http://127.0.0.1:3000` proxies `/v1` to a running API on the same origin instead,
+which works once that API has a product whose customer identity verifies the demo tokens.
+
+Browser tests run on Chromium (`playwright install chromium`); `WIDGET_ALL_BROWSERS=1` adds Firefox and WebKit.
+`E2E_SCREENSHOTS=1` writes review pictures to `.impeccable/review/` (or `WIDGET_SHOTS_DIR`).
+
+The fake, the demo page and the tests never ship: the package publishes `dist/` only. The shipped code imports `lit`,
+`@tasuke/sdk` and itself, nothing else (lint rule and `tools/check-boundaries.mjs`).

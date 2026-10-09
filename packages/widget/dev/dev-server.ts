@@ -32,7 +32,11 @@ export interface DevServer {
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 /** URL prefix → folder. Nothing outside these folders is ever served. */
-const STATIC: Readonly<Record<string, string>> = { '/dist/': resolve(packageRoot, 'dist'), '/demo/': resolve(packageRoot, 'demo') };
+const STATIC: Readonly<Record<string, string>> = {
+  '/dist/': resolve(packageRoot, 'dist'),
+  '/demo/': resolve(packageRoot, 'demo'),
+  '/harness/': resolve(packageRoot, 'test', 'harness'),
+};
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Widget test host</title>
+    <script type="module" src="/dist/tasuke-widget.js"></script>
+    <style>
+      /* A careless host: global rules that must not reach inside the widget (Shadow DOM). */
+      body {
+        margin: 0;
+        padding: 1rem;
+        font-family: 'Courier New', monospace;
+      }
+      button {
+        text-transform: uppercase;
+        letter-spacing: 0.3em;
+      }
+      /* A themed host (?theme=1): the six public variables and one ::part rule. */
+      html.themed {
+        --tasuke-accent: rgb(194, 65, 12);
+        --tasuke-font: Georgia, serif;
+        --tasuke-font-heading: Georgia, serif;
+        --tasuke-radius: 0px;
+        --tasuke-ink: rgb(28, 25, 23);
+        --tasuke-surface: rgb(255, 253, 248);
+      }
+      html.themed tasuke-launcher::part(launcher-button) {
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Fictional host page for the widget's browser tests.</p>
+    <button id="host-button" type="button">Host action</button>
+    <tasuke-launcher id="launcher"></tasuke-launcher>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      window.__events = [];
+      window.__tokenRequests = [];
+      for (const name of ['tasuke:ticket-created', 'tasuke:ticket-selected', 'tasuke:new-ticket-requested', 'tasuke:reply-sent']) {
+        document.addEventListener(name, (event) => window.__events.push({ type: event.type, detail: event.detail }));
+      }
+      if (params.get('theme') === '1') document.documentElement.classList.add('themed');
+      const launcher = document.getElementById('launcher');
+      launcher.setAttribute('api-url', location.origin);
+      launcher.setAttribute('product-key', 'demo-product');
+      if (params.has('lang')) launcher.setAttribute('lang', params.get('lang'));
+      if (params.has('brand')) launcher.setAttribute('brand', params.get('brand'));
+      launcher.getToken = async ({ forceRefresh }) => {
+        window.__tokenRequests.push(forceRefresh);
+        const answer = await fetch(`/demo/token?customer=${encodeURIComponent(params.get('customer') ?? 'nobody')}`);
+        return (await answer.json()).token;
+      };
+    </script>
+  </body>
+</html>

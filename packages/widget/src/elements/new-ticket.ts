@@ -48,6 +48,10 @@ export class TasukeNewTicket extends TasukeElement {
         gap: var(--_space-3);
         flex-wrap: wrap;
       }
+      /* The action stays at the end of its line, also when the hint wraps above it in a narrow panel. */
+      .foot .action {
+        margin-inline-start: auto;
+      }
       [role='status'] {
         font-weight: 600;
       }

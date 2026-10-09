@@ -1,0 +1,77 @@
+import { copy, expect, test } from './support/fixtures.ts';
+import type { WidgetHost } from './support/fixtures.ts';
+
+/** Opens the launcher, creates a request and returns its id and number, leaving the thread open. */
+async function createRequest(host: WidgetHost, message = 'Algo no funciona.'): Promise<{ ticketId: string; number: string }> {
+  await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+  await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+  await host.panel.getByLabel(copy('newTicket.message')).fill(message);
+  await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+  await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
+  const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
+  return created;
+}
+
+async function reopenThread(host: WidgetHost, number: string): Promise<void> {
+  await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+  await host.panel.getByRole('button', { name: new RegExp(number) }).click();
+}
+
+test.describe('what the customer sees', () => {
+  test('only public messages: an internal note never reaches the widget', async ({ host }) => {
+    await host.open();
+    const { ticketId, number } = await createRequest(host);
+    await host.control(`/tickets/${ticketId}/support-reply`, { body: 'Nota interna: revisar los registros del servidor', internal: true });
+    await host.control(`/tickets/${ticketId}/support-reply`, { body: 'Estamos revisándolo.' });
+    await reopenThread(host, number);
+    await expect(host.panel.locator('[part~="letter-support"]')).toHaveText(/Estamos revisándolo\./);
+    await expect(host.launcher).not.toContainText('Nota interna');
+  });
+
+  test('a reply to a closed request continues in the follow-up the API opened', async ({ host }) => {
+    await host.open();
+    const { ticketId, number } = await createRequest(host);
+    await host.control(`/tickets/${ticketId}/category`, { category: 'CLOSED' });
+    await host.panel.getByLabel(copy('thread.replyLabel')).fill('Volvió a pasar.');
+    await host.panel.getByRole('button', { name: copy('thread.send') }).click();
+    const followUp = host.panel.locator('[part~="ticket-number"]');
+    await expect(followUp).not.toHaveText(number);
+    const followUpNumber = (await followUp.textContent()) ?? '';
+    await expect(host.panel.locator('[part~="notice"]')).toHaveText(copy('thread.followUp', { number: followUpNumber }));
+    await expect(host.panel.locator('[part~="letter"]')).toHaveText([/Volvió a pasar\./]);
+    const replySent = (await host.events()).find((event) => event.type === 'tasuke:reply-sent');
+    expect(replySent?.detail).toEqual({ ticketId: expect.not.stringMatching(ticketId), followUp: true });
+  });
+
+  test('a conversation that no longer takes messages says so and keeps the text', async ({ host }) => {
+    await host.open();
+    const { ticketId } = await createRequest(host);
+    await host.control(`/tickets/${ticketId}/category`, { category: 'DISCARDED' });
+    await host.panel.getByLabel(copy('thread.replyLabel')).fill('¿Hola?');
+    await host.panel.getByRole('button', { name: copy('thread.send') }).click();
+    await expect(host.panel.getByRole('alert')).toHaveText(copy('errors.CONVERSATION_CLOSED'));
+    await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toHaveValue('¿Hola?');
+  });
+
+  test('an empty request is not sent and no event fires', async ({ host }) => {
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(host.panel.getByText(copy('newTicket.emptyMessage'))).toBeVisible();
+    await expect(host.panel.getByLabel(copy('newTicket.message'))).toBeFocused();
+    expect((await host.events()).map((event) => event.type)).toEqual(['tasuke:new-ticket-requested']);
+  });
+});
+
+test.describe('the customer token', () => {
+  test('asks the host for a fresh token when the API refuses the current one, and the customer never notices', async ({ host }) => {
+    await host.open();
+    const { number } = await createRequest(host);
+    expect(await host.tokenRequests()).toEqual([false]);
+    await host.control('/revoke-tokens');
+    await reopenThread(host, number);
+    await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
+    expect(await host.tokenRequests()).toEqual([false, true]);
+  });
+});

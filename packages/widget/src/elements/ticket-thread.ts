@@ -109,6 +109,10 @@ export class TasukeTicketThread extends TasukeElement {
         gap: var(--_space-3);
         flex-wrap: wrap;
       }
+      /* The action stays at the end of its line, also when the hint wraps above it in a narrow panel. */
+      .reply-foot .action {
+        margin-inline-start: auto;
+      }
       .reply [role='status'] {
         color: var(--_muted);
         font-size: 0.8125rem;

@@ -65,17 +65,18 @@ jobs:
             exit 1
           fi
 
-      # The panel's browser test (apps/admin/test) needs Chromium. Its stack (API, development identity provider, panel) runs
-      # against the same cached mongod binary as the API tests; nothing in it needs a secret.
+      # The browser tests of the panel (apps/admin/test) and of the widget (packages/widget/test) need Chromium, the same
+      # Playwright version for both. The panel's stack (API, development identity provider, panel) runs against the same
+      # cached mongod binary as the API tests; the widget's runs against its development server. Nothing needs a secret.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - name: Install the browser of the panel tests
+      - name: Install the browser of the panel and widget tests
         run: pnpm --filter admin exec playwright install --with-deps chromium
 
-      - name: End-to-end tests (API and panel)
+      - name: End-to-end tests (API, panel and widget)
         run: pnpm turbo run test:e2e
 
   # ADR-0016: inside a major version (/v1) the API only grows. This compares the committed OpenAPI document
