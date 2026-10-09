@@ -198,7 +198,7 @@ defineExpose({ settle });
           <dt>{{ t('tickets.detail.assignee') }}</dt>
           <dd data-part="assignee">{{ assignee }}</dd>
         </div>
-        <div>
+        <div v-if="!canEdit">
           <dt>{{ t('tickets.detail.priority') }}</dt>
           <dd data-part="priority">{{ priority }}</dd>
         </div>
@@ -295,7 +295,7 @@ defineExpose({ settle });
   color: var(--color-ink-muted);
 }
 
-/* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then four facts in two columns. */
+/* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then the facts in two columns (the priority only for who cannot change it: the select below says it to who can). */
 .head__contact,
 .head__grid {
   margin: 0;

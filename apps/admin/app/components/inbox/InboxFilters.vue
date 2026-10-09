@@ -10,11 +10,11 @@ import UiSelect from '../ui/UiSelect.vue';
 import SortSelect from './SortSelect.vue';
 
 /**
- * The filter bar, as one compact row: the exact number and a select for each of status, assignee, priority, topic, team and the order of the list. A select is named by a label only assistive
+ * The filter bar, as one compact row: the exact number and a select for each of status, assignee, priority, topic, team (and, on a phone, the order of the list). A select is named by a label only assistive
  * technology reads; sighted users read its name in the first option ("Status: all"). When the row does not fit (a phone, or the list beside an open ticket) the selects fold behind
  * a "Filters" button, and every filter that is on stays visible as a chip that takes it off. It holds no state beyond the number being typed: each change is a new `Filters`.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   filters: Filters;
   view: View;
   productPrefix: string;
@@ -23,7 +23,9 @@ const props = defineProps<{
   agents: ReadonlyArray<{ id: string; displayName: string }>;
   /** The name the rows show for the customer of the history (never their address); `undefined` until a row is known. */
   customerName?: string | undefined;
-}>();
+  /** Whether the bar carries the sort too: only where the page has no room for it in its head (a phone, where it folds into the Filters sheet). */
+  withSort?: boolean;
+}>(), { customerName: undefined, withSort: false });
 const emit = defineEmits<{ 'update:filters': [filters: Filters] }>();
 const { t } = useI18n();
 
@@ -174,6 +176,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           @update:model-value="change('teamId', $event)"
         />
         <SortSelect
+          v-if="withSort"
           :sort="filters.sort"
           @update:sort="(sort) => emit('update:filters', { ...filters, sort })"
         />

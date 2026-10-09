@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { TicketList, TicketListItem } from '@tasuke/sdk';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
+import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -26,6 +27,7 @@ const { products, productId, productList, view, agent } = useWorkspace();
 const { lookup, directory, ready: directoryReady, error: directoryError, refresh: refreshDirectory } = useDirectory();
 const now = useNow();
 const cache = useTicketCache();
+const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head of the page, except on a phone where it folds into the Filters sheet
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
 const filters = computed(() => filtersFromRoute(route.query));
@@ -138,20 +140,27 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           {{ today }}
         </p>
       </div>
-      <UiButton
-        v-if="store?.state.status === 'ready'"
-        class="queue__refresh"
-        variant="quiet"
-        data-part="refresh"
-        :busy="store.state.refreshing"
-        @click="store.refresh()"
-      >
-        <UiIcon
-          name="refresh"
-          :size="18"
+      <div class="queue__tools">
+        <SortSelect
+          v-if="!phone && productId !== undefined"
+          :sort="filters.sort"
+          @update:sort="(sort) => setFilters({ ...filters, sort })"
         />
-        <span class="queue__refresh-label">{{ t('inbox.refresh') }}</span>
-      </UiButton>
+        <UiButton
+          v-if="store?.state.status === 'ready'"
+          class="queue__refresh"
+          variant="quiet"
+          data-part="refresh"
+          :busy="store.state.refreshing"
+          @click="store.refresh()"
+        >
+          <UiIcon
+            name="refresh"
+            :size="18"
+          />
+          <span class="queue__refresh-label">{{ t('inbox.refresh') }}</span>
+        </UiButton>
+      </div>
       <p
         v-if="view === 'discarded'"
         class="queue__sub"
@@ -197,6 +206,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :teams="lookup.teams()"
         :agents="directory.agents.filter((agent) => agent.active)"
         :customer-name="customerName"
+        :with-sort="phone"
         @update:filters="setFilters"
       />
       <UiState
@@ -376,6 +386,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   align-items: baseline;
   gap: 0 var(--space-3);
   min-width: 0;
+}
+
+.queue__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .queue__date {

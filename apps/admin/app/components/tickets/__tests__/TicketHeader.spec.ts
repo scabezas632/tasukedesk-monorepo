@@ -71,15 +71,22 @@ describe('the header of a ticket', () => {
   });
 
   // Type carries the hierarchy: the contact on one row with its company and the link to change it, the history link on a row of its own, then Tema / Equipo / Asignado / Prioridad in a 2x2 grid.
-  it('lays the facts out as the contact row, the history link, and a grid of four', () => {
+  it('lays the facts out as the contact row, the history link, and a grid of the facts', () => {
     const wrapper = header({}, { canLinkCompany: true });
     const contactRow = wrapper.get('.head__contact');
     expect(contactRow.find('[data-part="contact"]').exists()).toBe(true);
     expect(contactRow.find('[data-part="link-company"]').exists()).toBe(true);
     expect(contactRow.find('[data-part="customer-history"]').exists()).toBe(false);
     expect(wrapper.find('.head__wide [data-part="customer-history"]').exists()).toBe(true);
-    expect(wrapper.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a', 'Prioridad']);
-    expect(wrapper.get('.head__grid [data-part="priority"]').text()).toBe('Alta');
+    expect(wrapper.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a']);
+  });
+
+  // Whoever can change the priority has the select under the header: the fact would say the same thing twice. Whoever cannot reads it here.
+  it('shows the priority as a fact only for who cannot change it', () => {
+    expect(header({}, { canEdit: true }).find('[data-part="priority"]').exists()).toBe(false);
+    const readOnly = header({}, { canEdit: false });
+    expect(readOnly.get('.head__grid [data-part="priority"]').text()).toBe('Alta');
+    expect(readOnly.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a', 'Prioridad']);
   });
 
   it('stamps the big hanko of the current status, named by its word and titled by its category', () => {

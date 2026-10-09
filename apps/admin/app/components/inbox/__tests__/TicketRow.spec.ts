@@ -139,10 +139,14 @@ describe('a row of the inbox', () => {
   it('shows the discard stamp with its restore deadline when the ticket is discarded', () => {
     const wrapper = row({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T09:00:00.000Z' } });
     expect(wrapper.get('[data-part="stamp"]').text()).toBe('Descartado');
-    expect(wrapper.find('.row__seal [data-part="stamp"]').exists()).toBe(true); // the stamp, word only, lives in the Estado column
+    expect(wrapper.find('.row__seal [data-part="stamp"]').exists()).toBe(true); // the stamp, word only, takes the place of the seal in the Estado column
+    expect(wrapper.find('.row__seal .seal').exists()).toBe(false);
+    expect(wrapper.get('.row__seal .sr-only').text()).toBe('En progreso'); // the status is still text for a screen reader
     expect(wrapper.find('.row__summary [data-part="stamp"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="reason"]').exists()).toBe(false);
-    expect(wrapper.get('.row__assignee [data-part="deadline"]').text()).toContain('Se puede restaurar hasta el'); // muted, under the assignee
+    const deadline = wrapper.get('.row__assignee [data-part="deadline"]'); // one muted line, whole in its title
+    expect(deadline.text()).toContain('Se puede restaurar hasta el');
+    expect(deadline.attributes('title')).toBe(deadline.text());
     expect(wrapper.get('.row__assignee [data-part="assignee"]').text()).toBe('Ada Agent');
   });
 

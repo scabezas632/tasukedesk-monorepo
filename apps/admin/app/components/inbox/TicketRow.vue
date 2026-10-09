@@ -13,7 +13,7 @@ import StatusSeal from '../tickets/StatusSeal.vue';
 /**
  * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
  * "Cliente" cell (the company, with the contact muted under it), the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the
- * id. `hideCompany` leaves the company out on a page that is about one company, and the contact leads. A discarded ticket wears the word of its stamp in the status cell and its restore deadline, muted, under the assignee.
+ * id. `hideCompany` leaves the company out on a page that is about one company, and the contact leads. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean }>(), { hideCompany: false });
 const { t, locale } = useI18n();
@@ -87,11 +87,6 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
       >{{ item.contact.displayName }}</span>
     </td>
     <td class="row__seal" role="cell">
-      <StatusSeal
-        :category="item.statusCategory"
-        :name="statusName"
-        :title="categoryText"
-      />
       <DiscardStamp
         v-if="item.discard"
         class="row__stamp"
@@ -100,6 +95,17 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         :discarded-at="item.discard.discardedAt"
         :now="now"
       />
+      <span
+        v-if="item.discard"
+        class="sr-only"
+        data-part="status"
+      >{{ statusName }}</span>
+      <StatusSeal
+        v-else
+        :category="item.statusCategory"
+        :name="statusName"
+        :title="categoryText"
+      />
     </td>
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
@@ -107,6 +113,7 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         v-if="deadlineText !== undefined && restore?.deadline !== undefined"
         class="row__deadline"
         data-part="deadline"
+        :title="deadlineText"
         :datetime="restore.deadline"
       >{{ deadlineText }}</time>
     </td>
@@ -200,11 +207,10 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
   white-space: nowrap;
 }
 
-/* A discarded ticket: its stamp, the word alone, sits under the seal. */
+/* A discarded ticket: the stamp, the word alone, takes the place of the seal. */
 .row__stamp {
   display: flex;
   width: max-content;
-  margin-block-start: 0.125rem;
 }
 
 .row__client span {
@@ -239,8 +245,11 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
 }
 
 .row__deadline {
+  overflow: hidden;
   font-size: var(--text-xs);
   line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row__assignee {

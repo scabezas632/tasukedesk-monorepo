@@ -25,8 +25,10 @@ describe('the filter bar, in one compact row', () => {
     expect(make().get('input[type="search"]').attributes('placeholder')).toBe('MLS-1042');
   });
 
-  it('holds the sort as one more select of the bar, named for assistive technology only', async () => {
-    const wrapper = make({ filters: { sort: 'newest' } });
+  // The sort lives in the head of the page beside the refresh; only where the filters fold into a sheet (a phone) does the bar carry it.
+  it('does not hold the sort unless the page asks, and then as a select named for assistive technology only', async () => {
+    expect(make({ filters: { sort: 'newest' } }).find('#filter-sort').exists()).toBe(false);
+    const wrapper = make({ filters: { sort: 'newest' }, withSort: true });
     const label = wrapper.get('label[for="filter-sort"]');
     expect(label.text()).toBe('Orden');
     expect(label.classes()).toContain('sr-only');
@@ -134,7 +136,7 @@ describe('the filter bar', () => {
     await wrapper.get('#filter-team').setValue(TEAM);
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', teamId: TEAM });
     expect(wrapper.get('#filter-priority').findAll('option').map((o) => o.text())).toEqual(['Prioridad', 'Urgente', 'Alta', 'Normal', 'Baja']);
-    expect(wrapper.find('#filter-sort').exists()).toBe(true); // the order of the list is one more select of the bar
+    expect(wrapper.find('#filter-sort').exists()).toBe(false); // the order of the list is in the head of the page
   });
 
   it('searches an exact ticket number, however it is typed', async () => {
