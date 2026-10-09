@@ -1,6 +1,7 @@
 # ADR-0027: Estados, flujo y temas del producto: límites de los agregados
 
 - Estado: Aceptada (precisa ADR-0002 y ADR-0020)
+- Modificada por: ADR-0042 (temas jerárquicos)
 - Fecha: 2026-10-04
 
 ## Contexto

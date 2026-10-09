@@ -42,9 +42,11 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
 - `priority`: enumeración fija `LOW`, `NORMAL` (por defecto), `HIGH`, `URGENT`; no es configurable
   por producto, porque las metas de SLA se definen por prioridad (ADR-0019).
   La cambia la mesa de ayuda (los miembros del equipo dueño) con `PUT /v1/tickets/:id/priority`; el conjunto es fijo, el valor de cada ticket no. El cliente no la ve.
-- `topicId`: **tema** (`Topic`) del ticket, una lista plana por producto (ej. "Facturación",
-  "Acceso"), opcional al crear. Lo administra `PRODUCT_ADMIN` y un tema en uso se archiva, no se
-  borra. No es la categoría de estado (`StatusCategory`).
+- `topicId`: **tema** (`Topic`) del ticket, opcional al crear. Los temas de un producto forman un
+  árbol de hasta tres niveles (dos recomendados: servicio y problema, ej. "Aplicación Mobile →
+  Problema de Login"; ADR-0042); el nombre es único entre hermanos y cualquier nodo es seleccionable.
+  Lo administra `PRODUCT_ADMIN` y un tema en uso se archiva, no se borra. Los miembros del equipo
+  dueño lo cambian con `ChangeTicketTopic`. No es la categoría de estado (`StatusCategory`).
 
 ### Ingreso, mensajes y acceso (ADR-0034)
 
@@ -248,7 +250,7 @@ estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización
 `PENDING_COMMUNICATION`, `REOPEN`) o es el último activo de su categoría; un catálogo que no tiene exactamente un estado activo con
 cada rol, y el de `REOPEN` en la categoría `OPEN`, no se carga (un catálogo anterior a ADR-0035 no se rellena: no hay datos que
 migrar). Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
-sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas son únicos por nombre entre los activos de un producto.
+sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas forman un único árbol por producto (`TopicTree`, ADR-0042): hasta tres niveles y nombre único entre hermanos activos.
 
 ### Valores iniciales de un producto (ADR-0020)
 
@@ -402,7 +404,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Cancelar envío | `CancelReplyDelivery` |
 | Respuesta rápida | `CannedResponse` |
 | Estado / categoría de estado | `Status` / `StatusCategory` |
-| Categoría (tema) de ticket | `Topic` (`topicId`) |
+| Categoría (tema) de ticket | `Topic` (`topicId`; árbol de hasta tres niveles, ADR-0042) |
 | Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |
 | Transición | `Transition` |
 | Flujo | `Workflow` |
