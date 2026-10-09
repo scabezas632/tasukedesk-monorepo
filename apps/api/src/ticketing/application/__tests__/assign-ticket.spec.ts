@@ -15,6 +15,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { AssigneeNotInTeamError, AssignmentNotAllowedError, InvalidTicketDataError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
 import { AssignTicket } from '../assign-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -29,13 +30,14 @@ const MARGARET = '00000000-0000-7000-8000-0000000000e4'; // an agent that is NOT
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
-const customer: ActorRef = { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false };
-const system: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
+const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
 
 describe('AssignTicket (docs/04: members of the owner team take a ticket; reassigning needs SUPERVISOR; the assignee belongs to the owner team)', () => {
   let tickets: InMemoryTicketRepository;

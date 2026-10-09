@@ -9,6 +9,7 @@ import { cleanExternalId, cleanSubject, excerptOf, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from '../ticketing.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -35,7 +36,7 @@ const DISCARDED_STATE = {
 
 const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }, correlationId: 'corr-1' });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }, correlationId: 'corr-1' });
 const number = (sequence = 1042) => expectOk(TicketNumber.of('IBU', sequence));
 const input = (override: Partial<OpenTicketInput> = {}): OpenTicketInput => ({
   number: number(),
@@ -686,7 +687,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     const PLACE = { statusId: STATUS, statusCategory: StatusCategory.NEW, workflowVersion: 1 };
     const DAY = 86_400_000;
     /** A context at an instant of its own, so these tests do not depend on what the others did to the shared clock. */
-    const ctxAt = (instant: Date): DomainContext => new DefaultDomainContextFactory(new FakeClock(instant), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctxAt = (instant: Date): DomainContext => new DefaultDomainContextFactory(new FakeClock(instant), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const afterDiscard = (ms: number): DomainContext => ctxAt(new Date(DISCARDED_AT.getTime() + ms));
 
     it('puts the ticket back in the place it is given and records it; it is no longer discarded', () => {

@@ -13,6 +13,7 @@ import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain
 import { ListMyTickets } from '../list-my-tickets.js';
 import type { ListMyTicketsQuery } from '../list-my-tickets.js';
 import { decodeTicketCursor, encodeTicketCursor } from '../ticket-cursor.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -22,7 +23,7 @@ const JANE = '00000000-0000-7000-8000-0000000000c9';
 const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000cd';
 const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
 
-const jane = (override: Partial<Extract<ActorRef, { type: 'CONTACT' }>> = {}): ActorRef => ({ type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false, ...override });
+const jane = (override: Partial<Extract<ActorRef, { type: 'CONTACT' }>> = {}): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false, ...override });
 
 // ADR-0035 section 6: "mis tickets". The customer lists their own tickets, in the product of their token, with the pagination of the agents' list and the facts of their
 // view of a ticket without the messages: no status (conflict C14), assignee, team, counter or last activity. The scope is in the QUERY, and it is the actor's.
@@ -31,7 +32,7 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
   let reader: InMemoryTicketListReader;
   let list: ListMyTickets;
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   let sequence = 0;
 
   const seed = async (override: Partial<TicketSnapshot> & { minutes?: number } = {}): Promise<string> => {
@@ -138,9 +139,9 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
 
   // Golden rule 9: the policy is in the use case. The guard of the route lets in a customer only, and this is the second wall: nobody else has "my tickets".
   it.each<[string, ActorRef]>([
-    ['an agent', { type: 'AGENT', agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM] }],
-    ['a service, even with tickets:read', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
-    ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ['an agent', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM] }],
+    ['a service, even with tickets:read', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
+    ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
   ])('refuses %s: "my tickets" are a customer\'s, and nothing is read', async (_, actor) => {
     await seed();
     const asked = vi.spyOn(reader, 'pageOfContact');

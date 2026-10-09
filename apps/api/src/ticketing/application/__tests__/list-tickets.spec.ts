@@ -15,6 +15,7 @@ import { ListTickets } from '../list-tickets.js';
 import type { ListTicketsQuery } from '../list-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { decodeListCursor, encodeListCursor, encodeTicketCursor } from '../ticket-cursor.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -28,6 +29,7 @@ const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], productId = PRODUCT): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: false,
   memberships: role === null ? [] : [{ productId, role }],
@@ -41,7 +43,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
   let reader: InMemoryTicketListReader;
   let list: ListTickets;
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   let sequence = 0;
 
   const seed = async (override: Partial<TicketSnapshot> & { minutes?: number } = {}): Promise<string> => {
@@ -439,9 +441,9 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
 
   describe('who may list (golden rule 9)', () => {
     it.each<[string, ActorRef]>([
-      ['a customer', { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false }],
-      ['a service, even with tickets:read', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false }],
+      ['a service, even with tickets:read', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('refuses %s: a list is for agents', async (_, actor) => {
       await seed();
       const asked = vi.spyOn(reader, 'page');

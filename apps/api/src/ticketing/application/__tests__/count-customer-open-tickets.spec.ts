@@ -12,6 +12,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerCompanyLinkNotAllowedError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { CountCustomerOpenTickets } from '../count-customer-open-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -23,6 +24,7 @@ const GRACE = '00000000-0000-7000-8000-0000000000e2';
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[]): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: false,
   memberships: role === null ? [] : [{ productId: PRODUCT, role }],
@@ -54,7 +56,7 @@ describe('CountCustomerOpenTickets (ADR-0041: the number the link dialog shows b
           firstMessageId: ids.next(),
           firstMessageBody: 'My invoice is wrong',
         },
-        contexts.create({ actor: { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false } }),
+        contexts.create({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false } }),
       ),
     );
     expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), ...override, version: 0 })));

@@ -14,6 +14,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidTicketDataError, TicketNotFoundError, TicketNotModifiableError, TopicChangeNotAllowedError, TopicNotAvailableError } from '../../domain/ticketing.errors.js';
 import { ChangeTicketTopic } from '../change-ticket-topic.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -26,13 +27,14 @@ const SUBTOPIC = '00000000-0000-7000-8000-00000000abd2'; // letters: its upper c
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[]): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: false,
   memberships: role === null ? [] : [{ productId: PRODUCT, role }],
   teamIds,
 });
 const ada = agent(ADA, 'AGENT', [TEAM]);
-const customer: ActorRef = { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
 describe('ChangeTicketTopic (ADR-0042, docs/04: the members of the owner team put any topic of the tree on a ticket)', () => {
   let tickets: InMemoryTicketRepository;
@@ -140,7 +142,7 @@ describe('ChangeTicketTopic (ADR-0042, docs/04: the members of the owner team pu
   });
 
   it('answers "not found" to whoever does not see the ticket, and for a ticket that does not exist or an id that is not one', async () => {
-    for (const actor of [agent(GRACE, null, [TEAM]), { type: 'CONTACT', contactId: GRACE, productId: PRODUCT, companyScope: false } as ActorRef]) {
+    for (const actor of [agent(GRACE, null, [TEAM]), { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: GRACE, productId: PRODUCT, companyScope: false } as ActorRef]) {
       expectErr(await change.execute({ actor, ticketId, topicId: ROOT }), TicketNotFoundError);
     }
     for (const id of ['00000000-0000-7000-8000-0000000000ee', 'IBU-1042']) expectErr(await change.execute({ actor: ada, ticketId: id, topicId: ROOT }), TicketNotFoundError);

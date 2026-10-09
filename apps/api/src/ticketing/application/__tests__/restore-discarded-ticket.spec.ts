@@ -16,6 +16,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { ProductNotAcceptingTicketsError, TicketDiscardNotAllowedError, TicketNotFoundError, TicketNotRestorableError } from '../../domain/ticketing.errors.js';
 import { RestoreDiscardedTicket } from '../restore-discarded-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -32,13 +33,14 @@ const DISCARDED_AT = new Date('2026-06-01T12:00:00.000Z');
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
 const ada = agent(ADA, 'AGENT', [TEAM]);
-const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
 
 describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, back to the NEW status it had, or the default one if that was archived)', () => {
   let tickets: InMemoryTicketRepository;
@@ -170,7 +172,7 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
       ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('tells %s that the ticket does not exist', async (_, actor) => {
       expectErr(await run(actor), TicketNotFoundError);
       await stillDiscarded();

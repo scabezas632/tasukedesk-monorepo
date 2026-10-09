@@ -19,6 +19,7 @@ import { InvalidMessageDataError, MessageNotAllowedError, NoteNotAllowedError, P
 import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -34,14 +35,15 @@ const SECRET_BODY = 'My card ends in 4242, call me on +56 9 8765 4321, jane@acme
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
-const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
-const system: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
-const service: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] };
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
+const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] };
 
 describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs/03, docs/04)', () => {
   let tickets: InMemoryTicketRepository;

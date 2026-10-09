@@ -6,6 +6,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { isAcceptableMessageBody, MAX_MESSAGE_BODY, Message } from '../message.js';
 import { InvalidMessageDataError } from '../ticketing.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -16,7 +17,7 @@ const SECRET_BODY = 'Please call me on +56 9 1234 5678, my email is canary.perso
 
 const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'CONTACT', contactId: CONTACT, productId: PRODUCT, companyScope: false }, correlationId: 'corr-1' });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: false }, correlationId: 'corr-1' });
 const customer = (body = SECRET_BODY): Message => expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body }, ctx()));
 const note = (body = SECRET_BODY): Message => expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body }, ctx()));
 const eventsOf = (message: Message) => message.peekEvents().map((e) => [e.type, e.payload]);

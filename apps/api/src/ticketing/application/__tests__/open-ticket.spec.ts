@@ -23,6 +23,7 @@ import {
 } from '../../domain/ticketing.errors.js';
 import { OpenTicket } from '../open-ticket.js';
 import type { OpenTicketCommand } from '../open-ticket.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -41,9 +42,9 @@ const SECRET_NAME = 'Jane Doe';
 const SECRET_BODY = 'Please call me on +56 9 1234 5678 about my invoice';
 const SECRET_EXTERNAL = 'order-canary-17';
 
-const service = (productId = PRODUCT, scopes: readonly Scope[] = ['tickets:create'], apiKeyId = KEY): ActorRef => ({ type: 'SERVICE', productId, apiKeyId, scopes });
-const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
-const agent: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] };
+const service = (productId = PRODUCT, scopes: readonly Scope[] = ['tickets:create'], apiKeyId = KEY): ActorRef => ({ type: 'SERVICE', tenantId: TEST_TENANT_ID, productId, apiKeyId, scopes });
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] };
 
 describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   let tickets: InMemoryTicketRepository;
@@ -167,7 +168,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   describe('who may open a ticket (golden rule 3: every adapter translates to a command with an identified actor)', () => {
     it.each<[string, ActorRef]>([
       ['an agent', agent],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('refuses %s: tickets come from customers and from the backends of a product', async (_, actor) => {
       expectErr(await open.execute(command({ actor })), OpenTicketNotAllowedError);
       expect(tickets.size).toBe(0);

@@ -8,6 +8,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { canSeeInScope } from '../ticket-visibility.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
 const PRODUCT_B = '00000000-0000-7000-8000-0000000000bb';
@@ -32,13 +33,13 @@ const ticketOf = (productId: string, ownerTeamId: string): Ticket =>
         source: 'API',
         contactId: CONTACT,
         contact: { displayName: 'Jane', email: 'jane@acme.example.com', companyId: null },
-        firstMessageId: contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } }).nextId(),
+        firstMessageId: contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }).nextId(),
         firstMessageBody: 'My invoice is wrong',
       },
-      contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } }),
+      contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }),
     ),
   );
-const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', agentId: ADA, platformAdmin: false, memberships, teamIds });
+const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships, teamIds });
 const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
 
 /**
@@ -57,7 +58,7 @@ describe('the visibility scope of a ticket list (ADR-0017, ADR-0025)', () => {
     ['a PRODUCT_ADMIN in B with no team', agent([role(PRODUCT_B, 'PRODUCT_ADMIN')], [])],
     ['a SUPERVISOR in A and an AGENT in B, of team 2', agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'AGENT')], [TEAM_2])],
     ['a member of team 1 with no role in any product', agent([], [TEAM_1])],
-    ['a platform admin without a membership', { type: 'AGENT', agentId: ADA, platformAdmin: true, memberships: [], teamIds: [] }],
+    ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: true, memberships: [], teamIds: [] }],
     ['an AGENT of a product that has no ticket here', agent([role(PRODUCT_C, 'AGENT')], [TEAM_1, TEAM_2, TEAM_3])],
   ];
   const tickets = [PRODUCT_A, PRODUCT_B].flatMap((p) => [TEAM_1, TEAM_2, TEAM_3].map((t) => [`product ${p === PRODUCT_A ? 'A' : 'B'}, team ${t.slice(-1)}`, ticketOf(p, t)] as const));
@@ -70,9 +71,9 @@ describe('the visibility scope of a ticket list (ADR-0017, ADR-0025)', () => {
 
   it('has no scope for whoever is not an agent: a list is for agents', () => {
     const others: ActorRef[] = [
-      { type: 'CONTACT', contactId: CONTACT, productId: PRODUCT_A, companyScope: false },
-      { type: 'SERVICE', productId: PRODUCT_A, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] },
-      { type: 'SYSTEM', reason: 'scheduler' },
+      { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT_A, companyScope: false },
+      { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT_A, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] },
+      { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
     ];
     for (const actor of others) expect(policy.listScopeOf(actor)).toBeUndefined();
   });

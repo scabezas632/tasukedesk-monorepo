@@ -27,6 +27,7 @@ import {
 } from '../../domain/ticketing.errors.js';
 import { SplitTicket } from '../split-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -43,13 +44,14 @@ const SECRET_BODY = 'Also, I cannot log in. My card ends in 4242, call me on +56
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
 const ada = agent(ADA, 'AGENT', [TEAM]);
-const customer: ActorRef = { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
 /** ADR-0035 section 5: an agent who may add an internal note splits one PUBLIC customer message of a ticket into a new ticket, once. */
 describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer message; the original is untouched)', () => {
@@ -236,9 +238,9 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       ['an AGENT of a specialist team: they work on escalations, not on the ticket', agent(GRACE, 'AGENT', [SPECIALISTS])],
       ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
       ['an AGENT of another product, even in a team with the same id', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
-      ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
-      ['another contact', { type: 'CONTACT', contactId: '00000000-0000-7000-8000-0000000000ca', productId: PRODUCT, companyScope: false }],
+      ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
+      ['another contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000ca', productId: PRODUCT, companyScope: false }],
     ])('tells %s that the ticket does not exist, so nobody learns which tickets there are', async (_, actor) => {
       expectErr(await run(actor), TicketNotFoundError);
       nothingWritten();

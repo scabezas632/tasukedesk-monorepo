@@ -16,6 +16,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidTicketDataError, TicketDiscardNotAllowedError, TicketNotDiscardableError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { DiscardTicket } from '../discard-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -31,13 +32,14 @@ const SECRET_NAME = 'Jane Canary';
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
 const ada = agent(ADA, 'AGENT', [TEAM]);
-const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
 
 describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket in a NEW status that nobody answered in public)', () => {
   let tickets: InMemoryTicketRepository;
@@ -141,8 +143,8 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
       ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
-      ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('tells %s that the ticket does not exist', async (_, actor) => {
       expectErr(await run(actor), TicketNotFoundError);
       await unchanged();

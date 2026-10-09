@@ -17,6 +17,7 @@ import { InvalidTicketDataError, InvalidTransitionError, TicketNotFoundError, Ti
 import type { TransitionConditions } from '../ports/workflow.directory.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TransitionTicket } from '../transition-ticket.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -37,13 +38,14 @@ const SECRET_NAME = 'Jane Canary';
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
 const ada = agent(ADA, 'AGENT', [TEAM]);
-const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
 const anyone: TransitionConditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };
 
 describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-0027: the workflow of the ticket decides)', () => {
@@ -138,8 +140,8 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
       ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
-      ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('tells %s that the ticket does not exist', async (_, actor) => {
       expectErr(await move(actor), TicketNotFoundError);
       await unchanged();

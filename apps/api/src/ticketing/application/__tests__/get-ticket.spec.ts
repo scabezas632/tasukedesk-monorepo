@@ -20,6 +20,7 @@ import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { GetTicket } from '../get-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -36,12 +37,13 @@ const SECRET_EMAIL = 'jane.doe@acme.example.com';
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
-const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
 
 describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC messages; agents see the ticket they work on)', () => {
   let tickets: InMemoryTicketRepository;
@@ -227,8 +229,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
       ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
-      ['a service, even with tickets:read', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a service, even with tickets:read', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('%s', async (_, actor) => {
       expectErr(await get.execute({ actor, ticketId }), TicketNotFoundError);
     });

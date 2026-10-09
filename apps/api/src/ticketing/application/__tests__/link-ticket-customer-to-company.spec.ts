@@ -17,6 +17,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { LinkTicketCustomerToCompany } from '../link-ticket-customer-to-company.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -31,13 +32,14 @@ const GLOBEX = '00000000-0000-7000-8000-0000000000d2';
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[]): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: false,
   memberships: role === null ? [] : [{ productId: PRODUCT, role }],
   teamIds,
 });
 const admin = agent(ADA, 'PRODUCT_ADMIN', []);
-const customer: ActorRef = { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 const DISCARDED = { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T12:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } as const;
 const inCategory = (statusCategory: StatusCategory) => ({ type: 'PRODUCT', statusId: STATUS, statusCategory, workflowVersion: 1 }) as const;
 

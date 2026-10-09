@@ -8,6 +8,7 @@ import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -19,7 +20,7 @@ const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000cd';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
 
-const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const ticket = (override: Partial<TicketSnapshot> = {}): Ticket =>
   Ticket.fromSnapshot({
     ...expectOk(
@@ -45,12 +46,13 @@ const ticket = (override: Partial<TicketSnapshot> = {}): Ticket =>
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin: options.platformAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
-const contact = (contactId: string, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId, productId, companyScope: false });
+const contact = (contactId: string, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
 
 const helpDeskAgent = agent(ADA, 'AGENT', [TEAM]);
 const specialist = agent(GRACE, 'AGENT', [SPECIALISTS]);
@@ -59,8 +61,8 @@ const supervisorInside = agent(GRACE, 'SUPERVISOR', [TEAM]);
 const adminOutside = agent(GRACE, 'PRODUCT_ADMIN', []);
 const platformAdmin = agent(GRACE, null, [], { platformAdmin: true });
 const agentOfAnotherProduct = agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT });
-const service: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] };
-const system: ActorRef = { type: 'SYSTEM', reason: 'test' };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] };
+const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' };
 
 describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, never "the help desk of the product")', () => {
   const policy = new TicketAccessPolicy();
