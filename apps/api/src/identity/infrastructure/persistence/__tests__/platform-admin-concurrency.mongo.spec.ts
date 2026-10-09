@@ -120,8 +120,8 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
       const bootstrap = new BootstrapPlatformAdmin(meetingAt(repository, 'lockPlatformAdminSet', 2), unitOfWork, contexts);
       await reset();
       const outcomes = await Promise.all([
-        bootstrap.execute({ provider: 'google', subject: `first-${round}`, displayName: 'Root' }),
-        bootstrap.execute({ provider: 'google', subject: `second-${round}`, displayName: 'Root' }),
+        bootstrap.execute({ tenantId: TEST_TENANT_ID, provider: 'google', subject: `first-${round}`, displayName: 'Root' }),
+        bootstrap.execute({ tenantId: TEST_TENANT_ID, provider: 'google', subject: `second-${round}`, displayName: 'Root' }),
       ]);
       expect(outcomes.map((o) => expectOk(o).kind).sort()).toEqual(['ALREADY_PRESENT', 'CREATED']);
       expect(await activeAdmins()).toBe(1);

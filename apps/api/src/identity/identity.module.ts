@@ -60,6 +60,9 @@ import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, A
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
+import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
@@ -181,8 +184,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     },
     {
       provide: BootstrapAdminSeeder,
-      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapPlatformAdmin) => new BootstrapAdminSeeder(config.admin, bootstrap),
-      inject: [bootstrapAdminConfig.KEY, BootstrapPlatformAdmin],
+      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapPlatformAdmin, tenants: TenantContext) => new BootstrapAdminSeeder(config.admin, bootstrap, tenants, DEFAULT_TENANT_ID),
+      inject: [bootstrapAdminConfig.KEY, BootstrapPlatformAdmin, TENANT_CONTEXT],
     },
     {
       provide: AGENT_TOKENS,

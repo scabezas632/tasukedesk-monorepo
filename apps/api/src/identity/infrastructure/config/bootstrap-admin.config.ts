@@ -1,7 +1,7 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
-import type { BootstrapPlatformAdminCommand } from '../../application/bootstrap-platform-admin.js';
+import type { BootstrapAdminConfig } from '../bootstrap-admin.seeder.js';
 
 /** Deployment variables of the first PLATFORM_ADMIN (ADR-0017). */
 const VARIABLE = {
@@ -28,7 +28,7 @@ const read = (env: NodeJS.ProcessEnv, field: keyof typeof VARIABLE): string | un
  * All or nothing: nothing set disables the bootstrap; provider, subject and name set (e-mail optional) enable it;
  * anything in between fails the boot. Errors name variables only: the subject and the e-mail are personal data.
  */
-export function parseBootstrapAdminEnv(env: NodeJS.ProcessEnv): BootstrapPlatformAdminCommand | undefined {
+export function parseBootstrapAdminEnv(env: NodeJS.ProcessEnv): BootstrapAdminConfig | undefined {
   const values = { provider: read(env, 'provider'), subject: read(env, 'subject'), displayName: read(env, 'displayName'), email: read(env, 'email') };
   if (Object.values(values).every((value) => value === undefined)) return undefined;
   const missing = REQUIRED.filter((field) => values[field] === undefined).map((field) => VARIABLE[field]);

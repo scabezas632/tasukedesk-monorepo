@@ -1,4 +1,4 @@
-import { Body, Controller, Header, HttpCode, Logger, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Header, HttpCode, Inject, Logger, Post, Req, UseGuards } from '@nestjs/common';
 import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from '@tasuke/contracts';
 import type { AccessToken, AgentSession, ExchangeTokenRequest, OpenSessionRequest, RefreshSessionRequest, RevokeSessionRequest } from '@tasuke/contracts';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
@@ -18,6 +18,8 @@ import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimite
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
+import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 
 /**
  * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Two limits (docs/07), both a 429 with `Retry-After`: the budget of each
@@ -36,6 +38,8 @@ export class AuthController {
     private readonly refreshAgentSession: RefreshAgentSession,
     private readonly revokeAgentSession: RevokeAgentSession,
     private readonly addressBrake: ExchangeAddressBrake,
+    /** No guard authenticates these routes (the token or the refresh token in the body is the credential): the tenant of the request is stamped here (ADR-0030). */
+    @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
   ) {}
 
   @Post('exchange')
@@ -46,7 +50,7 @@ export class AuthController {
   @ApiProblems(401, 404, 422, 500, 503)
   @ApiRateLimited()
   async exchange(@Body({ schema: exchangeTokenRequestSchema }) body: ExchangeTokenRequest, @Req() request: { readonly ip?: string }): Promise<AccessToken> {
-    const result = await this.exchangeAgentToken.execute({ subjectToken: body.subjectToken });
+    const result = await this.exchangeAgentToken.execute({ tenantId: this.tenant.stamp(), subjectToken: body.subjectToken });
     this.logOrThrowRefusal(result, 'token_exchange', 'identity');
     const issued = orProblem(result);
     // A token was issued: this was a login, not a knock. The guard spent a unit of the address before anything was verified; every other outcome (garbage, a provider outage, a
@@ -66,7 +70,7 @@ export class AuthController {
   @ApiProblems(401, 404, 422, 500, 503)
   @ApiRateLimited()
   async openSession(@Body({ schema: openSessionRequestSchema }) body: OpenSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
-    const result = await this.openAgentSession.execute({ subjectToken: body.subjectToken });
+    const result = await this.openAgentSession.execute({ tenantId: this.tenant.stamp(), subjectToken: body.subjectToken });
     this.logOrThrowRefusal(result, 'session_open', 'identity');
     const opened = orProblem(result);
     await this.refundQuietly(request.ip); // a session was opened: a login, not a knock
@@ -88,7 +92,7 @@ export class AuthController {
   @ApiProblems(401, 404, 409, 422, 500)
   @ApiRateLimited()
   async refreshSession(@Body({ schema: refreshSessionRequestSchema }) body: RefreshSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
-    const result = await this.refreshAgentSession.execute({ refreshToken: body.refreshToken });
+    const result = await this.refreshAgentSession.execute({ tenantId: this.tenant.stamp(), refreshToken: body.refreshToken });
     this.logOrThrowRefusal(result, 'session_refresh', 'session');
     const refreshed = orProblem(result);
     await this.refundQuietly(request.ip);
@@ -106,7 +110,7 @@ export class AuthController {
   @ApiProblems(409, 422, 500)
   @ApiRateLimited()
   async revokeSession(@Body({ schema: revokeSessionRequestSchema }) body: RevokeSessionRequest): Promise<void> {
-    orProblem(await this.revokeAgentSession.execute({ refreshToken: body.refreshToken }));
+    orProblem(await this.revokeAgentSession.execute({ tenantId: this.tenant.stamp(), refreshToken: body.refreshToken }));
   }
 
   /**

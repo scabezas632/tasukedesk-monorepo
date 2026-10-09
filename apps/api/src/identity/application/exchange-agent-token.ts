@@ -10,8 +10,11 @@ import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateL
 import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier, IssuedAgentToken } from './ports/agent-tokens.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface ExchangeAgentTokenCommand {
+  /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
+  readonly tenantId: TenantId;
   /** A token of a configured agent identity provider. Never logged, never recorded. */
   readonly subjectToken: string;
 }
@@ -52,7 +55,7 @@ export class ExchangeAgentToken {
     const admittedAgent = admitted.unwrap();
     const { agentId, platformAdmin, memberships, provider } = admittedAgent;
     // The actor of the event is the agent that was let in (only its id is kept: roles and teams are not what is audited, and the teams are not asked for here).
-    const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
+    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
     // Signing writes nothing: a failure of it is not the token's, so it is given back and the same token can be presented again.
     const issued = await releasingOnFailure<IssuedAgentToken, ExchangeAgentTokenError>(admittedAgent, async () => Ok(await issuer.issue(agentId)));
     if (issued.isErr()) return issued;

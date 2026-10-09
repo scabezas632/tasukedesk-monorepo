@@ -7,11 +7,14 @@ import { Agent } from '../domain/agent.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import { IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
 import type { InvalidAgentDataError } from '../domain/identity.errors.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 /** The `SYSTEM` actor of the events the bootstrap records. */
 export const BOOTSTRAP_ACTOR_REASON = 'bootstrap-admin';
 
 export interface BootstrapPlatformAdminCommand {
+  /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
+  readonly tenantId: TenantId;
   readonly provider: string;
   /** Personal data: it only reaches the aggregate, never events or logs. */
   readonly subject: string;
@@ -46,7 +49,7 @@ export class BootstrapPlatformAdmin {
     return this.unitOfWork.run(async (): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> => {
       await this.agents.lockPlatformAdminSet(); // two instances booting at once: the loser re-runs and sees the winner
       if ((await this.agents.countActivePlatformAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
-      const ctx = this.contexts.create({ actor: { type: 'SYSTEM', reason: BOOTSTRAP_ACTOR_REASON } });
+      const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: BOOTSTRAP_ACTOR_REASON } });
       const created = Agent.register({ displayName: command.displayName, email: command.email, platformAdmin: true }, ctx);
       if (created.isErr()) return created;
       const agent = created.unwrap();

@@ -13,8 +13,11 @@ import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.j
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer, ExternalTokenVerifier } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface OpenAgentSessionCommand {
+  /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
+  readonly tenantId: TenantId;
   /** A token of a configured agent identity provider. Never logged, never recorded. */
   readonly subjectToken: string;
 }
@@ -57,7 +60,7 @@ export class OpenAgentSession {
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
     const { agentId, platformAdmin, memberships, provider, subject } = admittedAgent;
-    const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
+    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
     // Until the session is written, a failure is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
     const prepared = await releasingOnFailure<{ session: AgentSession; access: Awaited<ReturnType<AgentTokenIssuer['issue']>>; refreshToken: string }, OpenAgentSessionError>(admittedAgent, async () => {
       const refresh = this.tokens.generate();

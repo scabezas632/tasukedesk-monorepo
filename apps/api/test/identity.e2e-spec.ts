@@ -24,11 +24,12 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectErr, expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const SECRET_SUBJECT = 'subject-must-never-leak';
 const SECRET_EMAIL = 'ada.lovelace@example.test';
 const SEED = { provider: 'google', subject: 'seed-subject-must-never-leak', displayName: 'Seed Admin', email: 'seed.admin@example.test' } as const;
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 describe('identity through the app', () => {
   let testApp: TestApp;
@@ -119,7 +120,7 @@ describe('first platform admin bootstrap', () => {
 
   it('is idempotent: another boot, or another run of the use case, creates nothing', async () => {
     await testApp.get(BootstrapAdminSeeder).onApplicationBootstrap();
-    expect(expectOk(await testApp.get(BootstrapPlatformAdmin).execute(SEED)).kind).toBe('ALREADY_PRESENT');
+    expect(expectOk(await testApp.get(BootstrapPlatformAdmin).execute({ ...SEED, tenantId: TEST_TENANT_ID })).kind).toBe('ALREADY_PRESENT');
     expect(await connection.collection('agents').countDocuments()).toBe(1);
   });
 

@@ -47,21 +47,21 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
 
   it('issues a token for the active agent linked to the verified identity', async () => {
     const { agents, agentId } = await agentsWith(true);
-    const issued = expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }));
+    const issued = expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
     expect(issued).toEqual({ accessToken: `token-for-${agentId}`, expiresIn: 900 });
   });
 
   it('passes on the verifier rejection untouched (its reason is for the log)', async () => {
     const { agents } = await agentsWith(true);
     const rejection = new AuthenticationFailedError('TOKEN_EXPIRED');
-    const error = expectErr(await exchange(new StubVerifier(Err(rejection)), agents).execute({ subjectToken: 't' }), AuthenticationFailedError);
+    const error = expectErr(await exchange(new StubVerifier(Err(rejection)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
     expect(error.reason).toBe('TOKEN_EXPIRED');
   });
 
   it('passes on a provider outage as its own error, so the caller can retry instead of re-authenticating', async () => {
     const { agents } = await agentsWith(true);
     const outage = new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT');
-    const error = expectErr(await exchange(new StubVerifier(Err(outage)), agents).execute({ subjectToken: 't' }), IdentityProviderUnavailableError);
+    const error = expectErr(await exchange(new StubVerifier(Err(outage)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), IdentityProviderUnavailableError);
     expect(error).toBe(outage);
   });
 
@@ -70,7 +70,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     ['the agent is inactive', true, false],
   ])('answers the same generic error when %s', async (_, linked, active) => {
     const { agents } = await agentsWith(linked, active);
-    const error = expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }), AuthenticationFailedError);
+    const error = expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
     expect(error.reason).toBe('AGENT_UNAVAILABLE');
     expect(error.message).toBe('Authentication failed');
   });
@@ -81,10 +81,10 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       const { agents } = await agentsWith(true);
       const issue = vi.spyOn(issuer, 'issue');
       const use = exchange(new StubVerifier(Ok(IDENTITY)), agents);
-      expectOk(await use.execute({ subjectToken: 't' }));
-      expectOk(await use.execute({ subjectToken: 't' }));
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
       issue.mockClear();
-      const limited = expectErr(await use.execute({ subjectToken: 't' }), RateLimitedError);
+      const limited = expectErr(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), RateLimitedError);
       expect(limited.retryAfterSeconds).toBe(60);
       expect(issue).not.toHaveBeenCalled();
       issue.mockRestore();
@@ -92,7 +92,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
 
     it('gives every identity a budget of its own: one agent over its budget does not stop another, and the same subject of another provider is another identity', async () => {
       const { agents } = await agentsWith(true);
-      const use = (identity: ExternalIdentity) => exchange(new StubVerifier(Ok(identity)), agents).execute({ subjectToken: 't' });
+      const use = (identity: ExternalIdentity) => exchange(new StubVerifier(Ok(identity)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' });
       expectOk(await use(IDENTITY));
       expectOk(await use(IDENTITY));
       expectErr(await use(IDENTITY), RateLimitedError);
@@ -103,40 +103,40 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     it('counts identities nobody holds as well, so an ordinary provider account cannot knock without limit', async () => {
       const { agents } = await agentsWith(true);
       const use = exchange(new StubVerifier(Ok({ provider: 'google', subject: 'stranger' })), agents);
-      expectErr(await use.execute({ subjectToken: 't' }), AuthenticationFailedError);
-      expectErr(await use.execute({ subjectToken: 't' }), AuthenticationFailedError);
-      expectErr(await use.execute({ subjectToken: 't' }), RateLimitedError);
+      expectErr(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
+      expectErr(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
+      expectErr(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), RateLimitedError);
     });
 
     it('spends nothing for a token that does not verify (that is the brake of the address, before the body)', async () => {
       const { agents } = await agentsWith(true);
       const bad = exchange(new StubVerifier(Err(new AuthenticationFailedError('BAD_SIGNATURE'))), agents);
-      for (let i = 0; i < 5; i += 1) expectErr(await bad.execute({ subjectToken: 't' }), AuthenticationFailedError);
-      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }));
+      for (let i = 0; i < 5; i += 1) expectErr(await bad.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
     });
 
     it('lets the identity in again when the window is over', async () => {
       const { agents } = await agentsWith(true);
       const use = exchange(new StubVerifier(Ok(IDENTITY)), agents);
-      expectOk(await use.execute({ subjectToken: 't' }));
-      expectOk(await use.execute({ subjectToken: 't' }));
-      expectErr(await use.execute({ subjectToken: 't' }), RateLimitedError);
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+      expectErr(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), RateLimitedError);
       identityLimiter.reset();
-      expectOk(await use.execute({ subjectToken: 't' }));
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
     });
   });
 
   it('is disabled without a verifier or an issuer', async () => {
     const { agents } = await agentsWith(true);
-    expectErr(await exchange(undefined, agents).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
-    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined, recorder, contexts, identityLimiter).execute({ subjectToken: 't' }), TokenExchangeDisabledError);
+    expectErr(await exchange(undefined, agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
+    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined, recorder, contexts, identityLimiter).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
   });
 
   // ADR-0017 / auth-and-identity: "Audit records the agent". The audit trail is a projection of events (ADR-0021), so an exchange that is not an aggregate change records its own.
   describe('the audit trail (ADR-0021): ids and facts only, never a token, a subject or a claim', () => {
     it('records token-exchanged with the agent and the provider, by the agent as the actor, once the identity is linked to an active agent', async () => {
       const { agents, agentId } = await agentsWith(true);
-      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }));
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN }));
       expect(recorder.events).toHaveLength(1);
       expect(recorder.events[0]).toMatchObject({
         type: 'identity.token-exchanged',
@@ -156,7 +156,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       ['the agent is inactive', true, false],
     ])('records nothing when %s, and names the provider (never the subject) in the refusal so the log can', async (_, linked, active) => {
       const { agents } = await agentsWith(linked, active);
-      const error = expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
+      const error = expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN }), AuthenticationFailedError);
       expect(recorder.events).toEqual([]);
       expect(error.provider).toBe('google');
       expect(JSON.stringify(error)).not.toContain('sub-1');
@@ -169,19 +169,19 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       ['a provider that cannot answer', new IdentityProviderUnavailableError('google', 'JWKS_TIMEOUT')],
     ])('records nothing for %s', async (_, failure) => {
       const { agents } = await agentsWith(true);
-      await exchange(new StubVerifier(Err(failure)), agents).execute({ subjectToken: SECRET_TOKEN });
+      await exchange(new StubVerifier(Err(failure)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN });
       expect(recorder.events).toEqual([]);
     });
 
     it('records nothing when the exchange is disabled', async () => {
       const { agents } = await agentsWith(true);
-      await exchange(undefined, agents).execute({ subjectToken: SECRET_TOKEN });
+      await exchange(undefined, agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN });
       expect(recorder.events).toEqual([]);
     });
 
     it('never puts the token, the subject or a name in an event', async () => {
       const { agents } = await agentsWith(true);
-      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: SECRET_TOKEN }));
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN }));
       const text = JSON.stringify(recorder.events);
       for (const secret of [SECRET_TOKEN, 'sub-1', 'Ada']) expect(text).not.toContain(secret);
     });
@@ -195,7 +195,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
         calls.push(`issue:${recorder.events.length}`);
         return Promise.resolve({ accessToken: `token-for-${agentId}`, expiresIn: 900 });
       });
-      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' }));
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
       expect(calls).toEqual(['issue:0']); // nothing was recorded yet when the token was issued
       expect(recorder.events).toHaveLength(1);
       issue.mockRestore();
@@ -204,7 +204,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     it('records nothing when the token cannot be issued: the fault propagates and no event claims a token that never existed', async () => {
       const { agents } = await agentsWith(true);
       const issue = vi.spyOn(issuer, 'issue').mockRejectedValue(new Error('the signing key is unusable'));
-      await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' })).rejects.toThrow('the signing key is unusable');
+      await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' })).rejects.toThrow('the signing key is unusable');
       expect(recorder.events).toEqual([]);
       issue.mockRestore();
     });
@@ -212,7 +212,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     it('hands out no token when the event cannot be recorded: the fault propagates', async () => {
       const { agents } = await agentsWith(true);
       recorder.failWith = new Error('the store went away');
-      await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ subjectToken: 't' })).rejects.toThrow('the store went away');
+      await expect(exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' })).rejects.toThrow('the store went away');
     });
   });
 });

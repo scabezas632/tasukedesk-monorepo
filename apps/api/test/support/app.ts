@@ -10,7 +10,7 @@ import type { CustomerTokenVerifier } from '../../src/contacts/application/ports
 import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
-import type { BootstrapPlatformAdminCommand } from '../../src/identity/application/bootstrap-platform-admin.js';
+import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
 import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
@@ -55,7 +55,7 @@ export interface TestAppOptions {
    * The first-admin bootstrap. Left out: disabled, whatever the process environment holds (tests never depend on
    * it). `'process-env'` reads the real variables, to test the boot failures.
    */
-  readonly bootstrapAdmin?: BootstrapPlatformAdminCommand | 'process-env';
+  readonly bootstrapAdmin?: BootstrapAdminConfig | 'process-env';
   /** Agent identity providers and signing key. Left out: token exchange disabled, whatever the process environment holds. */
   readonly agentAuth?: AgentAuthConfig;
   /** Replaces the verifier built from `agentAuth.providers` (tests verify against local keys: no network). */

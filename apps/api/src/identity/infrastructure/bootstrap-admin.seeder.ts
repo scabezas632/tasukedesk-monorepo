@@ -2,6 +2,11 @@ import { Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 import type { BootstrapOutcome, BootstrapPlatformAdminCommand, BootstrapPlatformAdminError } from '../application/bootstrap-platform-admin.js';
 import type { Result } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { TenantContext } from '../../shared/infrastructure/tenancy/tenant-context.js';
+
+/** What the operator configures (`BOOTSTRAP_ADMIN_*`): the command without its tenant, which the seeder adds. */
+export type BootstrapAdminConfig = Omit<BootstrapPlatformAdminCommand, 'tenantId'>;
 
 export interface BootstrapRunner {
   execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>>;
@@ -10,19 +15,23 @@ export interface BootstrapRunner {
 /**
  * Runs the first-admin bootstrap once the app is fully initialised (Mongo connected). A failure fails the boot:
  * a deployment configured to have an admin must not come up silently without one. Logs hold the outcome and the
- * agent id only (golden rule 7): never the subject, name or e-mail.
+ * agent id only (golden rule 7): never the subject, name or e-mail. It runs as the system of its tenant and inside it (ADR-0030): a seeder is not a
+ * request, so no guard stamps a tenant for it.
  */
 export class BootstrapAdminSeeder implements OnApplicationBootstrap {
   private readonly logger = new Logger(BootstrapAdminSeeder.name);
 
   constructor(
-    private readonly config: BootstrapPlatformAdminCommand | undefined,
+    private readonly config: BootstrapAdminConfig | undefined,
     private readonly bootstrap: BootstrapRunner,
+    private readonly tenants: TenantContext,
+    private readonly tenantId: TenantId,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    if (this.config === undefined) return;
-    const result = await this.bootstrap.execute(this.config);
+    const config = this.config;
+    if (config === undefined) return;
+    const result = await this.tenants.run(this.tenantId, () => this.bootstrap.execute({ ...config, tenantId: this.tenantId }));
     if (result.isErr()) {
       const error = result.unwrapErr();
       this.logger.error(`bootstrap_admin_failed code=${error.code}`);

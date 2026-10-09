@@ -6,8 +6,11 @@ import type { AgentSessionRepository } from '../domain/agent-session.repository.
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { SessionTokens } from './ports/session-tokens.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface RevokeAgentSessionCommand {
+  /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
+  readonly tenantId: TenantId;
   /** The refresh token of the session, the current one or a retired one. Never logged, never recorded. */
   readonly refreshToken: string;
 }
@@ -33,7 +36,7 @@ export class RevokeAgentSession {
       const found = await this.sessions.findByTokenHash(hash);
       if (found.isNone()) return Ok(undefined);
       const session = found.unwrap();
-      const ctx = this.contexts.create({ actor: { type: 'AGENT', agentId: session.agentId, platformAdmin: false, memberships: [], teamIds: [] } });
+      const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId: session.agentId, platformAdmin: false, memberships: [], teamIds: [] } });
       // Expiry is a state, not an event (ADR-0040): a session that ran out of time (idle or absolute) is over already, so there is nothing to end and nothing to record.
       if (session.verdictFor(hash, ctx.now) === 'EXPIRED') return Ok(undefined);
       session.revoke(SessionRevocationReason.LOGOUT, ctx);

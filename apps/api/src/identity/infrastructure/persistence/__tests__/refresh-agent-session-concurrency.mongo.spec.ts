@@ -67,7 +67,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
     for (let round = 0; round < 5; round += 1) {
       await Promise.all([docs.deleteMany({}), outbox.deleteMany({})]);
       const first = await openSession();
-      const results = await Promise.all(Array.from({ length: 12 }, () => refresher().execute({ refreshToken: first })));
+      const results = await Promise.all(Array.from({ length: 12 }, () => refresher().execute({ tenantId: TEST_TENANT_ID, refreshToken: first })));
       const successors = new Set(results.map((result) => expectOk(result).refreshToken));
       expect(successors.size).toBe(1);
       const [stored] = await docs.find().lean();
@@ -75,14 +75,14 @@ describe('refreshing with the same token concurrently against Mongo', () => {
       expect(stored?.retiredHashes).toHaveLength(1); // one rotation, however many asked
       expect(stored?.version).toBe(2); // opened (1) and rotated once (2)
       expect(await outbox.countDocuments()).toBe(0); // no reuse revocation, and a refresh is not audited
-      expectOk(await refresher().execute({ refreshToken: [...successors][0] as string })); // the one pair everybody got is the live one
+      expectOk(await refresher().execute({ tenantId: TEST_TENANT_ID, refreshToken: [...successors][0] as string })); // the one pair everybody got is the live one
     }
   });
 
   it('keeps the chain single over several rotations with a retry at each step', async () => {
     let current = await openSession();
     for (let step = 0; step < 4; step += 1) {
-      const pair = await Promise.all([refresher().execute({ refreshToken: current }), refresher().execute({ refreshToken: current })]);
+      const pair = await Promise.all([refresher().execute({ tenantId: TEST_TENANT_ID, refreshToken: current }), refresher().execute({ tenantId: TEST_TENANT_ID, refreshToken: current })]);
       const [a, b] = pair.map((result) => expectOk(result).refreshToken);
       expect(a).toBe(b);
       current = a as string;

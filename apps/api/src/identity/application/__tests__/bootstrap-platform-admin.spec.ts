@@ -10,7 +10,7 @@ import { InvalidAgentDataError } from '../../domain/identity.errors.js';
 import { BootstrapPlatformAdmin, BOOTSTRAP_ACTOR_REASON } from '../bootstrap-platform-admin.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const COMMAND = { provider: 'google', subject: 'seed-subject-1', displayName: 'Root Admin', email: 'root@example.test' } as const;
+const COMMAND = { tenantId: TEST_TENANT_ID, provider: 'google', subject: 'seed-subject-1', displayName: 'Root Admin', email: 'root@example.test' } as const;
 
 describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from deployment config)', () => {
   let agents: InMemoryAgentRepository;
@@ -32,7 +32,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
   });
 
   it('works without an e-mail', async () => {
-    expectOk(await bootstrap.execute({ provider: 'google', subject: 's', displayName: 'Root' }));
+    expectOk(await bootstrap.execute({ tenantId: TEST_TENANT_ID, provider: 'google', subject: 's', displayName: 'Root' }));
     expect(await agents.countActivePlatformAdmins()).toBe(1);
   });
 

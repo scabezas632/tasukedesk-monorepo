@@ -11,8 +11,11 @@ import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
 import type { OpenedAgentSession } from './open-agent-session.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface RefreshAgentSessionCommand {
+  /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
+  readonly tenantId: TenantId;
   /** The refresh token of the session. Never logged, never recorded. */
   readonly refreshToken: string;
 }
@@ -57,7 +60,7 @@ export class RefreshAgentSession {
         const budget = await this.sessionLimiter.consume(session.id);
         if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
       }
-      const ctx = this.contexts.create({ actor: { type: 'SYSTEM', reason: 'session-refresh' } });
+      const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'session-refresh' } });
       const outcome = await this.attempt(session, hash, ctx);
       if (!(outcome instanceof ConcurrencyError)) return outcome;
     }
