@@ -1,0 +1,286 @@
+// An in-memory stand-in for the customer side of the Tasuke Desk API, for the demo host page and the browser tests. DEVELOPMENT
+// AND TESTS ONLY: it never ships (dev/ is outside the package's `files`). It answers the four customer calls of the widget with
+// the shapes of @tasuke/sdk (each answer is checked with `satisfies`), the Problem Details of the real API, and the rules the
+// customer can observe: only PUBLIC messages, follow-up on a CLOSED ticket, CONVERSATION_CLOSED on a discarded one (ADR-0035).
+// The real API is the authority; when one of its customer contracts changes, this file changes with it.
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type {
+  CustomerMessageCreated,
+  CustomerTicketList,
+  CustomerTicketListItemOrigin,
+  CustomerTicketView,
+  ProblemDetails,
+  TicketOpened,
+} from '@tasuke/sdk';
+
+export type FakeCategory = 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+
+interface FakeMessage {
+  readonly id: string;
+  readonly author: 'CUSTOMER' | 'SUPPORT';
+  readonly visibility: 'PUBLIC' | 'INTERNAL';
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+interface FakeTicket {
+  readonly id: string;
+  readonly number: string;
+  readonly customer: string;
+  readonly createdAt: string;
+  readonly origin: CustomerTicketListItemOrigin;
+  readonly messages: FakeMessage[];
+  category: FakeCategory;
+  discarded: boolean;
+  followUpId: string | undefined;
+}
+
+/** Who is calling, as the fake reads it from a token; `undefined` refuses the call with the generic 401. */
+export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string } | undefined>;
+
+export interface FakeApiOptions {
+  /** The only `product-key` the fake accepts. */
+  readonly productKey: string;
+  readonly verify: VerifyCustomer;
+  /** Ticket number prefix. */
+  readonly prefix?: string;
+  readonly now?: () => Date;
+}
+
+const MAX_BODY = 20_000;
+const MAX_SUBJECT = 200;
+const MAX_LIMIT = 100;
+const SINGLE_LINE = /^[^\p{Cc}\u2028\u2029]+$/u;
+
+class Problem extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly errors: ReadonlyArray<{ readonly pointer: string; readonly detail: string }>;
+
+  constructor(status: number, code: string, errors: ReadonlyArray<{ readonly pointer: string; readonly detail: string }> = []) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.errors = errors;
+  }
+}
+
+const readJson = async (request: IncomingMessage): Promise<unknown> => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null') as unknown;
+  } catch {
+    throw new Problem(400, 'MALFORMED_BODY');
+  }
+};
+
+const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+function send(response: ServerResponse, status: number, body?: unknown, headers: Record<string, string> = {}): void {
+  if (body === undefined) {
+    response.writeHead(status, headers).end();
+    return;
+  }
+  response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
+}
+
+function sendProblem(response: ServerResponse, path: string, problem: Problem): void {
+  const body = {
+    type: `https://errors.tasuke.example.test/${problem.code.toLowerCase().replace(/_/g, '-')}`,
+    title: problem.code,
+    status: problem.status,
+    detail: 'Fake API refusal',
+    instance: path,
+    code: problem.code,
+    ...(problem.errors.length > 0 ? { errors: problem.errors } : {}),
+  } satisfies ProblemDetails & { status: number };
+  const headers: Record<string, string> = problem.status === 401 ? { 'www-authenticate': 'Bearer' } : {};
+  response.writeHead(problem.status, { 'content-type': 'application/problem+json', ...headers }).end(JSON.stringify(body));
+}
+
+export class FakeApi {
+  private tickets: FakeTicket[] = [];
+  private sequence = 1000;
+  /** Tokens the fake has accepted, and those it refuses from now on (`/__fake/revoke-tokens`: an expired or rotated key, as the API sees it). */
+  private readonly seenTokens = new Set<string>();
+  private revokedTokens = new Set<string>();
+  private readonly options: FakeApiOptions;
+  private readonly prefix: string;
+  private readonly now: () => Date;
+
+  constructor(options: FakeApiOptions) {
+    this.options = options;
+    this.prefix = options.prefix ?? 'OBR';
+    this.now = options.now ?? (() => new Date());
+  }
+
+  /** Answers a `/v1/...` request of the widget. */
+  async handle(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+    try {
+      const customer = await this.authenticate(request);
+      const route = `${request.method ?? 'GET'} ${url.pathname}`;
+      let match: RegExpMatchArray | null;
+      if (route === 'GET /v1/me/tickets') return send(response, 200, this.list(customer, url.searchParams));
+      if (route === 'POST /v1/tickets') return send(response, 201, this.open(customer, await readJson(request)));
+      if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));
+      if ((match = /^POST \/v1\/tickets\/([^/]+)\/messages$/.exec(route))) {
+        return send(response, 201, this.reply(customer, decodeURIComponent(match[1] ?? ''), await readJson(request)));
+      }
+      throw new Problem(404, 'NOT_FOUND');
+    } catch (error) {
+      if (error instanceof Problem) return sendProblem(response, url.pathname, error);
+      throw error;
+    }
+  }
+
+  /** Test and demo controls under `/__fake/...`: what an agent or the passing of time would do in the real system. */
+  async control(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+    const body = record(await readJson(request));
+    let match: RegExpMatchArray | null;
+    if (url.pathname === '/__fake/reset') {
+      this.tickets = [];
+      this.seenTokens.clear();
+      this.revokedTokens = new Set();
+      return send(response, 204);
+    }
+    if (url.pathname === '/__fake/revoke-tokens') {
+      this.revokedTokens = new Set(this.seenTokens);
+      return send(response, 204);
+    }
+    if ((match = /^\/__fake\/tickets\/([^/]+)\/support-reply$/.exec(url.pathname))) {
+      const ticket = this.find(match[1] ?? '');
+      ticket.messages.push(this.message('SUPPORT', String(body['body']), body['internal'] === true ? 'INTERNAL' : 'PUBLIC'));
+      return send(response, 204);
+    }
+    if ((match = /^\/__fake\/tickets\/([^/]+)\/category$/.exec(url.pathname))) {
+      const ticket = this.find(match[1] ?? '');
+      if (body['category'] === 'DISCARDED') ticket.discarded = true;
+      else ticket.category = body['category'] as FakeCategory;
+      return send(response, 204);
+    }
+    return send(response, 404);
+  }
+
+  /** Adds a ticket as if the customer had opened it earlier, with Support's public replies; for the demo page. */
+  seed(customer: string, ticket: { readonly createdAt: string; readonly letters: ReadonlyArray<readonly ['CUSTOMER' | 'SUPPORT', string]>; readonly category?: FakeCategory }): string {
+    const created = this.create(customer, ticket.letters[0]?.[1] ?? '', null, ticket.createdAt);
+    created.messages.length = 0;
+    let at = new Date(ticket.createdAt).getTime();
+    for (const [author, body] of ticket.letters) {
+      created.messages.push({ id: randomUUID(), author, visibility: 'PUBLIC', body, createdAt: new Date(at).toISOString() });
+      at += 47 * 60_000;
+    }
+    created.category = ticket.category ?? 'NEW';
+    return created.id;
+  }
+
+  private async authenticate(request: IncomingMessage): Promise<string> {
+    const header = request.headers.authorization ?? '';
+    const token = /^Bearer (\S+)$/.exec(header)?.[1];
+    if (token === undefined || request.headers['product-key'] !== this.options.productKey) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
+    const caller = await this.options.verify(token);
+    if (caller === undefined || this.revokedTokens.has(token)) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
+    this.seenTokens.add(token);
+    return caller.customer;
+  }
+
+  private list(customer: string, query: URLSearchParams): CustomerTicketList {
+    const limit = Number(query.get('limit') ?? '20');
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw new Problem(422, 'INVALID_LIST_QUERY', [{ pointer: '/limit', detail: 'Invalid limit' }]);
+    const cursor = query.get('cursor');
+    const offset = cursor === null ? 0 : Number(Buffer.from(cursor, 'base64url').toString('utf8').replace(/^offset:/, ''));
+    if (!Number.isInteger(offset) || offset < 0) throw new Problem(422, 'INVALID_LIST_QUERY', [{ pointer: '/cursor', detail: 'Invalid cursor' }]);
+    const own = this.tickets.filter((ticket) => ticket.customer === customer && !ticket.discarded).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number));
+    const page = own.slice(offset, offset + limit);
+    const next = offset + limit < own.length ? Buffer.from(`offset:${offset + limit}`).toString('base64url') : null;
+    return {
+      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin })),
+      nextCursor: next,
+    } satisfies CustomerTicketList;
+  }
+
+  private open(customer: string, input: unknown): TicketOpened {
+    const body = record(input);
+    const errors: Array<{ pointer: string; detail: string }> = [];
+    const text = body['body'];
+    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) errors.push({ pointer: '/body', detail: 'Invalid body' });
+    const subject = body['subject'];
+    if (subject !== undefined && (typeof subject !== 'string' || subject.trim() === '' || subject.trim().length > MAX_SUBJECT || !SINGLE_LINE.test(subject))) {
+      errors.push({ pointer: '/subject', detail: 'Invalid subject' });
+    }
+    if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
+    const ticket = this.create(customer, String(text), null);
+    return { id: ticket.id, number: ticket.number } satisfies TicketOpened;
+  }
+
+  private view(customer: string, id: string): CustomerTicketView {
+    const ticket = this.own(customer, id);
+    return {
+      id: ticket.id,
+      number: ticket.number,
+      createdAt: ticket.createdAt,
+      viewer: 'CONTACT',
+      messages: ticket.messages
+        .filter((message) => message.visibility === 'PUBLIC')
+        .map((message) => ({ id: message.id, author: message.author, body: message.body, createdAt: message.createdAt })),
+    } satisfies CustomerTicketView;
+  }
+
+  private reply(customer: string, id: string, input: unknown): CustomerMessageCreated {
+    const text = record(input)['body'];
+    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '/body', detail: 'Invalid body' }]);
+    let ticket = this.own(customer, id);
+    if (ticket.discarded) throw new Problem(409, 'CONVERSATION_CLOSED');
+    if (ticket.category === 'CLOSED') {
+      const existing = ticket.followUpId === undefined ? undefined : this.tickets.find((other) => other.id === ticket.followUpId);
+      if (existing !== undefined && existing.category !== 'CLOSED' && !existing.discarded) {
+        ticket = existing;
+      } else {
+        const followUp = this.create(customer, text, { kind: 'FOLLOW_UP', ticketId: ticket.id });
+        ticket.followUpId = followUp.id;
+        const first = followUp.messages[0];
+        return { id: first?.id ?? randomUUID(), ticketId: followUp.id } satisfies CustomerMessageCreated;
+      }
+    }
+    if (ticket.category === 'SOLVED') ticket.category = 'OPEN';
+    const message = this.message('CUSTOMER', text, 'PUBLIC');
+    ticket.messages.push(message);
+    return { id: message.id, ticketId: ticket.id } satisfies CustomerMessageCreated;
+  }
+
+  private own(customer: string, id: string): FakeTicket {
+    const ticket = this.tickets.find((candidate) => candidate.id === id);
+    // Someone else's ticket is a 404, like an unknown one: nobody learns which tickets exist. A discarded one is out of the views.
+    if (ticket === undefined || ticket.customer !== customer) throw new Problem(404, 'TICKET_NOT_FOUND');
+    return ticket;
+  }
+
+  private find(id: string): FakeTicket {
+    const ticket = this.tickets.find((candidate) => candidate.id === id);
+    if (ticket === undefined) throw new Problem(404, 'TICKET_NOT_FOUND');
+    return ticket;
+  }
+
+  private create(customer: string, body: string, origin: CustomerTicketListItemOrigin, createdAt = this.now().toISOString()): FakeTicket {
+    this.sequence += 1;
+    const ticket: FakeTicket = {
+      id: randomUUID(),
+      number: `${this.prefix}-${this.sequence}`,
+      customer,
+      createdAt,
+      origin,
+      messages: [{ ...this.message('CUSTOMER', body, 'PUBLIC'), createdAt }],
+      category: 'NEW',
+      discarded: false,
+      followUpId: undefined,
+    };
+    this.tickets.push(ticket);
+    return ticket;
+  }
+
+  private message(author: FakeMessage['author'], body: string, visibility: FakeMessage['visibility']): FakeMessage {
+    return { id: randomUUID(), author, visibility, body, createdAt: this.now().toISOString() };
+  }
+}

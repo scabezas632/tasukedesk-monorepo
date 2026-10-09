@@ -1,0 +1,97 @@
+/* Styles of the FICTIONAL host page only. The widget does not read any of this except the --tasuke-* variables of a theme. */
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #1f2937;
+  background: #f3f4f6;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+.host-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1rem;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+.host-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 4px;
+  background: #9ca3af;
+}
+.host-tagline {
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+.host-lang {
+  margin-left: auto;
+  font-size: 0.875rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.host-main {
+  padding: 1rem;
+  max-width: 72rem;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.host-crumbs {
+  color: #6b7280;
+  font-size: 0.8125rem;
+}
+.host-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+.host-cards div {
+  display: grid;
+  padding: 1rem;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+.host-cards b {
+  font-size: 1.375rem;
+}
+.host-cards span {
+  color: #6b7280;
+  font-size: 0.8125rem;
+}
+.host-embedded {
+  margin-top: 2rem;
+}
+.host-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.host-grid > * {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+.host-foot {
+  padding: 0.75rem 1rem;
+  color: #6b7280;
+  font-size: 0.75rem;
+}
+/* A second fictional host theme ("Ruta Cargo"): the six public variables and the brand layer off. */
+.theme-cargo {
+  --tasuke-accent: #b45309;
+  --tasuke-font: 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --tasuke-font-heading: 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --tasuke-radius: 0px;
+  --tasuke-ink: #1c1917;
+  --tasuke-surface: #fffdf8;
+}

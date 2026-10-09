@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Obra Pro · demo del widget</title>
+    <link rel="stylesheet" href="/demo/host.css" />
+    <script type="module" src="/dist/tasuke-widget.js"></script>
+  </head>
+  <body>
+    <!-- A FICTIONAL host product for developing the widget. Nothing here is a real company, customer or brand. -->
+    <header class="host-bar">
+      <span class="host-logo" aria-hidden="true"></span>
+      <strong>Obra Pro</strong>
+      <span class="host-tagline">gestión de obras</span>
+      <label class="host-lang">
+        Idioma del widget
+        <select id="lang">
+          <option value="es">Español</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+    </header>
+    <main class="host-main">
+      <p class="host-crumbs">Proyectos › Edificio Las Palmas</p>
+      <h1>Edificio Las Palmas · Torre B</h1>
+      <div class="host-cards" aria-hidden="true">
+        <div><b>62 %</b><span>Avance físico</span></div>
+        <div><b>58 %</b><span>Avance financiero</span></div>
+        <div><b>14</b><span>Partidas activas</span></div>
+      </div>
+      <section class="host-embedded" aria-label="Elementos sueltos">
+        <h2>Elementos sueltos</h2>
+        <p>Los mismos elementos del panel flotante, insertados directamente en la página.</p>
+        <div class="host-grid">
+          <tasuke-new-ticket class="demo-widget"></tasuke-new-ticket>
+          <tasuke-my-tickets class="demo-widget"></tasuke-my-tickets>
+        </div>
+      </section>
+    </main>
+    <footer class="host-foot">Producto anfitrión ficticio · demo de desarrollo del widget de Tasuke Desk</footer>
+
+    <tasuke-launcher class="demo-widget"></tasuke-launcher>
+
+    <script type="module">
+      // What a product does: point the widget at Tasuke Desk (same origin here: the dev server serves /v1), name its product,
+      // and give it a function that returns a fresh customer token from the product's own backend.
+      const params = new URLSearchParams(location.search);
+      const customer = params.get('customer') ?? 'demo-customer';
+      const getToken = async () => (await (await fetch(`/demo/token?customer=${encodeURIComponent(customer)}`)).json()).token;
+      const widgets = document.querySelectorAll('.demo-widget');
+      for (const widget of widgets) {
+        widget.setAttribute('api-url', location.origin);
+        widget.setAttribute('product-key', params.get('product') ?? 'demo-product');
+        if (params.get('brand') === 'off') widget.setAttribute('brand', 'off');
+        widget.getToken = getToken;
+      }
+      const lang = document.getElementById('lang');
+      lang.value = params.get('lang') === 'en' ? 'en' : 'es';
+      const applyLang = () => widgets.forEach((widget) => widget.setAttribute('lang', lang.value));
+      lang.addEventListener('change', applyLang);
+      applyLang();
+      if (params.get('theme') === 'cargo') document.documentElement.classList.add('theme-cargo');
+      document.addEventListener('tasuke:new-ticket-requested', (event) => event.target.closest?.('.host-grid') && document.querySelector('tasuke-new-ticket')?.focus());
+    </script>
+  </body>
+</html>

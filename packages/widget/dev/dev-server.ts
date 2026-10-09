@@ -1,0 +1,154 @@
+// The development host of the widget: serves the demo page (a FICTIONAL product, clearly marked) and the built bundle, mints
+// customer tokens the way a product backend would, and answers `/v1/...` either with the in-memory fake (default) or by
+// proxying to a running Tasuke Desk API on the same origin. DEVELOPMENT AND TESTS ONLY; never shipped.
+import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import { FakeApi } from './fake-api.ts';
+import { seedDemo } from './demo-seed.ts';
+
+export type DevApi = { readonly kind: 'fake'; readonly seed?: boolean } | { readonly kind: 'proxy'; readonly target: string };
+
+export interface DevServerOptions {
+  /** 0 picks a free port. */
+  readonly port: number;
+  readonly host?: string;
+  readonly api: DevApi;
+  /** The product key the demo page uses and the fake accepts. */
+  readonly productKey?: string;
+}
+
+export interface DevServer {
+  readonly url: string;
+  readonly productKey: string;
+  readonly fake: FakeApi | undefined;
+  close(): Promise<void>;
+}
+
+const packageRoot = fileURLToPath(new URL('../', import.meta.url));
+/** URL prefix → folder. Nothing outside these folders is ever served. */
+const STATIC: Readonly<Record<string, string>> = { '/dist/': resolve(packageRoot, 'dist'), '/demo/': resolve(packageRoot, 'demo') };
+const TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.map': 'application/json',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+};
+const CUSTOMER = /^[a-z0-9-]{1,40}$/;
+
+function serveFile(response: ServerResponse, path: string): void {
+  response.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  createReadStream(path).pipe(response);
+}
+
+/** The file a static URL names, or `undefined` when it is outside the served folders or missing. */
+function staticFile(pathname: string): string | undefined {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return undefined;
+  }
+  for (const [prefix, folder] of Object.entries(STATIC)) {
+    if (!decoded.startsWith(prefix)) continue;
+    const path = resolve(folder, `.${sep}${decoded.slice(prefix.length)}`);
+    if (!path.startsWith(`${folder}${sep}`) || !existsSync(path) || !statSync(path).isFile()) return undefined;
+    return path;
+  }
+  return undefined;
+}
+
+function proxy(request: IncomingMessage, response: ServerResponse, target: string): void {
+  const upstream = new URL(request.url ?? '/', target);
+  const forwarded = httpRequest(upstream, { method: request.method, headers: { ...request.headers, host: upstream.host } }, (answer) => {
+    response.writeHead(answer.statusCode ?? 502, answer.headers);
+    answer.pipe(response);
+  });
+  forwarded.on('error', () => {
+    if (!response.headersSent) response.writeHead(502, { 'content-type': 'text/plain' });
+    response.end('The Tasuke Desk API did not answer');
+  });
+  request.pipe(forwarded);
+}
+
+export async function startDevServer(options: DevServerOptions): Promise<DevServer> {
+  const host = options.host ?? '127.0.0.1';
+  const productKey = options.productKey ?? 'demo-product';
+  // The demo product's signing key: a product backend would hold it; the widget never sees it.
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519' });
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'demo-key', alg: 'EdDSA', use: 'sig' };
+  let origin = '';
+  const issuer = () => `${origin}/demo`;
+
+  const fake =
+    options.api.kind === 'fake'
+      ? new FakeApi({
+          productKey,
+          verify: async (token) => {
+            try {
+              const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });
+              return payload.sub === undefined ? undefined : { customer: payload.sub };
+            } catch {
+              return undefined;
+            }
+          },
+        })
+      : undefined;
+  if (fake !== undefined && options.api.kind === 'fake' && options.api.seed === true) seedDemo(fake);
+
+  const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const url = new URL(request.url ?? '/', origin);
+    if (url.pathname.startsWith('/v1/')) {
+      if (options.api.kind === 'proxy') return proxy(request, response, options.api.target);
+      return fake?.handle(request, response, url);
+    }
+    if (url.pathname.startsWith('/__fake/') && fake !== undefined && request.method === 'POST') return fake.control(request, response, url);
+    if (url.pathname === '/demo/token') {
+      // What the host product's backend does for a signed-in user (ADR-0023): a short-lived token for the audience tasuke-contact.
+      const customer = url.searchParams.get('customer') ?? 'demo-customer';
+      if (!CUSTOMER.test(customer)) return void response.writeHead(400).end();
+      const token = await new SignJWT({ email: `${customer}@example.test`, name: 'Cliente de demostración', company: 'Constructora Ficticia' })
+        .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid })
+        .setIssuer(issuer())
+        .setAudience('tasuke-contact')
+        .setSubject(customer)
+        .setJti(randomUUID()) // two tokens of the same second differ (Ed25519 signatures are deterministic)
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(privateKey);
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ token }));
+      return;
+    }
+    if (url.pathname === '/demo/jwks.json') {
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [jwk] }));
+      return;
+    }
+    const path = url.pathname === '/' ? resolve(packageRoot, 'demo', 'index.html') : staticFile(url.pathname);
+    if (path === undefined) return void response.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+    serveFile(response, path);
+  };
+
+  const server: Server = createServer((request, response) => {
+    handle(request, response).catch(() => {
+      if (!response.headersSent) response.writeHead(500, { 'content-type': 'text/plain' });
+      response.end('Development server error');
+    });
+  });
+  await new Promise<void>((done) => server.listen(options.port, host, done));
+  const { port } = server.address() as AddressInfo;
+  origin = `http://${host}:${port}`;
+  return {
+    url: origin,
+    productKey,
+    fake,
+    close: () => new Promise((done) => server.close(() => done())),
+  };
+}
