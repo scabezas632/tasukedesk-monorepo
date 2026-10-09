@@ -57,7 +57,7 @@ sofisticado, sino en descuidar esos básicos.
 | Un "gracias" reabre un ticket `SOLVED` y ensucia las métricas | Los agradecimientos cortos se registran sin reabrir (regla configurable; heurística primero, IA después) | Parcial | En el flujo por defecto, el cliente que vuelve a escribir reabre un ticket `SOLVED` (`Resuelto → En progreso`: [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md), [03](03-modelo-de-dominio.md)), de modo que un "gracias" también lo reabriría; la regla que lo evita es nueva. Se recomienda como automatización configurable, no como estado nuevo (ver conflicto C13 en §5). Flujos en [05](05-flujos.md) |
 | Autocierre que el cliente percibe como descortés | Paso "pendiente de cierre" con aviso y período de gracia antes de `CLOSED` | Parcial | Cierre automático en Fase 4 de [08](08-roadmap.md); ejemplo de reglas por tiempo (`SOLVED` → `CLOSED`) en [05](05-flujos.md) y [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md). El estado nuevo "pendiente de cierre" choca con los siete estados sembrados; ver conflicto C13 en §5 |
 | SLA que no pausa al esperar al cliente | Pausa en `WAITING_CUSTOMER`; horario laboral y feriados por producto | Cubierto | [ADR-0019](adr/0019-sla-por-nivel.md) (el SLA del cliente se pausa en `WAITING_CUSTOMER`, `ON_HOLD` configurable), [03](03-modelo-de-dominio.md) (SLA y metas por nivel; categorías de estado) y Fase 4 de [08](08-roadmap.md) |
-| El cliente no ve estados como "en espera" | Cada estado custom define una etiqueta visible para el cliente en el widget | Nuevo | Requiere un campo nuevo en el catálogo de estados ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md)); ver conflicto C14 en §5 |
+| El cliente no ve estados como "en espera" | Una etiqueta fija por categoría de estado, visible para el cliente en el widget | Cubierto | [ADR-0043](adr/0043-lo-que-ve-el-cliente-estado-y-asunto.md) (resuelve C14 en §5; el widget llega en el slice 8d) |
 | Agentes que dejan de recibir avisos según su rol en el ticket (JSM) | Notificaciones según tipo de actor y membresía, independientes de la participación (solicitante, seguidor) | Parcial | [ADR-0017](adr/0017-roles-y-permisos.md) y [09](09-autenticacion.md) ya separan los actores de agente y de contacto; falta fijar el principio para las notificaciones |
 | Notificaciones sin contexto | Notificaciones con los últimos mensajes relevantes | Nuevo | |
 | Reportes rígidos y exportaciones incompletas | Proyecciones por eventos, más exportación completa de tickets, mensajes y eventos | Parcial | Proyecciones en [02](02-arquitectura.md); estadísticas en [04](04-casos-de-uso.md); los eventos se conservan y permiten reconstruir proyecciones ([ADR-0021](adr/0021-outbox-y-auditoria-desde-la-fase-1.md)) |
@@ -94,9 +94,9 @@ Sugerencia para integrar en [08 Roadmap](08-roadmap.md):
   derivaciones similares al derivar.
 - **Fase 4 — Medición y automatización:** notificaciones con contexto, exportación
   completa y definiciones públicas de métricas. La pausa del SLA en `WAITING_CUSTOMER` ya
-  está cubierta ([ADR-0019](adr/0019-sla-por-nivel.md)). "Pendiente de cierre", la regla de
-  agradecimientos y las etiquetas de estado para el cliente están pendientes de decisión
-  (conflictos C13 y C14 en §5).
+  está cubierta ([ADR-0019](adr/0019-sla-por-nivel.md)). "Pendiente de cierre" y la regla de
+  agradecimientos están pendientes de decisión (conflicto C13 en §5); las etiquetas de estado
+  para el cliente quedaron resueltas por [ADR-0043](adr/0043-lo-que-ve-el-cliente-estado-y-asunto.md) (C14).
 - **Nueva fase — Producto abierto** (ver [12](12-modelo-de-producto.md)): perfiles de
   instalación, workspace multi-tenant, importadores, usuarios máquina, tarjetas de
   contexto, Cmd+K, emojis configurables e IA local. Los webhooks firmados
@@ -274,8 +274,12 @@ conserva la del análisis que originó esta sección.
 
 - **Qué choca:** [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md) define el catálogo
   de estados sin un campo para el texto que ve el cliente.
-- **Recomendación (pendiente de decisión):** un campo opcional y aditivo `customerLabel`,
-  junto con el widget (slice 8).
+- **Recomendación original:** un campo opcional y aditivo `customerLabel`, junto con el widget
+  (slice 8).
+- **Resolución (decisión del dueño del producto, 2026-10-09):** una etiqueta fija por categoría
+  de estado, sin configuración; `customerLabel` queda como extensión futura
+  ([ADR-0043](adr/0043-lo-que-ve-el-cliente-estado-y-asunto.md), que también muestra al cliente
+  el asunto original del ticket).
 
 ### C15 — IA frente a la minimización de datos
 

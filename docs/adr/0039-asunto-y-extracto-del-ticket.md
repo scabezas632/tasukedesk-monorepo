@@ -3,6 +3,7 @@
 - Estado: Aceptada
 - Fecha: 2026-10-07
 - Modifica a: [ADR-0034](0034-nucleo-de-tickets.md) §3 («`Ticket` no tiene asunto»)
+- Modificada por: [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (el cliente ve el asunto original)
 - Relacionada con: [ADR-0021](0021-outbox-y-auditoria.md) (los eventos y la auditoría llevan ids, no datos personales), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio de trabajo completo)
 
 ## Contexto
