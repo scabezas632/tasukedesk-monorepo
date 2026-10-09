@@ -4,9 +4,11 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { InsufficientRoleError, SelfAdministrationNotAllowedError } from '../../domain/identity.errors.js';
 import { ADMINISTRATION_ACTIONS, AgentAdministrationPolicy } from '../agent-administration.policy.js';
 import type { AdministrationAction } from '../agent-administration.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const agent = (agentId: string, platformAdmin: boolean, role?: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId,
   platformAdmin,
   memberships: role === undefined ? [] : [{ productId: 'p-1', role }],
@@ -30,9 +32,9 @@ describe('AgentAdministrationPolicy (role x action)', () => {
       ['an AGENT', agent('a', false, 'AGENT')],
       ['a SUPERVISOR', agent('a', false, 'SUPERVISOR')],
       ['a PRODUCT_ADMIN', agent('a', false, 'PRODUCT_ADMIN')],
-      ['a contact', { type: 'CONTACT', contactId: 'c', productId: 'p-1', companyScope: false }],
-      ['a service', { type: 'SERVICE', productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:create'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: 'p-1', companyScope: false }],
+      ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:create'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('is denied for %s', (_, actor) => {
       expect(expectErr(check(actor, action, OTHER), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
     });
@@ -70,7 +72,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
     const P1 = '00000000-0000-7000-8000-0000000000a1';
     const P2 = '00000000-0000-7000-8000-0000000000a2';
     const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, platformAdmin: false, memberships, identities: [] });
-    const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', agentId: 'pa', platformAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
+    const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', platformAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
 
     it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {
       expect(ADMINISTRATION_ACTIONS).not.toContain('LIST_AGENTS');
@@ -92,16 +94,16 @@ describe('AgentAdministrationPolicy (role x action)', () => {
     });
 
     it('does not take a role in the product to be the administration of it: only PRODUCT_ADMIN counts', () => {
-      expect(expectErr(policy.readScope({ type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: P1, role: 'SUPERVISOR' }], teamIds: [] }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
+      expect(expectErr(policy.readScope({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: P1, role: 'SUPERVISOR' }], teamIds: [] }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
     });
 
     it.each<[string, ActorRef]>([
       ['an agent without any role', agent('a', false)],
       ['an AGENT', agent('a', false, 'AGENT')],
       ['a SUPERVISOR', agent('a', false, 'SUPERVISOR')],
-      ['a contact', { type: 'CONTACT', contactId: 'c', productId: 'p-1', companyScope: false }],
-      ['a service', { type: 'SERVICE', productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: 'p-1', companyScope: false }],
+      ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('refuses %s', (_, actor) => {
       expect(expectErr(policy.readScope(actor), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
     });

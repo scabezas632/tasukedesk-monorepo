@@ -12,10 +12,11 @@ import { AgentNotFoundError, InsufficientRoleError, InvalidListQueryError } from
 import { AgentAdministrationPolicy } from '../agent-administration.policy.js';
 import { GetAgent } from '../get-agent.js';
 import { ListAgents } from '../list-agents.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
-const admin: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
 const SECRET_EMAIL = 'ada.canary@example.test';
 
 describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform administration)', () => {
@@ -30,7 +31,7 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
     reader = new InMemoryAgentReader(repository);
     list = new ListAgents(reader, new AgentAdministrationPolicy());
     get = new GetAgent(reader, new AgentAdministrationPolicy());
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, productId?: string): Promise<string> => {
     const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL }, ctx));
@@ -42,11 +43,11 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
 
   describe('who may', () => {
     it.each<[string, ActorRef]>([
-      ['an AGENT', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
-      ['a SUPERVISOR', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
-      ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
-      ['a service, whatever its scopes', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['an AGENT', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
+      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
+      ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
+      ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('refuses %s, before the store is asked', async (_, actor) => {
       const id = await seed('Ada', PRODUCT);
       const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findById')];
@@ -64,7 +65,7 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
 
   // ADR-0036: a PRODUCT_ADMIN reads the agents that hold a role in a product they administer, and nothing else of the platform.
   describe('a PRODUCT_ADMIN', () => {
-    const productAdmin: ActorRef = { type: 'AGENT', agentId: 'pa', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
     const seedBoth = async (): Promise<string> => {
       const agent = expectOk(Agent.register({ displayName: 'Both' }, ctx));
       expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));

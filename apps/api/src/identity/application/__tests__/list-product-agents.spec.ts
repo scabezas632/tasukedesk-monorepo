@@ -12,12 +12,14 @@ import { ProductMemberReadPolicy } from '../../../shared/kernel/product-member-r
 import { Agent } from '../../domain/agent.js';
 import { InvalidListQueryError } from '../../domain/identity.errors.js';
 import { ListProductAgents } from '../list-product-agents.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
 const SECRET_EMAIL = 'ada.canary@example.test';
 const memberOf = (productId: string, role: ProductRole, platformAdmin = false): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
   platformAdmin,
   memberships: [{ productId, role }],
@@ -38,7 +40,7 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
     repository = new InMemoryAgentRepository();
     reader = new InMemoryAgentReader(repository);
     list = new ListProductAgents(reader, new ProductMemberReadPolicy());
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, ...roles: Array<[string, ProductRole]>): Promise<string> => {
     const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL }, ctx));
@@ -57,11 +59,11 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
     it.each<[string, ActorRef]>([
       ['an AGENT of another product', memberOf(OTHER, 'AGENT')],
       ['a PRODUCT_ADMIN of another product', memberOf(OTHER, 'PRODUCT_ADMIN')],
-      ['a platform admin without a role in the product (the mark gives no access, ADR-0017)', { type: 'AGENT', agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
-      ['an agent without roles', { type: 'AGENT', agentId: 'a', platformAdmin: false, memberships: [], teamIds: [] }],
-      ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
-      ['a service, whatever its scopes', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a platform admin without a role in the product (the mark gives no access, ADR-0017)', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
+      ['an agent without roles', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [], teamIds: [] }],
+      ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
+      ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('refuses %s, before the store is asked', async (_, actor) => {
       await seed('Ada', [PRODUCT, 'AGENT']);
       const asked = vi.spyOn(reader, 'page');

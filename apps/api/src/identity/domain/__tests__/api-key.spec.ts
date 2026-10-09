@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { ApiKey } from '../api-key.js';
 import type { IssueApiKeyInput } from '../api-key.js';
 import { InvalidApiKeyDataError } from '../api-key.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
@@ -17,7 +18,7 @@ describe('ApiKey', () => {
   let ctx: DomainContext;
   beforeEach(() => {
     ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({
-      actor: { type: 'AGENT', agentId: ADMIN, platformAdmin: true, memberships: [], teamIds: [] },
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, platformAdmin: true, memberships: [], teamIds: [] },
     });
   });
   const input = (overrides: Partial<IssueApiKeyInput> = {}): IssueApiKeyInput => ({

@@ -12,13 +12,14 @@ import {
   MembershipAlreadyExistsError,
   MembershipNotFoundError,
 } from '../identity.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
 describe('Agent', () => {
   let ctx: DomainContext;
   beforeEach(() => {
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const registered = (): Agent => {
     const agent = expectOk(Agent.register({ displayName: 'Ada', email: 'Ada@Example.test' }, ctx));

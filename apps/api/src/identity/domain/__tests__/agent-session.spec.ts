@@ -7,6 +7,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { AgentSession, AGENT_SESSION_REVOKED, AGENT_SESSION_STARTED, MAX_RETIRED_HASHES, REFRESH_GRACE_SECONDS } from '../agent-session.js';
 import type { AgentSessionPolicy } from '../agent-session.js';
 import { InvalidAgentSessionDataError, SessionTokenRejectedError } from '../identity.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const AGENT = '00000000-0000-7000-8000-00000000a001';
 const POLICY: AgentSessionPolicy = { maxSeconds: 36_000, idleSeconds: 7_200 };
@@ -16,7 +17,7 @@ const hash = (n: number): string => n.toString(16).padStart(64, '0');
 describe('AgentSession (ADR-0040)', () => {
   const clock = new FakeClock(START);
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
-  const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const at = (seconds: number): Date => new Date(START.getTime() + seconds * 1000);
   const opened = (): AgentSession => {
     clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // every session opens at the start

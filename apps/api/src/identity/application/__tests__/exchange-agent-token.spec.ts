@@ -12,6 +12,7 @@ import { Agent } from '../../domain/agent.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { ExchangeAgentToken } from '../exchange-agent-token.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 class StubVerifier implements ExternalTokenVerifier {
   constructor(private readonly outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
@@ -25,7 +26,7 @@ const SECRET_TOKEN = 'secret.external.token';
 
 describe('ExchangeAgentToken (ADR-0016)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   let recorder: InMemoryEventRecorder;
   let identityLimiter: BudgetRateLimiter;
 

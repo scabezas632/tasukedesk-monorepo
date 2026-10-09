@@ -8,6 +8,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Agent } from '../../domain/agent.js';
 import { InvalidAgentDataError } from '../../domain/identity.errors.js';
 import { BootstrapPlatformAdmin, BOOTSTRAP_ACTOR_REASON } from '../bootstrap-platform-admin.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const COMMAND = { provider: 'google', subject: 'seed-subject-1', displayName: 'Root Admin', email: 'root@example.test' } as const;
 
@@ -46,7 +47,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
 
   it('seeds again when the only platform admin is inactive (nobody could administer otherwise)', async () => {
     const created = expectOk(await bootstrap.execute(COMMAND));
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const root = (await agents.findById(created.kind === 'CREATED' ? created.agentId : '')).unwrap();
     expectOk(root.deactivate(ctx));
     expectOk(await agents.save(root));
@@ -55,7 +56,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
   });
 
   it('does not take over an identity that already belongs to another agent: reports it and writes nothing', async () => {
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const other = expectOk(Agent.register({ displayName: 'Other' }, ctx));
     expectOk(other.linkIdentity({ provider: 'google', subject: 'seed-subject-1' }, ctx));
     expectOk(await agents.save(other));

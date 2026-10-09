@@ -12,6 +12,7 @@ import { Agent } from '../../domain/agent.js';
 import { AuthenticationFailedError } from '../../domain/identity.errors.js';
 import { GetMe } from '../get-me.js';
 import type { ContactProfileReader } from '../ports/contact-profile.reader.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -38,7 +39,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     repository = new InMemoryAgentRepository();
     profiles = new FakeContactProfiles(new Map([[CONTACT, 'Jane Doe']]));
     me = new GetMe(new InMemoryAgentReader(repository), profiles);
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const stored = async (options: { active?: boolean } = {}): Promise<string> => {
     const agent = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: SECRET_EMAIL }, ctx));
@@ -48,7 +49,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     return agent.id;
   };
   const asAgent = (agentId: string, overrides: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({
-    type: 'AGENT', agentId, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM], ...overrides,
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM], ...overrides,
   });
 
   describe('an agent', () => {
@@ -80,7 +81,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
   });
 
   describe('a customer', () => {
-    const asContact = (contactId = CONTACT): ActorRef => ({ type: 'CONTACT', contactId, productId: PRODUCT, companyScope: true });
+    const asContact = (contactId = CONTACT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId: PRODUCT, companyScope: true });
 
     it('says who they are (their own name) and the product of their token, and nothing else: no company, no scope, no e-mail', async () => {
       expect(expectOk(await me.execute({ actor: asContact() }))).toEqual({ kind: 'CONTACT', id: CONTACT, displayName: 'Jane Doe', productId: PRODUCT });
@@ -92,8 +93,8 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
   });
 
   it.each<[string, ActorRef]>([
-    ['a service (an API key)', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
-    ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+    ['a service (an API key)', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+    ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
   ])('is the generic authentication failure for %s, which is not a person: nothing is read', async (_, actor) => {
     const asked = [vi.spyOn(profiles, 'displayNameOf')];
     expect(expectErr(await me.execute({ actor }), AuthenticationFailedError).reason).toBe('INVALID_TOKEN');

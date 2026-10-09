@@ -9,6 +9,7 @@ import type { Result } from '../../../shared/kernel/result.js';
 import type { Agent } from '../../domain/agent.js';
 import { AgentAdministrationPolicy } from '../agent-administration.policy.js';
 import { RegisterAgent } from '../register-agent.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 /** The driver re-runs the callback after a transient error: here the first attempt "fails" after `work` ran. */
 class RetryingUnitOfWork implements UnitOfWork {
@@ -37,7 +38,7 @@ describe('RegisterAgent when the driver re-runs the transaction callback', () =>
     const agents = new RecordingAgents();
     const unitOfWork = new RetryingUnitOfWork();
     const register = new RegisterAgent(agents, new AgentAdministrationPolicy(), unitOfWork, new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()));
-    const admin = { type: 'AGENT', agentId: 'admin-1', platformAdmin: true, memberships: [], teamIds: [] } as const;
+    const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', platformAdmin: true, memberships: [], teamIds: [] } as const;
 
     const { agentId } = expectOk(await register.execute({ actor: admin, displayName: 'Ada' }));
 

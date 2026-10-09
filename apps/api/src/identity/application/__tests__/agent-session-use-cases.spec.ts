@@ -21,6 +21,7 @@ import type { OpenedAgentSession } from '../open-agent-session.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
 import { RefreshAgentSession } from '../refresh-agent-session.js';
 import { RevokeAgentSession } from '../revoke-agent-session.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 class StubVerifier implements ExternalTokenVerifier {
   constructor(private outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
@@ -48,7 +49,7 @@ describe('agent session use cases (ADR-0040)', () => {
     agents = new InMemoryAgentRepository();
     sessions = new InMemoryAgentSessionRepository();
     sessionBudget = new UnlimitedRateLimiter();
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
     expectOk(agent.linkIdentity(IDENTITY, ctx));
     expectOk(await agents.save(agent));
@@ -259,7 +260,7 @@ describe('agent session use cases (ADR-0040)', () => {
         const first = await opened();
         expectOk(await refresh().execute({ refreshToken: first.refreshToken }));
         const agent = (await agents.findById(agentId)).unwrap();
-        expectOk(agent.deactivate(contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+        expectOk(agent.deactivate(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
         expectOk(await agents.save(agent));
         expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('AGENT_UNAVAILABLE');
         expect(sessions.snapshots()[0]?.revokedReason).toBe('AGENT_UNAVAILABLE');
@@ -299,7 +300,7 @@ describe('agent session use cases (ADR-0040)', () => {
     it('revokes the session and refuses when the agent was deactivated', async () => {
       const first = await opened();
       const agent = (await agents.findById(agentId)).unwrap();
-      expectOk(agent.deactivate(contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+      expectOk(agent.deactivate(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
       expectOk(await agents.save(agent));
       expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('AGENT_UNAVAILABLE');
       expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'AGENT_UNAVAILABLE' });
@@ -309,7 +310,7 @@ describe('agent session use cases (ADR-0040)', () => {
     it('revokes the session and refuses when the agent no longer holds the identity that opened it', async () => {
       const first = await opened();
       const agent = (await agents.findById(agentId)).unwrap();
-      expectOk(agent.unlinkIdentity(IDENTITY, contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+      expectOk(agent.unlinkIdentity(IDENTITY, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
       expectOk(await agents.save(agent));
       expect(unauthenticated(await refresh().execute({ refreshToken: first.refreshToken })).reason).toBe('AGENT_UNAVAILABLE');
       expect(sessions.snapshots()[0]?.revokedAt).not.toBeNull();
