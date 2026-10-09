@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_TENANT_ID } from '../src/shared/infrastructure/tenancy/default-tenant.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
+
+/**
+ * ADR-0030, single mode: every request is resolved to the default tenant by the guard that authenticates it, and that tenant travels on the actor to every event,
+ * outbox row and audit entry the request causes. The middleware opens the context, the guard stamps it, the dispatcher runs the audit projection inside it.
+ */
+describe('the default tenant through the app (single mode)', () => {
+  const world = configurationWorld(); // its `root` is a platform admin
+  const { w } = world;
+
+  /** The tenants of the outbox rows of one type and aggregate, and of their audit entries once delivered. */
+  const tenantsOf = async (type: string, aggregateId: string): Promise<{ outbox: string[]; audit: string[] }> => {
+    await w.dispatcher.drain();
+    const rows = await w.connection.collection('outbox').find({ type, aggregateId: toBinary(aggregateId) }).toArray();
+    const entries = await w.connection.collection('audit_entries').find({ eventType: type, aggregateId: toBinary(aggregateId) }).toArray();
+    const tenant = (doc: Record<string, unknown>): string => fromBinary(doc['tenantId'] as Binary);
+    return { outbox: rows.map(tenant), audit: entries.map(tenant) };
+  };
+
+  it('stamps it for a customer (ContactAuthGuard): the ticket they open is recorded in it', async () => {
+    const { id } = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string };
+    expect(await tenantsOf('ticketing.ticket-opened', id)).toEqual({ outbox: [DEFAULT_TENANT_ID], audit: [DEFAULT_TENANT_ID] });
+  });
+
+  it('stamps it for a service (ApiKeyGuard): the ticket its backend opens is recorded in it', async () => {
+    const { id } = (await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: SECRET_BODY, requester: { email: SECRET_EMAIL, displayName: SECRET_NAME } }).expect(201)).body as { id: string };
+    expect(await tenantsOf('ticketing.ticket-opened', id)).toEqual({ outbox: [DEFAULT_TENANT_ID], audit: [DEFAULT_TENANT_ID] });
+  });
+
+  it('stamps it for an agent (AgentAuthGuard): the product a platform admin creates is recorded in it', async () => {
+    const { id } = (await w.as(w.http.post('/v1/products'), world.owner).send({ name: 'Billing', prefix: 'BIL' }).expect(201)).body as { id: string };
+    expect(await tenantsOf('products.product-created', id)).toEqual({ outbox: [DEFAULT_TENANT_ID], audit: [DEFAULT_TENANT_ID] });
+  });
+});

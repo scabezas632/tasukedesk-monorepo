@@ -11,6 +11,7 @@ import type { OutboxMapper } from '../persistence/outbox.mapper.js';
 import { fromBinary } from '../persistence/uuid-binary.js';
 import { classifyError, describeError } from '../safe-error-code.js';
 import type { EventHandlerRegistry } from './event-handler-registry.js';
+import type { TenantContext } from '../tenancy/tenant-context.js';
 
 export interface DispatcherConfig {
   /** Events handled per `drain()` call. */
@@ -61,6 +62,9 @@ export interface DispatcherOptions {
  * Failures that retrying cannot fix go to `failed` at once: a row that cannot become a valid envelope (unknown
  * type, payload that breaks its contract, bad ids) and a handler that throws `PermanentHandlerError`.
  *
+ * Every handler runs inside the tenant of the row it handles (`TenantContext.run`, ADR-0030): whatever it reads or writes belongs to that tenant. The
+ * loop itself runs in no tenant: it claims the rows of every tenant.
+ *
  * Guarantees: at-least-once; the inbox makes every handler effect happen once. Order is by event id
  * (UUIDv7, creation time) but NOT guaranteed across retries; handlers tolerate reordering with
  * `aggregateVersion`. Replicas are safe: a claim is one atomic findOneAndUpdate.
@@ -86,6 +90,7 @@ export class InProcessEventDispatcher implements EventDispatcher {
     private readonly mapper: OutboxMapper,
     private readonly handlers: EventHandlerRegistry,
     private readonly inbox: Inbox,
+    private readonly tenants: TenantContext,
     private readonly clock: Clock,
     private readonly config: DispatcherConfig,
     private readonly options: DispatcherOptions,
@@ -214,9 +219,12 @@ export class InProcessEventDispatcher implements EventDispatcher {
       return;
     }
     try {
-      for (const handler of this.handlers.handlersFor(envelope.type)) {
-        await this.inbox.runOnce(handler.consumer, envelope, () => handler.handle(envelope));
-      }
+      const delivered = envelope; // narrowed for the closure
+      await this.tenants.run(delivered.tenantId, async () => {
+        for (const handler of this.handlers.handlersFor(delivered.type)) {
+          await this.inbox.runOnce(handler.consumer, delivered, () => handler.handle(delivered));
+        }
+      });
       // A crash right here redelivers the event on the next claim: the inbox absorbs it.
       // Only this claim (worker AND attempt) may publish. A slow but live worker also wins over a sweeper that
       // failed the row for an expired last-attempt lease: its handler did finish, so `published` is the truth.

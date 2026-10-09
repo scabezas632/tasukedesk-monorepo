@@ -30,6 +30,8 @@ import { OutboxMapper } from './persistence/outbox.mapper.js';
 import { OutboxSchema } from './persistence/outbox.schema.js';
 import type { OutboxDoc } from './persistence/outbox.schema.js';
 import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens.js';
+import { TENANT_CONTEXT } from './tenancy/tenancy.tokens.js';
+import type { TenantContext } from './tenancy/tenant-context.js';
 
 /**
  * Outbox, inbox and the in-process dispatcher (ADR-0021). Contexts import this module to get the
@@ -65,13 +67,14 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens
         schemas: EventSchemaRegistry,
         handlers: EventHandlerRegistry,
         inbox: MongoInbox,
+        tenants: TenantContext,
         clock: Clock,
         config: DispatcherConfig,
       ) =>
-        new InProcessEventDispatcher(outbox, new OutboxMapper(schemas), handlers, inbox, clock, config, {
+        new InProcessEventDispatcher(outbox, new OutboxMapper(schemas), handlers, inbox, tenants, clock, config, {
           workerId: `${hostname()}:${process.pid}`,
         }),
-      inject: [OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, CLOCK, DISPATCHER_CONFIG],
+      inject: [OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, TENANT_CONTEXT, CLOCK, DISPATCHER_CONFIG],
     },
     EventDispatcherLifecycle,
   ],

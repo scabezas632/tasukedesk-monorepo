@@ -22,7 +22,10 @@ import { toBinary } from '../../persistence/uuid-binary.js';
 import { EventHandlerRegistry, RegistrySealedError } from '../event-handler-registry.js';
 import { InProcessEventDispatcher } from '../in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../in-process-event-dispatcher.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TenantContext } from '../../tenancy/tenant-context.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { EventEnvelope } from '../../../application/event-envelope.js';
+import type { TenantId } from '../../../kernel/tenant-id.js';
 
 describe('InProcessEventDispatcher', () => {
   let db: TestDatabase;
@@ -31,7 +34,9 @@ describe('InProcessEventDispatcher', () => {
   let mapper: OutboxMapper;
   const clock = new FakeClock();
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const contexts = new DefaultDomainContextFactory(clock, ids);
+  const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const tenants = new TenantContext();
   const config: DispatcherConfig = { batchSize: 50, leaseMs: 30_000, idleMs: 20, backoffBaseMs: 1000, backoffCapMs: 60_000 };
 
   beforeAll(async () => {
@@ -68,14 +73,15 @@ describe('InProcessEventDispatcher', () => {
       mapper,
       registry,
       new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock),
+      tenants,
       clock,
       { ...config, ...overrides },
       { workerId, jitter: () => 0 },
     );
 
   /** Simulates a committed transaction: the outbox row exists, nobody has delivered it yet. */
-  async function commitEvent(type = 'sample.created', n = 1): Promise<string> {
-    const event = eventOf(type, { type: 'Sample', id: ids.next(), productId: null }, { n }, ctx);
+  async function commitEvent(type = 'sample.created', n = 1, tenantId: TenantId = TEST_TENANT_ID): Promise<string> {
+    const event = eventOf(type, { type: 'Sample', id: ids.next(), productId: null }, { n }, tenantId === TEST_TENANT_ID ? ctx : contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'test' } }));
     await outbox.create([mapper.toDocument(event, { aggregateVersion: 1 })]);
     return event.id;
   }
@@ -95,6 +101,19 @@ describe('InProcessEventDispatcher', () => {
     expect(await row(id)).toMatchObject({ status: 'published', attempts: 1, publishedAt: clock.now(), claimedBy: 'worker-1', leaseExpiresAt: null, lastError: null });
   });
 
+  // ADR-0030: a handler is infrastructure too; whatever it reads or writes belongs to the tenant of the event, never to another or to none.
+  it('runs every handler inside the tenant of the row it delivers, and leaves no tenant behind', async () => {
+    const seen: Array<[string, TenantId]> = [];
+    registry.register({ consumer: 'tenant-reader', eventTypes: '*', handle: (event: EventEnvelope) => Promise.resolve(void seen.push([event.id, tenants.current()])) });
+    const first = await commitEvent('sample.created', 1, TEST_TENANT_ID);
+    const second = await commitEvent('sample.created', 2, OTHER_TENANT_ID);
+
+    await makeDispatcher().drain();
+
+    expect(seen).toEqual([[first, TEST_TENANT_ID], [second, OTHER_TENANT_ID]]);
+    expect(() => tenants.current()).toThrow(); // the dispatcher itself runs in no tenant
+  });
+
   it('only calls handlers that react to the event type, and marks an event nobody handles as published', async () => {
     const wildcard = new RecordingHandler('audit', '*');
     const renames = new RecordingHandler('renames', ['sample.renamed']);
@@ -109,7 +128,7 @@ describe('InProcessEventDispatcher', () => {
     expect(renames.ids).toEqual([renamed]);
 
     const lonely = new EventHandlerRegistry();
-    const dispatcher = new InProcessEventDispatcher(outbox, mapper, lonely, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), clock, config, { workerId: 'w', jitter: () => 0 });
+    const dispatcher = new InProcessEventDispatcher(outbox, mapper, lonely, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 });
     const orphan = await commitEvent();
     await dispatcher.drain();
     expect((await row(orphan))?.status).toBe('published');
