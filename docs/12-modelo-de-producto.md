@@ -9,7 +9,7 @@ cualquiera puede usar y autohospedar.
 | Producto open source con servicio gestionado pagado | Aceptada — [ADR-0028](adr/0028-producto-open-source-servicio-gestionado.md) |
 | Licencia del núcleo | Propuesta — [ADR-0029](adr/0029-licencia-del-nucleo.md) |
 | Organización (`Tenant`) como límite de aislamiento | Aceptada — [ADR-0030](adr/0030-workspace-multi-tenant.md) |
-| Perfiles de instalación liviano y estándar | Propuesta — [ADR-0031](adr/0031-perfiles-de-instalacion.md) |
+| Perfiles de instalación liviano y estándar | Aceptada — [ADR-0031](adr/0031-perfiles-de-instalacion.md) |
 
 ## Visión
 

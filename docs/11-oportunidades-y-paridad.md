@@ -171,6 +171,9 @@ conserva la del análisis que originó esta sección.
 - **Recomendación (pendiente de decisión):** mantener el despachador en proceso como el
   adaptador soportado del perfil liviano y RabbitMQ para el perfil estándar; anotar ADR-0007
   y ADR-0021 cuando se acepte ADR-0031.
+- **Resolución (decisión del dueño del producto, 2026-10-09):** dos perfiles con el mismo código; el
+  despachador en proceso es el adaptador soportado del liviano y RabbitMQ el del estándar
+  ([ADR-0031](adr/0031-perfiles-de-instalacion.md), Aceptada).
 
 ### C5 — Instalación de referencia frente a ADR-0022
 
@@ -182,6 +185,9 @@ conserva la del análisis que originó esta sección.
 - **Recomendación (pendiente de decisión):** al aceptar ADR-0031, un Compose de producción
   separado y una sola imagen con roles (`api`, `worker`, `scheduler`), decididos en un ADR
   propio.
+- **Resolución (2026-10-09):** Compose de producción separado, una imagen de la API con roles `api`,
+  `worker` y `scheduler`, el panel en su propia imagen y CI por perfil
+  ([ADR-0031](adr/0031-perfiles-de-instalacion.md)).
 
 ### C6 — SDK, widget y contratos públicos frente a ADR-0016
 

@@ -30,9 +30,9 @@ mensajes públicos entrantes del cliente.
   ([ADR-0037](adr/0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md)): bandeja que se
   refresca sola, ticket, notas internas y configuración.
 
-**Punto de decisión antes de la Fase 2:** decidir [ADR-0030](adr/0030-workspace-multi-tenant.md)
-(multi-tenancy) y [ADR-0031](adr/0031-perfiles-de-instalacion.md) (perfiles de instalación) antes de
-comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-y-paridad.md)).
+**Punto de decisión antes de la Fase 2 (resuelto el 2026-10-09):** [ADR-0030](adr/0030-workspace-multi-tenant.md)
+(organizaciones como límite de aislamiento) y [ADR-0031](adr/0031-perfiles-de-instalacion.md) (perfiles de
+instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-oportunidades-y-paridad.md).
 
 ## Fase 2 — Operación diaria
 - Ingreso por correo con hilado y filtro de correo automático (ADR-0024).

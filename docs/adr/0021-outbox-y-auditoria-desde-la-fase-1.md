@@ -1,6 +1,7 @@
 # ADR-0021: Outbox y auditoría desde la Fase 1
 
 - Estado: Aceptada
+- Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (el despachador en proceso es el adaptador del perfil liviano)
 - Fecha: 2026-10-03
 
 ## Contexto
