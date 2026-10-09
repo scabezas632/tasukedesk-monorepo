@@ -32,7 +32,7 @@
     "test:e2e": {
       "dependsOn": ["build"],
       "cache": false,
-      "passThroughEnv": ["BASE_URL", "RABBITMQ_URL"]
+      "passThroughEnv": ["BASE_URL", "RABBITMQ_URL", "E2E_DESIGN_PORT", "E2E_WIDGET_PORT"]
     },
     "dev-seed#test:e2e": {
       "dependsOn": ["^build", "api#build", "dev-idp#build"],
