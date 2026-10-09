@@ -8,7 +8,7 @@ const directory: Directory = {
     { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
     { id: 's-old', name: 'En revisión (antiguo)', category: 'ON_HOLD', archived: true, syncRole: null },
   ],
-  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p' }],
+  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p', parentTopicId: null, depth: 1 }],
   teams: [{ id: 'team1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: ['a1'], productId: 'p' }],
   agents: [
     { id: 'a1', displayName: 'Ada Agent', active: true },
@@ -54,7 +54,7 @@ describe('the directory lookup', () => {
   });
 
   it('lists the active topics for a filter, in name order, leaving the archived ones out', () => {
-    const topics = createLookup({ ...directory, topics: [{ id: 't2', name: 'Zeta', archived: false, productId: 'p' }, { id: 't3', name: 'Alfa', archived: true, productId: 'p' }, ...directory.topics] });
+    const topics = createLookup({ ...directory, topics: [{ id: 't2', name: 'Zeta', archived: false, productId: 'p', parentTopicId: null, depth: 1 }, { id: 't3', name: 'Alfa', archived: true, productId: 'p', parentTopicId: null, depth: 1 }, ...directory.topics] });
     expect(topics.activeTopics().map((topic) => topic.name)).toEqual(['Acceso', 'Zeta']);
   });
 });

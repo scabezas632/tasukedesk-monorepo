@@ -7,9 +7,9 @@ import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions'
 import TopicsPanel from '../TopicsPanel.vue';
 
 const topics: Topic[] = [
-  { id: 'tp2', name: 'Facturación', archived: false, productId: 'p' },
-  { id: 'tp1', name: 'Acceso', archived: false, productId: 'p' },
-  { id: 'tp3', name: 'Antiguo', archived: true, productId: 'p' },
+  { id: 'tp2', name: 'Facturación', archived: false, productId: 'p', parentTopicId: null, depth: 1 },
+  { id: 'tp1', name: 'Acceso', archived: false, productId: 'p', parentTopicId: null, depth: 1 },
+  { id: 'tp3', name: 'Antiguo', archived: true, productId: 'p', parentTopicId: null, depth: 1 },
 ];
 const ok: ConfigOutcome = { ok: true };
 

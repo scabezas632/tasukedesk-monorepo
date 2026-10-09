@@ -5,12 +5,14 @@ import { addTopicRequestSchema, listTopicsQuerySchema, renameTopicRequestSchema,
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
-const aTopic = { id: ID, productId: PRODUCT, name: 'Facturación', archived: false };
+const PARENT = '00000000-0000-7000-8000-0000000000a2';
+const aTopic = { id: ID, productId: PRODUCT, parentTopicId: null, depth: 1, name: 'Facturación', archived: false };
 
-describe('topicSchema (what a PRODUCT_ADMIN reads of a topic)', () => {
-  it('accepts a topic with its name and whether it is archived', () => {
+describe('topicSchema (what an agent with a role in the product reads of a topic)', () => {
+  it('accepts a topic with its name, where it hangs in the tree and whether it is archived (ADR-0042)', () => {
     expect(topicSchema.parse(aTopic)).toEqual(aTopic);
     expect(topicSchema.parse({ ...aTopic, archived: true }).archived).toBe(true);
+    expect(topicSchema.parse({ ...aTopic, parentTopicId: PARENT, depth: 3 })).toMatchObject({ parentTopicId: PARENT, depth: 3 });
   });
 
   // A response schema is an allowlist (golden rule 7): bookkeeping never leaves, even if a use case handed it over by mistake.
@@ -22,6 +24,11 @@ describe('topicSchema (what a PRODUCT_ADMIN reads of a topic)', () => {
     ['an id that is not a UUID', { id: 'topic' }],
     ['a product that is not a UUID', { productId: 'product' }],
     ['no archived flag', { archived: undefined }],
+    ['no parent (a root says null)', { parentTopicId: undefined }],
+    ['a parent that is a name', { parentTopicId: 'Aplicación Mobile' }],
+    ['a depth of zero', { depth: 0 }],
+    ['a fourth level', { depth: 4 }],
+    ['a fractional depth', { depth: 1.5 }],
   ])('refuses %s', (_, change) => {
     expect(topicSchema.safeParse({ ...aTopic, ...change }).success).toBe(false);
   });

@@ -5,8 +5,16 @@ const id = z.uuid();
 /** A topic name as the domain keeps it: trimmed, in one Unicode form (so 100 characters are 100 however the accents were typed). `apps/api/test/topics-contract-limits.spec.ts` ties the limit to the domain's. */
 const topicName = z.string().trim().normalize('NFC').min(1).max(100);
 
-/** What a PRODUCT_ADMIN reads of a topic (ADR-0017, ADR-0020): its name and whether it was archived (a topic in use is archived, never deleted). A response schema is an allowlist: bookkeeping never leaves. */
-export const topicSchema = z.object({ id, productId: id, name: z.string(), archived: z.boolean() }).meta({ id: 'Topic' });
+/** ADR-0042: a topic tree has at most three levels (two recommended). `apps/api/test/topics-contract-limits.spec.ts` ties it to the domain's `MAX_TOPIC_DEPTH`. */
+export const MAX_TOPIC_DEPTH = 3;
+
+/**
+ * What an agent with a role in the product reads of a topic (ADR-0038, ADR-0042): its name, its parent (`null` for a root), its level in the tree (1 for a root) and whether it
+ * was archived (a topic in use is archived, never deleted). A response schema is an allowlist: bookkeeping never leaves.
+ */
+export const topicSchema = z
+  .object({ id, productId: id, parentTopicId: id.nullable(), depth: z.int().min(1).max(MAX_TOPIC_DEPTH), name: z.string(), archived: z.boolean() })
+  .meta({ id: 'Topic' });
 export type Topic = z.infer<typeof topicSchema>;
 
 /** The page of `GET /v1/products/:productId/topics`: the topics of the product, archived ones included, newest first. STRICT: a parameter nobody declared is refused, not ignored. */
@@ -17,7 +25,7 @@ export type ListTopicsQuery = z.infer<typeof listTopicsQuerySchema>;
 export const topicListSchema = z.object({ items: z.array(topicSchema), nextCursor: z.string().nullable() }).meta({ id: 'TopicList' });
 export type TopicList = z.infer<typeof topicListSchema>;
 
-/** `POST /v1/products/:productId/topics` (ADR-0017, ADR-0020): a PRODUCT_ADMIN adds a topic to the flat list of the product. STRICT: the product is the path's. */
+/** `POST /v1/products/:productId/topics` (ADR-0017, ADR-0020): a PRODUCT_ADMIN adds a topic to the tree of the product (ADR-0042). STRICT: the product is the path's. */
 export const addTopicRequestSchema = z.strictObject({ name: topicName }).meta({ id: 'AddTopicRequest' });
 export type AddTopicRequest = z.infer<typeof addTopicRequestSchema>;
 

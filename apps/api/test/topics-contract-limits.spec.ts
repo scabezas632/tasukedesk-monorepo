@@ -1,6 +1,6 @@
-import { addTopicRequestSchema, renameTopicRequestSchema } from '@tasuke/contracts';
+import { addTopicRequestSchema, MAX_TOPIC_DEPTH as WIRE_MAX_TOPIC_DEPTH, renameTopicRequestSchema, topicSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { TopicTree } from '../src/products/domain/topic-tree.js';
+import { MAX_TOPIC_DEPTH, TopicTree } from '../src/products/domain/topic-tree.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -41,5 +41,12 @@ describe('the limits of the topics contracts are the limits of the domain', () =
       expect(tree.renameTopic(topicId, value, ctx).isOk(), `domain ${label}`).toBe(accepted);
       expect(renameTopicRequestSchema.safeParse({ name: value }).success, `contract ${label}`).toBe(accepted);
     }
+  });
+
+  it('depth: the levels a read may answer are the levels the domain allows (ADR-0042)', () => {
+    expect(WIRE_MAX_TOPIC_DEPTH).toBe(MAX_TOPIC_DEPTH);
+    const row = { id: PRODUCT, productId: PRODUCT, parentTopicId: null, name: 'x', archived: false };
+    expect(topicSchema.safeParse({ ...row, depth: MAX_TOPIC_DEPTH }).success).toBe(true);
+    expect(topicSchema.safeParse({ ...row, depth: MAX_TOPIC_DEPTH + 1 }).success).toBe(false);
   });
 });

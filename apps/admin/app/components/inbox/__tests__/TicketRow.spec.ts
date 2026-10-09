@@ -19,7 +19,7 @@ const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 const lookup = createLookup({
   defaultNewStatusId: 's1',
   statuses: [{ id: 's1', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null }],
-  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p' }],
+  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p', parentTopicId: null, depth: 1 }],
   teams: [],
   agents: [
     { id: 'a1', displayName: 'Ada Agent', active: true },

@@ -119,8 +119,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       expect(topicListSchema.parse(res.body)).toEqual(res.body);
       expect(res.body).toEqual({
         items: [
-          { id: b, productId: w.productA, name: 'Acceso', archived: false },
-          { id: a, productId: w.productA, name: 'Facturación', archived: true },
+          { id: b, productId: w.productA, parentTopicId: null, depth: 1, name: 'Acceso', archived: false },
+          { id: a, productId: w.productA, parentTopicId: null, depth: 1, name: 'Facturación', archived: true },
         ],
         nextCursor: null,
       });
