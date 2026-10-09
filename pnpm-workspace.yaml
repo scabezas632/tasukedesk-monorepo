@@ -23,6 +23,8 @@ catalog:
   # Admin panel (Nuxt line pinned by the monorepo skill; patch updates only)
   nuxt: ~4.5.1
   "@playwright/test": ~1.63.0
+  # Customer widget (packages/widget): Web Components runtime, exact pin
+  lit: 3.3.3
   # Quality
   vitest: ^5.0.3
   supertest: ^7.3.1

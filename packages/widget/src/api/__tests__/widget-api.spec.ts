@@ -1,0 +1,84 @@
+import { TasukeApiError } from '@tasuke/sdk';
+import { describe, expect, it, vi } from 'vitest';
+import { WidgetApi } from '../widget-api.js';
+
+const json = (status: number, body: unknown, type = 'application/json'): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': type } });
+const problem = (status: number, code: string): Response =>
+  json(status, { type: `https://errors.example.test/${code}`, title: 'x', status, detail: 'x', instance: '/v1/x', code }, 'application/problem+json');
+
+const customerView = { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c04', number: 'OBR-1', createdAt: '2026-10-12T12:00:00.000Z', viewer: 'CONTACT', messages: [] };
+
+function apiWith(responses: Response[], tokens: string[] = ['t1', 't2', 't3']) {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  for (const response of responses) fetch.mockResolvedValueOnce(response);
+  const getToken = vi.fn<(request: { forceRefresh: boolean }) => string>();
+  for (const token of tokens) getToken.mockReturnValueOnce(token);
+  const api = new WidgetApi({ apiUrl: 'https://desk.example.test/', productKey: 'prod-1', getToken, fetch });
+  const sent = (call: number) => {
+    const [url, init] = fetch.mock.calls[call] ?? [];
+    return { url: url instanceof Request ? url.url : url?.toString(), headers: new Headers(init?.headers), method: init?.method, body: typeof init?.body === 'string' ? init.body : '' };
+  };
+  return { api, fetch, getToken, sent };
+}
+
+describe('WidgetApi', () => {
+  it('sends the product key and the customer token with every call', async () => {
+    const { api, sent } = apiWith([json(200, { items: [], nextCursor: null })]);
+    await api.listMyTickets();
+    expect(sent(0).url).toBe('https://desk.example.test/v1/me/tickets?limit=20');
+    expect(sent(0).headers.get('product-key')).toBe('prod-1');
+    expect(sent(0).headers.get('authorization')).toBe('Bearer t1');
+  });
+
+  it('passes the cursor of the previous page untouched', async () => {
+    const { api, sent } = apiWith([json(200, { items: [], nextCursor: null })]);
+    await api.listMyTickets('opaque+cursor/=');
+    expect(sent(0).url).toBe('https://desk.example.test/v1/me/tickets?limit=20&cursor=opaque%2Bcursor%2F%3D');
+  });
+
+  it('asks the host for a fresh token and repeats the call once when the API refuses the token', async () => {
+    const { api, getToken, sent } = apiWith([problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), json(200, { items: [], nextCursor: null })]);
+    await expect(api.listMyTickets()).resolves.toEqual({ items: [], nextCursor: null });
+    expect(getToken.mock.calls).toEqual([[{ forceRefresh: false }], [{ forceRefresh: true }]]);
+    expect(sent(1).headers.get('authorization')).toBe('Bearer t2');
+  });
+
+  it('gives up after the fresh token is refused too', async () => {
+    const { api, fetch } = apiWith([problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), problem(401, 'CUSTOMER_AUTHENTICATION_FAILED')]);
+    await expect(api.listMyTickets()).rejects.toMatchObject({ status: 401, code: 'CUSTOMER_AUTHENTICATION_FAILED' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not repeat a call the API refused for another reason', async () => {
+    const { api, fetch } = apiWith([problem(409, 'CONVERSATION_CLOSED')]);
+    await expect(api.reply(customerView.id, 'hola')).rejects.toBeInstanceOf(TasukeApiError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a ticket with the subject only when the customer wrote one', async () => {
+    const { api, sent } = apiWith([json(201, { id: customerView.id, number: 'OBR-1' }), json(201, { id: customerView.id, number: 'OBR-2' })]);
+    await api.openTicket({ body: 'No puedo entrar' });
+    await api.openTicket({ body: 'No puedo entrar', subject: 'Acceso' });
+    expect(JSON.parse(sent(0).body)).toEqual({ body: 'No puedo entrar' });
+    expect(JSON.parse(sent(1).body)).toEqual({ body: 'No puedo entrar', subject: 'Acceso' });
+  });
+
+  it('returns the customer view of a ticket', async () => {
+    const { api } = apiWith([json(200, customerView)]);
+    await expect(api.getTicket(customerView.id)).resolves.toEqual(customerView);
+  });
+
+  it('refuses a ticket view that is not the customer one, so agent fields never reach the page', async () => {
+    const { api } = apiWith([json(200, { ...customerView, viewer: 'AGENT' })]);
+    await expect(api.getTicket(customerView.id)).rejects.toThrow('not a customer view');
+  });
+
+  it('replies on a ticket and reports which ticket received the message', async () => {
+    const created = { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c05', ticketId: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c06' };
+    const { api, sent } = apiWith([json(201, created)]);
+    await expect(api.reply(customerView.id, 'Sigue igual')).resolves.toEqual(created);
+    expect(sent(0).url).toBe(`https://desk.example.test/v1/tickets/${customerView.id}/messages`);
+    expect(sent(0).method).toBe('POST');
+  });
+});

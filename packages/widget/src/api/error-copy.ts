@@ -1,0 +1,22 @@
+import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
+import type { MessageKey } from '../i18n/messages.js';
+
+/** Codes with copy of their own. Anything else the API may answer is `UNKNOWN` to the customer. */
+const BY_CODE: Readonly<Record<string, MessageKey>> = {
+  CUSTOMER_AUTHENTICATION_FAILED: 'errors.CUSTOMER_AUTHENTICATION_FAILED',
+  CUSTOMER_IDENTITY_UNAVAILABLE: 'errors.CUSTOMER_IDENTITY_UNAVAILABLE',
+  TICKET_NOT_FOUND: 'errors.TICKET_NOT_FOUND',
+  CONVERSATION_CLOSED: 'errors.CONVERSATION_CLOSED',
+  PRODUCT_NOT_ACCEPTING_TICKETS: 'errors.PRODUCT_NOT_ACCEPTING_TICKETS',
+  VALIDATION_FAILED: 'errors.VALIDATION_FAILED',
+  INVALID_TICKET_DATA: 'errors.VALIDATION_FAILED',
+  INVALID_MESSAGE_DATA: 'errors.VALIDATION_FAILED',
+  RATE_LIMITED: 'errors.RATE_LIMITED',
+};
+
+/** The copy for a failure, chosen by the Problem Details `code`, never by its `title` or `detail` (ADR-0014). */
+export function errorKeyOf(error: unknown): MessageKey {
+  if (error instanceof TasukeNetworkError) return 'errors.NETWORK';
+  if (error instanceof TasukeApiError) return BY_CODE[error.code] ?? 'errors.UNKNOWN';
+  return 'errors.UNKNOWN';
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Web copies of the approved Tasu rasters in docs/brand/, embedded in the widget bundle by scripts/encode-brand.mjs (tasu-art.ts). Nothing is generated or redrawn: each file is a crop, a resize and a WebP re-encode of its source.",
+  "tool": "Python 3 with Pillow 12 (alpha under 48 dropped, cropped to the figure, LANCZOS resize to a longest side of 240 px, WebP quality 80 method 6)",
+  "processedOn": "2026-10-09",
+  "files": {
+    "tasu-inbox-zero.webp": "docs/brand/tasu-inbox-zero.png: empty states (no requests yet)",
+    "tasu-fixing.webp": "docs/brand/tasu-fixing.png: errors (unreachable API, refused session)",
+    "tasu-searching.webp": "docs/brand/tasu-searching.png: a request that cannot be found"
+  }
+}

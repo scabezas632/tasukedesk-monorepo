@@ -46,6 +46,22 @@ describe('forbiddenDependencies', () => {
   it('does not apply the admin rule to the api', () => {
     expect(forbiddenDependencies('apps/api/package.json', { dependencies: { '@tasuke/contracts': 'workspace:*' } }, TOOLS)).toEqual([]);
   });
+
+  it('allows the widget to ship with lit and @tasuke/sdk only', () => {
+    const ok = { dependencies: { '@tasuke/sdk': 'workspace:*', lit: '3.3.3' }, devDependencies: { vitest: 'catalog:', '@playwright/test': 'catalog:' } };
+    expect(forbiddenDependencies('packages/widget/package.json', ok, TOOLS)).toEqual([]);
+  });
+
+  it.each([
+    ['another @tasuke package', { dependencies: { '@tasuke/contracts': 'workspace:*' } }, '@tasuke/contracts'],
+    ['a framework', { dependencies: { vue: '3.5.0' } }, 'vue'],
+    ['a peer framework', { peerDependencies: { react: '*' } }, 'react'],
+    ['another workspace package used by tests', { devDependencies: { '@tasuke/contracts': 'workspace:*' } }, '@tasuke/contracts'],
+  ])('refuses %s in the widget', (_label, pkg, name) => {
+    expect(forbiddenDependencies('packages/widget/package.json', pkg, TOOLS)).toEqual([
+      `packages/widget/package.json may ship only lit and @tasuke/sdk (and use only @tasuke/sdk among workspace packages), found ${name}`,
+    ]);
+  });
 });
 
 describe('adminConfigReferencesWorkspace', () => {

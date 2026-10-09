@@ -1,0 +1,205 @@
+import { css } from 'lit';
+
+/**
+ * The only place where the widget writes colours, fonts and radii. The host themes it through six public custom properties;
+ * each has a Tasuke default as its `var()` fallback, so a page that sets nothing gets the Tasuke look (PRODUCT.md palette):
+ *
+ * - `--tasuke-accent`: the colour of things that can be pressed (actions, links, focus). Never used for status.
+ * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces.
+ * - `--tasuke-radius`: corner radius of controls and the panel.
+ * - `--tasuke-ink` / `--tasuke-surface`: text and background. Every other neutral is mixed from these two.
+ *
+ * The private `--_*` names are internal and may change; hosts style through the public ones and `::part`.
+ */
+export const theme = css`
+  :host {
+    --_accent: var(--tasuke-accent, #1e3a8a);
+    --_accent-ink: #ffffff;
+    --_ink: var(--tasuke-ink, #111827);
+    --_surface: var(--tasuke-surface, #ffffff);
+    --_font: var(--tasuke-font, 'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif);
+    --_font-heading: var(--tasuke-font-heading, 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif);
+    --_radius: var(--tasuke-radius, 10px);
+    --_radius-sm: min(var(--_radius), 6px);
+
+    --_muted: color-mix(in srgb, var(--_ink) 70%, var(--_surface));
+    --_line: color-mix(in srgb, var(--_ink) 13%, var(--_surface));
+    --_line-strong: color-mix(in srgb, var(--_ink) 42%, var(--_surface));
+    --_sunken: color-mix(in srgb, var(--_ink) 4%, var(--_surface));
+    --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
+    --_accent-hover: color-mix(in srgb, var(--_accent) 82%, var(--_ink));
+    --_accent-wash: color-mix(in srgb, var(--_accent) 8%, var(--_surface));
+    --_danger: #b42318;
+    --_shadow: 0 16px 40px color-mix(in srgb, var(--_ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_ink) 10%, transparent);
+
+    --_tap: 2.75rem;
+    --_space-1: 0.25rem;
+    --_space-2: 0.5rem;
+    --_space-3: 0.75rem;
+    --_space-4: 1rem;
+    --_space-5: 1.5rem;
+    --_ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+    display: block;
+    color: var(--_ink);
+    font-family: var(--_font);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    accent-color: var(--_accent);
+    caret-color: var(--_accent);
+  }
+  :host([hidden]) {
+    display: none;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--_accent) 22%, var(--_surface));
+    color: var(--_ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--_accent);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-family: var(--_font-heading);
+    font-weight: 800;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  p {
+    margin: 0;
+  }
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  .action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--_space-2);
+    min-height: var(--_tap);
+    padding: var(--_space-2) var(--_space-4);
+    border: 1px solid transparent;
+    border-radius: var(--_radius);
+    background: var(--_accent);
+    color: var(--_accent-ink);
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 150ms var(--_ease);
+  }
+  .action:hover {
+    background: var(--_accent-hover);
+  }
+  .action[aria-disabled='true'] {
+    cursor: progress;
+    opacity: 0.72;
+  }
+  .quiet {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--_space-1);
+    min-height: var(--_tap);
+    padding: 0 var(--_space-2);
+    border: 0;
+    border-radius: var(--_radius-sm);
+    background: none;
+    color: var(--_accent);
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .quiet:hover {
+    text-decoration-thickness: 2px;
+  }
+  .field {
+    display: grid;
+    gap: var(--_space-1);
+  }
+  .field label {
+    font-weight: 700;
+    font-size: 0.875rem;
+  }
+  .field .optional,
+  .hint {
+    color: var(--_muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .field input,
+  .field textarea {
+    width: 100%;
+    min-height: var(--_tap);
+    padding: var(--_space-2) var(--_space-3);
+    border: 1px solid var(--_line-strong);
+    border-radius: var(--_radius);
+    background: var(--_surface);
+    line-height: 1.5;
+  }
+  .field textarea {
+    resize: vertical;
+    min-height: 6.5rem;
+  }
+  .field input:focus-visible,
+  .field textarea:focus-visible {
+    outline-offset: 0;
+    border-color: var(--_accent);
+  }
+  .field [aria-invalid='true'] {
+    border-color: var(--_danger);
+  }
+  .field-error {
+    color: var(--_danger);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .state {
+    display: grid;
+    justify-items: center;
+    gap: var(--_space-2);
+    padding: var(--_space-5) var(--_space-4);
+    text-align: center;
+  }
+  .state-loading {
+    color: var(--_muted);
+  }
+  .state-title {
+    font-weight: 700;
+    max-width: 32ch;
+  }
+  .state-text {
+    color: var(--_muted);
+    max-width: 36ch;
+  }
+  .tasu {
+    width: 6rem;
+    height: auto;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+`;

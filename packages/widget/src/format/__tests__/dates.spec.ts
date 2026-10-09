@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { formatDay, formatDayTime } from '../dates.js';
+
+const at = '2026-10-12T12:14:00.000Z';
+
+describe('dates', () => {
+  it('writes a day in the language of the widget', () => {
+    expect(formatDay(at, 'es', 'UTC')).toBe('12 oct 2026');
+    expect(formatDay(at, 'en', 'UTC')).toBe('Oct 12, 2026');
+  });
+
+  it('writes a day and a time on a 24 hour clock in Spanish and the English clock in English', () => {
+    expect(formatDayTime(at, 'es', 'UTC')).toBe('12 oct 2026, 12:14');
+    expect(formatDayTime(at, 'en', 'UTC')).toBe('Oct 12, 2026, 12:14 PM');
+  });
+
+  it('uses the time zone of the person reading', () => {
+    expect(formatDayTime(at, 'es', 'America/Santiago')).toBe('12 oct 2026, 09:14');
+  });
+
+  it('writes nothing for a value that is not a date rather than "Invalid Date"', () => {
+    expect(formatDay('not a date', 'es', 'UTC')).toBe('');
+  });
+});

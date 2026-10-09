@@ -3,6 +3,9 @@
 
 const ADMIN_MANIFEST = 'apps/admin/package.json';
 const ADMIN_ALLOWED_WORKSPACE_DEPENDENCY = '@tasuke/sdk';
+const WIDGET_MANIFEST = 'packages/widget/package.json';
+/** What the widget may ship to a host page: Lit and the SDK, nothing else (no framework, no other workspace package). */
+const WIDGET_ALLOWED_RUNTIME_DEPENDENCIES = new Set(['lit', '@tasuke/sdk']);
 
 const dependenciesOf = (pkg) => ({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies });
 
@@ -10,6 +13,7 @@ const dependenciesOf = (pkg) => ({ ...pkg.dependencies, ...pkg.devDependencies, 
  * Violations for one manifest.
  * - Nothing under apps/ or packages/ may depend on a package that lives in tools/ (development and CI only: dev-idp must not ship).
  * - apps/admin is an external consumer: its only workspace dependency is @tasuke/sdk.
+ * - packages/widget runs inside other products: it ships only lit and @tasuke/sdk, and its tests use no other workspace package.
  */
 export function forbiddenDependencies(manifestPath, pkg, toolPackageNames) {
   const deps = dependenciesOf(pkg);
@@ -25,6 +29,18 @@ export function forbiddenDependencies(manifestPath, pkg, toolPackageNames) {
       if (inWorkspace && name !== ADMIN_ALLOWED_WORKSPACE_DEPENDENCY) {
         violations.push(`${manifestPath} must depend only on ${ADMIN_ALLOWED_WORKSPACE_DEPENDENCY} among workspace packages, found ${name}`);
       }
+    }
+  }
+  if (manifestPath === WIDGET_MANIFEST) {
+    const runtime = { ...pkg.dependencies, ...pkg.peerDependencies };
+    const refused = new Set([
+      ...Object.keys(runtime).filter((name) => !WIDGET_ALLOWED_RUNTIME_DEPENDENCIES.has(name)),
+      ...Object.entries(deps)
+        .filter(([name, range]) => (name.startsWith('@tasuke/') || String(range).startsWith('workspace:')) && name !== '@tasuke/sdk')
+        .map(([name]) => name),
+    ]);
+    for (const name of refused) {
+      violations.push(`${manifestPath} may ship only lit and @tasuke/sdk (and use only @tasuke/sdk among workspace packages), found ${name}`);
     }
   }
   return violations;
