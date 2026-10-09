@@ -6,8 +6,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "seed": "tsc -p tsconfig.build.json && node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "mongodb-memory-server": "^11.3.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

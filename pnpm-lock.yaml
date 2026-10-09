@@ -456,6 +456,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.1
+      mongodb-memory-server:
+        specifier: ^11.3.0
+        version: 11.3.0(supports-color@10.2.2)
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
