@@ -91,7 +91,7 @@ describe('the fake customer API', () => {
   it('refuses an invalid subject with the field and never the value', async () => {
     const error: unknown = await apiAs('ana').openTicket({ body: 'Hola', subject: 'a'.repeat(201) }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(TasukeApiError);
-    expect(error).toMatchObject({ status: 422, code: 'VALIDATION_FAILED', errors: [{ pointer: '/subject' }] });
+    expect(error).toMatchObject({ status: 422, code: 'VALIDATION_FAILED', errors: [{ pointer: '#/subject' }] });
     expect(JSON.stringify(error)).not.toContain('aaaa');
   });
 

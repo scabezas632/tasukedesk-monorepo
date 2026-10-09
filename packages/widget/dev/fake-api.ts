@@ -188,10 +188,10 @@ export class FakeApi {
 
   private list(customer: string, query: URLSearchParams): CustomerTicketList {
     const limit = Number(query.get('limit') ?? '20');
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw new Problem(422, 'INVALID_LIST_QUERY', [{ pointer: '/limit', detail: 'Invalid limit' }]);
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw new Problem(422, 'INVALID_LIST_QUERY', [{ pointer: '#/limit', detail: 'Invalid limit' }]);
     const cursor = query.get('cursor');
     const offset = cursor === null ? 0 : Number(Buffer.from(cursor, 'base64url').toString('utf8').replace(/^offset:/, ''));
-    if (!Number.isInteger(offset) || offset < 0) throw new Problem(422, 'INVALID_LIST_QUERY', [{ pointer: '/cursor', detail: 'Invalid cursor' }]);
+    if (!Number.isInteger(offset) || offset < 0) throw new Problem(422, 'INVALID_LIST_QUERY', [{ pointer: '#/cursor', detail: 'Invalid cursor' }]);
     const own = this.tickets.filter((ticket) => ticket.customer === customer && !ticket.discarded).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number));
     const page = own.slice(offset, offset + limit);
     const next = offset + limit < own.length ? Buffer.from(`offset:${offset + limit}`).toString('base64url') : null;
@@ -205,10 +205,10 @@ export class FakeApi {
     const body = record(input);
     const errors: Array<{ pointer: string; detail: string }> = [];
     const text = body['body'];
-    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) errors.push({ pointer: '/body', detail: 'Invalid body' });
+    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) errors.push({ pointer: '#/body', detail: 'Invalid body' });
     const subject = body['subject'];
     if (subject !== undefined && (typeof subject !== 'string' || subject.trim() === '' || subject.trim().length > MAX_SUBJECT || !SINGLE_LINE.test(subject))) {
-      errors.push({ pointer: '/subject', detail: 'Invalid subject' });
+      errors.push({ pointer: '#/subject', detail: 'Invalid subject' });
     }
     if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
     const ticket = this.create(customer, String(text), null);
@@ -230,7 +230,7 @@ export class FakeApi {
 
   private reply(customer: string, id: string, input: unknown): CustomerMessageCreated {
     const text = record(input)['body'];
-    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '/body', detail: 'Invalid body' }]);
+    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/body', detail: 'Invalid body' }]);
     let ticket = this.own(customer, id);
     if (ticket.discarded) throw new Problem(409, 'CONVERSATION_CLOSED');
     if (ticket.category === 'CLOSED') {
