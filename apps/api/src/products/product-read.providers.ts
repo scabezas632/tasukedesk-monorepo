@@ -5,6 +5,7 @@ import { GetTeam } from './application/get-team.js';
 import { GetWorkflowVersion } from './application/get-workflow-version.js';
 import { ListProducts } from './application/list-products.js';
 import { ListTeams } from './application/list-teams.js';
+import { ListCustomerTopics } from './application/list-customer-topics.js';
 import { ListTopics } from './application/list-topics.js';
 import { ListWorkflowVersions } from './application/list-workflow-versions.js';
 import type { ProductReader } from './application/ports/product.reader.js';
@@ -34,6 +35,7 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
   { provide: ListTeams, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new ListTeams(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
   { provide: GetTeam, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new GetTeam(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
   { provide: TOPIC_READER, useFactory: (model: Model<TopicTreeDoc>) => new MongoTopicReader(model), inject: [TOPIC_TREE_MODEL] },
+  { provide: ListCustomerTopics, useFactory: (reader: TopicReader) => new ListCustomerTopics(reader), inject: [TOPIC_READER] },
   {
     provide: ListTopics,
     useFactory: (reader: TopicReader, policy: ProductMemberReadPolicy) => new ListTopics(reader, policy),
@@ -53,4 +55,4 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
 ];
 
 /** Exported for the HTTP module of the products context. */
-export const PRODUCT_READ_EXPORTS = [ListProducts, GetProduct, ListTeams, GetTeam, ListWorkflowVersions, GetWorkflowVersion, ListTopics];
+export const PRODUCT_READ_EXPORTS = [ListProducts, GetProduct, ListTeams, GetTeam, ListWorkflowVersions, GetWorkflowVersion, ListTopics, ListCustomerTopics];

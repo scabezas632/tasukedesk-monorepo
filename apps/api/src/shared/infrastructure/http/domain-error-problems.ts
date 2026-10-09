@@ -48,6 +48,7 @@ import {
 } from '../../../products/domain/status.errors.js';
 import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError, WorkflowVersionNotFoundError } from '../../../products/domain/workflow.errors.js';
 import {
+  CustomerTopicsNotAllowedError,
   InvalidTopicDataError,
   TopicArchivedError,
   TopicDepthExceededError,
@@ -164,6 +165,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TopicMoveCycleError, 422, 'Topic move cycle'],
   [TopicHasActiveChildrenError, 409, 'Topic has active children'],
   [TopicParentArchivedError, 409, 'Topic parent archived'],
+  [CustomerTopicsNotAllowedError, 403, 'Customer topics not allowed'],
   [CompanyNotFoundError, 404, 'Company not found'],
   [InvalidCompanyDataError, 422, 'Invalid company data'],
   [FreeEmailDomainNotAllowedError, 422, 'Free email domain not allowed'],

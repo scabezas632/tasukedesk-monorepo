@@ -71,3 +71,11 @@ export class TopicParentArchivedError extends DomainError {
     super('The parent topic is archived');
   }
 }
+
+/** The customer topics (`GET /v1/me/topics`) are read by a customer, with the token of their product; an agent reads the configuration instead. 403. */
+export class CustomerTopicsNotAllowedError extends DomainError {
+  readonly code = 'CUSTOMER_TOPICS_NOT_ALLOWED';
+  constructor() {
+    super('Only a customer reads the customer topics');
+  }
+}

@@ -38,6 +38,26 @@ export function topicReaderContract(make: () => Promise<TopicReaderWorld>): void
   };
   const idsOf = async (criteria: { productId: string; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
 
+  // What a customer may choose from (ADR-0042, ADR-0044 route): the ACTIVE topics of the product of their token, each with its parent and depth; nothing archived.
+  describe('activeOfProduct (the customer topics)', () => {
+    it('answers the active topics of the product with their parent and depth, and none of the archived ones or of another product', async () => {
+      const root = await seed(PRODUCT_A, 'Aplicación móvil');
+      const child = await seed(PRODUCT_A, 'Inicio de sesión', false, root);
+      await seed(PRODUCT_A, 'Archivado', true);
+      await seed(PRODUCT_B, 'Otro producto');
+      const rows = await world.reader.activeOfProduct(PRODUCT_A);
+      expect([...rows].sort((a, b) => a.depth - b.depth)).toEqual([
+        { id: root, productId: PRODUCT_A, parentTopicId: null, depth: 1, name: 'Aplicación móvil', archived: false },
+        { id: child, productId: PRODUCT_A, parentTopicId: root, depth: 2, name: 'Inicio de sesión', archived: false },
+      ]);
+    });
+
+    it('answers nothing for a product without topics or a value that is not an id', async () => {
+      expect(await world.reader.activeOfProduct(PRODUCT_B)).toEqual([]);
+      expect(await world.reader.activeOfProduct('not-an-id')).toEqual([]);
+    });
+  });
+
   describe('TopicReader contract', () => {
     it('lists the topics of a product newest first, a page at a time, each one once', async () => {
       const [a, b, c, d, e] = [await seed(PRODUCT_A, 'A'), await seed(PRODUCT_A, 'B'), await seed(PRODUCT_A, 'C'), await seed(PRODUCT_A, 'D'), await seed(PRODUCT_A, 'E')];

@@ -27,4 +27,6 @@ export interface TopicListCriteria {
 export interface TopicReader {
   /** At most `limit` rows of the product, archived ones included, with ids older than `after` when it is given. An id that is not an id answers nothing. */
   page(criteria: TopicListCriteria): Promise<readonly TopicRow[]>;
+  /** The ACTIVE topics of the product, the whole tree (a few hundred at most, ADR-0042), each with its parent and depth: what a customer may choose from. An id that is not one answers nothing. */
+  activeOfProduct(productId: string): Promise<readonly TopicRow[]>;
 }

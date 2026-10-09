@@ -194,8 +194,14 @@ distingue de uno inexistente. La búsqueda de texto y el historial siguen pendie
 **Mis tickets** (`ListMyTickets`, `GET /v1/me/tickets` con el token del cliente y su `product-key`, ADR-0035 §6): ruta propia del
 cliente, para no romper el contrato de `/v1/tickets` (ADR-0016), que sigue siendo solo de agentes. Solo
 los tickets del contacto en el producto de su token, con la misma paginación y la vista de cliente de ADR-0034 §6 sin mensajes
-(`id`, `number`, cuándo se abrió y su `origin`; sin estado, conflicto C14 abierto). No tiene filtros, que son de los agentes: un cliente
-que manda uno recibe 422. Un token de agente, una API key o la falta de credenciales reciben 401.
+(`id`, `number`, cuándo se abrió y su `origin`, más su asunto en palabras del cliente y la categoría del estado, ADR-0043). No tiene
+filtros, que son de los agentes: un cliente que manda uno recibe 422. Un token de agente, una API key o la falta de credenciales reciben 401.
+
+**Temas del cliente** (`ListCustomerTopics`, `GET /v1/me/topics` con el token del cliente y su `product-key`, ADR-0042): los temas
+activos del producto de su token, como un solo árbol (sin páginas: un árbol es chico), ordenado por nivel y por nombre dentro de cada
+nivel, para que el widget los ofrezca en cascada al abrir una consulta. Cada tema dice solo `id`, `name`, `parentTopicId` y `depth`:
+ni el producto ni los archivados. Un token de agente, una API key o la falta de credenciales reciben 401. Responde CORS como las demás
+rutas del cliente (ADR-0044).
 
 ## Estadísticas
 

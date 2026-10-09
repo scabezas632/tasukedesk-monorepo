@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { addTopicRequestSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
+import { addTopicRequestSchema, customerTopicListSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -98,5 +98,23 @@ describe('the parent of a topic (ADR-0042): adding under a parent and moving', (
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(moveTopicRequestSchema)?.id).toBe('MoveTopicRequest');
+  });
+});
+
+// The customer topics (GET /v1/me/topics, ADR-0042): what a customer may choose from, with nothing an administrator reads.
+describe('customerTopicListSchema (GET /v1/me/topics)', () => {
+  const root = { id: '00000000-0000-7000-8000-0000000000a1', name: 'Aplicación móvil', parentTopicId: null, depth: 1 };
+
+  it('is the tree: id, name, parent and depth of each topic', () => {
+    const child = { id: '00000000-0000-7000-8000-0000000000a2', name: 'Inicio de sesión', parentTopicId: root.id, depth: 2 };
+    expect(customerTopicListSchema.parse({ items: [root, child] })).toEqual({ items: [root, child] });
+  });
+
+  it('strips what a customer does not read: the product and whether it was archived', () => {
+    expect(customerTopicListSchema.parse({ items: [{ ...root, productId: root.id, archived: false }] })).toEqual({ items: [root] });
+  });
+
+  it('refuses a level beyond the third', () => {
+    expect(customerTopicListSchema.safeParse({ items: [{ ...root, depth: 4 }] }).success).toBe(false);
   });
 });

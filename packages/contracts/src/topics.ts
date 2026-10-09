@@ -17,6 +17,17 @@ export const topicSchema = z
   .meta({ id: 'Topic' });
 export type Topic = z.infer<typeof topicSchema>;
 
+/**
+ * What a customer reads of a topic (`GET /v1/me/topics`, ADR-0042, slice 8d): its id, its name, its parent and its level, to offer the topics as a cascade when they open a
+ * ticket. Not its product (it is the product of their token), not whether it was archived (only active topics are listed). A response schema is an allowlist.
+ */
+export const customerTopicSchema = z.object({ id, name: z.string(), parentTopicId: id.nullable(), depth: z.int().min(1).max(MAX_TOPIC_DEPTH) }).meta({ id: 'CustomerTopic' });
+export type CustomerTopic = z.infer<typeof customerTopicSchema>;
+
+/** `GET /v1/me/topics`: the whole tree of ACTIVE topics of the customer's product, by level and by name within a level (parents before their children). Not paged: a tree is small (ADR-0042). */
+export const customerTopicListSchema = z.object({ items: z.array(customerTopicSchema) }).meta({ id: 'CustomerTopicList' });
+export type CustomerTopicList = z.infer<typeof customerTopicListSchema>;
+
 /** The page of `GET /v1/products/:productId/topics`: the topics of the product, archived ones included, newest first. STRICT: a parameter nobody declared is refused, not ignored. */
 export const listTopicsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type ListTopicsQuery = z.infer<typeof listTopicsQuerySchema>;

@@ -1,7 +1,7 @@
 import type { Model } from 'mongoose';
 import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { topicPageOf } from '../../application/ports/topic-page.js';
+import { activeTopicsOf, topicPageOf } from '../../application/ports/topic-page.js';
 import type { TopicListCriteria, TopicReader, TopicRow } from '../../application/ports/topic.reader.js';
 import { topicOf } from './mongo-topic-tree.repository.js';
 import type { TopicTreeDoc } from './topic-tree.schema.js';
@@ -22,5 +22,12 @@ export class MongoTopicReader implements TopicReader {
     if (productId === undefined || (criteria.after !== undefined && after === undefined)) return [];
     const doc = await this.trees.findById(toBinary(productId), TOPIC_TREE_PROJECTION).lean<Pick<TopicTreeDoc, 'topics'>>().exec();
     return doc === null ? [] : topicPageOf(productId, doc.topics.map(topicOf), { limit: criteria.limit, ...(after === undefined ? {} : { after }) });
+  }
+
+  async activeOfProduct(productId: string): Promise<readonly TopicRow[]> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return [];
+    const doc = await this.trees.findById(toBinary(id), TOPIC_TREE_PROJECTION).lean<Pick<TopicTreeDoc, 'topics'>>().exec();
+    return doc === null ? [] : activeTopicsOf(id, doc.topics.map(topicOf));
   }
 }

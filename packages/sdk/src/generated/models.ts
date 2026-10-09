@@ -667,6 +667,26 @@ export interface CustomerTicketView {
   viewer: CustomerTicketViewViewer;
 }
 
+export interface CustomerTopic {
+  /**
+     * @minimum 1
+     * @maximum 3
+     */
+  depth: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  parentTopicId: string | null;
+}
+
+export interface CustomerTopicList {
+  items: CustomerTopic[];
+}
+
 export type DiscardTicketRequestReason = typeof DiscardTicketRequestReason[keyof typeof DiscardTicketRequestReason];
 
 

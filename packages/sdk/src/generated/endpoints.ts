@@ -35,6 +35,7 @@ import type {
   CustomerMessageCreated,
   CustomerOpenTickets,
   CustomerTicketList,
+  CustomerTopicList,
   DiscardTicketRequest,
   ExchangeTokenRequest,
   GrantProductRoleRequest,
@@ -816,6 +817,27 @@ export const getMyTicketsListUrl = (params?: MyTicketsListParams,) => {
 export const myTicketsList = async (params?: MyTicketsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerTicketList> => {
 
   return tasukeFetch<CustomerTicketList>(getMyTicketsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyTopicsListUrl = () => {
+
+
+
+
+  return `/v1/me/topics`
+}
+
+export const myTopicsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerTopicList> => {
+
+  return tasukeFetch<CustomerTopicList>(getMyTopicsListUrl(),
   {
     ...options,
     method: 'GET'
