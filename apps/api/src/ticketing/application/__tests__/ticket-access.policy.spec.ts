@@ -136,6 +136,28 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
+  describe('canChangeTopic (ADR-0042: the members of the owner team, at least AGENT in the product)', () => {
+    it.each([
+      ['an AGENT of the owner team', helpDeskAgent, true],
+      ['a SUPERVISOR in the owner team', supervisorInside, true],
+      ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to set', supervisorOutside, false],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
+      ['an AGENT of a specialist team', specialist, false],
+      ['a platform admin without a membership', platformAdmin, false],
+      ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
+      ['the contact who opened the ticket: the topic is a classification of the help desk', contact(CONTACT), false],
+      ['a service', service, false],
+      ['the system', system, false],
+    ])('%s: %s', (_, actor, allowed) => {
+      expect(policy.canChangeTopic(actor, ticket())).toBe(allowed);
+    });
+
+    it('is no for a ticket in triage, whoever asks', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canChangeTopic(actor, triage)).toBe(false);
+    });
+  });
+
   describe('canDiscard (discard and restore: members of the owner team, at least AGENT in the product)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],

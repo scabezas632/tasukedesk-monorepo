@@ -22,6 +22,7 @@ import { AddCustomerMessage } from './application/add-customer-message.js';
 import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { ChangeTicketPriority } from './application/change-ticket-priority.js';
+import { ChangeTicketTopic } from './application/change-ticket-topic.js';
 import { CountCustomerOpenTickets } from './application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from './application/link-ticket-customer-to-company.js';
 import type { ContactCompanyLinker } from './application/ports/contact-company.linker.js';
@@ -167,6 +168,12 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: ChangeTicketTopic,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, topics: TopicDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new ChangeTicketTopic(tickets, statuses, topics, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: LinkTicketCustomerToCompany,
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, reader: TicketListReader, linker: ContactCompanyLinker, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new LinkTicketCustomerToCompany(tickets, statuses, reader, linker, policy, uow, contexts),
@@ -214,6 +221,6 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

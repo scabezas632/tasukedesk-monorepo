@@ -4,6 +4,7 @@ import {
   assignTicketRequestSchema,
   changeTicketPriorityRequestSchema,
   changeTicketSubjectRequestSchema,
+  changeTicketTopicRequestSchema,
   customerOpenTicketsSchema,
   linkTicketCustomerCompanyRequestSchema,
   customerTicketListSchema,
@@ -300,6 +301,22 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['anything next to it', { priority: 'HIGH', priorityRank: 0 }],
     ])('refuses %s', (_, body) => {
       expect(changeTicketPriorityRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('changing the topic of a ticket (PUT /v1/tickets/:id/topic, ADR-0042)', () => {
+    it('takes a topic by id, and null to take it out', () => {
+      expect(changeTicketTopicRequestSchema.parse({ topicId: ID })).toEqual({ topicId: ID });
+      expect(changeTicketTopicRequestSchema.parse({ topicId: null })).toEqual({ topicId: null });
+    });
+
+    it.each([
+      ['no topic (null is none)', {}],
+      ['a topic that is a name', { topicId: 'Problema de Login' }],
+      ['a path of names', { topicId: 'Aplicación Mobile › Problema de Login' }],
+      ['anything next to it', { topicId: ID, productId: ID }],
+    ])('refuses %s', (_, body) => {
+      expect(changeTicketTopicRequestSchema.safeParse(body).success).toBe(false);
     });
   });
 

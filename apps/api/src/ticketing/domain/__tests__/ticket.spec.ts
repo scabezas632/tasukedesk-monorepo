@@ -386,6 +386,49 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
+  describe('changeTopic (ADR-0042: the owner team puts any topic of the tree on the ticket, or takes it out)', () => {
+    const TOPIC_A = '00000000-0000-7000-8000-0000000000d1';
+    const TOPIC_B = '00000000-0000-7000-8000-0000000000d2';
+
+    it('sets the topic and records the two ends by id', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeTopic(TOPIC_A, StatusCategory.OPEN, ctx()));
+      expect(ticket.toSnapshot().topicId).toBe(TOPIC_A);
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-topic-changed', { ticketId: ticket.id, productId: PRODUCT, from: null, to: TOPIC_A }]]);
+    });
+
+    it('changes one topic for another, and takes it out with null', () => {
+      const ticket = loaded({ topicId: TOPIC_A });
+      expectOk(ticket.changeTopic(TOPIC_B, StatusCategory.SOLVED, ctx()));
+      expectOk(ticket.changeTopic(null, StatusCategory.NEW, ctx()));
+      expect(ticket.toSnapshot().topicId).toBeNull();
+      expect(eventsOf(ticket).map(([, payload]) => payload)).toEqual([
+        { ticketId: ticket.id, productId: PRODUCT, from: TOPIC_A, to: TOPIC_B },
+        { ticketId: ticket.id, productId: PRODUCT, from: TOPIC_B, to: null },
+      ]);
+    });
+
+    it('is idempotent: the topic it already has changes nothing and records nothing', () => {
+      const ticket = loaded({ topicId: TOPIC_A });
+      expectOk(ticket.changeTopic(TOPIC_A, StatusCategory.OPEN, ctx()));
+      expectOk(loaded().changeTopic(null, StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a topic id that is not a canonical id, changing nothing', () => {
+      const ticket = loaded();
+      expect(expectErr(ticket.changeTopic('Facturación', StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('topicId');
+      expect(ticket.toSnapshot().topicId).toBeNull();
+    });
+
+    it('refuses a CLOSED ticket and a DISCARDED one, changing nothing', () => {
+      expect(expectErr(loaded().changeTopic(TOPIC_A, StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      const discarded = loaded({ state: DISCARDED_STATE });
+      expect(expectErr(discarded.changeTopic(TOPIC_A, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      expect(discarded.toSnapshot().topicId).toBeNull();
+    });
+  });
+
   describe('changeContactCompany (ADR-0041: the company in the snapshot of the customer follows a link made from the ticket)', () => {
     it('puts the new company in the snapshot and records the two ends by id, nothing of the customer', () => {
       const ticket = loaded();

@@ -23,6 +23,7 @@ const valid = {
   'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
   'ticketing.ticket-company-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY },
+  'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
@@ -180,6 +181,26 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       ['no final company (null is none)', { to: undefined }],
       ['the name of the customer riding along', { displayName: 'Jane Doe' }],
       ['an address riding along', { email: 'jane@acme.example.com' }],
+    ])('refuses %s', (_, change) => {
+      expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
+    });
+  });
+
+  // ADR-0042: the owner team put another topic of the tree on the ticket. Ids only: no name of a topic travels (golden rule 7).
+  describe('ticket-topic-changed (the ticket, its product and the two topics by id)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-topic-changed'];
+    const event = valid['ticketing.ticket-topic-changed'];
+
+    it('takes a topic to none and none to a topic', () => {
+      expect(schema.safeParse({ ...event, from: TOPIC, to: null }).success).toBe(true);
+      expect(schema.safeParse(event).success).toBe(true);
+    });
+
+    it.each([
+      ['a topic that is a name', { to: 'Problema de Login' }],
+      ['a starting topic that is a name', { from: 'Aplicación Mobile' }],
+      ['no final topic (null is none)', { to: undefined }],
+      ['the name of the topic riding along', { name: 'Problema de Login' }],
     ])('refuses %s', (_, change) => {
       expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
     });

@@ -170,6 +170,13 @@ export const changeTicketSubjectRequestSchema = z.strictObject({ subject: subjec
  */
 export const changeTicketPriorityRequestSchema = z.strictObject({ priority }).meta({ id: 'ChangeTicketPriorityRequest' });
 export type ChangeTicketPriorityRequest = z.infer<typeof changeTicketPriorityRequestSchema>;
+
+/**
+ * `PUT /v1/tickets/:id/topic` (ADR-0042, docs/04 `ChangeTicketTopic`): the owner team puts a topic of the product's tree on the ticket (any node, a root or a subtopic), or takes
+ * it out with `null`. STRICT: the product is the ticket's.
+ */
+export const changeTicketTopicRequestSchema = z.strictObject({ topicId: z.uuid().nullable() }).meta({ id: 'ChangeTicketTopicRequest' });
+export type ChangeTicketTopicRequest = z.infer<typeof changeTicketTopicRequestSchema>;
 export type ChangeTicketSubjectRequest = z.infer<typeof changeTicketSubjectRequestSchema>;
 
 /**

@@ -74,6 +74,14 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Change the topic of a ticket (ADR-0042, docs/04 `ChangeTicketTopic`): the members of the ticket's OWNER team with at least `AGENT` in the product, as for its priority. A
+   * `SUPERVISOR` outside the team sees the ticket and does not classify it. The customer never does: the topic is the help desk's classification.
+   */
+  canChangeTopic(actor: ActorRef, ticket: Ticket): boolean {
+    return this.canDiscard(actor, ticket);
+  }
+
+  /**
    * Link the customer of a ticket to a company, or unlink them, from the ticket (ADR-0041): the `PRODUCT_ADMIN` of the ticket's product, who sees every ticket of it. It is the rule of
    * the contacts API for a contact (ADR-0032), asked here through the ticket: an owner-team AGENT or a SUPERVISOR sees the ticket and does not decide who the customer's company is.
    */

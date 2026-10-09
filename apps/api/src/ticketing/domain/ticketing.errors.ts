@@ -210,6 +210,17 @@ export class PriorityChangeNotAllowedError extends DomainError {
 }
 
 /**
+ * Who changes the topic of a ticket (ADR-0042, docs/04 `ChangeTicketTopic`): the members of its owner team, with at least AGENT in the product, as for its priority. The ones who
+ * see the ticket and may not (a SUPERVISOR outside the team, the customer) get this; whoever does not see it is told it does not exist.
+ */
+export class TopicChangeNotAllowedError extends DomainError {
+  readonly code = 'TOPIC_CHANGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change the topic of this ticket');
+  }
+}
+
+/**
  * Who links the customer of a ticket to a company from the ticket (ADR-0041): the PRODUCT_ADMIN of the ticket's product, the same agent who may link a contact in the contacts API
  * (ADR-0032). The ones who see the ticket (an agent of the owner team, a supervisor, the customer) know it exists, so they are refused instead of told "not found".
  */

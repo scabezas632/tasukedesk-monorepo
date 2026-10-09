@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
-import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema } from '@tasuke/contracts';
+import type { AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -16,6 +16,7 @@ import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
+import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
@@ -72,6 +73,7 @@ export class TicketsController {
     private readonly assignTicket: AssignTicket,
     private readonly changeTicketSubject: ChangeTicketSubject,
     private readonly changeTicketPriority: ChangeTicketPriority,
+    private readonly changeTicketTopic: ChangeTicketTopic,
     private readonly linkCustomerCompany: LinkTicketCustomerToCompany,
     private readonly countOpenTickets: CountCustomerOpenTickets,
     private readonly transitionTicket: TransitionTicket,
@@ -204,6 +206,19 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changePriority(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketPriorityRequestSchema }) body: ChangeTicketPriorityRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketPriority.execute({ actor, ticketId: path.id, priority: body.priority }));
+  }
+
+  /**
+   * ADR-0042 (docs/04 `ChangeTicketTopic`): the members of the owner team put any topic of the product's tree on the ticket, a root or a subtopic, or take it out with `null`. The
+   * change is audited by ids only (golden rule 7). Idempotent: the topic it already has answers 204 and writes nothing. 403 to one who sees the ticket and may not (a supervisor
+   * outside the team); 404 to whoever does not see it; 409 for a CLOSED or discarded ticket; 422 `TOPIC_NOT_AVAILABLE` for a topic that is not an active topic of the product.
+   */
+  @Put(':id/topic')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The ticket has that topic' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async changeTopic(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketTopicRequestSchema }) body: ChangeTicketTopicRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.changeTicketTopic.execute({ actor, ticketId: path.id, topicId: body.topicId }));
   }
 
   /**

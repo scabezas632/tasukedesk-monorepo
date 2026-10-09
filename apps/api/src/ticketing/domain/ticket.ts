@@ -104,6 +104,7 @@ export const TICKET_REOPENED = 'ticketing.ticket-reopened';
 export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
 export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
 export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
+export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
 
 /** ADR-0024: a discarded ticket can be restored for 30 days. */
 export const RESTORE_WINDOW_DAYS = 30;
@@ -367,6 +368,23 @@ export class Ticket extends AggregateRoot<string> {
     if (from === raw) return Ok(undefined);
     this.state = { ...this.state, priority: raw };
     this.record(eventOf(TICKET_PRIORITY_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: raw }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * The topic of the ticket (ADR-0042, docs/04 `ChangeTicketTopic`): any topic of the product's tree, a root or a subtopic, or none with `null`. A CLOSED ticket is immutable and a
+   * DISCARDED one takes nothing, as for the priority; a ticket in triage has no product to have topics. Idempotent: the topic it already has changes nothing and records nothing. The
+   * event carries the two topics by id, never a name (golden rule 7). Whether the topic is an active one of the product, and who may change it, are the use case's.
+   */
+  changeTopic(topicId: string | null, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    if (topicId !== null && !isCanonicalUuid(topicId)) return invalid('topicId');
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // no product, so no topics
+    const from = this.state.topicId;
+    if (from === topicId) return Ok(undefined);
+    this.state = { ...this.state, topicId };
+    this.record(eventOf(TICKET_TOPIC_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: topicId }, ctx));
     return Ok(undefined);
   }
 
