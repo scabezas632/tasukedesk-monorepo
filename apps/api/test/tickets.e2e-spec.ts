@@ -6,6 +6,7 @@ import { API_KEY_HEADER } from '../src/identity/infrastructure/http/api-key.head
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { admin, adminOf, JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_EXTERNAL, SECRET_NAME, SECRET_NOTE, START, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
+import { excerptOf } from '../src/ticketing/domain/ticket.js';
 
 /** Opening and reading tickets through the real app (docs/04, ADR-0016, ADR-0018, ADR-0025): the guards, the problems and the allowlists. */
 describe('tickets through the app: open and read', () => {
@@ -134,6 +135,8 @@ describe('tickets through the app: open and read', () => {
         id: ticketId,
         number: 'AAA-1',
         createdAt: START.toISOString(),
+        subject: excerptOf(SECRET_BODY), // opened without a subject: their own first words (ADR-0043)
+        statusCategory: 'NEW',
         messages: [
           { id: expect.any(String), author: 'CUSTOMER', body: SECRET_BODY, createdAt: START.toISOString() },
           { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', createdAt: new Date(START.getTime() + 300_000).toISOString() },

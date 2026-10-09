@@ -4,6 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import { customerSubjectOf } from '../domain/ticket.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
@@ -19,15 +20,19 @@ export interface GetTicketQuery {
 }
 
 /**
- * What the customer who owns a ticket sees: the ticket and its PUBLIC messages, and nothing more. It has no status (the labels a
- * customer sees are a decision that is still open), no assignee, no team, no counters (they would tell the customer how many
- * internal notes there are) and no time of the last activity (it moves when a note is added). `author` says who wrote it, not who.
+ * What the customer who owns a ticket sees: the ticket and its PUBLIC messages, and nothing more. Its subject in the customer's own words and the category of its
+ * status (ADR-0043), never the status's name or id; no assignee, no team, no counters (they would tell the customer how many internal notes there are) and no time of
+ * the last activity (it moves when a note is added). `author` says who wrote it, not who.
  */
 export interface CustomerTicketView {
   readonly viewer: 'CONTACT';
   readonly id: string;
   readonly number: string;
   readonly createdAt: Date;
+  /** The original subject, else the excerpt of the first message (`customerSubjectOf`): never the help desk's rewrite (golden rule 2). */
+  readonly subject: string;
+  /** The category of the status; of a discarded ticket, the one it had (the customer is not told of the discard, ADR-0024). */
+  readonly statusCategory: StatusCategory;
   readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date }>;
 }
 
@@ -54,6 +59,8 @@ export interface AgentTicketView {
   readonly messageCount: number;
   /** What the ticket is about, in the creator's words or the help desk's rewrite (ADR-0039), or `null`. Internal: the customer's view never carries it. */
   readonly subject: string | null;
+  /** The subject the ticket was opened with (ADR-0043): what the customer reads, so the panel can say when it differs from `subject`. */
+  readonly originalSubject: string | null;
   /** The first characters of the first customer message (ADR-0039). */
   readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
@@ -93,12 +100,17 @@ export class GetTicket {
   }
 
   private async customerView(ticket: Ticket): Promise<CustomerTicketView> {
-    const thread = await this.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC });
+    const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC }), categoryOfTicket(this.statuses, ticket)]);
+    const snapshot = ticket.toSnapshot();
+    const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous.statusCategory : category;
+    if (statusCategory === undefined) throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all a customer can see`); // the policy never shows a triage ticket
     return {
       viewer: 'CONTACT',
       id: ticket.id,
       number: ticket.number,
-      createdAt: ticket.toSnapshot().createdAt,
+      createdAt: snapshot.createdAt,
+      subject: customerSubjectOf(snapshot),
+      statusCategory,
       messages: thread.map((message) => {
         const { id, author, body, createdAt } = message.toSnapshot();
         return { id, author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const), body, createdAt };
@@ -132,6 +144,7 @@ export class GetTicket {
       lastMessageAt: snapshot.lastMessageAt,
       messageCount: snapshot.messageCount,
       subject: snapshot.subject,
+      originalSubject: snapshot.originalSubject,
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       messages: thread.map((message: Message) => {

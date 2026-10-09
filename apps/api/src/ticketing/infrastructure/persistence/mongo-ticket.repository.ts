@@ -69,6 +69,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     messageCount: doc.messageCount,
     origin: originOf(doc),
     subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
+    originalSubject: doc.pii?.originalSubject ?? null, // nor one of before ADR-0043 an original subject: it shows its excerpt
     excerpt: doc.pii?.excerpt ?? '',
   });
 
@@ -102,7 +103,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
     messageCount: s.messageCount,
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
-    pii: { subject: s.subject, excerpt: s.excerpt }, // subject null, never absent: clearing it is an update
+    pii: { subject: s.subject, originalSubject: s.originalSubject, excerpt: s.excerpt }, // subject null, never absent: clearing it is an update
   };
 }
 

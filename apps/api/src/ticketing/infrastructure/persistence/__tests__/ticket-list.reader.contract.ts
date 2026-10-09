@@ -466,9 +466,19 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const [first, second] = [await seed({ minutes: 1 }), await seed({ minutes: 2, origin: { kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE } })];
         const rows = await mine();
         expect(rows.map((r) => r.id)).toEqual([second, first]);
-        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null });
+        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null, subject: expect.any(String), statusCategory: expect.any(String) });
         expect(rows[0]?.origin).toEqual({ kind: 'SPLIT', ticketId: FROM }); // the ticket it came from, by id: not the message
         expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt`));
+      });
+
+      // ADR-0043: the customer's own words (the original subject, else the excerpt) and the category of the status; never the working subject.
+      it('answers the subject the customer opened the ticket with, else the excerpt, and the category of its status', async () => {
+        const titled = await seed({ minutes: 1, originalSubject: 'No puedo entrar', subject: 'Acceso: SSO caído' });
+        const untitled = await seed({ minutes: 2, originalSubject: null, subject: 'Reescrito', state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'SOLVED', workflowVersion: 1 } });
+        const rows = await mine();
+        expect(rows.find((row) => row.id === titled)).toMatchObject({ subject: 'No puedo entrar', statusCategory: 'NEW' });
+        expect(rows.find((row) => row.id === untitled)).toMatchObject({ subject: 'My invoice is wrong', statusCategory: 'SOLVED' });
+        expect(JSON.stringify(rows)).not.toMatch(/SSO|Reescrito/);
       });
 
       it('says a follow-up came from the ticket it continues', async () => {

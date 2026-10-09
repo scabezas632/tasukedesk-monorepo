@@ -83,6 +83,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         messageCount: 1,
         origin: null,
         subject: null,
+        originalSubject: null,
         excerpt: 'My invoice is wrong',
       });
     });
@@ -169,6 +170,23 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       it('keeps the first 140 characters of the first message with its blanks collapsed', () => {
         expect(aTicket({ firstMessageBody: '  Hello,\n\n  my   invoice\tis wrong  ' }).toSnapshot().excerpt).toBe('Hello, my invoice is wrong');
         expect(aTicket({ firstMessageBody: 'x'.repeat(500) }).toSnapshot().excerpt).toBe('x'.repeat(140));
+      });
+
+      // ADR-0043: the subject the ticket was opened with is the customer's, and it never changes; the working subject is the help desk's.
+      it('keeps the subject it was opened with as its original subject, which a rewrite never touches', () => {
+        const ticket = aTicket({ subject: '  No puedo entrar ' });
+        expect(ticket.toSnapshot().originalSubject).toBe('No puedo entrar');
+        const reloaded = Ticket.fromSnapshot({ ...ticket.toSnapshot(), version: 1 });
+        expectOk(reloaded.changeSubject('Acceso: SSO caído', StatusCategory.OPEN, ctx()));
+        expectOk(reloaded.changeSubject(null, StatusCategory.OPEN, ctx()));
+        expect(reloaded.toSnapshot()).toMatchObject({ subject: null, originalSubject: 'No puedo entrar' });
+      });
+
+      it('has no original subject when it was opened without one, and a rewrite does not give it one', () => {
+        const ticket = loaded();
+        expect(ticket.toSnapshot().originalSubject).toBeNull();
+        expectOk(ticket.changeSubject('Escrito por soporte', StatusCategory.OPEN, ctx()));
+        expect(ticket.toSnapshot().originalSubject).toBeNull();
       });
 
       it('records neither the subject nor the excerpt in any event', () => {

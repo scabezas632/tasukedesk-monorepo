@@ -55,7 +55,7 @@ export interface TicketDoc extends VersionedDoc {
    * apart from the rest so that the anonymizer of Phase 4 clears it in one update, like `contact.pii`. `subject` is null, never absent, for a ticket without one (an update
    * that left the field out would keep what the document had). A ticket stored before ADR-0039 has no `pii` at all: that is no subject and no excerpt.
    */
-  pii: { subject: string | null; excerpt: string };
+  pii: { subject: string | null; originalSubject?: string | null; excerpt: string };
 }
 
 const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
@@ -78,6 +78,8 @@ const PiiSchema = new Schema<TicketDoc['contact']['pii']>(
 const TicketPiiSchema = new Schema<TicketDoc['pii']>(
   {
     subject: { type: String, required: false, default: null },
+    /** ADR-0043: the subject the ticket was opened with, never rewritten. Absent on a ticket stored before it: no original subject. */
+    originalSubject: { type: String, required: false, default: null },
     excerpt: { type: String, required: true },
   },
   { _id: false },

@@ -33,6 +33,7 @@ export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketVie
   topicId: 't1',
   assigneeId: 'a1',
   subject: 'No puedo entrar al panel',
+  originalSubject: 'No puedo entrar al panel',
   excerpt: 'Hola, desde ayer no puedo iniciar sesión',
   contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1' },
   createdAt: '2026-10-08T08:00:00.000Z',

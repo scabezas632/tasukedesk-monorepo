@@ -13,6 +13,11 @@ const body = z.string().min(1).max(MAX_BODY);
 const subject = z.string().trim().normalize('NFC').min(1).max(200);
 /** The first characters of the first customer message (ADR-0039), as the API derives them: at most 140 UTF-16 units, the length `excerptOf` cuts at. */
 const excerpt = z.string().max(140);
+/**
+ * What the customer reads as the subject of their ticket (ADR-0043): their own words, the subject the ticket was opened with or else the excerpt of the first message. Never
+ * the help desk's working subject (golden rule 2). PERSONAL DATA: the customer's own text, back to them.
+ */
+const customerSubject = z.string().max(200);
 
 const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /** Slack is not an intake source: ADR-0033 is only a proposal. */
@@ -74,10 +79,11 @@ export const customerMessageCreatedSchema = z.object({ id, ticketId: id }).meta(
 export type CustomerMessageCreated = z.infer<typeof customerMessageCreatedSchema>;
 
 /**
- * What the customer who owns a ticket reads (golden rules 2 and 7): the ticket and its PUBLIC messages, and nothing more. No status
- * (the labels a customer sees are still an open decision), assignee, team or counters, and no time of last activity, because each of
- * them would tell the customer how many internal notes there are or when one was added. A response schema is an allowlist: a key that
- * is not declared is stripped on its way out, so adding one to the use case never leaks it.
+ * What the customer who owns a ticket reads (golden rules 2 and 7): the ticket and its PUBLIC messages, its subject in the customer's own
+ * words and the CATEGORY of its status (ADR-0043: each client labels it; never the status's id or name, which are internal). No assignee,
+ * team or counters, and no time of last activity, because each of them would tell the customer how many internal notes there are or when
+ * one was added. A response schema is an allowlist: a key that is not declared is stripped on its way out, so adding one to the use case
+ * never leaks it.
  */
 export const customerTicketViewSchema = z
   .object({
@@ -85,6 +91,8 @@ export const customerTicketViewSchema = z
     id,
     number: z.string(),
     createdAt: instant,
+    subject: customerSubject,
+    statusCategory,
     messages: z.array(z.object({ id, author: z.enum(['CUSTOMER', 'SUPPORT']), body: z.string(), createdAt: instant })),
   })
   .meta({ id: 'CustomerTicketView' });
@@ -115,6 +123,8 @@ export const agentTicketViewSchema = z
     messageCount: z.number().int().min(0),
     /** What the ticket is about, in the creator's words or the help desk's rewrite (ADR-0039), or `null`. Agents only: the customer view never carries it. */
     subject: subject.nullable(),
+    /** The subject the ticket was opened with (ADR-0043), never rewritten: what the customer reads. The panel shows it when it differs from `subject`. */
+    originalSubject: subject.nullable(),
     /** The first characters of the first customer message (ADR-0039). */
     excerpt,
     /**
@@ -302,11 +312,13 @@ export type ListMyTicketsQuery = z.infer<typeof listMyTicketsQuerySchema>;
 const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT']), ticketId: id });
 
 /**
- * What a customer reads of a ticket in their list (ADR-0035 section 6): ADR-0034 section 6 without the messages. The id, the number and when it was opened, and
- * where it came from. No status (the labels a customer sees are conflict C14, still open), assignee, team, counters or time of last activity: each would tell them
+ * What a customer reads of a ticket in their list (ADR-0035 section 6): ADR-0034 section 6 without the messages. The id, the number and when it was opened, where it
+ * came from, its subject in the customer's words and the category of its status (ADR-0043). No assignee, team, counters or time of last activity: each would tell them
  * how many internal notes there are or when one was added. A response schema is an allowlist, so a key that is not declared never leaves.
  */
-export const customerTicketListItemSchema = z.object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable() }).meta({ id: 'CustomerTicketListItem' });
+export const customerTicketListItemSchema = z
+  .object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable(), subject: customerSubject, statusCategory })
+  .meta({ id: 'CustomerTicketListItem' });
 export type CustomerTicketListItem = z.infer<typeof customerTicketListItemSchema>;
 
 /**

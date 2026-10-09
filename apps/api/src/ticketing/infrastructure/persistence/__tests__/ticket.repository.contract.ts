@@ -74,16 +74,16 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
     it('persists the subject and the excerpt, then a rewritten subject, then a cleared one, each with its event', async () => {
       const ticket = aTicket({ subject: '  Factura duplicada ', firstMessageBody: 'Hola,\n  mi factura\testá mal' });
       expectOk(await world.repository.save(ticket));
-      expect((await stored(ticket)).toSnapshot()).toMatchObject({ subject: 'Factura duplicada', excerpt: 'Hola, mi factura está mal' });
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ subject: 'Factura duplicada', originalSubject: 'Factura duplicada', excerpt: 'Hola, mi factura está mal' });
       const rewritten = await stored(ticket);
       expectOk(rewritten.changeSubject('Cobro doble', StatusCategory.NEW, ctx));
       expectOk(await world.repository.save(rewritten));
       expect(await world.outboxRows()).toBe(2); // ticket-opened + ticket-subject-changed
-      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, subject: 'Cobro doble', excerpt: 'Hola, mi factura está mal' });
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 2, subject: 'Cobro doble', originalSubject: 'Factura duplicada', excerpt: 'Hola, mi factura está mal' }); // ADR-0043: the original never moves
       const cleared = await stored(ticket);
       expectOk(cleared.changeSubject(null, StatusCategory.NEW, ctx));
       expectOk(await world.repository.save(cleared));
-      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, subject: null });
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ version: 3, subject: null, originalSubject: 'Factura duplicada' });
     });
 
     // ADR-0041: the company in the snapshot follows a link made from the ticket, to another company, to none and back; the name and the address stay.

@@ -8,6 +8,7 @@ import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
+import { excerptOf } from '../src/ticketing/domain/ticket.js';
 
 interface Page {
   items: Array<{ id: string; number: string; productId: string; ownerTeamId: string; assigneeId: string | null; statusCategory: string }>;
@@ -95,7 +96,7 @@ describe('tickets through the app: the list', () => {
       ((await w.as(w.http.post('/v1/tickets'), headers ?? (await w.customer())).send({ body }).expect(201)).body as { id: string }).id;
     const ownPage = async (headers?: Record<string, string>, query = ''): Promise<OwnPage> => (await listMine(headers ?? (await w.customer()), query).expect(200)).body as OwnPage;
 
-    it('lists them newest first as the customer reads a ticket: id, number and when it was opened, and where it came from; nothing else', async () => {
+    it('lists them newest first as the customer reads a ticket: id, number, when it was opened, where it came from, their subject and the category of its status (ADR-0043); nothing else', async () => {
       const first = await openAsCustomer();
       w.clock.advance({ minutes: 1 });
       const second = await openAsCustomer();
@@ -103,16 +104,17 @@ describe('tickets through the app: the list', () => {
       expect(customerTicketListSchema.parse(res.body)).toEqual(res.body);
       const page = res.body as OwnPage;
       expect(page.items.map((i) => i.id)).toEqual([second, first]);
-      expect(page.items[0]).toEqual({ id: second, number: 'AAA-2', createdAt: w.clock.now().toISOString(), origin: null });
+      expect(page.items[0]).toEqual({ id: second, number: 'AAA-2', createdAt: w.clock.now().toISOString(), origin: null, subject: excerptOf(SECRET_BODY), statusCategory: 'NEW' });
       expect(page.nextCursor).toBeNull();
     });
 
-    it('says nothing a customer may not see: no status, assignee, team, counter, last activity, message or address (ADR-0034 section 6, conflict C14)', async () => {
+    it('says nothing a customer may not see: no status id or name, assignee, team, counter, last activity, message or address (ADR-0034 section 6, ADR-0043)', async () => {
       await open(w.serviceKeyA, 'someone.else@acme.example.com'); // a ticket of another requester
       const own = await openAsCustomer();
       await w.as(w.http.post(`/v1/tickets/${own}/notes`), w.agent(w.ada)).send({ body: 'Canary internal note' }).expect(201);
       const text = JSON.stringify((await listMine(await w.customer()).expect(200)).body);
-      for (const leaked of ['statusId', 'statusCategory', 'assigneeId', 'ownerTeamId', 'messageCount', 'lastMessageAt', 'messages', 'contact', 'priority', 'topicId', SECRET_BODY, SECRET_EMAIL, 'Canary']) expect(text).not.toContain(leaked);
+      // Their own first words come back as the subject of a ticket opened without one (ADR-0043); nothing else they did not write.
+      for (const leaked of ['statusId', 'assigneeId', 'ownerTeamId', 'messageCount', 'lastMessageAt', 'messages', 'contact', 'priority', 'topicId', 'excerpt', SECRET_EMAIL, 'Canary internal note']) expect(text).not.toContain(leaked);
     });
 
     it('lists only their own: not the tickets of another customer, and not their own in another product (the token of a product opens nothing of another)', async () => {

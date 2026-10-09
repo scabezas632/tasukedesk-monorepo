@@ -55,9 +55,17 @@ export interface TicketSnapshot {
    * log line or a span; a stored ticket keeps it under `pii`, where the anonymizer of Phase 4 clears it (ADR-0021).
    */
   subject: string | null;
+  /**
+   * The subject the ticket was opened with (ADR-0043), immutable: a rewrite of `subject` never touches it, and it is what the customer reads (`customerSubjectOf`). `null` when
+   * the creator sent none, and for a follow-up or a split, born from a message. PERSONAL DATA, like the subject, kept under the same `pii`.
+   */
+  originalSubject: string | null;
   /** The first characters of the first customer message (`excerptOf`), kept so that a list can say what the ticket is about. PERSONAL DATA, like the subject. */
   excerpt: string;
 }
+
+/** What the customer reads as the subject of their ticket (ADR-0043): their own words, the original subject or else the excerpt of their first message. Never the working subject. */
+export const customerSubjectOf = (ticket: { readonly originalSubject: string | null; readonly excerpt: string }): string => ticket.originalSubject ?? ticket.excerpt;
 
 /** Where a ticket goes when it moves: a status of its product and the category of that status, which the caller read (the aggregate does not know the catalog). */
 export interface StatusMove {
@@ -240,6 +248,7 @@ export class Ticket extends AggregateRoot<string> {
       messageCount: 1,
       origin,
       subject,
+      originalSubject: subject,
       excerpt: excerptOf(input.firstMessageBody),
     });
     ticket.record(

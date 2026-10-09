@@ -452,6 +452,12 @@
           "number": {
             "type": "string"
           },
+          "originalSubject": {
+            "maxLength": 200,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
           "ownerTeamId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -537,6 +543,7 @@
           "lastMessageAt",
           "messageCount",
           "subject",
+          "originalSubject",
           "excerpt",
           "discard",
           "messages"
@@ -1024,13 +1031,30 @@
               "ticketId"
             ],
             "type": "object"
+          },
+          "statusCategory": {
+            "enum": [
+              "NEW",
+              "OPEN",
+              "WAITING_CUSTOMER",
+              "ON_HOLD",
+              "SOLVED",
+              "CLOSED"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 200,
+            "type": "string"
           }
         },
         "required": [
           "id",
           "number",
           "createdAt",
-          "origin"
+          "origin",
+          "subject",
+          "statusCategory"
         ],
         "type": "object"
       },
@@ -1085,6 +1109,21 @@
           "number": {
             "type": "string"
           },
+          "statusCategory": {
+            "enum": [
+              "NEW",
+              "OPEN",
+              "WAITING_CUSTOMER",
+              "ON_HOLD",
+              "SOLVED",
+              "CLOSED"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 200,
+            "type": "string"
+          },
           "viewer": {
             "enum": [
               "CONTACT"
@@ -1097,6 +1136,8 @@
           "id",
           "number",
           "createdAt",
+          "subject",
+          "statusCategory",
           "messages"
         ],
         "type": "object"

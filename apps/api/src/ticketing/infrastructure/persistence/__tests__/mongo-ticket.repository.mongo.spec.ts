@@ -96,10 +96,10 @@ describe('MongoTicketRepository', () => {
   it('keeps the subject and the excerpt under `pii`, and nowhere else outside of `contact.pii`, and no event carries them', async () => {
     await reset();
     const ticket = aTicket('ext-subject');
-    const withSubject = Ticket.fromSnapshot({ ...ticket.toSnapshot(), version: 0, subject: 'Canary subject', excerpt: 'Canary excerpt' });
+    const withSubject = Ticket.fromSnapshot({ ...ticket.toSnapshot(), version: 0, subject: 'Canary subject', originalSubject: 'Canary original', excerpt: 'Canary excerpt' });
     expectOk(await repository.save(withSubject));
     const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as { pii: unknown; contact: { pii: unknown } };
-    expect(raw.pii).toEqual({ subject: 'Canary subject', excerpt: 'Canary excerpt' });
+    expect(raw.pii).toEqual({ subject: 'Canary subject', originalSubject: 'Canary original', excerpt: 'Canary excerpt' });
     const { contact, ...rest } = raw as unknown as { pii: unknown; contact: { pii: unknown; companyId: unknown } };
     expect(JSON.stringify({ ...rest, pii: undefined, contact: { companyId: contact.companyId } })).not.toMatch(/canary/i);
     expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary/i);
@@ -109,7 +109,7 @@ describe('MongoTicketRepository', () => {
     await reset();
     const ticket = aTicket();
     expectOk(await repository.save(ticket));
-    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ pii: { subject: null, excerpt: 'My invoice is wrong' } });
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ pii: { subject: null, originalSubject: null, excerpt: 'My invoice is wrong' } });
   });
 
   it('reads a ticket stored before ADR-0039, which has no `pii`, as one with no subject and no excerpt', async () => {

@@ -1,6 +1,7 @@
 import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
@@ -30,12 +31,17 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
   };
 };
 
-const customerRowOf = (snapshot: TicketSnapshot): CustomerTicketRow => ({
-  id: snapshot.id,
-  number: snapshot.number,
-  createdAt: snapshot.createdAt,
-  origin: snapshot.origin === null ? null : { kind: snapshot.origin.kind, ticketId: snapshot.origin.ticketId },
-});
+const customerRowOf = (snapshot: TicketSnapshot): CustomerTicketRow => {
+  if (snapshot.state.type !== 'PRODUCT') throw new Error('A customer lists tickets in a workflow only');
+  return {
+    id: snapshot.id,
+    number: snapshot.number,
+    createdAt: snapshot.createdAt,
+    origin: snapshot.origin === null ? null : { kind: snapshot.origin.kind, ticketId: snapshot.origin.ticketId },
+    subject: customerSubjectOf(snapshot),
+    statusCategory: snapshot.state.statusCategory,
+  };
+};
 
 /**
  * The same contract as the Mongo list reader, over the rows of the in-memory ticket repository: the scope and the filters decide which

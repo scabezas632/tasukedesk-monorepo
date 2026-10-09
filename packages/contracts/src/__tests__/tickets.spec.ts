@@ -133,7 +133,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     expect(customerMessageCreatedSchema.safeParse({ id: ID, ticketId: 'IBU-2' }).success).toBe(false);
   });
 
-  const customerView = { viewer: 'CONTACT', id: ID, number: 'IBU-1', createdAt: WHEN, messages: [{ id: OTHER, author: 'CUSTOMER', body: 'hola', createdAt: WHEN }] };
+  const customerView = { viewer: 'CONTACT', id: ID, number: 'IBU-1', createdAt: WHEN, subject: 'No puedo entrar', statusCategory: 'WAITING_CUSTOMER', messages: [{ id: OTHER, author: 'CUSTOMER', body: 'hola', createdAt: WHEN }] };
   const agentView = {
     viewer: 'AGENT',
     id: ID,
@@ -152,6 +152,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     lastMessageAt: WHEN,
     messageCount: 2,
     subject: 'Factura duplicada',
+    originalSubject: 'Factura duplicada',
     excerpt: 'My invoice is wrong',
     discard: null,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN }],
@@ -174,7 +175,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ownerTeamId: OTHER,
       statusId: OTHER,
       email: 'jane@acme.example.com',
-      subject: 'A help desk rewrite is internal',
+      originalSubject: 'An agent field',
       excerpt: 'hola',
       messages: [{ id: OTHER, author: 'CUSTOMER', body: 'hola', createdAt: WHEN, visibility: 'INTERNAL', authorId: ID }],
     };
@@ -187,6 +188,19 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     expect(agentTicketViewSchema.safeParse({ ...agentView, subject: undefined }).success).toBe(false);
     expect(agentTicketViewSchema.safeParse({ ...agentView, excerpt: undefined }).success).toBe(false);
     expect(agentTicketViewSchema.safeParse({ ...agentView, excerpt: 'x'.repeat(141) }).success).toBe(false);
+  });
+
+  // ADR-0043: the customer reads their own subject and the category of the status; the agent reads the original beside the working subject.
+  it('answers the customer their subject and the category of the status, and refuses a view without them or with a category outside the six', () => {
+    expect(customerTicketViewSchema.parse(customerView)).toMatchObject({ subject: 'No puedo entrar', statusCategory: 'WAITING_CUSTOMER' });
+    for (const override of [{ subject: undefined }, { statusCategory: undefined }, { statusCategory: 'DISCARDED' }, { subject: 'x'.repeat(201) }]) {
+      expect(customerTicketViewSchema.safeParse({ ...customerView, ...override }).success).toBe(false);
+    }
+  });
+
+  it('answers an agent the original subject (or null), and refuses a view without it', () => {
+    expect(agentTicketViewSchema.parse({ ...agentView, originalSubject: null }).originalSubject).toBeNull();
+    expect(agentTicketViewSchema.safeParse({ ...agentView, originalSubject: undefined }).success).toBe(false);
   });
 
   it('keeps no address in the agent view, even if one is handed to it', () => {
@@ -547,7 +561,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       });
     });
 
-    const row = { id: ID, number: 'IBU-1042', createdAt: WHEN, origin: null };
+    const row = { id: ID, number: 'IBU-1042', createdAt: WHEN, origin: null, subject: 'No puedo entrar', statusCategory: 'OPEN' };
 
     it('lists the tickets of the customer as the customer reads one (id, number, when it was opened) and where it came from, and where the next page begins', () => {
       const followUp = { ...row, id: OTHER, origin: { kind: 'FOLLOW_UP', ticketId: ID } };
@@ -557,11 +571,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     });
 
     // A response schema is an allowlist (golden rules 2 and 7): what the customer's view hides (ADR-0034 section 6, conflict C14) never rides along.
-    it('strips what the customer does not see: the status, the assignee, the team, the counters, the last activity, the messages and the address', () => {
-      const leaky = { ...row, statusId: ID, statusCategory: 'OPEN', assigneeId: OTHER, ownerTeamId: OTHER, messageCount: 5, lastMessageAt: WHEN, messages: [{ body: 'x' }], contact: { email: 'jane@acme.example.com' }, origin: { kind: 'SPLIT', ticketId: ID, messageId: OTHER } };
+    it('strips what the customer does not see: the status id, the working subject, the assignee, the team, the counters, the last activity, the messages and the address', () => {
+      const leaky = { ...row, statusId: ID, originalSubject: 'x', excerpt: 'y', assigneeId: OTHER, ownerTeamId: OTHER, messageCount: 5, lastMessageAt: WHEN, messages: [{ body: 'x' }], contact: { email: 'jane@acme.example.com' }, origin: { kind: 'SPLIT', ticketId: ID, messageId: OTHER } };
       const parsed = customerTicketListSchema.parse({ items: [leaky], nextCursor: null });
       expect(parsed.items[0]).toEqual({ ...row, origin: { kind: 'SPLIT', ticketId: ID } }); // the ticket it was split from, not the message
-      expect(JSON.stringify(parsed)).not.toMatch(/statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt|jane@acme/);
+      expect(JSON.stringify(parsed)).not.toMatch(/statusId|originalSubject|excerpt|assigneeId|ownerTeamId|messageCount|lastMessageAt|jane@acme/);
     });
 
     it.each([
@@ -569,6 +583,9 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['an origin without the ticket', { origin: { kind: 'FOLLOW_UP' } }],
       ['a number that is not text', { number: 1042 }],
       ['no origin key at all: it is null when there is none', { origin: undefined }],
+      ['no subject (ADR-0043)', { subject: undefined }],
+      ['no status category (ADR-0043)', { statusCategory: undefined }],
+      ['a status category outside the six', { statusCategory: 'DISCARDED' }],
     ])('refuses a row with %s', (_, override) => {
       expect(customerTicketListSchema.safeParse({ items: [{ ...row, ...override }], nextCursor: null }).success).toBe(false);
     });

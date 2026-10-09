@@ -3,6 +3,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { customerSubjectOf } from '../../domain/ticket.js';
 import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketSort } from '../../application/ticket-cursor.js';
@@ -142,7 +143,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
 };
 
 /** What the store reads of a ticket for the customer's list: the id, the number, the instant and the origin. The contact snapshot, the status, the counters and the rest are never read. */
-export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1 } as const;
+export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
 
 /**
  * The query of a page of a customer's tickets (ADR-0035 section 6), or `undefined` when nothing can match (a contact, a product or a cursor that is not an id,
@@ -169,6 +170,9 @@ const customerRowOf = (doc: TicketDoc): CustomerTicketRow => ({
   createdAt: doc.createdAt,
   // A ticket stored before ADR-0035 has no `origin` field: that is no origin.
   origin: doc.origin === undefined || doc.origin === null ? null : { kind: doc.origin.kind as TicketOriginKind, ticketId: fromBinary(doc.origin.ticketId) },
+  // ADR-0043: the customer's own words, never `pii.subject` (the help desk's, not even read); a ticket of before ADR-0039 has no `pii` and says nothing.
+  subject: customerSubjectOf({ originalSubject: doc.pii?.originalSubject ?? null, excerpt: doc.pii?.excerpt ?? '' }),
+  statusCategory: doc.statusCategory as StatusCategory, // the filter keeps tickets in a workflow, which always have one
 });
 
 /**

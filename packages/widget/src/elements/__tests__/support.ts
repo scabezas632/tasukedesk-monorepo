@@ -50,12 +50,22 @@ export const ids = {
   m3: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1d03',
 };
 
-export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null): CustomerTicketListItem => ({ id, number, createdAt, origin });
+export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory'>> = {}): CustomerTicketListItem => ({
+  id,
+  number,
+  createdAt,
+  origin,
+  subject: 'No puedo subir el libro de obra',
+  statusCategory: 'NEW',
+  ...extra,
+});
 
 export const ticketView = (overrides: Partial<CustomerTicketView> = {}): CustomerTicketView => ({
   id: ids.a,
   number: 'OBR-1042',
   createdAt: '2026-10-12T12:14:00.000Z',
+  subject: 'No puedo subir el libro de obra',
+  statusCategory: 'WAITING_CUSTOMER',
   viewer: 'CONTACT',
   messages: [
     { id: ids.m1, author: 'CUSTOMER', body: 'Al subir el libro de obra se queda cargando.', createdAt: '2026-10-12T12:14:00.000Z' },

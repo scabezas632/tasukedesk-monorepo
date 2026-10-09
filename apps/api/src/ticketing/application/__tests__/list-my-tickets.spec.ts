@@ -71,9 +71,23 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     const page = expectOk(await run(jane()));
     expect(page.items.map((i) => i.id)).toEqual([newer, older]);
     expect(page.nextCursor).toBeNull();
-    expect(page.items[0]).toEqual({ id: newer, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 120_000), origin: { kind: 'FOLLOW_UP', ticketId: '00000000-0000-7000-8000-0000000000a1' } });
+    expect(page.items[0]).toEqual({
+      id: newer,
+      number: expect.stringMatching(/^IBU-\d+$/),
+      createdAt: new Date(T0 + 120_000),
+      origin: { kind: 'FOLLOW_UP', ticketId: '00000000-0000-7000-8000-0000000000a1' },
+      subject: 'My invoice is wrong', // no original subject: the excerpt of the first message (ADR-0043)
+      statusCategory: 'NEW',
+    });
     expect(page.items[1]).toMatchObject({ origin: null });
-    expect(JSON.stringify(page)).not.toMatch(/jane@acme|Jane|statusId|statusCategory|assigneeId|ownerTeamId|messageCount|lastMessageAt/);
+    expect(JSON.stringify(page)).not.toMatch(/jane@acme|Jane|statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt|originalSubject|excerpt/);
+  });
+
+  it('reads each ticket by the subject it was opened with, never the help desk\'s rewrite, and by the category of its status', async () => {
+    const opened = await seed({ minutes: 1, originalSubject: 'No puedo entrar', subject: 'Acceso: SSO caído', state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'WAITING_CUSTOMER', workflowVersion: 1 } });
+    const [item] = expectOk(await run(jane())).items;
+    expect(item).toMatchObject({ id: opened, subject: 'No puedo entrar', statusCategory: 'WAITING_CUSTOMER' });
+    expect(JSON.stringify(item)).not.toContain('SSO');
   });
 
   it('only the tickets of that contact in that product: another customer\'s, and their own in another product, are never read', async () => {

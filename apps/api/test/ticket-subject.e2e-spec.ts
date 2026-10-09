@@ -70,14 +70,30 @@ describe('tickets through the app: subject and excerpt', () => {
     });
   });
 
-  describe('what the customer reads (golden rule 2)', () => {
-    it('is unchanged: no subject, no excerpt, whoever wrote the subject', async () => {
+  // ADR-0043: the customer reads the subject in their own words (the original, else the excerpt) and the category of the status; never the rewrite (golden rule 2).
+  describe('what the customer reads (ADR-0043, golden rule 2)', () => {
+    it('is the subject they opened the ticket with and the category of its status, whoever rewrote the subject', async () => {
       const ticketId = await opened({ subject: SUBJECT });
       await changeSubject(w.agent(w.ada), ticketId, { subject: 'Rewritten by the help desk' }).expect(204);
       const customerView = await view(ticketId, await w.customer());
-      expect(Object.keys(customerView).sort()).toEqual(['createdAt', 'id', 'messages', 'number', 'viewer']);
-      const mine = (await w.as(w.http.get('/v1/me/tickets'), await w.customer()).expect(200)).body;
-      expect(JSON.stringify([customerView, mine])).not.toMatch(/subject|excerpt|Canary subject|rewritten/i);
+      expect(Object.keys(customerView).sort()).toEqual(['createdAt', 'id', 'messages', 'number', 'statusCategory', 'subject', 'viewer']);
+      expect(customerView).toMatchObject({ subject: SUBJECT, statusCategory: 'NEW' });
+      const mine = (await w.as(w.http.get('/v1/me/tickets'), await w.customer()).expect(200)).body as { items: Array<Record<string, unknown>> };
+      expect(mine.items.find((item) => item['id'] === ticketId)).toEqual({ id: ticketId, number: expect.any(String), createdAt: expect.any(String), origin: null, subject: SUBJECT, statusCategory: 'NEW' });
+      expect(JSON.stringify([customerView, mine])).not.toMatch(/excerpt|originalSubject|rewritten/i);
+    });
+
+    it('is the excerpt of their first message when they opened the ticket without a subject, even after the help desk wrote one', async () => {
+      const ticketId = await opened({});
+      await changeSubject(w.agent(w.ada), ticketId, { subject: 'Rewritten by the help desk' }).expect(204);
+      expect(await view(ticketId, await w.customer())).toMatchObject({ subject: SECRET_BODY });
+    });
+
+    it('lets the agent read the original subject beside the working one, so the panel can say what the customer sees', async () => {
+      const ticketId = await opened({ subject: SUBJECT });
+      await changeSubject(w.agent(w.ada), ticketId, { subject: 'Rewritten by the help desk' }).expect(204);
+      expect(await view(ticketId)).toMatchObject({ subject: 'Rewritten by the help desk', originalSubject: SUBJECT });
+      expect(await w.stored(ticketId)).toMatchObject({ pii: { subject: 'Rewritten by the help desk', originalSubject: SUBJECT } });
     });
   });
 

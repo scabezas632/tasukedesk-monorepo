@@ -30,6 +30,8 @@ interface FakeTicket {
   readonly customer: string;
   readonly createdAt: string;
   readonly origin: CustomerTicketListItemOrigin;
+  /** What the customer reads as the subject (ADR-0043): the subject they opened it with, else the excerpt of the first message. */
+  readonly subject: string;
   readonly messages: FakeMessage[];
   category: FakeCategory;
   discarded: boolean;
@@ -196,7 +198,7 @@ export class FakeApi {
     const page = own.slice(offset, offset + limit);
     const next = offset + limit < own.length ? Buffer.from(`offset:${offset + limit}`).toString('base64url') : null;
     return {
-      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin })),
+      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin, subject: ticket.subject, statusCategory: ticket.category })),
       nextCursor: next,
     } satisfies CustomerTicketList;
   }
@@ -211,7 +213,7 @@ export class FakeApi {
       errors.push({ pointer: '#/subject', detail: 'Invalid subject' });
     }
     if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
-    const ticket = this.create(customer, String(text), null);
+    const ticket = this.create(customer, String(text), null, undefined, typeof subject === 'string' ? subject.trim() : undefined);
     return { id: ticket.id, number: ticket.number } satisfies TicketOpened;
   }
 
@@ -221,6 +223,8 @@ export class FakeApi {
       id: ticket.id,
       number: ticket.number,
       createdAt: ticket.createdAt,
+      subject: ticket.subject,
+      statusCategory: ticket.category,
       viewer: 'CONTACT',
       messages: ticket.messages
         .filter((message) => message.visibility === 'PUBLIC')
@@ -263,7 +267,7 @@ export class FakeApi {
     return ticket;
   }
 
-  private create(customer: string, body: string, origin: CustomerTicketListItemOrigin, createdAt = this.now().toISOString()): FakeTicket {
+  private create(customer: string, body: string, origin: CustomerTicketListItemOrigin, createdAt = this.now().toISOString(), subject?: string): FakeTicket {
     this.sequence += 1;
     const ticket: FakeTicket = {
       id: randomUUID(),
@@ -271,6 +275,7 @@ export class FakeApi {
       customer,
       createdAt,
       origin,
+      subject: subject ?? body.replace(/\s+/g, ' ').trim().slice(0, 140),
       messages: [{ ...this.message('CUSTOMER', body, 'PUBLIC'), createdAt }],
       category: 'NEW',
       discarded: false,

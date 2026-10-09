@@ -360,7 +360,7 @@ describe('MongoTicketListReader', () => {
       for (const bad of [{ contactId: 'jane' }, { productId: 'ibu' }, { after: { createdAt: new Date(0), id: 'not-a-uuid' } }]) expect(contactTicketListFilter({ ...ok, ...bad })).toBeUndefined();
     });
 
-    it('does not read the contact snapshot, the status or the counters: the projection leaves them out and the rows have none', async () => {
+    it('does not read the contact snapshot, the status id, the working subject or the counters: the projection leaves them out and the rows have none', async () => {
       await reset();
       const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
       expectOk(
@@ -388,7 +388,7 @@ describe('MongoTicketListReader', () => {
       const rows = await reader.pageOfContact({ contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 });
       expect(rows).toHaveLength(1);
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: CUSTOMER_TICKET_LIST_PROJECTION });
-      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin']);
+      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin', 'pii.excerpt', 'pii.originalSubject', 'statusCategory']); // ADR-0043, never `pii.subject`
       expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|statusId|messageCount`));
     });
   });

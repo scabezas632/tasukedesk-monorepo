@@ -4,7 +4,7 @@ import { createTicketDetailStore } from '../ticket-detail-store';
 import type { AgentTicketView, WorkflowVersion } from '@tasuke/sdk';
 
 const view = (overrides: Partial<AgentTicketView> = {}): AgentTicketView =>
-  ({ id: 't1', number: 'IBU-1', productId: 'p', ownerTeamId: 'team', priority: 'NORMAL', statusId: 's-new', statusCategory: 'NEW', assigneeId: null, subject: null, excerpt: 'x', workflowVersion: 2, messages: [], discard: null, viewer: 'AGENT', ...overrides }) as AgentTicketView;
+  ({ id: 't1', number: 'IBU-1', productId: 'p', ownerTeamId: 'team', priority: 'NORMAL', statusId: 's-new', statusCategory: 'NEW', assigneeId: null, subject: null, originalSubject: null, excerpt: 'x', workflowVersion: 2, messages: [], discard: null, viewer: 'AGENT', ...overrides }) as AgentTicketView;
 const workflow: WorkflowVersion = { id: 'w', number: 2, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] };
 const problem = (code: string) => Object.assign(new Error(code), { statusCode: 409, data: { code } });
 

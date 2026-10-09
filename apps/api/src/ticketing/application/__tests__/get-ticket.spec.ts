@@ -103,6 +103,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         id: ticketId,
         number: 'IBU-1042',
         createdAt: new Date('2026-06-01T12:00:00.000Z'),
+        subject: 'Duplicate charge on my card',
+        statusCategory: 'OPEN',
         messages: [
           { id: openingMessageId, author: 'CUSTOMER', body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z') },
           { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z') },
@@ -113,7 +115,23 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     // Golden rule 2: an internal note never reaches a customer-facing query, and nothing of it hints that it exists.
     it('learns nothing of the internal notes: not their text, not their count, not when the last activity was', async () => {
       const text = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
-      for (const leaked of ['duplicated charge', 'INTERNAL', 'messageCount', 'lastMessageAt', 'assignee', 'ownerTeam', 'statusId', 'priority', 'HIGH', 'workflowVersion', SECRET_EMAIL, 'order-17', 'subject', 'excerpt', 'Duplicate charge on my card']) expect(text).not.toContain(leaked);
+      for (const leaked of ['duplicated charge', 'INTERNAL', 'messageCount', 'lastMessageAt', 'assignee', 'ownerTeam', 'statusId', 'priority', 'HIGH', 'workflowVersion', SECRET_EMAIL, 'order-17', 'excerpt', 'originalSubject']) expect(text).not.toContain(leaked);
+    });
+
+    // ADR-0043: the customer reads the subject in their own words, never the help desk's rewrite (golden rule 2), and the category of the status, never its name or id.
+    it('reads the subject they opened the ticket with, even after the help desk rewrote or cleared it', async () => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(ticket.changeSubject('Billing: refund pending review', StatusCategory.OPEN, contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) })));
+      expectOk(await tickets.save(ticket));
+      const text = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
+      expect(text).toContain('"subject":"Duplicate charge on my card"');
+      expect(text).not.toContain('refund pending review');
+    });
+
+    it('reads the excerpt of their first message as the subject of a ticket opened without one', async () => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), originalSubject: null, subject: 'Rewritten by support' })));
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ subject: 'My invoice is wrong' });
     });
 
     it('finds the ticket whatever the letter case of its id', async () => {
@@ -156,6 +174,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         lastMessageAt: new Date('2026-06-01T12:10:00.000Z'),
         messageCount: 3,
         subject: 'Duplicate charge on my card', // ADR-0039: for the help desk
+        originalSubject: 'Duplicate charge on my card', // ADR-0043: what the customer reads, so the panel can tell when the two differ
         excerpt: 'My invoice is wrong',
         discard: null,
         messages: [
@@ -187,6 +206,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       await discard();
       const view = expectOk(await get.execute({ actor: customer(), ticketId }));
       expect(view.viewer).toBe('CONTACT');
+      expect(view).toMatchObject({ statusCategory: 'NEW' }); // the category it had: the customer learns nothing of the discard
       expect(JSON.stringify(view)).not.toMatch(/discard|SPAM|reason/i);
     });
   });

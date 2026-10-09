@@ -285,6 +285,12 @@ export interface AgentTicketView {
   messageCount: number;
   messages: AgentTicketViewMessagesItem[];
   number: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  originalSubject: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ownerTeamId: string;
   priority: AgentTicketViewPriority;
@@ -538,6 +544,18 @@ export const CustomerTicketListItemOriginKind = {
   SPLIT: 'SPLIT',
 } as const;
 
+export type CustomerTicketListItemStatusCategory = typeof CustomerTicketListItemStatusCategory[keyof typeof CustomerTicketListItemStatusCategory];
+
+
+export const CustomerTicketListItemStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
 /**
  * @nullable
  */
@@ -555,6 +573,9 @@ export interface CustomerTicketListItem {
   number: string;
   /** @nullable */
   origin: CustomerTicketListItemOrigin;
+  statusCategory: CustomerTicketListItemStatusCategory;
+  /** @maxLength 200 */
+  subject: string;
 }
 
 export interface CustomerTicketList {
@@ -580,6 +601,18 @@ export type CustomerTicketViewMessagesItem = {
   id: string;
 };
 
+export type CustomerTicketViewStatusCategory = typeof CustomerTicketViewStatusCategory[keyof typeof CustomerTicketViewStatusCategory];
+
+
+export const CustomerTicketViewStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
 export type CustomerTicketViewViewer = typeof CustomerTicketViewViewer[keyof typeof CustomerTicketViewViewer];
 
 
@@ -594,6 +627,9 @@ export interface CustomerTicketView {
   id: string;
   messages: CustomerTicketViewMessagesItem[];
   number: string;
+  statusCategory: CustomerTicketViewStatusCategory;
+  /** @maxLength 200 */
+  subject: string;
   viewer: CustomerTicketViewViewer;
 }
 

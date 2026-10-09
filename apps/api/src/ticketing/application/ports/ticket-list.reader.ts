@@ -101,6 +101,10 @@ export interface CustomerTicketRow {
   readonly number: string;
   readonly createdAt: Date;
   readonly origin: CustomerTicketOrigin | null;
+  /** The customer's own words (ADR-0043, `customerSubjectOf`): the original subject, else the excerpt of their first message. Never the help desk's rewrite. */
+  readonly subject: string;
+  /** The category of the ticket's status (ADR-0043): never the status's id or name, which are internal. */
+  readonly statusCategory: StatusCategory;
 }
 
 /**
