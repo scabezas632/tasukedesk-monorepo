@@ -82,6 +82,7 @@ export class TasukeTicketThread extends TasukeElement {
       }
       .letters {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
       }
       .letter {
         display: grid;
@@ -93,11 +94,13 @@ export class TasukeTicketThread extends TasukeElement {
       .letter.support {
         box-shadow: inset 2px 0 0 var(--_accent);
       }
+      /* Name and date share a line while they fit; at 320 px with large text the date goes under the name. */
       .letter-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         justify-content: space-between;
-        gap: var(--_space-3);
+        column-gap: var(--_space-3);
       }
       .letter-head h3 {
         font-family: var(--_font);
@@ -119,10 +122,23 @@ export class TasukeTicketThread extends TasukeElement {
         padding: var(--_space-4);
         color: var(--_muted);
       }
+      /* The reply box stays at the foot of the panel while the letters scroll under it: a long correspondence never hides where to answer. */
       .reply {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
         display: grid;
         gap: var(--_space-2);
-        padding: var(--_space-4);
+        padding: var(--_space-3) var(--_space-4);
+        border-top: 1px solid var(--_line);
+        background: var(--_surface);
+      }
+      /* Two lines to start with; it grows with the text (see fit()) up to about eight, then scrolls. */
+      .reply textarea {
+        min-height: var(--_tap);
+        max-height: 12rem;
+        resize: none;
+        overflow-y: auto;
       }
       .reply-foot {
         display: flex;
@@ -166,6 +182,8 @@ export class TasukeTicketThread extends TasukeElement {
   private loadedFor: unknown;
   /** The follow-up a reply just opened: its load shows the notice. Forgotten once any load ends or another request is opened. */
   private pendingFollowUp: string | undefined;
+  /** A request that waits for the customer opens on its last letter: what they are asked is there. */
+  private revealLast = false;
 
   constructor() {
     super();
@@ -214,12 +232,23 @@ export class TasukeTicketThread extends TasukeElement {
       const ticket = await api.getTicket(ticketId);
       if (request !== this.request) return;
       this.state = { kind: 'ready', ticket };
+      this.revealLast = !force && ticket.statusCategory === 'WAITING_CUSTOMER';
       if (this.pendingFollowUp === ticket.id) this.notice = { kind: 'follow-up', number: ticket.number };
     } catch (error) {
       if (request === this.request) this.state = { kind: 'error', key: errorKeyOf(error) };
     } finally {
       if (request === this.request) this.pendingFollowUp = undefined;
     }
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    const box = this.renderRoot.querySelector<HTMLTextAreaElement>('textarea');
+    if (box !== null) fit(box);
+    if (!this.revealLast) return;
+    this.revealLast = false;
+    // Scrolling, not focus: focus stays where the launcher put it (its back button), so a keyboard or screen reader user is not moved.
+    [...this.renderRoot.querySelectorAll<HTMLElement>('.letter')].at(-1)?.scrollIntoView({ block: 'start' });
   }
 
   private async send(event: Event): Promise<void> {
@@ -312,12 +341,15 @@ export class TasukeTicketThread extends TasukeElement {
         <textarea
           id="reply"
           part="reply-input"
-          rows="3"
+          rows="2"
           maxlength=${MAX_REPLY}
           aria-describedby="reply-hint reply-error"
           aria-invalid=${fieldError === undefined ? 'false' : 'true'}
           .value=${live(this.draft)}
-          @input=${(event: Event) => (this.draft = (event.target as HTMLTextAreaElement).value)}
+          @input=${(event: Event) => {
+            this.draft = (event.target as HTMLTextAreaElement).value;
+            fit(event.target as HTMLTextAreaElement);
+          }}
         ></textarea>
         <p class="field-error" id="reply-error">${fieldError === undefined ? nothing : this.t(fieldError)}</p>
       </div>
@@ -329,6 +361,14 @@ export class TasukeTicketThread extends TasukeElement {
       <p class="field-error" role="alert">${formError === undefined ? nothing : this.t(formError)}</p>
     </form>`;
   }
+}
+
+/** Sizes the reply box to its text, between its two rows and its CSS `max-height`. Without layout (a test DOM) there is nothing to measure. */
+function fit(box: HTMLTextAreaElement): void {
+  box.style.height = '';
+  if (box.scrollHeight === 0) return;
+  const style = getComputedStyle(box);
+  box.style.height = `${box.scrollHeight + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)}px`;
 }
 
 customElements.define('tasuke-ticket-thread', TasukeTicketThread);

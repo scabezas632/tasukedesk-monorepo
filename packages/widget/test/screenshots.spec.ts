@@ -36,11 +36,28 @@ for (const [device, viewport] of Object.entries(viewports)) {
       await page.screenshot({ path: `${directory}/${device}-${look}-solved.png` });
       await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.back') }).click();
       await page.locator('tasuke-launcher').getByRole('button', { name: /No puedo subir el libro/ }).click();
-      await expect(page.locator('tasuke-launcher [part~="letter-support"]')).toBeVisible();
+      await expect(page.locator('tasuke-launcher [part~="letter"]')).toHaveCount(6); // waits for the customer: it opens on its last letter
       await page.screenshot({ path: `${directory}/${device}-${look}-thread.png` });
     });
   }
 }
+
+test('320 px, default: the list, the request waiting for the customer, and a new request', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openLauncher(page, '');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${directory}/narrow-default-list.png` });
+  const launcher = page.locator('tasuke-launcher');
+  await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
+  await expect(launcher.locator('[part~="letter"]')).toHaveCount(6);
+  await page.screenshot({ path: `${directory}/narrow-default-thread.png` });
+  await launcher.getByRole('button', { name: copy('launcher.back') }).click();
+  await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+  await launcher.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' }); // the topics have loaded
+  await launcher.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' })).selectOption({ label: 'Problema de inicio de sesión' });
+  await launcher.getByLabel(copy('newTicket.subject')).fill('No puedo entrar a la app con mi correo');
+  await page.screenshot({ path: `${directory}/narrow-default-new.png` });
+});
 
 test('desktop and phone, default: a new request with the path of its topic', async ({ page }) => {
   for (const [device, viewport] of Object.entries(viewports)) {

@@ -48,7 +48,8 @@ What the page must provide:
 
 The status label is fixed per status category (ADR-0043): Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto,
 Cerrado (English: Received, In progress, Waiting for your reply, On hold, Solved, Closed). It is neutral: the accent colour is
-kept for actions.
+kept for actions. «Esperamos tu respuesta», the one status that asks something of the customer, is inverted (surface text on ink);
+the others are outlined. A request in that status opens on its last letter, and the reply box stays at the foot of the panel.
 
 The standalone elements do not navigate by themselves: the host listens to their events and decides (for example, a
 `tasuke:ticket-selected` from the list sets `ticket-id` on a thread). The launcher does this wiring itself.
@@ -83,18 +84,20 @@ what the customer wrote or who they are.
 
 ### Custom properties
 
-Set them on the element or any ancestor. Each has a Tasuke default, so a page that sets nothing gets the Tasuke look.
+Set them on the element or any ancestor. The colours and the radius have a Tasuke default; the fonts default to the page's own,
+so a page that sets nothing gets the Tasuke colours in its own type.
 
 | Property | Default | Used for |
 |---|---|---|
 | `--tasuke-accent` | `#1e3a8a` | Everything that can be pressed: actions, links, focus. Never status. White text sits on it, so pick a colour with at least 4.5:1 against white. |
-| `--tasuke-font` | `'Zen Kaku Gothic New', system-ui, …` | Interface text. |
-| `--tasuke-font-heading` | `'M PLUS Rounded 1c', …` | Titles. |
+| `--tasuke-font` | the font of the page around the widget (inherited) | Interface text. |
+| `--tasuke-font-heading` | `--tasuke-font`, else the font of the page | Titles. |
 | `--tasuke-radius` | `10px` | Corners of controls and the panel. |
 | `--tasuke-ink` | `#111827` | Text. Muted text and lines are mixed from ink and surface. |
 | `--tasuke-surface` | `#ffffff` | Background. |
 
-The widget does not load the interface fonts: it uses the faces the page already has, by these names. The one exception is
+The widget loads no interface font and names none: unset, `--tasuke-font` leaves `font-family` to inherit from the page, also
+through the shadow root. Set it to a face the page already loads to use another. The one exception is
 the kanji of the solved seal (brand layer): one character of Klee One (SIL OFL 1.1) travels inside the bundle and is added to
 the page under the family name `Tasuke Seal`, which no page uses.
 

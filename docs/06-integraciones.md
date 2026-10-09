@@ -96,7 +96,8 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
   `tasuke:reply-sent`, con identificadores solamente (nunca el texto ni datos de la persona).
 - **Apariencia:** el producto la ajusta con seis variables CSS (`--tasuke-accent`, `--tasuke-font`,
   `--tasuke-font-heading`, `--tasuke-radius`, `--tasuke-ink`, `--tasuke-surface`) y con `::part`. Sin variables se ve con
-  los valores de Tasuke. La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
+  los colores y el radio de Tasuke y con la tipografía de la página que lo inserta: el widget no carga fuentes de interfaz,
+  así que sin `--tasuke-font` hereda la de la página (los títulos usan `--tasuke-font-heading`, si no `--tasuke-font`). La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
   `brand="off"`. Español por defecto, inglés con `lang="en"`.
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
   API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.

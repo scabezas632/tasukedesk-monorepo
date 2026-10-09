@@ -2,10 +2,12 @@ import { css } from 'lit';
 
 /**
  * The only place where the widget writes colours, fonts and radii. The host themes it through six public custom properties;
- * each has a Tasuke default as its `var()` fallback, so a page that sets nothing gets the Tasuke look (PRODUCT.md palette):
+ * the colours and the radius have a Tasuke default as their `var()` fallback (PRODUCT.md palette), the fonts the page's own:
  *
  * - `--tasuke-accent`: the colour of things that can be pressed (actions, links, focus). Never used for status.
- * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces.
+ * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces. Unset, the widget writes in the font of the page around it: the widget
+ *   loads no interface font, so it names none; a `var()` with nothing to resolve is invalid when computed, and `font-family` then inherits
+ *   through the shadow boundary. The heading face falls back to `--tasuke-font`.
  * - `--tasuke-radius`: corner radius of controls and the panel.
  * - `--tasuke-ink` / `--tasuke-surface`: text and background. Every other neutral is mixed from these two.
  *
@@ -17,8 +19,8 @@ export const theme = css`
     --_accent-ink: #ffffff;
     --_ink: var(--tasuke-ink, #111827);
     --_surface: var(--tasuke-surface, #ffffff);
-    --_font: var(--tasuke-font, 'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif);
-    --_font-heading: var(--tasuke-font-heading, 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif);
+    --_font: var(--tasuke-font);
+    --_font-heading: var(--tasuke-font-heading, var(--tasuke-font));
     --_radius: var(--tasuke-radius, 10px);
     --_radius-sm: min(var(--_radius), 6px);
 
@@ -188,7 +190,10 @@ export const theme = css`
     width: 6rem;
     height: auto;
   }
-  /* ADR-0043: the status label. Neutral: the accent is for actions; a closed request also differs by its dashed edge, not by colour alone. */
+  /*
+   * ADR-0043: the status label. Neutral: the accent is for actions; a closed request also differs by its dashed edge, not by colour alone. A long label wraps
+   * (reflow at 320 px and at 200% text, WCAG 1.4.10 and 1.4.4).
+   */
   .status {
     display: inline-flex;
     align-items: center;
@@ -201,7 +206,13 @@ export const theme = css`
     font-size: 0.75rem;
     font-weight: 700;
     line-height: 1.2;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+  }
+  /* The one status that asks something of the customer reads inverted: ink on surface turned around, so its contrast is the text's own, and still no accent. */
+  .status[data-category='WAITING_CUSTOMER'] {
+    border-color: var(--_ink);
+    background: var(--_ink);
+    color: var(--_surface);
   }
   .status[data-category='CLOSED'] {
     border-style: dashed;

@@ -24,10 +24,17 @@ describe('colours', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('give every public variable a Tasuke default', () => {
+  it('give every colour and the radius a Tasuke default', () => {
     const theme = readFileSync(join(src, THEME), 'utf8');
-    for (const variable of ['--tasuke-accent', '--tasuke-font', '--tasuke-font-heading', '--tasuke-radius', '--tasuke-ink', '--tasuke-surface']) {
+    for (const variable of ['--tasuke-accent', '--tasuke-radius', '--tasuke-ink', '--tasuke-surface']) {
       expect(theme, variable).toMatch(new RegExp(`var\\(${variable},\\s*[^)\\s]`));
     }
+  });
+
+  // The widget loads no interface font, so it names none: unset, the fonts are inherited from the page (test/layout.spec.ts proves it in a browser).
+  it('name no default font face', () => {
+    const theme = readFileSync(join(src, THEME), 'utf8');
+    expect(theme).toMatch(/--_font: var\(--tasuke-font\);/);
+    expect(theme).toMatch(/--_font-heading: var\(--tasuke-font-heading, var\(--tasuke-font\)\);/);
   });
 });

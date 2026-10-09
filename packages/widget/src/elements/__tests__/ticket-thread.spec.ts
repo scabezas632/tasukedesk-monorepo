@@ -9,6 +9,7 @@ beforeAll(() => {
 afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const reply = (element: TasukeTicketThread) => ({
@@ -34,6 +35,31 @@ describe('<tasuke-ticket-thread>', () => {
     expect(text(letters[1]?.querySelector('time'))).toBe('13 oct 2026, 11:02');
     expect(letters[1]?.querySelector('time')?.getAttribute('datetime')).toBe('2026-10-13T11:02:00.000Z');
     expect(letters[1]?.querySelector('[part~="letter-body"]')?.textContent).toBe('¿Qué versión tienes?\nLa ves en Perfil.');
+  });
+
+  it('opens a request that waits for the customer on its last letter, without taking focus', async () => {
+    const reveal = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'WAITING_CUSTOMER' })) });
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    const letters = [...shadow(element).querySelectorAll('[part~="letter"]')];
+    expect(reveal.mock.contexts).toEqual([letters.at(-1)]);
+    expect(reveal.mock.calls).toEqual([[{ block: 'start' }]]);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('leaves a request that does not wait for the customer at its start', async () => {
+    const reveal = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'OPEN' })) });
+    await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it('starts the reply box at two lines', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    expect(reply(element).box.getAttribute('rows')).toBe('2');
   });
 
   it('writes message bodies as text, never as markup', async () => {

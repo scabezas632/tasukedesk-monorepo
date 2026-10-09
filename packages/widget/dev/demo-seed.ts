@@ -57,6 +57,9 @@ export function seedDemo(fake: FakeApi): void {
       ['CUSTOMER', 'Al subir el libro de obra desde el celular la aplicación se queda cargando y después dice «No se pudo guardar».'],
       ['CUSTOMER', 'Desde el computador sí funciona. Pasa en la obra de Las Palmas y en la de Quilicura.'],
       ['SUPPORT', 'Gracias por el detalle. ¿Nos indicas qué versión de la aplicación tienes? La ves en Perfil › Acerca de.'],
+      ['CUSTOMER', 'Tengo la 4.12.0 en Android. En el iPhone de mi jefe de obra pasa lo mismo.'],
+      ['SUPPORT', 'Gracias. Vimos que el libro de obra de Las Palmas pesa más de 40 MB, sobre el límite de la aplicación. Estamos subiendo ese límite en la próxima versión.'],
+      ['SUPPORT', 'Mientras tanto, ¿puedes probar subiendo el libro en dos partes, separando los anexos de fotos? Cuéntanos si así se guarda.'],
     ],
   });
   fake.seed('demo-customer', {
