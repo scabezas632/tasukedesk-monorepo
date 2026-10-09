@@ -31,6 +31,7 @@
     "esbuild": "0.28.2",
     "happy-dom": "20.14.5",
     "jose": "catalog:",
+    "mongodb-memory-server": "^11.3.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

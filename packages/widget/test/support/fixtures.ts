@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test as base } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { translate } from '../../src/i18n/translate.ts';
+import { realStack } from './real-stack.ts';
 import type { Locale, MessageKey } from '../../src/i18n/messages.ts';
 
 /** Copy from the production catalog, so a change of wording does not break the tests (playwright skill). */
@@ -11,6 +12,10 @@ export interface HostOptions {
   readonly lang?: Locale;
   readonly brand?: 'off';
   readonly theme?: boolean;
+  /** `real`: the page talks to the real API of the stack (W5e), across origins; left out, to the fake of the host. */
+  readonly api?: 'real';
+  /** The product key for the real API; left out, the product the stack arranged. */
+  readonly product?: string;
 }
 
 export interface WidgetHost {
@@ -40,6 +45,10 @@ export const test = base.extend<{ host: WidgetHost }>({
         if (options.lang !== undefined) query.set('lang', options.lang);
         if (options.brand !== undefined) query.set('brand', options.brand);
         if (options.theme === true) query.set('theme', '1');
+        if (options.api === 'real') {
+          query.set('api', realStack().apiUrl);
+          query.set('product', options.product ?? realStack().productId);
+        }
         await page.goto(`/harness/launcher.html?${query.toString()}`);
         await expect(launcher.locator('[part~="launcher-button"]')).toBeVisible();
       },

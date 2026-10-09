@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test:e2e": {
+      // The browser tests start the API and the development identity provider from their builds over a throwaway MongoDB (test/support/stack.ts).
+      "dependsOn": ["$TURBO_EXTENDS$", "api#build", "dev-idp#build"],
+      "passThroughEnv": ["$TURBO_EXTENDS$", "E2E_MONGODB_URI", "E2E_VERBOSE", "MONGOMS_VERSION"]
+    }
+  }
+}

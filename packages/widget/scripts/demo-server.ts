@@ -9,5 +9,6 @@ const server = await startDevServer({
   port: Number(process.env['WIDGET_DEMO_PORT'] ?? 3523),
   api: target === undefined || target === '' ? { kind: 'fake', seed: true } : { kind: 'proxy', target },
   ...(process.env['WIDGET_PRODUCT_KEY'] ? { productKey: process.env['WIDGET_PRODUCT_KEY'] } : {}),
+  ...(process.env['WIDGET_DEMO_SIGNING_KEY'] ? { signingKeyPem: process.env['WIDGET_DEMO_SIGNING_KEY'] } : {}),
 });
 console.log(`Widget demo host: ${server.url} (${target ? `API proxied to ${target}` : 'fake API'}, product key ${server.productKey})`);

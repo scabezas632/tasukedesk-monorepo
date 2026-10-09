@@ -1,14 +1,15 @@
 // The development host of the widget: serves the demo page (a FICTIONAL product, clearly marked) and the built bundle, mints
 // customer tokens the way a product backend would, and answers `/v1/...` either with the in-memory fake (default) or by
 // proxying to a running Tasuke Desk API on the same origin. DEVELOPMENT AND TESTS ONLY; never shipped.
-import { randomUUID } from 'node:crypto';
+import { createPublicKey, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import { exportJWK, generateKeyPair, importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
+import type { CryptoKey } from 'jose';
 import { FakeApi } from './fake-api.ts';
 import { seedDemo } from './demo-seed.ts';
 
@@ -21,6 +22,11 @@ export interface DevServerOptions {
   readonly api: DevApi;
   /** The product key the demo page uses and the fake accepts. */
   readonly productKey?: string;
+  /**
+   * The Ed25519 private key (PKCS#8 PEM) the host signs customer tokens with. Left out, a new one for each start. The browser tests pass theirs, so the real API they
+   * configure (a product's public key, ADR-0023, ADR-0044) verifies the tokens of this host.
+   */
+  readonly signingKeyPem?: string;
 }
 
 export interface DevServer {
@@ -83,11 +89,17 @@ function proxy(request: IncomingMessage, response: ServerResponse, target: strin
   request.pipe(forwarded);
 }
 
+async function keyPairOf(pem: string): Promise<{ privateKey: CryptoKey; publicKey: CryptoKey }> {
+  const publicPem = createPublicKey(pem).export({ type: 'spki', format: 'pem' }).toString();
+  return { privateKey: await importPKCS8(pem, 'EdDSA'), publicKey: await importSPKI(publicPem, 'EdDSA') };
+}
+
 export async function startDevServer(options: DevServerOptions): Promise<DevServer> {
   const host = options.host ?? '127.0.0.1';
   const productKey = options.productKey ?? 'demo-product';
   // The demo product's signing key: a product backend would hold it; the widget never sees it.
-  const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519' });
+  const { privateKey, publicKey } =
+    options.signingKeyPem === undefined ? await generateKeyPair('EdDSA', { crv: 'Ed25519' }) : await keyPairOf(options.signingKeyPem);
   const jwk = { ...(await exportJWK(publicKey)), kid: 'demo-key', alg: 'EdDSA', use: 'sig' };
   let origin = '';
   const issuer = () => `${origin}/demo`;

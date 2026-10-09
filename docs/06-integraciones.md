@@ -96,9 +96,9 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
   `--tasuke-font-heading`, `--tasuke-radius`, `--tasuke-ink`, `--tasuke-surface`) y con `::part`. Sin variables se ve con
   los valores de Tasuke. La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
   `brand="off"`. Español por defecto, inglés con `lang="en"`.
-- **Pendiente:** la API todavía no responde a llamadas del navegador desde otro origen (CORS), así que hoy el widget
-  necesita que la API se sirva bajo el mismo dominio del producto. Tampoco hay todavía selector de tema (ADR-0042) ni
-  adjuntos.
+- **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
+  API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.
+- **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y los adjuntos.
 
 ## API externa
 

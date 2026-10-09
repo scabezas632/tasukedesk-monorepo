@@ -29,8 +29,8 @@ the same attributes and property.
 
 What the page must provide:
 
-- **`api-url`**: the Tasuke Desk API. The browser calls it directly, so the API must accept the host's origin (see
-  [Limits](#limits)).
+- **`api-url`**: the Tasuke Desk API. The browser calls it directly, so the product must list the host page's origin in
+  its allowed origins (ADR-0044), set by its administrator in the panel.
 - **`product-key`**: the product the customer writes to. Its configured customer identity verifies the token.
 - **`getToken`** (property, a function): returns a JWT the product signed for the user, audience `tasuke-contact`, a few
   minutes long (ADR-0023). The widget asks for one on first use, again shortly before it expires, and again with
@@ -113,11 +113,12 @@ custom properties are inherited by them.
 
 ## Limits
 
-- **The API must accept browser calls from the host's origin.** Today it sends no CORS headers, so a host on another
-  origin cannot call it. Until it does, serve the API under the host's origin (a reverse proxy on the same domain).
-- A product's customer identity needs a public `https` key set URL (ADR-0032).
-- Not yet: the status of each request and the customer's subject (ADR-0043), the topic selector (ADR-0042), the solved
-  seal, attachments.
+- **Allowed origins (ADR-0044).** The API answers CORS on the customer routes only for the origins the product lists. A
+  page on any other origin gets no answer it can read (the widget says to check the connection), and a request from an
+  origin of another product is refused (403 `ORIGIN_NOT_ALLOWED`).
+- **Keys.** A product verifies the tokens with its key set URL (public `https`) or with public keys configured in the panel
+  (ADR-0023, ADR-0044), which suits a local or test environment.
+- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attachments.
 
 ## Development
 
@@ -129,10 +130,15 @@ corepack pnpm turbo run test:e2e --filter=@tasuke/widget   # browser tests (Play
 
 The demo page (`demo/`) is a fictional product. By default the development server (`dev/`) answers `/v1` with an
 in-memory fake of the customer calls and mints demo tokens; `?customer=`, `?lang=en`, `?brand=off` and `?theme=cargo`
-change what it shows. `TASUKE_API_URL=http://127.0.0.1:3000` proxies `/v1` to a running API on the same origin instead,
-which works once that API has a product whose customer identity verifies the demo tokens.
+change what it shows. `TASUKE_API_URL=http://127.0.0.1:3000` proxies `/v1` to a running API on the same origin instead;
+`WIDGET_DEMO_SIGNING_KEY` (an Ed25519 PKCS#8 PEM) fixes the key the demo tokens are signed with, so a product configured
+with its public key verifies them.
 
-Browser tests run on Chromium (`playwright install chromium`); `WIDGET_ALL_BROWSERS=1` adds Firefox and WebKit.
+Browser tests run on Chromium (`playwright install chromium`); `WIDGET_ALL_BROWSERS=1` adds Firefox and WebKit. Their
+global setup starts the real stack (MongoDB, the API and the development identity provider, from their builds) and
+arranges a product that verifies the host's tokens with a configured public key and allows the host's origin, so
+`test/real-api.spec.ts` runs the main flow across origins against the real API. What the API cannot do yet stays on the
+fake: Support's replies, a follow-up of a closed request, a revoked token, and the layout and styling checks.
 `E2E_SCREENSHOTS=1` writes review pictures to `.impeccable/review/` (or `WIDGET_SHOTS_DIR`).
 
 The fake, the demo page and the tests never ship: the package publishes `dist/` only. The shipped code imports `lit`,

@@ -43,8 +43,9 @@
       }
       if (params.get('theme') === '1') document.documentElement.classList.add('themed');
       const launcher = document.getElementById('launcher');
-      launcher.setAttribute('api-url', location.origin);
-      launcher.setAttribute('product-key', 'demo-product');
+      // ?api= and ?product=: the real API on its own origin (W5e); left out, the fake of this host, on the same origin.
+      launcher.setAttribute('api-url', params.get('api') ?? location.origin);
+      launcher.setAttribute('product-key', params.get('product') ?? 'demo-product');
       if (params.has('lang')) launcher.setAttribute('lang', params.get('lang'));
       if (params.has('brand')) launcher.setAttribute('brand', params.get('brand'));
       launcher.getToken = async ({ forceRefresh }) => {
