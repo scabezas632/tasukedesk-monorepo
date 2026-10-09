@@ -294,3 +294,31 @@ test.describe('screenshots of a discarded ticket and of the narrowest screens', 
     });
   });
 });
+
+test.describe('screenshots of the key moments of Tasu', () => {
+  test('the login page, the empty inbox, no results and an unreachable list, on a desktop and on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: message('auth.login.title') })).toBeVisible();
+    await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+    await page.screenshot({ path: `${directory}login.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${directory}login-mobile.png`, fullPage: true });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await expect(page.getByText(message('inbox.empty.inbox.title'))).toBeVisible();
+    await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+    await page.screenshot({ path: `${directory}inbox-empty.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${directory}inbox-empty-mobile.png`, fullPage: true });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route('**/api/tickets?*', (route) => route.abort());
+    await page.reload();
+    await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-fixing.webp');
+    await page.screenshot({ path: `${directory}inbox-error.png` });
+  });
+});

@@ -210,8 +210,11 @@ const { t } = useI18n();
     grid-area: company;
   }
 
-  .inbox :deep(.row > td.row__company)::before {
-    content: '· ';
+  /* On a phone the contact and the company share one line: neither wraps, the company gives way. */
+  .inbox :deep(.row__company span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .inbox :deep(.row > td.row__assignee) {

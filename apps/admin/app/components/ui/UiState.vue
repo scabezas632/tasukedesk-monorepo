@@ -17,7 +17,7 @@ const message = computed(() => (props.kind === 'error' ? t(problemMessageKey(pro
 <template>
   <div
     class="state"
-    :class="`state--${kind}`"
+    :class="[`state--${kind}`, { 'state--pose': pose }]"
     :role="kind === 'error' ? 'alert' : kind === 'loading' ? 'status' : undefined"
     :aria-busy="kind === 'loading' ? 'true' : undefined"
   >
@@ -76,6 +76,11 @@ const message = computed(() => (props.kind === 'error' ? t(problemMessageKey(pro
   background: var(--hatch), var(--blocked-bg);
   border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-md);
+}
+
+/* With Tasu beside it the error is a white card with the dashed edge: the hatch would run behind the mascot. The words and the edge still say it is not a normal state. */
+.state--error.state--pose {
+  background: var(--color-surface);
 }
 
 .state--error .state__text {

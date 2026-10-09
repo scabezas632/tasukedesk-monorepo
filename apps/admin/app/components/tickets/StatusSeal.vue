@@ -105,6 +105,15 @@ watch(
   transform: rotate(var(--seal-tilt));
 }
 
+/* In a row the seal is small: a single ring and a wash leave the kanji room to be read. */
+.seal--row .seal__stamp {
+  box-shadow: none;
+}
+
+.seal--row .seal__kanji {
+  font-size: calc(var(--seal-diameter) * 0.62);
+}
+
 .seal--large .seal__stamp {
   border-width: 3px;
   box-shadow: inset 0 0 0 3px var(--color-surface), inset 0 0 0 4.5px var(--seal-color);
