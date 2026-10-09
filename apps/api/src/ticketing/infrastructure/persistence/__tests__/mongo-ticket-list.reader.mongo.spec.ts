@@ -391,5 +391,43 @@ describe('MongoTicketListReader', () => {
       expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin', 'pii.excerpt', 'pii.originalSubject', 'statusCategory']); // ADR-0043, never `pii.subject`
       expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|statusId|messageCount`));
     });
+
+    // ADR-0043: the customer sees a status category, never a status. A ticket written before it, or bent by hand, has no category to show, so it is
+    // left out of the list rather than shown with an invented one.
+    it('leaves out a ticket whose status category is missing or is not a string', async () => {
+      await reset();
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      for (const sequence of [1, 2, 3])
+        expectOk(
+          await repository.save(
+            expectOk(
+              Ticket.open(
+                {
+                  number: expectOk(TicketNumber.of('IBU', sequence)),
+                  productId: PRODUCT_A,
+                  ownerTeamId: TEAM_1,
+                  statusId: STATUS_NEW,
+                  workflowVersion: 1,
+                  source: 'API',
+                  contactId: CONTACT_ID,
+                  contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+                  firstMessageId: ctx.nextId(),
+                  firstMessageBody: `Request ${sequence}`,
+                },
+                ctx,
+              ),
+            ),
+          ),
+        );
+      const [kept, missing, notString] = await tickets.collection.find({}, { projection: { _id: 1 } }).sort({ createdAt: 1, _id: 1 }).toArray();
+      expect([kept, missing, notString].every((doc) => doc !== undefined)).toBe(true);
+      await tickets.collection.updateOne({ _id: missing!._id }, { $unset: { statusCategory: '' } });
+      await tickets.collection.updateOne({ _id: notString!._id }, { $set: { statusCategory: 3 } });
+
+      const rows = await reader.pageOfContact({ contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 });
+
+      expect(rows).toHaveLength(1);
+      expect(JSON.stringify(rows)).toContain('Request 1');
+    });
   });
 });
