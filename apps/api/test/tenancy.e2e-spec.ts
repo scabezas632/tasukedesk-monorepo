@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TENANT_ID } from '../src/shared/infrastructure/tenancy/default-tenant.js';
+import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../src/shared/infrastructure/tenancy/default-tenant.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -21,6 +21,13 @@ describe('the default tenant through the app (single mode)', () => {
     const tenant = (doc: Record<string, unknown>): string => fromBinary(doc['tenantId'] as Binary);
     return { outbox: rows.map(tenant), audit: entries.map(tenant) };
   };
+
+  it('exists from the boot: the seeder created its tenants row, active and in the shared location', async () => {
+    const rows = await w.connection.collection('tenants').find({}).toArray();
+    expect(rows.map((row) => ({ id: fromBinary(row._id as unknown as Binary), slug: row['slug'] as unknown, status: row['status'] as unknown, location: row['location'] as unknown }))).toEqual([
+      { id: DEFAULT_TENANT_ID, slug: DEFAULT_TENANT_SLUG, status: 'ACTIVE', location: { kind: 'SHARED' } },
+    ]);
+  });
 
   it('stamps it for a customer (ContactAuthGuard): the ticket they open is recorded in it', async () => {
     const { id } = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string };

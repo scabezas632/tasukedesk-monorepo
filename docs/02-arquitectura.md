@@ -116,6 +116,32 @@ que no contienen datos personales (regla de oro 7). Detalle en
   Fase 1; por eso Mongo corre siempre como réplica set (desarrollo, CI y producción; ADR-0021,
   ADR-0022). Los eventos no se borran al publicarse.
 
+## Organizaciones (tenant)
+
+La organización (`Tenant` en el código, ADR-0030) es el límite de aislamiento por encima del producto. Esta primera etapa
+agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar el comportamiento ni la API:
+
+- **Actor, contexto y eventos.** Todo `ActorRef` (también `SYSTEM`) lleva su `tenantId`. El `DomainContext` lo toma del
+  actor, y cada evento de dominio, cada fila de `outbox`, cada sobre que reciben los manejadores y cada entrada de
+  `audit_entries` lo guarda como metadato, nunca dentro del contrato del payload. El outbox rechaza un evento sin tenant y
+  trata una fila guardada sin tenant como envenenada (falla sin reintentos).
+- **`TenantContext`.** El tenant del trabajo en curso, disponible solo para la infraestructura (AsyncLocalStorage). Un
+  middleware abre un contenedor vacío en cada petición; el guard que autentica a quien llama (agente, clave de API,
+  cliente, y el guard que elige entre agente y cliente) lo completa una sola vez y pone el mismo tenant en el actor. Las
+  rutas de sesión e intercambio de tokens, que no tienen guard, lo completan en el controlador. Lo que no es una petición
+  corre dentro de un tenant conocido: el despachador ejecuta cada manejador en el tenant de la fila que entrega, y los
+  seeders y las pruebas usan `run(tenantId, ...)`. Falla cerrado: leer sin tenant, completarlo fuera de una petición o con
+  otro tenant lanza un error; nunca se usa un tenant por defecto de forma implícita.
+- **Modo y tenant por defecto.** `TENANCY_MODE` (opcional, hoy solo `single`, el valor por defecto) define cómo una
+  petición encuentra su tenant. En modo `single`, el de la instalación propia, toda petición pertenece al tenant por
+  defecto, de id fijo y oculto en la interfaz; la configuración actual sigue sirviendo sin cambios. Un valor desconocido
+  impide arrancar.
+- **Contexto `tenancy`.** El agregado `Tenant` (id, `slug`, estado `ACTIVE`/`SUSPENDED` y ubicación, hoy siempre las
+  colecciones compartidas) vive en la colección `tenants`, que no pertenece a ningún tenant. El `slug` es una etiqueta DNS
+  en minúsculas, única (índice único) y fuera de la lista de subdominios reservados (ADR-0030 §7). Al arrancar, un seeder
+  crea el tenant por defecto si no existe; el seeder del primer administrador lo espera antes de crear al administrador,
+  así un administrador nunca existe sin su organización.
+
 ## Mensajería (RabbitMQ)
 
 RabbitMQ es el broker estándar de la empresa. Llega en la Fase 2: hasta entonces un despachador

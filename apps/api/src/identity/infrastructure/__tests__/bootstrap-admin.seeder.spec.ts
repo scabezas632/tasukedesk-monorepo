@@ -12,7 +12,10 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 const CONFIG = { provider: 'google', subject: 'subject-secret-1', displayName: 'Root Admin Person', email: 'root.person@example.test' } as const;
 
 const tenants = new TenantContext();
-const seeder = (config: typeof CONFIG | undefined, bootstrap: BootstrapRunner): BootstrapAdminSeeder => new BootstrapAdminSeeder(config, bootstrap, tenants, TEST_TENANT_ID);
+/** Records when the default tenant was seeded, next to the bootstrap calls. */
+const trace: string[] = [];
+const defaultTenant = { seed: (): Promise<void> => Promise.resolve(void trace.push('default tenant')) };
+const seeder = (config: typeof CONFIG | undefined, bootstrap: BootstrapRunner, tenant = defaultTenant): BootstrapAdminSeeder => new BootstrapAdminSeeder(config, bootstrap, tenants, TEST_TENANT_ID, tenant);
 
 class FakeBootstrap {
   readonly calls: BootstrapPlatformAdminCommand[] = [];
@@ -20,6 +23,7 @@ class FakeBootstrap {
   constructor(private readonly result: Result<BootstrapOutcome, InvalidAgentDataError>) {}
   execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, InvalidAgentDataError>> {
     this.calls.push(command);
+    trace.push('bootstrap');
     this.tenantsInContext.push(tenants.current());
     return Promise.resolve(this.result);
   }
@@ -29,6 +33,7 @@ describe('BootstrapAdminSeeder', () => {
   let lines: string[];
   beforeEach(() => {
     lines = [];
+    trace.length = 0;
     const record = (message: unknown): void => void lines.push(String(message));
     vi.spyOn(Logger.prototype, 'log').mockImplementation(record);
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(record);
@@ -49,6 +54,19 @@ describe('BootstrapAdminSeeder', () => {
     const bootstrap = new FakeBootstrap(Ok({ kind: 'CREATED', agentId: 'agent-1' }));
     await seeder(CONFIG, bootstrap).onApplicationBootstrap();
     expect(bootstrap.calls).toEqual([{ ...CONFIG, tenantId: TEST_TENANT_ID }]);
+  });
+
+  // ADR-0030: the first admin belongs to the default tenant, so the tenant exists before it.
+  it('seeds the default tenant before the first admin', async () => {
+    await seeder(CONFIG, new FakeBootstrap(Ok({ kind: 'CREATED', agentId: 'agent-1' }))).onApplicationBootstrap();
+    expect(trace).toEqual(['default tenant', 'bootstrap']);
+  });
+
+  it('never bootstraps an admin when the default tenant could not be seeded', async () => {
+    const bootstrap = new FakeBootstrap(Ok({ kind: 'CREATED', agentId: 'agent-1' }));
+    const failing = { seed: () => Promise.reject(new Error('default tenant failed')) };
+    await expect(seeder(CONFIG, bootstrap, failing).onApplicationBootstrap()).rejects.toThrow('default tenant failed');
+    expect(bootstrap.calls).toEqual([]);
   });
 
   it('runs it as the system of its tenant, inside that tenant (ADR-0030): a seeder is not a request', async () => {

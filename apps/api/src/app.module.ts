@@ -20,6 +20,7 @@ import { ContactsHttpModule } from './contacts/contacts-http.module.js';
 import { ProductsHttpModule } from './products/products-http.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
+import { TenancyModule } from './tenancy/tenancy.module.js';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { TicketingModule } from './ticketing/ticketing.module.js';
     MongoModule,
     EventingModule,
     AuditModule,
+    TenancyModule,
     IdentityModule,
     ProductsModule,
     ProductsHttpModule,

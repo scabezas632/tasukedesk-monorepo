@@ -8,6 +8,11 @@ import type { TenantContext } from '../../shared/infrastructure/tenancy/tenant-c
 /** What the operator configures (`BOOTSTRAP_ADMIN_*`): the command without its tenant, which the seeder adds. */
 export type BootstrapAdminConfig = Omit<BootstrapPlatformAdminCommand, 'tenantId'>;
 
+/** The seeding of the tenant the admin belongs to (the tenancy context's seeder), awaited before anything else. */
+export interface TenantSeeding {
+  seed(): Promise<void>;
+}
+
 export interface BootstrapRunner {
   execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>>;
 }
@@ -16,7 +21,7 @@ export interface BootstrapRunner {
  * Runs the first-admin bootstrap once the app is fully initialised (Mongo connected). A failure fails the boot:
  * a deployment configured to have an admin must not come up silently without one. Logs hold the outcome and the
  * agent id only (golden rule 7): never the subject, name or e-mail. It runs as the system of its tenant and inside it (ADR-0030): a seeder is not a
- * request, so no guard stamps a tenant for it.
+ * request, so no guard stamps a tenant for it. The tenant is seeded first: an admin never exists without the organization it belongs to.
  */
 export class BootstrapAdminSeeder implements OnApplicationBootstrap {
   private readonly logger = new Logger(BootstrapAdminSeeder.name);
@@ -26,9 +31,11 @@ export class BootstrapAdminSeeder implements OnApplicationBootstrap {
     private readonly bootstrap: BootstrapRunner,
     private readonly tenants: TenantContext,
     private readonly tenantId: TenantId,
+    private readonly tenant: TenantSeeding,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    await this.tenant.seed();
     const config = this.config;
     if (config === undefined) return;
     const result = await this.tenants.run(this.tenantId, () => this.bootstrap.execute({ ...config, tenantId: this.tenantId }));

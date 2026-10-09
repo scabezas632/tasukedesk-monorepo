@@ -1,0 +1,44 @@
+import type { Model } from 'mongoose';
+import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { TenantSlugTakenError } from '../../domain/tenant.errors.js';
+import { Tenant } from '../../domain/tenant.js';
+import type { TenantStatus } from '../../domain/tenant.js';
+import type { TenantRepository } from '../../domain/tenant.repository.js';
+import type { TenantDoc } from './tenant.schema.js';
+
+const toDomain = (doc: TenantDoc): Tenant =>
+  Tenant.fromSnapshot({ id: TenantId(fromBinary(doc._id)), version: doc.version, slug: doc.slug, status: doc.status as TenantStatus, location: { kind: doc.location.kind } });
+
+export class MongoTenantRepository implements TenantRepository {
+  constructor(
+    private readonly model: Model<TenantDoc>,
+    private readonly writer: AggregateWriter,
+  ) {}
+
+  async findById(id: TenantId): Promise<Option<Tenant>> {
+    const doc = await this.model.findById(toBinary(id)).lean<TenantDoc>().exec();
+    return doc === null ? None : Some(toDomain(doc));
+  }
+
+  async findBySlug(slug: string): Promise<Option<Tenant>> {
+    const doc = await this.model.findOne({ slug }).lean<TenantDoc>().exec();
+    return doc === null ? None : Some(toDomain(doc));
+  }
+
+  async save(tenant: Tenant): Promise<Result<void, ConcurrencyError | TenantSlugTakenError>> {
+    const s = tenant.toSnapshot();
+    try {
+      // No events: the writer still owns the version and the conditional write.
+      return await this.writer.saveAggregate(this.model, tenant, { aggregateType: 'Tenant', document: { _id: toBinary(s.id), slug: s.slug, status: s.status, location: { kind: s.location.kind } } });
+    } catch (error) {
+      if (isDuplicateKeyOn(error, 'slug')) return Err(new TenantSlugTakenError());
+      throw error;
+    }
+  }
+}

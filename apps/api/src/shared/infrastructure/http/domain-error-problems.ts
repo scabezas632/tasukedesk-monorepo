@@ -1,4 +1,5 @@
 import { ConcurrencyError } from '../../kernel/domain-error.js';
+import { InvalidTenantDataError, TenantSlugTakenError } from '../../../tenancy/domain/tenant.errors.js';
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
 import {
@@ -138,6 +139,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidCustomerIdentityError, 422, 'Invalid customer identity'],
   [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],
+  // ADR-0030: only the seeder of the default tenant creates tenants today; the operator API will answer these.
+  [InvalidTenantDataError, 422, 'Invalid tenant data'],
+  [TenantSlugTakenError, 409, 'Tenant slug taken'],
   [TeamNotFoundError, 404, 'Team not found'],
   [InvalidTeamDataError, 422, 'Invalid team data'],
   [HelpDeskAlreadyExistsError, 409, 'Help desk already exists'],

@@ -61,6 +61,8 @@ import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
+import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
@@ -111,7 +113,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -184,8 +186,10 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     },
     {
       provide: BootstrapAdminSeeder,
-      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapPlatformAdmin, tenants: TenantContext) => new BootstrapAdminSeeder(config.admin, bootstrap, tenants, DEFAULT_TENANT_ID),
-      inject: [bootstrapAdminConfig.KEY, BootstrapPlatformAdmin, TENANT_CONTEXT],
+      // The first admin belongs to the default tenant (ADR-0030): the seeder awaits the tenant's seeding first.
+      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapPlatformAdmin, tenants: TenantContext, defaultTenant: DefaultTenantSeeder) =>
+        new BootstrapAdminSeeder(config.admin, bootstrap, tenants, DEFAULT_TENANT_ID, defaultTenant),
+      inject: [bootstrapAdminConfig.KEY, BootstrapPlatformAdmin, TENANT_CONTEXT, DefaultTenantSeeder],
     },
     {
       provide: AGENT_TOKENS,
