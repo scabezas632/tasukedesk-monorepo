@@ -55,6 +55,17 @@ instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-
 - Mecanismo de migraciones de datos antes del primer despliegue: hasta la Fase 1 no hay entornos con
   datos, por lo que los cambios de esquema (por ejemplo, `statusCategory` en el ticket y el rol `REOPEN`
   del catálogo de estados) se hicieron sin migración.
+- Organizaciones ([ADR-0030](adr/0030-workspace-multi-tenant.md)): `tenantId` en todo el modelo, directorio
+  global, administrador de la organización, proveedores de identidad y subdominio por organización. Al crear
+  un producto se siembra su equipo «Mesa de ayuda» (nivel 1) y quien lo crea queda como agente de ese equipo
+  y `PRODUCT_ADMIN`, salvo que lo desmarque (decisión del dueño del producto, 2026-10-09).
+- Invitar personas a la organización y a la mesa de ayuda (decisión del dueño del producto, 2026-10-09;
+  requiere un ADR propio): después de crear un producto, un paso que se puede omitir ofrece agregar agentes
+  que ya están en la organización o invitar por correo con un **enlace de invitación** de un solo uso y con
+  vencimiento, que el administrador comparte por el medio que quiera. La persona entra por el subdominio de la
+  organización con su proveedor de identidad y, si el correo verificado coincide con el de la invitación,
+  queda como agente y miembro del equipo. Cuando exista el correo saliente, el enlace se envía solo. El paso
+  se puede retomar desde la configuración del equipo.
 
 ## Fase 3 — Derivaciones
 - Agregado `Escalation` (con instantánea del nivel): derivar, tomar, solicitar información, resolver, redirigir,
