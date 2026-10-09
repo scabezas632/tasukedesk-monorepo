@@ -342,6 +342,17 @@ test.describe('screenshots of the key moments of Tasu', () => {
     await page.route('**/api/tickets?*', (route) => route.abort());
     await page.reload();
     await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-fixing.webp');
+    await expect.poll(() => page.locator('[data-part="tasu"]').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     await page.screenshot({ path: `${directory}inbox-error.png` });
+  });
+
+  test('a long company on a phone', async ({ page }) => {
+    mkdirSync(directory, { recursive: true });
+    const world = await seedWorkspace({ companyName: `Construcciones y Servicios Industriales ${Date.now().toString(36)}` });
+    await world.openTicket({ body: 'No puedo iniciar sesión desde ayer.', subject: 'Sin acceso' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, world.agent);
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(1);
+    await page.screenshot({ path: `${directory}inbox-mobile-long-company.png` });
   });
 });

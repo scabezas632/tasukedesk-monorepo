@@ -1,9 +1,19 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLookup } from '../../../utils/directory';
 import type { TicketListItem } from '@tasuke/sdk';
 import TicketRow from '../TicketRow.vue';
+
+// The dates of a row are written in the browser's time zone. The spec pins one, so it reads the same on a runner anywhere in the world.
+const zone = process.env.TZ;
+beforeAll(() => {
+  process.env.TZ = 'UTC';
+});
+afterAll(() => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 const lookup = createLookup({
@@ -72,6 +82,7 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
     expect(wrapper.get('.row__seal [data-part="status"]').text()).toBe('En progreso');
     expect(wrapper.get('.row__seal .seal__kanji').text()).toBe('進');
+    expect(wrapper.get('.row__seal [data-part="category"]').text()).toBe(', categoría Abierto'); // visually hidden: the row stays one line
   });
 
   // The status is read on every row without opening it: its word is text for a screen reader, the kanji is decoration.
@@ -150,7 +161,7 @@ describe('a row of the inbox', () => {
     expect(wrapper.find('[data-part="reason"]').exists()).toBe(false);
     // The deadline is short and sits beside the stamp, not under the assignee; the whole sentence is its title.
     const deadline = wrapper.get('.row__seal [data-part="deadline"]');
-    expect(deadline.text()).toMatch(/^hasta (31 oct|1 nov)$/); // the browser's time zone may move the day
+    expect(deadline.text()).toBe('hasta 31 oct');
     expect(deadline.attributes('title')).toContain('Se puede restaurar hasta el');
     expect(wrapper.find('.row__assignee [data-part="deadline"]').exists()).toBe(false);
     expect(wrapper.get('.row__assignee [data-part="assignee"]').text()).toBe('Ada Agent');

@@ -221,6 +221,9 @@
       "unlinkOnlyThis": "Removing the company changes this ticket only; the others keep theirs.",
       "countFailed": "Could not check whether the person has more open tickets. You can still save: only this ticket will change.",
       "submit": "Save"
+    },
+    "seal": {
+      "category": "category {category}"
     }
   },
   "common": {

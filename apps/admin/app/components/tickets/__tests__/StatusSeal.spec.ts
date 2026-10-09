@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import StatusSeal from '../StatusSeal.vue';
 
 const seal = (props: Record<string, unknown> = {}) => mount(StatusSeal, { props: { category: 'OPEN', name: 'En progreso', ...props } });
@@ -34,5 +34,40 @@ describe('the status seal', () => {
     expect(wrapper.get('[data-part="seal"]').classes()).toContain('seal__stamp--press');
     await wrapper.get('[data-part="seal"]').trigger('animationend');
     expect(wrapper.get('[data-part="seal"]').classes()).not.toContain('seal__stamp--press');
+  });
+
+  // The kanji is decoration and a title is not read by touch or by every screen reader: the category is text.
+  it('says the category in words when the status is not called like it, without making the word longer', () => {
+    const wrapper = seal({ category: 'ON_HOLD', name: 'En revisión interna' });
+    expect(wrapper.get('[data-part="status"]').text()).toBe('En revisión interna');
+    const category = wrapper.get('[data-part="category"]');
+    expect(category.classes()).toContain('sr-only');
+    expect(category.text()).toBe(', categoría En pausa');
+  });
+
+  it('says the category once when the status is called like it', () => {
+    expect(seal({ category: 'OPEN', name: 'Abierto' }).find('[data-part="category"]').exists()).toBe(false);
+  });
+
+  it('shows the category in sight beside the big hanko when asked', () => {
+    const wrapper = seal({ category: 'ON_HOLD', name: 'En revisión interna', size: 'large', word: 'below', showCategory: true });
+    expect(wrapper.get('[data-part="category"]').classes()).not.toContain('sr-only');
+    expect(wrapper.get('[data-part="category"]').text()).toBe('En pausa');
+  });
+
+  describe('under prefers-reduced-motion', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    afterEach(() => {
+      if (original === undefined) Reflect.deleteProperty(window, 'matchMedia');
+      else Object.defineProperty(window, 'matchMedia', original);
+    });
+
+    it('is never stamped again: no press class, so nothing moves', async () => {
+      window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+      const wrapper = seal();
+      await wrapper.setProps({ category: 'SOLVED', name: 'Resuelto' });
+      await flushPromises();
+      expect(wrapper.get('[data-part="seal"]').classes()).not.toContain('seal__stamp--press');
+    });
   });
 });

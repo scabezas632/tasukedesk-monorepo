@@ -7,7 +7,6 @@
   table-layout: fixed; /* the same columns in every table of a screen, so the eye keeps its place from one category to the next */
   border-collapse: separate;
   border-spacing: 0;
-  overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
@@ -24,6 +23,23 @@
   color: var(--color-ink-muted);
   background: var(--color-surface-sunken);
   border-bottom: 1px solid var(--color-line);
+}
+
+/* Rounded corners without clipping: the table does not hide its overflow (a menu that opens from a row, a focus ring on an edge cell and a popover must stay whole), so the four corner cells round their own backgrounds. */
+.cfg-table thead tr:first-child th:first-child {
+  border-start-start-radius: var(--radius-md);
+}
+
+.cfg-table thead tr:first-child th:last-child {
+  border-start-end-radius: var(--radius-md);
+}
+
+.cfg-table tbody tr:last-child td:first-child {
+  border-end-start-radius: var(--radius-md);
+}
+
+.cfg-table tbody tr:last-child td:last-child {
+  border-end-end-radius: var(--radius-md);
 }
 
 .cfg-table td {

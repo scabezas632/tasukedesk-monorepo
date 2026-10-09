@@ -221,6 +221,9 @@
       "unlinkOnlyThis": "Al quitar la empresa solo cambia este ticket; los demás conservan la suya.",
       "countFailed": "No se pudo comprobar si la persona tiene más tickets abiertos. Puedes guardar igualmente: solo cambiará este ticket.",
       "submit": "Guardar"
+    },
+    "seal": {
+      "category": "categoría {category}"
     }
   },
   "common": {

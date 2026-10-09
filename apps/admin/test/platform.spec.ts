@@ -118,6 +118,18 @@ test.describe('the administration of the platform', () => {
       await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name }) })).toBeVisible(); // the safe actions are in the row
       await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) })).toBeHidden(); // deactivating is not
       await agentRow(page, name).getByText(message('platform.agents.moreActions')).click();
+      // A table must not clip what opens from its rows: no ancestor that hides its overflow may cut the item (a toast over it is not a clip).
+      const item = agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) });
+      await expect(item).toBeVisible();
+      expect(await item.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
+          if (getComputedStyle(parent).overflow === 'visible') continue;
+          const clip = parent.getBoundingClientRect();
+          if (box.top < clip.top - 0.5 || box.bottom > clip.bottom + 0.5 || box.left < clip.left - 0.5 || box.right > clip.right + 0.5) return false;
+        }
+        return true;
+      }), 'the menu of a row is not clipped by the table').toBe(true);
       await agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) }).click();
       await expect(dialog(page)).toContainText(message('platform.agents.deactivateText'));
       await dialog(page).getByRole('button', { name: message('platform.agents.deactivateSubmit') }).click();

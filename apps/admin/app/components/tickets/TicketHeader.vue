@@ -211,6 +211,7 @@ defineExpose({ settle });
       :title="categoryText"
       size="large"
       word="below"
+      show-category
     />
   </header>
 </template>

@@ -94,6 +94,7 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('.head__seal.seal--large .seal__kanji').text()).toBe('進');
     expect(wrapper.get('.head__seal [data-part="status"]').text()).toBe('En progreso');
     expect(wrapper.get('.head__seal').attributes('title')).toBe('Abierto');
+    expect(wrapper.get('.head__seal [data-part="category"]').text()).toBe('Abierto'); // in sight, for touch and for screen readers: the status is not called like its category
     expect(wrapper.get('.head__seal [data-part="seal"]').attributes('aria-hidden')).toBe('true');
   });
 

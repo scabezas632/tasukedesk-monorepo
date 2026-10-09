@@ -77,6 +77,27 @@ test.describe('the inbox', () => {
     }
   });
 
+  test('says in words, with Tasu searching, that a ticket is not there', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/inbox/00000000-0000-4000-8000-000000000000');
+    await expect(page.getByText(message('errors.TICKET_NOT_FOUND'))).toBeVisible();
+    await expect(page.locator('aside [data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-searching.webp'); // the detail, not the list beside it
+  });
+
+  // On a phone the row is a block of three lines: a long company wraps in its line and never pushes the page sideways.
+  test('keeps a long company inside the row on a phone', async ({ page }) => {
+    const company = `Construcciones y Servicios Industriales ${Date.now().toString(36)}`; // company names are unique
+    const world = await seedWorkspace({ companyName: company });
+    const ticket = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, world.agent);
+    const cell = row(page, ticket.number).locator('.row__client');
+    await expect(cell.locator('[data-part="company"]')).toHaveText(company);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways').toBe(true);
+    expect(await cell.evaluate((element) => element.scrollWidth <= element.clientWidth), 'the company is not cut by its cell').toBe(true);
+  });
+
   test('folds the filters behind their toggle only where the bar is narrow', async ({ page }) => {
     const world = await seedWorkspace();
     await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
