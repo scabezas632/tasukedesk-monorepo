@@ -142,6 +142,10 @@ conserva la del análisis que originó esta sección.
 - **Recomendación (pendiente de decisión):** iniciar el servicio gestionado con una instancia
   por cliente (aislamiento fuerte y sin cambios retroactivos al modelo), mantener ADR-0030
   como Propuesta agregando esa alternativa, y fijar un punto de decisión antes de la Fase 2.
+- **Resolución (decisión del dueño del producto, 2026-10-09):** multi-tenant en una instalación
+  compartida con `tenantId` en todo el modelo, base o cluster propio para organizaciones grandes,
+  directorio global, roles de administrador de la organización y operador del servicio, y prefijos,
+  contactos y empresas por organización ([ADR-0030](adr/0030-workspace-multi-tenant.md), Aceptada).
 
 ### C3 — «Workspace» tiene varios significados
 
@@ -154,6 +158,8 @@ conserva la del análisis que originó esta sección.
   ([ADR-0032](adr/0032-contactos-resolucion-y-administracion.md)).
 - **Recomendación (pendiente de decisión):** si se adopta la multi-tenancy, llamar `Tenant`
   al concepto en el código y "organización" en la documentación.
+- **Resolución (2026-10-09):** `Tenant` en el código y la API, «organización» en la documentación y la
+  interfaz; `Company` sigue siendo la empresa del solicitante ([ADR-0030](adr/0030-workspace-multi-tenant.md)).
 
 ### C4 — Perfil liviano frente a ADR-0021 y ADR-0007
 

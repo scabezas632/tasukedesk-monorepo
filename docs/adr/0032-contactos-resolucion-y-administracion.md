@@ -1,6 +1,7 @@
 # ADR-0032: Contactos y empresas: resolución, unicidad, administración y datos personales
 
 - Estado: Aceptada
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (contactos y empresas por organización)
 - Fecha: 2026-10-04
 
 ## Contexto

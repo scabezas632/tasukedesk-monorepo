@@ -1,6 +1,7 @@
 # ADR-0017: Roles y permisos de Tasuke Desk
 
 - Estado: Aceptada
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (administrador de la organización y operador del servicio)
 - Fecha: 2026-10-03
 
 ## Contexto

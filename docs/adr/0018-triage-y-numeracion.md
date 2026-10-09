@@ -1,6 +1,7 @@
 # ADR-0018: Cola de triage y numeración de tickets
 
 - Estado: Aceptada
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización)
 - Fecha: 2026-10-03
 
 ## Contexto
