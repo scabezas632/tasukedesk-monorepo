@@ -1,0 +1,383 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-09T21:08:52.622Z",
+  "title": "Design System: Tasuke Desk customer widget",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Host Accent (default Planner Indigo)",
+        "canonical": "var(--tasuke-accent, #1e3a8a)",
+        "tonalRamp": [
+          "oklch(15.0% 0.138 265.5)",
+          "oklch(26.4% 0.138 265.5)",
+          "oklch(37.9% 0.138 265.5)",
+          "oklch(49.3% 0.138 265.5)",
+          "oklch(60.7% 0.138 265.5)",
+          "oklch(72.1% 0.138 265.5)",
+          "oklch(83.6% 0.138 265.5)",
+          "oklch(95.0% 0.138 265.5)"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Accent Ink",
+        "canonical": "#ffffff"
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Pressed Accent",
+        "canonical": "color-mix(in srgb, var(--_accent) 82%, var(--_ink))"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink (host-overridable)",
+        "canonical": "var(--tasuke-ink, #111827)",
+        "tonalRamp": [
+          "oklch(15.0% 0.032 264.7)",
+          "oklch(26.4% 0.032 264.7)",
+          "oklch(37.9% 0.032 264.7)",
+          "oklch(49.3% 0.032 264.7)",
+          "oklch(60.7% 0.032 264.7)",
+          "oklch(72.1% 0.032 264.7)",
+          "oklch(83.6% 0.032 264.7)",
+          "oklch(95.0% 0.032 264.7)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface (host-overridable)",
+        "canonical": "var(--tasuke-surface, #ffffff)"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink (70% ink)",
+        "canonical": "color-mix(in srgb, var(--_ink) 70%, var(--_surface))"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Divider (13% ink)",
+        "canonical": "color-mix(in srgb, var(--_ink) 13%, var(--_surface))"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Control Edge (42% ink)",
+        "canonical": "color-mix(in srgb, var(--_ink) 42%, var(--_surface))"
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Sunken (4% ink)",
+        "canonical": "color-mix(in srgb, var(--_ink) 4%, var(--_surface))"
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover (6% ink)",
+        "canonical": "color-mix(in srgb, var(--_ink) 6%, var(--_surface))"
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Selection Tint",
+        "canonical": "color-mix(in srgb, var(--_accent) 22%, var(--_surface))"
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Error Red (fixed)",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 29.5)",
+          "oklch(26.4% 0.160 29.5)",
+          "oklch(37.9% 0.160 29.5)",
+          "oklch(49.3% 0.160 29.5)",
+          "oklch(60.7% 0.160 29.5)",
+          "oklch(72.1% 0.160 29.5)",
+          "oklch(83.6% 0.160 29.5)",
+          "oklch(95.0% 0.160 29.5)"
+        ]
+      },
+      "seal": {
+        "role": "tertiary",
+        "displayName": "Hanko Vermilion 済 (solved seal only, fixed)",
+        "canonical": "#bf3a2d",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 29.4)",
+          "oklch(26.4% 0.160 29.4)",
+          "oklch(37.9% 0.160 29.4)",
+          "oklch(49.3% 0.160 29.4)",
+          "oklch(60.7% 0.160 29.4)",
+          "oklch(72.1% 0.160 29.4)",
+          "oklch(83.6% 0.160 29.4)",
+          "oklch(95.0% 0.160 29.4)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text and letter bodies (max 70ch); host font unless --tasuke-font is set."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "View titles: «Mis consultas», «Nueva consulta»."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The request subject in the thread header."
+      },
+      "panel-title": {
+        "displayName": "Panel title",
+        "purpose": "«Soporte» in the launcher bar."
+      },
+      "ticket-number": {
+        "displayName": "Ticket number",
+        "purpose": "Spine-list number column and thread header; muted, tabular lining figures."
+      },
+      "letter-name": {
+        "displayName": "Letter name",
+        "purpose": "«Tú» / «Soporte» letter headings."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Quiet dates, hints, opened date; muted."
+      },
+      "status": {
+        "displayName": "Status",
+        "purpose": "Status category labels."
+      },
+      "seal-kanji": {
+        "displayName": "Seal kanji",
+        "purpose": "済 in the solved seal; Klee One one-glyph subset registered via document.fonts.add."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 16px 40px color-mix(in srgb, var(--_ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_ink) 10%, transparent)",
+        "purpose": "Launcher button and panel only."
+      },
+      {
+        "name": "support-rule",
+        "value": "inset 2px 0 0 var(--_accent)",
+        "purpose": "Leading-edge rule on Support's letters; a drawing, not elevation."
+      },
+      {
+        "name": "seal-rings",
+        "value": "inset 0 0 0 2.5px var(--_seal), inset 0 0 0 4px var(--_surface), inset 0 0 0 5px var(--_seal)",
+        "purpose": "Double ring of the hanko; a drawing, not elevation."
+      }
+    ],
+    "focus": [
+      {
+        "name": "focus-ring",
+        "value": "outline: 3px solid var(--_accent); outline-offset: 2px",
+        "purpose": "Every :focus-visible; inputs offset 0, list rows -3px."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The single easing curve."
+      },
+      {
+        "name": "motion-quick",
+        "value": "150ms",
+        "purpose": "Button, launcher and row background transitions."
+      },
+      {
+        "name": "panel-in",
+        "value": "200ms; opacity 0 + translateY(0.5rem) to rest",
+        "purpose": "Launcher panel opening."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none; animation: none",
+        "purpose": "Global under prefers-reduced-motion: reduce."
+      }
+    ],
+    "sizes": [
+      {
+        "name": "tap",
+        "value": "2.75rem",
+        "purpose": "Minimum target for buttons, rows, inputs, icon buttons, quiet links."
+      },
+      {
+        "name": "panel-width",
+        "value": "23.75rem",
+        "purpose": "Launcher panel (min with 100vw - 3rem)."
+      },
+      {
+        "name": "panel-height",
+        "value": "min(40rem, 100dvh - 3.5rem - 4.5rem)",
+        "purpose": "Launcher panel height."
+      },
+      {
+        "name": "fab",
+        "value": "3.5rem",
+        "purpose": "Launcher button, 1.5rem from the corner."
+      },
+      {
+        "name": "seal",
+        "value": "3.5rem",
+        "purpose": "Solved seal, rotated -7deg."
+      },
+      {
+        "name": "tasu",
+        "value": "6rem",
+        "purpose": "Tasu art in empty and error states."
+      },
+      {
+        "name": "reply-max",
+        "value": "12rem",
+        "purpose": "Reply textarea grows to this, then scrolls."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "max-width: 479.98px",
+        "purpose": "Launcher panel becomes full screen, no border or radius."
+      },
+      {
+        "name": "verified-widths",
+        "value": "380px panel, 390px, 320px, 200% text",
+        "purpose": "Widths and zoom the build is tested and screenshotted at."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Action Button",
+      "kind": "button",
+      "refersTo": "button-action",
+      "description": "The one main move of a view: accent fill, white text.",
+      "html": "<button class=\"ds-w ds-action\" type=\"button\">Enviar respuesta</button>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-action { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.5rem 1rem; border: 1px solid transparent; border-radius: var(--tasuke-radius, 10px); background: var(--tasuke-accent, #1e3a8a); color: #ffffff; font: inherit; font-weight: 700; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-action:hover { background: color-mix(in srgb, var(--tasuke-accent, #1e3a8a) 82%, var(--tasuke-ink, #111827)); } .ds-action:focus-visible { outline: 3px solid var(--tasuke-accent, #1e3a8a); outline-offset: 2px; } "
+    },
+    {
+      "name": "Quiet Link Button",
+      "kind": "button",
+      "refersTo": "link-quiet",
+      "description": "Retry, load more, back: accent underlined text, 44px target.",
+      "html": "<button class=\"ds-w ds-quiet\" type=\"button\">Reintentar</button>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-quiet { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.5rem; border: 0; border-radius: min(var(--tasuke-radius, 10px), 6px); background: none; color: var(--tasuke-accent, #1e3a8a); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; } .ds-quiet:hover { text-decoration-thickness: 2px; } .ds-quiet:focus-visible { outline: 3px solid var(--tasuke-accent, #1e3a8a); outline-offset: 2px; } "
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, muted optional marker, 1px control edge, accent edge on focus.",
+      "html": "<div class=\"ds-w ds-field\"><label for=\"ds-f\">Asunto <span class=\"ds-opt\">(opcional)</span></label><input id=\"ds-f\" value=\"Las fotos del avance no aparecen\"><p class=\"ds-hint\">Una línea que resuma tu consulta.</p></div>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-field { display: grid; gap: 0.25rem; } .ds-field label { font-size: 0.875rem; font-weight: 700; } .ds-opt, .ds-hint { margin: 0; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); font-size: 0.8125rem; font-weight: 400; } .ds-field input { min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 42%, var(--tasuke-surface, #ffffff)); border-radius: var(--tasuke-radius, 10px); background: var(--tasuke-surface, #ffffff); color: inherit; font: inherit; } .ds-field input:focus-visible { outline: 3px solid var(--tasuke-accent, #1e3a8a); outline-offset: 0; border-color: var(--tasuke-accent, #1e3a8a); }"
+    },
+    {
+      "name": "Status Labels",
+      "kind": "chip",
+      "refersTo": "status-label",
+      "description": "Neutral fixed label per category; WAITING_CUSTOMER inverted, CLOSED dashed.",
+      "html": "<div class=\"ds-w\" style=\"display:flex;flex-wrap:wrap;gap:0.5rem\"><span class=\"ds-status\">Recibido</span><span class=\"ds-status\">En curso</span><span class=\"ds-status ds-status--waiting\">Esperamos tu respuesta</span><span class=\"ds-status\">En pausa</span><span class=\"ds-status\">Resuelto</span><span class=\"ds-status ds-status--closed\">Cerrado</span></div>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-status { display: inline-flex; align-items: center; min-height: 1.375rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 42%, var(--tasuke-surface, #ffffff)); border-radius: min(var(--tasuke-radius, 10px), 6px); background: color-mix(in srgb, var(--tasuke-ink, #111827) 4%, var(--tasuke-surface, #ffffff)); color: var(--tasuke-ink, #111827); font-size: 0.75rem; font-weight: 700; line-height: 1.2; } .ds-status--waiting { border-color: var(--tasuke-ink, #111827); background: var(--tasuke-ink, #111827); color: var(--tasuke-surface, #ffffff); } .ds-status--closed { border-style: dashed; background: transparent; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); } "
+    },
+    {
+      "name": "Spine List Row",
+      "kind": "nav",
+      "refersTo": "spine-row",
+      "description": "Signature: fixed tabular number column, subject over status and quiet date, chevron.",
+      "html": "<ol class=\"ds-w ds-spine\"><li><button class=\"ds-row\" type=\"button\"><span class=\"ds-num\">OBR-1005</span><span class=\"ds-main\"><span class=\"ds-subj\">No puedo subir el libro de obra</span><span class=\"ds-meta\"><span class=\"ds-status ds-status--waiting\">Esperamos tu respuesta</span><time>12 oct</time></span></span><svg class=\"ds-chev\" viewBox=\"0 0 20 20\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5l5 5-5 5\"/></svg></button></li><li><button class=\"ds-row\" type=\"button\"><span class=\"ds-num\">OBR-1004</span><span class=\"ds-main\"><span class=\"ds-subj\">Error al exportar</span><span class=\"ds-meta\"><span class=\"ds-status\">En curso</span><time>11 oct</time></span></span><svg class=\"ds-chev\" viewBox=\"0 0 20 20\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5l5 5-5 5\"/></svg></button></li></ol>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-status { display: inline-flex; align-items: center; min-height: 1.375rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 42%, var(--tasuke-surface, #ffffff)); border-radius: min(var(--tasuke-radius, 10px), 6px); background: color-mix(in srgb, var(--tasuke-ink, #111827) 4%, var(--tasuke-surface, #ffffff)); color: var(--tasuke-ink, #111827); font-size: 0.75rem; font-weight: 700; line-height: 1.2; } .ds-status--waiting { border-color: var(--tasuke-ink, #111827); background: var(--tasuke-ink, #111827); color: var(--tasuke-surface, #ffffff); } .ds-status--closed { border-style: dashed; background: transparent; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); } .ds-spine { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; margin: 0; padding: 0; list-style: none; } .ds-spine li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 13%, var(--tasuke-surface, #ffffff)); } .ds-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; column-gap: 1rem; min-height: 2.75rem; padding: 0.75rem 1rem; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-row:hover { background: color-mix(in srgb, var(--tasuke-ink, #111827) 6%, var(--tasuke-surface, #ffffff)); } .ds-row:focus-visible { outline: 3px solid var(--tasuke-accent, #1e3a8a); outline-offset: -3px; } .ds-num { font-family: var(--tasuke-font-heading, var(--tasuke-font)); font-size: 0.875rem; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); white-space: nowrap; } .ds-main { display: grid; gap: 0.25rem; min-width: 0; } .ds-subj { font-weight: 700; } .ds-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); font-size: 0.8125rem; } .ds-chev { align-self: center; color: color-mix(in srgb, var(--tasuke-ink, #111827) 42%, var(--tasuke-surface, #ffffff)); }"
+    },
+    {
+      "name": "Letters",
+      "kind": "card",
+      "refersTo": "letter",
+      "description": "Signature: full-width letters headed «Tú» / «Soporte» with a quiet tabular date; Support's carry a 2px accent rule.",
+      "html": "<section class=\"ds-w\"><article class=\"ds-letter\"><div class=\"ds-lh\"><h3>Tú</h3><time>6 oct 2026, 15:40</time></div><p>Subo las fotos del avance desde la obra, pero en el informe semanal no aparecen.</p></article><article class=\"ds-letter ds-letter--support\"><div class=\"ds-lh\"><h3>Soporte</h3><time>6 oct 2026, 16:27</time></div><p>Gracias por avisar. Encontramos el problema y ya está corregido.</p></article></section>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-letter { display: grid; gap: 0.5rem; padding: 1rem; border-bottom: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 13%, var(--tasuke-surface, #ffffff)); } .ds-letter--support { box-shadow: inset 2px 0 0 var(--tasuke-accent, #1e3a8a); } .ds-lh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 0.75rem; } .ds-lh h3 { margin: 0; font-size: 0.875rem; font-weight: 700; } .ds-lh time { color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); font-size: 0.8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-letter p { margin: 0; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }"
+    },
+    {
+      "name": "Solved Seal",
+      "kind": "custom",
+      "refersTo": "seal-solved",
+      "description": "Signature, brand layer: tilted vermilion double-ring hanko with 済, only in a SOLVED request header; aria-hidden.",
+      "html": "<header class=\"ds-w ds-head\"><div><p class=\"ds-hl\"><span class=\"ds-num\">OBR-1002</span><span class=\"ds-status\">Resuelto</span></p><h2>Las fotos del avance no aparecen en el informe</h2><p class=\"ds-opened\">Abierta el 6 oct 2026</p></div><span class=\"ds-seal\" aria-hidden=\"true\">済</span></header>",
+      "css": ".ds-w { font-family: var(--tasuke-font); font-size: 0.9375rem; line-height: 1.5; color: var(--tasuke-ink, #111827); font-variant-numeric: tabular-nums; } .ds-status { display: inline-flex; align-items: center; min-height: 1.375rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 42%, var(--tasuke-surface, #ffffff)); border-radius: min(var(--tasuke-radius, 10px), 6px); background: color-mix(in srgb, var(--tasuke-ink, #111827) 4%, var(--tasuke-surface, #ffffff)); color: var(--tasuke-ink, #111827); font-size: 0.75rem; font-weight: 700; line-height: 1.2; } .ds-status--waiting { border-color: var(--tasuke-ink, #111827); background: var(--tasuke-ink, #111827); color: var(--tasuke-surface, #ffffff); } .ds-status--closed { border-style: dashed; background: transparent; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); } .ds-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 1rem; border-bottom: 1px solid color-mix(in srgb, var(--tasuke-ink, #111827) 13%, var(--tasuke-surface, #ffffff)); } .ds-head div { display: grid; gap: 0.25rem; } .ds-head p, .ds-head h2 { margin: 0; } .ds-hl { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; } .ds-num { font-family: var(--tasuke-font-heading, var(--tasuke-font)); font-size: 0.875rem; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); } .ds-head h2 { font-family: var(--tasuke-font-heading, var(--tasuke-font)); font-size: 1.125rem; font-weight: 800; line-height: 1.25; } .ds-opened { color: color-mix(in srgb, var(--tasuke-ink, #111827) 70%, var(--tasuke-surface, #ffffff)); font-size: 0.8125rem; } .ds-seal { display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; border-radius: 50%; box-shadow: inset 0 0 0 2.5px #bf3a2d, inset 0 0 0 4px var(--tasuke-surface, #ffffff), inset 0 0 0 5px #bf3a2d; color: #bf3a2d; font-family: 'Tasuke Seal', 'Klee One', serif; font-size: 1.625rem; font-weight: 600; line-height: 1; transform: rotate(-7deg); user-select: none; }"
+    },
+    {
+      "name": "Launcher Button",
+      "kind": "button",
+      "refersTo": "launcher-button",
+      "description": "Round 3.5rem accent button with the float shadow; opens the 380px panel.",
+      "html": "<button class=\"ds-fab\" type=\"button\" aria-label=\"Abrir Soporte\"><svg viewBox=\"0 0 20 20\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z\"/></svg></button>",
+      "css": ".ds-fab { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; padding: 0; border: 0; border-radius: 50%; background: var(--tasuke-accent, #1e3a8a); color: #ffffff; box-shadow: 0 16px 40px color-mix(in srgb, var(--tasuke-ink, #111827) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--tasuke-ink, #111827) 10%, transparent); cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-fab:hover { background: color-mix(in srgb, var(--tasuke-accent, #1e3a8a) 82%, var(--tasuke-ink, #111827)); } .ds-fab:focus-visible { outline: 3px solid var(--tasuke-accent, #1e3a8a); outline-offset: 2px; } "
+    }
+  ],
+  "narrative": {
+    "northStar": "Support as correspondence",
+    "overview": "**Creative North Star: \"Support as correspondence\"**\n\nA request is an exchange of letters between the customer and one voice, Support. The widget refuses the chat-bubble messenger and its fake liveness: no bubbles, no avatars, no agent names, no presence or typing, no response-time promises. Each message is a full-width letter headed «Tú» or «Soporte» with a quiet date at the right. Requests are a compact spine list. Status is a small neutral label. The only stamp is the vermilion hanko on a solved request.\n\nIdentity works in layers. The structure is neutral ink on surface and takes on the host product through six public custom properties and `::part`. The type is the host page's own unless the host names a face. On top sits an optional Tasuke brand layer (the solved seal and Tasu in empty and error states), which `brand=\"off\"` removes completely. With nothing set, a host gets Tasuke colours and radius in its own type.\n\nEverything is written in one file, `src/theme/theme.ts`, and the colour test (`src/theme/__tests__/colors.spec.ts`) fails on a colour literal anywhere else.",
+    "keyCharacteristics": [
+      "Host-inherited type: the widget loads no interface font and names none.",
+      "Full-width letters, Support's with a 2 px accent rule on the leading edge.",
+      "A spine list with the ticket number in a fixed tabular column.",
+      "Neutral status labels: only «Esperamos tu respuesta» is inverted, and only «Cerrado» is dashed.",
+      "One stamp, the vermilion 済 seal, only in a solved request's header.",
+      "380 px launcher panel, full screen below 480 px, reflows at 320 px."
+    ],
+    "rules": [
+      {
+        "name": "The Accent-Is-Pressable Rule",
+        "body": "The accent marks actions, links and focus. The one non-pressable use is Support's 2 px letter rule, which marks the voice that answers. Status never takes the accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mixed-Neutral Rule",
+        "body": "Every grey is a `color-mix` of ink and surface, so a host that changes ink or surface re-tints the whole structure. Don't add a literal grey.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Stamp Rule",
+        "body": "Vermilion appears in the solved seal and nowhere else.",
+        "section": "colors"
+      },
+      {
+        "name": "The Borrowed Voice Rule",
+        "body": "Never set an interface or heading face by default. Unset, `font-family` must stay invalid-at-computed-time so it inherits from the page. The test asserts that no default face is named.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Date Rule",
+        "body": "Dates are muted, 0.8125rem and tabular, at the right of the letter header. They are never a postmark, a stamp or a badge.",
+        "section": "typography"
+      },
+      {
+        "name": "The Float-Only-Above-The-Page Rule",
+        "body": "Only the launcher button and panel cast a shadow. Nothing inside a view does.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do write every colour, font, radius and space in `src/theme/theme.ts`, as a public `--tasuke-*` property with a Tasuke `var()` fallback or a private `--_*` mixed from them.",
+      "Do keep the accent for what can be pressed, plus Support's 2 px letter rule.",
+      "Do show status with the fixed category label, neutral, with WAITING_CUSTOMER inverted and CLOSED dashed.",
+      "Do keep the ticket number in the fixed tabular column of the spine list.",
+      "Do head every message «Tú» or «Soporte» with a quiet tabular date at the right.",
+      "Do keep the reply box sticky at the foot and the action at the end of its line.",
+      "Do gate the seal and Tasu on `brandOn`; `brand=\"off\"` must leave no trace of either.",
+      "Do expose a `::part` for anything a host may reasonably restyle, and list it in the README.",
+      "Do verify every view at 380 px, at 390 and 320 px full screen, and at 200 % text."
+    ],
+    "donts": [
+      "Don't name or load an interface font. The host's type is the default.",
+      "Don't set messages in chat bubbles (the launcher's speech-bubble icon is the one bubble, an entry-point affordance), or add avatars, agent names, presence, typing indicators, read receipts or response-time promises.",
+      "Don't tint a status with the accent or any hue, or tell statuses apart by colour alone.",
+      "Don't use the seal anywhere but a solved request's header: not in the list, not as decoration, not for other statuses.",
+      "Don't use vermilion for anything but the seal.",
+      "Don't lift anything inside a view with an elevation shadow. Only the launcher button and panel float; the inset Support rule and seal rings are drawings.",
+      "Don't put Tasu anywhere but empty and error states.",
+      "Don't use an icon font or glyph characters as icons. Use the inline 20-grid SVG set.",
+      "Don't write a hex or colour function outside the theme file. The colour test fails."
+    ]
+  }
+}
