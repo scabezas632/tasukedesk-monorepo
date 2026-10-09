@@ -72,8 +72,8 @@ describe('identity through the app', () => {
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada' }));
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SECRET_SUBJECT }));
     const access = (await testApp.get<AgentByIdentityQuery>(AGENT_BY_IDENTITY_QUERY).findActive('google', SECRET_SUBJECT)).unwrap();
-    const actor = (await testApp.get(ActorRefAssembler).forActiveAccess(access)).unwrap();
-    expect(actor).toEqual({ type: 'AGENT', agentId, platformAdmin: false, memberships: [], teamIds: [] });
+    const actor = (await testApp.get(ActorRefAssembler).forActiveAccess(access, TEST_TENANT_ID)).unwrap();
+    expect(actor).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: false, memberships: [], teamIds: [] });
   });
 
   it('protects the last active platform admin inside the real transaction', async () => {

@@ -2,6 +2,9 @@ import { createParamDecorator, Inject, Injectable, Logger } from '@nestjs/common
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 import { ResolveContact } from '../../application/resolve-contact.js';
 import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
 import type { CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
@@ -36,13 +39,13 @@ const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
 const PRODUCT_KEY = /^[A-Za-z0-9-]{1,64}$/;
 
 /** The actor of the authentication itself: the contact does not exist yet when the token is verified, so it cannot be the actor of its own creation. */
-const AUTHENTICATION: ActorRef = { type: 'SYSTEM', reason: 'contact-authentication' };
+const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'contact-authentication' });
 
 /**
  * Authenticates a customer (golden rules 3, 9, 10; ADR-0023). The widget names its product with `product-key`; the bearer token
  * is verified ONLY with that product's keys and issuer, with the audience `tasuke-contact` (agent tokens and staff provider
  * tokens fail here), and the `ContactResolver` turns its claims into a contact, creating or updating it when needed. The
- * result is the CONTACT `ActorRef` { contactId, productId, companyScope }. It only authenticates: authorization stays in
+ * result is the CONTACT `ActorRef` { tenantId, contactId, productId, companyScope }, in the tenant it stamped for the request (ADR-0030). It only authenticates: authorization stays in
  * the use case policies, and a customer only ever sees their own tickets (or their company's, with `companyScope`).
  *
  * Every authentication failure is the same 401 problem (with a `Bearer` challenge): the caller cannot tell a bad token from
@@ -58,6 +61,7 @@ export class ContactAuthGuard implements CanActivate {
     @Inject(CUSTOMER_IDENTITY_LOOKUP) private readonly products: CustomerIdentityLookup,
     @Inject(CUSTOMER_TOKEN_VERIFIER) private readonly tokens: CustomerTokenVerifier,
     @Inject(ResolveContact) private readonly resolveContact: ResolveContact,
+    @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -67,6 +71,7 @@ export class ContactAuthGuard implements CanActivate {
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
+    const tenantId = this.tenant.stamp(); // before any store is asked: the product, then the contact, belong to it
 
     const readByCors = request[RESOLVED_CUSTOMER_PRODUCT];
     const product = readByCors?.productKey === productKey ? readByCors.product : await this.products.findByProductKey(productKey);
@@ -86,7 +91,7 @@ export class ContactAuthGuard implements CanActivate {
     const claims = verified.unwrap();
 
     const resolved = await this.resolveContact.execute({
-      actor: AUTHENTICATION,
+      actor: authenticationIn(tenantId),
       systemUser: {
         productId,
         externalUserId: claims.externalUserId,
@@ -104,7 +109,7 @@ export class ContactAuthGuard implements CanActivate {
     }
     const { contactId, companyId } = resolved.unwrap();
     // The scope is the product's word AND a company to scope to: a company-wide view of nothing is no view at all.
-    request[CONTACT_ACTOR_KEY] = { type: 'CONTACT', contactId, productId, companyScope: claims.companyScope && companyId !== null };
+    request[CONTACT_ACTOR_KEY] = { type: 'CONTACT', tenantId, contactId, productId, companyScope: claims.companyScope && companyId !== null };
     return true;
   }
 

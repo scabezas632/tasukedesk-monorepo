@@ -1,6 +1,8 @@
 import { createParamDecorator, Inject, Injectable, Logger } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
+import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 import { ActorRefAssembler } from '../../application/actor-ref.assembler.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import type { AgentTokenVerifier } from '../../application/ports/agent-tokens.js';
@@ -44,6 +46,7 @@ export class AgentAuthGuard implements CanActivate {
     @Inject(AGENT_TOKENS) private readonly tokens: AgentTokenVerifier | undefined,
     @Inject(AGENT_REPOSITORY) private readonly agents: AgentRepository,
     @Inject(ActorRefAssembler) private readonly assembler: ActorRefAssembler,
+    @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -59,11 +62,12 @@ export class AgentAuthGuard implements CanActivate {
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
+    const tenantId = this.tenant.stamp(); // ADR-0030: the tenant of the request, on the context and on the actor
 
     const verified = await this.tokens.verify(token);
     if (verified.isErr()) return this.reject(verified.unwrapErr().reason);
     const agent = await this.agents.findById(verified.unwrap());
-    const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap()) : undefined;
+    const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap(), tenantId) : undefined;
     if (actor === undefined || actor.isNone()) return this.reject('AGENT_UNAVAILABLE'); // unknown and inactive look alike
     request[AGENT_ACTOR_KEY] = actor.unwrap();
     return true;

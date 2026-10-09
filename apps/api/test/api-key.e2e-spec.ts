@@ -22,13 +22,14 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const START = new Date('2026-06-01T12:00:00.000Z');
 /** The `lastUsedAt` write is fire-and-forget: the test proves that it happens, not that it is fast (`vi.waitFor` defaults to a 1 s bound a starved machine can exceed). */
 const ARRIVES = { timeout: 20_000, interval: 25 } as const;
 /** The secret part of `tsk_<16 hex>_<secret>`. Never `split('_')`: base64url secrets contain `_` themselves. */
 const secretOf = (key: string): string => /^tsk_[0-9a-f]{16}_(.+)$/.exec(key)?.[1] as string;
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** Test-only routes: they prove the guard, `@RequireScopes` and `@CurrentService()`; they are not part of the production app. */
 @Controller({ path: 'probe/service', version: '1' })
@@ -101,7 +102,7 @@ describe('service API keys through the app (ADR-0016, ADR-0017)', () => {
 
   it('authenticates a valid key and hands the use cases a SERVICE actor with the product and the scopes of the key', async () => {
     const res = await get('tickets', readKey.key).expect(200);
-    expect(res.body).toEqual({ type: 'SERVICE', productId: product, apiKeyId: readKey.apiKeyId, scopes: ['tickets:read'] });
+    expect(res.body).toEqual({ type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: product, apiKeyId: readKey.apiKeyId, scopes: ['tickets:read'] });
     expect(JSON.stringify(res.body)).not.toContain(secretOf(readKey.key));
   });
 

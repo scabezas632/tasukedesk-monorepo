@@ -24,11 +24,12 @@ import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const ISSUER = 'https://accounts.example.test';
 const OIDC_ISSUER = 'https://oidc.example.test';
 const SUBJECT = 'external-subject-must-never-leak';
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const KEY_ID = 'tasuke-agent-test';
 const START = new Date('2026-06-01T12:00:00.000Z');
@@ -141,7 +142,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
 
     it('gives an access token that is an ordinary agent token, with the roles of the moment', async () => {
       const session = await opened();
-      expect((await whoAmI(session.accessToken).expect(200)).body).toEqual({ type: 'AGENT', agentId, platformAdmin: false, memberships: [], teamIds: [] });
+      expect((await whoAmI(session.accessToken).expect(200)).body).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: false, memberships: [], teamIds: [] });
     });
 
     it('stores only the hash of the refresh token', async () => {

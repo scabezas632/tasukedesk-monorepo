@@ -6,9 +6,10 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Agent } from '../../domain/agent.js';
 import { ActorRefAssembler } from '../actor-ref.assembler.js';
 import type { TeamMembershipReader } from '../ports/team-membership.reader.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 function anAgent(platformAdmin = false): Agent {
   const agent = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: 'ada@example.test', platformAdmin }, ctx));
@@ -27,12 +28,13 @@ class FixedTeams implements TeamMembershipReader {
 }
 
 describe('ActorRefAssembler', () => {
-  it('builds the AGENT actor from the agent and its team ids', async () => {
+  it('builds the AGENT actor from the agent and its team ids, in the tenant the guard resolved', async () => {
     const agent = anAgent(true);
     const teams = new FixedTeams(['team-1', 'team-2']);
-    const actor = (await new ActorRefAssembler(teams).forAgent(agent)).unwrap();
+    const actor = (await new ActorRefAssembler(teams).forAgent(agent, OTHER_TENANT_ID)).unwrap();
     expect(actor).toEqual({
       type: 'AGENT',
+      tenantId: OTHER_TENANT_ID,
       agentId: agent.id,
       platformAdmin: true,
       memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
@@ -42,7 +44,7 @@ describe('ActorRefAssembler', () => {
   });
 
   it('carries ids and roles only: no name, e-mail or subject (golden rule 7)', async () => {
-    const actor = (await new ActorRefAssembler(new FixedTeams([])).forAgent(anAgent())).unwrap();
+    const actor = (await new ActorRefAssembler(new FixedTeams([])).forAgent(anAgent(), TEST_TENANT_ID)).unwrap();
     const text = JSON.stringify(actor);
     expect(text).not.toMatch(/Ada|example\.test|subject-123/);
   });
@@ -51,13 +53,13 @@ describe('ActorRefAssembler', () => {
     const agent = anAgent(true);
     expectOk(agent.deactivate(ctx));
     const teams = new FixedTeams(['team-1']);
-    expect((await new ActorRefAssembler(teams).forAgent(agent)).isNone()).toBe(true);
+    expect((await new ActorRefAssembler(teams).forAgent(agent, TEST_TENANT_ID)).isNone()).toBe(true);
     expect(teams.asked).toEqual([]);
   });
 
   it('assembles from the access the identity query returns, with the same rules', async () => {
     const assembler = new ActorRefAssembler(new FixedTeams(['team-1']));
     const access = { agentId: 'agent-1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' as const }] };
-    expect((await assembler.forActiveAccess(access)).unwrap()).toEqual({ type: 'AGENT', ...access, teamIds: ['team-1'] });
+    expect((await assembler.forActiveAccess(access, TEST_TENANT_ID)).unwrap()).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, ...access, teamIds: ['team-1'] });
   });
 });

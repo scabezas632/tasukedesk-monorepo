@@ -27,6 +27,7 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const START = new Date('2026-06-01T12:00:00.000Z');
 const ISSUER_A = 'https://auth.acme.example.com';
@@ -37,8 +38,8 @@ const JWKS_DOWN = 'https://keys.down.example.net/jwks.json';
 const SECRET_EMAIL = 'canary-1@example.test';
 const SECRET_NAME = 'Canary Person';
 const SECRET_USER = 'canary-user-id-7';
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
-const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 
 /** Test-only protected routes: they prove the guards and the decorators; they are not part of the production app. */
@@ -138,7 +139,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
   it('authenticates a customer with the token their product signed and hands the use cases a CONTACT ActorRef', async () => {
     const res = await whoAmI(await customerToken()).expect(200);
     const contact = (await contacts.findByIdentity({ productId: productA, externalUserId: SECRET_USER })).unwrap();
-    expect(res.body).toEqual({ type: 'CONTACT', contactId: contact.id, productId: productA, companyScope: false });
+    expect(res.body).toEqual({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: contact.id, productId: productA, companyScope: false });
     expect(res.headers['www-authenticate']).toBeUndefined();
     expect(contact.toSnapshot()).toMatchObject({ email: SECRET_EMAIL, displayName: SECRET_NAME });
   });
@@ -149,7 +150,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
     const { kid, kty, crv, x } = own.jwk;
     expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productUnconfigured), productId: productUnconfigured, issuer: 'https://auth.own-keys.example.com', publicKeys: [{ kid, kty, crv, x }] }));
     const token = await customerToken({ key: own, alg: 'EdDSA', claims: { iss: 'https://auth.own-keys.example.com' } });
-    expect((await whoAmI(token, productUnconfigured).expect(200)).body).toMatchObject({ type: 'CONTACT', productId: productUnconfigured });
+    expect((await whoAmI(token, productUnconfigured).expect(200)).body).toMatchObject({ type: 'CONTACT', tenantId: TEST_TENANT_ID, productId: productUnconfigured });
     await whoAmI(await customerToken({ key: keyA, claims: { iss: 'https://auth.own-keys.example.com' } }), productUnconfigured).expect(401); // a key it did not configure
   });
 

@@ -2,6 +2,8 @@ import { createParamDecorator, Inject, Injectable, Logger, SetMetadata } from '@
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
+import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 import type { Scope } from '../../../shared/kernel/actor-ref.js';
 import { AuthenticateApiKey } from '../../application/authenticate-api-key.js';
 import type { ServiceActorRef } from '../../application/authenticate-api-key.js';
@@ -38,6 +40,7 @@ export class ApiKeyGuard implements CanActivate {
   constructor(
     @Inject(AuthenticateApiKey) private readonly authenticate: AuthenticateApiKey,
     @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -46,7 +49,7 @@ export class ApiKeyGuard implements CanActivate {
     const presented = request.headers[API_KEY_HEADER.toLowerCase()];
     if (presented === undefined) return this.reject('MISSING_CREDENTIALS'); // a repeated header arrives merged ("a, b"): not shaped like a key, so MALFORMED_TOKEN below
 
-    const authenticated = await this.authenticate.execute(presented);
+    const authenticated = await this.authenticate.execute(presented, this.tenant.stamp()); // ADR-0030: the tenant of the request, on the context and on the actor
     if (authenticated.isErr()) return this.reject(authenticated.unwrapErr().reason);
     const actor = authenticated.unwrap();
     request[SERVICE_ACTOR_KEY] = actor;

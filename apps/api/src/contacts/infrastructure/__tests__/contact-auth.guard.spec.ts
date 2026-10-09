@@ -12,6 +12,8 @@ import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain
 import { CustomerAuthenticationFailedError } from '../../domain/customer-authentication.errors.js';
 import { ContactAuthGuard } from '../http/contact-auth.guard.js';
 import type { ContactActor } from '../http/contact-auth.guard.js';
+import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
+import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
@@ -30,9 +32,12 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     isOriginAllowedByAnyProduct: () => Promise.resolve(false),
   };
   const verifier: CustomerTokenVerifier = { verify: () => Promise.resolve(Ok(claims)) };
-  const resolve = { execute: () => Promise.resolve(outcome) } as unknown as ResolveContact;
+  const resolveCalls: unknown[] = [];
+  const resolve = { execute: (command: unknown) => (resolveCalls.push(command), Promise.resolve(outcome)) } as unknown as ResolveContact;
   const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
-  const guard = new ContactAuthGuard(lookup, verifier, resolve);
+  let stamps = 0;
+  const tenant: RequestTenant = { stamp: () => ((stamps += 1), OTHER_TENANT_ID) };
+  const guard = new ContactAuthGuard(lookup, verifier, resolve, tenant);
   const failure = async (): Promise<unknown> => guard.canActivate(context).then(() => undefined, (error: unknown) => error);
 
   beforeEach(() => {
@@ -41,14 +46,28 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     lines = [];
     for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation((message: unknown) => void lines.push(String(message)));
     outcome = Ok({ contactId: CONTACT, companyId: null, created: false });
+    resolveCalls.length = 0;
+    stamps = 0;
   });
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('leaves the CONTACT actor of the resolved contact on the request', async () => {
+  it('leaves the CONTACT actor of the resolved contact on the request, in the tenant it stamped for the request (ADR-0030)', async () => {
     expect(await guard.canActivate(context)).toBe(true);
-    expect(request.tasukeContact).toEqual({ type: 'CONTACT', contactId: CONTACT, productId: PRODUCT, companyScope: false });
+    expect(request.tasukeContact).toEqual({ type: 'CONTACT', tenantId: OTHER_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: false });
+    expect(stamps).toBe(1);
+  });
+
+  it('resolves the contact as the system of that same tenant: the contact does not exist yet to be its own actor', async () => {
+    await guard.canActivate(context);
+    expect(resolveCalls).toMatchObject([{ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'contact-authentication' } }]);
+  });
+
+  it('stamps no tenant for a request without credentials: it is refused before', async () => {
+    request.headers = { 'product-key': PRODUCT };
+    expect(await failure()).toBeInstanceOf(DomainProblemException);
+    expect(stamps).toBe(0);
   });
 
   // A resolution that lost a race and kept losing is handed back (ADR-0032) as the conflict
@@ -78,7 +97,7 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
   // R4 (ADR-0044): on a browser request the CORS middleware has already read the product; the guard takes it from the request instead of reading it again.
   it('uses the product the CORS middleware read for this request, without reading it again', async () => {
     const counting = { ...lookup, findByProductKey: vi.fn((key: string) => lookup.findByProductKey(key)) };
-    const once = new ContactAuthGuard(counting, verifier, resolve);
+    const once = new ContactAuthGuard(counting, verifier, resolve, tenant);
     const product = await lookup.findByProductKey(PRODUCT);
     Object.assign(request, { tasukeCustomerProduct: { productKey: PRODUCT, product } });
     expect(await once.canActivate(context)).toBe(true);
