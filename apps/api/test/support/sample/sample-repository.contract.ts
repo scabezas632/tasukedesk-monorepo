@@ -8,6 +8,7 @@ import { expectErr, expectOk } from '../result.js';
 import type { Sample } from './sample.js';
 import type { SampleRepository } from './sample.repository.js';
 import { Sample as SampleAggregate } from './sample.js';
+import { TEST_TENANT_ID } from '../tenant.js';
 
 export interface SampleRepositoryWorld {
   readonly repository: SampleRepository;
@@ -22,7 +23,7 @@ export function sampleRepositoryContract(make: () => Promise<SampleRepositoryWor
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
 
   const aSample = (label = 'first'): Sample => expectOk(SampleAggregate.create(label, ctx));

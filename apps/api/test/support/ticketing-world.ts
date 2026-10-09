@@ -28,6 +28,7 @@ import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { createTestApp } from './app.js';
 import type { TestApp } from './app.js';
 import { expectOk } from './result.js';
+import { TEST_TENANT_ID } from './tenant.js';
 
 export const START = new Date('2026-06-01T12:00:00.000Z');
 const ISSUER_A = 'https://auth.acme.example.com';
@@ -42,8 +43,8 @@ export const SECRET_EXTERNAL = 'canary-order-17';
 /** Another customer of product A: not the contact the tickets of these tests belong to. */
 export const JOHN = { sub: 'user-8', email: 'john.canary@acme.example.com', name: 'John Canary' };
 export const UNKNOWN = '00000000-0000-7000-8000-0000000000ee';
-export const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
-export const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+export const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+export const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 
 export type Headers = Record<string, string>;

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { hasAtLeast, isScope, roleIn, SCOPES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
 
 const anAgent = (memberships: AgentActor['memberships']): AgentActor => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId: 'agent-1',
   platformAdmin: false,
   memberships,

@@ -7,15 +7,16 @@ import { AggregateRoot } from '../aggregate-root.js';
 import { DefaultDomainContextFactory } from '../domain-context.js';
 import type { DomainContext } from '../domain-context.js';
 import { eventOf } from '../event-factory.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const agent: ActorRef = { type: 'AGENT', agentId: 'agent-1', platformAdmin: false, memberships: [], teamIds: [] };
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', platformAdmin: false, memberships: [], teamIds: [] };
 
 describe('actorSummary', () => {
   it.each<[string, ActorRef, { type: string; id: string }]>([
     ['an agent', agent, { type: 'AGENT', id: 'agent-1' }],
-    ['a contact', { type: 'CONTACT', contactId: 'c-1', productId: 'p-1', companyScope: false }, { type: 'CONTACT', id: 'c-1' }],
-    ['a service', { type: 'SERVICE', productId: 'p-1', apiKeyId: 'key-1', scopes: [] }, { type: 'SERVICE', id: 'key-1' }],
-    ['the system', { type: 'SYSTEM', reason: 'scheduler' }, { type: 'SYSTEM', id: 'scheduler' }],
+    ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c-1', productId: 'p-1', companyScope: false }, { type: 'CONTACT', id: 'c-1' }],
+    ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'key-1', scopes: [] }, { type: 'SERVICE', id: 'key-1' }],
+    ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }, { type: 'SYSTEM', id: 'scheduler' }],
   ])('reduces %s to a type and an id and nothing else', (_, actor, expected) => {
     expect(actorSummary(actor)).toEqual(expected);
   });

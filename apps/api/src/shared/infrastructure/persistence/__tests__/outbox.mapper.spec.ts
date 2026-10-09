@@ -7,10 +7,11 @@ import { eventOf } from '../../../kernel/event-factory.js';
 import { EventSchemaRegistry, InvalidEventPayloadError, UnregisteredEventTypeError } from '../event-schema-registry.js';
 import { OutboxMapper } from '../outbox.mapper.js';
 import { fromBinary } from '../uuid-binary.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const ids = new FakeIdGenerator();
 const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({
-  actor: { type: 'SYSTEM', reason: 'scheduler' },
+  actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
   correlationId: 'corr-1',
   causationId: 'cause-1',
 });

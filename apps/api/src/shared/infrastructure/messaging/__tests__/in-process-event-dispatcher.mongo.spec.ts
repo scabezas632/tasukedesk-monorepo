@@ -22,6 +22,7 @@ import { toBinary } from '../../persistence/uuid-binary.js';
 import { EventHandlerRegistry, RegistrySealedError } from '../event-handler-registry.js';
 import { InProcessEventDispatcher } from '../in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../in-process-event-dispatcher.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('InProcessEventDispatcher', () => {
   let db: TestDatabase;
@@ -30,7 +31,7 @@ describe('InProcessEventDispatcher', () => {
   let mapper: OutboxMapper;
   const clock = new FakeClock();
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const config: DispatcherConfig = { batchSize: 50, leaseMs: 30_000, idleMs: 20, backoffBaseMs: 1000, backoffCapMs: 60_000 };
 
   beforeAll(async () => {

@@ -1,5 +1,6 @@
 import { None, Some } from './result.js';
 import type { Option } from './result.js';
+import type { TenantId } from './tenant-id.js';
 
 export const ProductRole = {
   AGENT: 'AGENT',
@@ -23,10 +24,14 @@ export interface ProductMembership {
   readonly role: ProductRole;
 }
 
-/** Every authentication path ends in one of these (ADR-0017); never built from token claims. */
+/**
+ * Every authentication path ends in one of these (ADR-0017); never built from token claims. Every variant, SYSTEM too, acts inside one tenant
+ * (ADR-0030). Optional only while the producers are taught to set it; it becomes required next.
+ */
 export type ActorRef =
   | {
       readonly type: 'AGENT';
+      readonly tenantId?: TenantId;
       readonly agentId: string;
       readonly platformAdmin: boolean;
       readonly memberships: ReadonlyArray<ProductMembership>;
@@ -34,17 +39,19 @@ export type ActorRef =
     }
   | {
       readonly type: 'CONTACT';
+      readonly tenantId?: TenantId;
       readonly contactId: string;
       readonly productId: string;
       readonly companyScope: boolean;
     }
   | {
       readonly type: 'SERVICE';
+      readonly tenantId?: TenantId;
       readonly productId: string;
       readonly apiKeyId: string;
       readonly scopes: readonly Scope[];
     }
-  | { readonly type: 'SYSTEM'; readonly reason: string }; // scheduler, automations
+  | { readonly type: 'SYSTEM'; readonly tenantId?: TenantId; readonly reason: string }; // scheduler, automations
 
 const ROLE_RANK = {
   AGENT: 1,

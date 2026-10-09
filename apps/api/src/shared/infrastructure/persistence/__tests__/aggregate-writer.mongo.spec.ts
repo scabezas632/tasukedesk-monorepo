@@ -22,6 +22,7 @@ import { OutboxSchema } from '../outbox.schema.js';
 import type { OutboxDoc } from '../outbox.schema.js';
 import { fromBinary, toBinary } from '../uuid-binary.js';
 import type { Binary } from '../uuid-binary.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 interface ThingDoc extends VersionedDoc {
   name: string;
@@ -45,7 +46,7 @@ describe('AggregateWriter', () => {
   let writer: AggregateWriter;
   let runner: MongoTransactionRunner;
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeAll(async () => {
     db = await openTestDatabase();

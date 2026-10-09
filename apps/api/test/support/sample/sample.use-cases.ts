@@ -6,8 +6,9 @@ import type { Result } from '../../../src/shared/kernel/result.js';
 import type { EmptySampleLabelError } from './sample.js';
 import { Sample } from './sample.js';
 import type { SampleRepository } from './sample.repository.js';
+import { TEST_TENANT_ID } from '../tenant.js';
 
-const SYSTEM = { type: 'SYSTEM', reason: 'sample-tests' } as const;
+const SYSTEM = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'sample-tests' } as const;
 
 /** Creates several samples in ONE unit of work: all of them commit, or none (and none of their events). */
 export class CreateSamples {
