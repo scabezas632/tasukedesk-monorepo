@@ -5,6 +5,7 @@ import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { problemMessageKey } from '../../utils/problem';
 import { CATEGORY_ORDER, cleanName, statusActions, statusGroups } from '../../utils/product-config';
+import StatusSeal from '../tickets/StatusSeal.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -112,7 +113,10 @@ async function archive(): Promise<void> {
       :data-category="group.category"
     >
       <h2>
-        {{ t(`tickets.category.${group.category}`) }}
+        <StatusSeal
+          :category="group.category"
+          :name="t(`tickets.category.${group.category}`)"
+        />
         <span class="cfg-muted group__count">{{ group.statuses.length }}</span>
       </h2>
       <p
@@ -287,6 +291,18 @@ async function archive(): Promise<void> {
 .group {
   display: grid;
   gap: var(--space-2);
+}
+
+.group h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.group h2 :deep(.seal__word) {
+  font-family: var(--font-title);
+  font-size: var(--text-md);
+  font-weight: 800;
 }
 
 .group__count {

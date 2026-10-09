@@ -75,8 +75,10 @@ const SECTIONS = [
   'ui-chip',
   'ui-menu',
   'domain-band',
+  'domain-seal',
   'domain-stamp',
   'domain-note',
+  'domain-tasu',
   'domain-conflict',
 ] as const;
 

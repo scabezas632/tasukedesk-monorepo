@@ -125,7 +125,25 @@ Stated in `docs/10-analisis-competitivo.md`, `docs/11-oportunidades-y-paridad.md
 
 - Name: Tasuke Desk (助け means "help"); `tasuke` is the code name used for packages, Web
   Components and token audiences.
-- No logo, mark, color, typeface or voice guide exists yet.
+- Tagline: "Help, without the hassle". Concept board, logos and mascot live in `docs/brand/`
+  (`brand-concept-board.png`, `logo-*.png`, `app-icon.png`, `tasu-*.png`); the panel ships web
+  copies of them in `apps/admin/public/brand/` with their provenance.
+- Logo: the torii mark (an indigo lintel over two blue legs holding a coral speech bubble) and the
+  "tasuke desk" lockup; the lockup goes on light backgrounds only, the on-dark mark on the indigo
+  rail.
+- Mascot: Tasu, a friendly tech tanuki in an indigo hoodie. It appears only at key moments (login,
+  inbox at zero, no results or ticket not found, errors, the first use of a product, a session that
+  ended) and never in working rows.
+- Palette: indigo `#1E3A8A` (rail and action), blue `#3B82F6`, coral `#FF7D61`, amber `#FBBF24`,
+  gray `#E5E7EB`, slate `#111827` (ink). The panel adds graph-paper ground `#FBFBFD` with `#EEF0F5`
+  lines and the hanko vermilion `#D9483B`, used only for the solved seal. Colors are tokens.
+- Type: heavy rounded titles (M PLUS Rounded 1c), a calm Japanese-designed sans for the interface
+  (Zen Kaku Gothic New), and a handwritten face only for the planner date and the kanji of a seal
+  (Klee One).
+- Japanese inspiration is subtle and felt, not costumed: washi tape for priority, hanko seals for
+  status, graph paper, a few kanji. No Fuji, sakura or torii as decoration.
+- Tone: a serious tool with warmth. Plain, direct copy; friendly at the key moments, never
+  childish and never in the way of the ticket.
 
 ## Evidence on Hand
 

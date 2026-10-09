@@ -890,19 +890,19 @@
     "sections": {
       "tokens-color": {
         "title": "Color",
-        "text": "El riel, el fondo, las superficies, la tinta, la acción, las notas internas y los estados bloqueados. La acción es azul marino y solo va en lo que se puede pulsar."
+        "text": "El riel índigo, el papel cuadriculado, las superficies blancas, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
       },
       "tokens-other": {
         "title": "Otros tokens",
         "text": "Tokens de una familia que el catálogo aún no ubica en una escala."
       },
       "tokens-triage": {
-        "title": "Escala de triaje",
-        "text": "Cuatro pasos reservados a la prioridad: nunca un botón, un estado ni un adorno. Cada paso trae la tinta que cumple el contraste."
+        "title": "Cinta y sellos",
+        "text": "La rampa de la cinta washi de prioridad (cuatro pasos, cada uno con la tinta que cumple el contraste) y los seis colores de los sellos de estado, uno por categoría."
       },
       "tokens-type": {
         "title": "Tipografía",
-        "text": "Public Sans para la interfaz y Barlow Condensed para el código y el tiempo de la banda."
+        "text": "Zen Kaku Gothic New para la interfaz, M PLUS Rounded 1c para títulos, números y códigos de la cinta, y Klee One solo para la fecha de la agenda y el kanji de un sello."
       },
       "tokens-space": {
         "title": "Espaciado",
@@ -914,7 +914,7 @@
       },
       "tokens-layout": {
         "title": "Estructura y movimiento",
-        "text": "Los anchos del riel, del detalle y de la banda, el tamaño mínimo de un toque y los tiempos de movimiento."
+        "text": "Los anchos del riel, del detalle y de la cinta, el alto de una fila, el tamaño mínimo de un toque y los tiempos de movimiento (el sello se estampa en 160 ms)."
       },
       "ui-button": {
         "title": "UiButton",
@@ -969,8 +969,8 @@
         "text": "El botón de \"más acciones\" y lo que abre: cerrado, abierto en el flujo, abierto flotante y con opciones. Escape lo cierra y devuelve el foco; las flechas mueven entre las opciones."
       },
       "domain-band": {
-        "title": "Banda de triaje",
-        "text": "La firma del panel: el código de la prioridad y el tiempo desde el último mensaje. Es el único color saturado de una fila."
+        "title": "Cinta de prioridad",
+        "text": "La prioridad como una tira de cinta washi plana y algo translúcida, con los extremos cortados en zigzag: el código y el tiempo desde el último mensaje. La forma de cinta es solo de la prioridad."
       },
       "domain-stamp": {
         "title": "Sello de descartado",
@@ -978,11 +978,19 @@
       },
       "domain-note": {
         "title": "Nota interna",
-        "text": "Una superficie gris cálida con borde rayado y el aviso de que no llega al cliente. Nunca lleva un color de triaje."
+        "text": "Una tarjeta ámbar pálida sujeta con una tira de cinta ámbar que dice que no llega al cliente. Nunca lleva un color de prioridad."
       },
       "domain-conflict": {
         "title": "Bloqueo y conflicto",
         "text": "Una negativa se dibuja con trama y palabras, nunca solo con color: el movimiento bloqueado y el conflicto de dos personas que editan a la vez."
+      },
+      "domain-seal": {
+        "title": "Sello de estado",
+        "text": "Un sello hanko redondo por categoría de estado, con su kanji (decorativo) y el nombre del estado, que es el texto accesible. Un cambio de estado lo estampa de nuevo; con movimiento reducido no se mueve."
+      },
+      "domain-tasu": {
+        "title": "Tasu",
+        "text": "La mascota, solo en los momentos clave: inicio de sesión, bandeja al día, sin resultados, errores, un producto vacío y la sesión terminada. Nunca en una fila de trabajo."
       }
     },
     "tokens": {
@@ -1119,6 +1127,20 @@
       "rename": "Cambiar el nombre",
       "deactivate": "Desactivar",
       "close": "Cerrar el menú"
+    },
+    "tasu": {
+      "hello": "Saludo: inicio de sesión",
+      "inbox-zero": "Bandeja al día",
+      "searching": "Sin resultados o ticket no encontrado",
+      "fixing": "Error o API inaccesible",
+      "at-work": "Primer uso de un producto",
+      "resting": "Sesión terminada",
+      "avatar": "Avatar para avisos pequeños"
+    },
+    "seal": {
+      "large": "Sello grande del encabezado",
+      "restamp": "Estampar de nuevo",
+      "restampCaption": "Un cambio de estado estampa el sello otra vez"
     }
   }
 }

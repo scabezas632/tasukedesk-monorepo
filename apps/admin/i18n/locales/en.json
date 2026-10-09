@@ -890,19 +890,19 @@
     "sections": {
       "tokens-color": {
         "title": "Color",
-        "text": "The rail, the ground, the surfaces, the ink, the action, internal notes and blocked states. The action color is navy and only goes on what can be pressed."
+        "text": "The indigo rail, the graph paper, the white surfaces, the ink, the action color, the internal note and the blocked states. Action is indigo and only goes on what can be pressed; the vermilion of the seal is used for nothing else."
       },
       "tokens-other": {
         "title": "Other tokens",
         "text": "Tokens of a family the catalog does not place in a scale yet."
       },
       "tokens-triage": {
-        "title": "Triage scale",
-        "text": "Four steps reserved for priority: never a button, a status or an ornament. Each step comes with the ink that meets the contrast."
+        "title": "Tape and seals",
+        "text": "The ramp of the washi priority tape (four steps, each with the ink that meets contrast) and the six colors of the status seals, one per category."
       },
       "tokens-type": {
         "title": "Type",
-        "text": "Public Sans for the interface and Barlow Condensed for the code and time of the band."
+        "text": "Zen Kaku Gothic New for the interface, M PLUS Rounded 1c for titles, numbers and tape codes, and Klee One only for the planner date line and the kanji of a seal."
       },
       "tokens-space": {
         "title": "Spacing",
@@ -914,7 +914,7 @@
       },
       "tokens-layout": {
         "title": "Layout and motion",
-        "text": "The widths of the rail, the detail and the band, the smallest touch target and the motion timings."
+        "text": "The widths of the rail, the detail and the tape, the height of a row, the smallest touch target and the motion times (the seal is stamped in 160 ms)."
       },
       "ui-button": {
         "title": "UiButton",
@@ -969,8 +969,8 @@
         "text": "The \"more actions\" button and what it opens: closed, open in the flow, open floating and with items. Escape closes it and gives the focus back; the arrows move between the items."
       },
       "domain-band": {
-        "title": "Triage band",
-        "text": "The signature of the panel: the priority code and the time since the last message. It is the only saturated color of a row."
+        "title": "Priority tape",
+        "text": "Priority as a flat, slightly translucent strip of washi tape with zig-zag cut ends: the code and the time since the last message. The tape form is reserved for priority."
       },
       "domain-stamp": {
         "title": "Discard stamp",
@@ -978,11 +978,19 @@
       },
       "domain-note": {
         "title": "Internal note",
-        "text": "A warm grey surface with a hatched edge and the notice that it does not reach the customer. It never wears a triage color."
+        "text": "A pale amber card pinned by a strip of amber tape that says it does not reach the customer. It never wears a priority color."
       },
       "domain-conflict": {
         "title": "Blocked and conflict",
         "text": "A refusal is drawn with a hatch and words, never with color alone: the blocked move and the conflict of two people editing at once."
+      },
+      "domain-seal": {
+        "title": "Status seal",
+        "text": "A round hanko seal per status category, with its kanji (decorative) and the status name, which is the accessible text. A status change stamps it again; under reduced motion it does not move."
+      },
+      "domain-tasu": {
+        "title": "Tasu",
+        "text": "The mascot, only at key moments: login, inbox zero, no results, errors, an empty product and a session that ended. Never in a working row."
       }
     },
     "tokens": {
@@ -1119,6 +1127,20 @@
       "rename": "Rename",
       "deactivate": "Deactivate",
       "close": "Close the menu"
+    },
+    "tasu": {
+      "hello": "Hello: login",
+      "inbox-zero": "Inbox at zero",
+      "searching": "No results or ticket not found",
+      "fixing": "Error or unreachable API",
+      "at-work": "First use of a product",
+      "resting": "Session ended",
+      "avatar": "Avatar for small notices"
+    },
+    "seal": {
+      "large": "The large hanko of the header",
+      "restamp": "Stamp again",
+      "restampCaption": "A status change stamps the seal again"
     }
   }
 }

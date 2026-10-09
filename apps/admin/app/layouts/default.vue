@@ -116,8 +116,10 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   overflow-y: auto;
 }
 
+/* Every screen of the panel is a page of the planner: graph paper under white cards. */
 .shell__main {
   min-width: 0;
+  background: var(--paper-grid);
   outline: none;
 }
 

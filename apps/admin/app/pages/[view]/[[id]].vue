@@ -357,7 +357,6 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 
 .queue {
   container: queue / inline-size;
-  background: var(--paper-grid);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;

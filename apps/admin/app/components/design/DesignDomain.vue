@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import { ref } from 'vue';
+import type { StatusCategory } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
+import UiTasu from '../ui/UiTasu.vue';
+import type { TasuPose } from '../ui/UiTasu.vue';
 import UiState from '../ui/UiState.vue';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import InternalNote from '../tickets/InternalNote.vue';
 import PriorityTape from '../tickets/PriorityTape.vue';
+import StatusSeal from '../tickets/StatusSeal.vue';
 import type { Priority } from '../../utils/triage';
 import DesignRow from './DesignRow.vue';
 import DesignSection from './DesignSection.vue';
@@ -21,6 +26,11 @@ const bands: ReadonlyArray<{ priority: Priority; minutes: number }> = [
   { priority: 'LOW', minutes: 3 * 24 * 60 },
 ];
 const reasons = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
+const categories: readonly StatusCategory[] = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'];
+const poses: readonly TasuPose[] = ['hello', 'inbox-zero', 'searching', 'fixing', 'at-work', 'resting', 'avatar'];
+// The seal that is stamped again on demand: a click moves it to the next category, which is what a transition does in the ticket.
+const stamped = ref(0);
+const stampedCategory = (): StatusCategory => categories[stamped.value % categories.length]!;
 </script>
 
 <template>
@@ -36,6 +46,44 @@ const reasons = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
           :last-message-at="ago(band.minutes)"
           :now="NOW"
         />
+      </DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="domain-seal">
+    <DesignRow>
+      <DesignSpecimen
+        v-for="category in categories"
+        :key="category"
+        :caption="t(`tickets.category.${category}`)"
+      >
+        <StatusSeal
+          :category="category"
+          :name="t(`tickets.category.${category}`)"
+        />
+      </DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.seal.large')">
+        <StatusSeal
+          category="SOLVED"
+          :name="t('tickets.category.SOLVED')"
+          size="large"
+          word="below"
+        />
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.seal.restampCaption')">
+        <StatusSeal
+          :category="stampedCategory()"
+          :name="t(`tickets.category.${stampedCategory()}`)"
+          size="large"
+          word="below"
+        />
+        <UiButton
+          variant="secondary"
+          data-part="restamp"
+          @click="stamped++"
+        >{{ t('design.seal.restamp') }}</UiButton>
       </DesignSpecimen>
     </DesignRow>
   </DesignSection>
@@ -74,6 +122,18 @@ const reasons = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
         time-zone="UTC"
       />
     </DesignSpecimen>
+  </DesignSection>
+
+  <DesignSection id="domain-tasu">
+    <DesignRow>
+      <DesignSpecimen
+        v-for="pose in poses"
+        :key="pose"
+        :caption="t(`design.tasu.${pose}`)"
+      >
+        <UiTasu :pose="pose" />
+      </DesignSpecimen>
+    </DesignRow>
   </DesignSection>
 
   <DesignSection id="domain-conflict">
