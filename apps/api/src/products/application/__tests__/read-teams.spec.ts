@@ -14,12 +14,14 @@ import { Team } from '../../domain/team.js';
 import { GetTeam } from '../get-team.js';
 import { ListTeams } from '../list-teams.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
   platformAdmin: false,
   memberships: memberships.map(([productId, role]) => ({ productId, role })),
@@ -44,7 +46,7 @@ describe('reading the teams: ListTeams and GetTeam', () => {
     const policy = new ProductMemberReadPolicy();
     list = new ListTeams(reader, policy);
     get = new GetTeam(reader, policy);
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, level: number, productId = PRODUCT, members: string[] = []): Promise<string> => {
     const team = expectOk(Team.create({ productId, name, level }, ctx));
@@ -56,9 +58,9 @@ describe('reading the teams: ListTeams and GetTeam', () => {
   describe('who may', () => {
     it.each<[string, ActorRef]>([
       ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
-      ['a platform admin without a membership', { type: 'AGENT', agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
-      ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
-      ['a service, whatever its scopes', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+      ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
+      ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
+      ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
     ])('refuses %s, before the store is asked about the product', async (_, actor) => {
       await seed('Mesa de ayuda', 1);
       const asked = vi.spyOn(reader, 'page');

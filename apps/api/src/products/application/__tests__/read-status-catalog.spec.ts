@@ -9,11 +9,13 @@ import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../.
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { GetStatusCatalog } from '../get-status-catalog.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
 const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
   platformAdmin: false,
   memberships: memberships.map(([productId, role]) => ({ productId, role })),
@@ -30,7 +32,7 @@ describe('reading the status catalog: GetStatusCatalog', () => {
   beforeEach(async () => {
     catalogs = new InMemoryStatusCatalogRepository();
     get = new GetStatusCatalog(catalogs, new ProductMemberReadPolicy());
-    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     expectOk(await catalogs.save(StatusCatalog.seed(PRODUCT, ctx).catalog));
   });
 
@@ -54,8 +56,8 @@ describe('reading the status catalog: GetStatusCatalog', () => {
 
   it.each<[string, ActorRef]>([
     ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
-    ['a platform admin without a membership', { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] }],
-    ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-00000000ad02', scopes: ['tickets:read'] }],
+    ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] }],
+    ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-00000000ad02', scopes: ['tickets:read'] }],
   ])('refuses %s before the store is asked', async (_, actor) => {
     const asked = vi.spyOn(catalogs, 'findByProduct');
     expectErr(await get.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError);

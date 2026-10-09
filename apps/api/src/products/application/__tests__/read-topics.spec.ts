@@ -12,11 +12,13 @@ import { ProductAdministrationNotAllowedError } from '../../domain/product.error
 import { TopicTree } from '../../domain/topic-tree.js';
 import { ListTopics } from '../list-topics.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
 const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
   platformAdmin: false,
   memberships: memberships.map(([productId, role]) => ({ productId, role })),
@@ -38,7 +40,7 @@ describe('reading the topics: ListTopics', () => {
     repository = new InMemoryTopicTreeRepository();
     reader = new InMemoryTopicReader(repository);
     list = new ListTopics(reader, new ProductMemberReadPolicy());
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, productId = PRODUCT, archived = false, parentTopicId: string | null = null): Promise<string> => {
     const found = await repository.findByProduct(productId);
@@ -56,9 +58,9 @@ describe('reading the topics: ListTopics', () => {
 
   it.each<[string, ActorRef]>([
     ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
-    ['a platform admin without a membership', { type: 'AGENT', agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
-    ['a customer', { type: 'CONTACT', contactId: 'c', productId: PRODUCT, companyScope: false }],
-    ['a service, whatever its scopes', { type: 'SERVICE', productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+    ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
+    ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
+    ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
   ])('refuses %s, before the store is asked', async (_, actor) => {
     await seed('Facturación');
     const asked = vi.spyOn(reader, 'page');

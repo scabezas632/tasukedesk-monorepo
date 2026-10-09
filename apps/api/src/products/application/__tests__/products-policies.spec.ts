@@ -6,17 +6,18 @@ import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductCreationPolicy } from '../product-creation.policy.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 import { TeamAdministrationPolicy } from '../team-administration.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const AGENT_ID = '00000000-0000-7000-8000-00000000a001';
 
 const agent = (overrides: { platformAdmin?: boolean; memberships?: Array<{ productId: string; role: ProductRole }> } = {}): ActorRef => ({
-  type: 'AGENT', agentId: AGENT_ID, platformAdmin: false, memberships: [], teamIds: [], ...overrides,
+  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT_ID, platformAdmin: false, memberships: [], teamIds: [], ...overrides,
 });
-const service: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: AGENT_ID, scopes: ['tickets:read'] };
-const contact: ActorRef = { type: 'CONTACT', contactId: AGENT_ID, productId: PRODUCT, companyScope: false };
-const system: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: AGENT_ID, scopes: ['tickets:read'] };
+const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: AGENT_ID, productId: PRODUCT, companyScope: false };
+const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
 
 describe('ProductCreationPolicy (ADR-0017: only PLATFORM_ADMIN creates products)', () => {
   const policy = new ProductCreationPolicy();

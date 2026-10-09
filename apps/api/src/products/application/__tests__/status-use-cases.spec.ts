@@ -19,16 +19,17 @@ import { ArchiveStatus } from '../archive-status.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { RenameStatus } from '../rename-status.js';
 import { SetDefaultNewStatus } from '../set-default-new-status.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
 
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-const SERVICE: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
-const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const SERVICE: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
+const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 
 describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
   let catalogs: InMemoryStatusCatalogRepository;
@@ -53,7 +54,7 @@ describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
     rename = new RenameStatus(catalogs, policy, uow, contexts);
     archive = new ArchiveStatus(catalogs, workflows, policy, uow, contexts);
     setDefault = new SetDefaultNewStatus(catalogs, policy, uow, contexts);
-    const system = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+    const system = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const seeded = StatusCatalog.seed(PRODUCT, system);
     expectOk(await catalogs.save(seeded.catalog));
     expectOk(await workflows.save(Workflow.seedDefault(PRODUCT, seeded.ids, seeded.catalog, system))); // every product is born with version 1
@@ -110,7 +111,7 @@ describe('status use cases (ADR-0002, ADR-0017, ADR-0020)', () => {
       const publishVersion = async (basedOn: number | null, edges: ReadonlyArray<readonly [string, string]>): Promise<void> => {
         const catalog = (await catalogs.findByProduct(PRODUCT)).unwrap();
         const input = { productId: PRODUCT, basedOn, transitions: edges.map(([fromStatusId, toStatusId]) => ({ fromStatusId, toStatusId })) };
-        expectOk(await workflows.save(expectOk(Workflow.publish(input, catalog, contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } })))));
+        expectOk(await workflows.save(expectOk(Workflow.publish(input, catalog, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })))));
       };
       const extraStatus = async (): Promise<string> => {
         const { statusId } = expectOk(await add.execute({ actor: admin, productId: PRODUCT, name: 'Extra', category: 'OPEN' }));

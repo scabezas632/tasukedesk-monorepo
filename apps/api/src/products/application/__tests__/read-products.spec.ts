@@ -13,10 +13,12 @@ import { Product } from '../../domain/product.js';
 import { GetProduct } from '../get-product.js';
 import { ListProducts } from '../list-products.js';
 import { ProductReadPolicy } from '../product-read.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const admin: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
 const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
   type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
   platformAdmin: false,
   memberships: memberships.map(([productId, role]) => ({ productId, role })),
@@ -41,7 +43,7 @@ describe('reading the products: ListProducts and GetProduct', () => {
     const policy = new ProductReadPolicy();
     list = new ListProducts(reader, policy);
     get = new GetProduct(reader, policy);
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seed = async (name: string, prefix: string, identified = false): Promise<string> => {
     const product = expectOk(Product.create({ name, prefix }, ctx));
@@ -52,9 +54,9 @@ describe('reading the products: ListProducts and GetProduct', () => {
 
   describe('who may', () => {
     it.each<[string, ActorRef]>([
-      ['a customer', { type: 'CONTACT', contactId: 'c', productId: '00000000-0000-7000-8000-0000000000aa', companyScope: false }],
-      ['a service, whatever its scopes', { type: 'SERVICE', productId: '00000000-0000-7000-8000-0000000000aa', apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' }],
+      ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: '00000000-0000-7000-8000-0000000000aa', companyScope: false }],
+      ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: '00000000-0000-7000-8000-0000000000aa', apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('refuses %s, before the store is asked', async (_, actor) => {
       const id = await seed('Billing', 'BIL');
       const asked = [vi.spyOn(reader, 'page'), vi.spyOn(reader, 'findById')];

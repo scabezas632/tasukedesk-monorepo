@@ -30,6 +30,7 @@ import { CreateTeam } from '../create-team.js';
 import { ProductCreationPolicy } from '../product-creation.policy.js';
 import { RemoveTeamMember } from '../remove-team-member.js';
 import { TeamAdministrationPolicy } from '../team-administration.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PLATFORM_ADMIN_ID = '00000000-0000-7000-8000-00000000ad01';
 const PRODUCT_ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
@@ -52,7 +53,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
   let productId: string;
   let productAdmin: ActorRef;
 
-  const adminOf = (id: string): ActorRef => ({ type: 'AGENT', agentId: PRODUCT_ADMIN_ID, platformAdmin: false, memberships: [{ productId: id, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+  const adminOf = (id: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PRODUCT_ADMIN_ID, platformAdmin: false, memberships: [{ productId: id, role: 'PRODUCT_ADMIN' }], teamIds: [] });
   const events = () => [...products.outbox, ...teams.outbox].map((e) => e.type);
 
   beforeEach(async () => {
@@ -70,7 +71,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     changeLevel = new ChangeTeamLevel(teams, ownership, teamPolicy, uow, contexts);
     addMember = new AddTeamMember(teams, access, teamPolicy, uow, contexts);
     removeMember = new RemoveTeamMember(teams, teamPolicy, uow, contexts);
-    platformAdmin = { type: 'AGENT', agentId: PLATFORM_ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+    platformAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
     productId = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'iBuilder', prefix: 'IBU' })).productId;
     productAdmin = adminOf(productId);
     products.outbox.length = 0;
@@ -128,8 +129,8 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
 
     it.each([
       ['a PRODUCT_ADMIN', adminOf('00000000-0000-7000-8000-0000000000aa')],
-      ['a service', { type: 'SERVICE', productId: '00000000-0000-7000-8000-0000000000aa', apiKeyId: 'k', scopes: ['tickets:read'] } satisfies ActorRef],
-      ['the system', { type: 'SYSTEM', reason: 'scheduler' } satisfies ActorRef],
+      ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: '00000000-0000-7000-8000-0000000000aa', apiKeyId: 'k', scopes: ['tickets:read'] } satisfies ActorRef],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' } satisfies ActorRef],
     ])('rejects %s, writing nothing', async (_, actor) => {
       products.outbox.length = 0;
       expectErr(await createProduct.execute({ actor, name: 'Finance', prefix: 'FIN' }), ProductAdministrationNotAllowedError);
@@ -186,8 +187,8 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it.each([
-      ['a platform admin without a membership', { type: 'AGENT', agentId: PLATFORM_ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] } satisfies ActorRef],
-      ['a SUPERVISOR', { type: 'AGENT', agentId: ADA, platformAdmin: false, memberships: [{ productId: '', role: 'SUPERVISOR' }], teamIds: [] } satisfies ActorRef],
+      ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] } satisfies ActorRef],
+      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships: [{ productId: '', role: 'SUPERVISOR' }], teamIds: [] } satisfies ActorRef],
       ['a PRODUCT_ADMIN of another product', adminOf('00000000-0000-7000-8000-0000000000bb')],
     ])('rejects %s, writing nothing', async (_, actor) => {
       const withProduct = actor.type === 'AGENT' ? { ...actor, memberships: actor.memberships.map((m) => (m.productId === '' ? { ...m, productId } : m)) } : actor;

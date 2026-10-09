@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Team } from '../team.js';
 import type { CreateTeamInput } from '../team.js';
 import { InvalidTeamDataError, TeamMemberAlreadyExistsError, TeamMemberNotFoundError } from '../team.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
@@ -17,7 +18,7 @@ describe('Team (ADR-0019, ADR-0025)', () => {
   let ctx: DomainContext;
   beforeEach(() => {
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
-      actor: { type: 'AGENT', agentId: ADMIN, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] },
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] },
     });
   });
   const input = (overrides: Partial<CreateTeamInput> = {}): CreateTeamInput => ({ productId: PRODUCT, name: 'Help desk', level: 1, ...overrides });

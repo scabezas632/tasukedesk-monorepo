@@ -8,12 +8,13 @@ import { STATUS_CATEGORIES } from '../../../shared/kernel/status-category.js';
 import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from '../status.errors.js';
 import { StatusCatalog } from '../status-catalog.js';
 import type { StatusCatalogSnapshot } from '../status-catalog.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 /** An id the counting fake generator never reaches: a status that is not the catalog's. */
 const GHOST = 'ffffffff-ffff-7fff-8fff-ffffffffffff';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 const seeded = () => StatusCatalog.seed(PRODUCT, ctx());
 const byName = (catalog: StatusCatalog, name: string) => catalog.toSnapshot().statuses.find((s) => s.name === name)!;

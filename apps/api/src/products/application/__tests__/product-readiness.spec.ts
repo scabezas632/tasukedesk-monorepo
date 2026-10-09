@@ -8,12 +8,13 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Product } from '../../domain/product.js';
 import { Team } from '../../domain/team.js';
 import { ProductReadiness } from '../product-readiness.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 describe('ProductReadiness (ADR-0020, ADR-0025: a product takes tickets once it has its level-1 team)', () => {
   let products: InMemoryProductRepository;
   let teams: InMemoryTeamRepository;
   let readiness: ProductReadiness;
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeEach(() => {
     products = new InMemoryProductRepository();

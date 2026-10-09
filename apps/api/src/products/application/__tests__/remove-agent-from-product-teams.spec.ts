@@ -11,8 +11,9 @@ import { Err } from '../../../shared/kernel/result.js';
 import { InvalidTeamDataError } from '../../domain/team.errors.js';
 import { Team } from '../../domain/team.js';
 import { RemoveAgentFromProductTeams } from '../remove-agent-from-product-teams.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const SYSTEM = { type: 'SYSTEM', reason: 'product-role-revoked' } as const;
+const SYSTEM = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'product-role-revoked' } as const;
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const THIRD_PRODUCT = '00000000-0000-7000-8000-0000000000cc';

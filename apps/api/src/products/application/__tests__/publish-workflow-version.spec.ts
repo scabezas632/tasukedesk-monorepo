@@ -18,15 +18,16 @@ import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransit
 import { Workflow } from '../../domain/workflow.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { PublishWorkflowVersion } from '../publish-workflow-version.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-const SERVICE: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
-const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const SERVICE: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
+const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 
 describe('PublishWorkflowVersion (ADR-0002, ADR-0017, ADR-0020: every change creates the next version)', () => {
   let catalogs: InMemoryStatusCatalogRepository;
@@ -46,7 +47,7 @@ describe('PublishWorkflowVersion (ADR-0002, ADR-0017, ADR-0020: every change cre
     workflows = new InMemoryWorkflowRepository();
     teams = new InMemoryTeamRepository();
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-    const system = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+    const system = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const seeded = StatusCatalog.seed(PRODUCT, system);
     ids = seeded.ids;
     expectOk(await catalogs.save(seeded.catalog));
@@ -132,8 +133,8 @@ describe('PublishWorkflowVersion (ADR-0002, ADR-0017, ADR-0020: every change cre
 
   it('rejects a transition into a status that was archived after the previous version was published, publishing nothing', async () => {
     const catalog = (await catalogs.findByProduct(PRODUCT)).unwrap();
-    const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, contexts.create({ actor: { type: 'SYSTEM', reason: 'x' } })));
-    expectOk(catalog.archiveStatus(extra, contexts.create({ actor: { type: 'SYSTEM', reason: 'x' } })));
+    const extra = expectOk(catalog.addStatus({ name: 'Extra', category: 'OPEN' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'x' } })));
+    expectOk(catalog.archiveStatus(extra, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'x' } })));
     expectOk(await catalogs.save(catalog));
     expectErr(await publish.execute({ actor: admin, productId: PRODUCT, basedOnVersion: 1, transitions: [edge('NEW', 'IN_PROGRESS', { toStatusId: extra })] }), TransitionStatusNotAvailableError);
     expect(events()).toEqual([]);

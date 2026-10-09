@@ -9,16 +9,17 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { CustomerTopicsNotAllowedError } from '../../domain/topic.errors.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { ListCustomerTopics } from '../list-customer-topics.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
-const customer = (productId = PRODUCT): ActorRef => ({ type: 'CONTACT', contactId: '00000000-0000-7000-8000-0000000000c9', productId, companyScope: false });
+const customer = (productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c9', productId, companyScope: false });
 
 // ADR-0042 and the customer topics read of slice 8d: the widget offers the ACTIVE topics of the customer's product as a cascade; the product is the token's, never a parameter.
 describe('ListCustomerTopics', () => {
   let trees: InMemoryTopicTreeRepository;
   let list: ListCustomerTopics;
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const plant = async (productId: string, topics: Array<[string, string | null, boolean?]>): Promise<Record<string, string>> => {
     const tree = expectOk(TopicTree.plant(productId));
     const ids: Record<string, string> = {};
@@ -51,8 +52,8 @@ describe('ListCustomerTopics', () => {
   });
 
   it.each<[string, ActorRef]>([
-    ['an agent', { type: 'AGENT', agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [], teamIds: [] }],
-    ['a service', { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }],
+    ['an agent', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [], teamIds: [] }],
+    ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }],
   ])('is refused to %s: the customer topics are the customer\'s read (agents have the configuration)', async (_, actor) => {
     expectErr(await list.execute({ actor }), CustomerTopicsNotAllowedError);
   });

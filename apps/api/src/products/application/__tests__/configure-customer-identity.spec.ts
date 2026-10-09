@@ -12,14 +12,15 @@ import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdminist
 import { Product } from '../../domain/product.js';
 import { ConfigureCustomerIdentity } from '../configure-customer-identity.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-const SERVICE: ActorRef = { type: 'SERVICE', productId: OTHER_PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
-const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const SERVICE: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: OTHER_PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
+const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' };
 
 describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says how the product proves who its customers are)', () => {
@@ -33,7 +34,7 @@ describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
     configure = new ConfigureCustomerIdentity(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     admin = adminOf(productId);

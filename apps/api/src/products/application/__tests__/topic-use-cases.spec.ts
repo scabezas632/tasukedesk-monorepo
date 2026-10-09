@@ -32,13 +32,14 @@ import { MoveTopic } from '../move-topic.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { RenameTopic } from '../rename-topic.js';
 import { RestoreTopic } from '../restore-topic.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
-const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
+const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 
 describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
   let products: InMemoryProductRepository;
@@ -67,7 +68,7 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
     archive = new ArchiveTopic(topics, policy, uow, contexts);
     move = new MoveTopic(topics, policy, uow, contexts);
     restore = new RestoreTopic(topics, policy, uow, contexts);
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
     admin = adminOf(productId);
@@ -309,7 +310,7 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
       ['a SUPERVISOR of the product', (id: string) => adminOf(id, 'SUPERVISOR')],
       ['a PRODUCT_ADMIN of another product', () => adminOf(OTHER_PRODUCT)],
       ['a platform admin without a membership', () => PLATFORM_ADMIN],
-      ['a service', (id: string): ActorRef => ({ type: 'SERVICE', productId: id, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] })],
+      ['a service', (id: string): ActorRef => ({ type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: id, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] })],
       ['the system', () => SYSTEM],
     ])('rejects %s on every use case, writing nothing', async (_, actorFor) => {
       const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' }));

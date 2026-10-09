@@ -6,6 +6,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Product, RESERVED_PREFIX } from '../product.js';
 import { InvalidCustomerIdentityError, InvalidProductDataError } from '../product.errors.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
 
@@ -13,7 +14,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   let ctx: DomainContext;
   beforeEach(() => {
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
-      actor: { type: 'AGENT', agentId: ADMIN, platformAdmin: true, memberships: [], teamIds: [] },
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, platformAdmin: true, memberships: [], teamIds: [] },
     });
   });
 

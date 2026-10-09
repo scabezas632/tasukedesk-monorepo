@@ -17,11 +17,12 @@ import {
 } from '../topic.errors.js';
 import { MAX_TOPIC_DEPTH, TopicTree, topicNameKey } from '../topic-tree.js';
 import type { TopicTreeSnapshot } from '../topic-tree.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const aTree = (): TopicTree => expectOk(TopicTree.plant(PRODUCT));
 const add = (tree: TopicTree, name: string, parentTopicId: string | null = null): string => expectOk(tree.addTopic({ name, parentTopicId }, ctx()));
 const eventsOf = (tree: TopicTree) => tree.peekEvents().map((e) => [e.type, e.payload]);

@@ -7,13 +7,14 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../workflow.errors.js';
 import { StatusCatalog } from '../status-catalog.js';
 import { Workflow } from '../workflow.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000dd';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const NO_ESCALATIONS = ['NO_OPEN_ESCALATIONS'];
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 const world = () => {
   const { catalog, ids } = StatusCatalog.seed(PRODUCT, ctx());
