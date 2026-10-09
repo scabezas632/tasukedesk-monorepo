@@ -37,14 +37,20 @@ export function topicRows(topics: readonly Topic[]): TopicRow[] {
   return rows;
 }
 
+/** The topics from the root to this one, root first (what the cascading selectors of a ticket start from); empty for a topic that is not in the list. */
+export function topicLineage(topics: readonly Topic[], topicId: string): Topic[] {
+  const byId = new Map(topics.map((t) => [t.id, t]));
+  const lineage: Topic[] = [];
+  for (let current = byId.get(topicId); current !== undefined; current = current.parentTopicId === null ? undefined : byId.get(current.parentTopicId)) {
+    if (lineage.length > MAX_TOPIC_DEPTH) break; // a cycle the API never makes
+    lineage.unshift(current);
+  }
+  return lineage;
+}
+
 /** The names from the root to a topic («Aplicación Mobile», «Problema de Login»), or `undefined` for a topic that is not in the list. */
 export function topicPath(topics: readonly Topic[], topicId: string): string[] | undefined {
-  const byId = new Map(topics.map((t) => [t.id, t]));
-  const names: string[] = [];
-  for (let current = byId.get(topicId); current !== undefined; current = current.parentTopicId === null ? undefined : byId.get(current.parentTopicId)) {
-    if (names.length > MAX_TOPIC_DEPTH) break; // a cycle the API never makes
-    names.unshift(current.name);
-  }
+  const names = topicLineage(topics, topicId).map((t) => t.name);
   return names.length === 0 ? undefined : names;
 }
 

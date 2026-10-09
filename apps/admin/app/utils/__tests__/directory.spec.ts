@@ -53,6 +53,32 @@ describe('the directory lookup', () => {
     expect(lookup.assignableAgents('unknown-team')).toEqual([]);
   });
 
+  // ADR-0042: a ticket shows the whole path of its topic, and the choices of a filter are the active topics in the order of their tree.
+  it('says the path of a topic, root first, and nothing for an unknown one', () => {
+    const tree = createLookup({ ...directory, topics: [...directory.topics, { id: 't4', name: 'Problema de Login', archived: false, productId: 'p', parentTopicId: 't1', depth: 2 }] });
+    expect(tree.topicPath('t4')).toEqual(['Acceso', 'Problema de Login']);
+    expect(tree.topicPath('t1')).toEqual(['Acceso']);
+    expect(tree.topicPath('nope')).toBeUndefined();
+    expect(tree.topicPath(null)).toBeUndefined();
+  });
+
+  it('offers the active topics as choices in the order of the tree, each with its path, and says which have active subtopics', () => {
+    const tree = createLookup({
+      ...directory,
+      topics: [
+        ...directory.topics,
+        { id: 't5', name: 'Zeta', archived: false, productId: 'p', parentTopicId: null, depth: 1 },
+        { id: 't4', name: 'Problema de Login', archived: false, productId: 'p', parentTopicId: 't1', depth: 2 },
+        { id: 't6', name: 'Viejo', archived: true, productId: 'p', parentTopicId: 't1', depth: 2 },
+      ],
+    });
+    expect(tree.topicChoices().map((choice) => [choice.id, choice.path, choice.hasChildren])).toEqual([
+      ['t1', ['Acceso'], true],
+      ['t4', ['Acceso', 'Problema de Login'], false],
+      ['t5', ['Zeta'], false],
+    ]);
+  });
+
   it('lists the active topics for a filter, in name order, leaving the archived ones out', () => {
     const topics = createLookup({ ...directory, topics: [{ id: 't2', name: 'Zeta', archived: false, productId: 'p', parentTopicId: null, depth: 1 }, { id: 't3', name: 'Alfa', archived: true, productId: 'p', parentTopicId: null, depth: 1 }, ...directory.topics] });
     expect(topics.activeTopics().map((topic) => topic.name)).toEqual(['Acceso', 'Zeta']);

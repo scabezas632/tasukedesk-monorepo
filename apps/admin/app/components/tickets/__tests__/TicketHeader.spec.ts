@@ -117,6 +117,21 @@ describe('the header of a ticket', () => {
     expect(wrapper.text()).not.toContain('ghost');
   });
 
+  // ADR-0042: the ticket shows the whole path of its topic, and the owner team changes it from there.
+  it('shows the whole path of a subtopic', () => {
+    expect(header({ topicId: 't2' }).get('[data-part="topic"]').text()).toBe(`Acceso${es.common.pathSeparator}Problema de Login`);
+  });
+
+  it('offers to change the topic to who may edit the ticket, and asks the page to open the choice', async () => {
+    const wrapper = header();
+    const button = wrapper.get('[data-part="change-topic"]');
+    expect(button.text()).toBe(es.tickets.topic.change);
+    expect(button.attributes('aria-label')).toBe(es.tickets.topic.changeOf);
+    await button.trigger('click');
+    expect(wrapper.emitted('change-topic')).toHaveLength(1);
+    expect(header({}, { canEdit: false }).find('[data-part="change-topic"]').exists()).toBe(false);
+  });
+
   it('says there is no topic when the ticket has none', () => {
     expect(header({ topicId: null }).get('[data-part="topic"]').text()).toBe('Sin tema');
   });

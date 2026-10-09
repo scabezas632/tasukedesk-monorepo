@@ -4,6 +4,7 @@ import { PRIORITIES, STATUS_CATEGORIES, hasFilters, normalizeNumber } from '../.
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiChip from '../ui/UiChip.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -18,7 +19,8 @@ const props = withDefaults(defineProps<{
   filters: Filters;
   view: View;
   productPrefix: string;
-  topics: ReadonlyArray<{ id: string; name: string }>;
+  /** The active topics, each named by its path; `hasChildren` says whether the filter can bring its subtopics in (ADR-0042). */
+  topics: ReadonlyArray<{ id: string; name: string; hasChildren?: boolean }>;
   teams: ReadonlyArray<{ id: string; name: string }>;
   agents: ReadonlyArray<{ id: string; displayName: string }>;
   /** The name the rows show for the customer of the history (never their address); `undefined` until a row is known. */
@@ -49,7 +51,10 @@ const chips = computed(() => {
   if (f.status !== undefined) list.push({ key: 'status', text: `${t('inbox.filters.status')}: ${t(`tickets.category.${f.status}`)}` });
   if (f.assignee !== undefined && showAssignee.value) list.push({ key: 'assignee', text: `${t('inbox.filters.assignee')}: ${assigneeName(f.assignee)}` });
   if (f.priority !== undefined) list.push({ key: 'priority', text: `${t('inbox.filters.priority')}: ${t(`tickets.priority.${f.priority}`)}` });
-  if (f.topicId !== undefined) list.push({ key: 'topicId', text: `${t('inbox.filters.topic')}: ${props.topics.find((topic) => topic.id === f.topicId)?.name ?? '—'}` });
+  if (f.topicId !== undefined) {
+    const name = props.topics.find((topic) => topic.id === f.topicId)?.name ?? '—';
+    list.push({ key: 'topicId', text: `${t('inbox.filters.topic')}: ${f.topicScope === 'subtree' ? t('inbox.filters.withSubtopics', { topic: name }) : name}` });
+  }
   if (f.teamId !== undefined) list.push({ key: 'teamId', text: `${t('inbox.filters.team')}: ${props.teams.find((team) => team.id === f.teamId)?.name ?? '—'}` });
   if (f.contactId !== undefined) list.push({ key: 'contactId', text: `${t('inbox.filters.customer')}: ${props.customerName ?? t('inbox.filters.thisCustomer')}` });
   return list;
@@ -58,12 +63,22 @@ const chips = computed(() => {
 function without(key: Key): Filters {
   const next: Record<string, unknown> = { ...props.filters };
   delete next[key];
+  if (key === 'topicId') delete next['topicScope']; // the subtopics belong to the topic
   return next as unknown as Filters;
+}
+
+/** ADR-0042: the chosen topic has subtopics the filter can bring in. */
+const offersSubtopics = computed(() => props.filters.topicId !== undefined && props.topics.find((topic) => topic.id === props.filters.topicId)?.hasChildren === true);
+function setSubtopics(on: boolean): void {
+  const next: Record<string, unknown> = { ...props.filters };
+  delete next['topicScope'];
+  emit('update:filters', (on ? { ...next, topicScope: 'subtree' } : next) as unknown as Filters);
 }
 
 function change(key: Exclude<Key, 'number' | 'contactId'>, value: string): void {
   if (value === '') return void emit('update:filters', without(key));
-  emit('update:filters', { ...props.filters, [key]: value });
+  const base = key === 'topicId' ? without('topicId') : props.filters; // another topic starts without the subtopics of the one before
+  emit('update:filters', { ...base, [key]: value });
 }
 
 function search(): void {
@@ -165,6 +180,17 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :placeholder="t('inbox.filters.topicAll')"
           @update:model-value="change('topicId', $event)"
         />
+        <div
+          v-if="offersSubtopics"
+          class="filters__subtopics"
+          data-part="subtopics"
+        >
+          <UiCheckbox
+            :label="t('inbox.filters.subtopics')"
+            :model-value="filters.topicScope === 'subtree'"
+            @update:model-value="setSubtopics"
+          />
+        </div>
         <UiSelect
           id="filter-team"
           hide-label

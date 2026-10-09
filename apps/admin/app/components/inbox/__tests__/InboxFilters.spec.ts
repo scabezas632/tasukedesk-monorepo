@@ -179,3 +179,39 @@ describe('the filter bar', () => {
     expect(toggle.attributes('aria-expanded')).toBe('true');
   });
 });
+
+// ADR-0042: a topic of the tree can bring its subtopics into the filter; the choices are the paths of the active topics.
+describe('filtering by a topic with its subtopics', () => {
+  const PARENT = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+  const LEAF = '4d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+  const topics = [
+    { id: PARENT, name: 'Aplicación Mobile', hasChildren: true },
+    { id: LEAF, name: 'Aplicación Mobile › Problema de Login', hasChildren: false },
+  ];
+  const box = (wrapper: ReturnType<typeof make>) => wrapper.find('[data-part="subtopics"] input[type="checkbox"]');
+
+  it('offers to include the subtopics only for a chosen topic that has some', () => {
+    expect(box(make({ topics })).exists()).toBe(false);
+    expect(box(make({ topics, filters: { sort: 'triage', topicId: LEAF } })).exists()).toBe(false);
+    expect(box(make({ topics, filters: { sort: 'triage', topicId: PARENT } })).exists()).toBe(true);
+  });
+
+  it('turns the subtopics on and off, and the chip says so', async () => {
+    const wrapper = make({ topics, filters: { sort: 'triage', topicId: PARENT } });
+    await box(wrapper).setValue(true);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicId: PARENT, topicScope: 'subtree' });
+    const on = make({ topics, filters: { sort: 'triage', topicId: PARENT, topicScope: 'subtree' } });
+    expect((box(on).element as HTMLInputElement).checked).toBe(true);
+    expect(on.get('[data-part="chip"]').text()).toBe('Tema: Aplicación Mobile (con subtemas)');
+    await box(on).setValue(false);
+    expect(lastUpdate(on)).toEqual({ sort: 'triage', topicId: PARENT });
+  });
+
+  it('drops the subtopics with the topic: another topic or no topic starts without them', async () => {
+    const wrapper = make({ topics, filters: { sort: 'triage', topicId: PARENT, topicScope: 'subtree' } });
+    await wrapper.get('#filter-topic').setValue(LEAF);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicId: LEAF });
+    await wrapper.get('[data-part="chip-remove"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
+  });
+});

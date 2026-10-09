@@ -94,7 +94,9 @@
     "TOPIC_DEPTH_EXCEEDED": "Topics have at most three levels.",
     "TOPIC_MOVE_CYCLE": "A topic cannot go inside itself or one of its subtopics.",
     "TOPIC_HAS_ACTIVE_CHILDREN": "That topic has active subtopics: archive or move them first.",
-    "TOPIC_PARENT_ARCHIVED": "Its parent topic is archived: restore the parent first."
+    "TOPIC_PARENT_ARCHIVED": "Its parent topic is archived: restore the parent first.",
+    "TOPIC_NOT_AVAILABLE": "That topic is no longer active in this product.",
+    "TOPIC_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket changes its topic."
   },
   "tickets": {
     "priority": {
@@ -214,7 +216,8 @@
       "moved": "Ticket moved to {status}",
       "discarded": "Ticket discarded",
       "restored": "Ticket restored",
-      "split": "Ticket {number} created"
+      "split": "Ticket {number} created",
+      "topicChanged": "Topic changed."
     },
     "company": {
       "title": "Company of {name}",
@@ -229,6 +232,21 @@
     },
     "seal": {
       "category": "category {category}"
+    },
+    "topic": {
+      "title": "Topic of the ticket",
+      "submit": "Save topic",
+      "hint": "Choose the most specific topic you know. A topic without a subtopic is fine too.",
+      "level1": "Topic",
+      "level2": "Subtopic",
+      "level3": "Third level",
+      "none": "No topic",
+      "noSubtopic": "No subtopic",
+      "preview": "It will be: {path}",
+      "previewNone": "It will have no topic",
+      "archivedCurrent": "The current topic, {path}, is archived and no longer offered.",
+      "change": "Change",
+      "changeOf": "Change the topic of the ticket"
     }
   },
   "common": {
@@ -320,7 +338,9 @@
       "active": "Active filters",
       "remove": "Remove filter {filter}",
       "customer": "Customer",
-      "thisCustomer": "this customer"
+      "thisCustomer": "this customer",
+      "subtopics": "Include subtopics",
+      "withSubtopics": "{topic} (with subtopics)"
     },
     "table": {
       "label": "Tickets",

@@ -45,6 +45,7 @@ describe('the filters of the inbox in the address', () => {
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'priority' })).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'newest' })).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, topicId: ID })).toBe(true);
+    expect(hasFilters({ ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' })).toBe(true);
   });
 });
 
@@ -88,5 +89,20 @@ describe('the ticket number the agent types', () => {
 
   it.each(['', '1042', 'IBU-', 'IBU-0', 'TOOLONG-1', 'IBU-1042; drop', 'IBU-12345678901234567'])('does not read %j as a number', (typed) => {
     expect(normalizeNumber(typed)).toBeUndefined();
+  });
+
+  // ADR-0042: the filter by topic can take the subtopics too; without a topic the scope means nothing and is dropped.
+  describe('a topic with its subtopics', () => {
+    it('reads and writes the scope in the address, next to its topic only', () => {
+      expect(filtersFromRoute({ topic: ID, topicScope: 'subtree' })).toEqual({ ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' });
+      expect(filtersFromRoute({ topicScope: 'subtree' })).toEqual(DEFAULT_FILTERS);
+      expect(filtersFromRoute({ topic: ID, topicScope: 'everything' })).toEqual({ ...DEFAULT_FILTERS, topicId: ID });
+      expect(filtersToRoute({ ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' })).toEqual({ topic: ID, topicScope: 'subtree' });
+    });
+
+    it('asks the API for the subtree only with a topic', () => {
+      expect(listParams('inbox', { ...DEFAULT_FILTERS, topicId: ID, topicScope: 'subtree' }, 'p')).toMatchObject({ topicId: ID, topicScope: 'subtree' });
+      expect(listParams('inbox', { ...DEFAULT_FILTERS, topicScope: 'subtree' }, 'p')).not.toHaveProperty('topicScope');
+    });
   });
 });

@@ -182,6 +182,13 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     countOtherOpenTickets,
     addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
     changePriority,
+    /** ADR-0042: any topic of the tree, or `null` to take it out. The refusal stays in `state.failure` for the dialog that asked, next to the choice it keeps. */
+    changeTopic: (topicId: string | null) =>
+      change(
+        (id) => send(id, 'topic', 'PUT', { topicId }),
+        () => ok('tickets.toast.topicChanged'),
+        () => true,
+      ),
     changeSubject: (subject: string | null) =>
       change(
         (id) => send(id, 'subject', 'PUT', { subject }),

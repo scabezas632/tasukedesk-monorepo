@@ -17,7 +17,7 @@ interface Call {
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error };
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
 let otherOpen = 0;
 /** Answers of the count the test holds back, in the order they are asked (to open the dialog twice before the first answer arrives). */
@@ -44,6 +44,7 @@ function installApi(): void {
     if (url.endsWith('/subject') && holdSubject !== undefined) return holdSubject.then(() => (failing.subject === undefined ? undefined : Promise.reject(failing.subject)));
     if (url.endsWith('/subject') && failing.subject !== undefined) return Promise.reject(failing.subject);
     if (url.endsWith('/customer-company') && failing.company !== undefined) return Promise.reject(failing.company);
+    if (url.endsWith('/topic') && failing.topic !== undefined) return Promise.reject(failing.topic);
     const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve(tickets[match[1]]);
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
@@ -322,6 +323,38 @@ describe('linking the customer to a company', () => {
     await flushPromises();
     expect((dialogEl(wrapper).element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
+  });
+});
+
+// ADR-0042: the owner team changes the topic of a ticket with cascading selectors.
+describe('changing the topic of the ticket', () => {
+  const topicDialog = (wrapper: ReturnType<typeof mountDetail>) => wrapper.findAll('dialog').find((d) => d.text().includes(es.tickets.topic.title))!;
+
+  it('opens the choice from the header, sends the most specific topic and closes', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="change-topic"]').trigger('click');
+    const dialog = topicDialog(wrapper);
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    const [, level2] = dialog.findAll('select');
+    await level2!.setValue('t2');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk1/topic', method: 'PUT', body: { topicId: 't2' } });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+  });
+
+  it('stays open and says why when the API refuses, keeping the choice', async () => {
+    failing = { topic: Object.assign(new Error('refused'), { data: { code: 'TOPIC_NOT_AVAILABLE' } }) };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="change-topic"]').trigger('click');
+    const dialog = topicDialog(wrapper);
+    await dialog.findAll('select')[0]!.setValue('');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.TOPIC_NOT_AVAILABLE);
   });
 });
 

@@ -22,6 +22,11 @@ describe('the query of the ticket list', () => {
     expect(query).toMatchObject({ productId: ID, assignee: 'me', sort: 'priority', priority: 'URGENT', discarded: 'true', limit: 30, cursor: 'abc' });
   });
 
+  it('accepts the scope of a topic filter (ADR-0042) and refuses one the API does not have', () => {
+    expect(ticketListQuery.parse({ topicId: ID, topicScope: 'subtree' })).toEqual({ topicId: ID, topicScope: 'subtree' });
+    expect(ticketListQuery.safeParse({ topicId: ID, topicScope: 'children' }).success).toBe(false);
+  });
+
   it('accepts every sort of the API, the triage one included', () => {
     for (const sort of ['newest', 'oldest', 'priority', 'triage']) expect(ticketListQuery.parse({ sort }).sort).toBe(sort);
   });

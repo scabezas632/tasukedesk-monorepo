@@ -16,6 +16,8 @@ export interface Filters {
   readonly assignee?: string;
   readonly priority?: PriorityName;
   readonly topicId?: string;
+  /** ADR-0042: `subtree` also lists the tickets of every topic under `topicId`. Only meaningful with a topic. */
+  readonly topicScope?: 'subtree';
   readonly teamId?: string;
   readonly sort: Sort;
   readonly number?: string;
@@ -50,6 +52,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
   const status = oneOf(query.status, STATUS_CATEGORIES);
   const priority = oneOf(query.priority, PRIORITIES);
   const topicId = id(query.topic);
+  const topicScope = topicId === undefined ? undefined : oneOf(query.topicScope, ['subtree'] as const);
   const teamId = id(query.team);
   const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
   const contactId = id(query.customer);
@@ -59,6 +62,7 @@ export function filtersFromRoute(query: Record<string, unknown>): Filters {
     ...(assignee === undefined ? {} : { assignee }),
     ...(priority === undefined ? {} : { priority }),
     ...(topicId === undefined ? {} : { topicId }),
+    ...(topicScope === undefined ? {} : { topicScope }),
     ...(teamId === undefined ? {} : { teamId }),
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
@@ -73,6 +77,7 @@ export function filtersToRoute(filters: Filters): Record<string, string> {
     ...(filters.assignee === undefined ? {} : { assignee: filters.assignee }),
     ...(filters.priority === undefined ? {} : { priority: filters.priority }),
     ...(filters.topicId === undefined ? {} : { topic: filters.topicId }),
+    ...(filters.topicId === undefined || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(filters.teamId === undefined ? {} : { team: filters.teamId }),
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
@@ -93,6 +98,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(assignee === undefined ? {} : { assignee }),
     ...(filters.priority === undefined ? {} : { priority: filters.priority }),
     ...(filters.topicId === undefined ? {} : { topicId: filters.topicId }),
+    ...(filters.topicId === undefined || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(filters.teamId === undefined ? {} : { ownerTeamId: filters.teamId }),
     ...(filters.number === undefined ? {} : { number: filters.number }),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),

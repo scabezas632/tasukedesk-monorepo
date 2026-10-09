@@ -14,9 +14,10 @@ async function open(page: Page, number: string): Promise<void> {
   await expect(detail(page).locator('[data-part="number"]')).toHaveText(number);
 }
 
-async function withTicket(overrides: { body?: string; subject?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' } = {}): Promise<{ world: Workspace; id: string; number: string }> {
+async function withTicket(overrides: { body?: string; subject?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'; topic?: 'access' | 'billing' | 'login' } = {}): Promise<{ world: Workspace; id: string; number: string }> {
   const world = await seedWorkspace();
-  const opened = await world.openTicket({ body: overrides.body ?? 'No puedo iniciar sesión desde ayer', ...overrides });
+  const { topic, ...rest } = overrides;
+  const opened = await world.openTicket({ body: overrides.body ?? 'No puedo iniciar sesión desde ayer', ...rest, ...(topic === undefined ? {} : { topicId: world.topics[topic] }) });
   return { world, ...opened };
 }
 
@@ -237,6 +238,51 @@ test.describe('the ticket', () => {
     await signIn(page, world.agent);
     await page.goto('/inbox/00000000-0000-7000-8000-000000000001');
     await expect(page.getByRole('alert').filter({ hasText: message('errors.TICKET_NOT_FOUND') })).toBeVisible();
+  });
+});
+
+// ADR-0042: the owner team chooses the topic of a ticket with cascading selectors, and the ticket shows its whole path.
+test.describe('the topic of the ticket', () => {
+  /** The topic the API holds for the ticket, as the agent reads it. */
+  const storedTopic = async (world: Workspace, id: string): Promise<string | null | undefined> => {
+    const view = await world.asAgent.ticketsGet(id);
+    return view.viewer === 'AGENT' ? view.topicId : undefined;
+  };
+
+  test('is changed with cascading selectors to a subtopic, and the header shows the whole path @critical', async ({ page }) => {
+    const { world, id, number } = await withTicket({ topic: 'access' });
+    await signIn(page, world.agent);
+    await open(page, number);
+    const separator = message('common.pathSeparator');
+    const topic = detail(page).locator('[data-part="topic"]');
+    await expect(topic).toHaveText('Acceso');
+
+    await detail(page).getByRole('button', { name: message('tickets.topic.changeOf') }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel(message('tickets.topic.level1'), { exact: true })).toHaveValue(world.topics.access);
+    await dialog.getByLabel(message('tickets.topic.level2'), { exact: true }).selectOption({ label: 'Problema de Login' });
+    await expect(dialog.locator('[data-part="preview"]')).toHaveText(message('tickets.topic.preview', { path: ['Acceso', 'Problema de Login'].join(separator) }));
+    await dialog.getByRole('button', { name: message('tickets.topic.submit') }).click();
+    await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.topicChanged') })).toBeVisible();
+    await expect(topic).toHaveText(['Acceso', 'Problema de Login'].join(separator));
+    expect(await storedTopic(world, id)).toBe(world.topics.login);
+  });
+
+  test('takes the topic out, and the dialog fits a 320 px screen', async ({ page }) => {
+    const { world, id, number } = await withTicket({ topic: 'login' });
+    await signIn(page, world.agent);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/inbox/${id}`);
+    await expect(detail(page).locator('[data-part="number"]')).toHaveText(number);
+    await detail(page).getByRole('button', { name: message('tickets.topic.changeOf') }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel(message('tickets.topic.level2'), { exact: true })).toHaveValue(world.topics.login);
+    expect((await dialog.boundingBox())?.width ?? 0).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await dialog.getByLabel(message('tickets.topic.level1'), { exact: true }).selectOption('');
+    await dialog.getByRole('button', { name: message('tickets.topic.submit') }).click();
+    await expect(detail(page).locator('[data-part="topic"]')).toHaveText(message('inbox.row.noTopic'));
+    expect(await storedTopic(world, id)).toBeNull();
   });
 });
 

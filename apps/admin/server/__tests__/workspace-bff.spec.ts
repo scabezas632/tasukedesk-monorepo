@@ -101,6 +101,8 @@ describe('what an agent does to a ticket', () => {
   const cases = [
     ['adds an internal note', 'POST', `/api/tickets/${TICKET}/notes`, { body: 'Pedir logs' }, `/v1/tickets/${TICKET}/notes`, 201, { id: MESSAGE }],
     ['changes the priority', 'PUT', `/api/tickets/${TICKET}/priority`, { priority: 'HIGH' }, `/v1/tickets/${TICKET}/priority`, 204, undefined],
+    ['changes the topic', 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: TOPIC }, `/v1/tickets/${TICKET}/topic`, 204, undefined],
+    ['takes the topic out', 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: null }, `/v1/tickets/${TICKET}/topic`, 204, undefined],
     ['changes the subject', 'PUT', `/api/tickets/${TICKET}/subject`, { subject: 'No puedo entrar' }, `/v1/tickets/${TICKET}/subject`, 204, undefined],
     ['clears the subject', 'PUT', `/api/tickets/${TICKET}/subject`, { subject: null }, `/v1/tickets/${TICKET}/subject`, 204, undefined],
     ['assigns the ticket', 'PUT', `/api/tickets/${TICKET}/assignee`, { agentId: AGENT }, `/v1/tickets/${TICKET}/assignee`, 200, { assigneeId: AGENT }],
@@ -130,6 +132,8 @@ describe('what an agent does to a ticket', () => {
 
   it('refuses a priority or a reason the API does not have', async () => {
     expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/priority`, { priority: 'MEGA' })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: 'Facturación' })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/topic`, {})).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/tickets/${TICKET}/discard`, { reason: 'BORED' })).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
@@ -684,6 +688,7 @@ describe('without a session', () => {
     ['POST', `/api/products/${PRODUCT}/workflow-versions`],
     ['POST', `/api/tickets/${TICKET}/notes`],
     ['PUT', `/api/tickets/${TICKET}/priority`],
+    ['PUT', `/api/tickets/${TICKET}/topic`],
     ['GET', `/api/products/${PRODUCT}`],
     ['GET', '/api/companies'],
     ['GET', '/api/platform/products'],

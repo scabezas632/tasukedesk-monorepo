@@ -31,6 +31,8 @@ const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
 const filters = computed(() => filtersFromRoute(route.query));
+/** ADR-0042: the active topics in the order of their tree, each named by its whole path, for the filter (which can bring the subtopics of one that has some). */
+const topicChoices = computed(() => lookup.value.topicChoices().map((choice) => ({ id: choice.id, name: choice.path.join(t('common.pathSeparator')), hasChildren: choice.hasChildren })));
 const selectedId = computed(() => (typeof route.params.id === 'string' ? route.params.id : undefined));
 const focusedId = ref<string>();
 const activeId = computed(() => selectedId.value ?? focusedId.value);
@@ -202,7 +204,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :filters="filters"
         :view="view"
         :product-prefix="productPrefix"
-        :topics="lookup.activeTopics()"
+        :topics="topicChoices"
         :teams="lookup.teams()"
         :agents="directory.agents.filter((agent) => agent.active)"
         :customer-name="customerName"

@@ -94,7 +94,9 @@
     "TOPIC_DEPTH_EXCEEDED": "Los temas tienen como mucho tres niveles.",
     "TOPIC_MOVE_CYCLE": "Un tema no puede quedar dentro de sí mismo ni de uno de sus subtemas.",
     "TOPIC_HAS_ACTIVE_CHILDREN": "Ese tema tiene subtemas activos: archívalos o muévelos antes.",
-    "TOPIC_PARENT_ARCHIVED": "Su tema padre está archivado: restaura antes el padre."
+    "TOPIC_PARENT_ARCHIVED": "Su tema padre está archivado: restaura antes el padre.",
+    "TOPIC_NOT_AVAILABLE": "Ese tema ya no está activo en este producto.",
+    "TOPIC_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket cambia su tema."
   },
   "tickets": {
     "priority": {
@@ -214,7 +216,8 @@
       "moved": "Ticket movido a {status}",
       "discarded": "Ticket descartado",
       "restored": "Ticket restaurado",
-      "split": "Se creó el ticket {number}"
+      "split": "Se creó el ticket {number}",
+      "topicChanged": "Tema cambiado."
     },
     "company": {
       "title": "Empresa de {name}",
@@ -229,6 +232,21 @@
     },
     "seal": {
       "category": "categoría {category}"
+    },
+    "topic": {
+      "title": "Tema del ticket",
+      "submit": "Guardar tema",
+      "hint": "Elige el tema más específico que conozcas. Un tema sin subtema también vale.",
+      "level1": "Tema",
+      "level2": "Subtema",
+      "level3": "Tercer nivel",
+      "none": "Sin tema",
+      "noSubtopic": "Ningún subtema",
+      "preview": "Quedará: {path}",
+      "previewNone": "Quedará sin tema",
+      "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece.",
+      "change": "Cambiar",
+      "changeOf": "Cambiar el tema del ticket"
     }
   },
   "common": {
@@ -320,7 +338,9 @@
       "active": "Filtros activos",
       "remove": "Quitar el filtro {filter}",
       "customer": "Cliente",
-      "thisCustomer": "este cliente"
+      "thisCustomer": "este cliente",
+      "subtopics": "Incluir subtemas",
+      "withSubtopics": "{topic} (con subtemas)"
     },
     "table": {
       "label": "Tickets",

@@ -14,6 +14,7 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
+import TopicDialog from './TopicDialog.vue';
 import NoteComposer from './NoteComposer.vue';
 import TicketActions from './TicketActions.vue';
 import TicketHeader from './TicketHeader.vue';
@@ -69,6 +70,21 @@ async function linkCompany(companyId: string | null, includeOthers: boolean): Pr
   if (done) linkingCompany.value = false;
   else linkFailure.value = store.state.failure ?? 'UNKNOWN';
 }
+/** Changing the topic of the open ticket (ADR-0042): the dialog belongs to the ticket it was opened on, and keeps the reason of a refusal until it is opened again. */
+const changingTopic = ref(false);
+const topicFailure = ref<string>();
+const openTopic = (): void => {
+  topicFailure.value = undefined;
+  changingTopic.value = true;
+};
+async function changeTopic(topicId: string | null): Promise<void> {
+  const forTicket = props.ticketId;
+  topicFailure.value = undefined;
+  const done = await store.changeTopic(topicId);
+  if (forTicket !== props.ticketId) return;
+  if (done) changingTopic.value = false;
+  else topicFailure.value = store.state.failure ?? 'UNKNOWN';
+}
 const askSplit = (messageId: string): void => {
   splitting.value = messageId;
   splittingFor.value = props.ticketId;
@@ -91,6 +107,7 @@ watch(
     splittingFor.value = undefined;
     confirmingSplit.value = false;
     linkingCompany.value = false;
+    changingTopic.value = false;
     countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
     otherOpenCountFailed.value = false;
@@ -214,6 +231,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-link-company="capabilities.linkCompany"
         @change-subject="changeSubject"
         @link-company="openCompanyLink"
+        @change-topic="openTopic"
       />
       <TicketActions
         :key="`actions-${ticketId}`"
@@ -260,6 +278,16 @@ const onTouchEnd = (event: TouchEvent): void => {
           @submit="addNote"
         />
       </div>
+      <TopicDialog
+        :key="`topic-${ticketId}`"
+        :open="changingTopic"
+        :current-topic-id="ticket.topicId ?? null"
+        :topics="lookup.topics()"
+        :busy="store.state.busy"
+        :error="topicFailure"
+        @submit="changeTopic"
+        @close="changingTopic = false"
+      />
       <CompanyLinkDialog
         :key="`company-${ticketId}`"
         :open="linkingCompany"

@@ -9,7 +9,10 @@ export const lookup = createLookup({
     { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
     { id: 's-prog', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null },
   ],
-  topics: [{ id: 't1', name: 'Acceso', archived: false, productId: 'p', parentTopicId: null, depth: 1 }],
+  topics: [
+    { id: 't1', name: 'Acceso', archived: false, productId: 'p', parentTopicId: null, depth: 1 },
+    { id: 't2', name: 'Problema de Login', archived: false, productId: 'p', parentTopicId: 't1', depth: 2 },
+  ],
   teams: [{ id: 'team1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: ['a1', 'a2'], productId: 'p' }],
   agents: [
     { id: 'a1', displayName: 'Ada Agent', active: true },

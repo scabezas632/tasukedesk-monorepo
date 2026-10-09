@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Topic } from '@tasuke/sdk';
-import { MAX_TOPIC_DEPTH, RECOMMENDED_TOPIC_DEPTH, childTopics, moveTargets, topicPath, topicRows, topicSubtree } from '../topic-tree';
+import { MAX_TOPIC_DEPTH, RECOMMENDED_TOPIC_DEPTH, childTopics, moveTargets, topicLineage, topicPath, topicRows, topicSubtree } from '../topic-tree';
 
 const topic = (id: string, name: string, parentTopicId: string | null, depth: number, archived = false): Topic => ({ id, productId: 'p', name, parentTopicId, depth, archived });
 
@@ -64,5 +64,11 @@ describe('the topic tree of the panel (ADR-0042)', () => {
       expect(moveTargets(topics, 'android').map((t) => t.id)).toEqual(['mobile', 'web']);
       expect(moveTargets(topics, 'web').map((t) => t.id)).toEqual(['mobile', 'login']);
     });
+  });
+
+  it('answers the lineage of a topic, root first (what the cascading selectors start from), and none for an unknown one', () => {
+    expect(topicLineage(topics, 'android').map((t) => t.id)).toEqual(['mobile', 'login', 'android']);
+    expect(topicLineage(topics, 'pay').map((t) => t.id)).toEqual(['mobile', 'pay']);
+    expect(topicLineage(topics, 'nope')).toEqual([]);
   });
 });

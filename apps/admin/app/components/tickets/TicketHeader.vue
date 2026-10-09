@@ -16,7 +16,7 @@ import StatusSeal from './StatusSeal.vue';
  * The subject can be rewritten by the owner team; it is internal, the customer never sees it.
  */
 const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
-const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': [] }>();
+const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': []; 'change-topic': [] }>();
 const { t, te } = useI18n();
 
 const editing = ref(false);
@@ -30,7 +30,8 @@ const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
 const company = computed(() => (props.ticket.contact.companyId == null ? undefined : cellText(props.ticket.contact.companyId, props.lookup.companyName(props.ticket.contact.companyId))));
 const contact = computed(() => (company.value === undefined ? props.ticket.contact.displayName : `${props.ticket.contact.displayName} · ${company.value}`));
 const status = computed(() => props.lookup.status(props.ticket.statusId));
-const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicName(props.ticket.topicId), t('inbox.row.noTopic')));
+/** ADR-0042: the whole path of the topic («Aplicación Mobile › Problema de Login»). */
+const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicPath(props.ticket.topicId)?.join(t('common.pathSeparator')), t('inbox.row.noTopic')));
 const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
 const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
 /** The name of the status; one the directory cannot name is a dash, like every other id of the panel. The category is the seal's title. */
@@ -188,7 +189,18 @@ defineExpose({ settle });
       <dl class="head__grid">
         <div>
           <dt>{{ t('tickets.detail.topic') }}</dt>
-          <dd data-part="topic">{{ topic }}</dd>
+          <dd class="head__topic">
+            <span data-part="topic">{{ topic }}</span>
+            <UiButton
+              v-if="canEdit"
+              variant="link"
+              data-part="change-topic"
+              :aria-label="t('tickets.topic.changeOf')"
+              @click="emit('change-topic')"
+            >
+              {{ t('tickets.topic.change') }}
+            </UiButton>
+          </dd>
         </div>
         <div>
           <dt>{{ t('tickets.detail.team') }}</dt>
@@ -314,6 +326,13 @@ defineExpose({ settle });
   flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-3);
+}
+
+/* The path of the topic stays level with the facts beside it; the way to change it goes underneath, so its touch target never pushes the path down. */
+.head__topic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .head__wide {

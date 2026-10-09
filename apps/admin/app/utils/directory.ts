@@ -1,5 +1,6 @@
 import type { Company, ProductAgent, Status, Team, Topic } from '@tasuke/sdk';
 import { sortedCompanies } from './companies';
+import { topicPath, topicRows } from './topic-tree';
 
 /** What `GET /api/products/{id}/directory` returns: the names behind the ids of one product's tickets (ADR-0038). */
 export interface Directory {
@@ -33,6 +34,13 @@ export function createLookup(directory: Directory) {
     status: (id: MaybeId) => find(directory.statuses, id),
     statusName: (id: MaybeId) => find(directory.statuses, id)?.name,
     topicName: (id: MaybeId) => find(directory.topics, id)?.name,
+    /** The names from the root to the topic (ADR-0042: a ticket shows the whole path, «Aplicación Mobile › Problema de Login»); `undefined` for no topic or one nobody can name. */
+    topicPath: (id: MaybeId): string[] | undefined => (id == null ? undefined : topicPath(directory.topics, id)),
+    /** The active topics in the order of their tree, each with its path and whether it has active subtopics: the choices of a filter. */
+    topicChoices: (): { id: string; path: string[]; hasChildren: boolean }[] =>
+      topicRows(directory.topics)
+        .filter((row) => !row.topic.archived)
+        .map((row) => ({ id: row.topic.id, path: [...row.path], hasChildren: row.activeChildren > 0 })),
     teamName: (id: MaybeId) => find(directory.teams, id)?.name,
     agent: (id: MaybeId) => find(directory.agents, id),
     agentName: (id: MaybeId) => find(directory.agents, id)?.displayName,
@@ -45,6 +53,8 @@ export function createLookup(directory: Directory) {
     /** Every company of the registry by name (case and accents ignored), for choosing one. */
     companies: (): Company[] => sortedCompanies(directory.companies),
     activeTopics: (): Topic[] => byName(directory.topics.filter((topic) => !topic.archived)),
+    /** Every topic of the product, archived ones included: what the topic of a ticket is chosen and named from. */
+    topics: (): readonly Topic[] => directory.topics,
     teams: (): Team[] => byName(directory.teams),
   };
 }

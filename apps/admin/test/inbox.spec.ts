@@ -140,6 +140,21 @@ test.describe('the inbox', () => {
       await expect(row(page, low.number)).toBeVisible();
     });
 
+    // ADR-0042: a topic with its subtopics.
+    await test.step('a topic filter can bring its subtopics in, and says so in the address', async () => {
+      const onLogin = await world.openTicket({ body: 'No puedo iniciar sesión con mi clave nueva', topicId: world.topics.login });
+      await page.getByRole('button', { name: message('inbox.refresh') }).click();
+      await page.getByLabel(message('inbox.filters.topic'), { exact: true }).selectOption({ label: 'Acceso' });
+      await expect(row(page, normal.number)).toBeVisible();
+      await expect(row(page, onLogin.number)).toHaveCount(0);
+      await page.getByLabel(message('inbox.filters.subtopics')).check();
+      await expect(row(page, onLogin.number)).toBeVisible();
+      await expect(row(page, normal.number)).toBeVisible();
+      await expect(page).toHaveURL(/topicScope=subtree/);
+      await page.locator('[data-part="clear"]').click();
+      await expect(page).not.toHaveURL(/topicScope/);
+    });
+
     await test.step('an exact number finds one ticket however it is typed', async () => {
       await page.getByLabel(message('inbox.filters.number')).fill(normal.number.toLowerCase().replace('-', ' '));
       await page.getByRole('button', { name: message('inbox.filters.search') }).click();

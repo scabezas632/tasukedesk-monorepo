@@ -15,7 +15,8 @@ export interface Workspace {
   readonly productId: string;
   readonly prefix: string;
   readonly teamId: string;
-  readonly topics: { readonly access: string; readonly billing: string };
+  /** Two main topics, and a subtopic under Acceso (ADR-0042: «Acceso › Problema de Login»). */
+  readonly topics: { readonly access: string; readonly billing: string; readonly login: string };
   readonly company: string;
   readonly agent: { readonly id: string; readonly subject: string; readonly email: string; readonly displayName: string };
   /** The API as that agent. */
@@ -52,6 +53,7 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
   await configurer.teamsAddMember(teamId, { agentId });
   const access = (await configurer.topicsAdd(productId, { name: 'Acceso' })).id;
   const billing = (await configurer.topicsAdd(productId, { name: 'Facturación' })).id;
+  const login = (await configurer.topicsAdd(productId, { name: 'Problema de Login', parentTopicId: access })).id;
 
   const asAgent = await agentClient(person.subject, person.email); // after the membership: a new token for the agent as they are now
   const { key } = await admin.apiKeysCreate({ label: 'e2e backoffice', productId, scopes: ['tickets:create'] });
@@ -61,7 +63,7 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
     productId,
     prefix,
     teamId,
-    topics: { access, billing },
+    topics: { access, billing, login },
     company,
     agent: { id: agentId, ...person },
     asAgent,
