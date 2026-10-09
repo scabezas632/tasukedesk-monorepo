@@ -7,9 +7,10 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Company, companyNameKey } from '../company.js';
 import { FreeEmailDomainNotAllowedError, InvalidCompanyDataError } from '../company.errors.js';
 import { StaticFreeEmailProviders } from '../free-email-providers.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const providers = new StaticFreeEmailProviders();
 const aCompany = (name = 'Acme Construcciones'): Company => expectOk(Company.create({ name }, ctx()));
 const eventsOf = (company: Company) => company.peekEvents().map((e) => [e.type, e.payload]);

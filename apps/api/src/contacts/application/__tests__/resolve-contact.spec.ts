@@ -16,10 +16,11 @@ import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain
 import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
 import { ResolveContact } from '../resolve-contact.js';
 import type { ResolveContactCommand } from '../resolve-contact.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'contact-authentication' };
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'contact-authentication' };
 const JANE = 'jane.doe@acme.example.com';
 
 describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
@@ -28,7 +29,7 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
   let resolve: ResolveContact;
   let logger: FakeAppLogger;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const seed = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+  const seed = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
   const providers = new StaticFreeEmailProviders();
 
   beforeEach(() => {

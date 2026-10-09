@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Contact } from '../contact.js';
 import { InvalidContactDataError } from '../contact.errors.js';
 import { emailDomainOf, normalizeEmail } from '../email.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -14,7 +15,7 @@ const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000de';
 const JANE = 'jane.doe@acme.example.com';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const aContact = (input: Partial<Parameters<typeof Contact.create>[0]> = {}): Contact => expectOk(Contact.create({ email: JANE, displayName: 'Jane Doe', ...input }, ctx()));
 const eventsOf = (contact: Contact) => contact.peekEvents().map((e) => [e.type, e.payload]);
 

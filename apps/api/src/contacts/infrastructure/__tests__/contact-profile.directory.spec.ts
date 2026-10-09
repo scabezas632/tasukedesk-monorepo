@@ -6,6 +6,7 @@ import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Contact } from '../../domain/contact.js';
 import { ContactProfileDirectory } from '../contact-profile.directory.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const SECRET_EMAIL = 'canary.contact@acme.example.com';
 
@@ -13,7 +14,7 @@ const SECRET_EMAIL = 'canary.contact@acme.example.com';
 describe('ContactProfileDirectory', () => {
   let contacts: InMemoryContactRepository;
   let directory: ContactProfileDirectory;
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
 
   beforeEach(() => {
     contacts = new InMemoryContactRepository();

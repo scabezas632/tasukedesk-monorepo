@@ -19,6 +19,7 @@ import { ContactSchema } from '../contact.schema.js';
 import type { ContactDoc } from '../contact.schema.js';
 import { emailFilter, identityFilter, MongoContactRepository } from '../mongo-contact.repository.js';
 import { COMPANY, contactRepositoryContract, OTHER_PRODUCT, PRODUCT } from './contact.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const CANARY_EMAIL = 'canary-1@example.test';
 const CANARY_NAME = 'Canary Person';
@@ -49,7 +50,7 @@ describe('MongoContactRepository', () => {
   contactRepositoryContract(() => Promise.resolve({ repository, reset }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two contacts never share an id
-  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const aContact = (email: string, externalUserId?: string, displayName = 'Jane Doe'): Contact =>
     expectOk(Contact.create({ email, displayName, ...(externalUserId === undefined ? {} : { identity: { productId: PRODUCT, externalUserId } }) }, system()));
 

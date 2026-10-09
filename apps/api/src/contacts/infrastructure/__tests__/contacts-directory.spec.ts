@@ -17,10 +17,11 @@ import { Contact } from '../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../domain/contact.errors.js';
 import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
 import { ContactsDirectory } from '../contacts-directory.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const KEY = '00000000-0000-7000-8000-0000000000a9';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const SERVICE: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: KEY, scopes: ['tickets:create'] };
+const SERVICE: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: KEY, scopes: ['tickets:create'] };
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 
 /** What the contacts context offers ticketing (ADR-0032): the contact an API caller names, and what a ticket remembers of a contact. */
@@ -29,7 +30,7 @@ describe('ContactsDirectory', () => {
   let companies: InMemoryCompanyRepository;
   let directory: ContactsDirectory;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const seed = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+  const seed = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
   const providers = new StaticFreeEmailProviders();
 
   beforeEach(() => {

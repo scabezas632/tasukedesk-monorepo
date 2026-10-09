@@ -21,6 +21,7 @@ import { CompanySchema } from '../company.schema.js';
 import type { CompanyDoc } from '../company.schema.js';
 import { MongoCompanyRepository } from '../mongo-company.repository.js';
 import { companyRepositoryContract } from './company.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoCompanyRepository', () => {
   let db: TestDatabase;
@@ -47,7 +48,7 @@ describe('MongoCompanyRepository', () => {
   companyRepositoryContract(() => Promise.resolve({ repository, reset }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two companies never share an id
-  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const providers = new StaticFreeEmailProviders();
   const aCompany = (name: string, ...domains: string[]): Company => {
     const company = expectOk(Company.create({ name }, system()));

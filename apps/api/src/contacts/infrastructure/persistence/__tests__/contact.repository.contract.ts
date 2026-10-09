@@ -8,6 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Contact } from '../../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import type { ContactRepository } from '../../../domain/contact.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ContactRepositoryWorld {
   readonly repository: ContactRepository;
@@ -25,7 +26,7 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const aContact = (email: string, identity?: { productId: string; externalUserId: string }, companyId: string | null = null): Contact =>
     expectOk(Contact.create({ email, displayName: 'Jane Doe', companyId, ...(identity === undefined ? {} : { identity }) }, ctx));

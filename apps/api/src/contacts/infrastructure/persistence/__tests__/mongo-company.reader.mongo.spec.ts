@@ -20,6 +20,7 @@ import type { CompanyDoc } from '../company.schema.js';
 import { COMPANY_LIST_PROJECTION, COMPANY_LIST_SORT, companyListFilter, MongoCompanyReader } from '../mongo-company.reader.js';
 import { MongoCompanyRepository } from '../mongo-company.repository.js';
 import { companyReaderContract } from './company.reader.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoCompanyReader', () => {
   let db: TestDatabase;
@@ -53,7 +54,7 @@ describe('MongoCompanyReader', () => {
   describe('what it asks the store', () => {
     it('asks for the fields of a row, sorted by the order of the list', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       expectOk(await repository.save(expectOk(Company.create({ name: 'Acme' }, ctx))));
       const asked = vi.spyOn(companies.collection, 'find');
       await reader.page({ limit: 5 });
@@ -74,7 +75,7 @@ describe('MongoCompanyReader', () => {
   describe('indexes: the list is answered by the id index, in order', () => {
     const seedMany = async (): Promise<void> => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       for (let i = 0; i < 40; i += 1) expectOk(await repository.save(expectOk(Company.create({ name: `Company ${i}` }, ctx))));
     };
 

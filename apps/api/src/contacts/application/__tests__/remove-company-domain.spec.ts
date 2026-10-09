@@ -16,14 +16,15 @@ import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
 import { CompanyAdministrationPolicy } from '../company-administration.policy.js';
 import { RemoveCompanyDomain } from '../remove-company-domain.js';
 import { ResolveContact } from '../resolve-contact.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'contact-authentication' };
-const CONTACT_ACTOR: ActorRef = { type: 'CONTACT', contactId: ADMIN_ID, productId: PRODUCT, companyScope: false };
-const agent = (role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [] });
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'contact-authentication' };
+const CONTACT_ACTOR: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ADMIN_ID, productId: PRODUCT, companyScope: false };
+const agent = (role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [] });
 
 describe('RemoveCompanyDomain (PLATFORM_ADMIN, ADR-0032)', () => {
   let companies: InMemoryCompanyRepository;
@@ -31,7 +32,7 @@ describe('RemoveCompanyDomain (PLATFORM_ADMIN, ADR-0032)', () => {
   let remove: RemoveCompanyDomain;
   let resolve: ResolveContact;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const seed = contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } });
+  const seed = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
   const providers = new StaticFreeEmailProviders();
 
   beforeEach(() => {

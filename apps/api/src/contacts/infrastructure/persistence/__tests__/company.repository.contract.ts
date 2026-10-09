@@ -9,6 +9,7 @@ import { Company } from '../../../domain/company.js';
 import { CompanyDomainTakenError, CompanyNameTakenError } from '../../../domain/company.errors.js';
 import type { CompanyRepository } from '../../../domain/company.repository.js';
 import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface CompanyRepositoryWorld {
   readonly repository: CompanyRepository;
@@ -24,7 +25,7 @@ export function companyRepositoryContract(make: () => Promise<CompanyRepositoryW
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const aCompany = (name: string, ...domains: string[]): Company => {
     const company = expectOk(Company.create({ name }, ctx));
