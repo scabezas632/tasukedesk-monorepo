@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -68,11 +69,13 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     return snapshot.id;
   };
   const run = (actor: ActorRef, query: Omit<ListTicketsQuery, 'actor'> = {}) => list.execute({ actor, ...query });
+  let topics: FakeTopicDirectory;
 
   beforeEach(() => {
     tickets = new InMemoryTicketRepository();
     reader = new InMemoryTicketListReader(tickets);
-    list = new ListTickets(reader, new TicketAccessPolicy());
+    topics = new FakeTopicDirectory();
+    list = new ListTickets(reader, topics, new TicketAccessPolicy());
   });
 
   describe('what the agent gets', () => {
@@ -300,7 +303,8 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     it('hands them to the query as asked: the exact number, the priority, the topic', async () => {
       const asked = vi.spyOn(reader, 'page');
       await run(supervisor, { number: 'IBU-1042', priority: 'URGENT', topicId: TOPIC.toUpperCase() });
-      expect(asked.mock.calls[0]?.[0]).toMatchObject({ number: 'IBU-1042', priority: 'URGENT', topicId: TOPIC, sort: 'newest' });
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ number: 'IBU-1042', priority: 'URGENT', topicIds: [TOPIC], sort: 'newest' });
+      expect(topics.asked).toEqual([]); // only that topic: the tree is not asked
     });
 
     it('finds the ticket of an exact number only if the agent may see it', async () => {
@@ -319,11 +323,43 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(expectOk(await run(ada, { topicId: TOPIC })).items.map((i) => i.id)).toEqual([topical]);
     });
 
+    // ADR-0042: `topicScope=subtree` adds the subtopics; without it the filter keeps its meaning (only that topic).
+    describe('the topic with its subtopics (topicScope=subtree)', () => {
+      const CHILD = '00000000-0000-7000-8000-0000000000f3';
+      const GRANDCHILD = '00000000-0000-7000-8000-0000000000f4';
+
+      it('lists the tickets of the topic and of every topic under it, and only the topic without the scope', async () => {
+        topics.subtrees.set(TOPIC, [TOPIC, CHILD, GRANDCHILD]);
+        const [root, child, grandchild] = [await seed({ topicId: TOPIC }), await seed({ topicId: CHILD }), await seed({ topicId: GRANDCHILD })];
+        await seed({ topicId: OTHER_TOPIC });
+        await seed();
+        expect(new Set(expectOk(await run(ada, { topicId: TOPIC, topicScope: 'subtree' })).items.map((i) => i.id))).toEqual(new Set([root, child, grandchild]));
+        expect(expectOk(await run(ada, { topicId: TOPIC })).items.map((i) => i.id)).toEqual([root]);
+        expect(expectOk(await run(ada, { topicId: TOPIC, topicScope: 'topic' })).items.map((i) => i.id)).toEqual([root]);
+      });
+
+      it('asks the tree for the canonical id and hands the whole subtree to the query', async () => {
+        topics.subtrees.set(TOPIC, [TOPIC, CHILD]);
+        const asked = vi.spyOn(reader, 'page');
+        await run(ada, { topicId: TOPIC.toUpperCase(), topicScope: 'subtree' });
+        expect(topics.asked).toEqual([TOPIC]);
+        expect(asked.mock.calls[0]?.[0]).toMatchObject({ topicIds: [TOPIC, CHILD] });
+      });
+
+      it('filters by the topic alone when the tree does not know it (an unknown topic has no subtopics)', async () => {
+        const asked = vi.spyOn(reader, 'page');
+        await run(ada, { topicId: TOPIC, topicScope: 'subtree' });
+        expect(asked.mock.calls[0]?.[0]).toMatchObject({ topicIds: [TOPIC] });
+      });
+    });
+
     it.each([
       ['a number that is not a ticket number', { number: '1042' }, 'number'],
       ['a number in lower case', { number: 'ibu-1042' }, 'number'],
       ['a priority outside the four', { priority: 'CRITICAL' }, 'priority'],
       ['a topic that is not an id', { topicId: 'billing' }, 'topicId'],
+      ['a topic scope without a topic', { topicScope: 'subtree' }, 'topicScope'],
+      ['a topic scope that is not one', { topicId: TOPIC, topicScope: 'children' }, 'topicScope'],
     ])('refuses %s, reading nothing', async (_, query, field) => {
       const asked = vi.spyOn(reader, 'page');
       expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);

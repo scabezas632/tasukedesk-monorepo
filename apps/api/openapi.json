@@ -6719,6 +6719,18 @@
           },
           {
             "in": "query",
+            "name": "topicScope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "topic",
+                "subtree"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "companyId",
             "required": false,
             "schema": {

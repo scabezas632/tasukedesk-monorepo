@@ -68,7 +68,7 @@ describe('generateOpenApi', () => {
       const { paths } = await documentOf();
       const operation = paths['/v1/tickets']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
       expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
-        [['assignee', false], ['companyId', false], ['contactId', false], ['cursor', false], ['discarded', false], ['limit', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', false], ['sort', false], ['statusCategory', false], ['topicId', false]],
+        [['assignee', false], ['companyId', false], ['contactId', false], ['cursor', false], ['discarded', false], ['limit', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', false], ['sort', false], ['statusCategory', false], ['topicId', false], ['topicScope', false]],
       );
     });
 
@@ -222,6 +222,8 @@ describe('generateOpenApi', () => {
       ['/v1/products/{productId}/topics', 'get', 'topicsList', '200', 'TopicList', ['401', '403', '422', '500']],
       ['/v1/topics/{topicId}/name', 'put', 'topicsRename', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/topics/{topicId}/archive', 'post', 'topicsArchive', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/topics/{topicId}/restore', 'post', 'topicsRestore', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/topics/{topicId}/parent', 'put', 'topicsMove', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/companies', 'post', 'companiesCreate', '201', 'CompanyCreated', ['401', '403', '409', '422', '500']],
       ['/v1/companies', 'get', 'companiesList', '200', 'CompanyList', ['401', '403', '422', '500']],
       ['/v1/companies/{companyId}', 'get', 'companiesRead', '200', 'Company', ['401', '403', '404', '422', '500']],

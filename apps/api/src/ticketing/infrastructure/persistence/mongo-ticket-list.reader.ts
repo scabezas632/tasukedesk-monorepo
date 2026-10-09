@@ -64,10 +64,12 @@ export function ticketListFilter(criteria: TicketListCriteria): Clause | undefin
   if (criteria.statusCategory !== undefined) clauses.push(criteria.discarded === true ? { 'discard.previous.statusCategory': criteria.statusCategory } : { statusCategory: criteria.statusCategory });
   if (criteria.number !== undefined) clauses.push({ number: criteria.number });
   if (criteria.priority !== undefined) clauses.push({ priorityRank: PRIORITY_RANK[criteria.priority], priority: criteria.priority });
-  if (criteria.topicId !== undefined) {
-    const topicId = canonicalUuid(criteria.topicId);
-    if (topicId === undefined) return undefined;
-    clauses.push({ topicId: toBinary(topicId) });
+  if (criteria.topicIds !== undefined) {
+    // ADR-0042: a topic alone, or with its subtopics. Any value that is not an id makes the whole filter match nothing (the BSON conversion would throw on it).
+    const topicIds = criteria.topicIds.map((id) => canonicalUuid(id));
+    if (topicIds.some((id) => id === undefined)) return undefined;
+    const binaries = (topicIds as string[]).map((id) => toBinary(id));
+    clauses.push(binaries.length === 1 ? { topicId: binaries[0] } : { topicId: { $in: binaries } });
   }
   if (criteria.companyId !== undefined) {
     const companyId = canonicalUuid(criteria.companyId);

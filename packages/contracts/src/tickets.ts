@@ -230,6 +230,11 @@ export const listTicketsQuerySchema = z.strictObject({
   priority: priority.optional(),
   topicId: id.optional(),
   /**
+   * ADR-0042: what the filter by topic takes. `topic` (the default) lists the tickets of that topic alone; `subtree` also the tickets of every topic under it (its subtopics, archived
+   * ones included). It needs a `topicId` (422 `INVALID_TICKET_QUERY` naming `topicScope` otherwise).
+   */
+  topicScope: z.enum(['topic', 'subtree']).optional(),
+  /**
    * The history of a company and of a customer (ADR-0032, updated): the tickets whose snapshot has that company, and the tickets of that customer, among the ones the agent may see. A
    * customer is an id the agent already has from a ticket (`contact.contactId`); there is no way to look one up by name or address. Both only take tickets away, in every product the scope reaches.
    */

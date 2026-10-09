@@ -43,6 +43,14 @@ export class FakeTopicDirectory implements TopicDirectory {
     this.asked.push(topicId);
     return Promise.resolve(this.active.has(`${productId}|${topicId}`));
   }
+
+  /** The subtree each topic answers (itself first); a topic not set here is unknown and answers none. */
+  readonly subtrees = new Map<string, readonly string[]>();
+
+  subtreeOf(topicId: string): Promise<readonly string[]> {
+    this.asked.push(topicId);
+    return Promise.resolve(this.subtrees.get(topicId) ?? []);
+  }
 }
 
 /** Categories of statuses per product, set by the test. A status that was never set belongs to no product. */

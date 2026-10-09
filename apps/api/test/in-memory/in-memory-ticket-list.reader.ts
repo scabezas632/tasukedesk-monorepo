@@ -46,15 +46,15 @@ export class InMemoryTicketListReader implements TicketListReader {
   constructor(private readonly tickets: InMemoryTicketRepository) {}
 
   page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
-    const [product, team, topic] = [
+    const [product, team] = [
       criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId),
       criteria.ownerTeamId === undefined ? undefined : canonicalUuid(criteria.ownerTeamId),
-      criteria.topicId === undefined ? undefined : canonicalUuid(criteria.topicId),
     ];
+    const topics = criteria.topicIds?.map((id) => canonicalUuid(id));
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
     if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
     const assignee = criteria.assignee === undefined || criteria.assignee === 'UNASSIGNED' ? criteria.assignee : canonicalUuid(criteria.assignee.agentId);
-    if ((criteria.productId !== undefined && product === undefined) || (criteria.ownerTeamId !== undefined && team === undefined) || (criteria.topicId !== undefined && topic === undefined) || (assignee === undefined && criteria.assignee !== undefined)) return Promise.resolve([]);
+    if ((criteria.productId !== undefined && product === undefined) || (criteria.ownerTeamId !== undefined && team === undefined) || (topics !== undefined && topics.some((id) => id === undefined)) || (assignee === undefined && criteria.assignee !== undefined)) return Promise.resolve([]);
     const { after } = criteria;
     if (after !== undefined && canonicalUuid(after.id) === undefined) return Promise.resolve([]); // a cursor whose id is not an id answers nothing, like the store
     const sort = criteria.sort ?? 'newest';
@@ -91,7 +91,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => assignee === undefined || (assignee === 'UNASSIGNED' ? s.assigneeId === null : s.assigneeId === assignee))
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
       .filter((s) => criteria.priority === undefined || s.priority === criteria.priority)
-      .filter((s) => topic === undefined || s.topicId === topic)
+      .filter((s) => topics === undefined || (s.topicId !== null && topics.includes(s.topicId)))
       .filter((s) => company === undefined || s.contact.companyId === company)
       .filter((s) => contact === undefined || s.contactId === contact)
       .filter(afterCursor)

@@ -6,4 +6,9 @@
 export interface TopicDirectory {
   /** The topic exists, belongs to THAT product and is active. A topic of another product is not available, however valid its id. */
   isActiveTopicOf(productId: string, topicId: string): Promise<boolean>;
+  /**
+   * The topic and every topic under it, archived ones included, the topic first (ADR-0042: the list of tickets can ask for a topic with its subtopics). Empty for a topic that
+   * does not exist; an id that is not one answers nothing without reaching a store.
+   */
+  subtreeOf(topicId: string): Promise<readonly string[]>;
 }

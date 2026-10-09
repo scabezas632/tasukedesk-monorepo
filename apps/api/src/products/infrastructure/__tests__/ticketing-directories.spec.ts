@@ -130,6 +130,20 @@ describe('what the products context offers ticketing', () => {
       expect([await directory.isActiveTopicOf(productId, root), await directory.isActiveTopicOf(productId, child), await directory.isActiveTopicOf(productId, grandchild)]).toEqual([true, true, true]);
     });
 
+    it('answers the subtree of a topic, itself first and archived subtopics included, and nothing for an unknown topic or an id that is not one (ADR-0042)', async () => {
+      const { productId } = await seedProduct();
+      const root = await topic(productId);
+      const child = await topic(productId, false, root);
+      const archived = await topic(productId, true, child);
+      const sibling = await topic(productId);
+      const directory = new ProductsTopicDirectory(topics);
+      expect(await directory.subtreeOf(root.toUpperCase())).toEqual([root, child, archived]);
+      expect(await directory.subtreeOf(sibling)).toEqual([sibling]);
+      expect(await directory.subtreeOf(GHOST)).toEqual([]);
+      topics.findByTopic = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.subtreeOf('billing')).toEqual([]);
+    });
+
     it('finds the topic whatever the letter case of its id and of the product\'s', async () => {
       const { productId } = await seedProduct();
       const id = await topic(productId);

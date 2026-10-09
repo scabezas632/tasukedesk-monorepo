@@ -57,6 +57,13 @@ export class ProductsTopicDirectory implements TopicDirectory {
     const found = await this.trees.findByProduct(product);
     return found.isSome() && found.unwrap().isActive(id);
   }
+
+  async subtreeOf(topicId: string): Promise<readonly string[]> {
+    const id = canonicalUuid(topicId);
+    if (id === undefined) return [];
+    const found = await this.trees.findByTopic(id);
+    return found.isSome() ? found.unwrap().subtreeOf(id) : [];
+  }
 }
 
 /** The category of a status of the product, archived ones included: a ticket may be in one, and its category does not change (golden rule 5). */

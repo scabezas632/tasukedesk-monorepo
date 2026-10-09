@@ -30,7 +30,8 @@ export interface TicketListCriteria {
   /** The order: `newest` when it is not given. SLA is not one yet (Phase 4). */
   readonly sort?: TicketSort;
   readonly priority?: TicketPriority;
-  readonly topicId?: string;
+  /** The tickets whose topic is one of these (ADR-0042: a topic alone, or a topic with its subtopics). Empty: none. */
+  readonly topicIds?: readonly string[];
   /** The tickets whose snapshot of the customer has this company (ADR-0032, updated): the history of a company. */
   readonly companyId?: string;
   /** The tickets of this customer: the history of a customer. */

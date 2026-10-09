@@ -187,8 +187,8 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     { provide: TICKET_LIST_READER, useFactory: (model: Model<TicketDoc>) => new MongoTicketListReader(model), inject: [TICKET_MODEL] },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, policy: TicketAccessPolicy) => new ListTickets(reader, policy),
-      inject: [TICKET_LIST_READER, TicketAccessPolicy],
+      useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy) => new ListTickets(reader, topics, policy),
+      inject: [TICKET_LIST_READER, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy],
     },
     { provide: ListMyTickets, useFactory: (reader: TicketListReader) => new ListMyTickets(reader), inject: [TICKET_LIST_READER] },
     { provide: OPEN_ESCALATIONS_READER, useFactory: () => new NoOpenEscalations() }, // Phase 1: escalations do not exist yet; the escalations context replaces it in Phase 3

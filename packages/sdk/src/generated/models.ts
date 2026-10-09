@@ -1445,6 +1445,7 @@ priority?: TicketsListPriority;
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 topicId?: string;
+topicScope?: TicketsListTopicScope;
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
@@ -1496,6 +1497,14 @@ export const TicketsListPriority = {
   NORMAL: 'NORMAL',
   HIGH: 'HIGH',
   URGENT: 'URGENT',
+} as const;
+
+export type TicketsListTopicScope = typeof TicketsListTopicScope[keyof typeof TicketsListTopicScope];
+
+
+export const TicketsListTopicScope = {
+  topic: 'topic',
+  subtree: 'subtree',
 } as const;
 
 export type TicketsListDiscarded = typeof TicketsListDiscarded[keyof typeof TicketsListDiscarded];

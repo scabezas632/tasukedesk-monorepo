@@ -398,6 +398,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         });
       });
 
+      // ADR-0042: a topic with its subtopics; without the scope the filter keeps its meaning (only that topic).
+      it.each([['topic'], ['subtree']])('takes the topic scope %s next to a topic', (topicScope) => {
+        expect(listTicketsQuerySchema.parse({ topicId: ID, topicScope })).toEqual({ topicId: ID, topicScope });
+      });
+
       // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each.
       it('takes the company and the customer of the history', () => {
         expect(listTicketsQuerySchema.parse({ companyId: ID, contactId: OTHER })).toEqual({ companyId: ID, contactId: OTHER });
@@ -417,6 +422,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['a priority outside the four', { priority: 'CRITICAL' }],
         ['a priority in lower case', { priority: 'urgent' }],
         ['a topic that is not an id', { topicId: 'billing' }],
+        ['a topic scope that does not exist', { topicId: ID, topicScope: 'children' }],
+        ['a topic scope in upper case', { topicId: ID, topicScope: 'SUBTREE' }],
         ['a company that is not an id', { companyId: 'acme' }],
         ['a customer that is not an id', { contactId: 'jane@acme.example.com' }],
         ['a discarded flag that is not true or false', { discarded: 'yes' }],

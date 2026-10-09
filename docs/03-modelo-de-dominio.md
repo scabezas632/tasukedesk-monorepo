@@ -250,7 +250,11 @@ estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización
 `PENDING_COMMUNICATION`, `REOPEN`) o es el último activo de su categoría; un catálogo que no tiene exactamente un estado activo con
 cada rol, y el de `REOPEN` en la categoría `OPEN`, no se carga (un catálogo anterior a ADR-0035 no se rellena: no hay datos que
 migrar). Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
-sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas forman un único árbol por producto (`TopicTree`, ADR-0042): hasta tres niveles y nombre único entre hermanos activos.
+sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas forman un único árbol por producto (`TopicTree`, ADR-0042): hasta tres niveles y nombre único entre hermanos activos. Mover un tema
+(`MoveTopic`) mueve su subárbol sin cambiar ningún id y se rechaza si crea un ciclo o si alguna hoja, archivadas incluidas, quedaría en un cuarto nivel; un tema con
+hijos activos no se archiva, y uno archivado se restaura (`RestoreTopic`) solo bajo un padre activo. El árbol entero es un documento con versión: dos escrituras
+concurrentes sobre él no pueden ganar las dos. Eventos `products.topic-added` (con `parentTopicId`), `-renamed`, `-moved` (padres de origen y destino), `-archived`
+y `-restored`, solo con ids.
 
 ### Valores iniciales de un producto (ADR-0020)
 

@@ -6,6 +6,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { PRIORITY_RANK, isTicketPriority } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { AssigneeFilter, TicketListCriteria, TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
+import type { TopicDirectory } from './ports/topic.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
 import type { TicketCursor, TicketSort } from './ticket-cursor.js';
@@ -13,6 +14,8 @@ import type { TicketCursor, TicketSort } from './ticket-cursor.js';
 /** A ticket number as people write it: the prefix in capitals, a dash, the sequence without zeros in front. */
 const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
 type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number };
+/** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
+const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
 
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;
@@ -32,6 +35,8 @@ export interface ListTicketsQuery {
   readonly number?: string;
   readonly priority?: string;
   readonly topicId?: string;
+  /** ADR-0042: `subtree` lists the tickets of the topic AND of every topic under it; `topic` (the default) only the ones of that topic. Needs a `topicId`. */
+  readonly topicScope?: string;
   /** The history of a company: the tickets whose snapshot has it (ADR-0032, updated). */
   readonly companyId?: string;
   /** The history of a customer: their tickets. */
@@ -69,11 +74,12 @@ export function pageOf(query: { readonly limit?: number; readonly cursor?: strin
  * at most 100 tickets and it asks the store for one more than it shows, to know whether there is a next page. It writes nothing.
  *
  * The order is `sort` (A5): `newest` by default, `oldest`, or `priority`; each is its own keyset and its cursor carries it, so a cursor of one sort is refused under another. The
- * exact `number`, the `priority` and the `topic` only take tickets away; `discarded` lists the discarded tickets instead (ADR-0024), with the same scope.
+ * exact `number`, the `priority` and the `topic` (alone, or with its subtopics: `topicScope=subtree`, ADR-0042) only take tickets away; `discarded` lists the discarded tickets instead (ADR-0024), with the same scope.
  */
 export class ListTickets {
   constructor(
     private readonly reader: TicketListReader,
+    private readonly topics: TopicDirectory,
     private readonly access: TicketAccessPolicy,
   ) {}
 
@@ -85,7 +91,8 @@ export class ListTickets {
     if (scope.memberProductIds.length === 0) return Ok({ items: [], nextCursor: null }); // no role in any product: nothing to read
 
     const { limit, ...rest } = criteria.unwrap();
-    const rows = await this.reader.page({ ...rest, scope, limit: limit + 1 });
+    const topicIds = await this.topicIdsOf(rest.topicIds, query.topicScope);
+    const rows = await this.reader.page({ ...rest, ...(topicIds === undefined ? {} : { topicIds }), scope, limit: limit + 1 });
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     const sort = rest.sort ?? 'newest';
@@ -122,6 +129,7 @@ export class ListTickets {
     if (query.priority !== undefined && !isTicketPriority(query.priority)) return Err(new InvalidTicketQueryError('priority'));
     const topicId = query.topicId === undefined ? undefined : canonicalUuid(query.topicId);
     if (query.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketQueryError('topicId'));
+    if (query.topicScope !== undefined && (topicId === undefined || !TOPIC_SCOPES.has(query.topicScope))) return Err(new InvalidTicketQueryError('topicScope'));
 
     const companyId = query.companyId === undefined ? undefined : canonicalUuid(query.companyId);
     if (query.companyId !== undefined && companyId === undefined) return Err(new InvalidTicketQueryError('companyId'));
@@ -138,11 +146,22 @@ export class ListTickets {
       ...(assignee === undefined ? {} : { assignee }),
       ...(query.number === undefined ? {} : { number: query.number }),
       ...(query.priority === undefined ? {} : { priority: query.priority }),
-      ...(topicId === undefined ? {} : { topicId }),
+      ...(topicId === undefined ? {} : { topicIds: [topicId] }),
       ...(companyId === undefined ? {} : { companyId }),
       ...(contactId === undefined ? {} : { contactId }),
       ...(query.discarded === true ? { discarded: true } : {}),
     });
+  }
+
+  /**
+   * The topics a ticket may have to be listed (ADR-0042): the one asked for, or, with `subtree`, it and every topic under it, which the products context knows. A topic the tree does
+   * not know has no subtopics: the filter stays on it alone (and finds what has it, which is nothing for a topic that never existed).
+   */
+  private async topicIdsOf(asked: readonly string[] | undefined, topicScope: string | undefined): Promise<readonly string[] | undefined> {
+    const [topicId] = asked ?? [];
+    if (topicId === undefined || topicScope !== 'subtree') return asked;
+    const subtree = await this.topics.subtreeOf(topicId);
+    return subtree.length === 0 ? [topicId] : subtree;
   }
 
   private assigneeOf(text: string, agentId: string): AssigneeFilter | undefined {

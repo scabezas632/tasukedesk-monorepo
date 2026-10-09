@@ -330,11 +330,22 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
           await seed({ priority: 'NORMAL', topicId: null }),
         ];
         expect(new Set(await ids({ priority: 'URGENT' }))).toEqual(new Set([urgent1, urgent2]));
-        expect(new Set(await ids({ topicId: TOPIC_1 }))).toEqual(new Set([urgent1, normal1]));
-        expect(await ids({ priority: 'NORMAL', topicId: TOPIC_1 })).toEqual([normal1]);
+        expect(new Set(await ids({ topicIds: [TOPIC_1] }))).toEqual(new Set([urgent1, normal1]));
+        expect(await ids({ priority: 'NORMAL', topicIds: [TOPIC_1] })).toEqual([normal1]);
         expect(new Set(await ids({ priority: 'NORMAL' }))).toEqual(new Set([normal1, normal2]));
-        expect(await ids({ topicId: TOPIC_1 }, agent([], []))).toEqual([]);
-        expect(await ids({ topicId: 'billing' })).toEqual([]); // not an id: nothing, never a fault
+        expect(await ids({ topicIds: [TOPIC_1] }, agent([], []))).toEqual([]);
+        expect(await ids({ topicIds: ['billing'] })).toEqual([]); // not an id: nothing, never a fault
+      });
+
+      // ADR-0042: a topic with its subtopics is several topic ids; a ticket of any of them is in, one of none of them is not.
+      it('narrows by several topics at once (a topic and its subtopics), and to nothing for none', async () => {
+        const [one, two] = [await seed({ topicId: TOPIC_1 }), await seed({ topicId: TOPIC_2 })];
+        await seed({ topicId: null });
+        await seed({ topicId: '00000000-0000-7000-8000-0000000000f9' });
+        expect(new Set(await ids({ topicIds: [TOPIC_1, TOPIC_2] }))).toEqual(new Set([one, two]));
+        expect(new Set(await ids({ topicIds: [TOPIC_2.toUpperCase(), TOPIC_1] }))).toEqual(new Set([one, two]));
+        expect(await ids({ topicIds: [TOPIC_1, 'billing'] })).toEqual([]); // one value that is not an id: nothing, never a fault
+        expect(await ids({ topicIds: [] })).toEqual([]);
       });
     });
 

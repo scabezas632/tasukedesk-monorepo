@@ -107,4 +107,44 @@ describe('tickets through the app: changing the topic', () => {
     await w.app.get(DiscardTicket).execute({ actor: ada, ticketId, reason: 'SPAM' });
     expect(w.problem(await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
   });
+
+  // ADR-0042: the list of tickets filters by a topic with its subtopics; without `topicScope` the filter keeps its meaning (only that topic).
+  describe('listing by a topic with its subtopics (topicScope=subtree)', () => {
+    const idsOf = async (query: string): Promise<string[]> => ((await w.as(w.http.get(`/v1/tickets${query}`), w.agent(w.ada)).expect(200)).body as { items: Array<{ id: string }> }).items.map((i) => i.id);
+    const openWith = async (topicId: string | null): Promise<string> => {
+      const ticketId = await open();
+      if (topicId !== null) await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(204);
+      return ticketId;
+    };
+
+    it('lists the tickets of the topic and of every topic under it, archived subtopics included, and only the topic without the scope', async () => {
+      const [mobile, web] = [await addTopic('Aplicación Mobile'), await addTopic('Portal Web')];
+      const login = await addTopic('Problema de Login', mobile);
+      const android = await addTopic('Android', login);
+      const [onMobile, onLogin, onAndroid] = [await openWith(mobile), await openWith(login), await openWith(android)];
+      await openWith(web);
+      await openWith(null);
+      expectOk(await w.app.get(ArchiveTopic).execute({ actor: adminOf(w.productA), topicId: android }));
+      expect(new Set(await idsOf(`?topicId=${mobile}&topicScope=subtree`))).toEqual(new Set([onMobile, onLogin, onAndroid]));
+      expect(new Set(await idsOf(`?topicId=${login.toUpperCase()}&topicScope=subtree`))).toEqual(new Set([onLogin, onAndroid]));
+      expect(await idsOf(`?topicId=${mobile}`)).toEqual([onMobile]);
+      expect(await idsOf(`?topicId=${mobile}&topicScope=topic`)).toEqual([onMobile]);
+      expect(await idsOf(`?topicId=${UNKNOWN}&topicScope=subtree`)).toEqual([]);
+    });
+
+    it('follows the tree as it is now: a moved subtopic counts under its new parent', async () => {
+      const [mobile, web] = [await addTopic('Aplicación Mobile'), await addTopic('Portal Web')];
+      const login = await addTopic('Problema de Login', mobile);
+      const onLogin = await openWith(login);
+      expectOk(await w.app.get(MoveTopic).execute({ actor: adminOf(w.productA), topicId: login, parentTopicId: web }));
+      expect(await idsOf(`?topicId=${web}&topicScope=subtree`)).toEqual([onLogin]);
+      expect(await idsOf(`?topicId=${mobile}&topicScope=subtree`)).toEqual([]);
+    });
+
+    it('answers 422 to a topic scope without a topic (INVALID_TICKET_QUERY) and to a scope that does not exist (VALIDATION_FAILED)', async () => {
+      const res = await w.as(w.http.get('/v1/tickets?topicScope=subtree'), w.agent(w.ada)).expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_TICKET_QUERY', detail: expect.stringContaining('topicScope') });
+      expect(w.problem(await w.as(w.http.get(`/v1/tickets?topicId=${UNKNOWN}&topicScope=children`), w.agent(w.ada)).expect(422)).code).toBe('VALIDATION_FAILED');
+    });
+  });
 });
