@@ -30,12 +30,11 @@ describe('the topics of a product', () => {
     wrapper.unmount();
   });
 
-  it('offers rename and archive on active topics only: an archived one admits no change', () => {
+  it('offers subtopic, rename, move and archive on active topics; an archived one only comes back (restore)', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'Acceso').find('[data-part="rename"]').exists()).toBe(true);
-    expect(row(wrapper, 'Acceso').find('[data-part="archive"]').exists()).toBe(true);
-    expect(row(wrapper, 'Antiguo').find('[data-part="rename"]').exists()).toBe(false);
-    expect(row(wrapper, 'Antiguo').find('[data-part="archive"]').exists()).toBe(false);
+    const parts = (name: string) => row(wrapper, name).findAll('button').map((button) => button.attributes('data-part'));
+    expect(parts('Acceso')).toEqual(['add-child', 'rename', 'move', 'archive']);
+    expect(parts('Antiguo')).toEqual(['restore']);
     wrapper.unmount();
   });
 
@@ -209,5 +208,120 @@ describe('archiving a topic that cannot be archived', () => {
     await flushPromises();
     expect((done.element as HTMLDialogElement).open).toBe(false);
     accepting.wrapper.unmount();
+  });
+});
+
+// ADR-0042: the topics of a product are a tree of up to three levels, two recommended.
+describe('the tree of topics', () => {
+  const tree: Topic[] = [
+    { id: 'web', name: 'Portal Web', archived: false, productId: 'p', parentTopicId: null, depth: 1 },
+    { id: 'login', name: 'Problema de Login', archived: false, productId: 'p', parentTopicId: 'mobile', depth: 2 },
+    { id: 'android', name: 'Android', archived: false, productId: 'p', parentTopicId: 'login', depth: 3 },
+    { id: 'mobile', name: 'Aplicación Mobile', archived: false, productId: 'p', parentTopicId: null, depth: 1 },
+    { id: 'pay', name: 'Pagos', archived: true, productId: 'p', parentTopicId: 'mobile', depth: 2 },
+  ];
+  const names = (wrapper: W) => wrapper.findAll('tbody [data-part="name"]').map((n) => n.text());
+
+  it('says the recommendation of two levels where the topics are configured', () => {
+    const { wrapper } = make(tree);
+    expect(wrapper.get('[data-part="recommendation"]').text()).toBe(es.config.topics.recommendation);
+    wrapper.unmount();
+  });
+
+  it('shows each topic under its parent, indented by its level, with its whole path for assistive technology', () => {
+    const { wrapper } = make(tree);
+    expect(names(wrapper)).toEqual(['Aplicación Mobile', 'Problema de Login', 'Android', 'Pagos', 'Portal Web']);
+    expect(row(wrapper, 'Android').get('[data-part="topic"]').attributes('data-depth')).toBe('3');
+    expect(row(wrapper, 'Android').get('[data-part="path"]').text()).toBe('Aplicación Mobile › Problema de Login › Android');
+    expect(row(wrapper, 'Android').get('[data-part="path"]').classes()).toContain('sr-only');
+    wrapper.unmount();
+  });
+
+  it('does not offer a subtopic under a third-level topic: a fourth level does not exist', () => {
+    const { wrapper } = make(tree);
+    expect(row(wrapper, 'Android').find('[data-part="add-child"]').exists()).toBe(false);
+    expect(row(wrapper, 'Problema de Login').find('[data-part="add-child"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('adds a subtopic under its parent, and warns that a third level is beyond the recommendation', async () => {
+    const { wrapper, submit } = make(tree);
+    await row(wrapper, 'Aplicación Mobile').get('[data-part="add-child"]').trigger('click');
+    let dialog = dialogOf(wrapper, 'Nuevo subtema de Aplicación Mobile');
+    expect(dialog.find('[data-part="third-level"]').exists()).toBe(false);
+    await dialog.get('input').setValue(' Pagos con tarjeta ');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'topic.add', productId: 'p', name: 'Pagos con tarjeta', parentTopicId: 'mobile' });
+
+    await row(wrapper, 'Problema de Login').get('[data-part="add-child"]').trigger('click');
+    dialog = dialogOf(wrapper, 'Nuevo subtema de Problema de Login');
+    expect(dialog.get('[data-part="third-level"]').text()).toBe(es.config.topics.thirdLevel);
+    wrapper.unmount();
+  });
+
+  it('moves a topic under one of the parents that keep three levels, or to the root', async () => {
+    const { wrapper, submit } = make(tree);
+    await row(wrapper, 'Problema de Login').get('[data-part="move"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Mover Problema de Login');
+    const options = dialog.findAll('option').map((option) => [option.attributes('value'), option.text()]);
+    expect(options).toEqual([['', es.config.topics.moveRoot], ['web', 'Portal Web']]);
+    await dialog.get('select').setValue('web');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'topic.move', topicId: 'login', parentTopicId: 'web' });
+
+    await row(wrapper, 'Android').get('[data-part="move"]').trigger('click');
+    const toRoot = dialogOf(wrapper, 'Mover Android');
+    await toRoot.get('select').setValue('');
+    await toRoot.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenLastCalledWith({ kind: 'topic.move', topicId: 'android', parentTopicId: null });
+    wrapper.unmount();
+  });
+
+  it('does not offer the root to a topic that is already one, and says when there is nowhere to go', async () => {
+    const { wrapper, submit } = make(tree);
+    await row(wrapper, 'Aplicación Mobile').get('[data-part="move"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Mover Aplicación Mobile');
+    expect(dialog.find('select').exists()).toBe(false);
+    expect(dialog.text()).toContain(es.config.topics.moveNowhere);
+    expect(dialog.get('[data-part="submit"]').attributes('disabled')).toBeDefined();
+    await dialog.get('form').trigger('submit');
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('shows the impact before archiving a topic with active subtopics, and does not send it', async () => {
+    const { wrapper, submit } = make(tree);
+    await row(wrapper, 'Problema de Login').get('[data-part="archive"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Archivar Problema de Login');
+    expect(dialog.get('[data-part="active-children"]').text()).toBe(es.config.topics.activeChildren.replace('{count}', '1'));
+    expect(dialog.get('[data-part="submit"]').attributes('disabled')).toBeDefined();
+    await dialog.get('form').trigger('submit');
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('says why the API refused to archive (a subtopic became active meanwhile)', async () => {
+    const { wrapper } = make(tree, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_HAS_ACTIVE_CHILDREN' })));
+    await row(wrapper, 'Android').get('[data-part="archive"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Archivar Android');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.TOPIC_HAS_ACTIVE_CHILDREN);
+    wrapper.unmount();
+  });
+
+  it('restores an archived topic after asking, and says why when its parent is archived', async () => {
+    const { wrapper, submit } = make(tree, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_PARENT_ARCHIVED' })));
+    await row(wrapper, 'Pagos').get('[data-part="restore"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Restaurar Pagos');
+    expect(dialog.text()).toContain(es.config.topics.restoreText);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'topic.restore', topicId: 'pay' });
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.TOPIC_PARENT_ARCHIVED);
+    wrapper.unmount();
   });
 });

@@ -1,0 +1,75 @@
+import type { Topic } from '@tasuke/sdk';
+
+/** ADR-0042: a topic tree has at most three levels. The API decides; the panel only uses it to offer what can work. */
+export const MAX_TOPIC_DEPTH = 3;
+/** ADR-0042: what the panel recommends, service and problem («Aplicación Mobile › Problema de Login»). */
+export const RECOMMENDED_TOPIC_DEPTH = 2;
+
+/** A topic as the configuration screen shows it: where it sits, the names from its root to it, and how many of its children are active. */
+export interface TopicRow {
+  readonly topic: Topic;
+  readonly depth: number;
+  readonly path: readonly string[];
+  readonly activeChildren: number;
+}
+
+const byName = (a: Topic, b: Topic): number => a.name.localeCompare(b.name);
+/** Active topics first, then archived, each by name. */
+const activeFirst = (a: Topic, b: Topic): number => Number(a.archived) - Number(b.archived) || byName(a, b);
+
+/**
+ * The topics of a product in the order of their tree: each topic followed by its subtopics, active ones first and then by name, at every level. The depth is counted on the list
+ * itself, so a topic whose parent is missing from it is shown as a root instead of being lost.
+ */
+export function topicRows(topics: readonly Topic[]): TopicRow[] {
+  const ids = new Set(topics.map((t) => t.id));
+  const parentOf = (t: Topic): string | null => (t.parentTopicId !== null && ids.has(t.parentTopicId) ? t.parentTopicId : null);
+  const rows: TopicRow[] = [];
+  const visit = (parentId: string | null, path: readonly string[]): void => {
+    for (const topic of topics.filter((t) => parentOf(t) === parentId).sort(activeFirst)) {
+      if (rows.some((row) => row.topic.id === topic.id)) continue; // a cycle the API never makes: shown once
+      const here = [...path, topic.name];
+      rows.push({ topic, depth: here.length, path: here, activeChildren: topics.filter((t) => t.parentTopicId === topic.id && !t.archived).length });
+      visit(topic.id, here);
+    }
+  };
+  visit(null, []);
+  return rows;
+}
+
+/** The names from the root to a topic («Aplicación Mobile», «Problema de Login»), or `undefined` for a topic that is not in the list. */
+export function topicPath(topics: readonly Topic[], topicId: string): string[] | undefined {
+  const byId = new Map(topics.map((t) => [t.id, t]));
+  const names: string[] = [];
+  for (let current = byId.get(topicId); current !== undefined; current = current.parentTopicId === null ? undefined : byId.get(current.parentTopicId)) {
+    if (names.length > MAX_TOPIC_DEPTH) break; // a cycle the API never makes
+    names.unshift(current.name);
+  }
+  return names.length === 0 ? undefined : names;
+}
+
+/** The topic and every topic under it, archived ones included, the topic first. */
+export function topicSubtree(topics: readonly Topic[], topicId: string): string[] {
+  const ids = [topicId];
+  for (let i = 0; i < ids.length; i += 1) ids.push(...topics.filter((t) => t.parentTopicId === ids[i]).map((t) => t.id));
+  return ids;
+}
+
+/** The children of a topic (`null`: the roots), by name; with `activeOnly`, the archived ones are left out. */
+export function childTopics(topics: readonly Topic[], parentTopicId: string | null, options: { readonly activeOnly?: boolean } = {}): Topic[] {
+  return topics.filter((t) => t.parentTopicId === parentTopicId && (options.activeOnly !== true || !t.archived)).sort(byName);
+}
+
+/**
+ * The topics a topic can be moved under, in the order of the tree: active, outside its own subtree, not its current parent, and deep enough to keep every topic of the subtree
+ * (archived ones included) within `MAX_TOPIC_DEPTH`. Moving to the root is a separate choice. The API decides; this only keeps the panel from offering what it would refuse.
+ */
+export function moveTargets(topics: readonly Topic[], topicId: string): Topic[] {
+  const moving = topics.find((t) => t.id === topicId);
+  if (moving === undefined) return [];
+  const subtree = new Set(topicSubtree(topics, topicId));
+  const height = Math.max(...topics.filter((t) => subtree.has(t.id)).map((t) => t.depth - moving.depth + 1));
+  return topicRows(topics)
+    .map((row) => row.topic)
+    .filter((t) => !t.archived && !subtree.has(t.id) && t.id !== moving.parentTopicId && t.depth + height <= MAX_TOPIC_DEPTH);
+}

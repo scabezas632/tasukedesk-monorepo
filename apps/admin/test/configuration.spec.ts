@@ -118,7 +118,72 @@ test.describe('the configuration of a product', () => {
     await dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') }).click();
     await expect(toast(page, 'config.toast.topicArchived')).toBeVisible();
     await expect(row).toContainText(message('config.archived'));
-    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row.getByRole('button')).toHaveText([message('config.topics.restore')]);
+  });
+
+  // ADR-0042: the topics of a product are a tree of up to three levels, two recommended.
+  test('builds the topics as a tree: subtopics, a third level with its warning, a move with the subtree, archive and restore @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/product/topics');
+    const rowOf = (name: string): Locator => page.getByRole('row').filter({ has: page.locator('[data-part="name"]', { hasText: new RegExp(`^${name}$`) }) });
+    const depthOf = (name: string) => rowOf(name).locator('[data-part="topic"]');
+    const addUnder = async (parent: string, name: string, thirdLevel: boolean): Promise<void> => {
+      await rowOf(parent).getByRole('button', { name: message('config.topics.addChild') }).click();
+      await expect(dialog(page).getByRole('heading')).toHaveText(message('config.topics.addChildTitle', { topic: parent }));
+      await expect(dialog(page).getByText(message('config.topics.thirdLevel'))).toHaveCount(thirdLevel ? 1 : 0);
+      await dialog(page).getByLabel(message('config.name.label')).fill(name);
+      await dialog(page).getByRole('button', { name: message('common.add') }).click();
+      await expect(toast(page, 'config.toast.topicAdded')).toBeVisible();
+    };
+
+    await test.step('says the recommendation of two levels', async () => {
+      await expect(page.getByText(message('config.topics.recommendation'))).toBeVisible();
+    });
+
+    await test.step('adds a subtopic and a third level, which is warned about and takes no fourth', async () => {
+      await addUnder('Facturación', 'Cobros duplicados', false);
+      await expect(depthOf('Cobros duplicados')).toHaveAttribute('data-depth', '2');
+      await addUnder('Cobros duplicados', 'Tarjeta', true);
+      await expect(depthOf('Tarjeta')).toHaveAttribute('data-depth', '3');
+      await expect(rowOf('Tarjeta').getByRole('button', { name: message('config.topics.addChild') })).toHaveCount(0);
+    });
+
+    await test.step('does not archive a topic with active subtopics, and shows why', async () => {
+      await rowOf('Facturación').getByRole('button', { name: message('config.topics.archive') }).click();
+      await expect(dialog(page).getByRole('alert')).toHaveText(message('config.topics.activeChildren', { count: 1 }));
+      await expect(dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') })).toBeDisabled();
+      await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
+    });
+
+    await test.step('moves a subtopic with its own subtopic under another topic', async () => {
+      await rowOf('Cobros duplicados').getByRole('button', { name: message('config.topics.move') }).click();
+      await dialog(page).getByLabel(message('config.topics.moveLabel')).selectOption({ label: 'Acceso' });
+      await dialog(page).getByRole('button', { name: message('config.topics.moveSubmit') }).click();
+      await expect(toast(page, 'config.toast.topicMoved')).toBeVisible();
+      const separator = message('common.pathSeparator');
+      await expect(rowOf('Tarjeta').locator('[data-part="path"]')).toHaveText(['Acceso', 'Cobros duplicados', 'Tarjeta'].join(separator));
+      const tree = await world.asAgent.topicsList(world.productId);
+      expect(tree.items.find((topic) => topic.name === 'Cobros duplicados')).toMatchObject({ parentTopicId: world.topics.access, depth: 2 });
+    });
+
+    await test.step('archives the leaf and restores it', async () => {
+      await rowOf('Tarjeta').getByRole('button', { name: message('config.topics.archive') }).click();
+      await dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') }).click();
+      await expect(toast(page, 'config.toast.topicArchived')).toBeVisible();
+      await expect(rowOf('Tarjeta')).toContainText(message('config.archived'));
+      await rowOf('Tarjeta').getByRole('button', { name: message('config.topics.restore') }).click();
+      await expect(dialog(page)).toContainText(message('config.topics.restoreText'));
+      await dialog(page).getByRole('button', { name: message('config.topics.restoreSubmit') }).click();
+      await expect(toast(page, 'config.toast.topicRestored')).toBeVisible();
+      await expect(rowOf('Tarjeta')).toContainText(message('config.topics.active'));
+    });
+
+    await test.step('reflows at 320 px without scrolling sideways', async () => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await expect(rowOf('Tarjeta')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
   });
 
   test('shows the customer identity as issuer and host only, and configures it', async ({ page }) => {

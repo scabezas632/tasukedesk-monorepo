@@ -58,7 +58,7 @@
     "STATUS_ARCHIVE_NOT_ALLOWED": "That status cannot be archived: it is the default new status, it has a role in synchronization or it is the last active one of its category.",
     "STATUS_REFERENCED_BY_WORKFLOW": "The current workflow uses that status. Publish a workflow that does not use it and try again.",
     "INVALID_STATUS_DATA": "The status data is not valid: the name is 1 to 100 characters, and the default status must be in the New category.",
-    "TOPIC_NAME_TAKEN": "An active topic already has that name.",
+    "TOPIC_NAME_TAKEN": "An active topic already has that name in the same place of the tree.",
     "TOPIC_ARCHIVED": "That topic is archived and no longer accepts changes.",
     "TOPIC_NOT_FOUND": "The topic no longer exists.",
     "INVALID_TOPIC_DATA": "The topic name is not valid: it is 1 to 100 characters.",
@@ -89,7 +89,12 @@
     "MEMBERSHIP_NOT_FOUND": "The agent no longer has a role in that product.",
     "LAST_PLATFORM_ADMIN": "At least one active platform administrator must remain.",
     "API_KEY_NOT_FOUND": "The key no longer exists.",
-    "INVALID_API_KEY_DATA": "The key data is not valid: the name has 1 to 100 characters and at least one permission is needed."
+    "INVALID_API_KEY_DATA": "The key data is not valid: the name has 1 to 100 characters and at least one permission is needed.",
+    "TOPIC_PARENT_NOT_AVAILABLE": "The parent topic is no longer active in this product.",
+    "TOPIC_DEPTH_EXCEEDED": "Topics have at most three levels.",
+    "TOPIC_MOVE_CYCLE": "A topic cannot go inside itself or one of its subtopics.",
+    "TOPIC_HAS_ACTIVE_CHILDREN": "That topic has active subtopics: archive or move them first.",
+    "TOPIC_PARENT_ARCHIVED": "Its parent topic is archived: restore the parent first."
   },
   "tickets": {
     "priority": {
@@ -234,7 +239,8 @@
     "cancel": "Cancel",
     "save": "Save",
     "add": "Add",
-    "none": "—"
+    "none": "—",
+    "pathSeparator": " › "
   },
   "shell": {
     "nav": {
@@ -452,7 +458,7 @@
     },
     "topics": {
       "title": "Topics",
-      "description": "The flat list of topics tickets are classified with. An archived topic is no longer offered, but tickets that have it keep it.",
+      "description": "The topics tickets are classified with, in a tree of up to three levels. An archived topic is no longer offered, but tickets that have it keep it.",
       "add": "New topic",
       "addTitle": "New topic",
       "empty": {
@@ -470,7 +476,23 @@
       "archive": "Archive",
       "archiveTitle": "Archive {topic}",
       "archiveText": "Topics are not deleted: tickets that have it keep it, but it is no longer offered and its name becomes free.",
-      "archiveSubmit": "Archive topic"
+      "archiveSubmit": "Archive topic",
+      "recommendation": "We recommend two levels: the service and the problem (for example, “Mobile app › Login problem”). Use a third level only when the product needs an area in between.",
+      "addChild": "Subtopic",
+      "addChildTitle": "New subtopic of {topic}",
+      "thirdLevel": "This subtopic is on the third level, the last one possible. We recommend two levels: use it only when an area in between is really needed.",
+      "move": "Move",
+      "moveTitle": "Move {topic}",
+      "moveLabel": "Inside",
+      "moveRoot": "No topic: it becomes a main topic",
+      "moveSubmit": "Move topic",
+      "moveText": "It moves with all its subtopics. Tickets keep their topic.",
+      "moveNowhere": "There is nowhere to move it without going over three levels: it is already a main topic and its subtopics take the other two.",
+      "activeChildren": "It has active subtopics ({count}). Archive or move them before archiving this topic.",
+      "restore": "Restore",
+      "restoreTitle": "Restore {topic}",
+      "restoreText": "The topic is offered again with its name. Its parent topic must be active.",
+      "restoreSubmit": "Restore topic"
     },
     "identity": {
       "title": "Customer identity",
@@ -518,7 +540,9 @@
       "companyUnlinked": "Customer has no company now.",
       "companyLinkedMany": "Customer linked to the company, along with their other open tickets.",
       "companyRenamed": "Company renamed.",
-      "domainRemoved": "Domain removed."
+      "domainRemoved": "Domain removed.",
+      "topicMoved": "Topic moved.",
+      "topicRestored": "Topic restored."
     },
     "roles": {
       "AGENT": "Agent",

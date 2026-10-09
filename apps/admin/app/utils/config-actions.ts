@@ -11,9 +11,11 @@ export type ConfigAction =
   | { readonly kind: 'status.rename'; readonly productId: string; readonly statusId: string; readonly name: string }
   | { readonly kind: 'status.archive'; readonly productId: string; readonly statusId: string }
   | { readonly kind: 'status.default'; readonly productId: string; readonly statusId: string }
-  | { readonly kind: 'topic.add'; readonly productId: string; readonly name: string }
+  | { readonly kind: 'topic.add'; readonly productId: string; readonly name: string; readonly parentTopicId?: string }
   | { readonly kind: 'topic.rename'; readonly topicId: string; readonly name: string }
   | { readonly kind: 'topic.archive'; readonly topicId: string }
+  | { readonly kind: 'topic.restore'; readonly topicId: string }
+  | { readonly kind: 'topic.move'; readonly topicId: string; readonly parentTopicId: string | null }
   | { readonly kind: 'company.create'; readonly name: string }
   | { readonly kind: 'company.rename'; readonly companyId: string; readonly name: string }
   | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
@@ -56,11 +58,20 @@ export function requestOf(action: ConfigAction): ConfigRequest {
     case 'status.default':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/default-new-status`, body: { statusId: action.statusId }, successKey: 'config.toast.defaultChanged' };
     case 'topic.add':
-      return { method: 'POST', url: `/api/products/${id(action.productId)}/topics`, body: { name: action.name }, successKey: 'config.toast.topicAdded' };
+      return {
+        method: 'POST',
+        url: `/api/products/${id(action.productId)}/topics`,
+        body: { name: action.name, ...(action.parentTopicId === undefined ? {} : { parentTopicId: action.parentTopicId }) },
+        successKey: 'config.toast.topicAdded',
+      };
     case 'topic.rename':
       return { method: 'PUT', url: `/api/topics/${id(action.topicId)}/name`, body: { name: action.name }, successKey: 'config.toast.topicRenamed' };
     case 'topic.archive':
       return { method: 'POST', url: `/api/topics/${id(action.topicId)}/archive`, successKey: 'config.toast.topicArchived' };
+    case 'topic.restore':
+      return { method: 'POST', url: `/api/topics/${id(action.topicId)}/restore`, successKey: 'config.toast.topicRestored' };
+    case 'topic.move':
+      return { method: 'PUT', url: `/api/topics/${id(action.topicId)}/parent`, body: { parentTopicId: action.parentTopicId }, successKey: 'config.toast.topicMoved' };
     case 'company.create':
       return { method: 'POST', url: '/api/companies', body: { name: action.name }, successKey: 'config.toast.companyCreated' };
     case 'company.rename':

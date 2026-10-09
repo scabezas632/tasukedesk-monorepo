@@ -58,7 +58,7 @@
     "STATUS_ARCHIVE_NOT_ALLOWED": "Ese estado no se puede archivar: es el estado nuevo por defecto, tiene un papel en la sincronización o es el último activo de su categoría.",
     "STATUS_REFERENCED_BY_WORKFLOW": "Ese estado lo usa el flujo vigente. Publica un flujo que no lo use y vuelve a intentarlo.",
     "INVALID_STATUS_DATA": "Los datos del estado no son válidos: el nombre va de 1 a 100 caracteres, y el estado por defecto debe ser de la categoría Nuevo.",
-    "TOPIC_NAME_TAKEN": "Ya hay un tema activo con ese nombre.",
+    "TOPIC_NAME_TAKEN": "Ya hay un tema activo con ese nombre en el mismo lugar del árbol.",
     "TOPIC_ARCHIVED": "Ese tema está archivado y ya no admite cambios.",
     "TOPIC_NOT_FOUND": "El tema ya no existe.",
     "INVALID_TOPIC_DATA": "El nombre del tema no es válido: va de 1 a 100 caracteres.",
@@ -89,7 +89,12 @@
     "MEMBERSHIP_NOT_FOUND": "El agente ya no tiene un rol en ese producto.",
     "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de plataforma activo.",
     "API_KEY_NOT_FOUND": "La clave ya no existe.",
-    "INVALID_API_KEY_DATA": "Los datos de la clave no son válidos: el nombre va de 1 a 100 caracteres y hace falta al menos un permiso."
+    "INVALID_API_KEY_DATA": "Los datos de la clave no son válidos: el nombre va de 1 a 100 caracteres y hace falta al menos un permiso.",
+    "TOPIC_PARENT_NOT_AVAILABLE": "El tema padre ya no está activo en este producto.",
+    "TOPIC_DEPTH_EXCEEDED": "Los temas tienen como mucho tres niveles.",
+    "TOPIC_MOVE_CYCLE": "Un tema no puede quedar dentro de sí mismo ni de uno de sus subtemas.",
+    "TOPIC_HAS_ACTIVE_CHILDREN": "Ese tema tiene subtemas activos: archívalos o muévelos antes.",
+    "TOPIC_PARENT_ARCHIVED": "Su tema padre está archivado: restaura antes el padre."
   },
   "tickets": {
     "priority": {
@@ -234,7 +239,8 @@
     "cancel": "Cancelar",
     "save": "Guardar",
     "add": "Añadir",
-    "none": "—"
+    "none": "—",
+    "pathSeparator": " › "
   },
   "shell": {
     "nav": {
@@ -452,7 +458,7 @@
     },
     "topics": {
       "title": "Temas",
-      "description": "La lista plana de temas con los que se clasifican los tickets. Un tema archivado deja de ofrecerse, pero los tickets que lo tienen lo conservan.",
+      "description": "Los temas con los que se clasifican los tickets, en un árbol de hasta tres niveles. Un tema archivado deja de ofrecerse, pero los tickets que lo tienen lo conservan.",
       "add": "Nuevo tema",
       "addTitle": "Nuevo tema",
       "empty": {
@@ -470,7 +476,23 @@
       "archive": "Archivar",
       "archiveTitle": "Archivar {topic}",
       "archiveText": "Los temas no se borran: los tickets que lo tienen lo conservan, pero deja de ofrecerse y su nombre queda libre.",
-      "archiveSubmit": "Archivar tema"
+      "archiveSubmit": "Archivar tema",
+      "recommendation": "Recomendamos dos niveles: el servicio y el problema (por ejemplo, «Aplicación Mobile › Problema de Login»). Usa un tercer nivel solo si el producto necesita un área intermedia.",
+      "addChild": "Subtema",
+      "addChildTitle": "Nuevo subtema de {topic}",
+      "thirdLevel": "Este subtema queda en el tercer nivel, el último posible. Recomendamos dos niveles: úsalo solo si de verdad hace falta un área intermedia.",
+      "move": "Mover",
+      "moveTitle": "Mover {topic}",
+      "moveLabel": "Dentro de",
+      "moveRoot": "Ningún tema: queda como tema principal",
+      "moveSubmit": "Mover tema",
+      "moveText": "Se mueve con todos sus subtemas. Los tickets conservan su tema.",
+      "moveNowhere": "No hay dónde moverlo sin pasar de tres niveles: ya es un tema principal y sus subtemas ocupan los otros dos.",
+      "activeChildren": "Tiene subtemas activos ({count}). Archívalos o muévelos antes de archivar este tema.",
+      "restore": "Restaurar",
+      "restoreTitle": "Restaurar {topic}",
+      "restoreText": "El tema vuelve a ofrecerse con su nombre. Su tema padre tiene que estar activo.",
+      "restoreSubmit": "Restaurar tema"
     },
     "identity": {
       "title": "Identidad de clientes",
@@ -518,7 +540,9 @@
       "companyUnlinked": "Cliente sin empresa.",
       "companyLinkedMany": "Cliente asociado a la empresa, junto con sus demás tickets abiertos.",
       "companyRenamed": "Empresa renombrada.",
-      "domainRemoved": "Dominio quitado."
+      "domainRemoved": "Dominio quitado.",
+      "topicMoved": "Tema movido.",
+      "topicRestored": "Tema restaurado."
     },
     "roles": {
       "AGENT": "Agente",

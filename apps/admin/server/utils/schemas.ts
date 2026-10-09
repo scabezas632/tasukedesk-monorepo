@@ -48,6 +48,9 @@ export const teamLevelBody = z.object({ level: teamLevel }).strict();
 export const teamMemberBody = z.object({ agentId: uuid }).strict();
 export const addStatusBody = z.object({ name: configName, category: z.enum(STATUS_CATEGORIES) }).strict();
 export const nameBody = z.object({ name: configName }).strict();
+/** A topic of the tree (ADR-0042): under a parent, or a root without one. Whether the parent is an active topic of the product and the level is allowed is the API's. */
+export const addTopicBody = z.object({ name: configName, parentTopicId: uuid.nullable().optional() }).strict();
+export const moveTopicBody = z.object({ parentTopicId: uuid.nullable() }).strict();
 export const defaultStatusBody = z.object({ statusId: uuid }).strict();
 export const customerIdentityBody = z
   .object({ issuer: z.string().min(1).max(255), jwksUri: z.string().min(1).max(2048), algorithms: z.array(z.enum(CUSTOMER_ALGORITHMS)).min(1).max(3).optional() })
