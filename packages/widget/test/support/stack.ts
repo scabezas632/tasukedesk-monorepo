@@ -123,10 +123,19 @@ export async function startRealStack(signingKeyPem: string): Promise<{ readonly 
     const { id: agentId } = await admin.agentsRegister({ displayName: 'Ada Soporte' });
     await admin.agentsLinkIdentity(agentId, { provider: ADMIN.provider, subject: person.subject });
     await admin.agentsGrantRole(agentId, productId, { role: 'PRODUCT_ADMIN' });
+    await admin.agentsGrantRole(agentId, closedProductId, { role: 'PRODUCT_ADMIN' });
     const configurer = asAgent(await agentToken(person.subject, person.email));
     const { id: teamId } = await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 });
     await configurer.teamsAddMember(teamId, { agentId });
     await configurer.productsConfigureIdentity(productId, { issuer: `${widgetUrl}/demo`, publicKeys: [hostPublicJwk(signingKeyPem)], algorithms: ['EdDSA'], allowedOrigins: [widgetUrl] });
+    // The closed product verifies its customers too (the host's key; an issuer of its own, one per product) but allows only ANOTHER origin, so the host page is
+    // refused for its origin alone (ADR-0044), not for an identity it lacks.
+    await configurer.productsConfigureIdentity(closedProductId, {
+      issuer: `${widgetUrl}/demo-closed`,
+      publicKeys: [hostPublicJwk(signingKeyPem)],
+      algorithms: ['EdDSA'],
+      allowedOrigins: ['https://elsewhere.example.com'],
+    });
     const { id: app } = await configurer.topicsAdd(productId, { name: 'Aplicación móvil' });
     const { id: login } = await configurer.topicsAdd(productId, { name: 'Inicio de sesión', parentTopicId: app });
     await configurer.topicsAdd(productId, { name: 'Facturación' });

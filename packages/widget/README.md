@@ -143,10 +143,11 @@ change what it shows. `TASUKE_API_URL=http://127.0.0.1:3000` proxies `/v1` to a 
 `WIDGET_DEMO_SIGNING_KEY` (an Ed25519 PKCS#8 PEM) fixes the key the demo tokens are signed with, so a product configured
 with its public key verifies them.
 
-Browser tests run on Chromium (`playwright install chromium`); `WIDGET_ALL_BROWSERS=1` adds Firefox and WebKit. Their
-global setup starts the real stack (MongoDB, the API and the development identity provider, from their builds) and
-arranges a product that verifies the host's tokens with a configured public key and allows the host's origin, so
-`test/real-api.spec.ts` runs the main flow across origins against the real API. What the API cannot do yet stays on the
+Browser tests run on Chromium (`playwright install chromium`); `WIDGET_ALL_BROWSERS=1` adds Firefox and WebKit.
+`test/real-api.spec.ts` asks for the real stack (the `realStack` worker fixture: MongoDB, the API and the development
+identity provider, from their builds), which arranges a product that verifies the host's tokens with a configured public
+key and allows the host's origin, and runs the main flow across origins against the real API. The other specs never start
+it. What the API cannot do yet stays on the
 fake: Support's replies, a follow-up of a closed request, a revoked token, and the layout and styling checks.
 `E2E_SCREENSHOTS=1` writes review pictures to `.impeccable/review/` (or `WIDGET_SHOTS_DIR`).
 

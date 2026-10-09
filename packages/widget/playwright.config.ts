@@ -2,8 +2,9 @@ import { generateKeyPairSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 import { widgetUrl, widgetPort } from './test/support/ports.ts';
 
-// The key the development host signs customer tokens with, shared with the global setup, which configures its public key on the product of the real API (W5e). The
-// config is evaluated once in the main process and again in each worker: the first value is kept in the environment, which the workers and the web server inherit.
+// The key the development host signs customer tokens with, shared with the real stack (test/support/stack.ts), which configures its public key on the product of the
+// real API (W5e). The config is evaluated once in the main process and again in each worker: the first value is kept in the environment, which the workers and the web
+// server inherit. The real stack itself starts only for the tests that ask for it (the `realStack` fixture), never for the ones on the fake.
 process.env['WIDGET_DEMO_SIGNING_KEY'] ??= generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
 // Browser tests of the widget (playwright skill): the elements in Shadow DOM, embedded in a plain host page served by the
@@ -15,7 +16,6 @@ const engines = process.env['WIDGET_ALL_BROWSERS'] === '1' ? (['Desktop Chrome',
 export default defineConfig({
   testDir: './test',
   testMatch: /.*\.spec\.ts/,
-  globalSetup: './test/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,

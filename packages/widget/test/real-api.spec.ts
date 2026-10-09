@@ -1,6 +1,6 @@
 import { createClient } from '@tasuke/sdk';
 import { copy, expect, test } from './support/fixtures.ts';
-import { realStack } from './support/real-stack.ts';
+import { widgetUrl } from './support/ports.ts';
 
 /**
  * The widget against the REAL Tasuke Desk API (W5e): the stack of test/support/stack.ts (MongoDB, the API, the development identity provider) with a product that verifies its
@@ -8,9 +8,10 @@ import { realStack } from './support/real-stack.ts';
  * call crosses CORS for real. What the API cannot do yet stays on the fake: Support's replies (ReplyToCustomer is Phase 2), a follow-up of a closed request, a revoked token.
  */
 test.describe('the widget against the real API', () => {
-  test('a customer opens a request, finds it in the list, reads it and replies, across origins @critical', async ({ host }) => {
+  test.describe.configure({ mode: 'serial' }); // one worker owns the ports of the stack
+  test('a customer opens a request, finds it in the list, reads it and replies, across origins @critical', async ({ host, realStack }) => {
     const { launcher, panel } = host;
-    await host.open({ api: 'real' });
+    await host.open({ api: { url: realStack.apiUrl, productId: realStack.productId } });
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(panel.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
 
@@ -20,7 +21,7 @@ test.describe('the widget against the real API', () => {
     await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
     await expect(panel.locator('[part~="letter-customer"]')).toContainText('Desde el celular se queda cargando.');
     const { number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { number: string };
-    expect(number).toMatch(new RegExp(`^${realStack().prefix}-\\d+$`));
+    expect(number).toMatch(new RegExp(`^${realStack.prefix}-\\d+$`));
 
     await panel.getByRole('button', { name: copy('launcher.back') }).click();
     await panel.getByRole('button', { name: new RegExp(number) }).click();
@@ -31,15 +32,15 @@ test.describe('the widget against the real API', () => {
   });
 
   // Golden rule 2 on the real stack: an internal note an agent writes never reaches the customer's thread.
-  test('never shows an internal note the help desk wrote on the request', async ({ host }) => {
-    await host.open({ api: 'real' });
+  test('never shows an internal note the help desk wrote on the request', async ({ host, realStack }) => {
+    await host.open({ api: { url: realStack.apiUrl, productId: realStack.productId } });
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
     await host.panel.getByLabel(copy('newTicket.message')).fill('Algo no funciona.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
     await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
-    const agent = createClient({ baseUrl: realStack().apiUrl, auth: { type: 'bearer', getToken: () => realStack().agentToken } });
+    const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
     await agent.ticketsAddNote(ticketId, { body: 'Nota interna: revisar los registros' });
     await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
     await host.panel.getByRole('button', { name: new RegExp(number) }).click();
@@ -47,18 +48,31 @@ test.describe('the widget against the real API', () => {
     await expect(host.launcher).not.toContainText('Nota interna');
   });
 
-  // ADR-0044: a product that does not allow the page's origin cannot be used from it; the browser blocks the call and the customer is told to check the connection.
-  test('cannot be used from a page whose origin the product does not allow', async ({ host }) => {
-    await host.open({ api: 'real', product: realStack().closedProductId });
+  // ADR-0044: a product whose allowed origins exclude the page cannot be used from it. The API refuses the request for its origin (403 ORIGIN_NOT_ALLOWED, with no
+  // CORS header), the browser keeps the answer from the page, and the customer is told to check the connection.
+  test('cannot be used from a page whose origin the product does not allow: the API refuses it for its origin', async ({ host, realStack, request }) => {
+    await host.open({ api: { url: realStack.apiUrl, productId: realStack.closedProductId } });
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
-    await expect(host.panel.getByRole('alert')).toContainText(copy('errors.NETWORK'));
+    await expect(host.panel.getByRole('alert')).toContainText(copy('errors.NETWORK')); // the browser keeps the refusal from the page
+
+    // Why: the same call with the page's origin is refused for its origin, with no CORS header to let the page read it ...
+    const { token } = (await (await request.get(`/demo/token?customer=${host.customer}`)).json()) as { token: string };
+    const call = (origin: string) => request.get(`${realStack.apiUrl}/v1/me/tickets`, { headers: { origin, 'product-key': realStack.closedProductId, authorization: `Bearer ${token}` } });
+    const refused = await call(widgetUrl);
+    expect(refused.status()).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: 'ORIGIN_NOT_ALLOWED' });
+    expect(refused.headers()['access-control-allow-origin']).toBeUndefined();
+    // ... while from the origin the product allows, the call passes the origin check and is judged on its token (an issuer of another product: 401).
+    const elsewhere = await call('https://elsewhere.example.com');
+    expect(elsewhere.status()).toBe(401);
+    expect(elsewhere.headers()['access-control-allow-origin']).toBe('https://elsewhere.example.com');
   });
 
   // W6 on the real API: the topic cascade (ADR-0042) files the request under the deepest topic chosen; the list and the thread show the customer's subject and the label of
   // the status category (ADR-0043).
-  test('files the request under the topic chosen in the cascade, and shows its subject and status label @critical', async ({ host }) => {
+  test('files the request under the topic chosen in the cascade, and shows its subject and status label @critical', async ({ host, realStack }) => {
     const { launcher, panel } = host;
-    await host.open({ api: 'real' });
+    await host.open({ api: { url: realStack.apiUrl, productId: realStack.productId } });
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
     await panel.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
@@ -70,8 +84,8 @@ test.describe('the widget against the real API', () => {
     await expect(panel.getByRole('heading', { name: 'No puedo entrar con mi correo' })).toBeVisible();
     await expect(panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.NEW'));
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
-    const agent = createClient({ baseUrl: realStack().apiUrl, auth: { type: 'bearer', getToken: () => realStack().agentToken } });
-    expect(await agent.ticketsGet(ticketId)).toMatchObject({ topicId: realStack().topics.login, subject: 'No puedo entrar con mi correo' });
+    const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
+    expect(await agent.ticketsGet(ticketId)).toMatchObject({ topicId: realStack.topics.login, subject: 'No puedo entrar con mi correo' });
 
     await panel.getByRole('button', { name: copy('launcher.back') }).click();
     const row = panel.locator('[part~="ticket"]').filter({ hasText: number });

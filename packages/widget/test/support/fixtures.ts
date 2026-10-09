@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { expect, test as base } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { translate } from '../../src/i18n/translate.ts';
-import { realStack } from './real-stack.ts';
+import type { RealStack } from './real-stack.ts';
+import { startRealStack } from './stack.ts';
 import type { Locale, MessageKey } from '../../src/i18n/messages.ts';
 
 /** Copy from the production catalog, so a change of wording does not break the tests (playwright skill). */
@@ -12,10 +13,8 @@ export interface HostOptions {
   readonly lang?: Locale;
   readonly brand?: 'off';
   readonly theme?: boolean;
-  /** `real`: the page talks to the real API of the stack (W5e), across origins; left out, to the fake of the host. */
-  readonly api?: 'real';
-  /** The product key for the real API; left out, the product the stack arranged. */
-  readonly product?: string;
+  /** The real API of the stack (W5e) and the product to talk to, across origins; left out, the fake of the host, on its own origin. */
+  readonly api?: { readonly url: string; readonly productId: string };
 }
 
 export interface WidgetHost {
@@ -31,7 +30,22 @@ export interface WidgetHost {
   control(path: string, body?: unknown): Promise<void>;
 }
 
-export const test = base.extend<{ host: WidgetHost }>({
+export const test = base.extend<{ host: WidgetHost }, { realStack: RealStack }>({
+  /**
+   * The real stack (MongoDB, the API, the development identity provider) for the tests that ask for it, once per worker: a run of the fake-only specs never starts
+   * it, and a failure to start it fails only those tests. Specs that use it run serially, so one worker owns its ports.
+   */
+  realStack: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright reads what a fixture needs from this pattern; this one needs no other fixture
+    async ({}, use) => {
+      const signingKeyPem = process.env['WIDGET_DEMO_SIGNING_KEY'];
+      if (signingKeyPem === undefined) throw new Error('playwright.config.ts sets WIDGET_DEMO_SIGNING_KEY for the development host and the real stack');
+      const running = await startRealStack(signingKeyPem);
+      await use(running.stack);
+      await running.stop();
+    },
+    { scope: 'worker', timeout: 120_000 },
+  ],
   host: async ({ page, request }, use) => {
     const customer = `c-${randomBytes(5).toString('hex')}`;
     const launcher = page.locator('tasuke-launcher');
@@ -45,9 +59,9 @@ export const test = base.extend<{ host: WidgetHost }>({
         if (options.lang !== undefined) query.set('lang', options.lang);
         if (options.brand !== undefined) query.set('brand', options.brand);
         if (options.theme === true) query.set('theme', '1');
-        if (options.api === 'real') {
-          query.set('api', realStack().apiUrl);
-          query.set('product', options.product ?? realStack().productId);
+        if (options.api !== undefined) {
+          query.set('api', options.api.url);
+          query.set('product', options.api.productId);
         }
         await page.goto(`/harness/launcher.html?${query.toString()}`);
         await expect(launcher.locator('[part~="launcher-button"]')).toBeVisible();
