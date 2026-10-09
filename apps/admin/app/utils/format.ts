@@ -22,3 +22,12 @@ export function formatDateTime(iso: string, locale: string, timeZone?: string): 
 export function plannerDate(now: number, locale: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', ...(timeZone === undefined ? {} : { timeZone }) }).format(new Date(now));
 }
+
+/** The day and the month without the year ("31 oct"), for a place with little room such as a row of the inbox. */
+export function formatShortDate(iso: string, locale: string, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return UNKNOWN_DATE;
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(timeZone === undefined ? {} : { timeZone }) })
+    .format(date)
+    .replace(/\./g, '');
+}

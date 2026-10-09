@@ -136,7 +136,9 @@
         "NOT_SUPPORT": "No es soporte"
       },
       "restoreBy": "Se puede restaurar hasta el {date}",
-      "expired": "El plazo para restaurar terminó el {date}"
+      "expired": "El plazo para restaurar terminó el {date}",
+      "until": "hasta {date}",
+      "expiredShort": "plazo cerrado"
     },
     "category": {
       "NEW": "Nuevo",

@@ -112,6 +112,11 @@ test.describe('screenshots for design review', () => {
     await expect(page.locator('[data-part="move"]').first()).toBeVisible();
     await page.screenshot({ path: `${directory}desktop.png` });
 
+    // The inbox with the detail closed: one-line rows, the whole width of the list.
+    await page.goto('/inbox');
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
+    await page.screenshot({ path: `${directory}inbox-wide.png` });
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/inbox');
     await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(made.length);
@@ -269,7 +274,7 @@ test.describe('screenshots of the workflow, the companies and the platform', () 
 test.describe('screenshots of a discarded ticket and of the narrowest screens', () => {
   test('a discarded ticket: the row with its stamp and the detail with the restore deadline, on a desktop and on a phone', async ({ page }) => {
     mkdirSync(directory, { recursive: true });
-    const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` });
+    const world = await seedWorkspace({ companyName: `Constructora ${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5)}` });
     const spam = await world.openTicket({ body: 'Gana dinero rápido desde casa, entra a este enlace y recibe tu premio hoy mismo.', subject: 'Premio para usted', priority: 'LOW' });
     await world.openTicket({ body: 'No puedo iniciar sesión desde ayer.', subject: 'Sin acceso' });
     await world.asAgent.ticketsDiscard(spam.id, { reason: 'SPAM' });

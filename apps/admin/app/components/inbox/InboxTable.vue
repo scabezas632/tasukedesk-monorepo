@@ -89,15 +89,15 @@ const { t } = useI18n();
 }
 
 .col-client {
-  width: 11rem;
+  width: 15rem; /* "Constructora Andes · Jane Customer" on one line when the list is wide */
 }
 
 .col-seal {
-  width: 10rem;
+  width: 12rem; /* the seal and its word, or the stamp and "hasta 8 nov" */
 }
 
 .col-assignee {
-  width: 8rem;
+  width: 7rem;
 }
 
 .inbox__head th {
@@ -112,7 +112,11 @@ const { t } = useI18n();
 
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
    first, then the company (the client column), and the assignee last. (`.queue` of the page is the container.) */
-@container queue (max-width: 52rem) {
+@container queue (max-width: 62rem) {
+  .col-client {
+    width: 11rem;
+  }
+
   .inbox :deep(.row__contact--muted) {
     display: none;
   }
@@ -194,32 +198,15 @@ const { t } = useI18n();
     display: none;
   }
 
-  /* The contact and the company share the line; neither wraps. */
+  /* The company and the contact share one line, as on a desktop; on a phone the contact stays (the container rules above would hide it). */
   .inbox :deep(.row > td.row__client) {
-    display: flex;
+    display: block;
     grid-area: client;
-    gap: var(--space-2);
     overflow: hidden;
-  }
-
-  .inbox :deep(.row__client span) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .inbox :deep(.row__client .row__contact) {
-    order: -1;
-    flex: 0 1 auto;
-    font-size: var(--text-sm);
-    font-weight: 700;
-    color: var(--color-ink);
-  }
-
-  .inbox :deep(.row__client .row__company) {
-    flex: 0 100 auto;
-    font-weight: 400;
-    color: var(--color-ink-muted);
+    display: block;
   }
 
   .inbox :deep(.row > td.row__assignee) {

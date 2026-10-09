@@ -136,7 +136,9 @@
         "NOT_SUPPORT": "Not support"
       },
       "restoreBy": "Can be restored until {date}",
-      "expired": "The restore window ended on {date}"
+      "expired": "The restore window ended on {date}",
+      "until": "until {date}",
+      "expiredShort": "window closed"
     },
     "category": {
       "NEW": "New",

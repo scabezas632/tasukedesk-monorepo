@@ -187,7 +187,9 @@ test.describe('the inbox', () => {
     await page.getByRole('link', { name: message('shell.queue.discarded') }).click();
     await expect(row(page, urgent.number)).toBeVisible();
     await expect(row(page, urgent.number).locator('[data-part="stamp"]')).toHaveText(message('tickets.discard.stamp'));
-    await expect(row(page, urgent.number).locator('[data-part="deadline"]')).toContainText('Se puede restaurar hasta el');
+    const deadline = row(page, urgent.number).locator('[data-part="deadline"]');
+    await expect(deadline).toContainText(/^hasta /);
+    await expect(deadline).toHaveAttribute('title', /Se puede restaurar hasta el/);
   });
 
   test('refreshes by itself every 30 seconds while the tab is visible, keeping the selection', async ({ page }) => {

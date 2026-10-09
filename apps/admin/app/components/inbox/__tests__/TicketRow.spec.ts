@@ -55,6 +55,10 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
     expect(wrapper.findAll('td').filter((cell) => cell.find('[data-part="company"]').exists() && cell.find('[data-part="contact"]').exists())).toHaveLength(1);
     expect(wrapper.get('[data-part="contact"]').classes()).toContain('row__contact--muted');
+    // One line: the company, then the contact after it (the contact is the one that gives way).
+    const cell = wrapper.get('.row__client-line');
+    expect(cell.element.children[0]?.getAttribute('data-part')).toBe('company');
+    expect(cell.element.children[1]?.getAttribute('data-part')).toBe('contact');
   });
 
   it('leaves the company out when the page is already about it, and the contact leads', () => {
@@ -144,9 +148,11 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('.row__seal .sr-only').text()).toBe('En progreso'); // the status is still text for a screen reader
     expect(wrapper.find('.row__summary [data-part="stamp"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="reason"]').exists()).toBe(false);
-    const deadline = wrapper.get('.row__assignee [data-part="deadline"]'); // one muted line, whole in its title
-    expect(deadline.text()).toContain('Se puede restaurar hasta el');
-    expect(deadline.attributes('title')).toBe(deadline.text());
+    // The deadline is short and sits beside the stamp, not under the assignee; the whole sentence is its title.
+    const deadline = wrapper.get('.row__seal [data-part="deadline"]');
+    expect(deadline.text()).toMatch(/^hasta (31 oct|1 nov)$/); // the browser's time zone may move the day
+    expect(deadline.attributes('title')).toContain('Se puede restaurar hasta el');
+    expect(wrapper.find('.row__assignee [data-part="deadline"]').exists()).toBe(false);
     expect(wrapper.get('.row__assignee [data-part="assignee"]').text()).toBe('Ada Agent');
   });
 

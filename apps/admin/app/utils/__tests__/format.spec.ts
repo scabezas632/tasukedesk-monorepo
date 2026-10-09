@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, plannerDate } from '../format';
+import { formatDate, formatDateTime, formatShortDate, plannerDate } from '../format';
 
 describe('dates for the user', () => {
   it('write a date and a date with the minute, in the language and time zone given', () => {
@@ -10,6 +10,14 @@ describe('dates for the user', () => {
   it('write a dash for a date they cannot read, instead of failing the screen that shows it', () => {
     expect(formatDate('not a date', 'es')).toBe('—');
     expect(formatDateTime('', 'es')).toBe('—');
+  });
+});
+
+describe('the short date of a row', () => {
+  it('names the day and the month, without the year, in the language given', () => {
+    expect(formatShortDate('2026-10-31T09:05:00.000Z', 'es', 'UTC')).toBe('31 oct');
+    expect(formatShortDate('2026-10-31T09:05:00.000Z', 'en', 'UTC')).toBe('Oct 31');
+    expect(formatShortDate('not a date', 'es')).toBe('—');
   });
 });
 

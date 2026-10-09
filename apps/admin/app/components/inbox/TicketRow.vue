@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN, cellText } from '../../utils/directory';
-import { formatDate } from '../../utils/format';
+import { formatDate, formatShortDate } from '../../utils/format';
 import { restoreDeadline } from '../../utils/triage';
 import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
@@ -31,11 +31,16 @@ const assigneeText = computed(() => {
 });
 const showCompany = computed(() => company.value !== undefined && !props.hideCompany);
 const restore = computed(() => (props.item.discard == null ? undefined : restoreDeadline(props.item.discard.discardedAt, props.now)));
+/** The short words beside the stamp ("hasta 8 nov"), and the whole sentence they stand for, which is their title. */
 const deadlineText = computed(() => {
   const window = restore.value;
-  if (window === undefined) return undefined;
-  const date = window.deadline === undefined ? undefined : formatDate(window.deadline, locale.value);
-  return date === undefined ? undefined : t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date });
+  if (window?.deadline === undefined) return undefined;
+  return window.expired ? t('tickets.discard.expiredShort') : t('tickets.discard.until', { date: formatShortDate(window.deadline, locale.value) });
+});
+const deadlineTitle = computed(() => {
+  const window = restore.value;
+  if (window?.deadline === undefined) return undefined;
+  return t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date: formatDate(window.deadline, locale.value) });
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
 </script>
@@ -73,18 +78,20 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
       >{{ item.excerpt }}</span>
     </td>
     <td class="row__client" role="cell">
-      <span
-        v-if="showCompany"
-        class="row__company"
-        data-part="company"
-        :title="company"
-      >{{ company }}</span>
-      <span
-        class="row__contact"
-        :class="{ 'row__contact--muted': showCompany }"
-        data-part="contact"
-        :title="item.contact.displayName"
-      >{{ item.contact.displayName }}</span>
+      <div class="row__client-line">
+        <span
+          v-if="showCompany"
+          class="row__company"
+          data-part="company"
+          :title="company"
+        >{{ company }}</span>
+        <span
+          class="row__contact"
+          :class="{ 'row__contact--muted': showCompany }"
+          data-part="contact"
+          :title="item.contact.displayName"
+        >{{ item.contact.displayName }}</span>
+      </div>
     </td>
     <td class="row__seal" role="cell">
       <DiscardStamp
@@ -95,6 +102,13 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         :discarded-at="item.discard.discardedAt"
         :now="now"
       />
+      <time
+        v-if="deadlineText !== undefined && restore?.deadline !== undefined"
+        class="row__deadline"
+        data-part="deadline"
+        :datetime="restore.deadline"
+        :title="deadlineTitle"
+      >{{ deadlineText }}</time>
       <span
         v-if="item.discard"
         class="sr-only"
@@ -109,13 +123,6 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
     </td>
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
-      <time
-        v-if="deadlineText !== undefined && restore?.deadline !== undefined"
-        class="row__deadline"
-        data-part="deadline"
-        :title="deadlineText"
-        :datetime="restore.deadline"
-      >{{ deadlineText }}</time>
     </td>
   </tr>
 </template>
@@ -209,47 +216,54 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
 
 /* A discarded ticket: the stamp, the word alone, takes the place of the seal. */
 .row__stamp {
-  display: flex;
-  width: max-content;
+  display: inline-flex;
+  vertical-align: middle;
 }
 
-.row__client span {
-  display: block;
+/* The client is one line: the company, then the contact after a separator. The contact is the part that gives way (an ellipsis, down to nothing); the company never clips, and wraps only when it alone is wider than the cell. */
+.row__client-line {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
   line-height: 1.25rem; /* a whole pixel count taller than the glyphs of the face: a wrapped name is never clipped by rounding */
+}
+
+.row__company {
+  flex: 0 1 auto;
+  min-width: min-content;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-/* The company leads; the contact is the quiet second line, and the only line when the company is not shown. */
-.row__company {
-  font-weight: 600;
+.row__contact {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row__contact--muted {
   color: var(--color-ink-muted);
   font-size: var(--text-xs);
-  line-height: 1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.row__assignee span,
-.row__assignee time {
-  display: block;
+.row__contact--muted::before {
+  content: '\00a0·\00a0';
 }
 
 .row__assignee span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* The deadline of a discarded ticket: a few quiet words beside the stamp. */
 .row__deadline {
-  overflow: hidden;
+  margin-inline-start: var(--space-2);
   font-size: var(--text-xs);
-  line-height: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--color-ink-muted);
 }
 
 .row__assignee {
