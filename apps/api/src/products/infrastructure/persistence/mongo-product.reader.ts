@@ -18,6 +18,7 @@ export const PRODUCT_LIST_PROJECTION = {
   'customerIdentity.jwksUri': 1,
   'customerIdentity.publicKeys.kid': 1, // the ids of the configured keys, never their material
   'customerIdentity.algorithms': 1,
+  'customerIdentity.allowedOrigins': 1,
 } as const;
 
 type Clause = Record<string, unknown>;
@@ -51,10 +52,18 @@ const hostOf = (uri: string): string => {
 };
 
 /** A product with a key set URL is read by its host; one that configured its keys by their ids, with no host (ADR-0023, ADR-0044). */
-export const identityRowOf = (identity: { issuer: string; jwksUri?: string | null; publicKeys?: ReadonlyArray<{ kid: string }>; algorithms: readonly string[] }): ProductCustomerIdentityRow =>
-  identity.jwksUri !== null && identity.jwksUri !== undefined
-    ? { issuer: identity.issuer, keySource: 'JWKS', jwksHost: hostOf(identity.jwksUri), publicKeyIds: [], algorithms: [...identity.algorithms] }
-    : { issuer: identity.issuer, keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: (identity.publicKeys ?? []).map((key) => key.kid), algorithms: [...identity.algorithms] };
+export const identityRowOf = (identity: {
+  issuer: string;
+  jwksUri?: string | null;
+  publicKeys?: ReadonlyArray<{ kid: string }>;
+  algorithms: readonly string[];
+  allowedOrigins?: readonly string[];
+}): ProductCustomerIdentityRow => {
+  const common = { issuer: identity.issuer, algorithms: [...identity.algorithms], allowedOrigins: [...(identity.allowedOrigins ?? [])] };
+  return identity.jwksUri !== null && identity.jwksUri !== undefined
+    ? { ...common, keySource: 'JWKS', jwksHost: hostOf(identity.jwksUri), publicKeyIds: [] }
+    : { ...common, keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: (identity.publicKeys ?? []).map((key) => key.kid) };
+};
 
 const rowOf = (doc: ProductDoc): ProductRow => ({
   id: fromBinary(doc._id),
@@ -76,6 +85,10 @@ export class MongoProductReader implements ProductReader {
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
     const docs = await this.products.collection.find(filter, { projection: PRODUCT_LIST_PROJECTION, sort: PRODUCT_LIST_SORT, limit: criteria.limit }).toArray();
     return (docs as unknown as ProductDoc[]).map(rowOf);
+  }
+
+  async anyActiveProductAllows(origin: string): Promise<boolean> {
+    return (await this.products.exists({ 'customerIdentity.allowedOrigins': origin, active: true }).exec()) !== null;
   }
 
   async findById(id: string): Promise<Option<ProductRow>> {

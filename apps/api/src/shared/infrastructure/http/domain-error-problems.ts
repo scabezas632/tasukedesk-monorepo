@@ -28,7 +28,7 @@ import {
   FreeEmailDomainNotAllowedError,
   InvalidCompanyDataError,
 } from '../../../contacts/domain/company.errors.js';
-import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../../contacts/domain/customer-authentication.errors.js';
+import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError, OriginNotAllowedError } from '../../../contacts/domain/customer-authentication.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
 import {
   CustomerIssuerTakenError,
@@ -169,6 +169,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [FreeEmailDomainNotAllowedError, 422, 'Free email domain not allowed'],
   [CustomerAuthenticationFailedError, 401, 'Customer authentication failed'],
   [CustomerIdentityUnavailableError, 503, 'Customer identity unavailable'],
+  [OriginNotAllowedError, 403, 'Origin not allowed'],
   [CompanyAdministrationNotAllowedError, 403, 'Company administration not allowed'],
   [ContactAdministrationNotAllowedError, 403, 'Contact administration not allowed'],
   [CompanyNameTakenError, 409, 'Company name taken'],

@@ -38,7 +38,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expectOk(configured.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256', 'EdDSA'] }, ctx));
       expectOk(await world.repository.save(configured));
       expectOk(await world.repository.save(plain));
-      expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256', 'EdDSA'] });
+      expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256', 'EdDSA'], allowedOrigins: [] });
       expect((await stored(plain)).toSnapshot().customerIdentity).toBeNull();
 
       const reloaded = await stored(configured);
@@ -49,7 +49,19 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         jwksUri: 'https://auth.acme.example.com/rotated.json',
         publicKeys: [],
         algorithms: ['RS256', 'ES256', 'EdDSA'],
+        allowedOrigins: [],
       });
+    });
+
+    it('persists the allowed origins of the widget (ADR-0044) and empties them', async () => {
+      const product = aProduct();
+      expectOk(product.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', allowedOrigins: ['https://app.acme.example.com', 'http://localhost:3523'] }, ctx));
+      expectOk(await world.repository.save(product));
+      expect((await stored(product)).customerIdentity?.allowedOrigins).toEqual(['https://app.acme.example.com', 'http://localhost:3523']);
+      const again = await stored(product);
+      expectOk(again.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
+      expectOk(await world.repository.save(again));
+      expect((await stored(product)).customerIdentity?.allowedOrigins).toEqual([]);
     });
 
     // ADR-0023, ADR-0044: the configured keys are stored with their public members, and moving back to a key set URL leaves none behind.

@@ -25,10 +25,12 @@ export interface StoredCustomerIdentity {
   jwksUri: string | null;
   publicKeys: CustomerPublicKey[];
   algorithms: string[];
+  /** ADR-0044: the origins whose pages may call the customer routes for this product. */
+  allowedOrigins: string[];
 }
 
 const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerIdentity | null =>
-  identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms] };
+  identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms], allowedOrigins: [...identity.allowedOrigins] };
 
 export interface CreateProductInput {
   readonly name: string;
@@ -90,7 +92,13 @@ export class Product extends AggregateRoot<string> {
     const parsed = parseCustomerIdentity(input);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
-    const stored: StoredCustomerIdentity = { issuer: next.issuer, jwksUri: next.jwksUri, publicKeys: next.publicKeys.map((key) => ({ ...key })), algorithms: [...next.algorithms] };
+    const stored: StoredCustomerIdentity = {
+      issuer: next.issuer,
+      jwksUri: next.jwksUri,
+      publicKeys: next.publicKeys.map((key) => ({ ...key })),
+      algorithms: [...next.algorithms],
+      allowedOrigins: [...next.allowedOrigins],
+    };
     // Both are in their normalized form (the parser builds every key member by member, in one order), so equal text is the same configuration.
     if (JSON.stringify(this.state.customerIdentity) === JSON.stringify(stored)) return Ok(undefined);
     this.state = { ...this.state, customerIdentity: stored };

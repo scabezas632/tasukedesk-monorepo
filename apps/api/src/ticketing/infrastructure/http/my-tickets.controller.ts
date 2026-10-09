@@ -27,7 +27,7 @@ export class MyTicketsController {
   @Get()
   @UseGuards(ContactAuthGuard)
   @ApiOk(customerTicketListSchema)
-  @ApiProblems(401, 422, 500, 503)
+  @ApiProblems(401, 403, 422, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
   async list(@Query({ schema: listMyTicketsQuerySchema }) query: WireListMyTicketsQuery, @CurrentContact() actor: ContactActor): Promise<CustomerTicketList> {
     const page = orProblem(
       await this.listMyTickets.execute({

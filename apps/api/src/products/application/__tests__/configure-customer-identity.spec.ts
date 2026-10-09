@@ -42,7 +42,7 @@ describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says 
 
   it('configures the product, with an event stamped with the acting admin and the correlation that names no issuer and no URL', async () => {
     expectOk(await configure.execute({ actor: admin, productId, ...identity, algorithms: ['ES256'], correlationId: 'corr-1' }));
-    expect((await products.findById(productId)).unwrap().toSnapshot().customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['ES256'] });
+    expect((await products.findById(productId)).unwrap().toSnapshot().customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] });
     expect(products.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
       ['products.customer-identity-configured', { type: 'AGENT', id: ADMIN_ID }, 'corr-1', { productId }],
     ]);
@@ -53,6 +53,11 @@ describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says 
     const key = { kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 5).toString('base64url') };
     expectOk(await configure.execute({ actor: admin, productId, issuer: identity.issuer, publicKeys: [key] }));
     expect((await products.findById(productId)).unwrap().toSnapshot().customerIdentity).toMatchObject({ jwksUri: null, publicKeys: [key] });
+  });
+
+  it('configures the origins the widget may be used from (ADR-0044)', async () => {
+    expectOk(await configure.execute({ actor: admin, productId, ...identity, allowedOrigins: ['https://app.acme.example.com'] }));
+    expect((await products.findById(productId)).unwrap().customerIdentity?.allowedOrigins).toEqual(['https://app.acme.example.com']);
   });
 
   it('is idempotent: the same configuration saves nothing and records nothing', async () => {

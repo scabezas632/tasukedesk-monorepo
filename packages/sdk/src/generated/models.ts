@@ -463,6 +463,11 @@ export interface ConfigureCustomerIdentityRequest {
      */
   algorithms?: ConfigureCustomerIdentityRequestAlgorithmsItem[];
   /**
+     * @maxItems 20
+     * @items.maxLength 300
+     */
+  allowedOrigins?: string[];
+  /**
      * @minLength 1
      * @maxLength 255
      */
@@ -821,6 +826,7 @@ export const ProductCustomerIdentityKeySource = {
  */
 export type ProductCustomerIdentity = {
   algorithms: string[];
+  allowedOrigins: string[];
   issuer: string;
   jwksHost: string;
   keySource: ProductCustomerIdentityKeySource;

@@ -26,7 +26,8 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
   let lines: string[];
   const request: { headers: Record<string, string>; tasukeContact?: ContactActor } = { headers: {} };
   const lookup: CustomerIdentityLookup = {
-    findByProductKey: () => Promise.resolve(Some({ productId: PRODUCT, config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'] } })),
+    findByProductKey: () => Promise.resolve(Some({ productId: PRODUCT, config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] } })),
+    isOriginAllowedByAnyProduct: () => Promise.resolve(false),
   };
   const verifier: CustomerTokenVerifier = { verify: () => Promise.resolve(Ok(claims)) };
   const resolve = { execute: () => Promise.resolve(outcome) } as unknown as ResolveContact;

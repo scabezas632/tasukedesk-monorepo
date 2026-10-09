@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
+
+const APP = 'https://app.obrapro.example.com';
+const OTHER = 'https://evil.example.org';
+
+/**
+ * ADR-0044: the widget runs in a product's page and calls the API across origins. Only the customer routes answer CORS: a preflight is allowed when ANY active product
+ * allows the page's origin (the browser does not send the product key on it), and the request that follows must come from an origin of THE product its key names, or it
+ * is refused with 403 ORIGIN_NOT_ALLOWED before anything runs. No credentials, never `*`, always `Vary: Origin`; a request without `Origin` (server to server) is unchanged.
+ */
+describe('CORS of the customer routes (ADR-0044)', () => {
+  const w = ticketingWorld();
+  const preflight = (path: string, method: string, origin = APP) =>
+    w.http.options(path).set('Origin', origin).set('Access-Control-Request-Method', method).set('Access-Control-Request-Headers', 'authorization,content-type,product-key');
+  const open = async (status: number, origin?: string) => {
+    let req = w.as(w.http.post('/v1/tickets'), await w.customer());
+    if (origin !== undefined) req = req.set('Origin', origin);
+    return req.send({ body: SECRET_BODY }).expect(status);
+  };
+
+  describe('the preflight', () => {
+    it.each([
+      ['/v1/tickets', 'POST'],
+      ['/v1/me/tickets', 'GET'],
+      ['/v1/tickets/00000000-0000-7000-8000-0000000000ee', 'GET'],
+      ['/v1/tickets/00000000-0000-7000-8000-0000000000ee/messages', 'POST'],
+    ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {
+      await w.allowOrigins(w.productA, [APP]);
+      const res = await preflight(path, method).expect(204);
+      expect(res.headers['access-control-allow-origin']).toBe(APP);
+      expect(res.headers['access-control-allow-methods']).toContain(method);
+      expect(res.headers['access-control-allow-headers']).toBe('authorization, content-type, product-key');
+      expect(res.headers['access-control-max-age']).toBe('600');
+      expect(res.headers['vary']).toMatch(/Origin/);
+      expect(res.headers['access-control-allow-credentials']).toBeUndefined();
+    });
+
+    it('answers without CORS headers for an origin no active product allows', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const res = await preflight('/v1/tickets', 'POST', OTHER);
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      expect(res.headers['access-control-allow-methods']).toBeUndefined();
+      expect(res.headers['vary']).toMatch(/Origin/);
+    });
+
+    it('answers without CORS headers for a method the route does not take', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      expect((await preflight('/v1/me/tickets', 'DELETE')).headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
+
+  describe('the request that follows', () => {
+    it('is served to an origin of the product its key names, saying so to the browser', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const res = await w.as(w.http.get('/v1/me/tickets'), await w.customer()).set('Origin', APP).expect(200);
+      expect(res.headers['access-control-allow-origin']).toBe(APP);
+      expect(res.headers['vary']).toMatch(/Origin/);
+      expect(res.headers['access-control-allow-credentials']).toBeUndefined();
+    });
+
+    it('is refused with 403 ORIGIN_NOT_ALLOWED from an origin of another product, before anything is done', async () => {
+      await w.allowOrigins(w.productB, [APP]); // allowed for B only: the preflight passes, the request for A must not
+      const before = await w.count('tickets');
+      const res = await open(403, APP);
+      expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+      expect(w.problem(res)).toMatchObject({ status: 403, code: 'ORIGIN_NOT_ALLOWED' });
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      expect(await w.count('tickets')).toBe(before);
+    });
+
+    it('is refused from an origin no product allows, also for a product that allows none', async () => {
+      await open(403, OTHER);
+    });
+
+    it('is unchanged without an Origin: a product backend or a test calls server to server', async () => {
+      const res = await open(201);
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: SECRET_BODY, requester: { email: 'jane@acme.example.com' } }).expect(201);
+    });
+  });
+
+  describe('every other route', () => {
+    it('answers no CORS at all: the agents\' routes and the configuration', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      for (const path of ['/v1/products', '/v1/tickets?limit=5', '/v1/me']) {
+        const res = await w.http.options(path).set('Origin', APP).set('Access-Control-Request-Method', 'GET');
+        expect(res.headers['access-control-allow-origin'], path).toBeUndefined();
+      }
+      const agentRead = await w.as(w.http.get('/v1/tickets'), w.agent(w.ada)).set('Origin', APP);
+      expect(agentRead.headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
+});

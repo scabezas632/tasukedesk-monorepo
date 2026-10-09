@@ -44,3 +44,14 @@ export class CustomerIdentityUnavailableError extends DomainError {
     super('The customer identity service is temporarily unavailable');
   }
 }
+
+/**
+ * ADR-0044: a browser page called a customer route for a product that does not allow its origin. It is refused before anything runs, so the widget of one product cannot
+ * be used from the site of another. The message names no origin and no product.
+ */
+export class OriginNotAllowedError extends DomainError {
+  readonly code = 'ORIGIN_NOT_ALLOWED';
+  constructor() {
+    super('The origin of the page is not allowed for this product');
+  }
+}

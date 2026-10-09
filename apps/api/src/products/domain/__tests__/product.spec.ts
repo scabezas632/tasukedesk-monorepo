@@ -86,8 +86,8 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     it('stores the issuer, the key set URL and the algorithms, and records only that they were configured', () => {
       const product = created();
       expectOk(product.configureCustomerIdentity(identity, ctx));
-      expect(product.toSnapshot().customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'] });
-      expect(product.customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(product.toSnapshot().customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] });
+      expect(product.customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] });
       expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType])).toEqual([
         ['products.customer-identity-configured', { productId: product.id }, product.id, 'Product'],
       ]);
@@ -127,7 +127,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
       it('stores the keys and no key set URL, and records only that the identity was configured', () => {
         const product = created();
         expectOk(product.configureCustomerIdentity(keyed, ctx));
-        expect(product.customerIdentity).toEqual({ issuer: identity.issuer, jwksUri: null, publicKeys: [key], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+        expect(product.customerIdentity).toEqual({ issuer: identity.issuer, jwksUri: null, publicKeys: [key], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] });
         expect(JSON.stringify(product.peekEvents())).not.toContain(key.x);
       });
 
@@ -143,6 +143,17 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
       });
     });
 
+    // ADR-0044: the origins the widget may be used from are part of the configuration, audited like the rest.
+    it('stores the allowed origins, records a change of them, and nothing for the same list', () => {
+      const product = created();
+      expectOk(product.configureCustomerIdentity({ ...identity, allowedOrigins: ['https://app.acme.example.com'] }, ctx));
+      expectOk(product.configureCustomerIdentity({ ...identity, allowedOrigins: ['HTTPS://app.acme.example.com'] }, ctx));
+      expectOk(product.configureCustomerIdentity({ ...identity, allowedOrigins: [] }, ctx));
+      expect(product.peekEvents()).toHaveLength(2);
+      expect(product.customerIdentity?.allowedOrigins).toEqual([]);
+      expect(JSON.stringify(product.peekEvents())).not.toContain('app.acme');
+    });
+
     it('is configured on an inactive product too: it is data, not an operation of the product', () => {
       const product = Product.fromSnapshot({ ...created().toSnapshot(), active: false });
       expectOk(product.configureCustomerIdentity(identity, ctx));
@@ -150,7 +161,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   });
 
   it('rebuilds from a snapshot without recording events', () => {
-    const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'] };
+    const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
     const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
     expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
     expect(product.peekEvents()).toEqual([]);

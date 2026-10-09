@@ -138,7 +138,7 @@ describe('products through the app: /v1/products', () => {
     });
 
     it('reads a product, to a platform admin without a membership and to the PRODUCT_ADMIN of it, telling the host of the keys and never their URL', async () => {
-      const expected = { id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: { issuer: 'https://auth.acme.example.com', keySource: 'JWKS', jwksHost: 'keys.acme.example.com', publicKeyIds: [], algorithms: ['RS256', 'ES256', 'EdDSA'] } };
+      const expected = { id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: { issuer: 'https://auth.acme.example.com', keySource: 'JWKS', jwksHost: 'keys.acme.example.com', publicKeyIds: [], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] } };
       const res = await read(owner(), w.productA).expect(200);
       expect(productSchema.parse(res.body)).toEqual(res.body);
       expect(res.body).toEqual(expected);
@@ -190,9 +190,19 @@ describe('products through the app: /v1/products', () => {
       const res = await configure(adminOfA, w.productA, customerIdentity).expect(204);
       expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
       expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({
-        customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256'] },
+        customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256'], allowedOrigins: [] },
       });
       expect(await storedProduct(w.productA)).toMatchObject({ customerIdentity: { jwksUri: customerIdentity.jwksUri } }); // the store keeps it: only the read model leaves it out
+    });
+
+    // ADR-0044: the origins whose pages may use the widget, configured with the rest and shown to the administrator.
+    it('configures the allowed origins of the widget, normalized, and refuses one that is not an exact https origin', async () => {
+      const adminOfA = await world.productAdminOf(w.productA);
+      await configure(adminOfA, w.productA, { ...customerIdentity, allowedOrigins: ['HTTPS://App.Billing.example', 'http://localhost:3523'] }).expect(204);
+      expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({ customerIdentity: { allowedOrigins: ['https://app.billing.example', 'http://localhost:3523'] } });
+      const res = await configure(adminOfA, w.productA, { ...customerIdentity, allowedOrigins: ['https://*.billing.example'] }).expect(422);
+      expect(w.problem(res)).toMatchObject({ code: 'INVALID_CUSTOMER_IDENTITY', detail: 'Invalid customer identity: allowedOrigins' });
+      expect(w.problem(await configure(adminOfA, w.productA, { ...customerIdentity, allowedOrigins: Array.from({ length: 21 }, (_, i) => `https://a${i}.example`) }).expect(422)).code).toBe('VALIDATION_FAILED');
     });
 
     // ADR-0023 "clave pública configurada", built by ADR-0044: the keys instead of a key set URL, never both.

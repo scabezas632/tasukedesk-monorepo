@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -74,26 +75,26 @@ describe('what the products context offers the rest of the system', () => {
   // The widget names its product with `product-key`. Widget keys belong to the intake sources of a later slice; until then the
   // key IS the id of the product (an id is not a secret: it opens nothing without a token signed by that product's keys).
   describe('CustomerIdentityDirectory (contacts verifies a customer token with it)', () => {
-    const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'] };
+    const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.example.com'] };
 
     it('answers the product and how it verifies its customers, for the key of a configured product', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
-      const found = (await new CustomerIdentityDirectory(products).findByProductKey(product.id)).unwrap();
+      const found = (await new CustomerIdentityDirectory(products, new InMemoryProductReader(products)).findByProductKey(product.id)).unwrap();
       expect(found).toEqual({ productId: product.id, config: { productId: product.id, ...identity } });
     });
 
     it('answers the product with no configuration for one that never configured its customer identity: no token can be valid for it', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(await products.save(product));
-      expect((await new CustomerIdentityDirectory(products).findByProductKey(product.id)).unwrap()).toEqual({ productId: product.id, config: null });
+      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products)).findByProductKey(product.id)).unwrap()).toEqual({ productId: product.id, config: null });
     });
 
     it('finds the product whatever the letter case of its key, and answers the canonical id', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
       expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null })));
-      expect((await new CustomerIdentityDirectory(products).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
+      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products)).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
     });
 
     // An inactive product takes no tickets (ADR-0020); its customers must not be authenticated either, or the guard
@@ -101,11 +102,22 @@ describe('what the products context offers the rest of the system', () => {
     it('answers None for an inactive product, whatever its configuration: it identifies no customer', async () => {
       const id = '00000000-0000-7000-8000-0000000000ac';
       expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: false, customerIdentity: { ...identity } })));
-      expect((await new CustomerIdentityDirectory(products).findByProductKey(id)).isNone()).toBe(true);
+      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products)).findByProductKey(id)).isNone()).toBe(true);
+    });
+
+    // ADR-0044: the preflight of the customer routes asks whether any active product allows the page's origin; what it is told is normalized first.
+    it('says whether an active product allows an origin, in any spelling of it, and never for something that is not an origin', async () => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      expectOk(product.configureCustomerIdentity(identity, ctx));
+      expectOk(await products.save(product));
+      const directory = new CustomerIdentityDirectory(products, new InMemoryProductReader(products));
+      expect(await directory.isOriginAllowedByAnyProduct('https://APP.acme.example.com')).toBe(true);
+      expect(await directory.isOriginAllowedByAnyProduct('https://other.example.com')).toBe(false);
+      expect(await directory.isOriginAllowedByAnyProduct('null')).toBe(false);
     });
 
     it('answers None for a product that does not exist and, without asking the store, for a key that is not an id', async () => {
-      const directory = new CustomerIdentityDirectory(products);
+      const directory = new CustomerIdentityDirectory(products, new InMemoryProductReader(products));
       expect((await directory.findByProductKey('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
       products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect((await directory.findByProductKey('not-a-uuid')).isNone()).toBe(true);

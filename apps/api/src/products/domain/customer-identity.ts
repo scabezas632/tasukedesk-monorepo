@@ -37,6 +37,8 @@ export interface CustomerIdentity {
   /** The configured keys, empty when the product publishes a key set. */
   readonly publicKeys: readonly CustomerPublicKey[];
   readonly algorithms: readonly string[];
+  /** The origins of the browser pages that may call the customer routes for this product (ADR-0044), normalized. Empty: none. */
+  readonly allowedOrigins: readonly string[];
 }
 
 export interface CustomerIdentityInput {
@@ -47,6 +49,45 @@ export interface CustomerIdentityInput {
   readonly publicKeys?: readonly unknown[] | undefined;
   /** Left out: every allowed algorithm. */
   readonly algorithms?: readonly string[] | undefined;
+  /** Left out: none (ADR-0044). */
+  readonly allowedOrigins?: readonly unknown[] | undefined;
+}
+
+/** ADR-0044: up to twenty origins per product. */
+export const MAX_ALLOWED_ORIGINS = 20;
+const MAX_ORIGIN_LENGTH = 300;
+/** Plain http is for local development only (ADR-0044): the loopback names and addresses. */
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * One origin in the only form it is kept (`scheme://host[:port]`, lower case, no default port), or `undefined` when it is not an exact origin the ADR allows: no path,
+ * query, fragment, credentials or wildcard; https, or http on loopback.
+ */
+export function parseOrigin(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw === '' || raw.length > MAX_ORIGIN_LENGTH || raw.includes('*')) return undefined;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '' || url.hostname === '') return undefined;
+  if (url.protocol === 'http:' && !LOOPBACK_HOSTS.has(url.hostname)) return undefined;
+  // What was typed must be the origin itself (a path, even a trailing slash, is not), written with or without its default port.
+  const typed = raw.toLowerCase();
+  const origin = url.origin.toLowerCase();
+  const defaultPort = url.protocol === 'https:' ? ':443' : ':80';
+  return typed === origin || typed === `${origin}${defaultPort}` ? origin : undefined;
+}
+
+function parseAllowedOrigins(raw: unknown): string[] | undefined {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return undefined;
+  const origins = (raw as unknown[]).map(parseOrigin);
+  if (origins.some((origin) => origin === undefined)) return undefined;
+  const unique = [...new Set(origins as string[])];
+  return unique.length > MAX_ALLOWED_ORIGINS ? undefined : unique;
 }
 
 /** A rotation needs two keys at a time; five leaves room for a slow one without becoming a key store. */
@@ -139,6 +180,8 @@ export function parseCustomerIdentity(input: CustomerIdentityInput): Result<Cust
     return Err(new InvalidCustomerIdentityError('algorithms'));
   }
   const algorithms = [...new Set(requested as string[])];
+  const allowedOrigins = parseAllowedOrigins(input.allowedOrigins);
+  if (allowedOrigins === undefined) return Err(new InvalidCustomerIdentityError('allowedOrigins'));
   // Exactly one key source (ADR-0023): a key set URL, or the keys themselves. Never both, so there is no doubt which one verifies a token.
   const hasUri = input.jwksUri !== undefined && input.jwksUri !== null;
   const hasKeys = input.publicKeys !== undefined && input.publicKeys !== null && !(Array.isArray(input.publicKeys) && input.publicKeys.length === 0);
@@ -146,9 +189,9 @@ export function parseCustomerIdentity(input: CustomerIdentityInput): Result<Cust
   if (hasUri) {
     const jwksUri = parseJwksUri(input.jwksUri);
     if (jwksUri === undefined) return Err(new InvalidCustomerIdentityError('jwksUri'));
-    return Ok({ issuer, jwksUri, publicKeys: [], algorithms });
+    return Ok({ issuer, jwksUri, publicKeys: [], algorithms, allowedOrigins });
   }
   const publicKeys = parsePublicKeys(input.publicKeys, algorithms);
   if (publicKeys === undefined) return Err(new InvalidCustomerIdentityError('publicKeys'));
-  return Ok({ issuer, jwksUri: null, publicKeys, algorithms });
+  return Ok({ issuer, jwksUri: null, publicKeys, algorithms, allowedOrigins });
 }

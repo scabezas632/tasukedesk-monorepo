@@ -72,7 +72,7 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
           name: 'Billing',
           prefix: 'BIL',
           active: true,
-          customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256', 'RS256'] },
+          customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256', 'RS256'], allowedOrigins: [] },
         },
         { id: plain, name: 'Plain', prefix: 'PLN', active: true, customerIdentity: null },
       ]);
@@ -84,8 +84,25 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
     it('says that a product verifies with the keys it configured, by their kid, with no host', async () => {
       const keyed = await seed('Keys', 'KEY', { issuer: 'https://login.keys.example', publicKeys: [{ kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 3).toString('base64url') }, { ...{ kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 3).toString('base64url') }, kid: 'ed-2' }] });
       const [row] = await world.reader.page({ productIds: [keyed], limit: 1 });
-      expect(row?.customerIdentity).toEqual({ issuer: 'https://login.keys.example', keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: ['ed-1', 'ed-2'], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(row?.customerIdentity).toEqual({ issuer: 'https://login.keys.example', keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: ['ed-1', 'ed-2'], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] });
       expect(JSON.stringify(row)).not.toContain(Buffer.alloc(32, 3).toString('base64url'));
+    });
+
+    // ADR-0044: the preflight of a browser cannot name the product, so it asks whether ANY active product allows the origin.
+    describe('anyActiveProductAllows (the preflight of the customer routes, ADR-0044)', () => {
+      it('says whether an active product allows the origin, and tells the administrator the list', async () => {
+        const allowing = await seed('Allowing', 'ALW', { issuer: 'https://login.allowing.example', jwksUri: 'https://keys.allowing.example/jwks.json', allowedOrigins: ['https://app.allowing.example'] });
+        expect(await world.reader.anyActiveProductAllows('https://app.allowing.example')).toBe(true);
+        expect(await world.reader.anyActiveProductAllows('https://other.example')).toBe(false);
+        expect((await world.reader.page({ productIds: [allowing], limit: 1 }))[0]?.customerIdentity?.allowedOrigins).toEqual(['https://app.allowing.example']);
+      });
+
+      it('does not count an inactive product', async () => {
+        const id = await seed('Off', 'OFF', { issuer: 'https://login.off.example', jwksUri: 'https://keys.off.example/jwks.json', allowedOrigins: ['https://app.off.example'] });
+        const stored = (await world.repository.findById(id)).unwrap();
+        expectOk(await world.repository.save(Product.fromSnapshot({ ...stored.toSnapshot(), active: false }))); // deactivation is not built yet: the stored state
+        expect(await world.reader.anyActiveProductAllows('https://app.off.example')).toBe(false);
+      });
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {

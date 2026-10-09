@@ -39,8 +39,8 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
   let stranger: TestKey;
   let otherProductKey: TestKey;
   let verifier: JoseCustomerTokenVerifier;
-  const configA = (overrides: Partial<CustomerIdentityConfig> = {}): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: `${ISSUER_A}/jwks.json`, publicKeys: [], algorithms: ALL, ...overrides });
-  const configB: CustomerIdentityConfig = { productId: PRODUCT_B, issuer: ISSUER_B, jwksUri: `${ISSUER_B}/jwks.json`, publicKeys: [], algorithms: ['ES256'] };
+  const configA = (overrides: Partial<CustomerIdentityConfig> = {}): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: `${ISSUER_A}/jwks.json`, publicKeys: [], algorithms: ALL, allowedOrigins: [], ...overrides });
+  const configB: CustomerIdentityConfig = { productId: PRODUCT_B, issuer: ISSUER_B, jwksUri: `${ISSUER_B}/jwks.json`, publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
 
   beforeAll(async () => {
     [rs256, es256, eddsa, stranger, otherProductKey] = await Promise.all([makeKey('RS256', 'rs'), makeKey('ES256', 'es'), makeKey('EdDSA', 'ed'), makeKey('ES256', 'stranger'), makeKey('ES256', 'other')]);
@@ -264,7 +264,7 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
   // only, chosen by kid; nothing is fetched.
   describe('with the public keys the product configured instead of a key set URL', () => {
     const publicOf = ({ kid, kty, crv, x, y, n, e }: JWK) => ({ kid: kid ?? '', kty: kty as 'RSA' | 'EC' | 'OKP', ...(crv === undefined ? {} : { crv }), ...(x === undefined ? {} : { x }), ...(y === undefined ? {} : { y }), ...(n === undefined ? {} : { n }), ...(e === undefined ? {} : { e }) });
-    const keyed = (keys: TestKey[]): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: null, publicKeys: keys.map((key) => publicOf(key.jwk)), algorithms: ALL });
+    const keyed = (keys: TestKey[]): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: null, publicKeys: keys.map((key) => publicOf(key.jwk)), algorithms: ALL, allowedOrigins: [] });
     const fetching = new JoseCustomerTokenVerifier(clock, () => {
       throw new Error('a configured key is never fetched');
     });

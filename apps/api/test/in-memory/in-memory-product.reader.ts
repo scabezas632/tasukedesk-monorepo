@@ -17,6 +17,10 @@ const rowOf = (s: ProductSnapshot): ProductRow => ({
 export class InMemoryProductReader implements ProductReader {
   constructor(private readonly source: { snapshots(): ProductSnapshot[] }) {}
 
+  anyActiveProductAllows(origin: string): Promise<boolean> {
+    return Promise.resolve(this.source.snapshots().some((s) => s.active && s.customerIdentity !== null && s.customerIdentity.allowedOrigins.includes(origin)));
+  }
+
   page(criteria: ProductListCriteria): Promise<readonly ProductRow[]> {
     const wanted = criteria.productIds?.map(canonicalUuid);
     const after = criteria.after === undefined ? undefined : canonicalUuid(criteria.after);

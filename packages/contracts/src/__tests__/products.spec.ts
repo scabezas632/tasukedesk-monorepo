@@ -9,7 +9,7 @@ const aProduct = {
   name: 'Billing',
   prefix: 'BIL',
   active: true,
-  customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256'] },
+  customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256'], allowedOrigins: ['https://app.billing.example'] },
 };
 
 describe('productSchema (what an administrator reads of a product)', () => {
@@ -110,6 +110,8 @@ describe('configureCustomerIdentityRequestSchema (PUT /v1/products/:productId/cu
     ['an algorithm that is not asymmetric', { algorithms: ['HS256'] }],
     ['none as an algorithm', { algorithms: ['none'] }],
     ['a key of one\'s choosing', { publicKey: 'MIIB...' }],
+    ['more than twenty allowed origins (ADR-0044)', { allowedOrigins: Array.from({ length: 21 }, (_, i) => `https://a${i}.example`) }],
+    ['allowed origins that are not text', { allowedOrigins: [42] }],
   ])('refuses %s', (_, change) => {
     expect(configureCustomerIdentityRequestSchema.safeParse({ ...request, ...change }).success).toBe(false);
   });

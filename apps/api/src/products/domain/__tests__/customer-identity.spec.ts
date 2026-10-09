@@ -8,7 +8,7 @@ const valid = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.
 describe('parseCustomerIdentity (ADR-0023: how a product proves who its customers are)', () => {
   it('accepts an issuer and an https key set URL, trimmed and in their normalized form, with every asymmetric algorithm by default', () => {
     const identity = expectOk(parseCustomerIdentity({ issuer: `  ${valid.issuer}  `, jwksUri: '  HTTPS://Auth.ACME.example.com/.well-known/jwks.json  ' }));
-    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: valid.jwksUri, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: valid.jwksUri, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] });
   });
 
   it('keeps the algorithms the product chose, once each', () => {
@@ -98,7 +98,7 @@ describe('the configured public keys (ADR-0023, ADR-0044)', () => {
 
   it('accepts one key of each kind, keeping only its public members, and no key set URL', () => {
     const identity = expectOk(keyed([{ ...ed25519, alg: 'EdDSA', use: 'sig' }, p256, rsa]));
-    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: null, publicKeys: [ed25519, p256, rsa], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: null, publicKeys: [ed25519, p256, rsa], algorithms: ['RS256', 'ES256', 'EdDSA'], allowedOrigins: [] });
   });
 
   it('keeps several keys of one kind for a rotation, told apart by kid', () => {
@@ -128,5 +128,55 @@ describe('the configured public keys (ADR-0023, ADR-0044)', () => {
     const error = expectErr(keyed(publicKeys as unknown[], extra), InvalidCustomerIdentityError);
     expect(error.field).toBe(field);
     expect(JSON.stringify(error)).not.toContain(B64(32));
+  });
+});
+
+// ADR-0044: the origins of the browser pages that may call the customer routes for this product. Exact origins, no wildcard; https only, except http on loopback for
+// local development. An empty list (the default) means no browser page on another origin may use the widget of this product.
+describe('the allowed origins of the widget (ADR-0044)', () => {
+  const withOrigins = (allowedOrigins: unknown) => parseCustomerIdentity({ ...valid, allowedOrigins } as never);
+
+  it('has none unless the product says so', () => {
+    expect(expectOk(parseCustomerIdentity(valid)).allowedOrigins).toEqual([]);
+  });
+
+  it('keeps each origin in lower case without a default port, once', () => {
+    expect(expectOk(withOrigins(['HTTPS://App.ObraPro.example.com', 'https://app.obrapro.example.com:443', 'https://staging.obrapro.example.com:8443'])).allowedOrigins).toEqual([
+      'https://app.obrapro.example.com',
+      'https://staging.obrapro.example.com:8443',
+    ]);
+  });
+
+  it.each([['http://localhost:3523'], ['http://127.0.0.1:5173'], ['http://[::1]:8080'], ['http://localhost']])('accepts %s for local development', (origin) => {
+    expect(expectOk(withOrigins([origin])).allowedOrigins).toEqual([origin]);
+  });
+
+  it('accepts twenty origins and no more', () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => `https://app${i}.example.com`);
+    expect(expectOk(withOrigins(twenty)).allowedOrigins).toHaveLength(20);
+    expect(expectErr(withOrigins([...twenty, 'https://one-more.example.com']), InvalidCustomerIdentityError).field).toBe('allowedOrigins');
+  });
+
+  it.each([
+    ['http on a public name', 'http://app.obrapro.example.com'],
+    ['a path', 'https://app.obrapro.example.com/widget'],
+    ['a trailing slash', 'https://app.obrapro.example.com/'],
+    ['a query', 'https://app.obrapro.example.com?x=1'],
+    ['a fragment', 'https://app.obrapro.example.com#x'],
+    ['credentials', 'https://user:pass@app.obrapro.example.com'],
+    ['a wildcard', 'https://*.obrapro.example.com'],
+    ['a star', '*'],
+    ['the null origin', 'null'],
+    ['a scheme other than http and https', 'file://app'],
+    ['a bare host', 'app.obrapro.example.com'],
+    ['text that is not an origin', 'not an origin'],
+    ['an empty text', ''],
+    ['a value that is not text', 42],
+  ])('refuses %s', (_, origin) => {
+    expect(expectErr(withOrigins([origin]), InvalidCustomerIdentityError).field).toBe('allowedOrigins');
+  });
+
+  it('refuses origins that are not a list', () => {
+    expect(expectErr(withOrigins('https://app.obrapro.example.com'), InvalidCustomerIdentityError).field).toBe('allowedOrigins');
   });
 });

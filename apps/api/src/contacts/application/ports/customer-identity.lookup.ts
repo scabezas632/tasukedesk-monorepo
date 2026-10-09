@@ -15,4 +15,9 @@ export interface ProductCustomerIdentity {
  */
 export interface CustomerIdentityLookup {
   findByProductKey(productKey: string): Promise<Option<ProductCustomerIdentity>>;
+  /**
+   * ADR-0044: whether ANY active product allows this browser origin. The preflight of a browser does not send the `product-key`, so it can only be answered for the union
+   * of the products; the request that follows is checked against its own product. Text that is not an allowed kind of origin is `false`.
+   */
+  isOriginAllowedByAnyProduct(origin: string): Promise<boolean>;
 }

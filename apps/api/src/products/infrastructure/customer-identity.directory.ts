@@ -2,6 +2,8 @@ import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../cont
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ProductReader } from '../application/ports/product.reader.js';
+import { parseOrigin } from '../domain/customer-identity.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 
 /**
@@ -16,7 +18,15 @@ import type { ProductRepository } from '../domain/product.repository.js';
  * creating and updating contacts for it, and its customers learn nothing from the difference (the guard answers the same 401).
  */
 export class CustomerIdentityDirectory implements CustomerIdentityLookup {
-  constructor(private readonly products: ProductRepository) {}
+  constructor(
+    private readonly products: ProductRepository,
+    private readonly reader: Pick<ProductReader, 'anyActiveProductAllows'>,
+  ) {}
+
+  async isOriginAllowedByAnyProduct(origin: string): Promise<boolean> {
+    const normalized = parseOrigin(origin); // the form a product keeps; `null`, a wildcard or a page with a path never matches anything
+    return normalized === undefined ? false : this.reader.anyActiveProductAllows(normalized);
+  }
 
   async findByProductKey(productKey: string): Promise<Option<ProductCustomerIdentity>> {
     const id = canonicalUuid(productKey); // any spelling of a valid id finds the product...

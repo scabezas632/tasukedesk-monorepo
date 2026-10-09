@@ -11,6 +11,8 @@ export interface CustomerIdentityDoc {
   /** The configured public keys, public members only; absent on a document stored before ADR-0044, which is none. */
   publicKeys?: CustomerPublicKeyDoc[];
   algorithms: string[];
+  /** ADR-0044: the origins of the widget's pages; absent on a document stored before it, which is none. */
+  allowedOrigins?: string[];
 }
 
 /** A configured public key (a public JWK). Public by definition: configuration, not a secret. */
@@ -50,6 +52,7 @@ const CustomerIdentitySchema = new Schema<CustomerIdentityDoc>(
     jwksUri: { type: String, required: false, default: null },
     publicKeys: { type: [CustomerPublicKeySchema], required: false, default: [] },
     algorithms: { type: [String], required: true },
+    allowedOrigins: { type: [String], required: false, default: [] },
   },
   { _id: false },
 );
@@ -73,3 +76,6 @@ ProductSchema.index({ prefix: 1 }, { unique: true });
 // only products that configured one are indexed (the others hold `null`), and the loser of two concurrent writers fails with a duplicate key.
 export const CUSTOMER_ISSUER_INDEX_KEY = { 'customerIdentity.issuer': 1 } as const;
 ProductSchema.index(CUSTOMER_ISSUER_INDEX_KEY, { unique: true, partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });
+// ADR-0044: the preflight of a browser asks whether ANY active product allows an origin (it cannot name the product); a multikey index answers it.
+export const ALLOWED_ORIGIN_INDEX_KEY = { 'customerIdentity.allowedOrigins': 1, active: 1 } as const;
+ProductSchema.index(ALLOWED_ORIGIN_INDEX_KEY);

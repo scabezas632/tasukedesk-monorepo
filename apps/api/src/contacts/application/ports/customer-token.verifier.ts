@@ -10,6 +10,8 @@ export interface CustomerIdentityConfig {
   /** The public keys the product configured (JWK, public members only), empty when it publishes a key set. */
   readonly publicKeys: readonly CustomerPublicJwk[];
   readonly algorithms: readonly string[];
+  /** ADR-0044: the origins whose pages may call the customer routes for this product (normalized, lower case). Empty: none. */
+  readonly allowedOrigins: readonly string[];
 }
 
 /** A configured public key as the verifier needs it: a public JWK. */

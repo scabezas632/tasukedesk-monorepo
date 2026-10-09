@@ -166,6 +166,11 @@ export function ticketingWorld() {
     get root() { return data.root; },
     get bob() { return data.bob; },
     keyB: () => keyB,
+    /** ADR-0044: the origins whose pages may use the widget of a product (A or B), configured as its administrator would. */
+    allowOrigins: async (productId: string, allowedOrigins: string[]): Promise<void> => {
+      const [issuer, jwksUri] = productId === data.productA ? [ISSUER_A, JWKS_A] : [ISSUER_B, JWKS_B];
+      expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri, allowedOrigins }));
+    },
     /** The key sets of the products stop answering until the next test. */
     takeKeysDown: (): void => {
       keysDown = true;

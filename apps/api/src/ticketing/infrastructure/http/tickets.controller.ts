@@ -150,7 +150,7 @@ export class TicketsController {
   @Get(':id')
   @UseGuards(ContactOrAgentGuard)
   @ApiOk(ticketViewSchema)
-  @ApiProblems(401, 404, 500, 503)
+  @ApiProblems(401, 403, 404, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
   async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef): Promise<WireTicketView> {
     return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id })));
   }

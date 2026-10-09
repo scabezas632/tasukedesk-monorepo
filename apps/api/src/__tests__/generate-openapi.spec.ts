@@ -43,8 +43,8 @@ describe('generateOpenApi', () => {
       ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '409', '422', '500', '503']],
       ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500']],
       // ADR-0035 section 6: "my tickets" is the customer's own route, so the contract of GET /v1/tickets does not change (ADR-0016): a new path, additive inside /v1
-      ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '422', '500', '503']],
-      ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '404', '500', '503']],
+      ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '403', '422', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
+      ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '403', '404', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '422', '500']],
       // ADR-0035 section 5: 201 when the split made the ticket, 200 when the message had been split before (a new path: additive inside /v1)
@@ -253,7 +253,7 @@ describe('generateOpenApi', () => {
     it('never declares the URL of the key set, nor the material of a configured key, in what a product is', async () => {
       const product = (await documentOf()).components.schemas['Product'] as unknown as { properties: { customerIdentity: { nullable: boolean; properties: Record<string, unknown> } } };
       expect(product.properties.customerIdentity.nullable).toBe(true);
-      expect(Object.keys(product.properties.customerIdentity.properties).sort()).toEqual(['algorithms', 'issuer', 'jwksHost', 'keySource', 'publicKeyIds']); // ADR-0044: the ids of the keys, never the keys
+      expect(Object.keys(product.properties.customerIdentity.properties).sort()).toEqual(['algorithms', 'allowedOrigins', 'issuer', 'jwksHost', 'keySource', 'publicKeyIds']); // ADR-0044: the ids of the keys, never the keys
     });
   });
 

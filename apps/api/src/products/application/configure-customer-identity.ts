@@ -20,6 +20,8 @@ export interface ConfigureCustomerIdentityCommand {
   readonly publicKeys?: readonly unknown[] | undefined;
   /** Left out: every allowed asymmetric algorithm. */
   readonly algorithms?: readonly string[] | undefined;
+  /** ADR-0044: the origins whose pages may use the widget of this product. Left out: none. */
+  readonly allowedOrigins?: readonly string[] | undefined;
   readonly correlationId?: string;
 }
 
@@ -51,7 +53,7 @@ export class ConfigureCustomerIdentity {
       const found = isCanonicalUuid(productId) ? await this.products.findById(productId) : undefined;
       if (found === undefined || found.isNone()) return Err(new ProductNotFoundError(productId));
       const product = found.unwrap();
-      const configured = product.configureCustomerIdentity({ issuer: command.issuer, jwksUri: command.jwksUri, publicKeys: command.publicKeys, algorithms: command.algorithms }, ctx);
+      const configured = product.configureCustomerIdentity({ issuer: command.issuer, jwksUri: command.jwksUri, publicKeys: command.publicKeys, algorithms: command.algorithms, allowedOrigins: command.allowedOrigins }, ctx);
       if (configured.isErr()) return configured;
       if (product.peekEvents().length === 0) return Ok(undefined);
       return this.products.save(product);

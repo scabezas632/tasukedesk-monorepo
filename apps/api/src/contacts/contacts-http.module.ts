@@ -1,8 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Module, RequestMethod } from '@nestjs/common';
+import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ContactsModule } from './contacts.module.js';
 import { CompaniesController } from './infrastructure/http/companies.controller.js';
 import { ContactsController } from './infrastructure/http/contacts.controller.js';
+import { CustomerCorsMiddleware } from './infrastructure/http/customer-cors.middleware.js';
 
 /**
  * The HTTP side of the contacts context (ADR-0016, ADR-0032): the controllers of the configuration API. They authenticate with the guards of the identity context, which
@@ -12,4 +14,9 @@ import { ContactsController } from './infrastructure/http/contacts.controller.js
   imports: [IdentityModule, ContactsModule],
   controllers: [CompaniesController, ContactsController],
 })
-export class ContactsHttpModule {}
+export class ContactsHttpModule implements NestModule {
+  /** ADR-0044: the CORS of the customer routes, decided by the middleware from the path (it answers nothing on any other route). */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(CustomerCorsMiddleware).forRoutes({ path: '{*path}', method: RequestMethod.ALL });
+  }
+}

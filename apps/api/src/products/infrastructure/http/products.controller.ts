@@ -21,7 +21,10 @@ export type ProductPath = z.infer<typeof productPath>;
 /** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
 const toWire = (row: ProductRow): Product => ({
   ...row,
-  customerIdentity: row.customerIdentity === null ? null : { ...row.customerIdentity, publicKeyIds: [...row.customerIdentity.publicKeyIds], algorithms: [...row.customerIdentity.algorithms] },
+  customerIdentity:
+    row.customerIdentity === null
+      ? null
+      : { ...row.customerIdentity, publicKeyIds: [...row.customerIdentity.publicKeyIds], algorithms: [...row.customerIdentity.algorithms], allowedOrigins: [...row.customerIdentity.allowedOrigins] },
 });
 
 /**
@@ -101,6 +104,7 @@ export class ProductsController {
         jwksUri: body.jwksUri,
         publicKeys: body.publicKeys,
         algorithms: body.algorithms,
+        allowedOrigins: body.allowedOrigins,
       }),
     );
   }

@@ -20,6 +20,7 @@ const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCust
         jwksUri: doc.jwksUri ?? null,
         publicKeys: (doc.publicKeys ?? []).map(({ kid, kty, crv, x, y, n, e }) => ({ kid, kty, ...(crv == null ? {} : { crv }), ...(x == null ? {} : { x }), ...(y == null ? {} : { y }), ...(n == null ? {} : { n }), ...(e == null ? {} : { e }) })),
         algorithms: [...doc.algorithms],
+        allowedOrigins: [...(doc.allowedOrigins ?? [])],
       };
 
 export class MongoProductRepository implements ProductRepository {

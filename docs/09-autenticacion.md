@@ -222,6 +222,14 @@ permiten rotar (el token elige la suya por `kid`). Solo se aceptan claves públi
 se recorta. No se descarga nada: un entorno local o de prueba firma con su propia clave sin publicar un JWKS. La lectura del
 producto dice la fuente (`keySource`) y los `kid`, nunca el material de las claves; el cambio se audita sin su contenido.
 
+Orígenes permitidos del widget (ADR-0044): la configuración de identidad de cliente suma `allowedOrigins`, hasta 20 orígenes
+exactos (`https://host[:puerto]`, `http` solo para `localhost`, `127.0.0.1` y `[::1]`), vacía por defecto. Solo las rutas del
+cliente (`POST /v1/tickets`, `GET /v1/me/tickets`, `GET /v1/tickets/{id}`, `POST /v1/tickets/{id}/messages` y
+`GET /v1/me/topics`) responden CORS. El preflight se acepta si algún producto activo permite el origen (el navegador no envía
+`product-key` en él); la petición real con `Origin` debe venir de un origen del producto de su `product-key`, si no la API
+responde 403 `ORIGIN_NOT_ALLOWED` sin procesarla. Siempre `Vary: Origin`, nunca `*` ni credenciales; una petición sin
+`Origin` (de servidor a servidor) no cambia.
+
 ## Servicios
 
 API keys por producto con permisos acotados, guardadas hasheadas, rotables y revocables.

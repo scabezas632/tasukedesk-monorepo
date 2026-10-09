@@ -16,7 +16,15 @@ export const productSchema = z
     prefix: z.string(),
     active: z.boolean(),
     customerIdentity: z
-      .object({ issuer: z.string(), keySource: z.enum(['JWKS', 'PUBLIC_KEYS']), jwksHost: z.string(), publicKeyIds: z.array(z.string()), algorithms: z.array(z.string()) })
+      .object({
+        issuer: z.string(),
+        keySource: z.enum(['JWKS', 'PUBLIC_KEYS']),
+        jwksHost: z.string(),
+        publicKeyIds: z.array(z.string()),
+        algorithms: z.array(z.string()),
+        /** ADR-0044: the origins whose pages may use the widget of the product. */
+        allowedOrigins: z.array(z.string()),
+      })
       .nullable(),
   })
   .meta({ id: 'Product' });
@@ -75,6 +83,8 @@ export const configureCustomerIdentityRequestSchema = z
     jwksUri: z.string().min(1).max(2048).optional(),
     publicKeys: z.array(customerPublicKey).min(1).max(5).optional(),
     algorithms: z.array(customerTokenAlgorithm).min(1).max(3).optional(),
+    /** ADR-0044: up to twenty exact origins (`https://host[:port]`, http only on loopback) whose pages may use the widget; left out, none. The domain judges each. */
+    allowedOrigins: z.array(z.string().max(300)).max(20).optional(),
   })
   .meta({ id: 'ConfigureCustomerIdentityRequest' });
 export type ConfigureCustomerIdentityRequest = z.infer<typeof configureCustomerIdentityRequestSchema>;
