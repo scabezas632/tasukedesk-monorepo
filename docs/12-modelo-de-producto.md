@@ -29,7 +29,7 @@ derivaciones, reportes, exportación e importadores) y el front (panel, widget y
 - Actualizaciones y migraciones de esquema sin intervención.
 - Correo entrante y entregabilidad (MX, SPF, DKIM, DMARC).
 - App de Slack publicada, con instalación de un clic.
-- IA gestionada, sin que el cliente necesite su propia API key.
+- IA local gestionada: el modelo corre dentro del servicio, sin terceros.
 - Soporte.
 
 **Por definir:** funciones empresariales como SAML/SCIM o auditoría avanzada (incluidas
@@ -95,7 +95,8 @@ AGPL.
   pública. La versión alojada ofrece la app publicada.
 - Correo: buzón IMAP/SMTP o webhook de un proveedor de correo entrante; guía de SPF, DKIM
   y DMARC.
-- IA desactivada por defecto; se activa con la API key del propio usuario.
+- IA desactivada por defecto; cuando se activa, un modelo local corre dentro de la instalación y
+  el contenido de los tickets no sale a terceros (decisión del 2026-10-09; su ADR está pendiente).
 - Interfaz en español e inglés desde el inicio.
 - Telemetría solo con consentimiento explícito.
 - Avisos de seguridad publicados, porque el self-hoster depende de actualizar.
