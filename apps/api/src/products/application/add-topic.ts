@@ -12,6 +12,7 @@ import type { InvalidTopicDataError, TopicDepthExceededError, TopicNameTakenErro
 import { TopicTree } from '../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 export interface AddTopicCommand {
   readonly actor: ActorRef;
@@ -48,7 +49,7 @@ export class AddTopic {
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     // The driver re-runs the callback after a transient error: the aggregate (id, state, pending events) is built per attempt.
-    return this.unitOfWork.run(async (): Promise<Result<{ topicId: string }, AddTopicError>> => {
+    return retryOnTreeConflict(() => this.unitOfWork.run(async (): Promise<Result<{ topicId: string }, AddTopicError>> => {
       if (!isCanonicalUuid(productId) || (await this.products.findById(productId)).isNone()) return Err(new ProductNotFoundError(productId));
       const found = await this.trees.findByProduct(productId);
       const planted = found.isSome() ? Ok(found.unwrap()) : TopicTree.plant(productId);
@@ -59,6 +60,6 @@ export class AddTopic {
       const saved = await this.trees.save(tree);
       if (saved.isErr()) return saved;
       return Ok({ topicId: added.unwrap() });
-    });
+    }));
   }
 }

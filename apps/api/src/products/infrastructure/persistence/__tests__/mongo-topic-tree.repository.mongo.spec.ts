@@ -12,7 +12,7 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
-import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { TopicTree } from '../../../domain/topic-tree.js';
@@ -81,6 +81,30 @@ describe('MongoTopicTreeRepository', () => {
     expect(root?.['parentTopicId']).toBeNull();
     expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'topics', 'version']);
     expect(Object.keys(child ?? {}).sort()).toEqual(['archived', 'id', 'name', 'parentTopicId']);
+  });
+
+  // Review R3: what the store holds is read back exactly. A topic written without the field (a hand edit, an older writer) is a root, like one written with null.
+  it('reads a topic whose parentTopicId is missing as a root, and a BSON UUID parent as the canonical id of its parent', async () => {
+    await reset();
+    const [root, child] = ['00000000-0000-7000-8000-00000000f00a', '00000000-0000-7000-8000-00000000f00b'];
+    await trees.collection.insertOne({
+      _id: toBinary(PRODUCT),
+      version: 1,
+      topics: [
+        { id: toBinary(root), name: 'Raíz', archived: false },
+        { id: toBinary(child), parentTopicId: toBinary(root), name: 'Hijo', archived: false },
+      ],
+    } as never);
+    const byTopic = (await repository.findByTopic(child)).unwrap();
+    expect(byTopic.toSnapshot()).toEqual({
+      id: PRODUCT,
+      version: 1,
+      topics: [
+        { id: root, parentTopicId: null, name: 'Raíz', archived: false },
+        { id: child, parentTopicId: root, name: 'Hijo', archived: false },
+      ],
+    });
+    expect((await repository.findByProduct(PRODUCT)).unwrap().depthOf(child)).toBe(2);
   });
 
   it('has no unique index on names (the aggregate checks them) and finds a tree by a topic id through an index', async () => {

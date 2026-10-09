@@ -80,6 +80,15 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       await add(admin, w.productA, { name: 'Facturación' }).expect(201);
     });
 
+    // Review R3: the topics of a product are one document, so concurrent adds meet on its version; the loser loads the tree again instead of answering 409.
+    it('lets concurrent adds of different names on one product all succeed', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      await create(admin, 'Existente');
+      const answers = await Promise.all(['Pagos', 'Acceso', 'Envíos'].map((name) => add(admin, w.productA, { name })));
+      expect(answers.map((res) => res.status)).toEqual([201, 201, 201]);
+      expect(await topicCount()).toBe(4);
+    });
+
     it('lets two products have a topic of the same name', async () => {
       await create(await world.productAdminOf(w.productA), 'Facturación');
       await create(await world.productAdminOf(w.productB), 'Facturación', w.productB);
@@ -152,6 +161,24 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       ['a parameter nobody declared', '?productId=x'],
     ])('refuses %s with a 422 VALIDATION_FAILED', async (_, query) => {
       expect(w.problem(await list(await world.productAdminOf(w.productA), w.productA, query).expect(422))).toMatchObject({ status: 422, code: 'VALIDATION_FAILED' });
+    });
+
+    // Review R3: a stored tree that is not a tree is corruption: a 500, logged, naming no topic; never rows shown as roots.
+    it('answers 500 for a stored tree that is not a tree, and neither the answer nor the log names a topic', async () => {
+      const [a, b] = ['00000000-0000-7000-8000-00000000e00a', '00000000-0000-7000-8000-00000000e00b'];
+      await w.connection.collection('topic_trees').insertOne({
+        _id: toBinary(w.productA) as never,
+        version: 1,
+        topics: [
+          { id: toBinary(a), parentTopicId: toBinary(b), name: SECRET_TOPIC_NAME, archived: false },
+          { id: toBinary(b), parentTopicId: toBinary(a), name: SECRET_TOPIC_NAME, archived: false },
+        ],
+      });
+      const res = await list(await world.productAdminOf(w.productA), w.productA).expect(500);
+      expect(w.problem(res).detail).toBe('An unexpected error occurred');
+      logs.expectLive();
+      expect(logs.lines.some((line) => line.includes('request_failed status=500') && line.includes('topic-page'))).toBe(true); // logged with the place it failed (the stack), never its message
+      expect(JSON.stringify([res.body, logs.lines])).not.toContain(SECRET_TOPIC_NAME);
     });
 
     it('refuses a cursor the API did not make with a 422 INVALID_LIST_QUERY, without repeating it', async () => {

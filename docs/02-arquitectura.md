@@ -102,7 +102,7 @@ que no contienen datos personales (regla de oro 7). Detalle en
   de 8a), cada uno con su puerto de lectura y su proyección (`ProductReader`, `TeamReader`, `TopicReader`, `CompanyReader`); el filtro por producto tiene un índice que
   empieza en el producto y termina en `_id` (`productId + _id` en equipos), y el registro de empresas, que no tiene producto, usa el índice del id. Los temas de un
   producto son un solo documento (`TopicTree`, ADR-0042: decenas o pocos cientos de temas): la página se corta de ese documento, leído por su `_id`, con el mismo orden y
-  cursor, y cada fila dice su padre (`parentTopicId`) y su nivel (`depth`); un índice sobre `topics.id` encuentra el árbol de un tema. Las versiones del
+  cursor, y cada fila dice su padre (`parentTopicId`) y su nivel (`depth`); un índice sobre `topics.id` encuentra el árbol de un tema. Como todos los temas de un producto comparten una versión, una escritura que pierde la carrera vuelve a leer el árbol, a decidir y a guardar (hasta tres intentos) antes de responder 409; un árbol guardado que no es un árbol (un ciclo) es un error 500 registrado, nunca filas mostradas como raíces. Las versiones del
   flujo van por **número de versión** (el orden del dominio, que guarda el índice único `productId + number` que ya protege la publicación), con un cursor que lleva ese
   número; la lista no trae las aristas (una versión puede tener mil) y una versión se lee entera por su número. El catálogo de estados es un solo agregado por producto y
   pequeño: se lee por su repositorio, sin página. Ningún contacto se lista ni se lee: su correo y su nombre son datos personales. Los controladores de la configuración viven

@@ -7,7 +7,10 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { TopicTreeRepository } from '../../domain/topic-tree.repository.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import {
@@ -318,6 +321,87 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
       expectErr(await restore.execute({ actor, topicId }), ProductAdministrationNotAllowedError);
       expect(events()).toEqual([]);
       expect(await stored(topicId)).toMatchObject({ name: 'Acceso', archived: false });
+    });
+  });
+
+  // Review R3: the topics of a product are one aggregate, so two writes on one product meet on its version. The use cases load, decide and save again (a bounded number of
+  // times) instead of answering 409 to an admin whose change is still valid on the newer tree.
+  describe('concurrent writes on the tree of one product', () => {
+    /** Holds every load until `racers` loads happened, so that they all read the same version of the tree and all but one lose the save. Later loads pass. */
+    class RacingTrees implements TopicTreeRepository {
+      private loads = 0;
+      private release: () => void = () => undefined;
+      private readonly ready = new Promise<void>((resolve) => (this.release = resolve));
+      constructor(private readonly inner: TopicTreeRepository, private readonly racers: number) {}
+      private async held<T>(load: Promise<T>): Promise<T> {
+        const found = await load;
+        this.loads += 1;
+        if (this.loads === this.racers) this.release();
+        if (this.loads <= this.racers) await this.ready;
+        return found;
+      }
+      findByProduct(productId: string): Promise<Option<TopicTree>> {
+        return this.held(this.inner.findByProduct(productId));
+      }
+      findByTopic(topicId: string): Promise<Option<TopicTree>> {
+        return this.held(this.inner.findByTopic(topicId));
+      }
+      save(tree: TopicTree): Promise<Result<void, ConcurrencyError>> {
+        return this.inner.save(tree);
+      }
+    }
+    const contexts = () => new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const names = async () => (await topics.findByProduct(productId)).unwrap().topics().map((t) => t.name).sort();
+
+    it('lets two concurrent adds of different names both succeed: the one that lost the save loads the tree again', async () => {
+      expectOk(await add.execute({ actor: admin, productId, name: 'Existente' })); // the tree exists: both adds load the same version
+      const racing = new RacingTrees(topics, 2);
+      const racingAdd = new AddTopic(products, racing, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts());
+      const results = await Promise.all([racingAdd.execute({ actor: admin, productId, name: 'Pagos' }), racingAdd.execute({ actor: admin, productId, name: 'Acceso' })]);
+      results.forEach((r) => expectOk(r));
+      expect(await names()).toEqual(['Acceso', 'Existente', 'Pagos']);
+    });
+
+    it('lets an add and a rename that race on one product both succeed', async () => {
+      const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Facturación' }));
+      const racing = new RacingTrees(topics, 2);
+      const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
+      const [added, renamed] = await Promise.all([
+        new AddTopic(products, racing, policy, uow, contexts()).execute({ actor: admin, productId, name: 'Acceso' }),
+        new RenameTopic(racing, policy, uow, contexts()).execute({ actor: admin, topicId, name: 'Cobros' }),
+      ]);
+      expectOk(added);
+      expectOk(renamed);
+      expect(await names()).toEqual(['Acceso', 'Cobros']);
+    });
+
+    it('still answers the conflict after three attempts that all lost, and stops there', async () => {
+      expectOk(await add.execute({ actor: admin, productId, name: 'Existente' }));
+      let saves = 0;
+      const losing: TopicTreeRepository = {
+        findByProduct: (id) => topics.findByProduct(id),
+        findByTopic: (id) => topics.findByTopic(id),
+        save: () => {
+          saves += 1;
+          return Promise.resolve(Err(new ConcurrencyError('TopicTree', productId)));
+        },
+      };
+      const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
+      const { topicId } = { topicId: (await topics.findByProduct(productId)).unwrap().topics()[0]!.id };
+      expectErr(await new AddTopic(products, losing, policy, uow, contexts()).execute({ actor: admin, productId, name: 'Pagos' }), ConcurrencyError);
+      expect(saves).toBe(3);
+      for (const run of [
+        () => new RenameTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId, name: 'Otro' }),
+        () => new MoveTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId, parentTopicId: null }),
+        () => new ArchiveTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId }),
+      ]) {
+        saves = 0;
+        const result = await run();
+        if (saves > 0) {
+          expectErr(result, ConcurrencyError);
+          expect(saves).toBe(3);
+        }
+      }
     });
   });
 });

@@ -8,6 +8,7 @@ import type { TopicHasActiveChildrenError, TopicNotFoundError } from '../domain/
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 export interface ArchiveTopicCommand {
   readonly actor: ActorRef;
@@ -28,7 +29,7 @@ export class ArchiveTopic {
 
   async execute(command: ArchiveTopicCommand): Promise<Result<void, ArchiveTopicError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<void, ArchiveTopicError>> => {
+    return retryOnTreeConflict(() => this.unitOfWork.run(async (): Promise<Result<void, ArchiveTopicError>> => {
       const loaded = await loadTreeOfTopic(this.trees, command.topicId);
       if (loaded.isErr()) return loaded;
       const { tree, topicId } = loaded.unwrap();
@@ -37,6 +38,6 @@ export class ArchiveTopic {
       const archived = tree.archiveTopic(topicId, ctx);
       if (archived.isErr()) return archived;
       return this.trees.save(tree);
-    });
+    }));
   }
 }

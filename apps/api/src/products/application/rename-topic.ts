@@ -8,6 +8,7 @@ import type { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, To
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 export interface RenameTopicCommand {
   readonly actor: ActorRef;
@@ -30,7 +31,7 @@ export class RenameTopic {
 
   async execute(command: RenameTopicCommand): Promise<Result<void, RenameTopicError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<void, RenameTopicError>> => {
+    return retryOnTreeConflict(() => this.unitOfWork.run(async (): Promise<Result<void, RenameTopicError>> => {
       const loaded = await loadTreeOfTopic(this.trees, command.topicId);
       if (loaded.isErr()) return loaded;
       const { tree, topicId } = loaded.unwrap();
@@ -39,6 +40,6 @@ export class RenameTopic {
       const renamed = tree.renameTopic(topicId, command.name, ctx);
       if (renamed.isErr()) return renamed;
       return this.trees.save(tree);
-    });
+    }));
   }
 }

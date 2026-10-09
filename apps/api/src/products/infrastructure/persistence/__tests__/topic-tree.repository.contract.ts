@@ -50,6 +50,13 @@ export function topicTreeRepositoryContract(make: () => Promise<TopicTreeReposit
       expect((await stored()).toSnapshot()).toEqual({ ...tree.toSnapshot(), version: 1 });
     });
 
+    it('keeps a root\'s parent as null and a child\'s as the id of its parent, through findByProduct and findByTopic alike', async () => {
+      const { mobile, login, web } = await aStoredTree();
+      for (const tree of [await stored(), (await world.repository.findByTopic(login)).unwrap()]) {
+        expect([tree.topic(mobile)?.parentTopicId, tree.topic(login)?.parentTopicId, tree.topic(web)?.parentTopicId]).toEqual([null, mobile, null]);
+      }
+    });
+
     it('finds the tree by the id of any of its topics, and answers None for an unknown product or topic', async () => {
       const { login, web } = await aStoredTree();
       expect((await world.repository.findByTopic(login)).unwrap().productId).toBe(PRODUCT);

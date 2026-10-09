@@ -16,6 +16,7 @@ import type {
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 export interface MoveTopicCommand {
   readonly actor: ActorRef;
@@ -50,7 +51,7 @@ export class MoveTopic {
   async execute(command: MoveTopicCommand): Promise<Result<void, MoveTopicError>> {
     const parentTopicId = command.parentTopicId === null ? null : (canonicalUuid(command.parentTopicId) ?? command.parentTopicId);
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<void, MoveTopicError>> => {
+    return retryOnTreeConflict(() => this.unitOfWork.run(async (): Promise<Result<void, MoveTopicError>> => {
       const loaded = await loadTreeOfTopic(this.trees, command.topicId);
       if (loaded.isErr()) return loaded;
       const { tree, topicId } = loaded.unwrap();
@@ -59,6 +60,6 @@ export class MoveTopic {
       const moved = tree.moveTopic(topicId, parentTopicId, ctx);
       if (moved.isErr()) return moved;
       return this.trees.save(tree);
-    });
+    }));
   }
 }
