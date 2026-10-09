@@ -149,3 +149,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Detección de colisión (quién está viendo/respondiendo).
 - Enrutamiento por habilidades y asignación automática por round-robin.
 - Webhooks salientes, firmados con HMAC, con reintentos y registro de entregas.
+- Portal de clientes propio (recordatorio, no comprometido; decisión del dueño del producto, 2026-10-09): una
+  página por organización con «Mis solicitudes» que reutilice los componentes del widget. Hoy el cliente ya ve
+  sus tickets con el widget dentro del producto, con la API o por correo. Si se retoma, el punto difícil es
+  cómo inicia sesión un cliente sin producto (enlace mágico por correo o SSO del producto): requiere el
+  correo saliente y un ADR propio.
