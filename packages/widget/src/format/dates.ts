@@ -16,6 +16,20 @@ function format(iso: string, locale: Locale, timeZone: string | undefined, withT
     .replace('.', ''); // some engines abbreviate Spanish months with a period ("oct."); the widget writes them plain
 }
 
+/** The year of a date in a time zone (the reader's unless one is given). */
+const yearOf = (date: Date, timeZone: string | undefined): string =>
+  new Intl.DateTimeFormat('en-US', { year: 'numeric', ...(timeZone === undefined ? {} : { timeZone }) }).format(date);
+
+/** A day for a list, such as «12 oct»: the year only when it is not the current one («30 dic 2025»), so a narrow row keeps it on one line. */
+export function formatShortDay(iso: string, locale: Locale, now: Date, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  if (yearOf(date, timeZone) !== yearOf(now, timeZone)) return format(iso, locale, timeZone, false);
+  return new Intl.DateTimeFormat(TAGS[locale], { day: 'numeric', month: 'short', ...(timeZone === undefined ? {} : { timeZone }) })
+    .format(date)
+    .replace('.', '');
+}
+
 /** A day such as «12 oct 2026», in the reader's time zone unless one is given. */
 export const formatDay = (iso: string, locale: Locale, timeZone?: string): string => format(iso, locale, timeZone, false);
 

@@ -10,6 +10,8 @@ import type {
   CustomerTicketList,
   CustomerTicketListItemOrigin,
   CustomerTicketView,
+  CustomerTopic,
+  CustomerTopicList,
   ProblemDetails,
   TicketOpened,
 } from '@tasuke/sdk';
@@ -32,6 +34,7 @@ interface FakeTicket {
   readonly origin: CustomerTicketListItemOrigin;
   /** What the customer reads as the subject (ADR-0043): the subject they opened it with, else the excerpt of the first message. */
   readonly subject: string;
+  readonly topicId: string | null;
   readonly messages: FakeMessage[];
   category: FakeCategory;
   discarded: boolean;
@@ -48,6 +51,8 @@ export interface FakeApiOptions {
   /** Ticket number prefix. */
   readonly prefix?: string;
   readonly now?: () => Date;
+  /** The active topics of the product, by level and name (ADR-0042), as `GET /v1/me/topics` answers them. */
+  readonly topics?: readonly CustomerTopic[];
 }
 
 const MAX_BODY = 20_000;
@@ -125,6 +130,7 @@ export class FakeApi {
       const route = `${request.method ?? 'GET'} ${url.pathname}`;
       let match: RegExpMatchArray | null;
       if (route === 'GET /v1/me/tickets') return send(response, 200, this.list(customer, url.searchParams));
+      if (route === 'GET /v1/me/topics') return send(response, 200, { items: [...(this.options.topics ?? [])] } satisfies CustomerTopicList);
       if (route === 'POST /v1/tickets') return send(response, 201, this.open(customer, await readJson(request)));
       if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));
       if ((match = /^POST \/v1\/tickets\/([^/]+)\/messages$/.exec(route))) {
@@ -166,8 +172,8 @@ export class FakeApi {
   }
 
   /** Adds a ticket as if the customer had opened it earlier, with Support's public replies; for the demo page. */
-  seed(customer: string, ticket: { readonly createdAt: string; readonly letters: ReadonlyArray<readonly ['CUSTOMER' | 'SUPPORT', string]>; readonly category?: FakeCategory }): string {
-    const created = this.create(customer, ticket.letters[0]?.[1] ?? '', null, ticket.createdAt);
+  seed(customer: string, ticket: { readonly createdAt: string; readonly subject?: string; readonly letters: ReadonlyArray<readonly ['CUSTOMER' | 'SUPPORT', string]>; readonly category?: FakeCategory }): string {
+    const created = this.create(customer, ticket.letters[0]?.[1] ?? '', null, ticket.createdAt, ticket.subject);
     created.messages.length = 0;
     let at = new Date(ticket.createdAt).getTime();
     for (const [author, body] of ticket.letters) {
@@ -213,7 +219,9 @@ export class FakeApi {
       errors.push({ pointer: '#/subject', detail: 'Invalid subject' });
     }
     if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
-    const ticket = this.create(customer, String(text), null, undefined, typeof subject === 'string' ? subject.trim() : undefined);
+    const topicId = body['topicId'];
+    if (topicId !== undefined && !(this.options.topics ?? []).some((topic) => topic.id === topicId)) throw new Problem(422, 'TOPIC_NOT_AVAILABLE');
+    const ticket = this.create(customer, String(text), null, undefined, typeof subject === 'string' ? subject.trim() : undefined, typeof topicId === 'string' ? topicId : null);
     return { id: ticket.id, number: ticket.number } satisfies TicketOpened;
   }
 
@@ -267,7 +275,7 @@ export class FakeApi {
     return ticket;
   }
 
-  private create(customer: string, body: string, origin: CustomerTicketListItemOrigin, createdAt = this.now().toISOString(), subject?: string): FakeTicket {
+  private create(customer: string, body: string, origin: CustomerTicketListItemOrigin, createdAt = this.now().toISOString(), subject?: string, topicId: string | null = null): FakeTicket {
     this.sequence += 1;
     const ticket: FakeTicket = {
       id: randomUUID(),
@@ -276,6 +284,7 @@ export class FakeApi {
       createdAt,
       origin,
       subject: subject ?? body.replace(/\s+/g, ' ').trim().slice(0, 140),
+      topicId,
       messages: [{ ...this.message('CUSTOMER', body, 'PUBLIC'), createdAt }],
       category: 'NEW',
       discarded: false,

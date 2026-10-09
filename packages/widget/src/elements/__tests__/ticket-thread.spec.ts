@@ -213,4 +213,29 @@ describe('<tasuke-ticket-thread>', () => {
     await settle(element);
     expect(text(shadow(element).querySelector('[role="alert"]'))).toContain('no está configurado');
   });
+
+  // ADR-0043: the header names the request by the customer's subject and says the label of its status category.
+  it('heads the request with its number and status label, and its subject as the title', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ subject: 'No puedo subir el libro de obra', statusCategory: 'WAITING_CUSTOMER' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    const header = shadow(element).querySelector('[part~="header"]');
+    expect(text(header?.querySelector('h2'))).toBe('No puedo subir el libro de obra');
+    expect(text(header?.querySelector('[part~="ticket-number"]'))).toBe('OBR-1042');
+    expect(text(header?.querySelector('[part~="status"]'))).toBe('Esperamos tu respuesta');
+    expect(header?.querySelector('[part~="seal"]')).toBeNull();
+  });
+
+  // The one stamp of the system: the hanko seal, in the header of a SOLVED request only, and only with the brand layer on.
+  it('stamps the solved seal in the header of a solved request, and drops it with brand="off"', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'SOLVED' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    const seal = shadow(element).querySelector('[part~="header"] [part~="seal"]');
+    expect(text(seal)).toBe('済');
+    expect(seal?.getAttribute('aria-hidden')).toBe('true'); // the label beside it says «Resuelto» in words
+    expect(text(shadow(element).querySelector('[part~="status"]'))).toBe('Resuelto');
+    element.setAttribute('brand', 'off');
+    await settle(element);
+    expect(shadow(element).querySelector('[part~="seal"]')).toBeNull();
+    expect(text(shadow(element).querySelector('[part~="status"]'))).toBe('Resuelto');
+  });
 });

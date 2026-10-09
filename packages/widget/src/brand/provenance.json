@@ -5,6 +5,7 @@
   "files": {
     "tasu-inbox-zero.webp": "docs/brand/tasu-inbox-zero.png: empty states (no requests yet)",
     "tasu-fixing.webp": "docs/brand/tasu-fixing.png: errors (unreachable API, refused session)",
-    "tasu-searching.webp": "docs/brand/tasu-searching.png: a request that cannot be found"
+    "tasu-searching.webp": "docs/brand/tasu-searching.png: a request that cannot be found",
+    "klee-one-seal.woff2": "@fontsource/klee-one 5.3.0 (SIL Open Font License 1.1), files/klee-one-110-600-normal.woff2 copied as it is: the slice of Klee One 600 that holds the seal kanji (済 U+6E08), used only for the solved seal, registered as the font family 'Tasuke Seal'"
   }
 }

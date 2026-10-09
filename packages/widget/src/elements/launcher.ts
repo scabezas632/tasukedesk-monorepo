@@ -178,8 +178,12 @@ export class TasukeLauncher extends TasukeElement {
     this.view = { kind: 'list' };
   }
 
-  /** Opens the panel where the customer left it («Mis consultas» the first time). */
+  /**
+   * Opens the panel where the customer left it («Mis consultas» the first time). Reopened on the list, the list is read again, so it shows the requests as they are now; a
+   * request or a form left open is kept as it was, draft included.
+   */
   show(): void {
+    if (this.mounted && this.view.kind === 'list') void this.renderRoot.querySelector('tasuke-my-tickets')?.reload();
     this.mounted = true;
     this.open = true;
   }

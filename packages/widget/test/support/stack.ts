@@ -127,8 +127,11 @@ export async function startRealStack(signingKeyPem: string): Promise<{ readonly 
     const { id: teamId } = await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 });
     await configurer.teamsAddMember(teamId, { agentId });
     await configurer.productsConfigureIdentity(productId, { issuer: `${widgetUrl}/demo`, publicKeys: [hostPublicJwk(signingKeyPem)], algorithms: ['EdDSA'], allowedOrigins: [widgetUrl] });
+    const { id: app } = await configurer.topicsAdd(productId, { name: 'Aplicación móvil' });
+    const { id: login } = await configurer.topicsAdd(productId, { name: 'Inicio de sesión', parentTopicId: app });
+    await configurer.topicsAdd(productId, { name: 'Facturación' });
     const helpDeskToken = await agentToken(person.subject, person.email); // after the membership: a token for the agent as they are now
-    return { stack: { apiUrl, productId, prefix, closedProductId, agentToken: helpDeskToken }, stop };
+    return { stack: { apiUrl, productId, prefix, closedProductId, agentToken: helpDeskToken, topics: { app, login } }, stop };
   } catch (error) {
     await stop();
     throw error;

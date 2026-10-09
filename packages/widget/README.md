@@ -42,9 +42,13 @@ What the page must provide:
 | Element | What it is |
 |---|---|
 | `<tasuke-launcher>` | A floating button that opens «Soporte» as a modal panel (about 380 px; the whole screen below 480 px) with the three views below. Escape or the close button closes it and focus returns to the button. |
-| `<tasuke-my-tickets>` | «Mis consultas»: the customer's requests in the product, newest first, with older pages on request. |
-| `<tasuke-ticket-thread ticket-id="…">` | One request as letters from «Tú» and «Soporte», and the reply box. Shows only what the API returns to the customer (public messages, never agent names). |
-| `<tasuke-new-ticket>` | «Nueva consulta»: an optional one-line subject and the message. |
+| `<tasuke-my-tickets>` | «Mis consultas»: the customer's requests in the product, newest first, each with its subject and status label, with older pages on request. Reopening the launcher reads it again. |
+| `<tasuke-ticket-thread ticket-id="…">` | One request as letters from «Tú» and «Soporte», headed by its number, status label and subject (the hanko seal when solved), and the reply box. Shows only what the API returns to the customer (public messages, never agent names). |
+| `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), an optional one-line subject and the message. |
+
+The status label is fixed per status category (ADR-0043): Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto,
+Cerrado (English: Received, In progress, Waiting for your reply, On hold, Solved, Closed). It is neutral: the accent colour is
+kept for actions.
 
 The standalone elements do not navigate by themselves: the host listens to their events and decides (for example, a
 `tasuke:ticket-selected` from the list sets `ticket-id` on a thread). The launcher does this wiring itself.
@@ -57,7 +61,7 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `product-key` | attribute | The product the customer talks to. |
 | `getToken` | property | `({ forceRefresh }) => string \| Promise<string>`, see above. |
 | `lang` | attribute | `es` (default) or `en`. Any `en-*` value is English; anything else is Spanish. |
-| `brand` | attribute | `off` removes the Tasuke brand layer: Tasu in empty and error states (and the solved seal, when it arrives). |
+| `brand` | attribute | `off` removes the Tasuke brand layer: Tasu in empty and error states and the solved seal. |
 | `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
 
 Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus()` focuses the first field;
@@ -90,7 +94,9 @@ Set them on the element or any ancestor. Each has a Tasuke default, so a page th
 | `--tasuke-ink` | `#111827` | Text. Muted text and lines are mixed from ink and surface. |
 | `--tasuke-surface` | `#ffffff` | Background. |
 
-The widget does not load fonts: it uses the faces the page already has, by these names.
+The widget does not load the interface fonts: it uses the faces the page already has, by these names. The one exception is
+the kanji of the solved seal (brand layer): one character of Klee One (SIL OFL 1.1) travels inside the bundle and is added to
+the page under the family name `Tasuke Seal`, which no page uses.
 
 ### Parts
 
@@ -99,9 +105,12 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 | Element | Parts |
 |---|---|
 | `tasuke-launcher` | `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body` |
-| `tasuke-my-tickets` | `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `load-more`, `state`, `error`, `tasu` |
-| `tasuke-ticket-thread` | `header`, `ticket-number`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
-| `tasuke-new-ticket` | `form`, `subject`, `message`, `submit`, `status` |
+| `tasuke-my-tickets` | `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `state`, `error`, `tasu` |
+| `tasuke-ticket-thread` | `header`, `ticket-number`, `status`, `seal`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
+| `tasuke-new-ticket` | `form`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `subject`, `message`, `submit`, `status` |
+
+Each status label also has a part of its category (`status-new`, `status-open`, `status-waiting-customer`, `status-on-hold`,
+`status-solved`, `status-closed`), so a host can style one category: `tasuke-my-tickets::part(status-waiting-customer) { … }`.
 
 ```css
 tasuke-launcher { --tasuke-accent: #0f766e; --tasuke-radius: 6px; }

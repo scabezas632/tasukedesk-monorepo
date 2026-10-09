@@ -8,6 +8,8 @@ export interface RealStack {
   readonly closedProductId: string;
   /** An access token of an agent of the product's help desk, to do in the API what the help desk would. */
   readonly agentToken: string;
+  /** Two topics of the product (ADR-0042): a root and its child. */
+  readonly topics: { readonly app: string; readonly login: string };
 }
 
 export const REAL_STACK_ENV = 'WIDGET_REAL_STACK';

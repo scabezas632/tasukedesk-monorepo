@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { exportJWK, generateKeyPair, importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import { FakeApi } from './fake-api.ts';
-import { seedDemo } from './demo-seed.ts';
+import { DEMO_TOPICS, seedDemo } from './demo-seed.ts';
 
 export type DevApi = { readonly kind: 'fake'; readonly seed?: boolean } | { readonly kind: 'proxy'; readonly target: string };
 
@@ -108,6 +108,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     options.api.kind === 'fake'
       ? new FakeApi({
           productKey,
+          topics: DEMO_TOPICS,
           verify: async (token) => {
             try {
               const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });

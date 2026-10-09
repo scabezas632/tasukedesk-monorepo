@@ -132,4 +132,21 @@ describe('<tasuke-launcher>', () => {
     expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
     expect(view(element)?.getAttribute('ticket-id')).toBe(ids.b);
   });
+
+  // R3-stale-list-on-reopen: reopening shows the requests as they are now, without losing a request open in the panel.
+  it('reads the list again when it reopens on it, and keeps a request that was open', async () => {
+    const api = stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND') });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    element.hide();
+    await settle(element);
+    await open(element);
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/me/tickets'))).toHaveLength(2);
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    element.hide();
+    await settle(element);
+    await open(element);
+    expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/me/tickets'))).toHaveLength(2);
+  });
 });

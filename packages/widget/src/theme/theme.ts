@@ -30,6 +30,8 @@ export const theme = css`
     --_accent-hover: color-mix(in srgb, var(--_accent) 82%, var(--_ink));
     --_accent-wash: color-mix(in srgb, var(--_accent) 8%, var(--_surface));
     --_danger: #b42318;
+    /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a fixed vermilion, not themed by the host. */
+    --_seal: #bf3a2d;
     --_shadow: 0 16px 40px color-mix(in srgb, var(--_ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_ink) 10%, transparent);
 
     --_tap: 2.75rem;
@@ -185,6 +187,43 @@ export const theme = css`
   .tasu {
     width: 6rem;
     height: auto;
+  }
+  /* ADR-0043: the status label. Neutral: the accent is for actions; a closed request also differs by its dashed edge, not by colour alone. */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.375rem;
+    padding: 0 var(--_space-2);
+    border: 1px solid var(--_line-strong);
+    border-radius: var(--_radius-sm);
+    background: var(--_sunken);
+    color: var(--_ink);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .status[data-category='CLOSED'] {
+    border-style: dashed;
+    background: transparent;
+    color: var(--_muted);
+  }
+  /* The hanko of a solved request: a tilted vermilion ring with the kanji in Klee One (registered as 'Tasuke Seal'). */
+  .seal {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2.5px var(--_seal), inset 0 0 0 4px var(--_surface), inset 0 0 0 5px var(--_seal);
+    color: var(--_seal);
+    font-family: 'Tasuke Seal', 'Klee One', serif;
+    font-size: 1.625rem;
+    font-weight: 600;
+    line-height: 1;
+    transform: rotate(-7deg);
+    user-select: none;
   }
   .visually-hidden {
     position: absolute;

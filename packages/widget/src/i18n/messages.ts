@@ -2,6 +2,15 @@
 // `translate`; a component never writes copy of its own. Errors are chosen by the Problem Details `code` (errors-and-results).
 
 export const es = {
+  /** ADR-0043: a fixed label per status category; never a status name, which is internal. */
+  status: {
+    NEW: 'Recibido',
+    OPEN: 'En curso',
+    WAITING_CUSTOMER: 'Esperamos tu respuesta',
+    ON_HOLD: 'En pausa',
+    SOLVED: 'Resuelto',
+    CLOSED: 'Cerrado',
+  },
   common: {
     close: 'Cerrar',
     retry: 'Reintentar',
@@ -46,6 +55,11 @@ export const es = {
     subject: 'Asunto',
     optional: '(opcional)',
     subjectHint: 'Una línea que resuma tu consulta.',
+    topic: 'Tema',
+    subtopic: 'Subtema de «{name}»',
+    noTopic: 'Sin tema',
+    onlyTopic: 'Solo «{name}»',
+    topicHint: 'Elige el más cercano a tu consulta.',
     message: 'Mensaje',
     messageHint: 'Cuéntanos qué pasó y qué esperabas que pasara.',
     submit: 'Enviar consulta',
@@ -74,6 +88,14 @@ export const es = {
 type Catalog<T> = { readonly [K in keyof T]: T[K] extends string ? string : Catalog<T[K]> };
 
 export const en: Catalog<typeof es> = {
+  status: {
+    NEW: 'Received',
+    OPEN: 'In progress',
+    WAITING_CUSTOMER: 'Waiting for your reply',
+    ON_HOLD: 'On hold',
+    SOLVED: 'Solved',
+    CLOSED: 'Closed',
+  },
   common: {
     close: 'Close',
     retry: 'Try again',
@@ -118,6 +140,11 @@ export const en: Catalog<typeof es> = {
     subject: 'Subject',
     optional: '(optional)',
     subjectHint: 'One line that sums up your request.',
+    topic: 'Topic',
+    subtopic: 'Subtopic of “{name}”',
+    noTopic: 'No topic',
+    onlyTopic: 'Only “{name}”',
+    topicHint: 'Choose the closest to your request.',
     message: 'Message',
     messageHint: 'Tell us what happened and what you expected to happen.',
     submit: 'Send request',

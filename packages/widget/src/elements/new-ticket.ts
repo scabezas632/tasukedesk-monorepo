@@ -1,4 +1,5 @@
 import { TasukeApiError } from '@tasuke/sdk';
+import type { CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
@@ -24,10 +25,10 @@ const FIELD_OF_POINTER: Readonly<Record<string, Field>> = { '#/subject': 'subjec
 const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.invalidSubject', message: 'newTicket.invalidMessage' };
 
 /**
- * «Nueva consulta»: an optional one-line subject and the message. On success it emits `tasuke:ticket-created`
- * ({ ticketId, number }) and clears the form; a refusal keeps everything the customer wrote.
+ * «Nueva consulta»: an optional topic of the product (ADR-0042: a cascade of up to three levels, any node may be chosen), an optional one-line subject and the message. On
+ * success it emits `tasuke:ticket-created` ({ ticketId, number }) and clears the form; a refusal keeps everything the customer wrote.
  *
- * Parts: `form`, `subject`, `message`, `submit`, `status`. The topic selector arrives with the customer topics of ADR-0042 (W6).
+ * Parts: `form`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `subject`, `message`, `submit`, `status`.
  */
 export class TasukeNewTicket extends TasukeElement {
   static override styles = [
@@ -59,10 +60,43 @@ export class TasukeNewTicket extends TasukeElement {
       [role='alert']:empty {
         display: none;
       }
+      .topic select {
+        width: 100%;
+        min-height: var(--_tap);
+        padding: var(--_space-2) var(--_space-3);
+        border: 1px solid var(--_line-strong);
+        border-radius: var(--_radius);
+        background: var(--_surface);
+        color: var(--_ink);
+        font: inherit;
+      }
+      .topic-level.nested {
+        position: relative;
+        margin-inline-start: var(--_space-5);
+      }
+      /* The elbow that hangs a subtopic from its parent, as in the approved sketch. */
+      .topic-level.nested::before {
+        content: '';
+        position: absolute;
+        inset-inline-start: calc(-1 * var(--_space-3));
+        top: calc(-1 * var(--_space-1));
+        width: var(--_space-2);
+        height: calc(50% + var(--_space-1));
+        border-inline-start: 1px solid var(--_line-strong);
+        border-bottom: 1px solid var(--_line-strong);
+      }
+      .topic-path {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--_muted);
+        overflow-wrap: anywhere;
+      }
     `,
   ];
 
   static override properties = {
+    topics: { state: true },
+    topicPath: { state: true },
     subject: { state: true },
     message: { state: true },
     sending: { state: true },
@@ -71,6 +105,10 @@ export class TasukeNewTicket extends TasukeElement {
     created: { state: true },
   };
 
+  /** The active topics of the product, as the API answers them (by level and name). Empty: no topic field. */
+  declare private topics: readonly CustomerTopic[];
+  /** The chosen topic at each level, root first; the request is filed under the last one. */
+  declare private topicPath: readonly string[];
   declare private subject: string;
   declare private message: string;
   declare private sending: boolean;
@@ -80,15 +118,35 @@ export class TasukeNewTicket extends TasukeElement {
 
   constructor() {
     super();
+    this.topics = [];
+    this.topicPath = [];
     this.subject = '';
     this.message = '';
     this.sending = false;
     this.invalid = {};
   }
 
+  /** The topics are optional: a product without them, or one whose topics cannot be read now, shows no topic field and the request goes without one. */
+  protected override configured(): void {
+    const api = this.api;
+    this.topics = [];
+    this.topicPath = [];
+    if (api === undefined) return;
+    api.listTopics().then(
+      (list) => {
+        if (this.api === api) this.topics = list.items;
+      },
+      () => undefined,
+    );
+  }
+
+  private chooseTopic(level: number, topicId: string): void {
+    this.topicPath = [...this.topicPath.slice(0, level - 1), ...(topicId === '' ? [] : [topicId])];
+  }
+
   /** Moves focus to the first field, for a host or the launcher that just showed the form. */
   override focus(options?: FocusOptions): void {
-    this.renderRoot.querySelector<HTMLElement>('#subject')?.focus(options);
+    this.renderRoot.querySelector<HTMLElement>(this.topics.length > 0 ? '#topic-1' : '#subject')?.focus(options);
   }
 
   private async submit(event: Event): Promise<void> {
@@ -108,7 +166,9 @@ export class TasukeNewTicket extends TasukeElement {
     this.invalid = {};
     this.sending = true;
     try {
-      const opened = await api.openTicket({ body, ...(subject === '' ? {} : { subject }) });
+      const topicId = this.topicPath.at(-1);
+      const opened = await api.openTicket({ body, ...(subject === '' ? {} : { subject }), ...(topicId === undefined ? {} : { topicId }) });
+      this.topicPath = [];
       this.subject = '';
       this.message = '';
       this.created = opened.number;
@@ -174,9 +234,35 @@ export class TasukeNewTicket extends TasukeElement {
     </form>`;
   }
 
-  /** The customer topic selector (cascading selects) comes with the customer topics endpoint of ADR-0042 (W6); nothing until then. */
-  private renderTopic(): typeof nothing {
-    return nothing;
+  /**
+   * The topic as a cascade (ADR-0042): the roots first, then, under a chosen topic that has children, one more select whose first option keeps the parent («Solo X»). Up to
+   * three levels; nothing is required. The path of the chosen topic is spelled out under the selects.
+   */
+  private renderTopic(): TemplateResult | typeof nothing {
+    if (this.topics.length === 0) return nothing;
+    const childrenOf = (parentTopicId: string | null) => this.topics.filter((topic) => topic.parentTopicId === parentTopicId);
+    const nameOf = (id: string) => this.topics.find((topic) => topic.id === id)?.name ?? '';
+    const levels: Array<{ readonly parent: string | null; readonly options: readonly CustomerTopic[] }> = [{ parent: null, options: childrenOf(null) }];
+    for (const chosen of this.topicPath) {
+      const options = childrenOf(chosen);
+      if (options.length > 0 && levels.length < 3) levels.push({ parent: chosen, options });
+    }
+    return html`<div class="field topic" part="topic">
+      ${levels.map((level, index) => {
+        const id = `topic-${index + 1}`;
+        const chosen = this.topicPath[index] ?? '';
+        const label = level.parent === null ? html`${this.t('newTicket.topic')} <span class="optional">${this.t('newTicket.optional')}</span>` : this.t('newTicket.subtopic', { name: nameOf(level.parent) });
+        return html`<div class="topic-level ${index > 0 ? 'nested' : ''}">
+          <label for=${id} class=${index > 0 ? 'visually-hidden' : ''}>${label}</label>
+          <select id=${id} part=${id} aria-describedby="topic-hint" .value=${live(chosen)} @change=${(event: Event) => this.chooseTopic(index + 1, (event.target as HTMLSelectElement).value)}>
+            <option value="" ?selected=${chosen === ''}>${level.parent === null ? this.t('newTicket.noTopic') : this.t('newTicket.onlyTopic', { name: nameOf(level.parent) })}</option>
+            ${level.options.map((topic) => html`<option value=${topic.id} ?selected=${chosen === topic.id}>${topic.name}</option>`)}
+          </select>
+        </div>`;
+      })}
+      <p class="hint" id="topic-hint">${this.t('newTicket.topicHint')}</p>
+      ${this.topicPath.length === 0 ? nothing : html`<p class="topic-path" part="topic-path">${this.topicPath.map(nameOf).join(' › ')}</p>`}
+    </div>`;
   }
 }
 

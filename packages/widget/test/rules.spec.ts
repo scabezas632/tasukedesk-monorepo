@@ -74,4 +74,40 @@ test.describe('the customer token', () => {
     await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
     expect(await host.tokenRequests()).toEqual([false, true]);
   });
+
+});
+
+// The one stamp of the system (brand layer): the hanko seal in the header of a solved request, never in the list.
+test.describe('the solved seal', () => {
+  test('stamps a solved request in its header only, and brand="off" removes it, keeping the label', async ({ host }) => {
+    await host.open();
+    const { ticketId, number } = await createRequest(host);
+    await host.control(`/tickets/${ticketId}/category`, { category: 'SOLVED' });
+    await reopenThread(host, number);
+    await expect(host.panel.locator('[part~="header"] [part~="seal"]')).toHaveText('済');
+    await expect(host.panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
+    await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await expect(host.panel.locator('[part~="ticket"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
+    await expect(host.panel.locator('[part~="seal"]')).toHaveCount(0);
+
+    await host.open({ brand: 'off' });
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await host.panel.getByRole('button', { name: new RegExp(number) }).click();
+    await expect(host.panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
+    await expect(host.panel.locator('[part~="seal"]')).toHaveCount(0);
+  });
+});
+
+// R3-stale-list-on-reopen: what changed while the panel was closed is in the list when it opens again.
+test.describe('reopening the launcher', () => {
+  test('shows a request opened elsewhere while it was closed', async ({ host, request }) => {
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await expect(host.panel.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
+    await host.launcher.getByRole('button', { name: copy('common.close'), exact: true }).click();
+    const { token } = (await (await request.get(`/demo/token?customer=${host.customer}`)).json()) as { token: string };
+    await request.post('/v1/tickets', { headers: { authorization: `Bearer ${token}`, 'product-key': 'demo-product' }, data: { body: 'Abierta desde otra pestaña' } });
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await expect(host.panel.locator('[part~="ticket"]')).toHaveCount(1);
+  });
 });

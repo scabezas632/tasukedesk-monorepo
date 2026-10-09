@@ -1,5 +1,5 @@
 import { createClient, TasukeApiError } from '@tasuke/sdk';
-import type { CustomerMessageCreated, CustomerTicketList, CustomerTicketView, TasukeClient, TicketOpened } from '@tasuke/sdk';
+import type { CustomerMessageCreated, CustomerTicketList, CustomerTicketView, CustomerTopicList, TasukeClient, TicketOpened } from '@tasuke/sdk';
 import { TokenSource } from './token-source.js';
 import type { GetToken } from './token-source.js';
 
@@ -16,6 +16,8 @@ export interface WidgetApiOptions {
 export interface OpenTicketInput {
   readonly body: string;
   readonly subject?: string | undefined;
+  /** A topic of the product (ADR-0042), any level of the tree. */
+  readonly topicId?: string | undefined;
 }
 
 /** Tickets per page of «Mis consultas». */
@@ -55,7 +57,18 @@ export class WidgetApi {
   }
 
   openTicket(input: OpenTicketInput): Promise<TicketOpened> {
-    return this.call(() => this.client.ticketsOpen({ body: input.body, ...(input.subject === undefined ? {} : { subject: input.subject }) }));
+    return this.call(() =>
+      this.client.ticketsOpen({
+        body: input.body,
+        ...(input.subject === undefined ? {} : { subject: input.subject }),
+        ...(input.topicId === undefined ? {} : { topicId: input.topicId }),
+      }),
+    );
+  }
+
+  /** The active topics of the customer's product, as one tree by level and name (ADR-0042). */
+  listTopics(): Promise<CustomerTopicList> {
+    return this.call(() => this.client.myTopicsList());
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */

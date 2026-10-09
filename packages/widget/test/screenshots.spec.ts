@@ -18,33 +18,44 @@ const looks = { default: '', themed: '&theme=cargo&brand=off' } as const;
 async function openLauncher(page: Page, query: string): Promise<void> {
   await page.goto(`/?customer=demo-customer${query}`);
   await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.open') }).click();
-  await expect(page.locator('tasuke-launcher [part~="ticket"]').first()).toBeVisible();
+  await expect(page.locator('tasuke-launcher [part~="ticket"]')).toHaveCount(6);
 }
 
 test.beforeAll(() => mkdirSync(directory, { recursive: true }));
 
 for (const [device, viewport] of Object.entries(viewports)) {
   for (const [look, query] of Object.entries(looks)) {
-    test(`${device}, ${look}: the list and a request in the launcher`, async ({ page }) => {
+    test(`${device}, ${look}: the list with every status, and a solved request`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await openLauncher(page, query);
       await page.waitForTimeout(300); // the opening animation; a picture, not an assertion
       await page.screenshot({ path: `${directory}/${device}-${look}-list.png` });
-      await page.locator('tasuke-launcher').getByRole('button', { name: /OBR-1003/ }).click();
+      await page.locator('tasuke-launcher').getByRole('button', { name: /Las fotos del avance/ }).click();
+      await expect(page.locator('tasuke-launcher [part~="letter-support"]')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: `${directory}/${device}-${look}-solved.png` });
+      await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.back') }).click();
+      await page.locator('tasuke-launcher').getByRole('button', { name: /No puedo subir el libro/ }).click();
       await expect(page.locator('tasuke-launcher [part~="letter-support"]')).toBeVisible();
       await page.screenshot({ path: `${directory}/${device}-${look}-thread.png` });
     });
   }
 }
 
-test('desktop, default: the new request form and the empty list with Tasu', async ({ page }) => {
-  await page.setViewportSize(viewports.desktop);
-  await page.goto('/?customer=nobody-yet');
-  const launcher = page.locator('tasuke-launcher');
-  await launcher.getByRole('button', { name: copy('launcher.open') }).click();
-  await expect(launcher.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${directory}/desktop-default-empty.png` });
-  await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
-  await page.screenshot({ path: `${directory}/desktop-default-new.png` });
+test('desktop and phone, default: a new request with the path of its topic', async ({ page }) => {
+  for (const [device, viewport] of Object.entries(viewports)) {
+    await page.setViewportSize(viewport);
+    await page.goto('/?customer=nobody-yet');
+    const launcher = page.locator('tasuke-launcher');
+    await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await expect(launcher.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
+    await page.waitForTimeout(300);
+    if (device === 'desktop') await page.screenshot({ path: `${directory}/desktop-default-empty.png` });
+    await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    await launcher.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
+    await launcher.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' })).selectOption({ label: 'Problema de inicio de sesión' });
+    await launcher.getByLabel(copy('newTicket.subject')).fill('No puedo entrar a la app con mi correo');
+    await launcher.getByLabel(copy('newTicket.message')).fill('Desde ayer la app me pide iniciar sesión de nuevo y al poner mi clave dice «Usuario no encontrado».');
+    await page.screenshot({ path: `${directory}/${device}-default-new.png` });
+  }
 });

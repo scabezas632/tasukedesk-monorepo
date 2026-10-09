@@ -53,4 +53,29 @@ test.describe('the widget against the real API', () => {
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(host.panel.getByRole('alert')).toContainText(copy('errors.NETWORK'));
   });
+
+  // W6 on the real API: the topic cascade (ADR-0042) files the request under the deepest topic chosen; the list and the thread show the customer's subject and the label of
+  // the status category (ADR-0043).
+  test('files the request under the topic chosen in the cascade, and shows its subject and status label @critical', async ({ host }) => {
+    const { launcher, panel } = host;
+    await host.open({ api: 'real' });
+    await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    await panel.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' });
+    await panel.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' })).selectOption({ label: 'Inicio de sesión' });
+    await expect(panel.locator('[part~="topic-path"]')).toHaveText('Aplicación móvil › Inicio de sesión');
+    await panel.getByLabel(copy('newTicket.subject')).fill('No puedo entrar con mi correo');
+    await panel.getByLabel(copy('newTicket.message')).fill('Desde ayer me pide iniciar sesión de nuevo.');
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(panel.getByRole('heading', { name: 'No puedo entrar con mi correo' })).toBeVisible();
+    await expect(panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.NEW'));
+    const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
+    const agent = createClient({ baseUrl: realStack().apiUrl, auth: { type: 'bearer', getToken: () => realStack().agentToken } });
+    expect(await agent.ticketsGet(ticketId)).toMatchObject({ topicId: realStack().topics.login, subject: 'No puedo entrar con mi correo' });
+
+    await panel.getByRole('button', { name: copy('launcher.back') }).click();
+    const row = panel.locator('[part~="ticket"]').filter({ hasText: number });
+    await expect(row.locator('[part~="ticket-subject"]')).toHaveText('No puedo entrar con mi correo');
+    await expect(row.locator('[part~="status"]')).toHaveText(copy('status.NEW'));
+  });
 });

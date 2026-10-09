@@ -2,11 +2,12 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import type { CustomerTicketListItem } from '@tasuke/sdk';
 import { errorKeyOf } from '../api/error-copy.js';
-import { formatDay } from '../format/dates.js';
+import { formatDay, formatShortDay } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { chevron } from './icons.js';
 import { renderState } from './state-view.js';
+import { renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
 
 /** Detail of `tasuke:ticket-selected`: the customer opened one of their requests. */
@@ -215,13 +216,16 @@ export class TasukeMyTickets extends TasukeElement {
   private renderRow(item: CustomerTicketListItem): TemplateResult {
     const day = formatDay(item.createdAt, this.language);
     const originKey = item.origin === null ? undefined : ORIGIN_KEYS[item.origin.kind];
-    // W6 (ADR-0043) fills the subject and the status label of the meta line; until the API sends them, the opening day names the request.
+    // ADR-0043: the customer's own subject names the request (the opening day when it is empty), then the label of its status category and the day it was opened.
+    const subject = item.subject.trim() === '' ? this.t('myTickets.untitled', { date: day }) : item.subject;
     return html`<li part="ticket">
       <button type="button" class="row" part="ticket-button" @click=${() => this.emit<TicketSelectedDetail>('tasuke:ticket-selected', { ticketId: item.id })}>
         <span class="number" part="ticket-number">${item.number}</span>
         <span class="main">
-          <span class="subject" part="ticket-subject">${this.t('myTickets.untitled', { date: day })}</span>
-          <span class="meta" part="ticket-meta">${originKey === undefined ? nothing : html`<span>${this.t(originKey)}</span>`}</span>
+          <span class="subject" part="ticket-subject">${subject}</span>
+          <span class="meta" part="ticket-meta"
+            >${renderStatus(this, item.statusCategory)}<time class="day" datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time>${originKey === undefined ? nothing : html`<span>${this.t(originKey)}</span>`}</span
+          >
         </span>
         ${chevron('chevron')}
       </button>

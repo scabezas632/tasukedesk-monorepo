@@ -14,7 +14,7 @@ describe('<tasuke-my-tickets>', () => {
   it('lists the customer\'s requests in a spine: a fixed number column, then what each one is', async () => {
     stubApi({
       'GET /v1/me/tickets': page([
-        listItem(ids.a, 'OBR-1045', '2026-10-14T10:00:00.000Z'),
+        listItem(ids.a, 'OBR-1045', '2026-10-14T10:00:00.000Z', null, { subject: '' }), // a request whose subject is empty is named by its day
         listItem(ids.b, 'OBR-1042', '2026-10-12T12:14:00.000Z', { kind: 'FOLLOW_UP', ticketId: ids.c }),
       ]),
     });
@@ -82,7 +82,7 @@ describe('<tasuke-my-tickets>', () => {
   });
 
   it('reads in English with lang="en"', async () => {
-    stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')]) });
+    stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z', null, { subject: '' })]) });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { lang: 'en' });
     expect(text(shadow(element).querySelector('h2'))).toBe('My requests');
     expect(text(shadow(element).querySelector('[part~="ticket"]'))).toContain('Request of Oct 14, 2026');
@@ -112,5 +112,30 @@ describe('<tasuke-my-tickets>', () => {
     expect(api.calls).toHaveLength(3);
     expect([...shadow(element).querySelectorAll('[part~="ticket-number"]')].map(text)).toEqual(['OBR-2', 'OBR-1']);
     expect(shadow(element).querySelector('[role="alert"]')).toBeNull();
+  });
+
+  // ADR-0043: each request is named by the customer's own subject and shows a fixed label for the category of its status, in a neutral tint (the accent is for actions).
+  it('names each request by its subject and labels its status by category, with the day it was opened', async () => {
+    stubApi({
+      'GET /v1/me/tickets': page([
+        listItem(ids.a, 'OBR-1045', '2026-10-14T10:00:00.000Z', null, { subject: 'Cambio de administrador de la cuenta', statusCategory: 'NEW' }),
+        listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { subject: 'No puedo subir el libro de obra', statusCategory: 'WAITING_CUSTOMER' }),
+        listItem(ids.c, 'OBR-1031', '2026-10-06T10:00:00.000Z', null, { subject: 'Las fotos del avance no aparecen', statusCategory: 'SOLVED' }),
+      ]),
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const rows = [...shadow(element).querySelectorAll('[part~="ticket"]')];
+    expect(rows.map((row) => text(row.querySelector('[part~="ticket-subject"]')))).toEqual(['Cambio de administrador de la cuenta', 'No puedo subir el libro de obra', 'Las fotos del avance no aparecen']);
+    expect(rows.map((row) => text(row.querySelector('[part~="status"]')))).toEqual(['Recibido', 'Esperamos tu respuesta', 'Resuelto']);
+    expect(rows.map((row) => row.querySelector('[part~="status"]')?.getAttribute('part'))).toEqual(['status status-new', 'status status-waiting-customer', 'status status-solved']);
+    expect(text(rows[0]?.querySelector('[part~="ticket-meta"]'))).toContain('14 oct');
+    expect(shadow(element).querySelector('[part~="seal"]')).toBeNull(); // the seal is the thread header's only
+  });
+
+  it('labels the six categories in English with lang="en"', async () => {
+    const categories = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
+    stubApi({ 'GET /v1/me/tickets': page(categories.map((statusCategory, i) => listItem(`0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e0${i}`, `OBR-${i}`, '2026-10-14T10:00:00.000Z', null, { statusCategory }))) });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { lang: 'en' });
+    expect([...shadow(element).querySelectorAll('[part~="status"]')].map(text)).toEqual(['Received', 'In progress', 'Waiting for your reply', 'On hold', 'Solved', 'Closed']);
   });
 });

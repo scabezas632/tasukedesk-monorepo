@@ -6,7 +6,9 @@ import { errorKeyOf } from '../api/error-copy.js';
 import { formatDay, formatDayTime } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
+import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
+import { renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
 
 /** Detail of `tasuke:reply-sent`. `followUp` is true when the request was closed and the reply opened a new one (ADR-0035). */
@@ -34,14 +36,34 @@ export class TasukeTicketThread extends TasukeElement {
     theme,
     css`
       .head {
-        display: grid;
-        gap: var(--_space-1);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--_space-3);
         padding: var(--_space-4);
         border-bottom: 1px solid var(--_line);
       }
-      .head h2 {
-        font-size: 1.25rem;
+      .head-text {
+        display: grid;
+        gap: var(--_space-1);
+        min-width: 0;
+      }
+      .head-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--_space-2);
+      }
+      .head-line .number {
+        font-family: var(--_font-heading);
+        font-weight: 700;
+        font-size: 0.875rem;
         font-variant-numeric: tabular-nums lining-nums;
+        color: var(--_muted);
+      }
+      .head h2 {
+        font-size: 1.125rem;
+        overflow-wrap: anywhere;
       }
       .opened {
         color: var(--_muted);
@@ -250,11 +272,16 @@ export class TasukeTicketThread extends TasukeElement {
   }
 
   private renderTicket(ticket: CustomerTicketView): TemplateResult {
-    // W6 (ADR-0043): the status label beside the number, the customer's subject as the title, and the seal when solved.
+    // ADR-0043: the number and the label of the status category, the customer's own subject as the title, the day it was opened; the seal when it is solved (brand layer).
+    const solved = ticket.statusCategory === 'SOLVED' && this.brandOn;
     return html`
       <header class="head" part="header">
-        <h2><span part="ticket-number">${ticket.number}</span></h2>
-        <p class="opened">${this.t('thread.openedOn', { date: formatDay(ticket.createdAt, this.language) })}</p>
+        <div class="head-text">
+          <p class="head-line"><span class="number" part="ticket-number">${ticket.number}</span>${renderStatus(this, ticket.statusCategory)}</p>
+          <h2>${ticket.subject.trim() === '' ? ticket.number : ticket.subject}</h2>
+          <p class="opened">${this.t('thread.openedOn', { date: formatDay(ticket.createdAt, this.language) })}</p>
+        </div>
+        ${solved ? renderSeal() : nothing}
       </header>
       <p class="notice" part="notice" role="status">${this.notice?.kind === 'follow-up' ? this.t('thread.followUp', { number: this.notice.number }) : nothing}</p>
       <section class="letters" part="letters" aria-label=${this.t('thread.letters')}>
