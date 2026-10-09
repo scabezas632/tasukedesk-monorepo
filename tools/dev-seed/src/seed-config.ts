@@ -1,4 +1,4 @@
-import type { PublishWorkflowVersionRequestTransitionsItem, TasukeClient, WorkflowVersionTransitionsItem } from '@tasuke/sdk';
+import type { PublishWorkflowVersionRequestTransitionsItem, Status, TasukeClient, WorkflowVersionTransitionsItem } from '@tasuke/sdk';
 import { chooseProductIdentity, fullNames, productAgents, slugOf } from './builders.js';
 import type { AgentSpec, ProductIdentity, TakenProducts } from './builders.js';
 import type { ProductBlueprint } from './content.js';
@@ -43,6 +43,28 @@ export interface ConfigContext {
 }
 
 const HELP_DESK = 'Mesa de ayuda';
+
+/** A status the seed needs is not in the catalog the API returned. Names a role or category and a product id, nothing else. */
+export class StatusNotFoundError extends Error {}
+
+/** The statuses the seed moves tickets through, found by their role or category in the catalog (the product's own status is `customId`, apart). */
+export function statusIdsOf(catalog: readonly Status[], customId: string, productId: string): StatusIds {
+  const find = (what: string, matches: (status: Status) => boolean): string => {
+    const found = catalog.find((status) => !status.archived && status.id !== customId && matches(status));
+    if (found === undefined) throw new StatusNotFoundError(`status for ${what} not found in product ${productId}`);
+    return found.id;
+  };
+  const byRole = (role: string): string => find(`role ${role}`, (status) => status.syncRole === role);
+  const byCategory = (category: string): string => find(`category ${category}`, (status) => status.category === category);
+  return {
+    inProgress: byRole('REOPEN'),
+    waitingCustomer: byCategory('WAITING_CUSTOMER'),
+    internalReview: byRole('INTERNAL_REVIEW'),
+    custom: customId,
+    solved: byCategory('SOLVED'),
+    closed: byCategory('CLOSED'),
+  };
+}
 
 /** Registers an agent, links the development identity and grants the role, as the platform admin. */
 async function createAgent(context: ConfigContext, spec: AgentSpec, productId: string | null): Promise<AgentRef> {
@@ -118,16 +140,7 @@ export async function seedProduct(context: ConfigContext, blueprint: ProductBlue
   const { id: customStatusId } = await configurer.statusesAdd(productId, { category: blueprint.customStatus.category, name: blueprint.customStatus.name });
   tally.add('statuses');
   const catalog = await configurer.statusesRead(productId);
-  const byRole = (role: string): string => (catalog.statuses.find((status) => status.syncRole === role && !status.archived) as { id: string }).id;
-  const byCategory = (category: string): string => (catalog.statuses.find((status) => status.category === category && !status.archived && status.id !== customStatusId) as { id: string }).id;
-  const statuses: StatusIds = {
-    inProgress: byRole('REOPEN'),
-    waitingCustomer: byCategory('WAITING_CUSTOMER'),
-    internalReview: byRole('INTERNAL_REVIEW'),
-    custom: customStatusId,
-    solved: byCategory('SOLVED'),
-    closed: byCategory('CLOSED'),
-  };
+  const statuses = statusIdsOf(catalog.statuses, customStatusId, productId);
 
   const first = await configurer.workflowsRead(productId, '1');
   await configurer.workflowsPublish(productId, { basedOnVersion: first.number, transitions: nextWorkflow(first.transitions, statuses.inProgress, customStatusId) });

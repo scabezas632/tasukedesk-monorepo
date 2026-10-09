@@ -1,6 +1,7 @@
 import type { WorkflowVersionTransitionsItem } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
-import { nextWorkflow } from '../seed-config.js';
+import type { Status } from '@tasuke/sdk';
+import { nextWorkflow, StatusNotFoundError, statusIdsOf } from '../seed-config.js';
 import type { StatusIds } from '../seed-config.js';
 import { statusPath } from '../seed-tickets.js';
 
@@ -39,5 +40,35 @@ describe('nextWorkflow', () => {
       { fromStatusId: 'ip', toStatusId: 'cu' },
       { fromStatusId: 'cu', toStatusId: 'ip' },
     ]);
+  });
+});
+
+describe('statusIdsOf', () => {
+  const status = (id: string, category: Status['category'], syncRole: Status['syncRole'] = null, archived = false): Status => ({ id, name: id, category, syncRole, archived });
+  const catalog: Status[] = [
+    status('new', 'NEW'),
+    status('ip', 'OPEN', 'REOPEN'),
+    status('wc', 'WAITING_CUSTOMER'),
+    status('ir', 'ON_HOLD', 'INTERNAL_REVIEW'),
+    status('so', 'SOLVED'),
+    status('cl', 'CLOSED'),
+    status('cu', 'ON_HOLD'),
+  ];
+
+  it('finds each status by its role or category, leaving out the product status', () => {
+    expect(statusIdsOf(catalog, 'cu', 'prod')).toEqual({ inProgress: 'ip', waitingCustomer: 'wc', internalReview: 'ir', custom: 'cu', solved: 'so', closed: 'cl' });
+  });
+
+  it('skips an archived status', () => {
+    const withArchived = [status('old', 'SOLVED', null, true), ...catalog];
+    expect(statusIdsOf(withArchived, 'cu', 'prod').solved).toBe('so');
+  });
+
+  it('names what is missing and in which product, with ids only', () => {
+    const without = catalog.filter((s) => s.id !== 'ir');
+    const attempt = (): unknown => statusIdsOf(without, 'cu', 'prod-1');
+    expect(attempt).toThrow(StatusNotFoundError);
+    expect(attempt).toThrow('status for role INTERNAL_REVIEW not found in product prod-1');
+    expect(() => statusIdsOf(catalog.filter((s) => s.id !== 'cl'), 'cu', 'prod-1')).toThrow('status for category CLOSED not found in product prod-1');
   });
 });

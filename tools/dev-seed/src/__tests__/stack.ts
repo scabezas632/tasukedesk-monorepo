@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { stopProcess, waitFor, withDatabase } from './stack-support.js';
 
 /**
  * The stack the seed runs against in its test: a throwaway MongoDB, the API and the development identity provider, both built beforehand
@@ -48,31 +49,6 @@ function start(name: string, filter: string, env: Record<string, string>): Child
   return child;
 }
 
-async function waitFor(name: string, url: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    try {
-      if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return;
-    } catch {
-      // not listening yet
-    }
-    if (Date.now() > deadline) throw new Error(`${name} did not become ready at ${url}`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-}
-
-const stopProcess = (child: ChildProcess): Promise<void> =>
-  new Promise((resolve) => {
-    if (child.pid === undefined || child.exitCode !== null) return resolve();
-    child.once('exit', () => resolve());
-    try {
-      process.kill(-child.pid, 'SIGTERM');
-    } catch {
-      resolve();
-    }
-    setTimeout(resolve, 5000).unref();
-  });
-
 export async function startStack(): Promise<Stack> {
   let memory: MongoMemoryReplSet | undefined;
   let mongoUri = process.env.E2E_MONGODB_URI;
@@ -82,7 +58,7 @@ export async function startStack(): Promise<Stack> {
     memory = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     mongoUri = memory.getUri();
   }
-  const mongoDatabaseUri = mongoUri.replace(/\/?(\?|$)/, `/tasuke_seed_${randomBytes(4).toString('hex')}$1`);
+  const mongoDatabaseUri = withDatabase(mongoUri, `tasuke_seed_${randomBytes(4).toString('hex')}`);
   const [apiPort, idpPort] = [await freePort(), await freePort()];
   const api = `http://127.0.0.1:${String(apiPort)}`;
   const idp = `http://127.0.0.1:${String(idpPort)}`;
@@ -91,7 +67,7 @@ export async function startStack(): Promise<Stack> {
 
   const children: ChildProcess[] = [];
   const stop = async (): Promise<void> => {
-    await Promise.all(children.map(stopProcess));
+    await Promise.all(children.map((child) => stopProcess(child)));
     await memory?.stop();
   };
   try {
@@ -110,7 +86,11 @@ export async function startStack(): Promise<Stack> {
         TRUSTED_PROXIES: 'loopback',
       }),
     );
-    await Promise.all([waitFor('dev-idp', `${idp}/.well-known/jwks.json`), waitFor('api', `${api}/v1/health`)]);
+    const running = (child: ChildProcess | undefined) => () => child !== undefined && child.exitCode === null && child.signalCode === null;
+    await Promise.all([
+      waitFor('dev-idp', `${idp}/.well-known/jwks.json`, { alive: running(children[0]) }),
+      waitFor('api', `${api}/v1/health`, { alive: running(children[1]) }),
+    ]);
   } catch (error) {
     await stop();
     throw error;

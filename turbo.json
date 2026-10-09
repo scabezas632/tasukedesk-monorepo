@@ -36,7 +36,8 @@
     },
     "dev-seed#test:e2e": {
       "dependsOn": ["^build", "api#build", "dev-idp#build"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["E2E_MONGODB_URI", "E2E_VERBOSE", "MONGOMS_VERSION"]
     },
     "openapi": {
       "dependsOn": ["^build"],

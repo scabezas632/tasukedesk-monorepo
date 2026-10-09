@@ -1,4 +1,4 @@
-import { createClient, TasukeApiError } from '@tasuke/sdk';
+import { createClient, TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 import type { TasukeClient } from '@tasuke/sdk';
 
 /** A sign-in that could not be done, said so a developer can act on it (no token, no e-mail in the message). */
@@ -79,10 +79,21 @@ export class Sessions {
    */
   async signIn(identity: Identity): Promise<TasukeClient> {
     let current = await this.exchange(identity);
+    let renewal: Promise<void> | undefined;
     return this.build({
       type: 'bearer',
       getToken: async () => {
-        if (current.expiresAt - Date.now() < RENEW_MARGIN_MS) current = await this.exchange(identity);
+        // Calls that find the token about to expire share one renewal: a provider token is single-use and the exchange is rate limited.
+        if (current.expiresAt - Date.now() < RENEW_MARGIN_MS) {
+          renewal ??= this.exchange(identity)
+            .then((next) => {
+              current = next;
+            })
+            .finally(() => {
+              renewal = undefined;
+            });
+          await renewal;
+        }
         return current.accessToken;
       },
     });
@@ -99,7 +110,8 @@ export class Sessions {
           `The API refused the sign-in of ${identity.subject} (HTTP ${String(error.status)}, ${error.code}). Does the API trust this provider (AGENT_IDENTITY_PROVIDERS), and is the subject an agent of the API (for the admin: BOOTSTRAP_ADMIN_SUBJECT)?`,
         );
       }
-      throw new SignInError(`The API does not answer at ${this.config.api}. Is it running (pnpm --filter api dev)?`);
+      if (error instanceof TasukeNetworkError) throw new SignInError(`The API does not answer at ${this.config.api}. Is it running (pnpm --filter api dev)?`);
+      throw error;
     }
   }
 

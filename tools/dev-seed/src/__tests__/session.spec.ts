@@ -68,6 +68,18 @@ describe('Sessions', () => {
     expect(bearers).toEqual(['Bearer access-2']);
   });
 
+  it('renews once when several calls find the token about to expire', async () => {
+    const { fake, exchanges } = stack({ expiresIn: 30 });
+    const client = await new Sessions({ ...config, fetch: fake }).signIn({ subject: 's', email: 'a@example.test' });
+    await Promise.all([client.healthLive(), client.healthLive(), client.healthLive()]);
+    expect(exchanges).toHaveLength(2); // the sign-in and one renewal
+  });
+
+  it('says the API does not answer when the connection to it fails', async () => {
+    const down: typeof fetch = (input) => (urlOf(input).endsWith('/tasuke/sso') ? Promise.resolve(new Response(html('t'), { status: 200 })) : Promise.reject(new TypeError('fetch failed')));
+    await expect(new Sessions({ ...config, fetch: down }).signIn({ subject: 's', email: 'a@example.test' })).rejects.toThrow(/does not answer at http:\/\/api.test/);
+  });
+
   it('explains a sign-in the API refuses, naming the subject and the variables to check but no token', async () => {
     const { fake } = stack({ expiresIn: 900, apiStatus: 401 });
     const attempt = new Sessions({ ...config, fetch: fake }).signIn({ subject: 'admin-local', email: 'a@example.test' });
