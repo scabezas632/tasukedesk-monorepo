@@ -30,6 +30,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
   const list = (who: Headers, productId: string, query = '') => w.as(w.http.get(`/v1/products/${productId}/topics${query}`), who);
   const rename = (who: Headers, topicId: string, body: unknown) => w.as(w.http.put(`/v1/topics/${topicId}/name`), who).send(body as object);
   const archive = (who: Headers, topicId: string) => w.as(w.http.post(`/v1/topics/${topicId}/archive`), who);
+  const restore = (who: Headers, topicId: string) => w.as(w.http.post(`/v1/topics/${topicId}/restore`), who);
+  const move = (who: Headers, topicId: string, body: unknown) => w.as(w.http.put(`/v1/topics/${topicId}/parent`), who).send(body as object);
   /** A stored topic as its tree has it (ADR-0042: one document per product), with the product of the tree. */
   const storedTopic = async (id: string): Promise<Record<string, unknown> | undefined> => {
     const tree = await w.connection.collection('topic_trees').findOne({ 'topics.id': toBinary(id) });
@@ -40,7 +42,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
   const topicCount = async (): Promise<number> => (await w.connection.collection('topic_trees').find().toArray()).reduce((n, tree) => n + (tree['topics'] as unknown[]).length, 0);
   /** The audit of one topic: its entries in the trail of the tree of its product. */
   const auditOf = async (topicId: string, productId = w.productA) => (await w.audit.listByAggregate('TopicTree', productId)).filter((e) => e.facts['topicId'] === topicId);
-  const create = async (admin: Headers, name: string, productId = w.productA): Promise<string> => ((await add(admin, productId, { name }).expect(201)).body as { id: string }).id;
+  const create = async (admin: Headers, name: string, productId = w.productA, parentTopicId?: string): Promise<string> =>
+    ((await add(admin, productId, parentTopicId === undefined ? { name } : { name, parentTopicId }).expect(201)).body as { id: string }).id;
   type Page = { items: Array<{ id: string; productId: string; parentTopicId: string | null; depth: number; name: string; archived: boolean }>; nextCursor: string | null };
 
   describe('adding a topic (PRODUCT_ADMIN of the product)', () => {
@@ -255,12 +258,112 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
     });
   });
 
+  describe('the tree of topics (ADR-0042: up to three levels, any node a ticket\'s topic)', () => {
+    it('adds a child under a topic: the list says its parent and its depth, and the audit says its parent by id', async () => {
+      const admin = await world.agentWith(w.productA, 'PRODUCT_ADMIN');
+      const mobile = await create(admin.headers, 'Aplicación Mobile');
+      const login = await create(admin.headers, SECRET_TOPIC_NAME, w.productA, mobile);
+      const android = await create(admin.headers, 'Android', w.productA, login.toUpperCase());
+      const res = await list(admin.headers, w.productA).expect(200);
+      expect(topicListSchema.parse(res.body)).toEqual(res.body);
+      expect((res.body as Page).items.map((t) => [t.id, t.parentTopicId, t.depth])).toEqual([[android, login, 3], [login, mobile, 2], [mobile, null, 1]]);
+      await w.dispatcher.drain();
+      expect((await auditOf(login)).map((e) => e.facts)).toEqual([{ productId: w.productA, topicId: login, parentTopicId: mobile }]);
+      expect(JSON.stringify(await w.connection.collection('outbox').find().toArray())).not.toContain(SECRET_TOPIC_NAME);
+    });
+
+    it('lets two parents each have a child with the same name, and refuses the name twice under one parent', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const [mobile, web] = [await create(admin, 'Aplicación Mobile'), await create(admin, 'Portal Web')];
+      await create(admin, 'Acceso', w.productA, mobile);
+      await create(admin, 'Acceso', w.productA, web);
+      expect(w.problem(await add(admin, w.productA, { name: 'ACCESO', parentTopicId: web }).expect(409)).code).toBe('TOPIC_NAME_TAKEN');
+    });
+
+    it('answers 422 TOPIC_DEPTH_EXCEEDED for a fourth level and 422 TOPIC_PARENT_NOT_AVAILABLE for a parent that is not an active topic of the product, writing nothing', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const a = await create(admin, 'A');
+      const c = await create(admin, 'C', w.productA, await create(admin, 'B', w.productA, a));
+      const old = await create(admin, 'Viejo');
+      await archive(admin, old).expect(204);
+      const foreign = await create(await world.productAdminOf(w.productB), 'Ajeno', w.productB);
+      const topics = await topicCount();
+      expect(w.problem(await add(admin, w.productA, { name: 'D', parentTopicId: c }).expect(422))).toMatchObject({ code: 'TOPIC_DEPTH_EXCEEDED', status: 422 });
+      for (const parentTopicId of [UNKNOWN, old, foreign]) {
+        expect(w.problem(await add(admin, w.productA, { name: 'Hijo', parentTopicId }).expect(422)).code).toBe('TOPIC_PARENT_NOT_AVAILABLE');
+      }
+      expect(w.problem(await add(admin, w.productA, { name: 'Hijo', parentTopicId: 'Aplicación Mobile' }).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(await topicCount()).toBe(topics);
+    });
+
+    it('moves a topic with its subtree: 204, ids and depths follow, audited with both parents; the same parent writes nothing', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const [mobile, web] = [await create(admin, 'Aplicación Mobile'), await create(admin, 'Portal Web')];
+      const login = await create(admin, 'Problema de Login', w.productA, mobile);
+      const android = await create(admin, 'Android', w.productA, login);
+      await move(admin, login, { parentTopicId: web }).expect(204);
+      const depths = ((await list(admin, w.productA).expect(200)).body as Page).items.map((t) => [t.id, t.parentTopicId, t.depth]);
+      expect(depths).toEqual(expect.arrayContaining([[login, web, 2], [android, login, 3]]));
+      await w.dispatcher.drain();
+      expect((await auditOf(login)).filter((e) => e.eventType === 'products.topic-moved').map((e) => e.facts)).toEqual([
+        { productId: w.productA, topicId: login, fromParentTopicId: mobile, toParentTopicId: web },
+      ]);
+      const outbox = await w.count('outbox');
+      await move(admin, login, { parentTopicId: web }).expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+      await move(admin, login.toUpperCase(), { parentTopicId: null }).expect(204);
+      expect((await storedTopic(login))?.['parentTopicId']).toBeNull();
+    });
+
+    it('refuses a move that makes a cycle (422 TOPIC_MOVE_CYCLE), goes deeper than three levels (422 TOPIC_DEPTH_EXCEEDED) or has no parent in the body (422 VALIDATION_FAILED)', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const mobile = await create(admin, 'Aplicación Mobile');
+      const login = await create(admin, 'Problema de Login', w.productA, mobile);
+      await create(admin, 'Android', w.productA, login);
+      const help = await create(admin, 'Ayuda', w.productA, await create(admin, 'Portal Web'));
+      expect(w.problem(await move(admin, mobile, { parentTopicId: login }).expect(422)).code).toBe('TOPIC_MOVE_CYCLE');
+      expect(w.problem(await move(admin, login, { parentTopicId: help }).expect(422)).code).toBe('TOPIC_DEPTH_EXCEEDED');
+      expect(w.problem(await move(admin, login, {}).expect(422)).code).toBe('VALIDATION_FAILED');
+      expect(w.problem(await move(admin, UNKNOWN, { parentTopicId: null }).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+      expect((await storedTopic(login))?.['parentTopicId']).toEqual(toBinary(mobile));
+    });
+
+    it('refuses to archive a topic with active children (409 TOPIC_HAS_ACTIVE_CHILDREN), and restores only under an active parent (409 TOPIC_PARENT_ARCHIVED)', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const mobile = await create(admin, 'Aplicación Mobile');
+      const login = await create(admin, 'Problema de Login', w.productA, mobile);
+      expect(w.problem(await archive(admin, mobile).expect(409))).toMatchObject({ code: 'TOPIC_HAS_ACTIVE_CHILDREN', status: 409 });
+      await archive(admin, login).expect(204);
+      await archive(admin, mobile).expect(204);
+      expect(w.problem(await restore(admin, login).expect(409)).code).toBe('TOPIC_PARENT_ARCHIVED');
+      await restore(admin, mobile).expect(204);
+      await restore(admin, login).expect(204);
+      expect(await storedTopic(login)).toMatchObject({ archived: false });
+      await w.dispatcher.drain();
+      expect((await auditOf(login)).filter((e) => e.eventType === 'products.topic-restored').map((e) => e.facts)).toEqual([{ productId: w.productA, topicId: login }]);
+      const outbox = await w.count('outbox');
+      await restore(admin, login).expect(204);
+      expect(await w.count('outbox')).toBe(outbox);
+    });
+
+    it('answers 409 TOPIC_NAME_TAKEN when an active sibling took the name of an archived topic, and 404 for an unknown one', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const old = await create(admin, 'Acceso');
+      await archive(admin, old).expect(204);
+      await create(admin, 'acceso');
+      expect(w.problem(await restore(admin, old).expect(409)).code).toBe('TOPIC_NAME_TAKEN');
+      expect(w.problem(await restore(admin, UNKNOWN).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+    });
+  });
+
   describe('the topics of another product and the credentials', () => {
     it('refuses everybody who is not a PRODUCT_ADMIN of the product of the topic (403), the platform admin without a membership included, changing nothing', async () => {
       const id = await create(await world.productAdminOf(w.productA), 'Facturación');
       for (const who of await world.notAdminsOfA()) {
         expect(w.problem(await rename(who, id, { name: 'Otro' }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect(w.problem(await archive(who, id).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect(w.problem(await move(who, id, { parentTopicId: null }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect(w.problem(await restore(who, id).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
       }
       expect(await storedTopic(id)).toMatchObject({ name: 'Facturación', archived: false });
     });
@@ -271,6 +374,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       await archive(w.service(w.serviceKeyA), id).expect(401);
       await w.http.put(`/v1/topics/${id}/name`).send({ name: 'Otro' }).expect(401);
       await w.http.post(`/v1/topics/${id}/archive`).expect(401);
+      await w.http.post(`/v1/topics/${id}/restore`).expect(401);
+      await w.http.put(`/v1/topics/${id}/parent`).send({ parentTopicId: null }).expect(401);
     });
   });
 });

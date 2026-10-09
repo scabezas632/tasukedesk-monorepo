@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { addTopicRequestSchema, listTopicsQuerySchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema } from '@tasuke/contracts';
-import type { AddTopicRequest, ListTopicsQuery, RenameTopicRequest, TopicCreated, TopicList } from '@tasuke/contracts';
+import { addTopicRequestSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema } from '@tasuke/contracts';
+import type { AddTopicRequest, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, TopicCreated, TopicList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -11,7 +11,9 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AddTopic } from '../../application/add-topic.js';
 import { ArchiveTopic } from '../../application/archive-topic.js';
 import { ListTopics } from '../../application/list-topics.js';
+import { MoveTopic } from '../../application/move-topic.js';
 import { RenameTopic } from '../../application/rename-topic.js';
+import { RestoreTopic } from '../../application/restore-topic.js';
 import { productPath } from './products.controller.js';
 import type { ProductPath } from './products.controller.js';
 
@@ -32,15 +34,18 @@ export class TopicsController {
     private readonly listTopics: ListTopics,
     private readonly renameTopic: RenameTopic,
     private readonly archiveTopic: ArchiveTopic,
+    private readonly moveTopic: MoveTopic,
+    private readonly restoreTopic: RestoreTopic,
   ) {}
 
-  /** ADR-0020, ADR-0042: a PRODUCT_ADMIN adds a topic to the tree of the product. 409 `TOPIC_NAME_TAKEN` when an active sibling already has the name (compared without regard to letter case). */
+  /** ADR-0020, ADR-0042: a PRODUCT_ADMIN adds a topic to the tree of the product, under `parentTopicId` or as a root. 409 `TOPIC_NAME_TAKEN` when an active sibling already
+   * has the name (compared without regard to letter case); 422 `TOPIC_PARENT_NOT_AVAILABLE` or `TOPIC_DEPTH_EXCEEDED` (a fourth level). */
   @Post('products/:productId/topics')
   @UseGuards(AgentAuthGuard)
   @ApiOk(topicCreatedSchema, { status: 201, description: 'The topic was added' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async add(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: addTopicRequestSchema }) body: AddTopicRequest, @CurrentActor() actor: AgentActorRef): Promise<TopicCreated> {
-    const { topicId } = orProblem(await this.addTopic.execute({ actor, productId: path.productId, name: body.name }));
+    const { topicId } = orProblem(await this.addTopic.execute({ actor, productId: path.productId, name: body.name, parentTopicId: body.parentTopicId ?? null }));
     return { id: topicId };
   }
 
@@ -70,12 +75,36 @@ export class TopicsController {
     orProblem(await this.renameTopic.execute({ actor, topicId: path.topicId, name: body.name }));
   }
 
-  /** ADR-0020: a PRODUCT_ADMIN of the product of the topic archives it; topics are never deleted (tickets keep pointing at them) and archiving is idempotent (204, nothing written). */
+  /**
+   * ADR-0020: a PRODUCT_ADMIN of the product of the topic archives it; topics are never deleted (tickets keep pointing at them) and archiving is idempotent (204, nothing
+   * written). 409 `TOPIC_HAS_ACTIVE_CHILDREN` (ADR-0042): its active children are archived or moved first.
+   */
   @Post('topics/:topicId/archive')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The topic is archived' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async archive(@Param({ schema: topicPath }) path: TopicPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.archiveTopic.execute({ actor, topicId: path.topicId }));
+  }
+
+  /**
+   * ADR-0042: a PRODUCT_ADMIN of the product of the topic moves it, with its subtree, under `parentTopicId` (`null`: a root); ids never change, so tickets keep their topic.
+   * The same parent writes nothing. 422 `TOPIC_MOVE_CYCLE`, `TOPIC_DEPTH_EXCEEDED` or `TOPIC_PARENT_NOT_AVAILABLE`; 409 `TOPIC_NAME_TAKEN` or `TOPIC_ARCHIVED`.
+   */
+  @Put('topics/:topicId/parent')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The topic hangs from that parent' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async move(@Param({ schema: topicPath }) path: TopicPath, @Body({ schema: moveTopicRequestSchema }) body: MoveTopicRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.moveTopic.execute({ actor, topicId: path.topicId, parentTopicId: body.parentTopicId }));
+  }
+
+  /** ADR-0042: a PRODUCT_ADMIN of the product of the topic restores an archived topic; idempotent. 409 `TOPIC_PARENT_ARCHIVED` (its parent is archived) or `TOPIC_NAME_TAKEN`. */
+  @Post('topics/:topicId/restore')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The topic is active' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async restore(@Param({ schema: topicPath }) path: TopicPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.restoreTopic.execute({ actor, topicId: path.topicId }));
   }
 }

@@ -10,6 +10,7 @@ import { AddStatus } from './application/add-status.js';
 import { AddTopic } from './application/add-topic.js';
 import { ArchiveStatus } from './application/archive-status.js';
 import { ArchiveTopic } from './application/archive-topic.js';
+import { MoveTopic } from './application/move-topic.js';
 import { ConfigureCustomerIdentity } from './application/configure-customer-identity.js';
 import { GetStatusCatalog } from './application/get-status-catalog.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
@@ -17,6 +18,7 @@ import { ProductMemberReadPolicy } from './application/product-member-read.polic
 import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
 import { RenameStatus } from './application/rename-status.js';
 import { RenameTopic } from './application/rename-topic.js';
+import { RestoreTopic } from './application/restore-topic.js';
 import { SetDefaultNewStatus } from './application/set-default-new-status.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
@@ -99,7 +101,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureCustomerIdentity(products, policy, uow, contexts),
     inject: [PRODUCT_REPOSITORY, ...COMMON],
   },
-  ...[RenameTopic, ArchiveTopic].map((useCase) => ({
+  ...[RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic].map((useCase) => ({
     provide: useCase,
     useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),
     inject: [TOPIC_TREE_REPOSITORY, ...COMMON],
@@ -108,7 +110,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, ConfigureCustomerIdentity,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity,
   GetStatusCatalog,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY,
 ];

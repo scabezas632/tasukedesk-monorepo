@@ -17,6 +17,8 @@ export interface AddTopicCommand {
   readonly actor: ActorRef;
   readonly productId: string;
   readonly name: string;
+  /** The topic it hangs from, as the caller typed it; absent or `null` for a root topic (ADR-0042). */
+  readonly parentTopicId?: string | null;
   readonly correlationId?: string;
 }
 
@@ -40,6 +42,8 @@ export class AddTopic {
     // Ids are canonical (lower case) text everywhere inside: another spelling of the same id is the same product, and a
     // value that is not an id never reaches the policy's comparison or the store (which would throw on it).
     const productId = canonicalUuid(command.productId) ?? command.productId;
+    // A parent that is not an id is no topic of the tree: the tree answers "not available" without the store ever seeing it.
+    const parentTopicId = command.parentTopicId === undefined || command.parentTopicId === null ? null : (canonicalUuid(command.parentTopicId) ?? command.parentTopicId);
     const allowed = this.policy.check(command.actor, productId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
@@ -50,7 +54,7 @@ export class AddTopic {
       const planted = found.isSome() ? Ok(found.unwrap()) : TopicTree.plant(productId);
       if (planted.isErr()) return planted;
       const tree = planted.unwrap();
-      const added = tree.addTopic({ name: command.name, parentTopicId: null }, ctx);
+      const added = tree.addTopic({ name: command.name, parentTopicId }, ctx);
       if (added.isErr()) return added;
       const saved = await this.trees.save(tree);
       if (saved.isErr()) return saved;

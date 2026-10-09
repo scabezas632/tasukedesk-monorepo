@@ -10,12 +10,24 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Err } from '../../../shared/kernel/result.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
-import { InvalidTopicDataError, TopicArchivedError, TopicHasActiveChildrenError, TopicNameTakenError, TopicNotFoundError } from '../../domain/topic.errors.js';
+import {
+  InvalidTopicDataError,
+  TopicArchivedError,
+  TopicDepthExceededError,
+  TopicHasActiveChildrenError,
+  TopicMoveCycleError,
+  TopicNameTakenError,
+  TopicNotFoundError,
+  TopicParentArchivedError,
+  TopicParentNotAvailableError,
+} from '../../domain/topic.errors.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { AddTopic } from '../add-topic.js';
 import { ArchiveTopic } from '../archive-topic.js';
+import { MoveTopic } from '../move-topic.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { RenameTopic } from '../rename-topic.js';
+import { RestoreTopic } from '../restore-topic.js';
 
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
@@ -30,6 +42,8 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
   let add: AddTopic;
   let rename: RenameTopic;
   let archive: ArchiveTopic;
+  let move: MoveTopic;
+  let restore: RestoreTopic;
   let productId: string;
   let admin: ActorRef;
   const events = () => topics.outbox.map((e) => e.type);
@@ -47,6 +61,8 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
     add = new AddTopic(products, topics, policy, uow, contexts);
     rename = new RenameTopic(topics, policy, uow, contexts);
     archive = new ArchiveTopic(topics, policy, uow, contexts);
+    move = new MoveTopic(topics, policy, uow, contexts);
+    restore = new RestoreTopic(topics, policy, uow, contexts);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
@@ -153,6 +169,123 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
     });
   });
 
+  describe('AddTopic under a parent (ADR-0042: a tree of up to three levels)', () => {
+    it('adds a child under an active topic of the product, recording its parent', async () => {
+      const parent = expectOk(await add.execute({ actor: admin, productId, name: 'Aplicación Mobile' })).topicId;
+      topics.outbox.length = 0;
+      const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Problema de Login', parentTopicId: parent }));
+      expect(await stored(topicId)).toMatchObject({ parentTopicId: parent, name: 'Problema de Login' });
+      expect(topics.outbox.map((e) => e.payload)).toEqual([{ productId, topicId, parentTopicId: parent }]);
+    });
+
+    it('takes the id of the parent in any letter case', async () => {
+      const parent = '00000000-0000-7000-8000-0000000000ab';
+      expectOk(await topics.save(TopicTree.fromSnapshot({ id: productId, version: 0, topics: [{ id: parent, parentTopicId: null, name: 'Raíz', archived: false }] })));
+      const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Hijo', parentTopicId: parent.toUpperCase() }));
+      expect((await stored(topicId))?.parentTopicId).toBe(parent);
+    });
+
+    it('rejects a parent that is unknown, of another product, archived or not an id, and a fourth level, writing nothing', async () => {
+      const other = Product.fromSnapshot({ id: OTHER_PRODUCT, version: 0, name: 'Other', prefix: 'OTH', active: true, customerIdentity: null });
+      expectOk(await products.save(other));
+      const foreign = expectOk(await add.execute({ actor: adminOf(other.id), productId: other.id, name: 'Ajeno' })).topicId;
+      const a = expectOk(await add.execute({ actor: admin, productId, name: 'A' })).topicId;
+      const b = expectOk(await add.execute({ actor: admin, productId, name: 'B', parentTopicId: a })).topicId;
+      const c = expectOk(await add.execute({ actor: admin, productId, name: 'C', parentTopicId: b })).topicId;
+      const old = expectOk(await add.execute({ actor: admin, productId, name: 'Viejo' })).topicId;
+      expectOk(await archive.execute({ actor: admin, topicId: old }));
+      topics.outbox.length = 0;
+      for (const parentTopicId of [GHOST, foreign, old, 'not-a-uuid']) {
+        expectErr(await add.execute({ actor: admin, productId, name: 'Hijo', parentTopicId }), TopicParentNotAvailableError);
+      }
+      expectErr(await add.execute({ actor: admin, productId, name: 'D', parentTopicId: c }), TopicDepthExceededError);
+      expect(events()).toEqual([]);
+    });
+
+    it('rejects any parent for a product that has no topic yet', async () => {
+      expectErr(await add.execute({ actor: admin, productId, name: 'Hijo', parentTopicId: GHOST }), TopicParentNotAvailableError);
+      expect((await topics.findByProduct(productId)).isNone()).toBe(true);
+    });
+  });
+
+  describe('MoveTopic (its subtree moves with it; ids never change)', () => {
+    const chain = async () => {
+      const mobile = expectOk(await add.execute({ actor: admin, productId, name: 'Aplicación Mobile' })).topicId;
+      const login = expectOk(await add.execute({ actor: admin, productId, name: 'Problema de Login', parentTopicId: mobile })).topicId;
+      const web = expectOk(await add.execute({ actor: admin, productId, name: 'Portal Web' })).topicId;
+      topics.outbox.length = 0;
+      return { mobile, login, web };
+    };
+
+    it('moves a topic under another parent, and to the root, recording both parents', async () => {
+      const { mobile, login, web } = await chain();
+      expectOk(await move.execute({ actor: admin, topicId: login, parentTopicId: web, correlationId: 'corr-2' }));
+      expect((await stored(login))?.parentTopicId).toBe(web);
+      expectOk(await move.execute({ actor: admin, topicId: login.toUpperCase(), parentTopicId: null }));
+      expect((await stored(login))?.parentTopicId).toBeNull();
+      expect(topics.outbox.map((e) => [e.type, e.correlationId, e.payload])).toEqual([
+        ['products.topic-moved', 'corr-2', { productId, topicId: login, fromParentTopicId: mobile, toParentTopicId: web }],
+        ['products.topic-moved', expect.any(String), { productId, topicId: login, fromParentTopicId: web, toParentTopicId: null }],
+      ]);
+    });
+
+    it('writes nothing for the parent it already has', async () => {
+      const { mobile, login } = await chain();
+      expectOk(await move.execute({ actor: admin, topicId: login, parentTopicId: mobile.toUpperCase() }));
+      expect(events()).toEqual([]);
+    });
+
+    it('rejects a cycle, a parent that is not available, an unknown topic and a name taken among the new siblings, writing nothing', async () => {
+      const { mobile, login, web } = await chain();
+      expectOk(await add.execute({ actor: admin, productId, name: 'problema de login', parentTopicId: web }));
+      topics.outbox.length = 0;
+      expectErr(await move.execute({ actor: admin, topicId: mobile, parentTopicId: login }), TopicMoveCycleError);
+      expectErr(await move.execute({ actor: admin, topicId: login, parentTopicId: GHOST }), TopicParentNotAvailableError);
+      expectErr(await move.execute({ actor: admin, topicId: login, parentTopicId: 'not-a-uuid' }), TopicParentNotAvailableError);
+      expectErr(await move.execute({ actor: admin, topicId: GHOST, parentTopicId: null }), TopicNotFoundError);
+      expectErr(await move.execute({ actor: admin, topicId: 'not-a-uuid', parentTopicId: null }), TopicNotFoundError);
+      expectErr(await move.execute({ actor: admin, topicId: login, parentTopicId: web }), TopicNameTakenError);
+      expect(events()).toEqual([]);
+    });
+
+    it('rejects a parent of another product: a tree holds the topics of one product only', async () => {
+      const { login } = await chain();
+      const other = Product.fromSnapshot({ id: OTHER_PRODUCT, version: 0, name: 'Other', prefix: 'OTH', active: true, customerIdentity: null });
+      expectOk(await products.save(other));
+      const foreign = expectOk(await add.execute({ actor: adminOf(other.id), productId: other.id, name: 'Ajeno' })).topicId;
+      expectErr(await move.execute({ actor: admin, topicId: login, parentTopicId: foreign }), TopicParentNotAvailableError);
+    });
+  });
+
+  describe('archive and restore across the tree (ADR-0042)', () => {
+    it('refuses to archive a topic with active children, and restores a topic only under an active parent', async () => {
+      const parent = expectOk(await add.execute({ actor: admin, productId, name: 'Aplicación Mobile' })).topicId;
+      const child = expectOk(await add.execute({ actor: admin, productId, name: 'Problema de Login', parentTopicId: parent })).topicId;
+      topics.outbox.length = 0;
+      expectErr(await archive.execute({ actor: admin, topicId: parent }), TopicHasActiveChildrenError);
+      expect(events()).toEqual([]);
+      expectOk(await archive.execute({ actor: admin, topicId: child }));
+      expectOk(await archive.execute({ actor: admin, topicId: parent }));
+      expectErr(await restore.execute({ actor: admin, topicId: child }), TopicParentArchivedError);
+      expectOk(await restore.execute({ actor: admin, topicId: parent.toUpperCase() }));
+      expectOk(await restore.execute({ actor: admin, topicId: child }));
+      expect(events()).toEqual(['products.topic-archived', 'products.topic-archived', 'products.topic-restored', 'products.topic-restored']);
+    });
+
+    it('restores idempotently, and rejects an unknown topic and a name an active sibling took meanwhile', async () => {
+      const old = expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' })).topicId;
+      expectOk(await archive.execute({ actor: admin, topicId: old }));
+      expectOk(await add.execute({ actor: admin, productId, name: 'ACCESO' }));
+      topics.outbox.length = 0;
+      expectErr(await restore.execute({ actor: admin, topicId: old }), TopicNameTakenError);
+      expectErr(await restore.execute({ actor: admin, topicId: GHOST }), TopicNotFoundError);
+      const active = expectOk(await add.execute({ actor: admin, productId, name: 'Otro' })).topicId;
+      topics.outbox.length = 0;
+      expectOk(await restore.execute({ actor: admin, topicId: active }));
+      expect(events()).toEqual([]);
+    });
+  });
+
   // ADR-0017: only the PRODUCT_ADMIN of THAT product (taken from the topic itself for rename and archive).
   describe('authorization', () => {
     it.each([
@@ -168,6 +301,8 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
       expectErr(await add.execute({ actor, productId, name: 'Otro' }), ProductAdministrationNotAllowedError);
       expectErr(await rename.execute({ actor, topicId, name: 'Otro' }), ProductAdministrationNotAllowedError);
       expectErr(await archive.execute({ actor, topicId }), ProductAdministrationNotAllowedError);
+      expectErr(await move.execute({ actor, topicId, parentTopicId: null }), ProductAdministrationNotAllowedError);
+      expectErr(await restore.execute({ actor, topicId }), ProductAdministrationNotAllowedError);
       expect(events()).toEqual([]);
       expect(await stored(topicId)).toMatchObject({ name: 'Acceso', archived: false });
     });

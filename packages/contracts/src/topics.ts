@@ -25,8 +25,11 @@ export type ListTopicsQuery = z.infer<typeof listTopicsQuerySchema>;
 export const topicListSchema = z.object({ items: z.array(topicSchema), nextCursor: z.string().nullable() }).meta({ id: 'TopicList' });
 export type TopicList = z.infer<typeof topicListSchema>;
 
-/** `POST /v1/products/:productId/topics` (ADR-0017, ADR-0020): a PRODUCT_ADMIN adds a topic to the tree of the product (ADR-0042). STRICT: the product is the path's. */
-export const addTopicRequestSchema = z.strictObject({ name: topicName }).meta({ id: 'AddTopicRequest' });
+/**
+ * `POST /v1/products/:productId/topics` (ADR-0017, ADR-0020, ADR-0042): a PRODUCT_ADMIN adds a topic to the tree of the product, under `parentTopicId` (absent or `null`: a
+ * root). STRICT: the product is the path's.
+ */
+export const addTopicRequestSchema = z.strictObject({ name: topicName, parentTopicId: id.nullable().optional() }).meta({ id: 'AddTopicRequest' });
 export type AddTopicRequest = z.infer<typeof addTopicRequestSchema>;
 
 /** What adding a topic answers: its id. */
@@ -36,3 +39,7 @@ export type TopicCreated = z.infer<typeof topicCreatedSchema>;
 /** `PUT /v1/topics/:topicId/name` (ADR-0017): tickets keep pointing at the same topic id. STRICT. */
 export const renameTopicRequestSchema = z.strictObject({ name: topicName }).meta({ id: 'RenameTopicRequest' });
 export type RenameTopicRequest = z.infer<typeof renameTopicRequestSchema>;
+
+/** `PUT /v1/topics/:topicId/parent` (ADR-0042): the topic and its subtree move under `parentTopicId`, or to the root with `null`; tickets keep the same topic ids. STRICT. */
+export const moveTopicRequestSchema = z.strictObject({ parentTopicId: id.nullable() }).meta({ id: 'MoveTopicRequest' });
+export type MoveTopicRequest = z.infer<typeof moveTopicRequestSchema>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { addTopicRequestSchema, listTopicsQuerySchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
+import { addTopicRequestSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -77,5 +77,26 @@ describe('addTopicRequestSchema and renameTopicRequestSchema (POST /v1/products/
   it('declare named component ids for OpenAPI generation', () => {
     expect(z.globalRegistry.get(addTopicRequestSchema)?.id).toBe('AddTopicRequest');
     expect(z.globalRegistry.get(renameTopicRequestSchema)?.id).toBe('RenameTopicRequest');
+  });
+});
+
+describe('the parent of a topic (ADR-0042): adding under a parent and moving', () => {
+  it('adds a root topic without a parent, or with a null one, and a child with the id of its parent', () => {
+    expect(addTopicRequestSchema.parse({ name: 'Acceso' })).toEqual({ name: 'Acceso' });
+    expect(addTopicRequestSchema.parse({ name: 'Acceso', parentTopicId: null })).toEqual({ name: 'Acceso', parentTopicId: null });
+    expect(addTopicRequestSchema.parse({ name: 'Acceso', parentTopicId: PARENT })).toEqual({ name: 'Acceso', parentTopicId: PARENT });
+  });
+
+  it('moves a topic under a parent, or to the root with null; the parent is required', () => {
+    expect(moveTopicRequestSchema.parse({ parentTopicId: PARENT })).toEqual({ parentTopicId: PARENT });
+    expect(moveTopicRequestSchema.parse({ parentTopicId: null })).toEqual({ parentTopicId: null });
+    for (const request of [{}, { parentTopicId: 'Aplicación Mobile' }, { parentTopicId: PARENT, name: 'Acceso' }]) {
+      expect(moveTopicRequestSchema.safeParse(request).success, JSON.stringify(request)).toBe(false);
+    }
+    expect(addTopicRequestSchema.safeParse({ name: 'Acceso', parentTopicId: 'Aplicación Mobile' }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(moveTopicRequestSchema)?.id).toBe('MoveTopicRequest');
   });
 });
