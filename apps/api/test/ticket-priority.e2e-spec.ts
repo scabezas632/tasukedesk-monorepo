@@ -3,6 +3,7 @@ import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 interface Row {
   id: string;
@@ -108,7 +109,7 @@ describe('tickets through the app: changing the priority', () => {
 
   it('answers 409 TICKET_NOT_MODIFIABLE for a discarded ticket, as for its subject', async () => {
     const ticketId = await open();
-    const ada: ActorRef = { type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
+    const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
     await w.app.get(DiscardTicket).execute({ actor: ada, ticketId, reason: 'SPAM' });
     expect(w.problem(await setPriority(w.agent(w.ada), ticketId, { priority: 'HIGH' }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
   });

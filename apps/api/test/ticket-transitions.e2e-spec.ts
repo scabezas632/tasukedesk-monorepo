@@ -9,6 +9,7 @@ import { InvalidTransitionError, TicketNotModifiableError, TransitionNotAllowedE
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 import { expectErr, expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * Moving a ticket along its workflow through the real wiring (docs/04, ADR-0027): the products context answers the edges of the
@@ -20,6 +21,7 @@ describe('tickets through the app: transitions', () => {
   const openTicket = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
   const agentOf = async (agentId: string, role: 'AGENT' | 'SUPERVISOR', teamIds?: readonly string[]): Promise<ActorRef> => ({
     type: 'AGENT',
+    tenantId: TEST_TENANT_ID,
     agentId,
     platformAdmin: false,
     memberships: [{ productId: w.productA, role }],

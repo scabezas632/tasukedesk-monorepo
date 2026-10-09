@@ -17,9 +17,10 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectErr, expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
-const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 
@@ -61,7 +62,7 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
           firstMessageId: ids.next(),
           firstMessageBody: 'My invoice is wrong',
         },
-        { actor: { type: 'SYSTEM', reason: 'test' }, now: new Date(), correlationId: 'c', causationId: 'c', nextId: () => ids.next() },
+        { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' }, now: new Date(), correlationId: 'c', causationId: 'c', nextId: () => ids.next() },
       ),
     );
     expectOk(await testApp.get<TicketRepository>(TICKET_REPOSITORY).save(ticket));

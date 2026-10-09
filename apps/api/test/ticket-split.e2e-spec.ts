@@ -5,6 +5,7 @@ import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * Splitting a message into a new ticket through the real app (ADR-0035 section 5): who may, what it makes, that it is idempotent, and what the events and the
@@ -23,7 +24,7 @@ describe('tickets through the app: POST /v1/tickets/:id/messages/:messageId/spli
     return { ticketId, question: fromBinary(question?.['_id'] as never), note, second };
   };
   const split = (ticketId: string, messageId: string, who: Record<string, string>) => w.as(w.http.post(`/v1/tickets/${ticketId}/messages/${messageId}/split`), who);
-  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
 
   it('makes a ticket of the message: 201 with its id and number; the origin names the ticket and the message, the owner is the current help desk and the body is copied', async () => {
     const { ticketId, second } = await thread();

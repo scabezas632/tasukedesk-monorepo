@@ -15,6 +15,7 @@ import { TransitionTicket } from '../src/ticketing/application/transition-ticket
 import { TicketDiscardNotAllowedError, TicketNotRestorableError } from '../src/ticketing/domain/ticketing.errors.js';
 import { adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 import { expectErr, expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * Discarding a ticket and restoring it through the real wiring (ADR-0024): the roles, the 30 days, what the agent and the customer see, the
@@ -24,9 +25,9 @@ describe('tickets through the app: discard and restore', () => {
   const w = ticketingWorld();
 
   const openTicket = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
-  const ada = async (): Promise<ActorRef> => ({ type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+  const ada = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
   // The ids of the world are made for every test, so an actor is built when it is used.
-  const sam = (): ActorRef => ({ type: 'AGENT', agentId: w.sam, platformAdmin: false, memberships: [{ productId: w.productA, role: 'SUPERVISOR' }], teamIds: [] });
+  const sam = (): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.sam, platformAdmin: false, memberships: [{ productId: w.productA, role: 'SUPERVISOR' }], teamIds: [] });
   const discard = async (actor: ActorRef, ticketId: string, reason = 'SPAM') => w.app.get(DiscardTicket).execute({ actor, ticketId, reason });
   const restore = async (actor: ActorRef, ticketId: string) => w.app.get(RestoreDiscardedTicket).execute({ actor, ticketId });
   const agentView = async (ticketId: string) => (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as Record<string, unknown>;

@@ -7,6 +7,7 @@ import type { TicketPriority } from '../src/ticketing/domain/ticket-vocabulary.j
 import { expectOk } from './support/result.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 interface Row {
   id: string;
@@ -55,7 +56,7 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
     }
     throw new Error('the list never ends');
   };
-  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
 
   /** Five tickets, oldest first: LOW, URGENT, HIGH, NORMAL, URGENT. */
   const five = async (): Promise<[string, string, string, string, string]> => {
