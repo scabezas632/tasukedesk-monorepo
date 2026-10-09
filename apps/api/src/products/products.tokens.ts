@@ -12,8 +12,8 @@ export const STATUS_CATALOG_MODEL = Symbol('StatusCatalogModel');
 export const STATUS_CATALOG_REPOSITORY = Symbol('StatusCatalogRepository');
 export const WORKFLOW_MODEL = Symbol('WorkflowModel');
 export const WORKFLOW_REPOSITORY = Symbol('WorkflowRepository');
-export const TOPIC_MODEL = Symbol('TopicModel');
-export const TOPIC_REPOSITORY = Symbol('TopicRepository');
+export const TOPIC_TREE_MODEL = Symbol('TopicTreeModel');
+export const TOPIC_TREE_REPOSITORY = Symbol('TopicTreeRepository');
 /** `AgentProductAccessQuery`: implemented by the identity context (its `AgentStoreModule` provides it). */
 export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
 /** `TeamTicketOwnershipReader`: implemented by the ticketing context (`TicketTeamOwnershipReader`, from its `TicketStoreModule`). */

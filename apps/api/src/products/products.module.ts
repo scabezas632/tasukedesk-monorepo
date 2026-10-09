@@ -61,10 +61,10 @@ import {
   TICKET_TEAM_DIRECTORY,
   TICKET_WORKFLOW_DIRECTORY,
   TICKET_TOPIC_DIRECTORY,
-  TOPIC_REPOSITORY,
+  TOPIC_TREE_REPOSITORY,
   WORKFLOW_REPOSITORY,
 } from './products.tokens.js';
-import type { TopicRepository } from './domain/topic.repository.js';
+import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 
 /** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -175,7 +175,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
         new ProductsIntakeDirectory(readiness, products, catalogs, workflows),
       inject: [ProductReadiness, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY],
     },
-    { provide: TICKET_TOPIC_DIRECTORY, useFactory: (topics: TopicRepository) => new ProductsTopicDirectory(topics), inject: [TOPIC_REPOSITORY] },
+    { provide: TICKET_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
     { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     {

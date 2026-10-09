@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryTopicReader } from '../../../../test/in-memory/in-memory-topic.reader.js';
-import { InMemoryTopicRepository } from '../../../../test/in-memory/in-memory-topic.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { encodeIdCursor } from '../../../shared/application/page-query.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
-import { Topic } from '../../domain/topic.js';
+import { TopicTree } from '../../domain/topic-tree.js';
 import { ListTopics } from '../list-topics.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 
@@ -29,22 +29,24 @@ const adminOfProduct = agentWith([PRODUCT, 'PRODUCT_ADMIN']);
  * platform mark does not run a product it has no membership in. The policy answers before the store is asked.
  */
 describe('reading the topics: ListTopics', () => {
-  let repository: InMemoryTopicRepository;
+  let repository: InMemoryTopicTreeRepository;
   let reader: InMemoryTopicReader;
   let list: ListTopics;
   let ctx: ReturnType<DefaultDomainContextFactory['create']>;
 
   beforeEach(() => {
-    repository = new InMemoryTopicRepository();
+    repository = new InMemoryTopicTreeRepository();
     reader = new InMemoryTopicReader(repository);
     list = new ListTopics(reader, new ProductMemberReadPolicy());
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   });
-  const seed = async (name: string, productId = PRODUCT, archived = false): Promise<string> => {
-    const topic = expectOk(Topic.create({ productId, name }, ctx));
-    if (archived) expectOk(topic.archive(ctx));
-    expectOk(await repository.save(topic));
-    return topic.id;
+  const seed = async (name: string, productId = PRODUCT, archived = false, parentTopicId: string | null = null): Promise<string> => {
+    const found = await repository.findByProduct(productId);
+    const tree = found.isSome() ? found.unwrap() : expectOk(TopicTree.plant(productId));
+    const id = expectOk(tree.addTopic({ name, parentTopicId }, ctx));
+    if (archived) expectOk(tree.archiveTopic(id, ctx));
+    expectOk(await repository.save(tree));
+    return id;
   };
 
   it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR']])('answers the topics, archived ones included, to %s of the product (ADR-0038)', async (_, role) => {
@@ -83,12 +85,12 @@ describe('reading the topics: ListTopics', () => {
     expect(expectOk(await list.execute({ actor: adminOfProduct, productId: PRODUCT }))).toEqual({ items: [], nextCursor: null });
   });
 
-  it('tells what a topic is: its name and whether it is archived, archived ones included', async () => {
+  it('tells what a topic is: its name, its parent, its depth and whether it is archived, archived ones included (ADR-0042)', async () => {
     const active = await seed('Facturación');
-    const archived = await seed('Acceso', PRODUCT, true);
+    const archived = await seed('Acceso', PRODUCT, true, active);
     expect(expectOk(await list.execute({ actor: adminOfProduct, productId: PRODUCT })).items).toEqual([
-      { id: archived, productId: PRODUCT, name: 'Acceso', archived: true },
-      { id: active, productId: PRODUCT, name: 'Facturación', archived: false },
+      { id: archived, productId: PRODUCT, parentTopicId: active, depth: 2, name: 'Acceso', archived: true },
+      { id: active, productId: PRODUCT, parentTopicId: null, depth: 1, name: 'Facturación', archived: false },
     ]);
   });
 

@@ -8,9 +8,9 @@ import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
-import type { InvalidTopicDataError, TopicNameTakenError } from '../domain/topic.errors.js';
-import { Topic } from '../domain/topic.js';
-import type { TopicRepository } from '../domain/topic.repository.js';
+import type { InvalidTopicDataError, TopicDepthExceededError, TopicNameTakenError, TopicParentNotAvailableError } from '../domain/topic.errors.js';
+import { TopicTree } from '../domain/topic-tree.js';
+import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
 
 export interface AddTopicCommand {
@@ -20,16 +20,17 @@ export interface AddTopicCommand {
   readonly correlationId?: string;
 }
 
-export type AddTopicError = ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidTopicDataError | TopicNameTakenError | ConcurrencyError;
+export type AddTopicError =
+  | ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidTopicDataError | TopicParentNotAvailableError | TopicDepthExceededError | TopicNameTakenError | ConcurrencyError;
 
 /**
- * ADR-0017: PRODUCT_ADMIN of the product adds a topic to its flat list (ADR-0020). Two active topics of a product never
- * share a name: the fast path is the repository's answer, and its unique index decides under a race.
+ * ADR-0017: PRODUCT_ADMIN of the product adds a topic to its tree (ADR-0020, ADR-0042). The first topic of a product plants its tree. The rules across topics
+ * (a name unique among active siblings) are the tree's, and its version decides under a race.
  */
 export class AddTopic {
   constructor(
     private readonly products: ProductRepository,
-    private readonly topics: TopicRepository,
+    private readonly trees: TopicTreeRepository,
     private readonly policy: ProductConfigurationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -45,12 +46,15 @@ export class AddTopic {
     // The driver re-runs the callback after a transient error: the aggregate (id, state, pending events) is built per attempt.
     return this.unitOfWork.run(async (): Promise<Result<{ topicId: string }, AddTopicError>> => {
       if (!isCanonicalUuid(productId) || (await this.products.findById(productId)).isNone()) return Err(new ProductNotFoundError(productId));
-      const created = Topic.create({ productId, name: command.name }, ctx);
-      if (created.isErr()) return created;
-      const topic = created.unwrap();
-      const saved = await this.topics.save(topic);
+      const found = await this.trees.findByProduct(productId);
+      const planted = found.isSome() ? Ok(found.unwrap()) : TopicTree.plant(productId);
+      if (planted.isErr()) return planted;
+      const tree = planted.unwrap();
+      const added = tree.addTopic({ name: command.name, parentTopicId: null }, ctx);
+      if (added.isErr()) return added;
+      const saved = await this.trees.save(tree);
       if (saved.isErr()) return saved;
-      return Ok({ topicId: topic.id });
+      return Ok({ topicId: added.unwrap() });
     });
   }
 }

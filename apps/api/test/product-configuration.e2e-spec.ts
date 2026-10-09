@@ -52,7 +52,7 @@ describe('a product and its configuration through the app', () => {
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['products', 'status_catalogs', 'workflows', 'topics', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await Promise.all(['products', 'status_catalogs', 'workflows', 'topic_trees', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
   });
 
   it('creates a usable product: seven statuses, the default workflow and three audited events, none carrying a name', async () => {

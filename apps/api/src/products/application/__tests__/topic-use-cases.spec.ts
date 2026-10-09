@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
-import { InMemoryTopicRepository } from '../../../../test/in-memory/in-memory-topic.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -10,8 +10,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Err } from '../../../shared/kernel/result.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
-import { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, TopicNotFoundError } from '../../domain/topic.errors.js';
-import { Topic } from '../../domain/topic.js';
+import { InvalidTopicDataError, TopicArchivedError, TopicHasActiveChildrenError, TopicNameTakenError, TopicNotFoundError } from '../../domain/topic.errors.js';
+import { TopicTree } from '../../domain/topic-tree.js';
 import { AddTopic } from '../add-topic.js';
 import { ArchiveTopic } from '../archive-topic.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -24,22 +24,24 @@ const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', agentId: ADMIN_ID, platformAdm
 const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'scheduler' };
 const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 
-describe('topic use cases (ADR-0017, ADR-0020)', () => {
+describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
   let products: InMemoryProductRepository;
-  let topics: InMemoryTopicRepository;
+  let topics: InMemoryTopicTreeRepository;
   let add: AddTopic;
   let rename: RenameTopic;
   let archive: ArchiveTopic;
   let productId: string;
   let admin: ActorRef;
   const events = () => topics.outbox.map((e) => e.type);
+  /** The stored topic, as its tree has it. */
+  const stored = async (topicId: string) => (await topics.findByTopic(topicId)).unwrap().topic(topicId);
 
   afterEach(() => {
-    vi.restoreAllMocks(); // a spy on Topic.prototype outlives the test that made it
+    vi.restoreAllMocks(); // a spy on TopicTree.prototype outlives the test that made it
   });
   beforeEach(async () => {
     products = new InMemoryProductRepository();
-    topics = new InMemoryTopicRepository();
+    topics = new InMemoryTopicTreeRepository();
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
     add = new AddTopic(products, topics, policy, uow, contexts);
@@ -54,8 +56,11 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
   describe('AddTopic', () => {
     it('adds the topic, answering its id, with an event stamped with the acting admin and the correlation', async () => {
       const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Facturación', correlationId: 'corr-1' }));
-      expect((await topics.findById(topicId)).unwrap().toSnapshot()).toMatchObject({ productId, name: 'Facturación', archived: false });
-      expect(topics.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([['products.topic-added', { type: 'AGENT', id: ADMIN_ID }, 'corr-1', { productId, topicId }]]);
+      expect(await stored(topicId)).toEqual({ id: topicId, parentTopicId: null, name: 'Facturación', archived: false });
+      expect((await topics.findByProduct(productId)).unwrap().productId).toBe(productId);
+      expect(topics.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
+        ['products.topic-added', { type: 'AGENT', id: ADMIN_ID }, 'corr-1', { productId, topicId, parentTopicId: null }],
+      ]);
     });
 
     it('rejects a blank name and a name an active topic has, writing nothing', async () => {
@@ -75,7 +80,7 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
       const lettered = '00000000-0000-7000-8000-0000000000ab';
       expectOk(await products.save(Product.fromSnapshot({ id: lettered, version: 0, name: 'Other', prefix: 'OTH', active: true, customerIdentity: null })));
       const { topicId } = expectOk(await add.execute({ actor: adminOf(lettered), productId: lettered.toUpperCase(), name: 'Acceso' }));
-      expect((await topics.findById(topicId)).unwrap().toSnapshot().productId).toBe(lettered);
+      expect((await topics.findByTopic(topicId)).unwrap().productId).toBe(lettered);
     });
 
     it('answers "no such product", without asking the store, for a value that is not an id (the Mongo repository would throw on it)', async () => {
@@ -88,7 +93,7 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
     it('renames the topic', async () => {
       const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Facturación' }));
       expectOk(await rename.execute({ actor: admin, topicId, name: 'Cobros' }));
-      expect((await topics.findById(topicId)).unwrap().toSnapshot().name).toBe('Cobros');
+      expect((await stored(topicId))?.name).toBe('Cobros');
       expect(events()).toEqual(['products.topic-added', 'products.topic-renamed']);
     });
 
@@ -108,13 +113,13 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
   describe('the id of a topic as it arrives (a path parameter, in any letter case, or garbage)', () => {
     it('finds the topic whatever the letter case of its id', async () => {
       const topicId = '00000000-0000-7000-8000-0000000000ab'; // letters, so that the upper case spelling differs
-      expectOk(await topics.save(Topic.fromSnapshot({ id: topicId, version: 0, productId, name: 'Acceso', archived: false })));
+      expectOk(await topics.save(TopicTree.fromSnapshot({ id: productId, version: 0, topics: [{ id: topicId, parentTopicId: null, name: 'Acceso', archived: false }] })));
       expectOk(await rename.execute({ actor: admin, topicId: topicId.toUpperCase(), name: 'Entrada' }));
-      expect((await topics.findById(topicId)).unwrap().toSnapshot().name).toBe('Entrada');
+      expect((await stored(topicId))?.name).toBe('Entrada');
     });
 
     it('answers not found, without asking the store, for a value that is not an id (the Mongo repository would throw on it)', async () => {
-      topics.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      topics.findByTopic = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expectErr(await rename.execute({ actor: admin, topicId: 'not-a-uuid', name: 'X' }), TopicNotFoundError);
       expectErr(await archive.execute({ actor: admin, topicId: 'not-a-uuid' }), TopicNotFoundError);
     });
@@ -124,7 +129,7 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
     it('archives the topic, keeps it, and frees its name', async () => {
       const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' }));
       expectOk(await archive.execute({ actor: admin, topicId }));
-      expect((await topics.findById(topicId)).unwrap().toSnapshot()).toMatchObject({ archived: true, name: 'Acceso' });
+      expect(await stored(topicId)).toMatchObject({ archived: true, name: 'Acceso' });
       expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' }));
     });
 
@@ -132,9 +137,9 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
     it('hands back a refusal of the aggregate instead of ignoring it', async () => {
       const { topicId } = expectOk(await add.execute({ actor: admin, productId, name: 'Acceso' }));
       topics.outbox.length = 0;
-      vi.spyOn(Topic.prototype, 'archive').mockReturnValueOnce(Err(new TopicArchivedError()) as never);
-      expectErr(await archive.execute({ actor: admin, topicId }), TopicArchivedError);
-      expect((await topics.findById(topicId)).unwrap().toSnapshot().archived).toBe(false);
+      vi.spyOn(TopicTree.prototype, 'archiveTopic').mockReturnValueOnce(Err(new TopicHasActiveChildrenError()));
+      expectErr(await archive.execute({ actor: admin, topicId }), TopicHasActiveChildrenError);
+      expect((await stored(topicId))?.archived).toBe(false);
       expect(events()).toEqual([]);
     });
 
@@ -164,7 +169,7 @@ describe('topic use cases (ADR-0017, ADR-0020)', () => {
       expectErr(await rename.execute({ actor, topicId, name: 'Otro' }), ProductAdministrationNotAllowedError);
       expectErr(await archive.execute({ actor, topicId }), ProductAdministrationNotAllowedError);
       expect(events()).toEqual([]);
-      expect((await topics.findById(topicId)).unwrap().toSnapshot()).toMatchObject({ name: 'Acceso', archived: false });
+      expect(await stored(topicId)).toMatchObject({ name: 'Acceso', archived: false });
     });
   });
 });

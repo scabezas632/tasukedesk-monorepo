@@ -1,6 +1,6 @@
 import { addTopicRequestSchema, renameTopicRequestSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { Topic } from '../src/products/domain/topic.js';
+import { TopicTree } from '../src/products/domain/topic-tree.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -29,15 +29,16 @@ describe('the limits of the topics contracts are the limits of the domain', () =
 
   it('name when adding: 100 characters, and not one more, padded, decomposed or not; blank is refused by both', () => {
     for (const [value, accepted, label] of names) {
-      expect(Topic.create({ productId: PRODUCT, name: value }, ctx).isOk(), `domain ${label}`).toBe(accepted);
+      expect(TopicTree.plant(PRODUCT).unwrap().addTopic({ name: value, parentTopicId: null }, ctx).isOk(), `domain ${label}`).toBe(accepted);
       expect(addTopicRequestSchema.safeParse({ name: value }).success, `contract ${label}`).toBe(accepted);
     }
   });
 
   it('name when renaming: the same limit', () => {
     for (const [value, accepted, label] of names) {
-      const topic = Topic.create({ productId: PRODUCT, name: 'Facturación' }, ctx).unwrap();
-      expect(topic.rename(value, ctx).isOk(), `domain ${label}`).toBe(accepted);
+      const tree = TopicTree.plant(PRODUCT).unwrap();
+      const topicId = tree.addTopic({ name: 'Facturación', parentTopicId: null }, ctx).unwrap();
+      expect(tree.renameTopic(topicId, value, ctx).isOk(), `domain ${label}`).toBe(accepted);
       expect(renameTopicRequestSchema.safeParse({ name: value }).success, `contract ${label}`).toBe(accepted);
     }
   });

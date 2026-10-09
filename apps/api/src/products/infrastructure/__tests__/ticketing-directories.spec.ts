@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
-import { InMemoryTopicRepository } from '../../../../test/in-memory/in-memory-topic.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory-workflow.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -12,7 +12,7 @@ import { ProductReadiness } from '../../application/product-readiness.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
-import { Topic } from '../../domain/topic.js';
+import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
 import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 
@@ -28,14 +28,14 @@ describe('what the products context offers ticketing', () => {
   let teams: InMemoryTeamRepository;
   let catalogs: InMemoryStatusCatalogRepository;
   let workflows: InMemoryWorkflowRepository;
-  let topics: InMemoryTopicRepository;
+  let topics: InMemoryTopicTreeRepository;
 
   beforeEach(() => {
     products = new InMemoryProductRepository();
     teams = new InMemoryTeamRepository();
     catalogs = new InMemoryStatusCatalogRepository();
     workflows = new InMemoryWorkflowRepository();
-    topics = new InMemoryTopicRepository();
+    topics = new InMemoryTopicTreeRepository();
   });
 
   /** A product as `CreateProduct` leaves it (seven statuses, workflow version 1), with its level-1 team unless told otherwise. */
@@ -99,11 +99,13 @@ describe('what the products context offers ticketing', () => {
   });
 
   describe('ProductsTopicDirectory (OpenTicket: a topic of a ticket is an active topic of its product)', () => {
-    const topic = async (productId: string, archived = false) => {
-      const created = expectOk(Topic.create({ productId, name: `Tema ${ctx().nextId()}` }, ctx()));
-      const stored = archived ? Topic.fromSnapshot({ ...created.toSnapshot(), archived: true }) : created;
-      expectOk(await topics.save(stored));
-      return stored.id;
+    const topic = async (productId: string, archived = false, parentTopicId: string | null = null) => {
+      const found = await topics.findByProduct(productId);
+      const tree = found.isSome() ? found.unwrap() : expectOk(TopicTree.plant(productId));
+      const id = expectOk(tree.addTopic({ name: `Tema ${ctx().nextId()}`, parentTopicId }, ctx()));
+      if (archived) expectOk(tree.archiveTopic(id, ctx()));
+      expectOk(await topics.save(tree));
+      return id;
     };
 
     it('says yes for an active topic of THE product, and no for an archived one, another product\'s, an unknown one and an id that is not one', async () => {
@@ -114,8 +116,18 @@ describe('what the products context offers ticketing', () => {
       expect(await directory.isActiveTopicOf(productId, await topic(productId, true))).toBe(false);
       expect(await directory.isActiveTopicOf(productId, await topic(other.productId))).toBe(false); // valid and active, but of another product
       expect(await directory.isActiveTopicOf(productId, GHOST)).toBe(false);
-      topics.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      topics.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.isActiveTopicOf('ibu', GHOST)).toBe(false);
       expect(await directory.isActiveTopicOf(productId, 'billing')).toBe(false);
+    });
+
+    it('says yes for an active topic at any level of the tree: any node can be a ticket\'s topic (ADR-0042)', async () => {
+      const { productId } = await seedProduct();
+      const root = await topic(productId);
+      const child = await topic(productId, false, root);
+      const grandchild = await topic(productId, false, child);
+      const directory = new ProductsTopicDirectory(topics);
+      expect([await directory.isActiveTopicOf(productId, root), await directory.isActiveTopicOf(productId, child), await directory.isActiveTopicOf(productId, grandchild)]).toEqual([true, true, true]);
     });
 
     it('finds the topic whatever the letter case of its id and of the product\'s', async () => {

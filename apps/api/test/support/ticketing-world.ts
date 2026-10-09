@@ -118,7 +118,7 @@ export function ticketingWorld() {
     clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // a test never starts at the instant the one before left behind
     keysDown = false;
     await Promise.all(
-      ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topics', 'status_catalogs', 'workflows', 'outbox', 'inbox', 'audit_entries'].map((name) =>
+      ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topic_trees', 'status_catalogs', 'workflows', 'outbox', 'inbox', 'audit_entries'].map((name) =>
         connection.collection(name).deleteMany({}),
       ),
     );

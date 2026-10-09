@@ -11,7 +11,7 @@ import type { ProductReadiness } from '../application/product-readiness.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
-import type { TopicRepository } from '../domain/topic.repository.js';
+import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { WorkflowRepository } from '../domain/workflow.repository.js';
 
 // What the ticketing context asks of products (ADR-0020, ADR-0025, ADR-0027). Each class answers one port of ticketing from the
@@ -44,17 +44,18 @@ export class ProductsIntakeDirectory implements ProductIntakeDirectory {
   }
 }
 
-/** A topic of a ticket is an ACTIVE topic of the ticket's product: another product's, an archived one and an unknown one are not available. */
+/**
+ * A topic of a ticket is an ACTIVE topic of the ticket's product, at any level of its tree (ADR-0042: any node is selectable): another product's, an archived one and an
+ * unknown one are not available.
+ */
 export class ProductsTopicDirectory implements TopicDirectory {
-  constructor(private readonly topics: TopicRepository) {}
+  constructor(private readonly trees: TopicTreeRepository) {}
 
   async isActiveTopicOf(productId: string, topicId: string): Promise<boolean> {
     const [product, id] = [canonicalUuid(productId), canonicalUuid(topicId)];
     if (product === undefined || id === undefined) return false;
-    const found = await this.topics.findById(id);
-    if (found.isNone()) return false;
-    const topic = found.unwrap().toSnapshot();
-    return !topic.archived && topic.productId === product;
+    const found = await this.trees.findByProduct(product);
+    return found.isSome() && found.unwrap().isActive(id);
   }
 }
 

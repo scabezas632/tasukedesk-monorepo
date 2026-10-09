@@ -7,13 +7,13 @@ import { Contact } from '../../src/contacts/domain/contact.js';
 import type { ContactRepository } from '../../src/contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../../src/contacts/domain/company.repository.js';
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../../src/contacts/contacts.tokens.js';
-import { Topic } from '../../src/products/domain/topic.js';
-import type { TopicRepository } from '../../src/products/domain/topic.repository.js';
+import { TopicTree } from '../../src/products/domain/topic-tree.js';
+import type { TopicTreeRepository } from '../../src/products/domain/topic-tree.repository.js';
 import { Workflow } from '../../src/products/domain/workflow.js';
 import type { WorkflowRepository } from '../../src/products/domain/workflow.repository.js';
 import type { TeamRepository } from '../../src/products/domain/team.repository.js';
 import type { ProductRepository } from '../../src/products/domain/product.repository.js';
-import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, TOPIC_REPOSITORY, WORKFLOW_REPOSITORY } from '../../src/products/products.tokens.js';
+import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, TOPIC_TREE_REPOSITORY, WORKFLOW_REPOSITORY } from '../../src/products/products.tokens.js';
 import { Agent } from '../../src/identity/domain/agent.js';
 import type { AgentRepository } from '../../src/identity/domain/agent.repository.js';
 import { ApiKey } from '../../src/identity/domain/api-key.js';
@@ -97,9 +97,12 @@ export async function storeWorkflow(app: TestApp, productId: string): Promise<Re
   return { ...seeded.ids };
 }
 
-/** Stores an active topic of a product under that id (through the real repository). */
+/** Stores an active root topic of a product under that id, in the product's tree (through the real repository). */
 export async function storeTopic(app: TestApp, id: string, productId: string, name: string): Promise<void> {
-  expectOk(await app.get<TopicRepository>(TOPIC_REPOSITORY).save(Topic.fromSnapshot({ id, version: 0, productId, name, archived: false })));
+  const trees = app.get<TopicTreeRepository>(TOPIC_TREE_REPOSITORY);
+  const found = await trees.findByProduct(productId);
+  const { version, topics } = found.isSome() ? found.unwrap().toSnapshot() : { version: 0, topics: [] };
+  expectOk(await trees.save(TopicTree.fromSnapshot({ id: productId, version, topics: [...topics, { id, parentTopicId: null, name, archived: false }] })));
 }
 
 /** Stores a company under that id (through the real repository). */

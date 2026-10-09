@@ -34,7 +34,7 @@ export class TopicsController {
     private readonly archiveTopic: ArchiveTopic,
   ) {}
 
-  /** ADR-0020: a PRODUCT_ADMIN adds a topic to the flat list of the product. 409 `TOPIC_NAME_TAKEN` when an active topic already has the name (compared without regard to letter case). */
+  /** ADR-0020, ADR-0042: a PRODUCT_ADMIN adds a topic to the tree of the product. 409 `TOPIC_NAME_TAKEN` when an active sibling already has the name (compared without regard to letter case). */
   @Post('products/:productId/topics')
   @UseGuards(AgentAuthGuard)
   @ApiOk(topicCreatedSchema, { status: 201, description: 'The topic was added' })

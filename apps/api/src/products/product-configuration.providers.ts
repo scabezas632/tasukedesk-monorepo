@@ -21,15 +21,15 @@ import { SetDefaultNewStatus } from './application/set-default-new-status.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
-import type { TopicRepository } from './domain/topic.repository.js';
+import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { MongoStatusCatalogRepository } from './infrastructure/persistence/mongo-status-catalog.repository.js';
-import { MongoTopicRepository } from './infrastructure/persistence/mongo-topic.repository.js';
+import { MongoTopicTreeRepository } from './infrastructure/persistence/mongo-topic-tree.repository.js';
 import { MongoWorkflowRepository } from './infrastructure/persistence/mongo-workflow.repository.js';
 import { StatusCatalogSchema } from './infrastructure/persistence/status-catalog.schema.js';
 import type { StatusCatalogDoc } from './infrastructure/persistence/status-catalog.schema.js';
-import { TopicSchema } from './infrastructure/persistence/topic.schema.js';
-import type { TopicDoc } from './infrastructure/persistence/topic.schema.js';
+import { TopicTreeSchema } from './infrastructure/persistence/topic-tree.schema.js';
+import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schema.js';
 import { WorkflowSchema } from './infrastructure/persistence/workflow.schema.js';
 import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
 import {
@@ -37,8 +37,8 @@ import {
   STATUS_CATALOG_MODEL,
   STATUS_CATALOG_REPOSITORY,
   TEAM_REPOSITORY,
-  TOPIC_MODEL,
-  TOPIC_REPOSITORY,
+  TOPIC_TREE_MODEL,
+  TOPIC_TREE_REPOSITORY,
   WORKFLOW_MODEL,
   WORKFLOW_REPOSITORY,
 } from './products.tokens.js';
@@ -50,7 +50,7 @@ const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY
 export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   { provide: STATUS_CATALOG_MODEL, useFactory: (connection: Connection) => connection.model<StatusCatalogDoc>('StatusCatalog', StatusCatalogSchema), inject: [MONGO_CONNECTION] },
   { provide: WORKFLOW_MODEL, useFactory: (connection: Connection) => connection.model<WorkflowDoc>('Workflow', WorkflowSchema), inject: [MONGO_CONNECTION] },
-  { provide: TOPIC_MODEL, useFactory: (connection: Connection) => connection.model<TopicDoc>('Topic', TopicSchema), inject: [MONGO_CONNECTION] },
+  { provide: TOPIC_TREE_MODEL, useFactory: (connection: Connection) => connection.model<TopicTreeDoc>('TopicTree', TopicTreeSchema), inject: [MONGO_CONNECTION] },
   {
     provide: STATUS_CATALOG_REPOSITORY,
     useFactory: (model: Model<StatusCatalogDoc>, writer: AggregateWriter) => new MongoStatusCatalogRepository(model, writer),
@@ -62,9 +62,9 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [WORKFLOW_MODEL, AGGREGATE_WRITER],
   },
   {
-    provide: TOPIC_REPOSITORY,
-    useFactory: (model: Model<TopicDoc>, writer: AggregateWriter) => new MongoTopicRepository(model, writer),
-    inject: [TOPIC_MODEL, AGGREGATE_WRITER],
+    provide: TOPIC_TREE_REPOSITORY,
+    useFactory: (model: Model<TopicTreeDoc>, writer: AggregateWriter) => new MongoTopicTreeRepository(model, writer),
+    inject: [TOPIC_TREE_MODEL, AGGREGATE_WRITER],
   },
   { provide: ProductConfigurationPolicy, useFactory: () => new ProductConfigurationPolicy() },
   ...[AddStatus, RenameStatus, SetDefaultNewStatus].map((useCase) => ({
@@ -86,8 +86,8 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: AddTopic,
-    useFactory: (products: ProductRepository, topics: TopicRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new AddTopic(products, topics, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, TOPIC_REPOSITORY, ...COMMON],
+    useFactory: (products: ProductRepository, trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new AddTopic(products, trees, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ...COMMON],
   },
   {
     provide: GetStatusCatalog,
@@ -101,8 +101,8 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   },
   ...[RenameTopic, ArchiveTopic].map((useCase) => ({
     provide: useCase,
-    useFactory: (topics: TopicRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(topics, policy, uow, contexts),
-    inject: [TOPIC_REPOSITORY, ...COMMON],
+    useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),
+    inject: [TOPIC_TREE_REPOSITORY, ...COMMON],
   })),
 ];
 
@@ -110,5 +110,5 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, ConfigureCustomerIdentity,
   GetStatusCatalog,
-  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_REPOSITORY,
+  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY,
 ];

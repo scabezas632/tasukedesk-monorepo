@@ -19,9 +19,9 @@ import { MongoTopicReader } from './infrastructure/persistence/mongo-topic.reade
 import { MongoWorkflowReader } from './infrastructure/persistence/mongo-workflow.reader.js';
 import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
-import type { TopicDoc } from './infrastructure/persistence/topic.schema.js';
+import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schema.js';
 import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
-import { PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TOPIC_MODEL, TOPIC_READER, WORKFLOW_MODEL, WORKFLOW_READER } from './products.tokens.js';
+import { PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TOPIC_TREE_MODEL, TOPIC_READER, WORKFLOW_MODEL, WORKFLOW_READER } from './products.tokens.js';
 
 /** The read side of the products context: read ports over their own projections, and the queries that use them (the policy of each decides who reads). */
 export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
@@ -33,7 +33,7 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
   { provide: TEAM_READER, useFactory: (model: Model<TeamDoc>) => new MongoTeamReader(model), inject: [TEAM_MODEL] },
   { provide: ListTeams, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new ListTeams(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
   { provide: GetTeam, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new GetTeam(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
-  { provide: TOPIC_READER, useFactory: (model: Model<TopicDoc>) => new MongoTopicReader(model), inject: [TOPIC_MODEL] },
+  { provide: TOPIC_READER, useFactory: (model: Model<TopicTreeDoc>) => new MongoTopicReader(model), inject: [TOPIC_TREE_MODEL] },
   {
     provide: ListTopics,
     useFactory: (reader: TopicReader, policy: ProductMemberReadPolicy) => new ListTopics(reader, policy),

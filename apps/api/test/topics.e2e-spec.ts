@@ -1,6 +1,7 @@
 import { topicCreatedSchema, topicListSchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { LETTERED_PRODUCT, LETTERED_TOPIC, storeProduct, storeTopic } from './support/lettered-ids.js';
 import { captureLogs } from './support/log-capture.js';
@@ -29,12 +30,21 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
   const list = (who: Headers, productId: string, query = '') => w.as(w.http.get(`/v1/products/${productId}/topics${query}`), who);
   const rename = (who: Headers, topicId: string, body: unknown) => w.as(w.http.put(`/v1/topics/${topicId}/name`), who).send(body as object);
   const archive = (who: Headers, topicId: string) => w.as(w.http.post(`/v1/topics/${topicId}/archive`), who);
-  const storedTopic = (id: string) => w.connection.collection('topics').findOne({ _id: toBinary(id) });
+  /** A stored topic as its tree has it (ADR-0042: one document per product), with the product of the tree. */
+  const storedTopic = async (id: string): Promise<Record<string, unknown> | undefined> => {
+    const tree = await w.connection.collection('topic_trees').findOne({ 'topics.id': toBinary(id) });
+    const topic = (tree?.['topics'] as Array<{ id: Binary }> | undefined)?.find((t) => fromBinary(t.id) === id.toLowerCase());
+    return tree === null || topic === undefined ? undefined : { productId: tree._id, ...topic };
+  };
+  /** How many topics are stored, in every tree. */
+  const topicCount = async (): Promise<number> => (await w.connection.collection('topic_trees').find().toArray()).reduce((n, tree) => n + (tree['topics'] as unknown[]).length, 0);
+  /** The audit of one topic: its entries in the trail of the tree of its product. */
+  const auditOf = async (topicId: string, productId = w.productA) => (await w.audit.listByAggregate('TopicTree', productId)).filter((e) => e.facts['topicId'] === topicId);
   const create = async (admin: Headers, name: string, productId = w.productA): Promise<string> => ((await add(admin, productId, { name }).expect(201)).body as { id: string }).id;
-  type Page = { items: Array<{ id: string; productId: string; name: string; archived: boolean }>; nextCursor: string | null };
+  type Page = { items: Array<{ id: string; productId: string; parentTopicId: string | null; depth: number; name: string; archived: boolean }>; nextCursor: string | null };
 
   describe('adding a topic (PRODUCT_ADMIN of the product)', () => {
-    it('adds a topic to the flat list of the product: 201 with its id, active', async () => {
+    it('adds a root topic to the tree of the product: 201 with its id, active', async () => {
       const res = await add(await world.productAdminOf(w.productA), w.productA, { name: 'Facturación' }).expect(201);
       expect(topicCreatedSchema.parse(res.body)).toEqual(res.body);
       expect(await storedTopic((res.body as { id: string }).id)).toMatchObject({ productId: toBinary(w.productA), name: 'Facturación', archived: false });
@@ -45,8 +55,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       const id = await create(admin.headers, `  ${SECRET_TOPIC_NAME}  `);
       expect(await storedTopic(id)).toMatchObject({ name: SECRET_TOPIC_NAME });
       await w.dispatcher.drain();
-      const entries = await w.audit.listByAggregate('Topic', id);
-      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([['products.topic-added', { productId: w.productA, topicId: id }, { type: 'AGENT', id: admin.id }]]);
+      const entries = await auditOf(id);
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([['products.topic-added', { productId: w.productA, topicId: id, parentTopicId: null }, { type: 'AGENT', id: admin.id }]]);
       logs.expectLive();
       expect(JSON.stringify([entries, logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toContain(SECRET_TOPIC_NAME);
     });
@@ -57,12 +67,12 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       expect(await storedTopic(id)).toMatchObject({ productId: toBinary(LETTERED_PRODUCT) });
     });
 
-    it('answers 409 TOPIC_NAME_TAKEN for the name of an active topic in any letter case, writing nothing; an archived topic frees its name', async () => {
+    it('answers 409 TOPIC_NAME_TAKEN for the name of an active sibling in any letter case, writing nothing; an archived topic frees its name', async () => {
       const admin = await world.productAdminOf(w.productA);
       const first = await create(admin, 'Facturación');
-      const topics = await w.count('topics');
+      const topics = await topicCount();
       expect(w.problem(await add(admin, w.productA, { name: 'FACTURACIÓN' }).expect(409))).toMatchObject({ code: 'TOPIC_NAME_TAKEN', status: 409 });
-      expect(await w.count('topics')).toBe(topics);
+      expect(await topicCount()).toBe(topics);
       await archive(admin, first).expect(204);
       await add(admin, w.productA, { name: 'Facturación' }).expect(201);
     });
@@ -79,18 +89,18 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       ['an archived flag in the body', { name: 'Acceso', archived: true }],
       ['a product in the body', { name: 'Acceso', productId: UNKNOWN }],
     ])('refuses %s as a body (422 VALIDATION_FAILED), writing nothing', async (_, body) => {
-      const topics = await w.count('topics');
+      const topics = await topicCount();
       expect(w.problem(await add(await world.productAdminOf(w.productA), w.productA, body).expect(422)).code).toBe('VALIDATION_FAILED');
-      expect(await w.count('topics')).toBe(topics);
+      expect(await topicCount()).toBe(topics);
     });
 
     it('refuses everybody who is not a PRODUCT_ADMIN of the product (403), the platform admin without a membership included, before it is known whether the product exists, writing nothing', async () => {
-      const topics = await w.count('topics');
+      const topics = await topicCount();
       for (const who of await world.notAdminsOfA()) {
         expect(w.problem(await add(who, w.productA, { name: 'Acceso' }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await add(who, UNKNOWN, { name: 'Acceso' }).expect(403)).status).toBe(403);
       }
-      expect(await w.count('topics')).toBe(topics);
+      expect(await topicCount()).toBe(topics);
     });
 
     it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
@@ -177,13 +187,13 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       await rename(admin.headers, id, { name: SECRET_TOPIC_NAME }).expect(204);
       expect(await w.count('outbox')).toBe(outbox);
       await w.dispatcher.drain();
-      const entries = (await w.audit.listByAggregate('Topic', id)).filter((e) => e.eventType === 'products.topic-renamed');
+      const entries = (await auditOf(id)).filter((e) => e.eventType === 'products.topic-renamed');
       expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ productId: w.productA, topicId: id }, { type: 'AGENT', id: admin.id }]]);
       logs.expectLive();
       expect(JSON.stringify([entries, logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toContain(SECRET_TOPIC_NAME);
     });
 
-    it('answers 409 TOPIC_NAME_TAKEN for the name of another active topic, and 409 TOPIC_ARCHIVED for an archived topic', async () => {
+    it('answers 409 TOPIC_NAME_TAKEN for the name of an active sibling, and 409 TOPIC_ARCHIVED for an archived topic', async () => {
       const admin = await world.productAdminOf(w.productA);
       const [a, b] = [await create(admin, 'Facturación'), await create(admin, 'Acceso')];
       expect(w.problem(await rename(admin, b, { name: 'facturación' }).expect(409)).code).toBe('TOPIC_NAME_TAKEN');
@@ -228,7 +238,7 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       expect(await storedTopic(id)).toMatchObject({ archived: true, name: 'Facturación' });
       expect(((await list(admin, w.productA).expect(200)).body as Page).items[0]).toMatchObject({ id, archived: true });
       await w.dispatcher.drain();
-      expect((await w.audit.listByAggregate('Topic', id)).filter((e) => e.eventType === 'products.topic-archived').map((e) => e.facts)).toEqual([{ productId: w.productA, topicId: id }]);
+      expect((await auditOf(id)).filter((e) => e.eventType === 'products.topic-archived').map((e) => e.facts)).toEqual([{ productId: w.productA, topicId: id }]);
       const outbox = await w.count('outbox');
       await archive(admin, id).expect(204);
       expect(await w.count('outbox')).toBe(outbox);

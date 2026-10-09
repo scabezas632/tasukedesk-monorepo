@@ -5,12 +5,12 @@ import { expectOk } from '../../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import type { TopicReader } from '../../../application/ports/topic.reader.js';
-import { Topic } from '../../../domain/topic.js';
-import type { TopicRepository } from '../../../domain/topic.repository.js';
+import { TopicTree } from '../../../domain/topic-tree.js';
+import type { TopicTreeRepository } from '../../../domain/topic-tree.repository.js';
 
 export interface TopicReaderWorld {
   readonly reader: TopicReader;
-  readonly repository: TopicRepository;
+  readonly repository: TopicTreeRepository;
   reset(): Promise<void>;
 }
 
@@ -27,12 +27,14 @@ export function topicReaderContract(make: () => Promise<TopicReaderWorld>): void
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
   });
 
-  /** Stores a topic; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
-  const seed = async (productId: string, name: string, archived = false): Promise<string> => {
-    const topic = expectOk(Topic.create({ productId, name }, ctx));
-    if (archived) expectOk(topic.archive(ctx));
-    expectOk(await world.repository.save(topic));
-    return topic.id;
+  /** Stores a topic in the tree of its product; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
+  const seed = async (productId: string, name: string, archived = false, parentTopicId: string | null = null): Promise<string> => {
+    const found = await world.repository.findByProduct(productId);
+    const tree = found.isSome() ? found.unwrap() : expectOk(TopicTree.plant(productId));
+    const id = expectOk(tree.addTopic({ name, parentTopicId }, ctx));
+    if (archived) expectOk(tree.archiveTopic(id, ctx));
+    expectOk(await world.repository.save(tree));
+    return id;
   };
   const idsOf = async (criteria: { productId: string; after?: string; limit: number }): Promise<string[]> => (await world.reader.page(criteria)).map((row) => row.id);
 
@@ -61,15 +63,27 @@ export function topicReaderContract(make: () => Promise<TopicReaderWorld>): void
       expect(await idsOf({ productId: '00000000-0000-7000-8000-0000000000cc', limit: 10 })).toEqual([]);
     });
 
-    it('says what a topic is: its name and whether it is archived, and the archived ones are listed too', async () => {
-      const active = await seed(PRODUCT_A, 'Facturación');
-      const archived = await seed(PRODUCT_A, 'Acceso', true);
+    it('says what a topic is: its name, its parent, its depth and whether it is archived, and the archived ones are listed too', async () => {
+      const root = await seed(PRODUCT_A, 'Aplicación Mobile');
+      const child = await seed(PRODUCT_A, 'Problema de Login', false, root);
+      const archived = await seed(PRODUCT_A, 'Android', true, child);
       const rows = await world.reader.page({ productId: PRODUCT_A, limit: 10 });
       expect(rows).toEqual([
-        { id: archived, productId: PRODUCT_A, name: 'Acceso', archived: true },
-        { id: active, productId: PRODUCT_A, name: 'Facturación', archived: false },
+        { id: archived, productId: PRODUCT_A, parentTopicId: child, depth: 3, name: 'Android', archived: true },
+        { id: child, productId: PRODUCT_A, parentTopicId: root, depth: 2, name: 'Problema de Login', archived: false },
+        { id: root, productId: PRODUCT_A, parentTopicId: null, depth: 1, name: 'Aplicación Mobile', archived: false },
       ]);
-      expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['archived', 'id', 'name', 'productId']);
+      expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['archived', 'depth', 'id', 'name', 'parentTopicId', 'productId']);
+    });
+
+    it('answers the depth a topic has now: a move changes it', async () => {
+      const [mobile, web] = [await seed(PRODUCT_A, 'Aplicación Mobile'), await seed(PRODUCT_A, 'Portal Web')];
+      const login = await seed(PRODUCT_A, 'Problema de Login', false, mobile);
+      const tree = (await world.repository.findByProduct(PRODUCT_A)).unwrap();
+      expectOk(tree.moveTopic(mobile, web, ctx));
+      expectOk(await world.repository.save(tree));
+      const depths = (await world.reader.page({ productId: PRODUCT_A, limit: 10 })).map((row) => [row.id, row.depth]);
+      expect(depths).toEqual([[login, 3], [web, 1], [mobile, 2]]);
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {
