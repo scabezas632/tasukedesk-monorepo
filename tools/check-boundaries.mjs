@@ -2,7 +2,7 @@
 // (monorepo skill, boundaries.md; ADR-0014, ADR-0022 step 2).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { adminConfigReferencesWorkspace, forbiddenDependencies } from './dependency-rules.mjs';
+import { adminConfigReferencesWorkspace, forbiddenDependencies, importsDevTool } from './dependency-rules.mjs';
 import { importsOxide } from './oxide-import.mjs';
 
 const failures = [];
@@ -40,6 +40,11 @@ const allManifests = execFileSync('git', ['ls-files', '--cached', '--others', '-
   .filter((file) => file !== '' && existsSync(file));
 for (const file of allManifests) {
   failures.push(...forbiddenDependencies(file, JSON.parse(readFileSync(file, 'utf8')), toolPackageNames));
+}
+// ... nor does any of their sources import one, by name or by a path into tools/ (the manifest rule alone would not see a relative path).
+const shippedSources = files.filter((file) => file.startsWith('apps/') || file.startsWith('packages/'));
+for (const file of shippedSources) {
+  if (importsDevTool(readFileSync(file, 'utf8'), toolPackageNames)) failures.push(`${file} imports a development tool (tools/ packages never ship in apps/ or packages/)`);
 }
 const adminConfig = 'apps/admin/nuxt.config.ts';
 if (existsSync(adminConfig) && adminConfigReferencesWorkspace(readFileSync(adminConfig, 'utf8'))) {

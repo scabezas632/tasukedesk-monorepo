@@ -5,6 +5,7 @@ packages:
   - packages/*
   - tools
   - tools/dev-idp
+  - tools/dev-seed
 
 # One version per tool for the whole repo. Reference it as "catalog:" in package.json.
 catalog:

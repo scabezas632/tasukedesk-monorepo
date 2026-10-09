@@ -1,0 +1,21 @@
+{
+  "name": "dev-seed",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fills a local Tasuke Desk with realistic dummy data through its public API. Development only: nothing in apps/ or packages/ may depend on it.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@tasuke/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

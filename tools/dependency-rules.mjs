@@ -52,3 +52,21 @@ const WORKSPACE_PATHS = [
 export function adminConfigReferencesWorkspace(source) {
   return /@tasuke\/(?!sdk(?![\w.-]))/.test(source) || WORKSPACE_PATHS.some((pattern) => pattern.test(source));
 }
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * True when a source file of an app or a package imports a development tool by its package name (`dev-seed`, `dev-seed/x`) or by a path into `tools/<name>`.
+ * The manifest rule above catches the dependency; this one catches the import that reaches the tool by path, which pnpm would not stop.
+ * It reads the text, so a comment that quotes such an import is flagged too.
+ */
+export function importsDevTool(source, toolPackageNames) {
+  return toolPackageNames.some((name) => {
+    const quoted = String.raw`['"\`]`;
+    // Only where a module is loaded: `from '...'`, `import '...'`, `import('...')`, `require('...')`. A tool's name is also the argument of `pnpm --filter`.
+    const loads = String.raw`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)`;
+    const byName = new RegExp(`${loads}${quoted}${escapeRegExp(name)}(?:/[^'"\`]*)?${quoted}`);
+    const byPath = new RegExp(String.raw`${loads}${quoted}[^'"\`]*(?:^|/|\\+)tools(?:/|\\+)${escapeRegExp(name)}(?![\w-])[^'"\`]*${quoted}`);
+    return byName.test(source) || byPath.test(source);
+  });
+}

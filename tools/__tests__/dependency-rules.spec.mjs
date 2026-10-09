@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { adminConfigReferencesWorkspace, forbiddenDependencies } from '../dependency-rules.mjs';
+import { adminConfigReferencesWorkspace, forbiddenDependencies, importsDevTool } from '../dependency-rules.mjs';
 
-const TOOLS = ['dev-idp'];
+const TOOLS = ['dev-idp', 'dev-seed'];
 
 describe('forbiddenDependencies', () => {
   it.each([
@@ -14,12 +14,18 @@ describe('forbiddenDependencies', () => {
     ]);
   });
 
+  it.each(['apps/api/package.json', 'apps/admin/package.json', 'packages/sdk/package.json', 'packages/widget/package.json'])('refuses the dev seed as a dependency of %s', (manifest) => {
+    const violations = forbiddenDependencies(manifest, { devDependencies: { 'dev-seed': 'workspace:*' } }, TOOLS);
+    expect(violations).toContain(`${manifest} depends on the development tool dev-seed (tools/ packages never ship in apps/ or packages/)`);
+  });
+
   it('refuses a development tool as a dependency of a package', () => {
     expect(forbiddenDependencies('packages/sdk/package.json', { devDependencies: { 'dev-idp': 'workspace:*' } }, TOOLS)).toHaveLength(1);
   });
 
   it('lets the tools and the root manifest alone', () => {
     expect(forbiddenDependencies('tools/dev-idp/package.json', { dependencies: { jose: 'catalog:' } }, TOOLS)).toEqual([]);
+    expect(forbiddenDependencies('tools/dev-seed/package.json', { dependencies: { '@tasuke/sdk': 'workspace:*' } }, TOOLS)).toEqual([]); // a tool may use the SDK, like any client
     expect(forbiddenDependencies('package.json', { devDependencies: { turbo: '2.0.0' } }, TOOLS)).toEqual([]);
   });
 
@@ -77,5 +83,30 @@ describe('adminConfigReferencesWorkspace', () => {
 
   it('accepts a config that mentions only @tasuke/sdk', () => {
     expect(adminConfigReferencesWorkspace("export default defineNuxtConfig({ build: { transpile: ['@tasuke/sdk'] } })")).toBe(false);
+  });
+});
+
+describe('importsDevTool', () => {
+  it.each([
+    ["import { x } from 'dev-seed';"],
+    ['import x from "dev-seed/dist/main.js";'],
+    ["const x = await import('dev-seed');"],
+    ["const x = require('dev-seed');"],
+    ["import { x } from '../../../tools/dev-seed/src/seed.js';"],
+    ["import { x } from '../../tools/dev-idp/src/dev-idp.js';"],
+    ['import x from "..\\..\\tools\\dev-seed\\src\\seed.js";'],
+  ])('flags %s', (source) => {
+    expect(importsDevTool(source, TOOLS)).toBe(true);
+  });
+
+  it.each([
+    ["import { createClient } from '@tasuke/sdk';"],
+    ["import { x } from './dev-seeding.js';"],
+    ["import { x } from 'dev-seeds';"],
+    ["import { x } from '../tools-helpers/dev-seed-like.js';"],
+    ['const note = "run dev-seed with pnpm";'],
+    ["spawn('corepack', ['pnpm', '--filter', 'dev-idp', 'start']);"],
+  ])('lets %s alone', (source) => {
+    expect(importsDevTool(source, TOOLS)).toBe(false);
   });
 });
