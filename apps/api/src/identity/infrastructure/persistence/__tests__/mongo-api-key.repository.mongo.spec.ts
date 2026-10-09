@@ -19,6 +19,7 @@ import { ApiKeySchema } from '../api-key.schema.js';
 import type { ApiKeyDoc } from '../api-key.schema.js';
 import { MongoApiKeyRepository } from '../mongo-api-key.repository.js';
 import { apiKeyRepositoryContract } from './api-key.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const SECRET_HASH = 'c'.repeat(64);
 
@@ -52,7 +53,7 @@ describe('MongoApiKeyRepository', () => {
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two keys never share an id
   const issued = (prefix: string): ApiKey => {
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     return expectOk(ApiKey.issue({ productId: '00000000-0000-7000-8000-0000000000aa', label: 'Backoffice', scopes: ['tickets:create'], prefix, secretHash: SECRET_HASH, createdBy: '00000000-0000-7000-8000-00000000ad01' }, ctx));
   };
 

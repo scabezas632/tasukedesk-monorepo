@@ -24,6 +24,7 @@ import { AgentAdministrationPolicy } from '../../../application/agent-administra
 import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
 import { InMemoryAgentSessionRepository } from '../../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 /**
  * Holds every caller until `parties` have arrived, once. It makes two transactions overlap for certain instead of
@@ -61,7 +62,7 @@ function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockPl
   };
 }
 
-const admin = (agentId: string): ActorRef => ({ type: 'AGENT', agentId, platformAdmin: true, memberships: [], teamIds: [] });
+const admin = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: true, memberships: [], teamIds: [] });
 
 /** Real transactions on the in-memory replica set: snapshot isolation alone cannot see write skew across documents. */
 describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
@@ -71,7 +72,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
   let repository: MongoAgentRepository;
   let unitOfWork: MongoTransactionRunner;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const system = (): ReturnType<typeof contexts.create> => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const system = (): ReturnType<typeof contexts.create> => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeAll(async () => {
     db = await openTestDatabase();

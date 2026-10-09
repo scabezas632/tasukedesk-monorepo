@@ -18,6 +18,7 @@ import { AgentSchema } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { agentRepositoryContract } from './agent.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoAgentRepository', () => {
   let db: TestDatabase;
@@ -49,7 +50,7 @@ describe('MongoAgentRepository', () => {
   );
 
   it('writes the events with the aggregate, validated against the identity contracts, and no personal data', async () => {
-    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const agent = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: 'ada@example.test' }, ctx));
     expectOk(agent.linkIdentity({ provider: 'google', subject: 'subject-123' }, ctx));
     expectOk(await repository.save(agent));

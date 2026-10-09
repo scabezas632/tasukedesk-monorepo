@@ -22,6 +22,7 @@ import { CryptoSessionTokens } from '../../crypto-session-tokens.js';
 import { AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const AGENT = '00000000-0000-7000-8000-00000000a001';
 const POLICY = { maxSeconds: 36_000, idleSeconds: 7_200 };
@@ -55,7 +56,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
 
   async function openSession(): Promise<string> {
     const first = tokens.generate();
-    const session = expectOk(AgentSession.open({ agentId: AGENT, provider: 'google', subject: 'ada', tokenHash: first.hash }, POLICY, contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+    const session = expectOk(AgentSession.open({ agentId: AGENT, provider: 'google', subject: 'ada', tokenHash: first.hash }, POLICY, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await repository.save(session));
     await outbox.deleteMany({});
     return first.plaintext;

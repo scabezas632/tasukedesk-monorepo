@@ -6,10 +6,11 @@ import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Agent } from '../../domain/agent.js';
 import { AgentProductAccess } from '../agent-product-access.query.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
-const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 describe('AgentProductAccess (answers the products context: which role does this agent hold in this product?)', () => {
   let agents: InMemoryAgentRepository;

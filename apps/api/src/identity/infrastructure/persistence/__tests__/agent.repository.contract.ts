@@ -9,6 +9,7 @@ import type { AgentByIdentityQuery } from '../../../application/ports/agent-by-i
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { IdentityAlreadyLinkedError } from '../../../domain/identity.errors.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface AgentRepositoryWorld {
   readonly repository: AgentRepository;
@@ -25,7 +26,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const anAgent = (name = 'Ada', platformAdmin = false): Agent => expectOk(Agent.register({ displayName: name, email: `${name}@example.test`, platformAdmin }, ctx));
   const stored = async (agent: Agent): Promise<Agent> => (await world.repository.findById(agent.id)).unwrap();

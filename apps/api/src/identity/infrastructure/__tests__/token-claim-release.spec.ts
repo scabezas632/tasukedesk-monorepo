@@ -23,6 +23,7 @@ import { ExchangeAgentToken } from '../../application/exchange-agent-token.js';
 import { OpenAgentSession } from '../../application/open-agent-session.js';
 import type { AgentTokenIssuer } from '../../application/ports/agent-tokens.js';
 import { JoseExternalTokenVerifier } from '../jose-external-token.verifier.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ISSUER = 'https://accounts.example.test';
 const PROVIDER = { name: 'bridge', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
@@ -57,7 +58,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
     sessions = new InMemoryAgentSessionRepository();
     recorder = new InMemoryEventRecorder();
     limiter = new BudgetRateLimiter(1, 30);
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
     expectOk(agent.linkIdentity({ provider: 'bridge', subject: 'sub-1' }, ctx));
     expectOk(await agents.save(agent));

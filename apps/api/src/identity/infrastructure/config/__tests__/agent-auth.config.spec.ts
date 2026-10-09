@@ -7,6 +7,7 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { AgentSession } from '../../../domain/agent-session.js';
 import { DEFAULT_MAX_TOKEN_AGE_SECONDS, parseAgentAuthEnv, providerSettings } from '../agent-auth.config.js';
 import type { AgentIdentityProviderConfig } from '../agent-auth.config.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const PROVIDER: AgentIdentityProviderConfig = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
 const pemOf = (type: 'ed25519' | 'rsa'): string =>
@@ -133,7 +134,7 @@ describe('provider names: the configuration and the agent session agree', () => 
     AgentSession.open(
       { agentId: '00000000-0000-7000-8000-00000000a001', provider: name, subject: 's', tokenHash: 'a'.repeat(64) },
       { maxSeconds: 36_000, idleSeconds: 7_200 },
-      contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } }),
+      contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }),
     ).isOk();
 
   it.each(['ab', 'a-b', 'a1', `a${'b'.repeat(31)}`, 'google', 'product-users', 'A', 'a', '1ab', 'a_b', 'a b', 'x'.repeat(33), '-ab', 'ab-', 'Google'])('treats %j the same way', (name) => {
