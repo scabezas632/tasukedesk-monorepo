@@ -9,11 +9,12 @@ import { DomainProblemException } from '../../../../shared/infrastructure/http/p
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { AuthenticationFailedError } from '../../../../identity/domain/identity.errors.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard, ticketActorOf } from '../intake-guards.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const service: ActorRef = { type: 'SERVICE', productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] };
-const contact: ActorRef = { type: 'CONTACT', contactId: '00000000-0000-7000-8000-0000000000c9', productId: PRODUCT, companyScope: false };
-const agent: ActorRef = { type: 'AGENT', agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] };
+const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c9', productId: PRODUCT, companyScope: false };
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
 
 /** A request as the framework hands it over. Node lower-cases the names of the headers; each inner guard leaves its actor under the key its own file exports. */
 type Request = { headers: Record<string, string> } & Record<string, unknown>;

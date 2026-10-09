@@ -11,6 +11,7 @@ import type { OpenTicketInput } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TicketRepositoryWorld {
   readonly repository: TicketRepository;
@@ -37,7 +38,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const aTicket = (override: Partial<OpenTicketInput> = {}): Ticket => {
     sequence += 1;

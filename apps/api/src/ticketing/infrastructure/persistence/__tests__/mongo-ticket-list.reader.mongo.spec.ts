@@ -22,6 +22,7 @@ import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
 import { ADA, CONTACT, PRODUCT_A, PRODUCT_B, STATUS_NEW, TEAM_1, TEAM_2, TEAM_3, ticketListReaderContract } from './ticket-list.reader.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const SECRET_EMAIL = 'canary-list@example.test';
 
@@ -67,7 +68,7 @@ describe('MongoTicketListReader', () => {
   const seedForPlans = async (): Promise<void> => {
     await reset();
     const ids = new FakeIdGenerator();
-    const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const template = expectOk(
       Ticket.open(
         {
@@ -117,7 +118,7 @@ describe('MongoTicketListReader', () => {
   describe('what it asks the store', () => {
     it('does not read the address of the requester: the projection leaves it out, and the rows have none', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       expectOk(
         await repository.save(
           expectOk(
@@ -164,7 +165,7 @@ describe('MongoTicketListReader', () => {
       ['no product', { productId: null }],
     ])('lists the other tickets when one document is a product ticket with %s, instead of failing the page', async (_, damage) => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       const open = async (sequence: number): Promise<string> => {
         const ticket = expectOk(
           Ticket.open(
@@ -362,7 +363,7 @@ describe('MongoTicketListReader', () => {
 
     it('does not read the contact snapshot, the status id, the working subject or the counters: the projection leaves them out and the rows have none', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       expectOk(
         await repository.save(
           expectOk(
@@ -396,7 +397,7 @@ describe('MongoTicketListReader', () => {
     // left out of the list rather than shown with an invented one.
     it('leaves out a ticket whose status category is missing or is not a string', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       for (const sequence of [1, 2, 3])
         expectOk(
           await repository.save(

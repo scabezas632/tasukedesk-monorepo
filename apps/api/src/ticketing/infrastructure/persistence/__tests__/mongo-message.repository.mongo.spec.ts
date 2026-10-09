@@ -19,6 +19,7 @@ import { MessageSchema } from '../message.schema.js';
 import type { MessageDoc } from '../message.schema.js';
 import { MongoMessageRepository } from '../mongo-message.repository.js';
 import { AGENT, CONTACT, messageRepositoryContract, PRODUCT, TICKET } from './message.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const CANARY_BODY = 'canary body: call +56 9 0000 0000 or canary@example.test';
 
@@ -47,7 +48,7 @@ describe('MongoMessageRepository', () => {
   messageRepositoryContract(() => Promise.resolve({ repository, reset, outboxRows: () => outbox.countDocuments({}) }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   // Retention (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed, so it lives in one place that an anonymizer clears.
   it('keeps the body under `pii`, and nothing personal in the rest of the document or in the events', async () => {

@@ -32,13 +32,14 @@ import { MongoMessageRepository } from '../persistence/mongo-message.repository.
 import { MongoTicketRepository } from '../persistence/mongo-ticket.repository.js';
 import { TicketSchema } from '../persistence/ticket.schema.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const NEW_STATUS = '00000000-0000-7000-8000-0000000000c1';
 const CLOSED_STATUS = '00000000-0000-7000-8000-0000000000c6';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
-const customer: ActorRef = { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
 /**
  * ADR-0035 section 2 against the real replica set: the follow-up of a ticket is UNIQUE, so of two messages that both found none the one that loses is refused by the

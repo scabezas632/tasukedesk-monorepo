@@ -19,6 +19,7 @@ import { TicketSchema } from '../persistence/ticket.schema.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
 import { MongoTicketRepository } from '../persistence/mongo-ticket.repository.js';
 import { TicketContactPresenceReader } from '../ticket-contact-presence.reader.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
@@ -53,7 +54,7 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const openFor = async (contactId: string, productId: string, sequence: number): Promise<void> => {
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const ticket = expectOk(
       Ticket.open(
         {

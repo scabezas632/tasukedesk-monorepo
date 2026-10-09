@@ -11,6 +11,7 @@ import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { PRIORITY_RANK } from '../../../domain/ticket-vocabulary.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TicketListReaderWorld {
   readonly reader: TicketListReader;
@@ -34,7 +35,7 @@ const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
 const noScope: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [], teamIds: [] };
 /** What the actor of the tests may see: the real policy decides, so the contract tests the scope the app builds. */
 const policy = new TicketAccessPolicy();
-const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', agentId: ADA, platformAdmin: false, memberships, teamIds });
+const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships, teamIds });
 const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
 const scopeOf = (actor: ActorRef): TicketVisibilityScope => policy.listScopeOf(actor) ?? noScope;
 
@@ -43,7 +44,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
   let world: TicketListReaderWorld;
   let sequence = 0;
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   beforeEach(async () => {
     world = await make();
     await world.reset();
@@ -131,7 +132,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
 
       it('shows nothing to a member of a team who has no role in its product, to a platform admin without a membership, and to a scope that is empty', async () => {
         expect(await sees(agent([], [TEAM_1]))).toEqual([]);
-        expect(await sees({ type: 'AGENT', agentId: ADA, platformAdmin: true, memberships: [], teamIds: [] })).toEqual([]);
+        expect(await sees({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: true, memberships: [], teamIds: [] })).toEqual([]);
         expect(await world.reader.page({ scope: noScope, limit: 10 })).toEqual([]);
       });
 
@@ -521,10 +522,10 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         for (const [contactId, productId] of [[CONTACT, PRODUCT_A], [CONTACT, PRODUCT_B], [OTHER_CONTACT, PRODUCT_A]] as const) await seed({ contactId, productId });
         const all = world.tickets;
         const actors: ActorRef[] = [
-          { type: 'CONTACT', contactId: CONTACT, productId: PRODUCT_A, companyScope: false },
-          { type: 'CONTACT', contactId: CONTACT, productId: PRODUCT_B, companyScope: true }, // a company scope does not widen it
-          { type: 'CONTACT', contactId: OTHER_CONTACT, productId: PRODUCT_A, companyScope: false },
-          { type: 'CONTACT', contactId: OTHER_CONTACT, productId: PRODUCT_B, companyScope: false },
+          { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT_A, companyScope: false },
+          { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT_B, companyScope: true }, // a company scope does not widen it
+          { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: OTHER_CONTACT, productId: PRODUCT_A, companyScope: false },
+          { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: OTHER_CONTACT, productId: PRODUCT_B, companyScope: false },
         ];
         for (const actor of actors) {
           const { contactId, productId } = actor as { contactId: string; productId: string };

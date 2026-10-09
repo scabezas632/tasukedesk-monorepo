@@ -35,6 +35,7 @@ import type { TicketDoc } from '../persistence/ticket.schema.js';
 import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -43,8 +44,8 @@ const REOPEN = '00000000-0000-7000-8000-0000000000c3';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 
-const customer: ActorRef = { type: 'CONTACT', contactId: JANE, productId: PRODUCT, companyScope: false };
-const ada: ActorRef = { type: 'AGENT', agentId: ADA, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
+const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
 
 /** The real message repository, made to fail AFTER the use case already wrote the ticket in the same transaction. */
 class FailingMessages implements MessageRepository {
@@ -117,7 +118,7 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
     addCustomerMessage = new AddCustomerMessage(ticketRepository, messages, statuses, policy, unitOfWork, contexts, new FakeWorkflowDirectory(), logger, followUpPorts(new FakeIdGenerator()));
     addInternalNote = new AddInternalNote(ticketRepository, messages, statuses, policy, unitOfWork, contexts);
 
-    const ctx = contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const opened = expectOk(
       Ticket.open(
         {

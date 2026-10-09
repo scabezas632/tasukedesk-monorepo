@@ -24,6 +24,7 @@ import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
 import { externalIdFilter, followUpFilter, MongoTicketRepository, splitFilter } from '../mongo-ticket.repository.js';
 import { COMPANY, CONTACT, PRODUCT, STATUS, TEAM, ticketRepositoryContract } from './ticket.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const CANARY_EMAIL = 'canary-ticket@example.test';
 const CANARY_NAME = 'Canary Ticket Person';
@@ -53,7 +54,7 @@ describe('MongoTicketRepository', () => {
   ticketRepositoryContract(() => Promise.resolve({ repository, reset, outboxRows: () => outbox.countDocuments({}) }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two tickets never share an id
-  const system = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   let sequence = 1000;
   const aTicket = (externalId?: string, sequenceOverride?: number, origin?: TicketOrigin): Ticket => {
     sequence += 1;

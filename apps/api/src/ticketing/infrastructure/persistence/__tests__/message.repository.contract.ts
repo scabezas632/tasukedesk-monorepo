@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Message } from '../../../domain/message.js';
 import type { MessageRepository } from '../../../domain/message.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface MessageRepositoryWorld {
   readonly repository: MessageRepository;
@@ -30,7 +31,7 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
     await world.reset();
     clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
-    ctx = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const customer = (body: string, ticketId = TICKET): Message => expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: CONTACT, body }, ctx()));
   const note = (body: string, ticketId = TICKET): Message => expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: AGENT, body }, ctx()));
