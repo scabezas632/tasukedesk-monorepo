@@ -130,6 +130,11 @@ describe('the customer identity form', () => {
     expect(identityDraft({ ...base, allowedOrigins: ' https://app.acme.test \n\n http://localhost:3523\n' })).toMatchObject({ ok: true, value: { allowedOrigins: ['https://app.acme.test', 'http://localhost:3523'] } });
   });
 
+  // An address bar shows an origin with a trailing slash; an origin has none, so the form drops it instead of refusing what the person copied.
+  it('takes an origin copied with a trailing slash, and sends it without', () => {
+    expect(identityDraft({ ...base, allowedOrigins: 'https://app.acme.test/' })).toMatchObject({ ok: true, value: { allowedOrigins: ['https://app.acme.test'] } });
+  });
+
   it.each([
     ['no issuer', { issuer: ' ' }, 'issuer'],
     ['an issuer over 255 characters', { issuer: 'x'.repeat(256) }, 'issuer'],
