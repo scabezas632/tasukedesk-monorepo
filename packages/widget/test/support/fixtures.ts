@@ -3,6 +3,7 @@ import { expect, test as base } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { translate } from '../../src/i18n/translate.ts';
 import type { RealStack } from './real-stack.ts';
+import { stackPorts } from './ports.ts';
 import { startRealStack } from './stack.ts';
 import type { Locale, MessageKey } from '../../src/i18n/messages.ts';
 
@@ -33,14 +34,15 @@ export interface WidgetHost {
 export const test = base.extend<{ host: WidgetHost }, { realStack: RealStack }>({
   /**
    * The real stack (MongoDB, the API, the development identity provider) for the tests that ask for it, once per worker: a run of the fake-only specs never starts
-   * it, and a failure to start it fails only those tests. Specs that use it run serially, so one worker owns its ports.
+   * it, and a failure to start it fails only those tests. Specs that use it run serially, so one worker per browser project owns that project's ports.
    */
   realStack: [
     // eslint-disable-next-line no-empty-pattern -- Playwright reads what a fixture needs from this pattern; this one needs no other fixture
-    async ({}, use) => {
+    async ({}, use, workerInfo) => {
       const signingKeyPem = process.env['WIDGET_DEMO_SIGNING_KEY'];
       if (signingKeyPem === undefined) throw new Error('playwright.config.ts sets WIDGET_DEMO_SIGNING_KEY for the development host and the real stack');
-      const running = await startRealStack(signingKeyPem);
+      // Each browser project has ports of its own: the projects run at once, and each runs the real-API spec in one worker (serial).
+      const running = await startRealStack(signingKeyPem, stackPorts(workerInfo.project.name));
       await use(running.stack);
       await running.stop();
     },

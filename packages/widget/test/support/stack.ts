@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@tasuke/sdk';
 import type { CustomerPublicKey, TasukeClient } from '@tasuke/sdk';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { apiPort, apiUrl, idpPort, idpUrl, widgetUrl } from './ports.ts';
+import { widgetUrl } from './ports.ts';
+import type { StackPorts } from './ports.ts';
 import type { RealStack } from './real-stack.ts';
 
 /**
@@ -57,7 +58,7 @@ const stopProcess = (child: ChildProcess): Promise<void> =>
   });
 
 /** A token of the development identity provider, obtained the way its sign-in page answers it (see apps/admin/test/support/provider-token.ts). */
-async function providerToken(subject: string, email: string): Promise<string> {
+async function providerToken(idpUrl: string, subject: string, email: string): Promise<string> {
   const response = await fetch(`${idpUrl}/tasuke/sso`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', origin: idpUrl },
@@ -68,11 +69,11 @@ async function providerToken(subject: string, email: string): Promise<string> {
   return token;
 }
 
-async function agentToken(subject: string, email: string): Promise<string> {
-  const anonymous = createClient({ baseUrl: apiUrl, auth: { type: 'none' } });
-  return (await anonymous.authExchange({ subjectToken: await providerToken(subject, email) })).accessToken;
+async function agentToken(ports: StackPorts, subject: string, email: string): Promise<string> {
+  const anonymous = createClient({ baseUrl: ports.apiUrl, auth: { type: 'none' } });
+  return (await anonymous.authExchange({ subjectToken: await providerToken(ports.idpUrl, subject, email) })).accessToken;
 }
-const asAgent = (token: string): TasukeClient => createClient({ baseUrl: apiUrl, auth: { type: 'bearer', getToken: () => token } });
+const asAgent = (ports: StackPorts, token: string): TasukeClient => createClient({ baseUrl: ports.apiUrl, auth: { type: 'bearer', getToken: () => token } });
 
 /** The public key of the development host's signing key (its PEM is in the environment of the run), as the JWK a product configures. */
 function hostPublicJwk(signingKeyPem: string): CustomerPublicKey {
@@ -82,7 +83,7 @@ function hostPublicJwk(signingKeyPem: string): CustomerPublicKey {
 
 const letters = (length: number): string => Array.from(randomBytes(length), (byte) => String.fromCharCode(65 + (byte % 26))).join('');
 
-export async function startRealStack(signingKeyPem: string): Promise<{ readonly stack: RealStack; readonly stop: () => Promise<void> }> {
+export async function startRealStack(signingKeyPem: string, ports: StackPorts): Promise<{ readonly stack: RealStack; readonly stop: () => Promise<void> }> {
   let memory: MongoMemoryReplSet | undefined;
   let mongoUri = process.env['E2E_MONGODB_URI'];
   if (mongoUri === undefined) {
@@ -90,6 +91,7 @@ export async function startRealStack(signingKeyPem: string): Promise<{ readonly 
     memory = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     mongoUri = memory.getUri();
   }
+  const { apiPort, idpPort, apiUrl, idpUrl } = ports;
   const database = `tasuke_widget_${randomBytes(4).toString('hex')}`;
   const { privateKey } = generateKeyPairSync('ed25519');
   const children: ChildProcess[] = [];
@@ -115,7 +117,7 @@ export async function startRealStack(signingKeyPem: string): Promise<{ readonly 
     await Promise.all([waitFor('dev-idp', `${idpUrl}/.well-known/jwks.json`), waitFor('api', `${apiUrl}/v1/health`)]);
 
     // The arrangement, through the API: a platform admin creates the products and an agent; the agent, PRODUCT_ADMIN of the product, configures it.
-    const admin = asAgent(await agentToken(ADMIN.subject, ADMIN.email));
+    const admin = asAgent(ports, await agentToken(ports, ADMIN.subject, ADMIN.email));
     const prefix = letters(4);
     const { id: productId } = await admin.productsCreate({ name: `Obra Pro ${prefix}`, prefix });
     const { id: closedProductId } = await admin.productsCreate({ name: `Cerrado ${prefix}`, prefix: `${prefix}X` });
@@ -124,7 +126,7 @@ export async function startRealStack(signingKeyPem: string): Promise<{ readonly 
     await admin.agentsLinkIdentity(agentId, { provider: ADMIN.provider, subject: person.subject });
     await admin.agentsGrantRole(agentId, productId, { role: 'PRODUCT_ADMIN' });
     await admin.agentsGrantRole(agentId, closedProductId, { role: 'PRODUCT_ADMIN' });
-    const configurer = asAgent(await agentToken(person.subject, person.email));
+    const configurer = asAgent(ports, await agentToken(ports, person.subject, person.email));
     const { id: teamId } = await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 });
     await configurer.teamsAddMember(teamId, { agentId });
     await configurer.productsConfigureIdentity(productId, { issuer: `${widgetUrl}/demo`, publicKeys: [hostPublicJwk(signingKeyPem)], algorithms: ['EdDSA'], allowedOrigins: [widgetUrl] });
@@ -139,7 +141,7 @@ export async function startRealStack(signingKeyPem: string): Promise<{ readonly 
     const { id: app } = await configurer.topicsAdd(productId, { name: 'Aplicación móvil' });
     const { id: login } = await configurer.topicsAdd(productId, { name: 'Inicio de sesión', parentTopicId: app });
     await configurer.topicsAdd(productId, { name: 'Facturación' });
-    const helpDeskToken = await agentToken(person.subject, person.email); // after the membership: a token for the agent as they are now
+    const helpDeskToken = await agentToken(ports, person.subject, person.email); // after the membership: a token for the agent as they are now
     return { stack: { apiUrl, productId, prefix, closedProductId, agentToken: helpDeskToken, topics: { app, login } }, stop };
   } catch (error) {
     await stop();
