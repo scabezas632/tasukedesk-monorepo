@@ -138,7 +138,7 @@ describe('products through the app: /v1/products', () => {
     });
 
     it('reads a product, to a platform admin without a membership and to the PRODUCT_ADMIN of it, telling the host of the keys and never their URL', async () => {
-      const expected = { id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: { issuer: 'https://auth.acme.example.com', jwksHost: 'keys.acme.example.com', algorithms: ['RS256', 'ES256', 'EdDSA'] } };
+      const expected = { id: w.productA, name: 'Product AAA', prefix: 'AAA', active: true, customerIdentity: { issuer: 'https://auth.acme.example.com', keySource: 'JWKS', jwksHost: 'keys.acme.example.com', publicKeyIds: [], algorithms: ['RS256', 'ES256', 'EdDSA'] } };
       const res = await read(owner(), w.productA).expect(200);
       expect(productSchema.parse(res.body)).toEqual(res.body);
       expect(res.body).toEqual(expected);
@@ -189,8 +189,36 @@ describe('products through the app: /v1/products', () => {
       const adminOfA = await world.productAdminOf(w.productA);
       const res = await configure(adminOfA, w.productA, customerIdentity).expect(204);
       expect([res.text, res.headers['content-type']]).toEqual(['', undefined]);
-      expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({ customerIdentity: { issuer: 'https://login.billing.example', jwksHost: 'keys.billing.example', algorithms: ['ES256'] } });
+      expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({
+        customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256'] },
+      });
       expect(await storedProduct(w.productA)).toMatchObject({ customerIdentity: { jwksUri: customerIdentity.jwksUri } }); // the store keeps it: only the read model leaves it out
+    });
+
+    // ADR-0023 "clave pública configurada", built by ADR-0044: the keys instead of a key set URL, never both.
+    describe('with configured public keys instead of a key set URL', () => {
+      const key = { kid: 'ed-2026-10', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 6).toString('base64url') };
+      const keyed = { issuer: customerIdentity.issuer, publicKeys: [{ ...key, alg: 'EdDSA', use: 'sig' }, { ...key, kid: 'ed-2026-11' }] };
+
+      it('configures them: 204, the product tells the ids of the keys and no host, and the store keeps their public members only', async () => {
+        const adminOfA = await world.productAdminOf(w.productA);
+        await configure(adminOfA, w.productA, keyed).expect(204);
+        expect((await read(adminOfA, w.productA).expect(200)).body).toMatchObject({
+          customerIdentity: { issuer: customerIdentity.issuer, keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: ['ed-2026-10', 'ed-2026-11'] },
+        });
+        expect(JSON.stringify((await read(adminOfA, w.productA)).body)).not.toContain(key.x);
+        expect(await storedProduct(w.productA)).toMatchObject({ customerIdentity: { jwksUri: null, publicKeys: [key, { ...key, kid: 'ed-2026-11' }] } });
+      });
+
+      it.each([
+        ['a key set URL and keys at once', { ...keyed, jwksUri: customerIdentity.jwksUri }, 'keySource'],
+        ['no key source at all', { issuer: customerIdentity.issuer }, 'keySource'],
+        ['a private key pasted by mistake', { issuer: customerIdentity.issuer, publicKeys: [{ ...key, d: Buffer.alloc(32, 8).toString('base64url') }] }, 'publicKeys'],
+      ])('answers 422 INVALID_CUSTOMER_IDENTITY for %s, naming the field and never a key', async (_, sent, field) => {
+        const res = await configure(await world.productAdminOf(w.productA), w.productA, sent).expect(422);
+        expect(w.problem(res)).toMatchObject({ code: 'INVALID_CUSTOMER_IDENTITY', detail: `Invalid customer identity: ${field}` });
+        expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${key.x}|${Buffer.alloc(32, 8).toString('base64url')}`));
+      });
     });
 
     it('takes every allowed algorithm when none is given, and writes nothing for a configuration it already has', async () => {

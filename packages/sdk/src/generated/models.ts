@@ -432,6 +432,30 @@ export const ConfigureCustomerIdentityRequestAlgorithmsItem = {
   EdDSA: 'EdDSA',
 } as const;
 
+export interface CustomerPublicKey {
+  /** @maxLength 16 */
+  crv?: string;
+  /** @maxLength 16 */
+  e?: string;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  kid: string;
+  /**
+     * @minLength 1
+     * @maxLength 8
+     */
+  kty: string;
+  /** @maxLength 1400 */
+  n?: string;
+  /** @maxLength 128 */
+  x?: string;
+  /** @maxLength 128 */
+  y?: string;
+  [key: string]: unknown;
+}
+
 export interface ConfigureCustomerIdentityRequest {
   /**
      * @minItems 1
@@ -447,7 +471,12 @@ export interface ConfigureCustomerIdentityRequest {
      * @minLength 1
      * @maxLength 2048
      */
-  jwksUri: string;
+  jwksUri?: string;
+  /**
+     * @minItems 1
+     * @maxItems 5
+     */
+  publicKeys?: CustomerPublicKey[];
 }
 
 export type ContactMeKind = typeof ContactMeKind[keyof typeof ContactMeKind];
@@ -779,6 +808,14 @@ export interface ProblemDetails {
   type: string;
 }
 
+export type ProductCustomerIdentityKeySource = typeof ProductCustomerIdentityKeySource[keyof typeof ProductCustomerIdentityKeySource];
+
+
+export const ProductCustomerIdentityKeySource = {
+  JWKS: 'JWKS',
+  PUBLIC_KEYS: 'PUBLIC_KEYS',
+} as const;
+
 /**
  * @nullable
  */
@@ -786,6 +823,8 @@ export type ProductCustomerIdentity = {
   algorithms: string[];
   issuer: string;
   jwksHost: string;
+  keySource: ProductCustomerIdentityKeySource;
+  publicKeyIds: string[];
 } | null;
 
 export interface Product {

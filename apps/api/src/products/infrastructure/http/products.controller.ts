@@ -19,7 +19,10 @@ export const productPath = z.object({ productId: z.string().min(1).max(100) });
 export type ProductPath = z.infer<typeof productPath>;
 
 /** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
-const toWire = (row: ProductRow): Product => ({ ...row, customerIdentity: row.customerIdentity === null ? null : { ...row.customerIdentity, algorithms: [...row.customerIdentity.algorithms] } });
+const toWire = (row: ProductRow): Product => ({
+  ...row,
+  customerIdentity: row.customerIdentity === null ? null : { ...row.customerIdentity, publicKeyIds: [...row.customerIdentity.publicKeyIds], algorithms: [...row.customerIdentity.algorithms] },
+});
 
 /**
  * The products over HTTP (ADR-0016, ADR-0017, ADR-0023): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err` into a
@@ -96,7 +99,8 @@ export class ProductsController {
         productId: path.productId,
         issuer: body.issuer,
         jwksUri: body.jwksUri,
-        ...(body.algorithms === undefined ? {} : { algorithms: body.algorithms }),
+        publicKeys: body.publicKeys,
+        algorithms: body.algorithms,
       }),
     );
   }

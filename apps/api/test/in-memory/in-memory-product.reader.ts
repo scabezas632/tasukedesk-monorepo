@@ -1,5 +1,6 @@
 import type { ProductListCriteria, ProductReader, ProductRow } from '../../src/products/application/ports/product.reader.js';
 import type { ProductSnapshot } from '../../src/products/domain/product.js';
+import { identityRowOf } from '../../src/products/infrastructure/persistence/mongo-product.reader.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
@@ -9,7 +10,7 @@ const rowOf = (s: ProductSnapshot): ProductRow => ({
   name: s.name,
   prefix: s.prefix,
   active: s.active,
-  customerIdentity: s.customerIdentity === null ? null : { issuer: s.customerIdentity.issuer, jwksHost: new URL(s.customerIdentity.jwksUri).host, algorithms: [...s.customerIdentity.algorithms] }, // never the URL: its query may hold a secret
+  customerIdentity: s.customerIdentity === null ? null : identityRowOf(s.customerIdentity), // never the URL (its query may hold a secret) nor a key's material
 });
 
 /** Same contract as the Mongo reader, over the rows of an in-memory repository. */

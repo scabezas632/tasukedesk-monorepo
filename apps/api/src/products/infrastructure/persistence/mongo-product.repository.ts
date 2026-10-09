@@ -7,8 +7,20 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
+import type { StoredCustomerIdentity } from '../../domain/product.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import type { ProductDoc } from './product.schema.js';
+
+/** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
+const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCustomerIdentity | null =>
+  doc === null || doc === undefined
+    ? null
+    : {
+        issuer: doc.issuer,
+        jwksUri: doc.jwksUri ?? null,
+        publicKeys: (doc.publicKeys ?? []).map(({ kid, kty, crv, x, y, n, e }) => ({ kid, kty, ...(crv == null ? {} : { crv }), ...(x == null ? {} : { x }), ...(y == null ? {} : { y }), ...(n == null ? {} : { n }), ...(e == null ? {} : { e }) })),
+        algorithms: [...doc.algorithms],
+      };
 
 export class MongoProductRepository implements ProductRepository {
   constructor(
@@ -24,7 +36,7 @@ export class MongoProductRepository implements ProductRepository {
       name: doc.name,
       prefix: doc.prefix,
       active: doc.active,
-      customerIdentity: doc.customerIdentity === null || doc.customerIdentity === undefined ? null : { ...doc.customerIdentity, algorithms: [...doc.customerIdentity.algorithms] },
+      customerIdentity: identityOf(doc.customerIdentity),
     }));
   }
 
@@ -33,7 +45,8 @@ export class MongoProductRepository implements ProductRepository {
     try {
       return await this.writer.saveAggregate(this.model, product, {
         aggregateType: 'Product',
-        document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity } },
+        // jwksUri null and publicKeys [] are written, never left out: an update that left a field out would keep the other key source.
+        document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) } },
       });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the prefix and issuer indexes mean.

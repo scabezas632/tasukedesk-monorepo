@@ -82,7 +82,7 @@ export interface IdentityDraft {
 }
 
 /** The customer identity as typed, ready to send: trimmed, with the keys address a web one. Only the shape; the API decides what is acceptable and names the field it refuses. */
-export function identityDraft(draft: IdentityDraft): { readonly ok: true; readonly value: ConfigureCustomerIdentityRequest } | { readonly ok: false; readonly field: 'issuer' | 'jwksUri' | 'algorithms' } {
+export function identityDraft(draft: IdentityDraft): { readonly ok: true; readonly value: ConfigureCustomerIdentityRequest & { readonly jwksUri: string } } | { readonly ok: false; readonly field: 'issuer' | 'jwksUri' | 'algorithms' } {
   const issuer = draft.issuer.trim();
   if (issuer === '' || issuer.length > 255) return { ok: false, field: 'issuer' };
   const jwksUri = draft.jwksUri.trim();

@@ -813,11 +813,18 @@
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
+          },
+          "publicKeys": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerPublicKey"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
           }
         },
         "required": [
-          "issuer",
-          "jwksUri"
+          "issuer"
         ],
         "type": "object"
       },
@@ -970,6 +977,46 @@
         },
         "required": [
           "count"
+        ],
+        "type": "object"
+      },
+      "CustomerPublicKey": {
+        "additionalProperties": {},
+        "properties": {
+          "crv": {
+            "maxLength": 16,
+            "type": "string"
+          },
+          "e": {
+            "maxLength": 16,
+            "type": "string"
+          },
+          "kid": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kty": {
+            "maxLength": 8,
+            "minLength": 1,
+            "type": "string"
+          },
+          "n": {
+            "maxLength": 1400,
+            "type": "string"
+          },
+          "x": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "y": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kid",
+          "kty"
         ],
         "type": "object"
       },
@@ -1414,11 +1461,26 @@
               },
               "jwksHost": {
                 "type": "string"
+              },
+              "keySource": {
+                "enum": [
+                  "JWKS",
+                  "PUBLIC_KEYS"
+                ],
+                "type": "string"
+              },
+              "publicKeyIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
               "issuer",
+              "keySource",
               "jwksHost",
+              "publicKeyIds",
               "algorithms"
             ],
             "type": "object"

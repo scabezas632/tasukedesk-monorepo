@@ -86,8 +86,8 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     it('stores the issuer, the key set URL and the algorithms, and records only that they were configured', () => {
       const product = created();
       expectOk(product.configureCustomerIdentity(identity, ctx));
-      expect(product.toSnapshot().customerIdentity).toEqual({ ...identity, algorithms: ['RS256', 'ES256', 'EdDSA'] });
-      expect(product.customerIdentity).toEqual({ ...identity, algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(product.toSnapshot().customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(product.customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'] });
       expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType])).toEqual([
         ['products.customer-identity-configured', { productId: product.id }, product.id, 'Product'],
       ]);
@@ -119,6 +119,30 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
       expect(product.peekEvents()).toEqual([]);
     });
 
+    // ADR-0023 "clave pública configurada" (ADR-0044): the keys instead of a key set URL, one source or the other.
+    describe('with configured public keys', () => {
+      const key = { kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 9).toString('base64url') };
+      const keyed = { issuer: identity.issuer, publicKeys: [key] };
+
+      it('stores the keys and no key set URL, and records only that the identity was configured', () => {
+        const product = created();
+        expectOk(product.configureCustomerIdentity(keyed, ctx));
+        expect(product.customerIdentity).toEqual({ issuer: identity.issuer, jwksUri: null, publicKeys: [key], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+        expect(JSON.stringify(product.peekEvents())).not.toContain(key.x);
+      });
+
+      it('moves from a key set URL to keys and back, recording each change, and records nothing for the same keys', () => {
+        const product = created();
+        expectOk(product.configureCustomerIdentity(identity, ctx));
+        expectOk(product.configureCustomerIdentity(keyed, ctx));
+        expectOk(product.configureCustomerIdentity(keyed, ctx));
+        expectOk(product.configureCustomerIdentity({ ...keyed, publicKeys: [key, { ...key, kid: 'ed-2' }] }, ctx));
+        expectOk(product.configureCustomerIdentity(identity, ctx));
+        expect(product.peekEvents()).toHaveLength(4);
+        expect(product.customerIdentity).toMatchObject({ jwksUri: identity.jwksUri, publicKeys: [] });
+      });
+    });
+
     it('is configured on an inactive product too: it is data, not an operation of the product', () => {
       const product = Product.fromSnapshot({ ...created().toSnapshot(), active: false });
       expectOk(product.configureCustomerIdentity(identity, ctx));
@@ -126,7 +150,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   });
 
   it('rebuilds from a snapshot without recording events', () => {
-    const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256'] };
+    const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'] };
     const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
     expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
     expect(product.peekEvents()).toEqual([]);

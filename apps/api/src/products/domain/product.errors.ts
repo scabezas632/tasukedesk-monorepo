@@ -25,7 +25,7 @@ export class InvalidProductDataError extends DomainError {
  */
 export class InvalidCustomerIdentityError extends DomainError {
   readonly code = 'INVALID_CUSTOMER_IDENTITY';
-  constructor(readonly field: 'issuer' | 'jwksUri' | 'algorithms') {
+  constructor(readonly field: 'issuer' | 'jwksUri' | 'publicKeys' | 'keySource' | 'algorithms') {
     super(`Invalid customer identity: ${field}`);
   }
 }

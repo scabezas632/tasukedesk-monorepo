@@ -39,8 +39,8 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
   let stranger: TestKey;
   let otherProductKey: TestKey;
   let verifier: JoseCustomerTokenVerifier;
-  const configA = (overrides: Partial<CustomerIdentityConfig> = {}): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: `${ISSUER_A}/jwks.json`, algorithms: ALL, ...overrides });
-  const configB: CustomerIdentityConfig = { productId: PRODUCT_B, issuer: ISSUER_B, jwksUri: `${ISSUER_B}/jwks.json`, algorithms: ['ES256'] };
+  const configA = (overrides: Partial<CustomerIdentityConfig> = {}): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: `${ISSUER_A}/jwks.json`, publicKeys: [], algorithms: ALL, ...overrides });
+  const configB: CustomerIdentityConfig = { productId: PRODUCT_B, issuer: ISSUER_B, jwksUri: `${ISSUER_B}/jwks.json`, publicKeys: [], algorithms: ['ES256'] };
 
   beforeAll(async () => {
     [rs256, es256, eddsa, stranger, otherProductKey] = await Promise.all([makeKey('RS256', 'rs'), makeKey('ES256', 'es'), makeKey('EdDSA', 'ed'), makeKey('ES256', 'stranger'), makeKey('ES256', 'other')]);
@@ -257,6 +257,36 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
       for (const path of ['one', 'two', 'one', 'three', 'one', 'two']) await bounded.verify(await token(), configA({ jwksUri: `${ISSUER_A}/${path}.json` }));
       // "one" was used again before "three" arrived, so "two" went; "one" is still cached, and "two" is the one built again.
       expect(uris).toEqual([`${ISSUER_A}/one.json`, `${ISSUER_A}/two.json`, `${ISSUER_A}/three.json`, `${ISSUER_A}/two.json`]);
+    });
+  });
+
+  // ADR-0023 "clave pública configurada" (ADR-0044): a product without a key set publishes its keys in its configuration. The token is verified with THOSE keys
+  // only, chosen by kid; nothing is fetched.
+  describe('with the public keys the product configured instead of a key set URL', () => {
+    const publicOf = ({ kid, kty, crv, x, y, n, e }: JWK) => ({ kid: kid ?? '', kty: kty as 'RSA' | 'EC' | 'OKP', ...(crv === undefined ? {} : { crv }), ...(x === undefined ? {} : { x }), ...(y === undefined ? {} : { y }), ...(n === undefined ? {} : { n }), ...(e === undefined ? {} : { e }) });
+    const keyed = (keys: TestKey[]): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: null, publicKeys: keys.map((key) => publicOf(key.jwk)), algorithms: ALL });
+    const fetching = new JoseCustomerTokenVerifier(clock, () => {
+      throw new Error('a configured key is never fetched');
+    });
+
+    it.each(['eddsa', 'es256', 'rs256'] as const)('accepts a %s token signed with a configured key, without fetching anything', async (name) => {
+      const key = { rs256, es256, eddsa }[name];
+      expect(expectOk(await fetching.verify(await token({ key }), keyed([key])))).toMatchObject({ externalUserId: SECRET_USER });
+    });
+
+    it('chooses the key of a rotation by kid', async () => {
+      const next = await makeKey('EdDSA', 'ed-next');
+      expect(expectOk(await fetching.verify(await token({ key: next }), keyed([eddsa, next])))).toMatchObject({ externalUserId: SECRET_USER });
+    });
+
+    it('refuses a token signed with a key that is not configured, as an unknown key', async () => {
+      expect(await reasonOf(await token({ key: stranger }), keyed([eddsa]))).toBe('UNKNOWN_KEY');
+    });
+
+    it('verifies with the keys of the configuration it is given, never with keys of an earlier one', async () => {
+      const verifier = new JoseCustomerTokenVerifier(clock);
+      expectOk(await verifier.verify(await token({ key: eddsa }), keyed([eddsa])));
+      expectErr(await verifier.verify(await token({ key: eddsa }), keyed([es256])), CustomerAuthenticationFailedError);
     });
   });
 });

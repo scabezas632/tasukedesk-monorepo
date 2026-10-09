@@ -5,8 +5,9 @@ const id = z.uuid();
 
 /**
  * What an administrator reads of a product (ADR-0017): its name, its immutable prefix (ADR-0018), whether it takes tickets and HOW it verifies its customers (ADR-0023): the
- * issuer of their tokens, the HOST that publishes the keys and the algorithms, `null` until a PRODUCT_ADMIN configures it. A response schema is an allowlist: the URL of the
- * key set (its query string may hold a secret) is not declared, so it never leaves, whatever a use case hands over.
+ * issuer of their tokens, where the keys are (`keySource`: the HOST that publishes the key set, or the ids of the keys the product configured, ADR-0044) and the algorithms,
+ * `null` until a PRODUCT_ADMIN configures it. `jwksHost` is empty for configured keys: there is no host. A response schema is an allowlist: the URL of the key set (its query
+ * string may hold a secret) and the material of a key are not declared, so they never leave, whatever a use case hands over.
  */
 export const productSchema = z
   .object({
@@ -14,7 +15,9 @@ export const productSchema = z
     name: z.string(),
     prefix: z.string(),
     active: z.boolean(),
-    customerIdentity: z.object({ issuer: z.string(), jwksHost: z.string(), algorithms: z.array(z.string()) }).nullable(),
+    customerIdentity: z
+      .object({ issuer: z.string(), keySource: z.enum(['JWKS', 'PUBLIC_KEYS']), jwksHost: z.string(), publicKeyIds: z.array(z.string()), algorithms: z.array(z.string()) })
+      .nullable(),
   })
   .meta({ id: 'Product' });
 export type Product = z.infer<typeof productSchema>;
@@ -44,12 +47,34 @@ export type ProductCreated = z.infer<typeof productCreatedSchema>;
 const customerTokenAlgorithm = z.enum(['RS256', 'ES256', 'EdDSA']);
 
 /**
- * `PUT /v1/products/:productId/customer-identity` (ADR-0023, ADR-0032): how the product proves who its customers are, by a PRODUCT_ADMIN of it: the issuer of its tokens,
- * where its public keys are and which algorithms it signs with (left out: all of them). It replaces what was configured. STRICT: a key of one's choosing is not part of it
- * (ADR-0023 keeps the static key for products without a JWKS, which is not built). The wire only bounds the texts: what an issuer or a URL IS (https, a public name, nothing
- * that points inside) belongs to the domain, which answers INVALID_CUSTOMER_IDENTITY naming the field and never the value.
+ * A public key the product configures instead of a key set URL (ADR-0023 "clave pública configurada", built by ADR-0044), as a JWK: `kid` and `kty` and the public members
+ * of its kind. Loose on purpose, so a JWK exported by a tool (`alg`, `use`, `key_ops`...) is accepted as it is; the domain keeps the public members only and REFUSES a key
+ * with a private member (`d`, a symmetric `k`...) with INVALID_CUSTOMER_IDENTITY naming `publicKeys`, never repeating a key.
+ */
+const customerPublicKey = z
+  .looseObject({
+    kid: z.string().min(1).max(64),
+    kty: z.string().min(1).max(8),
+    crv: z.string().max(16).optional(),
+    x: z.string().max(128).optional(),
+    y: z.string().max(128).optional(),
+    n: z.string().max(1400).optional(),
+    e: z.string().max(16).optional(),
+  })
+  .meta({ id: 'CustomerPublicKey' });
+
+/**
+ * `PUT /v1/products/:productId/customer-identity` (ADR-0023, ADR-0032, ADR-0044): how the product proves who its customers are, by a PRODUCT_ADMIN of it: the issuer of its
+ * tokens, where its public keys are (a key set URL, `jwksUri`, OR one to five keys, `publicKeys`, for a rotation: exactly one of the two) and which algorithms it signs with
+ * (left out: all of them). It replaces what was configured. STRICT at the top. The wire only bounds the texts: what an issuer, a URL or a key IS (https, a public name, a
+ * public key of an allowed kind) belongs to the domain, which answers INVALID_CUSTOMER_IDENTITY naming the field (`keySource` for none or both) and never the value.
  */
 export const configureCustomerIdentityRequestSchema = z
-  .strictObject({ issuer: z.string().min(1).max(255), jwksUri: z.string().min(1).max(2048), algorithms: z.array(customerTokenAlgorithm).min(1).max(3).optional() })
+  .strictObject({
+    issuer: z.string().min(1).max(255),
+    jwksUri: z.string().min(1).max(2048).optional(),
+    publicKeys: z.array(customerPublicKey).min(1).max(5).optional(),
+    algorithms: z.array(customerTokenAlgorithm).min(1).max(3).optional(),
+  })
   .meta({ id: 'ConfigureCustomerIdentityRequest' });
 export type ConfigureCustomerIdentityRequest = z.infer<typeof configureCustomerIdentityRequestSchema>;

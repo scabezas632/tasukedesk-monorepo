@@ -215,6 +215,13 @@ un solo producto. Todo fallo es el mismo 401 genérico; si el JWKS del producto 
 JWKS se acota al configurarla y al leerla: HTTPS, nombre público, solo direcciones públicas al conectar,
 sin redirecciones y con un tope de 64 KiB.
 
+Claves públicas configuradas (ADR-0023, construidas por ADR-0044): en lugar de la URL de JWKS, el `PRODUCT_ADMIN` puede
+configurar de una a cinco claves públicas (JWK con `kid`), excluyentes con la URL: una o la otra, nunca las dos. Varias claves
+permiten rotar (el token elige la suya por `kid`). Solo se aceptan claves públicas de un tipo que un algoritmo permitido usa
+(Ed25519 para EdDSA, P-256 para ES256, RSA de 2048 bits o más para RS256); una clave con miembros privados se rechaza, nunca
+se recorta. No se descarga nada: un entorno local o de prueba firma con su propia clave sin publicar un JWKS. La lectura del
+producto dice la fuente (`keySource`) y los `kid`, nunca el material de las claves; el cambio se audita sin su contenido.
+
 ## Servicios
 
 API keys por producto con permisos acotados, guardadas hasheadas, rotables y revocables.

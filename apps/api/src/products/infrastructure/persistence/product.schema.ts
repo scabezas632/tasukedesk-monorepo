@@ -6,9 +6,36 @@ export const PRODUCTS_COLLECTION = 'products';
 /** How the product proves who its customers are (ADR-0023). Configuration, not personal data. */
 export interface CustomerIdentityDoc {
   issuer: string;
-  jwksUri: string;
+  /** The key set URL, or `null` when the product configured its keys (ADR-0023, ADR-0044). */
+  jwksUri: string | null;
+  /** The configured public keys, public members only; absent on a document stored before ADR-0044, which is none. */
+  publicKeys?: CustomerPublicKeyDoc[];
   algorithms: string[];
 }
+
+/** A configured public key (a public JWK). Public by definition: configuration, not a secret. */
+export interface CustomerPublicKeyDoc {
+  kid: string;
+  kty: 'RSA' | 'EC' | 'OKP';
+  crv?: string;
+  x?: string;
+  y?: string;
+  n?: string;
+  e?: string;
+}
+
+const CustomerPublicKeySchema = new Schema<CustomerPublicKeyDoc>(
+  {
+    kid: { type: String, required: true },
+    kty: { type: String, required: true },
+    crv: { type: String, required: false },
+    x: { type: String, required: false },
+    y: { type: String, required: false },
+    n: { type: String, required: false },
+    e: { type: String, required: false },
+  },
+  { _id: false },
+);
 
 export interface ProductDoc extends VersionedDoc {
   name: string;
@@ -20,7 +47,8 @@ export interface ProductDoc extends VersionedDoc {
 const CustomerIdentitySchema = new Schema<CustomerIdentityDoc>(
   {
     issuer: { type: String, required: true },
-    jwksUri: { type: String, required: true },
+    jwksUri: { type: String, required: false, default: null },
+    publicKeys: { type: [CustomerPublicKeySchema], required: false, default: [] },
     algorithms: { type: [String], required: true },
   },
   { _id: false },

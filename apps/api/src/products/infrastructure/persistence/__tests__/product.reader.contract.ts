@@ -28,7 +28,7 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
   });
 
   /** Stores a product; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
-  const seed = async (name: string, prefix: string, identity?: { issuer: string; jwksUri: string; algorithms?: string[] }): Promise<string> => {
+  const seed = async (name: string, prefix: string, identity?: Parameters<Product['configureCustomerIdentity']>[0]): Promise<string> => {
     const product = expectOk(Product.create({ name, prefix }, ctx));
     if (identity !== undefined) expectOk(product.configureCustomerIdentity(identity, ctx));
     expectOk(await world.repository.save(product));
@@ -67,11 +67,25 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
       const configured = await seed('Billing', 'BIL', { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/.well-known/jwks.json?${SECRET_QUERY}`, algorithms: ['ES256', 'RS256'] });
       const rows = await world.reader.page({ limit: 10 });
       expect(rows).toEqual([
-        { id: configured, name: 'Billing', prefix: 'BIL', active: true, customerIdentity: { issuer: 'https://login.billing.example', jwksHost: 'keys.billing.example', algorithms: ['ES256', 'RS256'] } },
+        {
+          id: configured,
+          name: 'Billing',
+          prefix: 'BIL',
+          active: true,
+          customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256', 'RS256'] },
+        },
         { id: plain, name: 'Plain', prefix: 'PLN', active: true, customerIdentity: null },
       ]);
       expect(JSON.stringify(rows)).not.toMatch(/jwks-canary|well-known|api_key/);
       expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['active', 'customerIdentity', 'id', 'name', 'prefix']);
+    });
+
+    // ADR-0023, ADR-0044: a product that configured its keys is read by their ids; the keys themselves are public but stay in the configuration.
+    it('says that a product verifies with the keys it configured, by their kid, with no host', async () => {
+      const keyed = await seed('Keys', 'KEY', { issuer: 'https://login.keys.example', publicKeys: [{ kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 3).toString('base64url') }, { ...{ kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 3).toString('base64url') }, kid: 'ed-2' }] });
+      const [row] = await world.reader.page({ productIds: [keyed], limit: 1 });
+      expect(row?.customerIdentity).toEqual({ issuer: 'https://login.keys.example', keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: ['ed-1', 'ed-2'], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+      expect(JSON.stringify(row)).not.toContain(Buffer.alloc(32, 3).toString('base64url'));
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {

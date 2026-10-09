@@ -3,14 +3,22 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ProductListCriteria, ProductReader, ProductRow } from '../../application/ports/product.reader.js';
+import type { ProductCustomerIdentityRow, ProductListCriteria, ProductReader, ProductRow } from '../../application/ports/product.reader.js';
 import type { ProductDoc } from './product.schema.js';
 
 /** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the products. */
 export const PRODUCT_LIST_SORT = { _id: -1 } as const;
 
 /** What the store reads of a product: what an administrator sees. The version and the like are not read; of the key set only what the host is computed from. */
-export const PRODUCT_LIST_PROJECTION = { name: 1, prefix: 1, active: 1, 'customerIdentity.issuer': 1, 'customerIdentity.jwksUri': 1, 'customerIdentity.algorithms': 1 } as const;
+export const PRODUCT_LIST_PROJECTION = {
+  name: 1,
+  prefix: 1,
+  active: 1,
+  'customerIdentity.issuer': 1,
+  'customerIdentity.jwksUri': 1,
+  'customerIdentity.publicKeys.kid': 1, // the ids of the configured keys, never their material
+  'customerIdentity.algorithms': 1,
+} as const;
 
 type Clause = Record<string, unknown>;
 
@@ -42,6 +50,12 @@ const hostOf = (uri: string): string => {
   }
 };
 
+/** A product with a key set URL is read by its host; one that configured its keys by their ids, with no host (ADR-0023, ADR-0044). */
+export const identityRowOf = (identity: { issuer: string; jwksUri?: string | null; publicKeys?: ReadonlyArray<{ kid: string }>; algorithms: readonly string[] }): ProductCustomerIdentityRow =>
+  identity.jwksUri !== null && identity.jwksUri !== undefined
+    ? { issuer: identity.issuer, keySource: 'JWKS', jwksHost: hostOf(identity.jwksUri), publicKeyIds: [], algorithms: [...identity.algorithms] }
+    : { issuer: identity.issuer, keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: (identity.publicKeys ?? []).map((key) => key.kid), algorithms: [...identity.algorithms] };
+
 const rowOf = (doc: ProductDoc): ProductRow => ({
   id: fromBinary(doc._id),
   name: doc.name,
@@ -50,7 +64,7 @@ const rowOf = (doc: ProductDoc): ProductRow => ({
   customerIdentity:
     doc.customerIdentity === null || doc.customerIdentity === undefined
       ? null
-      : { issuer: doc.customerIdentity.issuer, jwksHost: hostOf(doc.customerIdentity.jwksUri), algorithms: [...doc.customerIdentity.algorithms] },
+      : identityRowOf(doc.customerIdentity),
 });
 
 export class MongoProductReader implements ProductReader {

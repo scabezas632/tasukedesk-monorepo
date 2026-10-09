@@ -10,7 +10,19 @@ export interface ProductRow {
   readonly name: string;
   readonly prefix: string;
   readonly active: boolean;
-  readonly customerIdentity: { readonly issuer: string; readonly jwksHost: string; readonly algorithms: readonly string[] } | null;
+  readonly customerIdentity: ProductCustomerIdentityRow | null;
+}
+
+/**
+ * How a product verifies its customers, as an administrator reads it: the issuer, which key source (ADR-0023, ADR-0044), the host of the key set (empty when the product
+ * configured its keys: there is no host) or the ids of the configured keys, and the algorithms. Never the URL, never the key material.
+ */
+export interface ProductCustomerIdentityRow {
+  readonly issuer: string;
+  readonly keySource: 'JWKS' | 'PUBLIC_KEYS';
+  readonly jwksHost: string;
+  readonly publicKeyIds: readonly string[];
+  readonly algorithms: readonly string[];
 }
 
 export interface ProductListCriteria {

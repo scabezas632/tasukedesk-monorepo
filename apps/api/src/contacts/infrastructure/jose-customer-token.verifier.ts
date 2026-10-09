@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
+import { createLocalJWKSet, createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
 import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import { createJwksFetch, jwksFetchFailureKind } from '../../shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, jwksUnavailableReason } from '../../shared/infrastructure/jose/jose-errors.js';
@@ -70,7 +70,7 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
   async verify(token: string, config: CustomerIdentityConfig): Promise<Result<CustomerTokenClaims, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>> {
     const invalid = (reason: ConstructorParameters<typeof CustomerAuthenticationFailedError>[0]) => Err(new CustomerAuthenticationFailedError(reason));
     try {
-      const { payload } = await jwtVerify(token, this.keysFor(config.jwksUri), {
+      const { payload } = await jwtVerify(token, this.keysOf(config), {
         issuer: config.issuer,
         audience: CUSTOMER_AUDIENCE,
         algorithms: [...config.algorithms],
@@ -96,19 +96,29 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
   }
 
   /**
+   * The keys that verify a token of this product: its key set URL, fetched and cached, or the public keys it configured (ADR-0023, ADR-0044), which are never
+   * fetched. A configuration's keys are kept by their content, so a product that rotates them is verified with the new ones at once.
+   */
+  private keysOf(config: CustomerIdentityConfig): JWTVerifyGetKey {
+    if (config.jwksUri !== null) return this.keysFor(config.jwksUri, () => this.keyResolver(config.jwksUri as string));
+    const keys = config.publicKeys.map((key) => ({ ...key }));
+    return this.keysFor(`keys:${JSON.stringify(keys)}`, () => createLocalJWKSet({ keys }));
+  }
+
+  /**
    * One resolver per URL, so its cache of keys survives between requests; bounded, forgetting the one used LEAST recently (a
    * `Map` iterates in insertion order, so a use moves the entry to the end): a product whose customers keep signing in keeps
    * its keys while URLs that came and went are the ones forgotten.
    */
-  private keysFor(jwksUri: string): JWTVerifyGetKey {
-    const known = this.keySets.get(jwksUri);
+  private keysFor(cacheKey: string, create: () => JWTVerifyGetKey): JWTVerifyGetKey {
+    const known = this.keySets.get(cacheKey);
     if (known !== undefined) {
-      this.keySets.delete(jwksUri);
-      this.keySets.set(jwksUri, known);
+      this.keySets.delete(cacheKey);
+      this.keySets.set(cacheKey, known);
       return known;
     }
-    const created = this.keyResolver(jwksUri);
-    this.keySets.set(jwksUri, created);
+    const created = create();
+    this.keySets.set(cacheKey, created);
     const max = this.options.maxKeySets ?? DEFAULT_MAX_KEY_SETS;
     while (this.keySets.size > max) {
       const leastRecentlyUsed = this.keySets.keys().next().value;

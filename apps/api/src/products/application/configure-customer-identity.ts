@@ -14,10 +14,12 @@ export interface ConfigureCustomerIdentityCommand {
   readonly actor: ActorRef;
   readonly productId: string;
   readonly issuer: string;
-  /** Where the product publishes its public keys: https only, narrowed against SSRF (see `parseJwksUri`). */
-  readonly jwksUri: string;
+  /** Where the product publishes its public keys: https only, narrowed against SSRF (see `parseJwksUri`). Exclusive with `publicKeys`. */
+  readonly jwksUri?: string | undefined;
+  /** The public keys themselves (JWK), for a product that does not publish a key set (ADR-0023, ADR-0044). Exclusive with `jwksUri`. */
+  readonly publicKeys?: readonly unknown[] | undefined;
   /** Left out: every allowed asymmetric algorithm. */
-  readonly algorithms?: readonly string[];
+  readonly algorithms?: readonly string[] | undefined;
   readonly correlationId?: string;
 }
 
@@ -49,7 +51,7 @@ export class ConfigureCustomerIdentity {
       const found = isCanonicalUuid(productId) ? await this.products.findById(productId) : undefined;
       if (found === undefined || found.isNone()) return Err(new ProductNotFoundError(productId));
       const product = found.unwrap();
-      const configured = product.configureCustomerIdentity({ issuer: command.issuer, jwksUri: command.jwksUri, ...(command.algorithms === undefined ? {} : { algorithms: command.algorithms }) }, ctx);
+      const configured = product.configureCustomerIdentity({ issuer: command.issuer, jwksUri: command.jwksUri, publicKeys: command.publicKeys, algorithms: command.algorithms }, ctx);
       if (configured.isErr()) return configured;
       if (product.peekEvents().length === 0) return Ok(undefined);
       return this.products.save(product);

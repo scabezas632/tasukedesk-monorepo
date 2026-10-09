@@ -4,7 +4,13 @@ import { configureCustomerIdentityRequestSchema, createProductRequestSchema, lis
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
-const aProduct = { id: ID, name: 'Billing', prefix: 'BIL', active: true, customerIdentity: { issuer: 'https://login.billing.example', jwksHost: 'keys.billing.example', algorithms: ['ES256'] } };
+const aProduct = {
+  id: ID,
+  name: 'Billing',
+  prefix: 'BIL',
+  active: true,
+  customerIdentity: { issuer: 'https://login.billing.example', keySource: 'JWKS', jwksHost: 'keys.billing.example', publicKeyIds: [], algorithms: ['ES256'] },
+};
 
 describe('productSchema (what an administrator reads of a product)', () => {
   it('accepts a product with or without the way it verifies its customers', () => {
@@ -16,6 +22,13 @@ describe('productSchema (what an administrator reads of a product)', () => {
   it('strips what it does not declare: the URL of the key set, and bookkeeping', () => {
     const parsed = productSchema.parse({ ...aProduct, version: 3, customerIdentity: { ...aProduct.customerIdentity, jwksUri: 'https://keys.billing.example/jwks?api_key=canary' } });
     expect(JSON.stringify(parsed)).not.toMatch(/canary|jwksUri|version/);
+  });
+
+  // ADR-0044: a product that configured its keys is read by their ids; their material never leaves, even if handed over.
+  it('reads configured keys by their ids and strips their material', () => {
+    const keyed = { ...aProduct, customerIdentity: { ...aProduct.customerIdentity, keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: ['ed-1'], publicKeys: [{ kid: 'ed-1', x: 'canary' }] } };
+    expect(JSON.stringify(productSchema.parse(keyed))).not.toMatch(/canary|"publicKeys"/);
+    expect(productSchema.safeParse({ ...aProduct, customerIdentity: { ...aProduct.customerIdentity, keySource: 'STATIC' } }).success).toBe(false);
   });
 
   it.each([
@@ -90,13 +103,23 @@ describe('configureCustomerIdentityRequestSchema (PUT /v1/products/:productId/cu
     ['a blank issuer', { issuer: '' }],
     ['an issuer over 255 characters', { issuer: 'x'.repeat(256) }],
     ['a URL over 2048 characters', { jwksUri: `https://keys.billing.example/${'x'.repeat(2048)}` }],
-    ['no URL', { jwksUri: undefined }],
+    ['more than five public keys', { jwksUri: undefined, publicKeys: Array.from({ length: 6 }, (_, i) => ({ kid: `k${i}`, kty: 'OKP' })) }],
+    ['an empty list of public keys', { jwksUri: undefined, publicKeys: [] }],
+    ['a public key without a kid', { jwksUri: undefined, publicKeys: [{ kty: 'OKP', crv: 'Ed25519', x: 'abc' }] }],
     ['no algorithms', { algorithms: [] }],
     ['an algorithm that is not asymmetric', { algorithms: ['HS256'] }],
     ['none as an algorithm', { algorithms: ['none'] }],
     ['a key of one\'s choosing', { publicKey: 'MIIB...' }],
   ])('refuses %s', (_, change) => {
     expect(configureCustomerIdentityRequestSchema.safeParse({ ...request, ...change }).success).toBe(false);
+  });
+
+  // ADR-0044: which key source, and whether a key is public and usable, is the domain's to say (INVALID_CUSTOMER_IDENTITY naming `keySource` or `publicKeys`).
+  it('takes public keys instead of a URL as a tool exports them, and lets the domain judge the key source and the keys', () => {
+    const key = { kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: 'abc', alg: 'EdDSA', use: 'sig', key_ops: ['verify'] };
+    expect(configureCustomerIdentityRequestSchema.parse({ issuer: request.issuer, publicKeys: [key] }).publicKeys).toEqual([key]);
+    expect(configureCustomerIdentityRequestSchema.safeParse({ issuer: request.issuer }).success).toBe(true); // no source: the domain answers keySource
+    expect(configureCustomerIdentityRequestSchema.safeParse({ ...request, publicKeys: [key] }).success).toBe(true); // both: the domain answers keySource
   });
 
   it('lets a text that is not a URL through to the domain, which refuses it naming the field', () => {

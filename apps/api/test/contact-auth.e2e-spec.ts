@@ -143,6 +143,16 @@ describe('customer authentication through the app (ADR-0023)', () => {
     expect(contact.toSnapshot()).toMatchObject({ email: SECRET_EMAIL, displayName: SECRET_NAME });
   });
 
+  // ADR-0023 "clave pública configurada" (ADR-0044): a product without a key set configures its public key; its customers' tokens verify with it, nothing fetched.
+  it('authenticates a customer of a product that configured its public key instead of a key set URL', async () => {
+    const own = await makeKey('EdDSA', 'c1');
+    const { kid, kty, crv, x } = own.jwk;
+    expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productUnconfigured), productId: productUnconfigured, issuer: 'https://auth.own-keys.example.com', publicKeys: [{ kid, kty, crv, x }] }));
+    const token = await customerToken({ key: own, alg: 'EdDSA', claims: { iss: 'https://auth.own-keys.example.com' } });
+    expect((await whoAmI(token, productUnconfigured).expect(200)).body).toMatchObject({ type: 'CONTACT', productId: productUnconfigured });
+    await whoAmI(await customerToken({ key: keyA, claims: { iss: 'https://auth.own-keys.example.com' } }), productUnconfigured).expect(401); // a key it did not configure
+  });
+
   it('finds the same contact on every request and follows the claims when the product says they changed', async () => {
     const first = (await whoAmI(await customerToken()).expect(200)).body as { contactId: string };
     const again = (await whoAmI(await customerToken()).expect(200)).body as { contactId: string };

@@ -250,10 +250,10 @@ describe('generateOpenApi', () => {
       for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
-    it('never declares the URL of the key set in what a product is', async () => {
+    it('never declares the URL of the key set, nor the material of a configured key, in what a product is', async () => {
       const product = (await documentOf()).components.schemas['Product'] as unknown as { properties: { customerIdentity: { nullable: boolean; properties: Record<string, unknown> } } };
       expect(product.properties.customerIdentity.nullable).toBe(true);
-      expect(Object.keys(product.properties.customerIdentity.properties).sort()).toEqual(['algorithms', 'issuer', 'jwksHost']);
+      expect(Object.keys(product.properties.customerIdentity.properties).sort()).toEqual(['algorithms', 'issuer', 'jwksHost', 'keySource', 'publicKeyIds']); // ADR-0044: the ids of the keys, never the keys
     });
   });
 

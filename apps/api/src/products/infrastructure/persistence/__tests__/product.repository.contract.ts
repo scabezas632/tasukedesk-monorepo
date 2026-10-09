@@ -38,7 +38,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expectOk(configured.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256', 'EdDSA'] }, ctx));
       expectOk(await world.repository.save(configured));
       expectOk(await world.repository.save(plain));
-      expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256', 'EdDSA'] });
+      expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256', 'EdDSA'] });
       expect((await stored(plain)).toSnapshot().customerIdentity).toBeNull();
 
       const reloaded = await stored(configured);
@@ -47,8 +47,22 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).toSnapshot().customerIdentity).toEqual({
         issuer: 'https://auth.acme.example.com',
         jwksUri: 'https://auth.acme.example.com/rotated.json',
+        publicKeys: [],
         algorithms: ['RS256', 'ES256', 'EdDSA'],
       });
+    });
+
+    // ADR-0023, ADR-0044: the configured keys are stored with their public members, and moving back to a key set URL leaves none behind.
+    it('persists configured public keys instead of a key set URL, and drops them when the product moves back to a URL', async () => {
+      const key = { kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 4).toString('base64url') };
+      const product = aProduct();
+      expectOk(product.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', publicKeys: [key] }, ctx));
+      expectOk(await world.repository.save(product));
+      expect((await stored(product)).toSnapshot().customerIdentity).toMatchObject({ jwksUri: null, publicKeys: [key] });
+      const again = await stored(product);
+      expectOk(again.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
+      expectOk(await world.repository.save(again));
+      expect((await stored(product)).toSnapshot().customerIdentity).toMatchObject({ jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [] });
     });
 
     it('answers None for an unknown id', async () => {

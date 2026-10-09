@@ -42,10 +42,17 @@ describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says 
 
   it('configures the product, with an event stamped with the acting admin and the correlation that names no issuer and no URL', async () => {
     expectOk(await configure.execute({ actor: admin, productId, ...identity, algorithms: ['ES256'], correlationId: 'corr-1' }));
-    expect((await products.findById(productId)).unwrap().toSnapshot().customerIdentity).toEqual({ ...identity, algorithms: ['ES256'] });
+    expect((await products.findById(productId)).unwrap().toSnapshot().customerIdentity).toEqual({ ...identity, publicKeys: [], algorithms: ['ES256'] });
     expect(products.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
       ['products.customer-identity-configured', { type: 'AGENT', id: ADMIN_ID }, 'corr-1', { productId }],
     ]);
+  });
+
+  // ADR-0023 "clave pública configurada" (ADR-0044): the keys travel from the command to the product, instead of a URL.
+  it('configures public keys instead of a key set URL', async () => {
+    const key = { kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: Buffer.alloc(32, 5).toString('base64url') };
+    expectOk(await configure.execute({ actor: admin, productId, issuer: identity.issuer, publicKeys: [key] }));
+    expect((await products.findById(productId)).unwrap().toSnapshot().customerIdentity).toMatchObject({ jwksUri: null, publicKeys: [key] });
   });
 
   it('is idempotent: the same configuration saves nothing and records nothing', async () => {

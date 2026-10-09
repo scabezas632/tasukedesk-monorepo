@@ -5,7 +5,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { parseCustomerIdentity } from './customer-identity.js';
-import type { CustomerIdentity, CustomerIdentityInput } from './customer-identity.js';
+import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidCustomerIdentityError, InvalidProductDataError } from './product.errors.js';
 
 export interface ProductSnapshot {
@@ -16,8 +16,19 @@ export interface ProductSnapshot {
   prefix: string;
   active: boolean;
   /** How the product proves who its customers are (ADR-0023). `null` until a PRODUCT_ADMIN configures it: no customer token is accepted before. */
-  customerIdentity: { issuer: string; jwksUri: string; algorithms: string[] } | null;
+  customerIdentity: StoredCustomerIdentity | null;
 }
+
+/** The customer identity as the product keeps it: one key source (a key set URL, or the keys themselves, ADR-0023) and the algorithms. */
+export interface StoredCustomerIdentity {
+  issuer: string;
+  jwksUri: string | null;
+  publicKeys: CustomerPublicKey[];
+  algorithms: string[];
+}
+
+const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerIdentity | null =>
+  identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms] };
 
 export interface CreateProductInput {
   readonly name: string;
@@ -54,7 +65,7 @@ export class Product extends AggregateRoot<string> {
   }
 
   static fromSnapshot(snapshot: ProductSnapshot): Product {
-    return new Product({ ...snapshot, customerIdentity: snapshot.customerIdentity === null ? null : { ...snapshot.customerIdentity, algorithms: [...snapshot.customerIdentity.algorithms] } });
+    return new Product({ ...snapshot, customerIdentity: copyIdentity(snapshot.customerIdentity) });
   }
 
   /** An inactive product takes no tickets and authenticates no customers. */
@@ -68,8 +79,7 @@ export class Product extends AggregateRoot<string> {
   }
 
   get customerIdentity(): CustomerIdentity | null {
-    const identity = this.state.customerIdentity;
-    return identity === null ? null : { ...identity, algorithms: [...identity.algorithms] };
+    return copyIdentity(this.state.customerIdentity);
   }
 
   /**
@@ -80,15 +90,15 @@ export class Product extends AggregateRoot<string> {
     const parsed = parseCustomerIdentity(input);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
-    const current = this.state.customerIdentity;
-    if (current !== null && current.issuer === next.issuer && current.jwksUri === next.jwksUri && current.algorithms.join() === next.algorithms.join()) return Ok(undefined);
-    this.state = { ...this.state, customerIdentity: { issuer: next.issuer, jwksUri: next.jwksUri, algorithms: [...next.algorithms] } };
+    const stored: StoredCustomerIdentity = { issuer: next.issuer, jwksUri: next.jwksUri, publicKeys: next.publicKeys.map((key) => ({ ...key })), algorithms: [...next.algorithms] };
+    // Both are in their normalized form (the parser builds every key member by member, in one order), so equal text is the same configuration.
+    if (JSON.stringify(this.state.customerIdentity) === JSON.stringify(stored)) return Ok(undefined);
+    this.state = { ...this.state, customerIdentity: stored };
     this.record(eventOf(CUSTOMER_IDENTITY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
   }
 
   toSnapshot(): ProductSnapshot {
-    const identity = this.state.customerIdentity;
-    return { ...this.state, version: this.version, customerIdentity: identity === null ? null : { ...identity, algorithms: [...identity.algorithms] } };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity) };
   }
 }

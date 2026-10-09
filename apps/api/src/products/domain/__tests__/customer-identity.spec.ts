@@ -8,7 +8,7 @@ const valid = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.
 describe('parseCustomerIdentity (ADR-0023: how a product proves who its customers are)', () => {
   it('accepts an issuer and an https key set URL, trimmed and in their normalized form, with every asymmetric algorithm by default', () => {
     const identity = expectOk(parseCustomerIdentity({ issuer: `  ${valid.issuer}  `, jwksUri: '  HTTPS://Auth.ACME.example.com/.well-known/jwks.json  ' }));
-    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: valid.jwksUri, algorithms: ['RS256', 'ES256', 'EdDSA'] });
+    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: valid.jwksUri, publicKeys: [], algorithms: ['RS256', 'ES256', 'EdDSA'] });
   });
 
   it('keeps the algorithms the product chose, once each', () => {
@@ -31,7 +31,7 @@ describe('parseCustomerIdentity (ADR-0023: how a product proves who its customer
     ['an issuer that is not text', { issuer: 42 }, 'issuer'],
     ['a missing issuer', { issuer: undefined }, 'issuer'],
     ['a key set URL that is not text', { jwksUri: 42 }, 'jwksUri'],
-    ['a missing key set URL', { jwksUri: null }, 'jwksUri'],
+    ['no key source: neither a key set URL nor public keys', { jwksUri: null }, 'keySource'],
     ['the issuer of Tasuke\'s own tokens (agents and customers must never be interchangeable, golden rule 10)', { issuer: RESERVED_CUSTOMER_ISSUER }, 'issuer'],
     ['no algorithm at all', { algorithms: [] }, 'algorithms'],
     ['HMAC', { algorithms: ['HS256'] }, 'algorithms'],
@@ -84,5 +84,49 @@ describe('parseCustomerIdentity (ADR-0023: how a product proves who its customer
       const error = expectErr(parseCustomerIdentity({ ...valid, jwksUri: 'https://user:hunter2@10.0.0.5/' }), InvalidCustomerIdentityError);
       expect(error.message).toBe('Invalid customer identity: jwksUri');
     });
+  });
+});
+
+// ADR-0023 "clave pública configurada" (built by ADR-0044): one or more public keys, for rotation, INSTEAD of a key set URL. Only public members are kept, each
+// key must be usable with an algorithm the product allows, and nothing private is ever accepted (a private key pasted by mistake is refused, never stored).
+describe('the configured public keys (ADR-0023, ADR-0044)', () => {
+  const B64 = (bytes: number): string => Buffer.alloc(bytes, 7).toString('base64url');
+  const ed25519 = { kid: 'ed-2026-10', kty: 'OKP', crv: 'Ed25519', x: B64(32) };
+  const p256 = { kid: 'ec-1', kty: 'EC', crv: 'P-256', x: B64(32), y: B64(32) };
+  const rsa = { kid: 'rsa-1', kty: 'RSA', n: B64(256), e: 'AQAB' };
+  const keyed = (publicKeys: unknown[], extra: Record<string, unknown> = {}) => parseCustomerIdentity({ issuer: valid.issuer, publicKeys, ...extra });
+
+  it('accepts one key of each kind, keeping only its public members, and no key set URL', () => {
+    const identity = expectOk(keyed([{ ...ed25519, alg: 'EdDSA', use: 'sig' }, p256, rsa]));
+    expect(identity).toEqual({ issuer: valid.issuer, jwksUri: null, publicKeys: [ed25519, p256, rsa], algorithms: ['RS256', 'ES256', 'EdDSA'] });
+  });
+
+  it('keeps several keys of one kind for a rotation, told apart by kid', () => {
+    expect(expectOk(keyed([ed25519, { ...ed25519, kid: 'ed-2026-11' }])).publicKeys.map((key) => key.kid)).toEqual(['ed-2026-10', 'ed-2026-11']);
+  });
+
+  it.each([
+    ['both a key set URL and public keys', [ed25519], { jwksUri: valid.jwksUri }, 'keySource'],
+    ['an empty list of keys and no URL', [], {}, 'keySource'],
+    ['more than five keys', Array.from({ length: 6 }, (_, i) => ({ ...ed25519, kid: `k${i}` })), {}, 'publicKeys'],
+    ['two keys with the same kid', [ed25519, { ...p256, kid: ed25519.kid }], {}, 'publicKeys'],
+    ['a key without a kid', [{ ...ed25519, kid: undefined }], {}, 'publicKeys'],
+    ['a kid with a space', [{ ...ed25519, kid: 'my key' }], {}, 'publicKeys'],
+    ['a kid over 64 characters', [{ ...ed25519, kid: 'k'.repeat(65) }], {}, 'publicKeys'],
+    ['a private Ed25519 key (it has d)', [{ ...ed25519, d: B64(32) }], {}, 'publicKeys'],
+    ['a private EC key', [{ ...p256, d: B64(32) }], {}, 'publicKeys'],
+    ['a private RSA key', [{ ...rsa, d: B64(256), p: B64(128), q: B64(128) }], {}, 'publicKeys'],
+    ['a symmetric key (kty oct)', [{ kid: 'oct', kty: 'oct', k: B64(32) }], {}, 'publicKeys'],
+    ['an EC curve other than P-256', [{ ...p256, crv: 'P-384', x: B64(48), y: B64(48) }], {}, 'publicKeys'],
+    ['an OKP curve other than Ed25519', [{ ...ed25519, crv: 'X25519' }], {}, 'publicKeys'],
+    ['a coordinate that is not base64url of the right size', [{ ...p256, x: 'not base64url!' }], {}, 'publicKeys'],
+    ['an RSA modulus under 2048 bits', [{ ...rsa, n: B64(128) }], {}, 'publicKeys'],
+    ['a key that is not an object', ['-----BEGIN PUBLIC KEY-----'], {}, 'publicKeys'],
+    ['keys that are not a list', 'keys', {}, 'publicKeys'],
+    ['a key no allowed algorithm can use (RSA with only ES256 allowed)', [rsa], { algorithms: ['ES256'] }, 'publicKeys'],
+  ])('rejects %s, naming the field and never a key', (_, publicKeys, extra, field) => {
+    const error = expectErr(keyed(publicKeys as unknown[], extra), InvalidCustomerIdentityError);
+    expect(error.field).toBe(field);
+    expect(JSON.stringify(error)).not.toContain(B64(32));
   });
 });

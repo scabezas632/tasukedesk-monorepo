@@ -5,8 +5,22 @@ import type { CustomerAuthenticationFailedError, CustomerIdentityUnavailableErro
 export interface CustomerIdentityConfig {
   readonly productId: string;
   readonly issuer: string;
-  readonly jwksUri: string;
+  /** Where the product publishes its key set, or `null` when it configured its keys instead (`publicKeys`). One source or the other, never both. */
+  readonly jwksUri: string | null;
+  /** The public keys the product configured (JWK, public members only), empty when it publishes a key set. */
+  readonly publicKeys: readonly CustomerPublicJwk[];
   readonly algorithms: readonly string[];
+}
+
+/** A configured public key as the verifier needs it: a public JWK. */
+export interface CustomerPublicJwk {
+  readonly kid: string;
+  readonly kty: string;
+  readonly crv?: string;
+  readonly x?: string;
+  readonly y?: string;
+  readonly n?: string;
+  readonly e?: string;
 }
 
 /** What a verified customer token says. Personal data: it goes to the contact and nowhere else, never to a log or a span. */

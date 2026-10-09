@@ -12,18 +12,88 @@ export const CUSTOMER_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['RS25
 /** The issuer of Tasuke's own agent tokens: a product cannot claim it for customers, or the two kinds of token would be interchangeable. */
 export const RESERVED_CUSTOMER_ISSUER = 'tasuke';
 
-/** How a product proves who its customers are (ADR-0023): its issuer, where its public keys are, and which algorithms it signs with. */
+/**
+ * A public key the product configured instead of a key set URL (ADR-0023, built by ADR-0044), as a JWK with its PUBLIC members only. `kid` tells the keys of a rotation
+ * apart. An Ed25519 key (`OKP`) serves EdDSA, a P-256 key (`EC`) ES256 and an RSA key RS256.
+ */
+export interface CustomerPublicKey {
+  readonly kid: string;
+  readonly kty: 'RSA' | 'EC' | 'OKP';
+  readonly crv?: string;
+  readonly x?: string;
+  readonly y?: string;
+  readonly n?: string;
+  readonly e?: string;
+}
+
+/**
+ * How a product proves who its customers are (ADR-0023): its issuer, where its public keys are (exactly one source: a key set URL, or the keys themselves) and which
+ * algorithms it signs with.
+ */
 export interface CustomerIdentity {
   readonly issuer: string;
-  readonly jwksUri: string;
+  /** The key set URL, or `null` when the product configured its keys instead. */
+  readonly jwksUri: string | null;
+  /** The configured keys, empty when the product publishes a key set. */
+  readonly publicKeys: readonly CustomerPublicKey[];
   readonly algorithms: readonly string[];
 }
 
 export interface CustomerIdentityInput {
   readonly issuer: string;
-  readonly jwksUri: string;
+  /** One key source, and only one: a key set URL... */
+  readonly jwksUri?: string | null | undefined;
+  /** ...or one to five public keys (JWK), for a product that cannot publish a key set. */
+  readonly publicKeys?: readonly unknown[] | undefined;
   /** Left out: every allowed algorithm. */
-  readonly algorithms?: readonly string[];
+  readonly algorithms?: readonly string[] | undefined;
+}
+
+/** A rotation needs two keys at a time; five leaves room for a slow one without becoming a key store. */
+export const MAX_CUSTOMER_PUBLIC_KEYS = 5;
+const KID = /^[A-Za-z0-9._:-]{1,64}$/;
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+/** Members that make a JWK private or symmetric. A key that has any of them is refused, never stripped: it was pasted by mistake and must be rotated. */
+const PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'];
+/** The algorithm each kind of key serves. */
+const ALGORITHM_OF = { OKP: 'EdDSA', EC: 'ES256', RSA: 'RS256' } as const;
+
+const base64urlOf = (value: unknown, min: number, max: number): string | undefined =>
+  typeof value === 'string' && value.length >= min && value.length <= max && BASE64URL.test(value) ? value : undefined;
+
+/** One configured key in the only form it is kept, or `undefined` when it is not a usable public signing key. Nothing of it is ever echoed. */
+function parsePublicKey(raw: unknown): CustomerPublicKey | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const key = raw as Record<string, unknown>;
+  if (PRIVATE_MEMBERS.some((member) => member in key)) return undefined;
+  if (typeof key['kid'] !== 'string' || !KID.test(key['kid'])) return undefined;
+  const kid = key['kid'];
+  switch (key['kty']) {
+    case 'OKP': {
+      const x = base64urlOf(key['x'], 43, 43); // 32 bytes
+      return key['crv'] === 'Ed25519' && x !== undefined ? { kid, kty: 'OKP', crv: 'Ed25519', x } : undefined;
+    }
+    case 'EC': {
+      const [x, y] = [base64urlOf(key['x'], 43, 43), base64urlOf(key['y'], 43, 43)];
+      return key['crv'] === 'P-256' && x !== undefined && y !== undefined ? { kid, kty: 'EC', crv: 'P-256', x, y } : undefined;
+    }
+    case 'RSA': {
+      const [n, e] = [base64urlOf(key['n'], 342, 1366), base64urlOf(key['e'], 1, 8)]; // a modulus of 2048 to 8192 bits
+      return n !== undefined && e !== undefined ? { kid, kty: 'RSA', n, e } : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+function parsePublicKeys(raw: unknown, algorithms: readonly string[]): CustomerPublicKey[] | undefined {
+  if (!Array.isArray(raw) || raw.length > MAX_CUSTOMER_PUBLIC_KEYS) return undefined;
+  const keys = (raw as unknown[]).map(parsePublicKey);
+  if (keys.some((key) => key === undefined)) return undefined;
+  const parsed = keys as CustomerPublicKey[];
+  if (new Set(parsed.map((key) => key.kid)).size !== parsed.length) return undefined;
+  if (!parsed.every((key) => algorithms.includes(ALGORITHM_OF[key.kty]))) return undefined; // a key no allowed algorithm can use would never verify anything
+  return parsed;
 }
 
 const MAX_ISSUER = 255;
@@ -64,11 +134,21 @@ export function parseCustomerIdentity(input: CustomerIdentityInput): Result<Cust
   if (typeof input.issuer !== 'string') return Err(new InvalidCustomerIdentityError('issuer'));
   const issuer = input.issuer.trim();
   if (issuer === '' || issuer.length > MAX_ISSUER || !ISSUER.test(issuer) || issuer === RESERVED_CUSTOMER_ISSUER) return Err(new InvalidCustomerIdentityError('issuer'));
-  const jwksUri = parseJwksUri(input.jwksUri);
-  if (jwksUri === undefined) return Err(new InvalidCustomerIdentityError('jwksUri'));
   const requested: unknown = input.algorithms ?? CUSTOMER_TOKEN_ALGORITHMS;
   if (!Array.isArray(requested) || requested.length === 0 || !requested.every((a) => typeof a === 'string' && CUSTOMER_TOKEN_ALGORITHMS.includes(a))) {
     return Err(new InvalidCustomerIdentityError('algorithms'));
   }
-  return Ok({ issuer, jwksUri, algorithms: [...new Set(requested as string[])] });
+  const algorithms = [...new Set(requested as string[])];
+  // Exactly one key source (ADR-0023): a key set URL, or the keys themselves. Never both, so there is no doubt which one verifies a token.
+  const hasUri = input.jwksUri !== undefined && input.jwksUri !== null;
+  const hasKeys = input.publicKeys !== undefined && input.publicKeys !== null && !(Array.isArray(input.publicKeys) && input.publicKeys.length === 0);
+  if (hasUri === hasKeys) return Err(new InvalidCustomerIdentityError('keySource'));
+  if (hasUri) {
+    const jwksUri = parseJwksUri(input.jwksUri);
+    if (jwksUri === undefined) return Err(new InvalidCustomerIdentityError('jwksUri'));
+    return Ok({ issuer, jwksUri, publicKeys: [], algorithms });
+  }
+  const publicKeys = parsePublicKeys(input.publicKeys, algorithms);
+  if (publicKeys === undefined) return Err(new InvalidCustomerIdentityError('publicKeys'));
+  return Ok({ issuer, jwksUri: null, publicKeys, algorithms });
 }

@@ -74,7 +74,7 @@ describe('what the products context offers the rest of the system', () => {
   // The widget names its product with `product-key`. Widget keys belong to the intake sources of a later slice; until then the
   // key IS the id of the product (an id is not a secret: it opens nothing without a token signed by that product's keys).
   describe('CustomerIdentityDirectory (contacts verifies a customer token with it)', () => {
-    const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', algorithms: ['ES256'] };
+    const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'] };
 
     it('answers the product and how it verifies its customers, for the key of a configured product', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
