@@ -129,6 +129,67 @@ todo cargado de Tasuke para esa petición) o el cliente (su nombre y el producto
 desactivar agentes se hace por la API (`/v1/agents`, ver [04](04-casos-de-uso.md)), solo con el token de un `PLATFORM_ADMIN`;
 nadie administra sus propios roles ni se desactiva a sí mismo (ADR-0026).
 
+### Datos de ejemplo (`tools/dev-seed`)
+
+Un panel recién instalado está vacío. `tools/dev-seed` llena una instalación local con datos ficticios de todas las entidades, **solo a través de la API pública** (con `@tasuke/sdk`): nada
+se inserta en MongoDB, así que se respetan los invariantes, la autorización y la auditoría, y no aparece ningún estado que la aplicación real no produzca. Es una herramienta de
+desarrollo: ni `apps/` ni `packages/` pueden depender de ella (`corepack pnpm check:boundaries`).
+
+Requisitos: MongoDB en marcha, la API con el proveedor `dev-idp` en `AGENT_IDENTITY_PROVIDERS` y el administrador inicial (`BOOTSTRAP_ADMIN_PROVIDER` `dev-idp` y `BOOTSTRAP_ADMIN_SUBJECT`
+igual al `--admin-subject` de abajo, `admin-local` por defecto), y el proveedor de desarrollo (`corepack pnpm --filter dev-idp dev`). La primera vez en la máquina, o tras cambiar la
+API, hay que construir el SDK: `corepack pnpm turbo run build --filter=dev-seed`.
+
+```bash
+corepack pnpm --filter dev-seed seed                       # un lote con los valores por defecto
+corepack pnpm --filter dev-seed seed --tickets 20 --products 2
+```
+
+| Opción | Por defecto | Para qué |
+|---|---|---|
+| `--api` | `http://localhost:3000` | Dirección de la API |
+| `--idp` | `http://127.0.0.1:4010` | Dirección del proveedor de desarrollo |
+| `--provider` | `dev-idp` | Nombre del proveedor en `AGENT_IDENTITY_PROVIDERS` |
+| `--admin-subject` | `admin-local` | `sub` del administrador inicial de plataforma |
+| `--admin-email` | `admin@example.test` | Correo que firma el proveedor para ese administrador |
+| `--tickets` | `60` | Tickets del lote (1 a 500), repartidos entre los productos |
+| `--products` | `3` | Productos del lote (1 a 3: Obras, Facturación y Portal Clientes) |
+
+No lee ningún `.env`: todo va por opciones. Entra como el administrador inicial (token del proveedor de desarrollo y `POST /v1/auth/exchange`) y, si no puede, termina con un mensaje
+que apunta a la causa (¿están en marcha la API y el proveedor?, ¿coincide `BOOTSTRAP_ADMIN_SUBJECT`?). Cada paso lo hace quien lo haría en la realidad: la administración, la
+plataforma; la configuración de un producto, su `PRODUCT_ADMIN`; el trabajo sobre los tickets, el equipo de la mesa de ayuda; y los tickets entran con la API key del producto, de modo
+que los contactos los crea la propia API.
+
+Qué crea un lote (los nombres y los correos son inventados; los dominios son `.test`, reservado para pruebas):
+
+- Por producto: estados por defecto más uno propio, 5 o 6 temas, la mesa de ayuda (nivel 1) y 1 o 2 equipos de especialistas con miembros, una segunda versión publicada del flujo de
+  trabajo, la identidad de clientes (con una dirección de ejemplo) y dos API keys (una de backoffice, otra de analítica).
+- Agentes, todos vinculados a una identidad del proveedor de desarrollo: por producto dos `AGENT`, un `SUPERVISOR` y un `PRODUCT_ADMIN`, y un administrador de plataforma más.
+- 5 a 8 empresas con uno o dos dominios.
+- Los tickets del lote, con contactos de dominios de empresas y de correo gratuito (`gmail.com`), cada prioridad, cada categoría de estado (`NEW`, `OPEN`, `WAITING_CUSTOMER`,
+  `ON_HOLD`, `SOLVED`, `CLOSED`), notas internas, asignaciones y reasignaciones, cambios de prioridad, descartados por cada motivo (y uno restaurado), la división de un mensaje en un ticket
+  nuevo y vínculos de contactos con empresas desde el ticket (también «vincular los demás tickets abiertos»).
+
+Un lote nuevo agrega datos y nunca falla por los anteriores: los nombres que deben ser únicos llevan una etiqueta corta del lote (por ejemplo `agente-obr-1-k3x9`), y un producto cuyo
+nombre o prefijo ya existe recibe otros. La salida imprime solo conteos e identificadores (nada de nombres ni correos, regla de oro 7), lo que la API rechazó (estado y código) y las
+API keys por su identificador, sin el secreto.
+
+Para entrar como un agente sembrado: en el proveedor de desarrollo (o en el panel, «Desarrollo») se escribe el `sub` que imprime el comando y cualquier correo, por ejemplo
+`<sub>@example.test`. El comando termina con la lista, un agente por línea (rol, prefijo del producto y `sub`):
+
+```text
+PLATFORM_ADMIN  -      plataforma-k3x9
+AGENT           OBR    agente-obr-1-k3x9
+AGENT           OBR    agente-obr-2-k3x9
+SUPERVISOR      OBR    supervisor-obr-k3x9
+PRODUCT_ADMIN   OBR    admin-obr-k3x9
+```
+
+Lo que no se siembra, porque la API aún no lo permite a un agente o necesita algo que un script local no tiene: mensajes del cliente a un ticket existente (los firma el producto con
+su propio token de cliente) y respuestas de la mesa de ayuda al cliente, y escalaciones. Cuando existan, se agregan aquí.
+
+Prueba: las funciones puras (datos, etiquetas, opciones) se prueban con `corepack pnpm test`; `corepack pnpm turbo run test:e2e --filter=dev-seed` levanta un MongoDB efímero, la API y el
+proveedor de desarrollo, ejecuta el lote con poco volumen y comprueba, preguntándole a la API, productos, agentes que entran, estados, prioridades y un segundo lote.
+
 ## Panel (Nuxt como BFF)
 
 El servidor de Nuxt hace el login y guarda la sesión en una cookie cifrada `httpOnly`. El
