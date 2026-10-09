@@ -60,6 +60,23 @@ test.describe('the inbox', () => {
     expect(subject?.width ?? 0).toBeGreaterThan(200);
   });
 
+  // The subject is what the agent scans: with the detail open the list is narrow, and a short subject must still read whole beside its number.
+  test('does not cut a short subject while the detail is open beside the list', async ({ page }) => {
+    const world = await seedWorkspace({ companyName: 'Constructora Andes' });
+    const short = await world.openTicket({ body: 'Necesito que me envíen de nuevo el certificado de la última obra', subject: 'Reenvío de certificado' });
+    await world.openTicket({ body: 'Una sugerencia sobre el listado', subject: 'Exportar obras a planilla' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    await row(page, short.number).getByRole('link', { name: short.number }).click();
+    await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(short.number);
+    for (const subject of ['Reenvío de certificado', 'Exportar obras a planilla']) {
+      const text = page.locator('tbody [data-part="subject"]', { hasText: subject });
+      const [box, cell] = [await text.boundingBox(), await text.locator('xpath=ancestor::td').boundingBox()];
+      expect(box, `${subject} has a box`).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0), `${subject} ends inside its cell: it is not cut`).toBeLessThanOrEqual((cell?.x ?? 0) + (cell?.width ?? 0) - 8);
+    }
+  });
+
   test('folds the filters behind their toggle only where the bar is narrow', async ({ page }) => {
     const world = await seedWorkspace();
     await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });

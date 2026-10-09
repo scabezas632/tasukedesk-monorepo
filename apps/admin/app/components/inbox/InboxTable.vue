@@ -113,8 +113,13 @@ const { t } = useI18n();
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
    first, then the company (the client column), and the assignee last. (`.queue` of the page is the container.) */
 @container queue (max-width: 62rem) {
+  /* With the detail open the list is about 49 rem: the subject keeps 16 rem or more beside the number, the status takes what its longest word needs and the company is what gives way. */
   .col-client {
-    width: 11rem;
+    width: 10rem;
+  }
+
+  .col-seal {
+    width: 10.5rem;
   }
 
   .inbox :deep(.row__contact--muted) {
