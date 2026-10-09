@@ -25,6 +25,7 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/tickets', 'GET'],
       ['/v1/tickets/00000000-0000-7000-8000-0000000000ee', 'GET'],
       ['/v1/tickets/00000000-0000-7000-8000-0000000000ee/messages', 'POST'],
+      ['/v1/me/topics', 'GET'],
     ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {
       await w.allowOrigins(w.productA, [APP]);
       const res = await preflight(path, method).expect(204);
@@ -67,6 +68,20 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       expect(w.problem(res)).toMatchObject({ status: 403, code: 'ORIGIN_NOT_ALLOWED' });
       expect(res.headers['access-control-allow-origin']).toBeUndefined();
       expect(await w.count('tickets')).toBe(before);
+    });
+
+    // R2: the request is judged by the same rule as the preflight: any spelling of an allowed origin is that origin.
+    it.each(['HTTPS://App.ObraPro.Example.com', 'https://app.obrapro.example.com:443'])('is served to %s, a spelling of an allowed origin, like its preflight', async (origin) => {
+      await w.allowOrigins(w.productA, [APP]);
+      expect((await preflight('/v1/me/tickets', 'GET', origin).expect(204)).headers['access-control-allow-origin']).toBe(origin);
+      const res = await w.as(w.http.get('/v1/me/tickets'), await w.customer()).set('Origin', origin).expect(200);
+      expect(res.headers['access-control-allow-origin']).toBe(origin);
+    });
+
+    it('refuses the customer topics to an origin of another product too', async () => {
+      await w.allowOrigins(w.productB, [APP]);
+      const res = await w.as(w.http.get('/v1/me/topics'), await w.customer()).set('Origin', APP).expect(403);
+      expect(w.problem(res)).toMatchObject({ code: 'ORIGIN_NOT_ALLOWED' });
     });
 
     it('is refused from an origin no product allows, also for a product that allows none', async () => {

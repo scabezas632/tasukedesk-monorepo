@@ -1,5 +1,6 @@
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { normalizeOrigin } from '../../shared/kernel/origin.js';
 import { InvalidCustomerIdentityError } from './product.errors.js';
 
 /**
@@ -55,31 +56,9 @@ export interface CustomerIdentityInput {
 
 /** ADR-0044: up to twenty origins per product. */
 export const MAX_ALLOWED_ORIGINS = 20;
-const MAX_ORIGIN_LENGTH = 300;
-/** Plain http is for local development only (ADR-0044): the loopback names and addresses. */
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/**
- * One origin in the only form it is kept (`scheme://host[:port]`, lower case, no default port), or `undefined` when it is not an exact origin the ADR allows: no path,
- * query, fragment, credentials or wildcard; https, or http on loopback.
- */
-export function parseOrigin(raw: unknown): string | undefined {
-  if (typeof raw !== 'string' || raw === '' || raw.length > MAX_ORIGIN_LENGTH || raw.includes('*')) return undefined;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '' || url.hostname === '') return undefined;
-  if (url.protocol === 'http:' && !LOOPBACK_HOSTS.has(url.hostname)) return undefined;
-  // What was typed must be the origin itself (a path, even a trailing slash, is not), written with or without its default port.
-  const typed = raw.toLowerCase();
-  const origin = url.origin.toLowerCase();
-  const defaultPort = url.protocol === 'https:' ? ':443' : ':80';
-  return typed === origin || typed === `${origin}${defaultPort}` ? origin : undefined;
-}
+/** One origin in the only form it is kept, or `undefined` (ADR-0044). One rule for the configuration, the preflight and the request: see `normalizeOrigin`. */
+export const parseOrigin = normalizeOrigin;
 
 function parseAllowedOrigins(raw: unknown): string[] | undefined {
   if (raw === undefined) return [];

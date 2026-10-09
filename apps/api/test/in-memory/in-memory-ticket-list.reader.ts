@@ -31,8 +31,8 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
   };
 };
 
-const customerRowOf = (snapshot: TicketSnapshot): CustomerTicketRow => {
-  if (snapshot.state.type !== 'PRODUCT') throw new Error('A customer lists tickets in a workflow only');
+/** A row of the customer's list, for a ticket in a workflow; the query keeps only those (a discarded ticket is in no list, ADR-0024; one in triage has no product). */
+const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }): CustomerTicketRow => {
   return {
     id: snapshot.id,
     number: snapshot.number,
@@ -139,7 +139,7 @@ export class InMemoryTicketListReader implements TicketListReader {
     if (contact === undefined || product === undefined || (after !== undefined && canonicalUuid(after.id) === undefined)) return Promise.resolve([]);
     const rows = this.tickets
       .snapshots()
-      .filter((s) => s.state.type === 'PRODUCT' && s.contactId === contact && s.productId === product)
+      .filter((s): s is TicketSnapshot & { state: { type: 'PRODUCT' } } => s.state.type === 'PRODUCT' && s.contactId === contact && s.productId === product)
       .filter((s) => after === undefined || s.createdAt.getTime() < after.createdAt.getTime() || (s.createdAt.getTime() === after.createdAt.getTime() && s.id < after.id))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
       .slice(0, criteria.limit);

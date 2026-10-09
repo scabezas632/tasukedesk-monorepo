@@ -9,6 +9,8 @@ import { InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER } from '../../contacts.tokens.js';
+import { RESOLVED_CUSTOMER_PRODUCT } from './customer-cors.middleware.js';
+import type { ResolvedCustomerProduct } from './customer-cors.middleware.js';
 import { PRODUCT_KEY_HEADER } from './product-key.header.js';
 
 /** The CONTACT `ActorRef` the guard leaves on the request (the framework request object is not typed here). */
@@ -20,6 +22,8 @@ export const CONTACT_ACTOR_KEY = 'tasukeContact';
 interface AuthenticatedRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
   [CONTACT_ACTOR_KEY]?: ContactActor;
+  /** The product the CORS middleware already read for a browser request (ADR-0044). */
+  readonly [RESOLVED_CUSTOMER_PRODUCT]?: ResolvedCustomerProduct;
 }
 
 /** RFC 9110 requires every 401 to challenge; RFC 6750: the bare scheme. */
@@ -64,7 +68,8 @@ export class ContactAuthGuard implements CanActivate {
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
 
-    const product = await this.products.findByProductKey(productKey);
+    const readByCors = request[RESOLVED_CUSTOMER_PRODUCT];
+    const product = readByCors?.productKey === productKey ? readByCors.product : await this.products.findByProductKey(productKey);
     if (product.isNone()) return this.reject('UNKNOWN_PRODUCT');
     const { productId, config } = product.unwrap();
     if (config === null) return this.reject('PRODUCT_NOT_CONFIGURED');

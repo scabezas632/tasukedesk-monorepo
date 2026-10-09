@@ -481,6 +481,16 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(JSON.stringify(rows)).not.toMatch(/SSO|Reescrito/);
       });
 
+      // ADR-0024, ADR-0043: a discarded ticket is in no list of the customer, and a ticket in triage has no product; neither can reach a row, which always has a category.
+      it('never lists a discarded ticket or one in triage, so every row has the category of a status', async () => {
+        const own = await seed({ minutes: 1 });
+        await seed({ minutes: 2, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } });
+        await seed({ minutes: 3, productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
+        const rows = await mine();
+        expect(rows.map((row) => row.id)).toEqual([own]);
+        expect(rows.every((row) => typeof row.statusCategory === 'string')).toBe(true);
+      });
+
       it('says a follow-up came from the ticket it continues', async () => {
         const followUp = await seed({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } });
         expect((await mine())[0]).toMatchObject({ id: followUp, origin: { kind: 'FOLLOW_UP', ticketId: FROM } });

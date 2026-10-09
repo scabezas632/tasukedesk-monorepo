@@ -95,15 +95,19 @@ export class GetTicket {
     const ticket = loaded.unwrap();
     const viewer = this.access.viewerOf(query.actor, ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
-    if (viewer.unwrap() === 'CONTACT') return Ok(await this.customerView(ticket));
+    if (viewer.unwrap() === 'CONTACT') {
+      const view = await this.customerView(ticket);
+      return view === undefined ? Err(new TicketNotFoundError()) : Ok(view);
+    }
     return Ok(await this.agentView(ticket));
   }
 
-  private async customerView(ticket: Ticket): Promise<CustomerTicketView> {
+  /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */
+  private async customerView(ticket: Ticket): Promise<CustomerTicketView | undefined> {
     const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC }), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous.statusCategory : category;
-    if (statusCategory === undefined) throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all a customer can see`); // the policy never shows a triage ticket
+    if (statusCategory === undefined) return undefined;
     return {
       viewer: 'CONTACT',
       id: ticket.id,

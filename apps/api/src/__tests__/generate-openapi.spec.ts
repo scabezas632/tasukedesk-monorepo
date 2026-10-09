@@ -250,6 +250,13 @@ describe('generateOpenApi', () => {
       for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
+    // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.
+    it('declares the 403 of the origin check on every customer route', async () => {
+      const { paths } = await documentOf();
+      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
+      for (const [path, method] of routes) expect(Object.keys(paths[path]?.[method]?.responses ?? {}), `${method} ${path}`).toContain('403');
+    });
+
     it('never declares the URL of the key set, nor the material of a configured key, in what a product is', async () => {
       const product = (await documentOf()).components.schemas['Product'] as unknown as { properties: { customerIdentity: { nullable: boolean; properties: Record<string, unknown> } } };
       expect(product.properties.customerIdentity.nullable).toBe(true);

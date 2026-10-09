@@ -8,6 +8,7 @@ import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-t
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { followUpPorts } from '../../../../test/support/follow-up-ports.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { Some } from '../../../shared/kernel/result.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -209,6 +210,14 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(view).toMatchObject({ statusCategory: 'NEW' }); // the category it had: the customer learns nothing of the discard
       expect(JSON.stringify(view)).not.toMatch(/discard|SPAM|reason/i);
     });
+  });
+
+  // R4: a ticket without the category of a status (in triage) never reaches a customer (the policy), and if it ever did the read answers "not found", typed, not a fault.
+  it('answers "not found" to a customer for a ticket with no status category, instead of failing', async () => {
+    const triage = Ticket.fromSnapshot({ ...(await tickets.findById(ticketId)).unwrap().toSnapshot(), id: ids.next(), number: 'TRI-1', productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' }, version: 0 });
+    expectOk(await tickets.save(triage));
+    const lenient = { ...new TicketAccessPolicy(), viewerOf: () => Some('CONTACT' as const) } as unknown as TicketAccessPolicy;
+    expectErr(await new GetTicket(tickets, messages, statuses, lenient).execute({ actor: customer(), ticketId: triage.id }), TicketNotFoundError);
   });
 
   describe('whoever else asks is told the ticket does not exist', () => {

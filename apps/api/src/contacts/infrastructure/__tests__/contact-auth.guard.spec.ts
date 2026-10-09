@@ -74,4 +74,18 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     expect(thrown.headers).toEqual({ 'WWW-Authenticate': 'Bearer' });
     expect(request.tasukeContact).toBeUndefined();
   });
+
+  // R4 (ADR-0044): on a browser request the CORS middleware has already read the product; the guard takes it from the request instead of reading it again.
+  it('uses the product the CORS middleware read for this request, without reading it again', async () => {
+    const counting = { ...lookup, findByProductKey: vi.fn((key: string) => lookup.findByProductKey(key)) };
+    const once = new ContactAuthGuard(counting, verifier, resolve);
+    const product = await lookup.findByProductKey(PRODUCT);
+    Object.assign(request, { tasukeCustomerProduct: { productKey: PRODUCT, product } });
+    expect(await once.canActivate(context)).toBe(true);
+    expect(counting.findByProductKey).not.toHaveBeenCalled();
+    Object.assign(request, { tasukeCustomerProduct: { productKey: 'another-key', product } }); // read for another key: not this request's product
+    expect(await once.canActivate(context)).toBe(true);
+    expect(counting.findByProductKey).toHaveBeenCalledOnce();
+    delete (request as Record<string, unknown>)['tasukeCustomerProduct'];
+  });
 });

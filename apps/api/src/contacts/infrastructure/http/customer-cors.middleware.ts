@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
-import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
+import { normalizeOrigin } from '../../../shared/kernel/origin.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
 import { OriginNotAllowedError } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_IDENTITY_LOOKUP } from '../../contacts.tokens.js';
 import { PRODUCT_KEY_HEADER } from './product-key.header.js';
@@ -26,12 +28,24 @@ const ALLOWED_HEADERS = 'authorization, content-type, product-key';
 /** Ten minutes (ADR-0044): a browser asks again at most this often for a route. */
 const MAX_AGE_SECONDS = '600';
 
+/**
+ * Where the middleware leaves the product it read for a request with a `product-key`, so `ContactAuthGuard` does not read it again (one store read per browser request).
+ * The key it was read for travels with it: the guard uses it only for the same key.
+ */
+export const RESOLVED_CUSTOMER_PRODUCT = 'tasukeCustomerProduct';
+
+export interface ResolvedCustomerProduct {
+  readonly productKey: string;
+  readonly product: Option<ProductCustomerIdentity>;
+}
+
 /** What the middleware reads of a request and writes on a response (Express under Nest), typed here so the context does not depend on Express. */
 interface CorsRequest {
   readonly method: string;
   /** The path without the query string. */
   readonly path: string;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  [RESOLVED_CUSTOMER_PRODUCT]?: ResolvedCustomerProduct;
 }
 interface CorsResponse {
   getHeader(name: string): number | string | string[] | undefined;
@@ -76,7 +90,13 @@ export class CustomerCorsMiddleware implements NestMiddleware {
 
     if (request.method === 'OPTIONS') {
       const asked = headerOf(request, 'access-control-request-method')?.toUpperCase();
-      if (origin !== undefined && asked !== undefined && route.methods.includes(asked) && (await this.products.isOriginAllowedByAnyProduct(origin))) {
+      let allowed: boolean;
+      try {
+        allowed = origin !== undefined && asked !== undefined && route.methods.includes(asked) && (await this.products.isOriginAllowedByAnyProduct(origin));
+      } catch (error) {
+        return next(error); // the store failed: a 500 problem, never an origin allowed by default
+      }
+      if (allowed && origin !== undefined) {
         response.setHeader('Access-Control-Allow-Origin', origin);
         response.setHeader('Access-Control-Allow-Methods', route.methods.join(', '));
         response.setHeader('Access-Control-Allow-Headers', ALLOWED_HEADERS);
@@ -89,8 +109,16 @@ export class CustomerCorsMiddleware implements NestMiddleware {
 
     const productKey = headerOf(request, PRODUCT_KEY_HEADER.toLowerCase());
     if (origin === undefined || productKey === undefined || !route.methods.includes(request.method)) return next();
-    const product = await this.products.findByProductKey(productKey);
-    const allowed = product.isSome() && (product.unwrap().config?.allowedOrigins.includes(origin.toLowerCase()) ?? false);
+    let product: Option<ProductCustomerIdentity>;
+    try {
+      product = await this.products.findByProductKey(productKey);
+    } catch (error) {
+      return next(error); // the store failed: a 500 problem, never a request let through nor a 403 that blames the page
+    }
+    request[RESOLVED_CUSTOMER_PRODUCT] = { productKey, product };
+    // The same rule as the preflight and the configuration (`normalizeOrigin`): any spelling of an allowed origin is that origin, and `null` or a wildcard is none.
+    const normalized = normalizeOrigin(origin);
+    const allowed = normalized !== undefined && product.isSome() && (product.unwrap().config?.allowedOrigins.includes(normalized) ?? false);
     if (!allowed) return next(new DomainProblemException(new OriginNotAllowedError()));
     response.setHeader('Access-Control-Allow-Origin', origin);
     next();

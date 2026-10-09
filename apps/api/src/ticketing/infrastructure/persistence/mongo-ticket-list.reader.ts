@@ -142,7 +142,11 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
   };
 };
 
-/** What the store reads of a ticket for the customer's list: the id, the number, the instant and the origin. The contact snapshot, the status, the counters and the rest are never read. */
+/**
+ * What the store reads of a ticket for the customer's list (ADR-0035 section 6, ADR-0043): the id, the number, the instant, the origin, the CATEGORY of its status, and the
+ * customer's own words (`pii.originalSubject`, else `pii.excerpt`). Never the working subject (`pii.subject`, the help desk's), the status id or name, the contact snapshot,
+ * the counters or the rest.
+ */
 export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
 
 /**
@@ -154,7 +158,8 @@ export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin
 export function contactTicketListFilter(criteria: ContactTicketListCriteria): Clause | undefined {
   const [contactId, productId] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
   if (contactId === undefined || productId === undefined) return undefined;
-  const clauses: Clause[] = [{ contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT' }];
+  // In a workflow, with the category of a status: a discarded ticket is in no list (ADR-0024), and every row says its category (ADR-0043).
+  const clauses: Clause[] = [{ contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $type: 'string' } }];
   if (criteria.after !== undefined) {
     const { createdAt } = criteria.after;
     const id = canonicalUuid(criteria.after.id);
