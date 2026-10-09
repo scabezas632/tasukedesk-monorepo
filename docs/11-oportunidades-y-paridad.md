@@ -33,16 +33,19 @@ sofisticado, sino en descuidar esos básicos.
 | Tipos de solicitud con formulario y flujo propios | JSM | Backlog | [08](08-roadmap.md) |
 | Vistas guardadas y colas como carriles (por agente, tipo o estado) | JSM, Zendesk | Parcial | Cola por equipo y bandeja personal en [04](04-casos-de-uso.md) (Consultas); las vistas guardadas siguen en el backlog de [08](08-roadmap.md) |
 | Paleta de comandos (Cmd+K) y atajos de teclado | Intercom | Nuevo | Panel |
-| IA para agentes: resúmenes, borradores y traducción | Intercom | Nuevo | Puerto de IA; en self-hosted con la API key del usuario (ver [12](12-modelo-de-producto.md)). Ver conflicto C15 en §5 |
+| IA para agentes: resúmenes, borradores y traducción | Intercom | Nuevo | Puerto de IA, ahora local y desactivado por defecto (decisión del 2026-10-09; ver [12](12-modelo-de-producto.md)). Ver conflicto C15 en §5 |
 | Todo lo que hace la UI se puede hacer por la API | Plain | Cubierto | [ADR-0016](adr/0016-api-first-y-consumidores.md) (API-first); el versionado `/v1` ya está implementado y se comprueba en CI ([ADR-0022](adr/0022-entorno-local-y-ci.md)). Declararlo como principio público del producto |
 | Usuarios máquina para bots e integraciones | Plain | Parcial | Ya existe el actor `SERVICE` con API keys acotadas por producto ([ADR-0016](adr/0016-api-first-y-consumidores.md), [ADR-0011](adr/0011-autenticacion.md), [09](09-autenticacion.md)); `ActorRef` en [ADR-0017](adr/0017-roles-y-permisos.md). Falta un tipo de actor propio para usuarios máquina, distinto de las API keys de servicio |
 | Webhooks salientes firmados con HMAC | Plain | Parcial | Webhooks salientes en el backlog de [08](08-roadmap.md) (la línea incluye firma, reintentos y registro de entregas) |
 | Tarjetas de contexto: Tasuke consulta una URL del sistema del cliente y muestra sus datos en el ticket | Plain | Nuevo | Petición firmada, timeout y caché. Por defecto solo en el panel, para respetar la minimización de [07](07-requisitos-no-funcionales.md). Este modelo (Tasuke llama al producto) choca con [ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md); ver conflicto C11 en §5 |
 | 🎫 en canales donde está el bot y shortcut de mensaje "Crear ticket" que funcione en DMs | Halp | Nuevo | Crear tickets desde Slack revierte la decisión «Slack no es una fuente de ingreso» ([01](01-vision-y-alcance.md), [03](03-modelo-de-dominio.md) `TicketSource`). El comando es `/tasuke` y se propone en [ADR-0033](adr/0033-creacion-de-tickets-desde-slack.md) (Propuesta); no figura en el backlog de [08](08-roadmap.md). Ver conflicto C12 en §5 |
 | Canal de triage, mensajes interactivos y App Home | Halp, ClearFeed | Cubierto | El canal de triage es un ajuste de plataforma, no de producto ([ADR-0018](adr/0018-triage-y-numeracion.md), [06](06-integraciones.md); Fase 2). Mensajes interactivos: [ADR-0005](adr/0005-slack-interfaz-principal.md), [06](06-integraciones.md). App Home: Fase 3 de [08](08-roadmap.md) |
-| CSAT con un clic (pulgar en Slack, enlace en el correo) | Halp | Backlog | Encuesta CSAT en [08](08-roadmap.md) |
+| CSAT con un clic (pulgar en Slack, enlace en el correo) | Halp | Parcial | Fase 4 de [08](08-roadmap.md) (decisión del 2026-10-09). La encuesta llega al cliente: ADR pendiente con excepción de plantilla fija como el aviso de [ADR-0035](adr/0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (regla de oro 1), un clic y canal (correo en la Fase 2, widget en 8d) |
 | Emojis configurables que disparan acciones o webhooks | Unthread | Nuevo | Regla por producto: emoji → acción |
-| Importadores desde Zendesk, Freshdesk y Help Scout | Zammad | Nuevo | Bajan el costo de cambio; clave para el modelo abierto |
+| Vista kanban de la bandeja por estado (alternancia tabla/kanban) | Zendesk, Freshdesk, JSM | Nuevo | Fase 2 de [08](08-roadmap.md), en el panel. Columnas: estados del producto (categorías al ver varios). Arrastrar una tarjeta es una transición: solo aristas de la versión del flujo del ticket y con validadores (regla de oro 6) |
+| Firma de mensaje por producto y por agente | Help Scout, Zendesk | Nuevo | Fase 2 de [08](08-roadmap.md), con `ReplyToCustomer`: solo en respuestas al cliente, nunca en notas internas |
+| Campos personalizados dependientes (según respuestas previas) | Zendesk, Jira | Backlog | Backlog de [08](08-roadmap.md). [ADR-0042](adr/0042-temas-jerarquicos.md) cubre el caso principal (servicio → problema); el resto, en un ADR propio con límite por producto, campos reutilizables y vista previa del formulario |
+| Importadores desde Zendesk, Freshdesk, Help Scout y Jira | Zammad | Nuevo | Bajan el costo de cambio; clave para el modelo abierto. Fase 6 de [08](08-roadmap.md); ADR pendiente: el historial importado no pasa por `ReplyToCustomer`, tickets mapeados a categorías de estado, reglas de datos personales. La exportación (Fase 4) sigue siendo la completa y genérica |
 | Búsqueda de texto completo | Zammad | Parcial | Búsqueda e historial en [04](04-casos-de-uso.md) (Consultas) y [ADR-0015](adr/0015-panel-exclusivo-de-tasuke.md); búsqueda por número en [ADR-0018](adr/0018-triage-y-numeracion.md). El texto completo detrás de un puerto es propuesta ([ADR-0031](adr/0031-perfiles-de-instalacion.md), Propuesta) |
 | Defaults opinados al crear un producto | Freshdesk, Freshservice | Parcial | [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md): `CreateProduct` siembra siete estados y el flujo v1; las prioridades son fijas y los temas parten vacíos. Siguen siendo nuevos los defaults de SLA y de respuestas rápidas |
 
@@ -96,7 +99,7 @@ Sugerencia para integrar en [08 Roadmap](08-roadmap.md):
   (conflictos C13 y C14 en §5).
 - **Nueva fase — Producto abierto** (ver [12](12-modelo-de-producto.md)): perfiles de
   instalación, workspace multi-tenant, importadores, usuarios máquina, tarjetas de
-  contexto, Cmd+K, emojis configurables e IA con API key propia. Los webhooks firmados
+  contexto, Cmd+K, emojis configurables e IA local. Los webhooks firmados
   ya figuran en el backlog de [08](08-roadmap.md) y se extendió esa línea en lugar de
   duplicarlos.
 
@@ -283,6 +286,10 @@ conserva la del análisis que originó esta sección.
   solo ids y hechos.
 - **Recomendación (pendiente de decisión):** puerto de IA desactivado por defecto, activación
   por producto, procesador registrado, nunca notas internas, y un ADR propio.
+- **Dirección de resolución (decisión del dueño del producto, 2026-10-09):** la IA corre
+  **localmente**, dentro de la instalación y sin terceros; desactivada por defecto y solo con
+  sugerencias (precategorización, borradores de respuesta) que un humano confirma. Necesita su
+  propio ADR; hasta que se acepte, el conflicto sigue abierto.
 
 ### C16 — Los ADR 0028 a 0031 no declaran qué ADR aceptados precisan
 

@@ -16,6 +16,8 @@ mensajes públicos entrantes del cliente.
   `PRODUCT_ADMIN` puede leer los agentes de su producto.
 - `products`: producto con valores iniciales (estados, flujo simple, prioridades; ADR-0020), equipos con
   `level` (nivel 1 = mesa de ayuda, ADR-0019), estados con categorías, temas.
+- Temas jerárquicos y cambio de tema del ticket (`ChangeTicketTopic`): árbol de hasta tres niveles por
+  producto ([ADR-0042](adr/0042-temas-jerarquicos.md)).
 - Outbox: eventos persistidos en la misma transacción que el agregado, con despachador en proceso
   (sin RabbitMQ todavía; ADR-0021).
 - `ticketing`: `OpenTicket`, mensajes públicos/internos, transiciones, descartar y restaurar tickets
@@ -44,6 +46,12 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
 - Respuestas rápidas.
+- Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel: las columnas son los estados
+  del producto (las categorías cuando se ven varios productos). Arrastrar una tarjeta **es** una
+  transición del flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla
+  de oro 6).
+- Firma de mensaje por producto y por agente, junto con `ReplyToCustomer`: se aplica solo a las
+  respuestas al cliente, nunca a las notas internas.
 - Mecanismo de migraciones de datos antes del primer despliegue: hasta la Fase 1 no hay entornos con
   datos, por lo que los cambios de esquema (por ejemplo, `statusCategory` en el ticket y el rol `REOPEN`
   del catálogo de estados) se hicieron sin migración.
@@ -51,6 +59,11 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
 ## Fase 3 — Derivaciones
 - Agregado `Escalation` (con instantánea del nivel): derivar, tomar, solicitar información, resolver, redirigir,
   devolver, vincular varios tickets. Se operan **en el panel y en Slack** (ADR-0037).
+- Respuesta común a tickets relacionados (caídas generalizadas): se redacta una vez y se envía como un
+  `ReplyToCustomer` por ticket, cada uno con su autorización, su ventana para deshacer y sus efectos en
+  `ReplyDelivered` (reglas de oro 1 y 4). Requiere un ADR; va junto a vincular varios tickets.
+- «Escalado» no es un estado manual: el estado sembrado «En revisión interna» (rol `INTERNAL_REVIEW`) puede
+  renombrarse «Escalado» y lo fijan las derivaciones; la regla de oro 6 no cambia.
 - Sincronización con estados del ticket; validador de `SOLVED`.
 - Resolver un ticket con derivaciones abiertas desde el panel: cuando un agente mueve el ticket a un estado
   `SOLVED` y quedan derivaciones abiertas, el panel muestra un aviso y ofrece, detrás de una casilla de
@@ -64,9 +77,15 @@ comenzar la Fase 2 (ver los conflictos C2, C4 y C5 en [11 §5](11-oportunidades-
 - Sugerencia de derivaciones abiertas similares al derivar.
 
 ## Fase 4 — Medición y automatización
-- SLA con horario laboral y feriados; metas internas por nivel de derivación (ADR-0019).
+- SLA con horario laboral y feriados por producto (pedido confirmado); metas internas por nivel de
+  derivación (ADR-0019).
 - Proyecciones y dashboards en el panel.
-- Automatizaciones por evento y por tiempo; cierre automático.
+- Automatizaciones por evento y por tiempo; cierre automático. Decisión pendiente: disparadores solo por
+  categoría de estado (regla de oro 5 tal como está escrita) o también por id de un estado concreto
+  (nunca por nombre).
+- Encuesta CSAT al resolver: llega al cliente, así que requiere un ADR que fije una excepción de plantilla
+  fija, como el aviso del sistema de ADR-0035 (regla de oro 1), con un clic y por canal (correo en la
+  Fase 2, widget en 8d).
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021).
 - Notificaciones con los últimos mensajes relevantes.
 - Exportación completa de tickets, mensajes y eventos.
@@ -88,26 +107,34 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   (Propuesta); ver conflictos C2 y C3.
 - Hito de publicación: licencia, SDK, widget y contratos públicos y documentación en inglés: sujeto a
   [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6.
-- Importadores desde Zendesk, Freshdesk y Help Scout.
+- Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un ADR: el historial importado no
+  pasa por `ReplyToCustomer` (camino de importación histórica), los tickets importados se mapean a
+  categorías de estado y rigen las reglas de datos personales. La exportación (Fase 4) sigue siendo la
+  exportación completa genérica.
 - Usuarios máquina como tipo de actor propio, distinto de las API keys de servicio.
 - Tarjetas de contexto en modo push: el producto envía el contexto a Tasuke; ver conflicto C11.
 - PWA instalable con notificaciones push para los agentes, además de las del panel (ADR-0037).
 - Paleta de comandos (Cmd+K) y atajos de teclado en el panel.
 - Emojis configurables por producto (emoji → acción).
-- IA con la API key del propio usuario, desactivada por defecto; ver conflicto C15.
+- IA local, dentro de la instalación y sin terceros, desactivada por defecto y solo con sugerencias
+  (precategorización y borradores de respuesta) que un humano confirma; requiere un ADR propio. Decisión
+  del dueño del producto (2026-10-09) sobre el conflicto C15.
 
 ## Backlog de ideas
 - Tipos de ticket con flujo, formulario y SLA propios (ej. incidente vs. solicitud).
-- Campos custom por producto/tema (JSON Schema).
+- Campos custom por producto/tema (JSON Schema). Los campos dependientes (estilo Zendesk o Jira, según
+  respuestas previas) son de uso extendido: ADR-0042 cubre el caso principal (servicio → problema) y el
+  resto irá después en un ADR propio, con límites por producto, campos reutilizables y vista previa del
+  formulario.
 - Macros (respuesta rápida + acciones).
 - Vistas guardadas.
-- Sincronización con Linear.
+- Sincronización con Linear: especificada en [06](06-integraciones.md); fase por decidir, depende de
+  derivaciones (Fase 3).
 - Seguidores y CC.
 - Vínculos entre tickets: duplicado, relacionado, padre/hijo, incidente/problema.
 - Fusión de tickets duplicados.
 - Conversaciones laterales con terceros.
 - Snooze.
 - Detección de colisión (quién está viendo/respondiendo).
-- Encuesta CSAT.
 - Enrutamiento por habilidades y asignación automática por round-robin.
 - Webhooks salientes, firmados con HMAC, con reintentos y registro de entregas.
