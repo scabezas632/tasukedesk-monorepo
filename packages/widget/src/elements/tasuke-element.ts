@@ -1,5 +1,5 @@
 import { LitElement } from 'lit';
-import type { PropertyValues } from 'lit';
+import type { PropertyDeclarations, PropertyValues } from 'lit';
 import { widgetApiFor } from '../api/widget-api.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
@@ -18,7 +18,7 @@ const CONNECTION = ['apiUrl', 'productKey', 'getToken'] as const;
 export abstract class TasukeElement extends LitElement {
   static override styles = [theme];
 
-  static override properties = {
+  static override properties: PropertyDeclarations = {
     apiUrl: { attribute: 'api-url' },
     productKey: { attribute: 'product-key' },
     getToken: { attribute: false },

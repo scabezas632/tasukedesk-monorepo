@@ -35,6 +35,7 @@
         <div class="host-grid">
           <tasuke-new-ticket class="demo-widget"></tasuke-new-ticket>
           <tasuke-my-tickets class="demo-widget"></tasuke-my-tickets>
+          <tasuke-ticket-thread class="demo-widget" hidden></tasuke-ticket-thread>
         </div>
       </section>
     </main>
@@ -61,7 +62,14 @@
       lang.addEventListener('change', applyLang);
       applyLang();
       if (params.get('theme') === 'cargo') document.documentElement.classList.add('theme-cargo');
-      document.addEventListener('tasuke:new-ticket-requested', (event) => event.target.closest?.('.host-grid') && document.querySelector('tasuke-new-ticket')?.focus());
+      // Standalone elements are wired by the host: opening a request in the list shows it in the thread beside it.
+      const grid = document.querySelector('.host-grid');
+      const thread = grid.querySelector('tasuke-ticket-thread');
+      grid.addEventListener('tasuke:ticket-selected', (event) => {
+        thread.setAttribute('ticket-id', event.detail.ticketId);
+        thread.hidden = false;
+      });
+      grid.addEventListener('tasuke:new-ticket-requested', () => grid.querySelector('tasuke-new-ticket')?.scrollIntoView({ block: 'nearest' }));
     </script>
   </body>
 </html>
