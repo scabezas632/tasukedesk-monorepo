@@ -58,7 +58,14 @@ export const addTopicBody = z.object({ name: configName, parentTopicId: uuid.nul
 export const moveTopicBody = z.object({ parentTopicId: uuid.nullable() }).strict();
 export const defaultStatusBody = z.object({ statusId: uuid }).strict();
 export const customerIdentityBody = z
-  .object({ issuer: z.string().min(1).max(255), jwksUri: z.string().min(1).max(2048), algorithms: z.array(z.enum(CUSTOMER_ALGORITHMS)).min(1).max(3).optional() })
+  .object({
+    issuer: z.string().min(1).max(255),
+    // One key source (ADR-0023, ADR-0044): the address of a key set or one to five public keys (JWK). Which one, and whether a key is usable, is the API's to say.
+    jwksUri: z.string().min(1).max(2048).optional(),
+    publicKeys: z.array(z.looseObject({ kid: z.string().min(1).max(64), kty: z.string().min(1).max(8) })).min(1).max(5).optional(),
+    algorithms: z.array(z.enum(CUSTOMER_ALGORITHMS)).min(1).max(3).optional(),
+    allowedOrigins: z.array(z.string().max(300)).max(20).optional(),
+  })
   .strict();
 
 /**

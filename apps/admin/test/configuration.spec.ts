@@ -203,6 +203,24 @@ test.describe('the configuration of a product', () => {
     expect(await page.content()).not.toContain('token=secret');
   });
 
+  // ADR-0023, ADR-0044: the public keys pasted instead of an address, and the origins the widget may be used from.
+  test('configures pasted public keys and the allowed origins of the widget, showing the kids and the origins and never a key', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await productLink(page, 'identity').click();
+    await page.getByRole('button', { name: message('config.identity.configure') }).click();
+    await dialog(page).getByLabel(message('config.identity.dialog.issuer')).fill(`https://acme-${world.prefix.toLowerCase()}.test`);
+    await dialog(page).getByLabel(message('config.identity.dialog.keySource')).selectOption('PUBLIC_KEYS');
+    const x = Buffer.alloc(32, 1).toString('base64url');
+    await dialog(page).getByLabel(message('config.identity.dialog.publicKeys')).fill(JSON.stringify({ keys: [{ kid: 'ed-2026-10', kty: 'OKP', crv: 'Ed25519', x }] }));
+    await dialog(page).getByLabel(message('config.identity.dialog.allowedOrigins')).fill('https://app.acme.test\nhttp://localhost:3523');
+    await dialog(page).getByRole('button', { name: message('config.identity.dialog.submit') }).click();
+    await expect(toast(page, 'config.toast.identityConfigured')).toBeVisible();
+    await expect(page.locator('[data-part="public-key-ids"]')).toHaveText('ed-2026-10');
+    await expect(page.locator('[data-part="allowed-origins"] li')).toHaveText(['https://app.acme.test', 'http://localhost:3523']);
+    expect(await page.content()).not.toContain(x);
+  });
+
   test.describe('who sees it', () => {
     test('a plain agent has no Product section and is told the screen is for administrators', async ({ page }) => {
       const world = await seedWorkspace();

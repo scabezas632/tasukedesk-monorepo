@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import IdentityPanel from '../../components/config/IdentityPanel.vue';
+import type { Product } from '@tasuke/sdk';
 import type { ConfigAction } from '../../utils/config-actions';
 
 const { t } = useI18n();
@@ -8,7 +9,7 @@ const api = useApi();
 const { productId } = useWorkspace();
 
 // The identity is read from the product itself, only once the agent is known to administer it (the screen reads nothing for anybody else).
-type ProductView = { customerIdentity: { issuer: string; jwksHost: string; algorithms: string[] } | null };
+type ProductView = Pick<Product, 'customerIdentity'>;
 const { data: product, error: productError, refresh: refreshProduct } = useAsyncData(
   () => `product-${productId.value ?? 'none'}`,
   () => (productId.value === undefined ? Promise.resolve(null) : api<ProductView>(`/api/products/${productId.value}`)),

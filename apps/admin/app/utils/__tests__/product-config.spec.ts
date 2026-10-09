@@ -101,30 +101,55 @@ describe('the level of a team', () => {
 });
 
 describe('the customer identity form', () => {
+  const base = { issuer: 'https://acme.test', keySource: 'JWKS' as const, jwksUri: 'https://acme.test/jwks', publicKeys: '', allowedOrigins: '', algorithms: ['ES256', 'RS256'] };
+  const key = { kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: 'AAAA' };
+
   it('needs an issuer and a web address of the keys, trimmed, and at least one algorithm, always sent: leaving the field out means "all of them" for the API, which is never what none chosen says', () => {
-    expect(identityDraft({ issuer: ' https://acme.test ', jwksUri: ' https://acme.test/.well-known/jwks.json ', algorithms: ['RS256', 'ES256'] })).toEqual({
+    expect(identityDraft({ ...base, issuer: ' https://acme.test ', jwksUri: ' https://acme.test/.well-known/jwks.json ', algorithms: ['RS256', 'ES256'] })).toEqual({
       ok: true,
-      value: { issuer: 'https://acme.test', jwksUri: 'https://acme.test/.well-known/jwks.json', algorithms: ['ES256', 'RS256'] },
+      value: { issuer: 'https://acme.test', jwksUri: 'https://acme.test/.well-known/jwks.json', algorithms: ['ES256', 'RS256'], allowedOrigins: [] },
     });
-    expect(identityDraft({ issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: [] })).toEqual({ ok: false, field: 'algorithms' });
-    expect(identityDraft({ issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: ['HS256'] })).toEqual({ ok: false, field: 'algorithms' }); // only the three the API knows count
-    expect(identityDraft({ issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: ['ES256', 'RS256'] })).toEqual({
+    expect(identityDraft({ ...base, algorithms: [] })).toEqual({ ok: false, field: 'algorithms' });
+    expect(identityDraft({ ...base, algorithms: ['HS256'] })).toEqual({ ok: false, field: 'algorithms' }); // only the three the API knows count
+  });
+
+  // ADR-0023 "clave pública configurada" (ADR-0044): the keys pasted as JSON, as a key set, a list or one key, instead of the address. Never both.
+  it.each([
+    ['a key set document', JSON.stringify({ keys: [key] })],
+    ['a list of keys', JSON.stringify([key])],
+    ['one key', JSON.stringify(key)],
+  ])('takes the public keys pasted as %s, and sends no address', (_label, pasted) => {
+    expect(identityDraft({ ...base, keySource: 'PUBLIC_KEYS', publicKeys: ` ${pasted} ` })).toEqual({
       ok: true,
-      value: { issuer: 'https://acme.test', jwksUri: 'https://acme.test/jwks', algorithms: ['ES256', 'RS256'] },
+      value: { issuer: 'https://acme.test', publicKeys: [key], algorithms: ['ES256', 'RS256'], allowedOrigins: [] },
     });
   });
 
+  // ADR-0044: one origin per line; the API normalizes and judges each, the form only keeps the lines and their number.
+  it('sends the allowed origins of the widget one per line, trimmed, without the blank lines', () => {
+    expect(identityDraft({ ...base, allowedOrigins: ' https://app.acme.test \n\n http://localhost:3523\n' })).toMatchObject({ ok: true, value: { allowedOrigins: ['https://app.acme.test', 'http://localhost:3523'] } });
+  });
+
   it.each([
-    ['no issuer', { issuer: ' ', jwksUri: 'https://a.test/jwks', algorithms: [] }, 'issuer'],
-    ['an issuer over 255 characters', { issuer: 'x'.repeat(256), jwksUri: 'https://a.test/jwks', algorithms: [] }, 'issuer'],
-    ['no keys address', { issuer: 'https://a.test', jwksUri: '', algorithms: [] }, 'jwksUri'],
-    ['a keys address that is not a web address', { issuer: 'https://a.test', jwksUri: 'not a url', algorithms: [] }, 'jwksUri'],
-    ['a keys address that is not http(s)', { issuer: 'https://a.test', jwksUri: 'ftp://a.test/jwks', algorithms: [] }, 'jwksUri'],
-    ['a keys address over 2048 characters', { issuer: 'https://a.test', jwksUri: `https://a.test/${'x'.repeat(2048)}`, algorithms: [] }, 'jwksUri'],
-  ])('refuses %s, naming the field', (_label, draft, field) => {
-    expect(identityDraft(draft as never)).toEqual({ ok: false, field });
+    ['no issuer', { issuer: ' ' }, 'issuer'],
+    ['an issuer over 255 characters', { issuer: 'x'.repeat(256) }, 'issuer'],
+    ['no keys address', { jwksUri: '' }, 'jwksUri'],
+    ['a keys address that is not a web address', { jwksUri: 'not a url' }, 'jwksUri'],
+    ['a keys address that is not http(s)', { jwksUri: 'ftp://a.test/jwks' }, 'jwksUri'],
+    ['a keys address over 2048 characters', { jwksUri: `https://a.test/${'x'.repeat(2048)}` }, 'jwksUri'],
+    ['keys that are not JSON', { keySource: 'PUBLIC_KEYS', publicKeys: '-----BEGIN PUBLIC KEY-----' }, 'publicKeys'],
+    ['no keys at all', { keySource: 'PUBLIC_KEYS', publicKeys: '' }, 'publicKeys'],
+    ['an empty key set', { keySource: 'PUBLIC_KEYS', publicKeys: '{"keys":[]}' }, 'publicKeys'],
+    ['more than five keys', { keySource: 'PUBLIC_KEYS', publicKeys: JSON.stringify(Array.from({ length: 6 }, (_, i) => ({ ...key, kid: `k${i}` }))) }, 'publicKeys'],
+    ['a key without a kid', { keySource: 'PUBLIC_KEYS', publicKeys: JSON.stringify({ kty: 'OKP', x: 'A' }) }, 'publicKeys'],
+    ['an origin with a path', { allowedOrigins: 'https://app.acme.test/widget' }, 'allowedOrigins'],
+    ['a line that is not an origin', { allowedOrigins: 'app.acme.test' }, 'allowedOrigins'],
+    ['more than twenty origins', { allowedOrigins: Array.from({ length: 21 }, (_, i) => `https://a${i}.test`).join('\n') }, 'allowedOrigins'],
+  ])('refuses %s, naming the field', (_label, change, field) => {
+    expect(identityDraft({ ...base, ...change } as never)).toEqual({ ok: false, field });
   });
 });
+
 
 describe('the state of a configuration screen', () => {
   const base = { workspaceLoading: false, workspaceError: undefined, hasProduct: true, entitled: true, directoryError: undefined, directoryReady: true };

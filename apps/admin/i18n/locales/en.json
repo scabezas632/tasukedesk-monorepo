@@ -538,8 +538,23 @@
         "submit": "Save configuration",
         "issuerInvalid": "Write the issuer (up to 255 characters).",
         "jwksInvalid": "Write a valid web address (http or https, up to 2048 characters).",
-        "algorithmsInvalid": "Tick at least one algorithm."
-      }
+        "algorithmsInvalid": "Tick at least one algorithm.",
+        "keySource": "Where the keys come from",
+        "keySourceJwks": "A JWKS address",
+        "keySourceKeys": "Paste the public keys",
+        "publicKeys": "Public keys (JWK)",
+        "publicKeysHint": "Paste a JWKS, a list of keys or one key, as JSON: 1 to 5, each with its kid. Never a private key. For security the current ones are not shown: paste them again to replace them.",
+        "publicKeysInvalid": "Paste 1 to 5 keys as JSON, each with its kid.",
+        "allowedOrigins": "Allowed widget origins",
+        "allowedOriginsHint": "One per line, like https://app.example.com (no path). http only for localhost. Empty: the widget cannot be used from pages of another site.",
+        "allowedOriginsInvalid": "Write up to 20 origins, one per line, like https://app.example.com, with no path."
+      },
+      "keySource": "Where the keys come from",
+      "keySourceJwks": "A JWKS address",
+      "keySourceKeys": "Configured public keys",
+      "publicKeyIds": "Keys (kid)",
+      "allowedOrigins": "Allowed widget origins",
+      "allowedOriginsNone": "None: the widget cannot be used from pages of another site."
     },
     "toast": {
       "teamCreated": "Team created.",

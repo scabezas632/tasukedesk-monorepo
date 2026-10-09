@@ -1,3 +1,4 @@
+import type { IdentityRequest } from './product-config';
 import type { StatusCategory } from '@tasuke/sdk';
 import { problemCode } from './problem';
 
@@ -28,7 +29,7 @@ export type ConfigAction =
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'apiKey.revoke'; readonly keyId: string }
-  | { readonly kind: 'identity.configure'; readonly productId: string; readonly issuer: string; readonly jwksUri: string; readonly algorithms?: readonly string[] };
+  | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest);
 
 export interface ConfigRequest {
   readonly method: 'POST' | 'PUT' | 'DELETE';
@@ -105,7 +106,13 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return {
         method: 'PUT',
         url: `/api/products/${id(action.productId)}/customer-identity`,
-        body: { issuer: action.issuer, jwksUri: action.jwksUri, ...(action.algorithms === undefined ? {} : { algorithms: action.algorithms }) },
+        body: {
+          issuer: action.issuer,
+          ...(action.jwksUri === undefined ? {} : { jwksUri: action.jwksUri }),
+          ...(action.publicKeys === undefined ? {} : { publicKeys: action.publicKeys }),
+          ...(action.algorithms === undefined ? {} : { algorithms: action.algorithms }),
+          ...(action.allowedOrigins === undefined ? {} : { allowedOrigins: action.allowedOrigins }),
+        },
         successKey: 'config.toast.identityConfigured',
       };
   }

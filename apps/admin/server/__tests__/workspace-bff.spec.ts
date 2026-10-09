@@ -346,6 +346,15 @@ describe('what a product administrator configures', () => {
       204,
       undefined,
     ],
+    [
+      'configure the customer identity with public keys and the allowed origins of the widget (ADR-0044)',
+      'PUT',
+      `/api/products/${PRODUCT}/customer-identity`,
+      { issuer: 'https://acme.test', publicKeys: [{ kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: 'AAAA' }], algorithms: ['EdDSA'], allowedOrigins: ['https://app.acme.test'] },
+      `/v1/products/${PRODUCT}/customer-identity`,
+      204,
+      undefined,
+    ],
   ] as const;
 
   it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
@@ -414,11 +423,24 @@ describe('what a product administrator configures', () => {
     it('answers its name, prefix and how it verifies customers, and drops anything else the API might add: never the address of the keys', async () => {
       api.stub('GET', `/v1/products/${PRODUCT}`, {
         status: 200,
-        body: { id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: { issuer: 'https://acme.test', jwksHost: 'acme.test', algorithms: ['ES256'], jwksUri: 'https://acme.test/jwks?token=secret' }, secret: 'x' },
+        body: {
+          id: PRODUCT,
+          name: 'iBuilder',
+          prefix: 'IBU',
+          active: true,
+          customerIdentity: { issuer: 'https://acme.test', keySource: 'JWKS', jwksHost: 'acme.test', publicKeyIds: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.test'], jwksUri: 'https://acme.test/jwks?token=secret', publicKeys: [{ x: 'material' }] },
+          secret: 'x',
+        },
       });
       const response = await send(jar, `/api/products/${PRODUCT}`);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: { issuer: 'https://acme.test', jwksHost: 'acme.test', algorithms: ['ES256'] } });
+      expect(await response.json()).toEqual({
+        id: PRODUCT,
+        name: 'iBuilder',
+        prefix: 'IBU',
+        active: true,
+        customerIdentity: { issuer: 'https://acme.test', keySource: 'JWKS', jwksHost: 'acme.test', publicKeyIds: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.test'] },
+      }); // never the URL of the keys, nor the material of a key (ADR-0044)
     });
 
     it('answers null when the product verifies no customers or the agent may not read it', async () => {

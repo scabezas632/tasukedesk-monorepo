@@ -77,26 +77,67 @@ export const IDENTITY_ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 
 export interface IdentityDraft {
   readonly issuer: string;
+  /** Where the keys come from (ADR-0023, ADR-0044): an address of a key set, or the public keys pasted in the form. */
+  readonly keySource: 'JWKS' | 'PUBLIC_KEYS';
   readonly jwksUri: string;
+  /** The public keys as pasted: a key set document (`{ "keys": [...] }`), a list of keys or one key, in JSON. */
+  readonly publicKeys: string;
+  /** The origins of the pages that may use the widget, one per line (ADR-0044). */
+  readonly allowedOrigins: string;
   readonly algorithms: readonly string[];
 }
 
-/** The customer identity as typed, ready to send: trimmed, with the keys address a web one. Only the shape; the API decides what is acceptable and names the field it refuses. */
-export function identityDraft(draft: IdentityDraft): { readonly ok: true; readonly value: ConfigureCustomerIdentityRequest & { readonly jwksUri: string } } | { readonly ok: false; readonly field: 'issuer' | 'jwksUri' | 'algorithms' } {
+export type IdentityField = 'issuer' | 'jwksUri' | 'publicKeys' | 'allowedOrigins' | 'algorithms';
+
+/** What `identityDraft` sends: one key source, never both. */
+export type IdentityRequest = Omit<ConfigureCustomerIdentityRequest, 'jwksUri' | 'publicKeys'> &
+  ({ readonly jwksUri: string; readonly publicKeys?: never } | { readonly publicKeys: ReadonlyArray<Record<string, unknown>>; readonly jwksUri?: never });
+
+const MAX_PUBLIC_KEYS = 5;
+const MAX_ORIGINS = 20;
+/** An origin as a person types it: a scheme, a host and maybe a port, nothing after. The API normalizes and decides which are allowed. */
+const ORIGIN = /^https?:\/\/[^/\s?#*]+$/i;
+
+/** The pasted keys as a list of JWK objects with a `kid`, or `undefined` when it is not one to five of them. Only the shape: the API decides what a usable public key is. */
+function pastedKeys(text: string): Array<Record<string, unknown>> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const list = Array.isArray(parsed) ? parsed : record(parsed) && Array.isArray(parsed['keys']) ? (parsed['keys'] as unknown[]) : [parsed];
+  if (list.length === 0 || list.length > MAX_PUBLIC_KEYS) return undefined;
+  return list.every((key) => record(key) && typeof key['kid'] === 'string' && key['kid'] !== '') ? (list as Array<Record<string, unknown>>) : undefined;
+}
+
+/** The customer identity as typed, ready to send: trimmed, with one key source. Only the shape; the API decides what is acceptable and names the field it refuses. */
+export function identityDraft(draft: IdentityDraft): { readonly ok: true; readonly value: IdentityRequest } | { readonly ok: false; readonly field: IdentityField } {
   const issuer = draft.issuer.trim();
   if (issuer === '' || issuer.length > 255) return { ok: false, field: 'issuer' };
-  const jwksUri = draft.jwksUri.trim();
-  if (jwksUri === '' || jwksUri.length > 2048) return { ok: false, field: 'jwksUri' };
-  try {
-    const url = new URL(jwksUri);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, field: 'jwksUri' };
-  } catch {
-    return { ok: false, field: 'jwksUri' };
+  let source: { readonly jwksUri: string } | { readonly publicKeys: Array<Record<string, unknown>> };
+  if (draft.keySource === 'PUBLIC_KEYS') {
+    const publicKeys = pastedKeys(draft.publicKeys.trim());
+    if (publicKeys === undefined) return { ok: false, field: 'publicKeys' };
+    source = { publicKeys };
+  } else {
+    const jwksUri = draft.jwksUri.trim();
+    if (jwksUri === '' || jwksUri.length > 2048) return { ok: false, field: 'jwksUri' };
+    try {
+      const url = new URL(jwksUri);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, field: 'jwksUri' };
+    } catch {
+      return { ok: false, field: 'jwksUri' };
+    }
+    source = { jwksUri };
   }
+  const allowedOrigins = draft.allowedOrigins.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  if (allowedOrigins.length > MAX_ORIGINS || !allowedOrigins.every((origin) => ORIGIN.test(origin))) return { ok: false, field: 'allowedOrigins' };
   // The API reads a field that is left out as "all of them" and refuses an empty list, so "none chosen" means nothing to it: at least one is asked for, and the list is always sent.
   const algorithms = IDENTITY_ALGORITHMS.filter((algorithm) => draft.algorithms.includes(algorithm));
   if (algorithms.length === 0) return { ok: false, field: 'algorithms' };
-  return { ok: true, value: { issuer, jwksUri, algorithms } };
+  return { ok: true, value: { issuer, ...source, algorithms, allowedOrigins } };
 }
 
 export type ScreenState = { readonly state: 'ready' | 'loading' | 'forbidden' | 'noProduct' } | { readonly state: 'error'; readonly code: string };

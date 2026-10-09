@@ -538,8 +538,23 @@
         "submit": "Guardar configuración",
         "issuerInvalid": "Escribe el emisor (hasta 255 caracteres).",
         "jwksInvalid": "Escribe una dirección web válida (http o https, hasta 2048 caracteres).",
-        "algorithmsInvalid": "Marca al menos un algoritmo."
-      }
+        "algorithmsInvalid": "Marca al menos un algoritmo.",
+        "keySource": "Origen de las claves",
+        "keySourceJwks": "Dirección de un JWKS",
+        "keySourceKeys": "Pegar las claves públicas",
+        "publicKeys": "Claves públicas (JWK)",
+        "publicKeysHint": "Pega un JWKS, una lista de claves o una sola clave, en JSON: de 1 a 5, cada una con su kid. Nunca una clave privada. Por seguridad no se muestran las actuales: pégalas otra vez para reemplazarlas.",
+        "publicKeysInvalid": "Pega de 1 a 5 claves en JSON, cada una con su kid.",
+        "allowedOrigins": "Orígenes permitidos del widget",
+        "allowedOriginsHint": "Uno por línea, como https://app.ejemplo.com (sin ruta). http solo para localhost. Vacío: el widget no se puede usar desde páginas de otro sitio.",
+        "allowedOriginsInvalid": "Escribe hasta 20 orígenes, uno por línea, como https://app.ejemplo.com, sin ruta."
+      },
+      "keySource": "Origen de las claves",
+      "keySourceJwks": "Dirección de un JWKS",
+      "keySourceKeys": "Claves públicas configuradas",
+      "publicKeyIds": "Claves (kid)",
+      "allowedOrigins": "Orígenes permitidos del widget",
+      "allowedOriginsNone": "Ninguno: el widget no se puede usar desde páginas de otro sitio."
     },
     "toast": {
       "teamCreated": "Equipo creado.",

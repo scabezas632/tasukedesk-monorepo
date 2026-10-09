@@ -5,7 +5,7 @@ import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import IdentityPanel from '../IdentityPanel.vue';
 
-const configured = { issuer: 'https://acme.test', jwksHost: 'keys.acme.test', algorithms: ['ES256', 'RS256'] };
+const configured = { issuer: 'https://acme.test', keySource: 'JWKS' as 'JWKS' | 'PUBLIC_KEYS', jwksHost: 'keys.acme.test', publicKeyIds: [] as string[], algorithms: ['ES256', 'RS256'], allowedOrigins: [] as string[] };
 const ok: ConfigOutcome = { ok: true };
 
 function make(identity: typeof configured | null = configured, submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn(() => Promise.resolve(ok))) {
@@ -14,7 +14,7 @@ function make(identity: typeof configured | null = configured, submit: (action: 
 }
 type W = ReturnType<typeof make>['wrapper'];
 const dialog = (wrapper: W) => wrapper.get('dialog');
-const field = (wrapper: W, part: string) => dialog(wrapper).get(`[data-part="${part}"] input`);
+const field = (wrapper: W, part: string) => dialog(wrapper).get(`[data-part="${part}"] input, [data-part="${part}"] textarea, [data-part="${part}"] select`);
 
 describe('the customer identity of a product', () => {
   it('shows the issuer, the host of the keys and the algorithms, and nothing else', () => {
@@ -24,6 +24,25 @@ describe('the customer identity of a product', () => {
     expect(wrapper.get('[data-part="algorithms"]').text()).toBe('ES256, RS256');
     expect(wrapper.text()).not.toMatch(/jwks\.json|\?token|https:\/\/keys/);
     wrapper.unmount();
+  });
+
+  // ADR-0023, ADR-0044: a product that configured its keys is read by their ids; there is no host to show.
+  it('shows the ids of the configured keys instead of a host', () => {
+    const { wrapper } = make({ ...configured, keySource: 'PUBLIC_KEYS', jwksHost: '', publicKeyIds: ['ed-1', 'ed-2'] });
+    expect(wrapper.get('[data-part="key-source"]').text()).toBe(es.config.identity.keySourceKeys);
+    expect(wrapper.get('[data-part="public-key-ids"]').text()).toBe('ed-1, ed-2');
+    expect(wrapper.find('[data-part="jwks-host"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  // ADR-0044: the origins whose pages may use the widget; none means it cannot be used from a page on another site.
+  it('lists the allowed origins of the widget, and says so when there are none', () => {
+    const allowing = make({ ...configured, allowedOrigins: ['https://app.acme.test', 'http://localhost:3523'] });
+    expect(allowing.wrapper.findAll('[data-part="allowed-origins"] li').map((item) => item.text())).toEqual(['https://app.acme.test', 'http://localhost:3523']);
+    allowing.wrapper.unmount();
+    const none = make();
+    expect(none.wrapper.get('[data-part="allowed-origins"]').text()).toBe(es.config.identity.allowedOriginsNone);
+    none.wrapper.unmount();
   });
 
   it('says the usual algorithms apply when none are set', () => {
@@ -60,7 +79,7 @@ describe('configuring it', () => {
     await dialog(wrapper).get('input[type="checkbox"][value="EdDSA"]').setValue(false);
     await dialog(wrapper).get('form').trigger('submit');
     await flushPromises();
-    expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/.well-known/jwks.json', algorithms: ['ES256'] });
+    expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/.well-known/jwks.json', algorithms: ['ES256'], allowedOrigins: [] });
     wrapper.unmount();
   });
 
@@ -84,7 +103,7 @@ describe('configuring it', () => {
     await field(wrapper, 'jwks-uri-input').setValue('https://shop.test/jwks');
     await dialog(wrapper).get('form').trigger('submit');
     await flushPromises();
-    expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/jwks', algorithms: ['ES256', 'RS256', 'EdDSA'] });
+    expect(submit).toHaveBeenCalledWith({ kind: 'identity.configure', productId: 'p', issuer: 'https://shop.test', jwksUri: 'https://shop.test/jwks', algorithms: ['ES256', 'RS256', 'EdDSA'], allowedOrigins: [] });
     wrapper.unmount();
   });
 
@@ -149,6 +168,31 @@ describe('configuring it', () => {
     await flushPromises();
     expect(dialog(wrapper).get('[data-part="error"]').text()).toBe(es.errors.CUSTOMER_ISSUER_TAKEN);
     expect((dialog(wrapper).element as HTMLDialogElement).open).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('sends the public keys pasted instead of an address, and no address', async () => {
+    const { wrapper, submit } = make();
+    await wrapper.get('[data-part="configure"]').trigger('click');
+    await field(wrapper, 'key-source-input').setValue('PUBLIC_KEYS');
+    expect(dialog(wrapper).find('[data-part="jwks-uri-input"]').exists()).toBe(false);
+    await field(wrapper, 'public-keys-input').setValue('{"keys":[{"kid":"ed-1","kty":"OKP","crv":"Ed25519","x":"AAAA"}]}');
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ publicKeys: [{ kid: 'ed-1', kty: 'OKP', crv: 'Ed25519', x: 'AAAA' }] }));
+    expect(submit.mock.calls[0]?.[0]).not.toHaveProperty('jwksUri');
+    wrapper.unmount();
+  });
+
+  it('starts with the current allowed origins, one per line, and sends what is typed', async () => {
+    const { wrapper, submit } = make({ ...configured, allowedOrigins: ['https://app.acme.test'] });
+    await wrapper.get('[data-part="configure"]').trigger('click');
+    expect((field(wrapper, 'allowed-origins-input').element as HTMLTextAreaElement).value).toBe('https://app.acme.test');
+    await field(wrapper, 'jwks-uri-input').setValue('https://acme.test/jwks');
+    await field(wrapper, 'allowed-origins-input').setValue('https://app.acme.test\nhttp://localhost:3523');
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ allowedOrigins: ['https://app.acme.test', 'http://localhost:3523'] }));
     wrapper.unmount();
   });
 

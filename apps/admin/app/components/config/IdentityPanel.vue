@@ -1,31 +1,52 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { IDENTITY_ALGORITHMS, identityDraft } from '../../utils/product-config';
+import type { IdentityField } from '../../utils/product-config';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
 
 /**
- * How the product verifies its customers (ADR-0023): the issuer of their tokens, where the public keys come from and the algorithms. The panel shows the issuer and the HOST of the keys and
- * never the full address (its query can carry a secret), so the form cannot be pre-filled with it: replacing it means typing the new one.
+ * How the product verifies its customers (ADR-0023): the issuer of their tokens, where the public keys come from (the address of a key set, or the keys themselves, ADR-0044), the
+ * algorithms and the origins whose pages may use the widget (ADR-0044). The panel shows the HOST of the key set, never the full address (its query can carry a secret), and the ids of
+ * configured keys, never their material, so the form cannot be pre-filled with either: replacing them means typing or pasting them again. The origins are shown and pre-filled.
  */
-const props = defineProps<{ productId: string; identity: { readonly issuer: string; readonly jwksHost: string; readonly algorithms: readonly string[] } | null | undefined; submit: SubmitAction }>();
+interface CustomerIdentityView {
+  readonly issuer: string;
+  readonly keySource: 'JWKS' | 'PUBLIC_KEYS';
+  readonly jwksHost: string;
+  readonly publicKeyIds: readonly string[];
+  readonly algorithms: readonly string[];
+  readonly allowedOrigins: readonly string[];
+}
+const props = defineProps<{ productId: string; identity: CustomerIdentityView | null | undefined; submit: SubmitAction }>();
 const { t } = useI18n();
 
 const editing = ref(false);
 const action = useDialogAction(props.submit);
 const issuer = ref('');
+const keySource = ref<'JWKS' | 'PUBLIC_KEYS'>('JWKS');
 const jwksUri = ref('');
+const publicKeys = ref('');
+const allowedOrigins = ref('');
 const chosen = ref<Record<string, boolean>>(Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, true])));
-const invalid = ref<'issuer' | 'jwksUri' | 'algorithms'>();
+const invalid = ref<IdentityField>();
+const keySources = computed(() => [
+  { value: 'JWKS', label: t('config.identity.dialog.keySourceJwks') },
+  { value: 'PUBLIC_KEYS', label: t('config.identity.dialog.keySourceKeys') },
+]);
 
 function open(): void {
   issuer.value = props.identity?.issuer ?? '';
+  keySource.value = props.identity?.keySource ?? 'JWKS';
   jwksUri.value = '';
+  publicKeys.value = '';
+  allowedOrigins.value = (props.identity?.allowedOrigins ?? []).join('\n');
   chosen.value = Object.fromEntries(IDENTITY_ALGORITHMS.map((algorithm) => [algorithm, props.identity === null || props.identity === undefined ? true : props.identity.algorithms.includes(algorithm)]));
   invalid.value = undefined;
   action.reset();
@@ -36,14 +57,21 @@ function open(): void {
 function close(): void {
   editing.value = false;
   jwksUri.value = '';
+  publicKeys.value = '';
 }
 
 async function save(): Promise<void> {
-  const draft = identityDraft({ issuer: issuer.value, jwksUri: jwksUri.value, algorithms: IDENTITY_ALGORITHMS.filter((algorithm) => chosen.value[algorithm] === true) });
+  const draft = identityDraft({
+    issuer: issuer.value,
+    keySource: keySource.value,
+    jwksUri: jwksUri.value,
+    publicKeys: publicKeys.value,
+    allowedOrigins: allowedOrigins.value,
+    algorithms: IDENTITY_ALGORITHMS.filter((algorithm) => chosen.value[algorithm] === true),
+  });
   if (!draft.ok) return void (invalid.value = draft.field);
   invalid.value = undefined;
-  const { issuer: cleanIssuer, jwksUri: cleanUri, algorithms } = draft.value;
-  if (await action.run({ kind: 'identity.configure', productId: props.productId, issuer: cleanIssuer, jwksUri: cleanUri, algorithms })) close();
+  if (await action.run({ kind: 'identity.configure', productId: props.productId, ...draft.value })) close();
 }
 </script>
 
@@ -73,6 +101,18 @@ async function save(): Promise<void> {
           </dd>
         </div>
         <div>
+          <dt>{{ t('config.identity.keySource') }}</dt>
+          <dd data-part="key-source">
+            {{ identity.keySource === 'PUBLIC_KEYS' ? t('config.identity.keySourceKeys') : t('config.identity.keySourceJwks') }}
+          </dd>
+        </div>
+        <div v-if="identity.keySource === 'PUBLIC_KEYS'">
+          <dt>{{ t('config.identity.publicKeyIds') }}</dt>
+          <dd data-part="public-key-ids">
+            {{ identity.publicKeyIds.join(', ') }}
+          </dd>
+        </div>
+        <div v-else>
           <dt>{{ t('config.identity.jwksHost') }}</dt>
           <dd data-part="jwks-host">
             {{ identity.jwksHost }}
@@ -82,6 +122,25 @@ async function save(): Promise<void> {
           <dt>{{ t('config.identity.algorithms') }}</dt>
           <dd data-part="algorithms">
             {{ identity.algorithms.length === 0 ? t('config.identity.algorithmsDefault') : identity.algorithms.join(', ') }}
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t('config.identity.allowedOrigins') }}</dt>
+          <dd data-part="allowed-origins">
+            <ul
+              v-if="identity.allowedOrigins.length > 0"
+              class="origins"
+            >
+              <li
+                v-for="origin in identity.allowedOrigins"
+                :key="origin"
+              >
+                {{ origin }}
+              </li>
+            </ul>
+            <template v-else>
+              {{ t('config.identity.allowedOriginsNone') }}
+            </template>
           </dd>
         </div>
       </dl>
@@ -113,7 +172,14 @@ async function save(): Promise<void> {
         required
         :error="invalid === 'issuer' ? t('config.identity.dialog.issuerInvalid') : undefined"
       />
+      <UiSelect
+        v-model="keySource"
+        data-part="key-source-input"
+        :label="t('config.identity.dialog.keySource')"
+        :options="keySources"
+      />
       <UiInput
+        v-if="keySource === 'JWKS'"
         v-model="jwksUri"
         data-part="jwks-uri-input"
         type="url"
@@ -122,6 +188,26 @@ async function save(): Promise<void> {
         :maxlength="2048"
         required
         :error="invalid === 'jwksUri' ? t('config.identity.dialog.jwksInvalid') : undefined"
+      />
+      <UiInput
+        v-else
+        v-model="publicKeys"
+        data-part="public-keys-input"
+        multiline
+        :rows="6"
+        :label="t('config.identity.dialog.publicKeys')"
+        :hint="t('config.identity.dialog.publicKeysHint')"
+        required
+        :error="invalid === 'publicKeys' ? t('config.identity.dialog.publicKeysInvalid') : undefined"
+      />
+      <UiInput
+        v-model="allowedOrigins"
+        data-part="allowed-origins-input"
+        multiline
+        :rows="3"
+        :label="t('config.identity.dialog.allowedOrigins')"
+        :hint="t('config.identity.dialog.allowedOriginsHint')"
+        :error="invalid === 'allowedOrigins' ? t('config.identity.dialog.allowedOriginsInvalid') : undefined"
       />
       <fieldset class="algorithms">
         <legend>{{ t('config.identity.dialog.algorithmsLegend') }}</legend>
@@ -179,6 +265,12 @@ async function save(): Promise<void> {
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.origins {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .algorithms {
