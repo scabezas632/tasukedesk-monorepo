@@ -5,13 +5,14 @@ import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context
 import { STATUS_CATEGORIES } from '../src/shared/kernel/status-category.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * The wire schemas of `@tasuke/contracts` cannot import the domain, so the numbers and the sets they check are written twice. This is the gate between them: a request the
  * schema lets in is never refused by the domain for its size alone (a 422 the contract did not announce), nor does the schema refuse what the domain would take.
  */
 describe('the limits of the statuses contracts are the limits of the domain', () => {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
   const catalog = (): StatusCatalog => StatusCatalog.seed(PRODUCT, ctx).catalog;
   const text = (length: number): string => 'x'.repeat(length);

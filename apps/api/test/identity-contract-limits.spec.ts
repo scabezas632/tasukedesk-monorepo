@@ -6,6 +6,7 @@ import { SCOPES } from '../src/shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * The wire schema of `@tasuke/contracts` cannot import the domain, so the numbers it checks are written twice. This is the gate between them: each limit is the same on
@@ -13,7 +14,7 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
  * schema refuse what the domain would take. Where the wire is looser on purpose (what an address or a provider IS belongs to the domain), the domain's answer is pinned.
  */
 describe('the limits of the identity contracts are the limits of the domain', () => {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const text = (length: number): string => 'x'.repeat(length);
   /** Padding is spaces, a tab and a line break: none of them part of the value, which the domain trims. */
   const padded = (value: string): string => `  \t${value}\n `;

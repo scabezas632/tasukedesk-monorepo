@@ -25,6 +25,7 @@ import { EmptySampleLabelError } from './support/sample/sample.js';
 import type { SampleRepository } from './support/sample/sample.repository.js';
 import { CreateSamples, RenameSample } from './support/sample/sample.use-cases.js';
 import { Sample } from './support/sample/sample.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * The whole write path of ADR-0021 through the real AppModule over MongoDB: use case -> UnitOfWork ->
@@ -120,7 +121,7 @@ describe('events end to end', () => {
     const fault = new Error('crash after saving');
     await expect(
       uow.run(async () => {
-        const created = Sample.create('doomed', contexts.create({ actor: { type: 'SYSTEM', reason: 'x' } }));
+        const created = Sample.create('doomed', contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'x' } }));
         await samples.save(created.unwrap());
         throw fault;
       }),

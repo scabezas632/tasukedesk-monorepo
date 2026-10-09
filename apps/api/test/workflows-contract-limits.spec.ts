@@ -7,6 +7,7 @@ import { ProductRole } from '../src/shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * The wire schemas of `@tasuke/contracts` cannot import the domain, so the numbers and the sets they check are written twice. This is the gate between them: a request the
@@ -14,7 +15,7 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
  * teams of an edge), the difference is pinned.
  */
 describe('the limits of the workflows contracts are the limits of the domain', () => {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
   /** A catalog with 40 more active OPEN statuses than the seed, so that a thousand different edges exist between them. */
   const world = (() => {

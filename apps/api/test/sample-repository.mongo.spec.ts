@@ -17,6 +17,7 @@ import { MongoSampleRepository, SampleSchema } from './support/sample/mongo-samp
 import type { SampleDoc } from './support/sample/mongo-sample.repository.js';
 import { Sample } from './support/sample/sample.js';
 import { sampleRepositoryContract } from './support/sample/sample-repository.contract.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 describe('MongoSampleRepository', () => {
   let db: TestDatabase;
@@ -47,7 +48,7 @@ describe('MongoSampleRepository', () => {
 
   it('writes the aggregate and its events together, with the aggregate version after the change', async () => {
     await Promise.all([samples.deleteMany({}), outbox.deleteMany({})]);
-    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const sample = expectOk(Sample.create('first', ctx));
     expectOk(await repository.save(sample));
     const rows = await outbox.find().lean();

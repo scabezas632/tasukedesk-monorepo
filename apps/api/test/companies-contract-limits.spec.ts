@@ -5,6 +5,7 @@ import { StaticFreeEmailProviders } from '../src/contacts/domain/free-email-prov
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * The wire schemas of `@tasuke/contracts` cannot import the domain, so the numbers they check are written twice. This is the gate between them: a request the schema lets in
@@ -12,7 +13,7 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
  * purpose (what a domain IS belongs to the domain), the domain's answer is pinned.
  */
 describe('the limits of the companies contracts are the limits of the domain', () => {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const providers = new StaticFreeEmailProviders();
   const text = (length: number): string => 'x'.repeat(length);
   /** Padding is spaces, a tab and a line break: none of them part of the value, which the domain trims. */

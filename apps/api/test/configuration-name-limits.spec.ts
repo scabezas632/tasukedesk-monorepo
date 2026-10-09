@@ -10,13 +10,14 @@ import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context
 import { cleanSubject } from '../src/ticketing/domain/ticket.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * Product decision (2026-10-09): every free-text name of the configuration is measured in CHARACTERS, the Unicode code points of its NFC form, the unit Zod 4 `.max()`
  * counts. The wire schema and the domain must agree at the limit, whatever the characters are: outside the BMP (two UTF-16 code units each) or typed with combining
  * accents (two code points that compose to one). The ticket subject follows the same rule (ADR-0039).
  */
-const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ASTRAL = '\u{1F600}'; // one character, two UTF-16 code units
 const COMBINED = 'é'; // two code points that NFC composes into one character (é)

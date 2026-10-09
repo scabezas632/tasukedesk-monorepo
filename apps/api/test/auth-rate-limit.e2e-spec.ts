@@ -16,12 +16,13 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const IDENTITY_LIMIT = 3;
 const ADDRESS_LIMIT = 4;
 const WINDOW_SECONDS = 60;
-const admin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** The provider of the test: `agent:<name>` is a token of that subject, anything else does not verify. It counts how many times it was asked (a verification can cost a key set fetch). */
 class NamedVerifier implements ExternalTokenVerifier {

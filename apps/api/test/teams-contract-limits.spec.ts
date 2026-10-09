@@ -4,6 +4,7 @@ import { Team } from '../src/products/domain/team.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * The wire schemas of `@tasuke/contracts` cannot import the domain, so the numbers they check are written twice. This is the gate between them: each limit is the same on
@@ -11,7 +12,7 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
  * refuse what the domain would take.
  */
 describe('the limits of the teams contracts are the limits of the domain', () => {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
   const text = (length: number): string => 'x'.repeat(length);
   /** Padding is spaces, a tab and a line break: none of them part of the value, which the domain trims. */

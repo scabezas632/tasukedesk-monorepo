@@ -16,10 +16,11 @@ import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectErr, expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const SYSTEM: ActorRef = { type: 'SYSTEM', reason: 'contact-authentication' };
-const PLATFORM_ADMIN = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'contact-authentication' };
+const PLATFORM_ADMIN = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const CANARY_EMAIL = 'canary-1@example.test';
 const CANARY_NAME = 'Canary Person';
 const CANARY_USER = 'canary-user-id-7';
@@ -85,7 +86,7 @@ describe('contacts through the app', () => {
     const { contactId } = expectOk(
       await testApp.get(ResolveContact).execute({ actor: SYSTEM, systemUser: { productId: PRODUCT, externalUserId: CANARY_USER, email: CANARY_EMAIL, displayName: CANARY_NAME } }),
     );
-    const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+    const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
     expectErr(await testApp.get(LinkContactToCompany).execute({ actor: PLATFORM_ADMIN, productId: PRODUCT, contactId, companyId }), ContactAdministrationNotAllowedError);
     expectOk(await testApp.get(LinkContactToCompany).execute({ actor: adminOf(PRODUCT), productId: PRODUCT, contactId, companyId }));
     expect(expectOk(await testApp.get(ResolveContact).execute({ actor: SYSTEM, systemUser: { productId: PRODUCT, externalUserId: CANARY_USER, email: CANARY_EMAIL, displayName: CANARY_NAME } })).companyId).toBe(companyId);
