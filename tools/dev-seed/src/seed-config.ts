@@ -131,9 +131,16 @@ export async function seedProduct(context: ConfigContext, blueprint: ProductBlue
     }
   }
 
+  // The main topics first, then their subtopics (ADR-0042: two levels, service and problem): a template points into this list by index.
   const topicIds: string[] = [];
   for (const name of blueprint.topics) {
     topicIds.push((await configurer.topicsAdd(productId, { name })).id);
+    tally.add('topics');
+  }
+  for (const { parent, name } of blueprint.subtopics) {
+    const parentTopicId = topicIds[parent];
+    if (parentTopicId === undefined) throw new Error(`The blueprint ${blueprint.key} has a subtopic under a main topic it does not have`);
+    topicIds.push((await configurer.topicsAdd(productId, { name, parentTopicId })).id);
     tally.add('topics');
   }
 

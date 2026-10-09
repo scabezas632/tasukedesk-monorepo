@@ -30,7 +30,7 @@ describe('the dev seed against a real stack', () => {
     const tally = first.tally;
     expect(tally.count('products')).toBe(1);
     expect(tally.count('teams')).toBeGreaterThanOrEqual(2);
-    expect(tally.count('topics')).toBe(world.blueprint.topics.length);
+    expect(tally.count('topics')).toBe(world.blueprint.topics.length + world.blueprint.subtopics.length);
     expect(tally.count('workflowVersions')).toBe(1);
     expect(tally.count('agents')).toBe(5); // platform admin + AGENT x2 + SUPERVISOR + PRODUCT_ADMIN
     expect(tally.count('companies')).toBeGreaterThanOrEqual(5);
@@ -38,6 +38,10 @@ describe('the dev seed against a real stack', () => {
 
     const owner = first.signIn.find((e) => e.role === 'PRODUCT_ADMIN' && e.product === world.identity.prefix)!;
     const productAdmin = await sessions.signIn({ subject: owner.subject, email: owner.email });
+    // ADR-0042: two levels of topics, each subtopic under its main topic.
+    const topics = (await productAdmin.topicsList(world.productId, { limit: 100 })).items;
+    expect(topics.filter((topic) => topic.depth === 2)).toHaveLength(world.blueprint.subtopics.length);
+    for (const subtopic of topics.filter((topic) => topic.depth === 2)) expect(topics.find((topic) => topic.id === subtopic.parentTopicId)?.depth).toBe(1);
     const workflows = await productAdmin.workflowsList(world.productId);
     expect(workflows.items.map((v) => v.number).sort()).toEqual([1, 2]);
     const keys = await (await sessions.signIn({ subject: stack.adminSubject, email: stack.adminEmail })).apiKeysList({ productId: world.productId });

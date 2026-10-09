@@ -45,10 +45,17 @@ describe('the blueprints', () => {
     expect(blueprint.topics.length).toBeLessThanOrEqual(6);
     expect(blueprint.specialistTeams.length).toBeGreaterThanOrEqual(1);
     expect(blueprint.specialistTeams.length).toBeLessThanOrEqual(2);
+    for (const subtopic of blueprint.subtopics) expect(subtopic.parent).toBeLessThan(blueprint.topics.length); // ADR-0042: a subtopic hangs from a main topic
     for (const template of blueprint.templates) {
       expect(template.subject.length).toBeLessThanOrEqual(200);
-      expect(template.topic).toBeLessThan(blueprint.topics.length);
+      expect(template.topic).toBeLessThan(blueprint.topics.length + blueprint.subtopics.length);
     }
+  });
+
+  // ADR-0042: the seed shows the recommended two levels (service and problem) in the first products, with tickets on subtopics.
+  it.each(BLUEPRINTS.slice(0, 2).map((blueprint) => [blueprint.key, blueprint] as const))('%s has topics on two levels, and tickets on its subtopics', (_key, blueprint) => {
+    expect(blueprint.subtopics.length).toBeGreaterThanOrEqual(2);
+    expect(blueprint.templates.some((template) => template.topic >= blueprint.topics.length)).toBe(true);
   });
 });
 

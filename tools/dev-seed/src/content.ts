@@ -5,7 +5,7 @@ export type StatusCategoryName = 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD'
 export interface TicketTemplate {
   readonly subject: string;
   readonly body: string;
-  /** Index into the topics of the product. */
+  /** Index into the topics of the product: the main topics first, then the subtopics (`topics.length + i`). */
   readonly topic: number;
 }
 
@@ -14,6 +14,8 @@ export interface ProductBlueprint {
   readonly name: string;
   readonly prefix: string;
   readonly topics: readonly string[];
+  /** ADR-0042: the second level of the tree (service and problem), each under the main topic at `parent`. */
+  readonly subtopics: ReadonlyArray<{ readonly parent: number; readonly name: string }>;
   readonly customStatus: { readonly name: string; readonly category: StatusCategoryName };
   readonly specialistTeams: readonly string[];
   readonly templates: readonly TicketTemplate[];
@@ -25,17 +27,22 @@ export const BLUEPRINTS: readonly ProductBlueprint[] = [
     name: 'Obras',
     prefix: 'OBR',
     topics: ['Presupuestos', 'Avance de obra', 'Órdenes de compra', 'Subcontratos', 'Bodega y materiales', 'Reportes'],
+    subtopics: [
+      { parent: 0, name: 'Cierre de etapas' },
+      { parent: 0, name: 'Reasignación de partidas' },
+      { parent: 1, name: 'Fotos del avance' },
+    ],
     customStatus: { name: 'Esperando proveedor', category: 'ON_HOLD' },
     specialistTeams: ['Tecnología', 'Datos e integraciones'],
     templates: [
-      { subject: 'No puedo cerrar el presupuesto de la etapa 2', body: 'Buenos días. Al intentar cerrar el presupuesto de la etapa 2 el sistema muestra un error de partidas sin código. Revisé las partidas y todas tienen código asignado. ¿Pueden ayudarme?', topic: 0 },
+      { subject: 'No puedo cerrar el presupuesto de la etapa 2', body: 'Buenos días. Al intentar cerrar el presupuesto de la etapa 2 el sistema muestra un error de partidas sin código. Revisé las partidas y todas tienen código asignado. ¿Pueden ayudarme?', topic: 6 },
       { subject: 'El avance físico no coincide con el financiero', body: 'Hola, en el reporte semanal el avance físico de la obra aparece en 62% pero el financiero en 48%. Creo que falta cargar la última estimación de pago. Necesito entender cómo se calcula.', topic: 1 },
       { subject: 'Orden de compra duplicada en bodega', body: 'Tenemos dos órdenes de compra con el mismo número para el mismo proveedor. La bodega ya recibió material contra una de ellas y la otra quedó pendiente. ¿Cómo la anulamos sin perder el historial?', topic: 2 },
       { subject: 'Solicitud de alta de subcontrato', body: 'Necesitamos registrar un subcontrato nuevo de movimiento de tierras con retención del 5%. No encuentro la opción de retención en el formulario. Adjunto las bases por correo aparte.', topic: 3 },
       { subject: 'Stock negativo en la bodega central', body: 'El material de ferretería aparece con stock negativo desde el lunes. Se hicieron traspasos entre obras ese día. Necesito corregirlo antes del cierre de mes.', topic: 4 },
       { subject: 'Error al exportar el reporte de costos a Excel', body: 'Cuando exporto el reporte de costos por centro de costo se descarga un archivo vacío. Con el filtro de un solo mes sí funciona. Me ocurre desde ayer.', topic: 5 },
-      { subject: 'Cómo reasignar partidas entre dos obras', body: 'Una parte del presupuesto de la obra Los Aromos corresponde a la obra Costanera. ¿Hay una forma de mover partidas sin volver a ingresarlas?', topic: 0 },
-      { subject: 'Fotos del avance no se adjuntan', body: 'Desde el celular intento subir las fotos del avance semanal y la carga se queda al 90%. Probé con wifi y con datos. Con el computador sí funciona.', topic: 1 },
+      { subject: 'Cómo reasignar partidas entre dos obras', body: 'Una parte del presupuesto de la obra Los Aromos corresponde a la obra Costanera. ¿Hay una forma de mover partidas sin volver a ingresarlas?', topic: 7 },
+      { subject: 'Fotos del avance no se adjuntan', body: 'Desde el celular intento subir las fotos del avance semanal y la carga se queda al 90%. Probé con wifi y con datos. Con el computador sí funciona.', topic: 8 },
       { subject: 'Necesito el detalle de retenciones por subcontrato', body: 'Para la auditoría me piden el detalle de retenciones acumuladas por subcontrato. Hoy solo veo el total. ¿Existe algún reporte para eso?', topic: 3 },
       { subject: 'Cambio de aprobadores en órdenes de compra', body: 'Se fue una persona de adquisiciones y necesito cambiar el flujo de aprobación de órdenes de compra mayores a 5 millones. No encuentro dónde se configura.', topic: 2 },
     ],
@@ -45,16 +52,21 @@ export const BLUEPRINTS: readonly ProductBlueprint[] = [
     name: 'Facturación',
     prefix: 'FAC',
     topics: ['Emisión de documentos', 'Notas de crédito', 'Conciliación bancaria', 'Impuestos y declaraciones', 'Folios y certificados'],
+    subtopics: [
+      { parent: 0, name: 'Rechazos del SII' },
+      { parent: 0, name: 'Envío por correo' },
+      { parent: 4, name: 'Certificado digital' },
+    ],
     customStatus: { name: 'En conciliación', category: 'ON_HOLD' },
     specialistTeams: ['Tecnología', 'Onboarding'],
     templates: [
-      { subject: 'La factura quedó rechazada por el SII', body: 'Emití una factura electrónica y el estado figura como rechazada, sin detalle del motivo. El cliente la necesita hoy. ¿Pueden indicarme qué falló?', topic: 0 },
+      { subject: 'La factura quedó rechazada por el SII', body: 'Emití una factura electrónica y el estado figura como rechazada, sin detalle del motivo. El cliente la necesita hoy. ¿Pueden indicarme qué falló?', topic: 5 },
       { subject: 'Emitir nota de crédito parcial', body: 'Necesito anular solo dos líneas de una factura de 15 ítems. Al crear la nota de crédito me obliga a anular el documento completo. ¿Hay otra forma?', topic: 1 },
       { subject: 'Diferencias en la conciliación del banco', body: 'Cargué la cartola de marzo y quedaron 14 movimientos sin conciliar, varios corresponden a pagos agrupados. Me gustaría saber cómo se asocian a varias facturas.', topic: 2 },
       { subject: 'Declaración mensual con montos distintos', body: 'El borrador de la declaración de IVA muestra un débito fiscal menor al libro de ventas. Sospecho que falta un documento del último día del mes.', topic: 3 },
       { subject: 'Se agotaron los folios de factura', body: 'Nos quedan pocos folios y la solicitud de nuevos rangos no avanza desde el panel. Necesitamos emitir con normalidad esta semana.', topic: 4 },
-      { subject: 'Vence el certificado digital', body: 'El certificado de firma vence en diez días. ¿Cuál es el procedimiento para cargar el nuevo sin interrumpir la emisión?', topic: 4 },
-      { subject: 'Cliente no recibe el correo con la factura', body: 'Varios clientes dicen que no les llega el correo con el documento. Revisé y la dirección está bien escrita. ¿Hay un registro de envíos?', topic: 0 },
+      { subject: 'Vence el certificado digital', body: 'El certificado de firma vence en diez días. ¿Cuál es el procedimiento para cargar el nuevo sin interrumpir la emisión?', topic: 7 },
+      { subject: 'Cliente no recibe el correo con la factura', body: 'Varios clientes dicen que no les llega el correo con el documento. Revisé y la dirección está bien escrita. ¿Hay un registro de envíos?', topic: 6 },
       { subject: 'Ajustar el plan de cuentas de ventas', body: 'Queremos separar los ingresos por servicios de los de productos. ¿Se puede cambiar la cuenta contable por defecto sin afectar los documentos ya emitidos?', topic: 3 },
       { subject: 'Guía de despacho sin referencia', body: 'Al emitir la factura desde una guía de despacho no se copia la referencia a la orden de compra del cliente, y él la exige.', topic: 0 },
       { subject: 'Pagos duplicados en la conciliación', body: 'Un pago aparece dos veces en la cartola importada y la conciliación lo cuenta doble. ¿Cómo lo descarto?', topic: 2 },
@@ -65,6 +77,7 @@ export const BLUEPRINTS: readonly ProductBlueprint[] = [
     name: 'Portal Clientes',
     prefix: 'POR',
     topics: ['Acceso y contraseñas', 'Perfil de usuario', 'Descarga de documentos', 'Notificaciones', 'Integración con ERP', 'Rendimiento'],
+    subtopics: [],
     customStatus: { name: 'En pruebas', category: 'OPEN' },
     specialistTeams: ['Tecnología'],
     templates: [

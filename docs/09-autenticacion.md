@@ -161,7 +161,7 @@ que los contactos los crea la propia API.
 
 Qué crea un lote (los nombres y los correos son inventados; los dominios son `.test`, reservado para pruebas):
 
-- Por producto: estados por defecto más uno propio, 5 o 6 temas, la mesa de ayuda (nivel 1) y 1 o 2 equipos de especialistas con miembros, una segunda versión publicada del flujo de
+- Por producto: estados por defecto más uno propio, 5 o 6 temas principales (en los dos primeros productos, con subtemas en un segundo nivel y tickets en ellos, ADR-0042), la mesa de ayuda (nivel 1) y 1 o 2 equipos de especialistas con miembros, una segunda versión publicada del flujo de
   trabajo, la identidad de clientes (con una dirección de ejemplo) y dos API keys (una de backoffice, otra de analítica).
 - Agentes, todos vinculados a una identidad del proveedor de desarrollo: por producto dos `AGENT`, un `SUPERVISOR` y un `PRODUCT_ADMIN`, y un administrador de plataforma más.
 - 5 a 8 empresas con uno o dos dominios.
