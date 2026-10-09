@@ -10,81 +10,91 @@ related_targets: []
 ## Scope and mode
 - The complete agent workspace (ADR-0037): inbox and ticket work first, then product configuration and
   platform administration. Mode: **Operate**. Build path: code-led (no image generation available).
+- Replacement world (2026-10-08): "Mesa de triage" shipped clean but read as a generic tool with its
+  personality confined to the priority band; the user's brand board (`docs/brand/brand-concept-board.png`)
+  asks for a warm, friendly, subtly Japanese product. The old look is evidence, not authority.
 
 ## Audience, job and constraints
 - Help desk agents and supervisors working the inbox all day; product admins configuring one product;
   platform admins managing agents, API keys and companies. Slack is optional, never required.
-- Success: an agent identifies what needs them at a glance (priority, waiting time, subject or excerpt),
-  reads a conversation where public and internal content cannot be confused, and moves the ticket
-  without leaving the screen.
-- Constraints: WCAG 2.2 AA, keyboard complete, reflow at 320 px; inbox and detail designed for phones,
-  heavy configuration usable on phones and optimized for desktop; i18n es (default) / en; the panel
-  imports only `@tasuke/sdk`; the UI hides what the API forbids, the API decides.
-- Anti-goals: Zendesk/Jira clone, generic SaaS template (sidebar + KPI cards + gradients), excess
-  personality, any medical iconography (triage is a grammar, not a hospital costume).
+- Success: an agent sees what needs them at a glance — priority, waiting time, subject and the ticket's
+  STATUS on every row without opening it — reads a conversation where public and internal content cannot
+  be confused, and moves the ticket without leaving the screen.
+- Must stay: the priority mark at each row's leading edge, inbox density (one-line rows; configurable
+  density is a later backlog item), inbox + detail side by side on desktop.
+- Brand (pinned by the user): torii logo (`docs/brand/logo-*.png`, `app-icon.png`), the tanuki mascot
+  Tasu (`docs/brand/tasu-*.png`), palette indigo #1E3A8A, blue #3B82F6, coral #FF7D61, amber #FBBF24,
+  gray #E5E7EB, slate #111827, heavy rounded type, "Help, without the hassle", subtle Japanese
+  inspiration (たすけ, "help").
+- Tasu appears only at key moments: login (hello), empty inbox (inbox zero), no results / not found
+  (searching), errors such as an unreachable API (fixing), first use of a product (at work), session
+  ended (resting); the avatar for small notices. Never in working rows.
+- Anti-goals: childish; souvenir Japanese (Fuji, sakura, torii as decoration everywhere); another
+  generic SaaS (Zendesk/Intercom template); overloaded colour and illustration competing with the
+  ticket. The user asked for a middle point: a serious tool with warmth, Japanese touches that are felt,
+  not costumed.
+- Constraints: WCAG 2.2 AA, keyboard complete, reflow at 320 px; inbox and detail designed for phones;
+  configuration usable on phones, optimized for desktop; i18n es (default) / en; the panel imports only
+  `@tasuke/sdk`; the UI hides what the API forbids, the API decides; colours only as tokens (lint).
 
 ## Direction contract
-THESIS: The inbox reads like a triage desk: every ticket wears its priority and waiting time as a band
-at its leading edge, so urgency is scanned before anything is read. It refuses the category default of a
-grey list with pastel status pills where priority is one more column.
+THESIS: The panel is the team's working planner: a faint graph-paper page where every ticket carries
+its priority as a strip of washi tape at its leading edge and its status as a small hanko seal, so
+urgency and state are read before anything is opened; closing work is stamping it. It refuses both the
+grey list with pastel status pills and the cold control-room board.
 
-OWN-WORLD: Navy rail `#1E3A8A` as the committed shell on a cool tinted ground with white work surfaces and
-graphite ink `#111827`. A four-step triage scale reserved for priority only: URG red `#D92D20` (white
-text), ALTA coral `#FF7D61`, NORM amber `#FBBF24`, BAJA blue `#3B82F6` (graphite text); never a button,
-status or ornament. Action color is navy. Internal notes: a neutral warm-grey surface with a hatched edge
-and an explicit "does not reach the customer" label. Blocked states: hatch plus text. Public Sans for the
-interface; Barlow Condensed caps with tabular figures for band codes and times.
+OWN-WORLD: Indigo #1E3A8A rail and action colour on white work surfaces; the inbox list sits on faint
+20 px graph paper (#EEF0F5 lines on #FBFBFD). Priority lives only in flat washi tape (no texture,
+slightly translucent, zig-zag cut ends): URG solid coral #FF7D61 with white text, ALTA light coral, NORM
+light amber, BAJA light blue; the tape form is reserved for priority, so the brand coral elsewhere never
+takes tape form. Status is a round hanko seal (kanji 新 進 待 止 済 plus the word): new blue, in progress
+indigo, waiting amber-brown, on hold grey, solved vermilion #D9483B (the hanko red, used for nothing
+else). Internal notes: a pale amber card pinned by an amber tape strip, labelled "no sale al cliente".
+Type: M PLUS Rounded 1c heavy for titles, ticket numbers and tape codes; Zen Kaku Gothic New for the
+interface; Klee One only for the planner date line and the kanji in seals.
 
-STORY: The agent sees which tickets need them, opens one, reads public and internal messages without
-doubt, and assigns, reprioritizes, transitions, notes or discards it in place; the next ticket is one
-key or swipe away.
+STORY: The agent opens the day's planner, scans tapes and seals, opens a ticket, reads public messages
+and pinned internal notes without doubt, moves it (a transition re-stamps its seal), and goes to the
+next with j/k or a swipe. An empty inbox is Tasu celebrating.
 
-FIRST VIEWPORT: Desktop: a ~208 px navy rail (product switcher; Inbox, Assigned to me, Unassigned,
-Discarded with counts; Product and Platform sections by role). The work area splits into the inbox table
-(filter bar: status category, assignee, priority, topic, sort; exact number search) and a ~460 px
-detail pane. Each row: a 64 px triage band (code + wait), number, subject or excerpt on two lines,
-contact · company, topic, status, assignee. The detail header carries the band as its left edge;
-transitions are buttons from the ticket's workflow version. Phone: the list full screen, then the detail
-full screen with back and swipe to next.
+FIRST VIEWPORT: Desktop: a ~200 px indigo rail (torii mark, product switcher, Inbox, Assigned to me,
+Unassigned, Discarded; Product, Directory and Platform sections by role; current item with a coral
+inset edge). The work area: page head "Bandeja" in rounded heavy with the planner date line; filter bar
+and sort; a dense table of 44 px one-line rows on graph paper: washi tape (code + wait) · subject +
+number · contact · company · status seal · assignee. A ~420 px detail pane: number in rounded heavy,
+a large hanko of the current status top-right, subject, facts, transitions as buttons, public messages,
+pinned internal notes. Phone: list full screen, then detail full screen with back and swipe to next.
 
-FORM: Mesa de triage (emergency triage categorisation: wristband, referral slip, waiting board),
-grounded candidate 5 of 7 on the ordered list; seed key `ecdf1777`.
+FORM: Agenda y sellos hanko (Japanese work planner, hanko seals and washi tape), the model's pick and
+first of 7 grounded candidates (the roll assigned candidate 7, Ekiben); seed key `a0dd598a`.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict,
 DESIGN.md, and every shipping raster carrying its provenance
 
 ## Signature interaction and motion grammar
-- The triage band: the only saturated color in a row; it never animates for attention; a priority change
-  repaints it in place with a 150 ms color transition (none under reduced motion).
+- The hanko: a transition re-stamps the row's and the header's seal (a 160 ms press: scale 1.08 → 1 with
+  a slight rotation settle); none under reduced motion. Solving a ticket stamps 済 in vermilion.
 - Next ticket: `j` / `k` and swipe on phones move through the filtered queue; the next detail is
   prefetched so the move is instant.
-- Motion: short (120–180 ms) opacity/translate transitions for panes and toasts only; no decorative
-  motion; everything respects `prefers-reduced-motion`.
+- Motion otherwise: short (120–180 ms) opacity/translate for panes and toasts only.
 
 ## Raises carried from the direction round
-- Nothing disappears, it cancels (from the ticket wallet): a discarded ticket stays visible with a stamp
-  and its restore deadline; a superseded workflow version stays readable, marked as replaced.
-- The next case is one gesture away (from the vertical feed): see Signature interaction.
-- Registered comparison (from the botanical folio): two workflow versions render on the same grid and
-  order, so only the change moves.
-- The bright color is always pressable (from the warm consumer app): action color only on actionable
-  controls; the triage scale is never a button.
-- Conflict renders without color (from the exposure record): blocked transitions, 409 publish
-  conflicts and other refusals carry a hatch pattern and text, never color alone.
+- Colour quarantined in containers (lexicon): brand colour lives in the rail, tapes, seals and Tasu
+  moments; the work ground stays neutral.
+- One fixed ramp for priority (star atlas): four tape intensities on one scale, never four unrelated hues.
+- Type carries hierarchy (metro tiles): no extra boxes or borders; rounded heavy titles do the work.
+- Next item one gesture away (vertical feed): see Signature interaction.
+- Kept from the previous world: discarded tickets stay visible with their stamp and restore deadline;
+  workflow versions compared on the same grid; refusals and conflicts carry pattern + text, never colour
+  alone; the action colour only on actionable controls.
 
 ## Adaptations from the direction contract
-Where the shipped panel differs from FIRST VIEWPORT above, and why. Each one is a decision, not an omission.
-- **No counts in the rail.** The contract lists Inbox, Assigned to me, Unassigned and Discarded "with counts".
-  The API has no count endpoint and the rail does not invent one (`AppRail.vue`); counting the loaded page would
-  show a wrong number as soon as there is a second page. Revisit when the API exposes counts.
-- **Status and topic live under number and contact, not in their own columns.** The contract names a column per
-  field. With the ~460 px detail pane open, the inbox table is narrow, and two more columns would squeeze the
-  subject/excerpt (the text the agent reads to decide) into one truncated line. So the status sits under the
-  ticket number and the topic under the contact, and the status category is added only when its name differs
-  from the status name. Status and topic are still shown on every row, just not as sortable columns.
-- **Default inbox order is priority, then the longest time since last activity.** It is a stand-in for the
-  SLA ordering the triage thesis implies (`sort=triage`: the time it orders by is the last activity, which a message moves, so a page is not a snapshot and the panel shows a ticket once by its id). It is replaced by SLA ordering when SLA exists (Phase 4).
+- **No counts in the rail.** The API has no count endpoint; the rail does not invent one. Revisit when the
+  API exposes counts.
+- **Default inbox order is priority, then the longest time since last activity** (`sort=triage`), a
+  stand-in for SLA ordering (Phase 4); pages are not a snapshot and the panel shows a ticket once by id.
 
 ## Unresolved decisions
-- Dark theme: not in 8c (scene: office daylight, long desktop sessions; revisit with user demand).
-- Analytics surfaces (Phase 4) and in-panel notifications (Phase 2) will extend this world, not replace it.
+- Dark theme: not now (office daylight, long desktop sessions).
+- Configurable density: later backlog item (the default is the dense one-line row).
+- Analytics (Phase 4) and in-panel notifications (Phase 2) extend this world.
