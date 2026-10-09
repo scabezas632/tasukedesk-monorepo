@@ -17,13 +17,14 @@ const message = computed(() => (props.kind === 'error' ? t(problemMessageKey(pro
 <template>
   <div
     class="state"
-    :class="[`state--${kind}`, { 'state--pose': pose }]"
+    :class="[`state--${kind}`, { 'state--pose': pose, 'state--stage': pose && kind === 'empty' }]"
     :role="kind === 'error' ? 'alert' : kind === 'loading' ? 'status' : undefined"
     :aria-busy="kind === 'loading' ? 'true' : undefined"
   >
     <UiTasu
       v-if="pose"
       :pose="pose"
+      :height="kind === 'empty' ? '12rem' : undefined"
     />
     <div class="state__body">
       <p
@@ -76,6 +77,21 @@ const message = computed(() => (props.kind === 'error' ? t(problemMessageKey(pro
   background: var(--hatch), var(--blocked-bg);
   border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-md);
+}
+
+/* An empty page with Tasu is a small stage: Tasu large and centered with the message under it. It is still a working page (filters and the way on stay in reach), not a splash. */
+.state--stage {
+  flex-direction: column;
+  justify-content: center;
+  max-inline-size: none;
+  padding-block: var(--space-7);
+  text-align: center;
+}
+
+.state--stage .state__body {
+  flex: 0 1 auto;
+  justify-items: center;
+  max-inline-size: 28rem;
 }
 
 /* With Tasu beside it the error is a white card with the dashed edge: the hatch would run behind the mascot. The words and the edge still say it is not a normal state. */

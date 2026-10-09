@@ -11,14 +11,20 @@ afterEach(() => setLocale('es'));
 describe('the internal note surface', () => {
   it('says out loud that it does not reach the customer', () => {
     const wrapper = mount(InternalNote, { props });
-    expect(wrapper.get('[data-part="notice"]').text()).toBe('No sale al cliente');
-    expect(wrapper.get('[data-part="label"]').text()).toBe('Nota interna');
+    expect(wrapper.get('[data-part="label"]').text()).toBe('Nota interna · no sale al cliente');
+    expect(wrapper.find('[data-part="notice"]').exists()).toBe(false);
   });
 
   it('says it in English too', () => {
     setLocale('en');
     const wrapper = mount(InternalNote, { props });
-    expect(wrapper.get('[data-part="notice"]').text()).toBe('Does not reach the customer');
+    expect(wrapper.get('[data-part="label"]').text()).toBe('Internal note · does not reach the customer');
+  });
+
+  it('is pinned by a blank strip: no letters on the tape, and it is decoration for assistive technology', () => {
+    const pin = mount(InternalNote, { props }).get('.note__pin');
+    expect(pin.text()).toBe('');
+    expect(pin.attributes('aria-hidden')).toBe('true');
   });
 
   it('shows who wrote it and when, with a machine-readable time', () => {

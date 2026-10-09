@@ -9,8 +9,8 @@ const make = (props: Record<string, unknown> = {}) => mount(NoteComposer, { prop
 describe('the internal note composer', () => {
   it('is named as an internal note and says it does not reach the customer', () => {
     const wrapper = make();
-    expect(wrapper.get('label').text()).toBe('Nota interna');
-    expect(wrapper.get('[data-part="notice"]').text()).toBe('No sale al cliente');
+    expect(wrapper.get('label').text()).toBe('Nota interna · no sale al cliente');
+    expect(wrapper.find('.composer__pin').text()).toBe(''); // the strip that pins it is blank
     wrapper.unmount();
   });
 

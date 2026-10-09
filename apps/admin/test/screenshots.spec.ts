@@ -52,6 +52,23 @@ async function realisticInbox(world: Workspace): Promise<Made[]> {
   return made;
 }
 
+/**
+ * A working inbox is not all NEW: some tickets are in progress, waiting for the customer, on hold or solved, and one is assigned. The moves are real transitions through the API (the first status of each
+ * category), so the status seals of the capture show every color of the family, the vermilion 済 included.
+ */
+async function mixStatuses(world: Workspace, made: readonly Made[]): Promise<void> {
+  const catalog = await world.asAgent.statusesRead(world.productId);
+  const first = (category: string): string => catalog.statuses.find((status) => status.category === category && !status.archived)!.id;
+  const moves: ReadonlyArray<readonly [number, readonly string[]]> = [
+    [1, ['OPEN']],
+    [2, ['OPEN', 'WAITING_CUSTOMER']],
+    [3, ['OPEN', 'ON_HOLD']],
+    [4, ['OPEN', 'SOLVED']],
+  ];
+  for (const [index, path] of moves) for (const category of path) await world.asAgent.ticketsTransition(made[index]!.id, { statusId: first(category) });
+  await world.asAgent.ticketsAssign(made[0]!.id, { agentId: world.agent.id });
+}
+
 /** Tells the browser the tickets are as old as a working day makes them. */
 async function ageTickets(page: Page, made: readonly Made[]): Promise<void> {
   const age = (ticket: Record<string, unknown>): void => {
@@ -82,6 +99,7 @@ test.describe('screenshots for design review', () => {
     mkdirSync(directory, { recursive: true });
     const world = await seedWorkspace({ companyName: 'Constructora Andes' });
     const made = await realisticInbox(world);
+    await mixStatuses(world, made);
     const urgent = made[0]!;
     await world.asAgent.ticketsAddNote(urgent.id, { body: 'Ya lo vimos con infraestructura: el servicio de facturación no responde desde las 10:40.\nPedir al cliente el número de la última factura emitida antes de escalar.' });
     await ageTickets(page, made);

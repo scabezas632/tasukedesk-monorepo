@@ -70,6 +70,18 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
   });
 
+  // Type carries the hierarchy: the contact on one row with its company and the link to change it, the history link on a row of its own, then Tema / Equipo / Asignado / Prioridad in a 2x2 grid.
+  it('lays the facts out as the contact row, the history link, and a grid of four', () => {
+    const wrapper = header({}, { canLinkCompany: true });
+    const contactRow = wrapper.get('.head__contact');
+    expect(contactRow.find('[data-part="contact"]').exists()).toBe(true);
+    expect(contactRow.find('[data-part="link-company"]').exists()).toBe(true);
+    expect(contactRow.find('[data-part="customer-history"]').exists()).toBe(false);
+    expect(wrapper.find('.head__wide [data-part="customer-history"]').exists()).toBe(true);
+    expect(wrapper.findAll('.head__grid dt').map((term) => term.text())).toEqual(['Tema', 'Equipo', 'Asignado a', 'Prioridad']);
+    expect(wrapper.get('.head__grid [data-part="priority"]').text()).toBe('Alta');
+  });
+
   it('stamps the big hanko of the current status, named by its word and titled by its category', () => {
     const wrapper = header({ statusId: 's-prog', statusCategory: 'OPEN' });
     expect(wrapper.get('.head__seal.seal--large .seal__kanji').text()).toBe('進');

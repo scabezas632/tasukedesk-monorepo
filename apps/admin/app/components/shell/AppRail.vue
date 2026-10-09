@@ -207,10 +207,8 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 }
 
 .rail__locale {
-  min-height: 2.25rem;
-  padding: var(--space-1) var(--space-2);
   color: var(--color-rail-ink);
-  background: var(--color-rail-hover);
+  background: var(--color-rail-hover) var(--chevron-down-on-rail) no-repeat right 0.5rem center / 1rem;
   border: 1px solid var(--color-rail-edge);
   border-radius: var(--radius-sm);
 }

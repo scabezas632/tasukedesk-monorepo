@@ -37,19 +37,11 @@ const { t } = useI18n();
           {{ t('inbox.table.summary') }}
         </th>
         <th
-          class="col-contact"
+          class="col-client"
           scope="col"
           role="columnheader"
         >
-          {{ t('inbox.table.contact') }}
-        </th>
-        <th
-          v-if="!hideCompany"
-          class="col-company"
-          scope="col"
-          role="columnheader"
-        >
-          {{ t('inbox.table.company') }}
+          {{ t('inbox.table.client') }}
         </th>
         <th
           class="col-seal"
@@ -96,16 +88,12 @@ const { t } = useI18n();
   text-align: start;
 }
 
-.col-contact {
-  width: 7.5rem;
-}
-
-.col-company {
-  width: 9rem;
+.col-client {
+  width: 11rem;
 }
 
 .col-seal {
-  width: 9.5rem;
+  width: 10rem;
 }
 
 .col-assignee {
@@ -122,23 +110,29 @@ const { t } = useI18n();
   border-bottom: 1px solid var(--color-line);
 }
 
-/* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer columns, always in the same order of importance. The assignee goes first, then the contact: the
-   company, the status seal and the subject stay. (`.queue` of the page is the container.) */
-@container queue (max-width: 62rem) {
+/* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
+   first, then the company (the client column), and the assignee last. (`.queue` of the page is the container.) */
+@container queue (max-width: 52rem) {
+  .inbox :deep(.row__contact--muted) {
+    display: none;
+  }
+}
+
+@container queue (max-width: 40rem) {
+  .col-client,
+  .inbox :deep(.row__client) {
+    display: none;
+  }
+}
+
+@container queue (max-width: 30rem) {
   .col-assignee,
   .inbox :deep(.row__assignee) {
     display: none;
   }
 }
 
-@container queue (max-width: 44rem) {
-  .col-contact,
-  .inbox :deep(.row__contact) {
-    display: none;
-  }
-}
-
-/* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; contact, company and assignee). The head is for assistive technology only. */
+/* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; the client and the assignee). The head is for assistive technology only. */
 @media (max-width: 47.99rem) {
   .inbox,
   .inbox tbody {
@@ -155,11 +149,11 @@ const { t } = useI18n();
 
   .inbox :deep(.row) {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'tape seal seal'
-      'summary summary summary'
-      'contact company assignee';
+      'tape seal'
+      'summary summary'
+      'client assignee';
     align-items: center;
     height: auto;
     padding-block: var(--space-1);
@@ -200,27 +194,40 @@ const { t } = useI18n();
     display: none;
   }
 
-  .inbox :deep(.row > td.row__contact) {
-    display: block;
-    grid-area: contact;
-    font-weight: 700;
+  /* The contact and the company share the line; neither wraps. */
+  .inbox :deep(.row > td.row__client) {
+    display: flex;
+    grid-area: client;
+    gap: var(--space-2);
+    overflow: hidden;
   }
 
-  .inbox :deep(.row > td.row__company) {
-    grid-area: company;
-  }
-
-  /* On a phone the contact and the company share one line: neither wraps, the company gives way. */
-  .inbox :deep(.row__company span) {
+  .inbox :deep(.row__client span) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .inbox :deep(.row__client .row__contact) {
+    order: -1;
+    flex: 0 1 auto;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
+  .inbox :deep(.row__client .row__company) {
+    flex: 0 100 auto;
+    font-weight: 400;
+    color: var(--color-ink-muted);
+  }
+
   .inbox :deep(.row > td.row__assignee) {
     display: block;
     grid-area: assignee;
+    justify-self: end;
     max-width: 9rem;
+    text-align: end;
   }
 }
 </style>

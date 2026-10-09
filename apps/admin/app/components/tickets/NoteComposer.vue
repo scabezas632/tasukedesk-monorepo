@@ -44,13 +44,13 @@ defineExpose({ clear: (): void => void ((body.value = ''), (sent.value = false))
   >
     <span
       class="composer__pin"
-      data-part="notice"
-    >{{ t('tickets.note.notice') }}</span>
+      aria-hidden="true"
+    />
     <div class="composer__head">
       <label
         class="composer__label"
         :for="id"
-      >{{ t('tickets.note.label') }}</label>
+      >{{ t('tickets.note.heading') }}</label>
     </div>
     <textarea
       :id="id"
@@ -93,20 +93,15 @@ defineExpose({ clear: (): void => void ((body.value = ''), (sent.value = false))
   border-radius: var(--radius-sm);
 }
 
-/* Written as it will be read: pinned by the amber strip that says it stays inside. */
+/* Written as it will be read: pinned by the same blank amber strip. */
 .composer__pin {
   position: absolute;
-  inset-block-start: -0.75rem;
+  inset-block-start: -0.5rem;
   inset-inline-start: var(--space-4);
-  padding: 0.1875rem 0.9375rem;
-  font-family: var(--font-title);
-  font-size: var(--text-xs);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--note-ink);
+  width: 4.5rem;
+  height: 1rem;
   background: var(--note-tape);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 0.3125rem) 50%, 100% 100%, 0 100%, 0.3125rem 50%);
+  transform: rotate(-2deg);
 }
 
 .composer__head {

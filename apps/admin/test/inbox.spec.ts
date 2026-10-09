@@ -176,7 +176,7 @@ test.describe('the inbox', () => {
     await expect(page.getByText(message('inbox.empty.inbox.title'))).toBeVisible();
     const tasu = page.locator('[data-part="tasu"]');
     await expect(tasu, 'Tasu celebrates the empty inbox').toHaveAttribute('src', '/brand/tasu-inbox-zero.webp');
-    expect(await tasu.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0), 'the art loads').toBe(true);
+    await expect.poll(() => tasu.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0), { message: 'the art loads' }).toBe(true);
   });
 
   test('keeps the discarded tickets in their own view, with the stamp @critical', async ({ page }) => {

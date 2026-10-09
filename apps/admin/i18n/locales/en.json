@@ -125,8 +125,8 @@
     },
     "note": {
       "label": "Internal note",
-      "notice": "Does not reach the customer",
-      "ariaLabel": "Internal note by {author}"
+      "ariaLabel": "Internal note by {author}",
+      "heading": "Internal note · does not reach the customer"
     },
     "discard": {
       "stamp": "Discarded",
@@ -165,7 +165,8 @@
       "linkCompany": "Link company",
       "changeCompanyOf": "Change the company of {name}",
       "linkCompanyOf": "Link {name} to a company",
-      "customerHistory": "Other tickets of this customer"
+      "customerHistory": "Other tickets of this customer",
+      "priority": "Priority"
     },
     "actions": {
       "label": "Ticket actions",
@@ -315,9 +316,8 @@
       "priority": "Priority",
       "summary": "Ticket",
       "assignee": "Assignee",
-      "contact": "Contact",
-      "company": "Company",
-      "status": "Status"
+      "status": "Status",
+      "client": "Customer"
     },
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",

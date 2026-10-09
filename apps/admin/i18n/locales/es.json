@@ -125,8 +125,8 @@
     },
     "note": {
       "label": "Nota interna",
-      "notice": "No sale al cliente",
-      "ariaLabel": "Nota interna de {author}"
+      "ariaLabel": "Nota interna de {author}",
+      "heading": "Nota interna · no sale al cliente"
     },
     "discard": {
       "stamp": "Descartado",
@@ -165,7 +165,8 @@
       "linkCompany": "Asociar empresa",
       "changeCompanyOf": "Cambiar la empresa de {name}",
       "linkCompanyOf": "Asociar a {name} con una empresa",
-      "customerHistory": "Otros tickets de este cliente"
+      "customerHistory": "Otros tickets de este cliente",
+      "priority": "Prioridad"
     },
     "actions": {
       "label": "Acciones del ticket",
@@ -315,9 +316,8 @@
       "priority": "Prioridad",
       "summary": "Ticket",
       "assignee": "Asignado",
-      "contact": "Contacto",
-      "company": "Empresa",
-      "status": "Estado"
+      "status": "Estado",
+      "client": "Cliente"
     },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",

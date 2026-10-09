@@ -30,7 +30,7 @@ const kind = (name: string): string => {
   if (name.startsWith('--text-')) return 'size';
   if (name.startsWith('--leading-')) return 'leading';
   if (name.startsWith('--space-')) return 'space';
-  if (/^--(rail|detail|band)-width$|^--(tap|row-height|paper-size)$/.test(name)) return 'length';
+  if (/^--(rail|detail|band)-width$|^--(tap|row-height|paper-size|control-height)$/.test(name)) return 'length';
   return 'plain';
 };
 const inkOf = (name: string): string | undefined => (name.startsWith('--triage-') && !name.endsWith('-ink') ? `var(${name}-ink)` : undefined);

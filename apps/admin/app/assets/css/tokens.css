@@ -17,7 +17,7 @@
   --color-ground: #fbfbfd; /* graph paper: the page of the planner */
   --color-surface: #ffffff;
   --color-surface-sunken: #f4f5f9;
-  --color-selected: #e8eefb; /* the selected row of a list (drawn with a full 2 px inset outline in the action color) */
+  --color-selected: #e8eefb; /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
   --color-line: #e5e7eb; /* the brand gray: a rule between rows and cards */
   --color-line-strong: #76839a; /* 3.9:1 on white: the edge of a control */
@@ -55,13 +55,13 @@
   --triage-low: #c7ddfd;
   --triage-low-ink: #1e3a8a;
 
-  /* Status seals (hanko), one per status category. The seal is ink on paper: a ring, a tint and a kanji in one color, 3:1 or more on white (graphic) and 4.4:1 or more for the word beside it.
+  /* Status seals (hanko), one per status category. The seal is ink on paper: a ring, a tint and a kanji in one color, 3:1 or more on white (graphic) and 4.5:1 or more on white, the paper, the selected row and the sunken surface for the word beside it (tests: contrast.spec.ts).
      Solved is vermilion, the red of the stamp, and no other part of the panel uses it. */
-  --seal-new: #2563eb;
+  --seal-new: #1d4fd8;
   --seal-open: #1e3a8a;
   --seal-waiting: #8a5a00;
   --seal-hold: #5b6472;
-  --seal-solved: #d9483b;
+  --seal-solved: #bf3a2d;
   --seal-closed: #4a557a;
   --seal-tint: 0.1; /* how much of the seal color tints its inside */
 
@@ -101,6 +101,7 @@
   --space-7: 3rem;
 
   /* Shape and depth */
+  --control-height: 2.25rem; /* every select and compact control of the panel */
   --radius-sm: 6px;
   --radius-md: 10px;
   --shadow-pop: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12);
@@ -113,6 +114,10 @@
   --band-width: 5rem;
   --row-height: 2.75rem;
   --tap: 2.75rem; /* the smallest touch target (WCAG 2.2 AA asks 24 px; phones deserve more) */
+
+  /* The chevron of a native select: the chevron-down of the icon set (ui/UiIcon.vue), as a background so the control stays a native select. */
+  --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234b5563' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-down-on-rail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
   /* Motion: short, only for panes and toasts, and the seal's re-stamp */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);

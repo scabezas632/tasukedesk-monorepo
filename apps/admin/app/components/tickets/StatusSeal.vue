@@ -136,6 +136,8 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--seal-color); /* the word is scanned like the stamp: same color, 4.5:1 on every ground of a row (tokens.css) */
 }
 
 .seal--word-below .seal__word {

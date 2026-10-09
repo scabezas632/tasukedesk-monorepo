@@ -54,18 +54,8 @@ const id = computed(() => props.id ?? generated);
   font-weight: 600;
 }
 
+/* The select itself is styled once for the whole panel (assets/css/base.css); in a column it keeps the width of its content instead of stretching. */
 .field__control {
-  min-height: var(--tap);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-}
-
-.field--compact .field__control {
-  min-height: 2.125rem;
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
+  align-self: flex-start;
 }
 </style>

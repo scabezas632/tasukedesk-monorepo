@@ -303,6 +303,7 @@ async function archive(): Promise<void> {
   font-family: var(--font-title);
   font-size: var(--text-md);
   font-weight: 800;
+  color: var(--color-ink);
 }
 
 .group__count {

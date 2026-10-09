@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { TicketList, TicketListItem } from '@tasuke/sdk';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
-import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -117,7 +116,6 @@ onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 const today = computed(() => plannerDate(now.value, locale.value));
-const productName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
 const filtered = computed(() => hasFilters(filters.value));
 /** The customer of the history is named by the name the rows show: the first row has it (they all are their tickets). */
@@ -131,7 +129,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   >
   <div class="queue">
     <header class="queue__head">
-      <div>
+      <div class="queue__title">
         <h1>{{ view ? t(`shell.queue.${view}`) : '' }}</h1>
         <p
           class="queue__date"
@@ -139,18 +137,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         >
           {{ today }}
         </p>
-        <p class="queue__sub">
-          {{ productName }}<template v-if="view === 'discarded'"> · {{ t('inbox.discardedNote') }}</template>
-        </p>
       </div>
-      <div class="queue__tools">
-        <SortSelect
-          :sort="filters.sort"
-          @update:sort="(sort) => setFilters({ ...filters, sort })"
-        />
       <UiButton
         v-if="store?.state.status === 'ready'"
+        class="queue__refresh"
         variant="quiet"
+        data-part="refresh"
         :busy="store.state.refreshing"
         @click="store.refresh()"
       >
@@ -158,9 +150,14 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           name="refresh"
           :size="18"
         />
-        {{ t('inbox.refresh') }}
+        <span class="queue__refresh-label">{{ t('inbox.refresh') }}</span>
       </UiButton>
-      </div>
+      <p
+        v-if="view === 'discarded'"
+        class="queue__sub"
+      >
+        {{ t('inbox.discardedNote') }}
+      </p>
     </header>
 
     <UiState
@@ -363,37 +360,25 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   min-width: 0;
 }
 
+/* The head is one line: the title and the planner date on one baseline, the refresh at the far end. */
 .queue__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 
-.queue__tools {
+.queue__title {
   display: flex;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-.queue__tools :deep(.field) {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
   min-width: 0;
 }
 
-@media (max-width: 47.99rem) {
-  .queue__head > div:last-child {
-    width: 100%;
-  }
-
-  .queue__tools :deep(.field) {
-    flex: 1;
-  }
-}
-
 .queue__date {
-  margin-top: var(--space-1);
   font-family: var(--font-planner);
   font-weight: 600;
   font-size: var(--text-md);
@@ -404,9 +389,26 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 }
 
 .queue__sub {
-  margin-top: var(--space-1);
+  flex: 1 1 100%;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
+}
+
+/* On a phone the refresh is an icon button: its word stays for assistive technology. */
+@media (max-width: 47.99rem) {
+  .queue__refresh-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .queue__refresh {
+    min-inline-size: var(--tap);
+    padding-inline: var(--space-1);
+  }
 }
 
 .queue__stale {

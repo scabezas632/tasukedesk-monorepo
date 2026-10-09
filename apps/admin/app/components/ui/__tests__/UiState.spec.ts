@@ -34,6 +34,7 @@ describe('the state panel', () => {
     expect(art.attributes('src')).toBe('/brand/tasu-inbox-zero.webp');
     expect(art.attributes('alt')).toBe('');
     expect(wrapper.text()).toContain('Bandeja al día');
+    expect(wrapper.classes()).toContain('state--stage'); // an empty page with Tasu is a centered stage: Tasu large, the message under it
     expect(mount(UiState, { props: { kind: 'empty', title: 'Nada' } }).find('[data-part="tasu"]').exists()).toBe(false);
   });
 });

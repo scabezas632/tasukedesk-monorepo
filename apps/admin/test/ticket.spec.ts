@@ -37,7 +37,7 @@ test.describe('the ticket', () => {
       await detail(page).getByRole('button', { name: message('tickets.composer.submit') }).click();
       const note = detail(page).getByRole('article', { name: /Nota interna de Grace Hopper/ });
       await expect(note).toContainText('Pedir los logs al cliente antes de escalar');
-      await expect(note.locator('[data-part="notice"]')).toHaveText(message('tickets.note.notice'));
+      await expect(note.locator('[data-part="label"]')).toHaveText(message('tickets.note.heading'));
       await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.noteAdded') })).toBeVisible();
     });
 
@@ -241,8 +241,8 @@ test.describe('the ticket', () => {
 });
 
 test.describe('the facts of the header', () => {
-  // The link that changes the company sits flush under the contact, on the left edge of the facts, with a target of at least 24 px: measured in the page, with the computed style.
-  test('lines the "change company" link up with the facts, on desktop and on a phone', async ({ page }) => {
+  // The link that changes the company sits inline with the contact, on the same row when it fits and flush under it, on the left edge of the facts, when it does not; the target is at least 24 px: measured in the page, with the computed style.
+  test('keeps the "change company" link with the contact, on desktop and on a phone', async ({ page }) => {
     const { world, number } = await withTicket({ subject: 'Sin acceso' });
     await signIn(page, world.agent);
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -255,7 +255,10 @@ test.describe('the facts of the header', () => {
       const [linkBox, contactBox] = [await link.boundingBox(), await contact.boundingBox()];
       expect(linkBox, 'the link has a box').not.toBeNull();
       expect(contactBox, 'the contact has a box').not.toBeNull();
-      expect(Math.abs((linkBox?.x ?? -99) - (contactBox?.x ?? 99)), `the left edges meet at ${viewport.width}px`).toBeLessThan(1.5);
+      const middle = (box: { y: number; height: number } | null): number => (box?.y ?? 0) + (box?.height ?? 0) / 2; // the link is a 44 px target centered on the line
+      const sameRow = Math.abs(middle(linkBox) - middle(contactBox)) < 8 && (linkBox?.x ?? 0) > (contactBox?.x ?? 0);
+      const flushBelow = Math.abs((linkBox?.x ?? -99) - (contactBox?.x ?? 99)) < 1.5 && (linkBox?.y ?? 0) > (contactBox?.y ?? 0);
+      expect(sameRow || flushBelow, `the link is inline with the contact or flush under it at ${viewport.width}px`).toBe(true);
       expect(linkBox?.height ?? 0, 'the target is at least 24 px tall').toBeGreaterThanOrEqual(24);
       expect(linkBox?.width ?? 0, 'the target is at least 24 px wide').toBeGreaterThanOrEqual(24);
       expect(await link.evaluate((element) => getComputedStyle(element).paddingInlineStart)).toBe('0px');
@@ -325,8 +328,9 @@ test.describe('on a phone', () => {
       if (measured === null) throw new Error('the element is visible but has no box');
       return measured;
     };
-    const [contact, topic, team, assignee] = await Promise.all(['contact', 'topic', 'team', 'assignee'].map((part) => box(detail(page).locator(`[data-part="${part}"]`))));
-    expect(contact!.width, 'the customer takes the full width').toBeGreaterThan(topic!.width * 1.5);
+    const [topic, team, assignee] = await Promise.all(['topic', 'team', 'assignee'].map((part) => box(detail(page).locator(`[data-part="${part}"]`))));
+    const contact = await box(detail(page).locator('.head__contact'));
+    expect(contact.width, 'the customer row takes the full width').toBeGreaterThan(topic!.width * 1.5);
     expect(Math.abs(topic!.y - team!.y), 'topic and team share a row').toBeLessThan(4);
     expect(assignee!.y, 'the assignee follows them').toBeGreaterThan(topic!.y);
     const priority = await box(detail(page).getByLabel(message('tickets.actions.priority')));

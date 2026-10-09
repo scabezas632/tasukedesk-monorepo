@@ -7,9 +7,10 @@ import UiButton from '../ui/UiButton.vue';
 import UiChip from '../ui/UiChip.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import SortSelect from './SortSelect.vue';
 
 /**
- * The filter bar, as one compact row: the exact number and a select for each of status, assignee, priority, topic, team and sort. A select is named by a label only assistive
+ * The filter bar, as one compact row: the exact number and a select for each of status, assignee, priority, topic, team and the order of the list. A select is named by a label only assistive
  * technology reads; sighted users read its name in the first option ("Status: all"). When the row does not fit (a phone, or the list beside an open ticket) the selects fold behind
  * a "Filters" button, and every filter that is on stays visible as a chip that takes it off. It holds no state beyond the number being typed: each change is a new `Filters`.
  */
@@ -172,6 +173,10 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :placeholder="t('inbox.filters.teamAll')"
           @update:model-value="change('teamId', $event)"
         />
+        <SortSelect
+          :sort="filters.sort"
+          @update:sort="(sort) => emit('update:filters', { ...filters, sort })"
+        />
       </div>
       <UiButton
         class="filters__toggle"
@@ -250,7 +255,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
   flex: 1;
   width: 100%; /* a text field's own width would set the minimum of the whole row: a phone is 320 px */
   min-width: 0;
-  min-height: 2.125rem;
+  min-height: var(--control-height);
   padding: 0 var(--space-2);
   font-size: var(--text-sm);
   border: 1px solid var(--color-line-strong);
@@ -267,7 +272,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
   display: grid;
   place-items: center;
   flex: none;
-  width: 2.125rem;
+  width: var(--control-height);
   color: var(--color-action-ink);
   background: var(--color-action);
   border: 1px solid var(--color-action);
@@ -277,13 +282,15 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
 
 .filters__controls {
   display: flex;
+  flex-wrap: wrap;
   flex: 1 1 0;
   gap: var(--space-2);
   min-width: 0;
 }
 
+/* Each select takes the width of its content (assets/css/base.css) and the row wraps: nothing stretches across an empty inbox. */
 .filters__controls :deep(.field) {
-  flex: 1 1 5.5rem;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -314,7 +321,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
   .filters__row .filters__toggle {
     display: inline-flex;
     flex-direction: row;
-    min-height: 2.125rem;
+    min-height: var(--control-height);
   }
 
   .filters__controls {
@@ -322,9 +329,8 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
   }
 
   .filters__controls--open {
-    display: grid;
+    display: flex;
     flex: 1 1 100%;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   }
 }
 </style>

@@ -48,11 +48,19 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
   });
 
-  // On the page of a company every row is of that company: saying it in each row only takes room from the subject.
-  it('leaves the company column out when the page is already about it', () => {
-    expect(row({}, { hideCompany: true }).find('[data-part="company"]').exists()).toBe(false);
-    expect(row({}).get('[data-part="company"]').text()).toBe('Acme');
-    expect(row({}).get('[data-part="contact"]').text()).toBe('Jane Customer');
+  // One "Cliente" cell: the company leads and the contact is muted under it. On the page of a company every row is of that company, so the contact leads alone.
+  it('merges the company and the contact in one cell, the company first', () => {
+    const wrapper = row({});
+    expect(wrapper.find('[data-part="company"]').text()).toBe('Acme');
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer');
+    expect(wrapper.findAll('td').filter((cell) => cell.find('[data-part="company"]').exists() && cell.find('[data-part="contact"]').exists())).toHaveLength(1);
+    expect(wrapper.get('[data-part="contact"]').classes()).toContain('row__contact--muted');
+  });
+
+  it('leaves the company out when the page is already about it, and the contact leads', () => {
+    const wrapper = row({}, { hideCompany: true });
+    expect(wrapper.find('[data-part="company"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="contact"]').classes()).not.toContain('row__contact--muted');
   });
 
   it('shows the number as the link and the status in its own seal column', () => {
@@ -94,7 +102,8 @@ describe('a row of the inbox', () => {
 
   it('says what is missing in words: no assignee, and nothing for a contact without company', () => {
     const wrapper = row({ contact: { contactId: 'ct', displayName: 'Jane Customer', companyId: null }, assigneeId: null });
-    expect(wrapper.get('[data-part="company"]').text()).toBe('');
+    expect(wrapper.find('[data-part="company"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="contact"]').classes()).not.toContain('row__contact--muted');
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
 
@@ -130,7 +139,11 @@ describe('a row of the inbox', () => {
   it('shows the discard stamp with its restore deadline when the ticket is discarded', () => {
     const wrapper = row({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T09:00:00.000Z' } });
     expect(wrapper.get('[data-part="stamp"]').text()).toBe('Descartado');
-    expect(wrapper.get('[data-part="deadline"]').text()).toContain('Se puede restaurar hasta el');
+    expect(wrapper.find('.row__seal [data-part="stamp"]').exists()).toBe(true); // the stamp, word only, lives in the Estado column
+    expect(wrapper.find('.row__summary [data-part="stamp"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="reason"]').exists()).toBe(false);
+    expect(wrapper.get('.row__assignee [data-part="deadline"]').text()).toContain('Se puede restaurar hasta el'); // muted, under the assignee
+    expect(wrapper.get('.row__assignee [data-part="assignee"]').text()).toBe('Ada Agent');
   });
 
   it('shows no stamp for a ticket that is not discarded', () => {

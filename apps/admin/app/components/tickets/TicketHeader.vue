@@ -35,6 +35,7 @@ const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.team
 const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
 /** The name of the status; one the directory cannot name is a dash, like every other id of the panel. The category is the seal's title. */
 const statusName = computed(() => cellText(props.ticket.statusId, status.value?.name));
+const priority = computed(() => t(`tickets.priority.${props.ticket.priority}`));
 const categoryText = computed(() => t(`tickets.category.${props.ticket.statusCategory}`));
 
 async function edit(): Promise<void> {
@@ -158,11 +159,11 @@ defineExpose({ settle });
         :discarded-at="ticket.discard.discardedAt"
         :now="now"
       />
-      <dl class="head__facts">
+      <dl class="head__contact">
         <div>
           <dt>{{ t('tickets.detail.contact') }}</dt>
-          <dd data-part="contact">{{ contact }}</dd>
-          <div class="head__links">
+          <dd class="head__who">
+            <span data-part="contact">{{ contact }}</span>
             <UiButton
               v-if="canLinkCompany"
               variant="link"
@@ -172,15 +173,19 @@ defineExpose({ settle });
             >
               {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
             </UiButton>
-            <NuxtLink
-              class="head__history"
-              data-part="customer-history"
-              :to="{ path: '/inbox', query: { customer: ticket.contact.contactId } }"
-            >
-              {{ t('tickets.detail.customerHistory') }}
-            </NuxtLink>
-          </div>
+          </dd>
         </div>
+      </dl>
+      <p class="head__wide">
+        <NuxtLink
+          class="head__history"
+          data-part="customer-history"
+          :to="{ path: '/inbox', query: { customer: ticket.contact.contactId } }"
+        >
+          {{ t('tickets.detail.customerHistory') }}
+        </NuxtLink>
+      </p>
+      <dl class="head__grid">
         <div>
           <dt>{{ t('tickets.detail.topic') }}</dt>
           <dd data-part="topic">{{ topic }}</dd>
@@ -192,6 +197,10 @@ defineExpose({ settle });
         <div>
           <dt>{{ t('tickets.detail.assignee') }}</dt>
           <dd data-part="assignee">{{ assignee }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('tickets.detail.priority') }}</dt>
+          <dd data-part="priority">{{ priority }}</dd>
         </div>
       </dl>
     </div>
@@ -286,26 +295,32 @@ defineExpose({ settle });
   color: var(--color-ink-muted);
 }
 
-.head__facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: var(--space-2) var(--space-4);
+/* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then four facts in two columns. */
+.head__contact,
+.head__grid {
   margin: 0;
   font-size: var(--text-sm);
 }
 
-/* On a phone the customer has the full row (name, company and their links) and the other facts share two columns: the first message must not start below the fold. */
-@media (max-width: 47.99rem) {
-  .head__facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .head__facts > div:first-child {
-    grid-column: 1 / -1;
-  }
+.head__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
 }
 
-.head__facts dt {
+.head__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.head__wide {
+  margin: 0;
+}
+
+.head__contact dt,
+.head__grid dt {
   font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
@@ -313,22 +328,17 @@ defineExpose({ settle });
   color: var(--color-ink-muted);
 }
 
-.head__facts dd {
+.head__contact dd,
+.head__grid dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.head__links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-3);
 }
 
 .head__history {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  white-space: nowrap;
   color: var(--color-action);
   font-weight: 600;
   text-decoration: underline;

@@ -40,11 +40,11 @@ const table = (props: Record<string, unknown> = {}) =>
   });
 
 describe('the table of the inbox', () => {
-  it('is a table with a name, one row per ticket and the six columns', () => {
+  it('is a table with a name, one row per ticket and the five columns', () => {
     const wrapper = table();
     expect(wrapper.get('table').attributes('aria-label')).toBe('Tickets');
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
-    expect(wrapper.findAll('thead th')).toHaveLength(6);
+    expect(wrapper.findAll('thead th')).toHaveLength(5);
     wrapper.unmount();
   });
 
@@ -68,9 +68,9 @@ describe('the table of the inbox', () => {
     const plain = table({ items: [withCompany], lookup: named });
     const about = table({ items: [withCompany], lookup: named, hideCompany: true });
     expect(plain.get('[data-part="company"]').text()).toBe('Acme');
-    expect(plain.findAll('thead th')).toHaveLength(6);
+    expect(plain.findAll('thead th')).toHaveLength(5);
     expect(about.find('[data-part="company"]').exists()).toBe(false);
-    expect(about.findAll('thead th')).toHaveLength(5);
+    expect(about.findAll('thead th')).toHaveLength(5); // the client column stays: the contact leads it
     plain.unmount();
     about.unmount();
   });

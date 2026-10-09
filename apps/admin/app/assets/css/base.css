@@ -54,6 +54,26 @@ textarea {
   color: inherit;
 }
 
+/* Every native select of the panel: no browser arrow, the chevron of the icon set, the palette's border, one compact height and a width that follows its longest option. It stays a native <select>. */
+select {
+  appearance: none;
+  field-sizing: content;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: 0 1.75rem 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: var(--color-surface) var(--chevron-down) no-repeat right 0.5rem center / 1rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  text-overflow: ellipsis;
+}
+
+select:disabled {
+  opacity: 0.6;
+}
+
 a {
   color: var(--color-action);
   text-underline-offset: 0.2em;

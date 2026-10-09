@@ -17,8 +17,7 @@ describe('the conversation', () => {
   it('draws an internal note with its own surface, the label and the words that say it does not reach the customer', () => {
     const note = make().findAll('article')[1]!;
     expect(note.classes()).toContain('note');
-    expect(note.get('[data-part="notice"]').text()).toBe('No sale al cliente');
-    expect(note.get('[data-part="label"]').text()).toBe('Nota interna');
+    expect(note.get('[data-part="label"]').text()).toBe('Nota interna · no sale al cliente');
   });
 
   it('labels what the customer wrote and what the help desk answered, each as public', () => {

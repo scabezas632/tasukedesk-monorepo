@@ -25,6 +25,15 @@ describe('the filter bar, in one compact row', () => {
     expect(make().get('input[type="search"]').attributes('placeholder')).toBe('MLS-1042');
   });
 
+  it('holds the sort as one more select of the bar, named for assistive technology only', async () => {
+    const wrapper = make({ filters: { sort: 'newest' } });
+    const label = wrapper.get('label[for="filter-sort"]');
+    expect(label.text()).toBe('Orden');
+    expect(label.classes()).toContain('sr-only');
+    await wrapper.get('#filter-sort').setValue('oldest');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'oldest' });
+  });
+
   it('keeps every control named for assistive technology, while the name is what the first option reads', () => {
     const wrapper = make();
     for (const [id, name] of [['status', 'Estado'], ['assignee', 'Asignado a'], ['priority', 'Prioridad'], ['topic', 'Tema'], ['team', 'Equipo']] as const) {
@@ -125,7 +134,7 @@ describe('the filter bar', () => {
     await wrapper.get('#filter-team').setValue(TEAM);
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', teamId: TEAM });
     expect(wrapper.get('#filter-priority').findAll('option').map((o) => o.text())).toEqual(['Prioridad', 'Urgente', 'Alta', 'Normal', 'Baja']);
-    expect(wrapper.find('#filter-sort').exists()).toBe(false); // sorting is not filtering: it lives beside the title
+    expect(wrapper.find('#filter-sort').exists()).toBe(true); // the order of the list is one more select of the bar
   });
 
   it('searches an exact ticket number, however it is typed', async () => {

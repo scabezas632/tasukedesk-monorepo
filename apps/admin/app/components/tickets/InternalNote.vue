@@ -2,8 +2,8 @@
 import { formatDateTime } from '../../utils/format';
 
 /**
- * An internal note: a pale amber card pinned by a strip of amber tape that says "does not reach the customer". It is the only place the panel draws private content,
- * so it can never be taken for a message the customer reads; the pin is a note's, never a priority.
+ * An internal note: a pale amber card pinned by a blank strip of amber tape (no letters, straight ends: the zig-zag cut is the priority tape's alone) and headed by one sentence-case line that says it
+ * does not reach the customer. It is the only place the panel draws private content, so it can never be taken for a message the customer reads.
  */
 const props = defineProps<{ author: string; createdAt: string; body: string; timeZone?: string }>();
 const { t, locale } = useI18n();
@@ -16,13 +16,13 @@ const { t, locale } = useI18n();
   >
     <span
       class="note__pin"
-      data-part="notice"
-    >{{ t('tickets.note.notice') }}</span>
+      aria-hidden="true"
+    />
     <header class="note__head">
       <span
         class="note__label"
         data-part="label"
-      >{{ t('tickets.note.label') }}</span>
+      >{{ t('tickets.note.heading') }}</span>
     </header>
     <p
       class="note__body"
@@ -46,20 +46,15 @@ const { t, locale } = useI18n();
   border-radius: var(--radius-sm);
 }
 
-/* The strip of amber tape that pins the card: it names what the card is. The ends are cut like the priority tape. */
+/* The strip of amber tape that pins the card: blank, a little crooked, cut straight. */
 .note__pin {
   position: absolute;
-  inset-block-start: -0.75rem;
+  inset-block-start: -0.5rem;
   inset-inline-start: var(--space-4);
-  padding: 0.1875rem 0.9375rem;
-  font-family: var(--font-title);
-  font-size: var(--text-xs);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--note-ink);
+  width: 4.5rem;
+  height: 1rem;
   background: var(--note-tape);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 0.3125rem) 50%, 100% 100%, 0 100%, 0.3125rem 50%);
+  transform: rotate(-2deg);
 }
 
 .note__head {

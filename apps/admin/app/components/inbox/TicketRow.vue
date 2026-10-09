@@ -3,17 +3,20 @@ import { computed } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN, cellText } from '../../utils/directory';
+import { formatDate } from '../../utils/format';
+import { restoreDeadline } from '../../utils/triage';
 import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
 
 /**
- * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, the contact,
- * the company, the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the id. `hideCompany` leaves the company column out on a page that is about one company.
+ * One ticket in the inbox, one line of the planner: the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
+ * "Cliente" cell (the company, with the contact muted under it), the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the
+ * id. `hideCompany` leaves the company out on a page that is about one company, and the contact leads. A discarded ticket wears the word of its stamp in the status cell and its restore deadline, muted, under the assignee.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean }>(), { hideCompany: false });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
 const statusName = computed(() => status.value?.name ?? '—');
@@ -25,6 +28,14 @@ const assigneeText = computed(() => {
   const found = assignee.value;
   if (found === undefined) return UNKNOWN;
   return found.active ? found.displayName : `${found.displayName} ${t('inbox.row.inactive')}`;
+});
+const showCompany = computed(() => company.value !== undefined && !props.hideCompany);
+const restore = computed(() => (props.item.discard == null ? undefined : restoreDeadline(props.item.discard.discardedAt, props.now)));
+const deadlineText = computed(() => {
+  const window = restore.value;
+  if (window === undefined) return undefined;
+  const date = window.deadline === undefined ? undefined : formatDate(window.deadline, locale.value);
+  return date === undefined ? undefined : t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date });
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
 </script>
@@ -50,13 +61,6 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         data-part="number"
         :to="to"
       >{{ item.number }}</NuxtLink>
-      <DiscardStamp
-        v-if="item.discard"
-        class="row__stamp"
-        :reason="item.discard.reason"
-        :discarded-at="item.discard.discardedAt"
-        :now="now"
-      />
       <span
         v-if="item.subject"
         class="row__subject"
@@ -68,21 +72,19 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         data-part="excerpt"
       >{{ item.excerpt }}</span>
     </td>
-    <td class="row__contact" role="cell">
+    <td class="row__client" role="cell">
       <span
+        v-if="showCompany"
+        class="row__company"
+        data-part="company"
+        :title="company"
+      >{{ company }}</span>
+      <span
+        class="row__contact"
+        :class="{ 'row__contact--muted': showCompany }"
         data-part="contact"
         :title="item.contact.displayName"
       >{{ item.contact.displayName }}</span>
-    </td>
-    <td
-      v-if="!hideCompany"
-      class="row__company"
-      role="cell"
-    >
-      <span
-        data-part="company"
-        :title="company"
-      >{{ company ?? '' }}</span>
     </td>
     <td class="row__seal" role="cell">
       <StatusSeal
@@ -90,9 +92,23 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
         :name="statusName"
         :title="categoryText"
       />
+      <DiscardStamp
+        v-if="item.discard"
+        class="row__stamp"
+        compact
+        :reason="item.discard.reason"
+        :discarded-at="item.discard.discardedAt"
+        :now="now"
+      />
     </td>
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
+      <time
+        v-if="deadlineText !== undefined && restore?.deadline !== undefined"
+        class="row__deadline"
+        data-part="deadline"
+        :datetime="restore.deadline"
+      >{{ deadlineText }}</time>
     </td>
   </tr>
 </template>
@@ -109,10 +125,10 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
   background: var(--color-surface-sunken);
 }
 
+/* Selected is a wash and nothing else: the action ring below is the keyboard's alone, so the row in focus (j, k) and the open ticket are never the same thing. */
 .row--selected,
 .row--selected:hover {
   background: var(--color-selected);
-  box-shadow: inset 0 0 0 2px var(--color-action);
 }
 
 .row > td {
@@ -180,26 +196,53 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
   color: var(--color-ink);
 }
 
-.row__stamp {
-  margin-inline-start: var(--space-2);
-}
-
-.row__assignee span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.row__seal {
   white-space: nowrap;
 }
 
-/* The company is triage data: it wraps instead of being cut, so a long name makes its row taller rather than unreadable. */
-.row__contact span,
-.row__company span {
+/* A discarded ticket: its stamp, the word alone, sits under the seal. */
+.row__stamp {
+  display: flex;
+  width: max-content;
+  margin-block-start: 0.125rem;
+}
+
+.row__client span {
   display: block;
   line-height: 1.25rem; /* a whole pixel count taller than the glyphs of the face: a wrapped name is never clipped by rounding */
   overflow-wrap: anywhere;
 }
 
-.row__company,
+/* The company leads; the contact is the quiet second line, and the only line when the company is not shown. */
+.row__company {
+  font-weight: 600;
+}
+
+.row__contact--muted {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row__assignee span,
+.row__assignee time {
+  display: block;
+}
+
+.row__assignee span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row__deadline {
+  font-size: var(--text-xs);
+  line-height: 1rem;
+}
+
 .row__assignee {
   color: var(--color-ink-muted);
 }
