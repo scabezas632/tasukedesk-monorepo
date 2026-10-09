@@ -47,7 +47,17 @@ import {
   StatusReferencedByWorkflowError,
 } from '../../../products/domain/status.errors.js';
 import { InvalidWorkflowDataError, ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError, WorkflowVersionNotFoundError } from '../../../products/domain/workflow.errors.js';
-import { InvalidTopicDataError, TopicArchivedError, TopicNameTakenError, TopicNotFoundError } from '../../../products/domain/topic.errors.js';
+import {
+  InvalidTopicDataError,
+  TopicArchivedError,
+  TopicDepthExceededError,
+  TopicHasActiveChildrenError,
+  TopicMoveCycleError,
+  TopicNameTakenError,
+  TopicNotFoundError,
+  TopicParentArchivedError,
+  TopicParentNotAvailableError,
+} from '../../../products/domain/topic.errors.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -148,6 +158,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidTopicDataError, 422, 'Invalid topic data'],
   [TopicNameTakenError, 409, 'Topic name taken'],
   [TopicArchivedError, 409, 'Topic archived'],
+  [TopicParentNotAvailableError, 422, 'Topic parent not available'],
+  [TopicDepthExceededError, 422, 'Topic depth exceeded'],
+  [TopicMoveCycleError, 422, 'Topic move cycle'],
+  [TopicHasActiveChildrenError, 409, 'Topic has active children'],
+  [TopicParentArchivedError, 409, 'Topic parent archived'],
   [CompanyNotFoundError, 404, 'Company not found'],
   [InvalidCompanyDataError, 422, 'Invalid company data'],
   [FreeEmailDomainNotAllowedError, 422, 'Free email domain not allowed'],

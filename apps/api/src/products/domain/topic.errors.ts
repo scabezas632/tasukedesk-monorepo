@@ -16,18 +16,58 @@ export class InvalidTopicDataError extends DomainError {
   }
 }
 
-/** Two active topics of a product never share a name (without regard to letter case). Raised by the repository, whose unique index is the only race-free check. */
+/** Two ACTIVE siblings (topics with the same parent, or two roots) never share a name (ADR-0042), without regard to letter case or Unicode form. */
 export class TopicNameTakenError extends DomainError {
   readonly code = 'TOPIC_NAME_TAKEN';
   constructor() {
-    super('Another active topic of the product already has that name');
+    super('An active sibling topic already has that name');
   }
 }
 
-/** An archived topic is history: it is not renamed. */
+/** An archived topic is history: it is not renamed nor moved. */
 export class TopicArchivedError extends DomainError {
   readonly code = 'TOPIC_ARCHIVED';
   constructor() {
     super('The topic is archived');
+  }
+}
+
+/** The parent a topic is added or moved under is not an active topic of the same product (unknown, another product's or archived). */
+export class TopicParentNotAvailableError extends DomainError {
+  readonly code = 'TOPIC_PARENT_NOT_AVAILABLE';
+  constructor() {
+    super('The parent topic is not an active topic of the product');
+  }
+}
+
+/** ADR-0042: a topic tree has at most `MAX_TOPIC_DEPTH` levels; a topic (or a moved subtree) would go deeper. */
+export class TopicDepthExceededError extends DomainError {
+  readonly code = 'TOPIC_DEPTH_EXCEEDED';
+  constructor(readonly maxDepth: number) {
+    super(`A topic tree has at most ${maxDepth} levels`);
+  }
+}
+
+/** ADR-0042: a topic cannot move under itself or under one of its own descendants. */
+export class TopicMoveCycleError extends DomainError {
+  readonly code = 'TOPIC_MOVE_CYCLE';
+  constructor() {
+    super('A topic cannot move under itself or one of its descendants');
+  }
+}
+
+/** ADR-0042: a topic with active children is not archived; its children are archived or moved first. */
+export class TopicHasActiveChildrenError extends DomainError {
+  readonly code = 'TOPIC_HAS_ACTIVE_CHILDREN';
+  constructor() {
+    super('The topic has active child topics');
+  }
+}
+
+/** ADR-0042: a topic is restored only under an active parent. */
+export class TopicParentArchivedError extends DomainError {
+  readonly code = 'TOPIC_PARENT_ARCHIVED';
+  constructor() {
+    super('The parent topic is archived');
   }
 }
