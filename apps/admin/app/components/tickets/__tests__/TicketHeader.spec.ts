@@ -53,7 +53,7 @@ describe('the other tickets of the customer (ADR-0032, updated)', () => {
 });
 
 describe('the header of a ticket', () => {
-  it('carries the triage band as its leading edge', () => {
+  it('carries the priority tape beside the number', () => {
     const wrapper = header();
     expect(wrapper.get('[data-part="code"]').text()).toBe('ALTA');
     expect(wrapper.get('[data-part="wait"]').text()).toBe('1h');
@@ -70,8 +70,12 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
   });
 
-  it('adds the category to a status that is not called like it', () => {
-    expect(header({ statusId: 's-prog', statusCategory: 'OPEN' }).get('[data-part="status"]').text()).toBe('En progreso · Abierto');
+  it('stamps the big hanko of the current status, named by its word and titled by its category', () => {
+    const wrapper = header({ statusId: 's-prog', statusCategory: 'OPEN' });
+    expect(wrapper.get('.head__seal.seal--large .seal__kanji').text()).toBe('進');
+    expect(wrapper.get('.head__seal [data-part="status"]').text()).toBe('En progreso');
+    expect(wrapper.get('.head__seal').attributes('title')).toBe('Abierto');
+    expect(wrapper.get('.head__seal [data-part="seal"]').attributes('aria-hidden')).toBe('true');
   });
 
   it('puts the start of the first message in the place of a subject that is not there', () => {

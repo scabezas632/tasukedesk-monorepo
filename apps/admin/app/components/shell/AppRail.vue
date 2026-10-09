@@ -8,7 +8,7 @@ import type { IconName } from '../ui/UiIcon.vue';
 import ProductSwitcher from './ProductSwitcher.vue';
 
 /**
- * The navy rail: the product in use, the views of the queue, then the sections that depend on role. A section appears only with entries whose screens exist.
+ * The indigo rail: the torii mark, the product in use, the views of the queue, then the sections that depend on role. A section appears only with entries whose screens exist.
  * It carries no counts: the API has no count to give, and the rail does not invent one.
  */
 const props = defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation }>();
@@ -27,6 +27,18 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 
 <template>
   <div class="rail">
+    <NuxtLink
+      class="rail__brand"
+      to="/inbox"
+      :aria-label="t('shell.brand')"
+    >
+      <img
+        src="/brand/logo-mark-on-dark.webp"
+        width="144"
+        height="87"
+        alt=""
+      >
+    </NuxtLink>
     <ProductSwitcher
       :products="products"
       :current="productId"
@@ -118,6 +130,21 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   --color-focus: var(--color-focus-on-rail);
 }
 
+.rail__brand {
+  display: inline-flex;
+  align-self: flex-start;
+  min-height: var(--tap);
+  align-items: center;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.rail__brand img {
+  display: block;
+  width: 3rem;
+  height: auto;
+}
+
 .rail__nav {
   display: grid;
   gap: var(--space-5);
@@ -148,12 +175,15 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   background: var(--color-rail-hover);
 }
 
+/* The page you are on: a lighter ground and a coral edge on the leading side. */
 .rail__link[aria-current='page'] {
   font-weight: 700;
   background: var(--color-rail-current);
+  box-shadow: inset 3px 0 0 var(--color-rail-edge-current);
 }
 
 .rail__heading {
+  font-family: var(--font-title);
   padding: 0 var(--space-3);
   margin-bottom: var(--space-1);
   font-size: var(--text-xs);

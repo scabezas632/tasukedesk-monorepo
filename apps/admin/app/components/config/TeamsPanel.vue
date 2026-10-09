@@ -120,6 +120,7 @@ async function addMember(): Promise<void> {
     <UiState
       v-if="rows.length === 0"
       kind="empty"
+      pose="at-work"
       :title="t('config.teams.empty.title')"
       :description="t('config.teams.empty.text')"
     />

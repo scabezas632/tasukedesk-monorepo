@@ -8,6 +8,8 @@ test.describe('signing in through the identity provider', () => {
       await page.goto('/');
       await expect(page).toHaveURL(/\/login$/);
       await expect(page.getByRole('heading', { name: message('auth.login.title') })).toBeVisible();
+      await expect(page.getByRole('img', { name: message('auth.login.hello') }), 'Tasu greets at the login').toBeVisible();
+      await expect(page.getByText(message('auth.login.tagline'))).toBeVisible();
     });
 
     await test.step('the provider identifies the agent and hands the token back', async () => {

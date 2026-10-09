@@ -27,4 +27,13 @@ describe('the state panel', () => {
     expect(wrapper.text()).toContain('Algo salió mal. Inténtalo de nuevo.');
     expect(wrapper.text()).not.toContain('SOMETHING_NEW');
   });
+
+  it('shows Tasu as decoration beside the words of a key moment, and nowhere else', () => {
+    const wrapper = mount(UiState, { props: { kind: 'empty', title: 'Bandeja al día', description: 'Nada por atender.', pose: 'inbox-zero' } });
+    const art = wrapper.get('[data-part="tasu"]');
+    expect(art.attributes('src')).toBe('/brand/tasu-inbox-zero.webp');
+    expect(art.attributes('alt')).toBe('');
+    expect(wrapper.text()).toContain('Bandeja al día');
+    expect(mount(UiState, { props: { kind: 'empty', title: 'Nada' } }).find('[data-part="tasu"]').exists()).toBe(false);
+  });
 });

@@ -171,6 +171,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     <UiState
       v-else-if="products.error.value"
       kind="error"
+      pose="fixing"
       :code="problemCode(products.error.value)"
     >
       <template #actions>
@@ -185,6 +186,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     <UiState
       v-else-if="productId === undefined"
       kind="empty"
+      pose="at-work"
       :title="t('inbox.noProduct.title')"
       :description="t('inbox.noProduct.text')"
     />
@@ -229,6 +231,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       <UiState
         v-else-if="store.state.status === 'error'"
         kind="error"
+        pose="fixing"
         :code="problemCode(store.state.error)"
       >
         <template #actions>
@@ -243,6 +246,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       <UiState
         v-else-if="store.state.items.length === 0 && filtered"
         kind="empty"
+        pose="searching"
         :title="t('inbox.noResults.title')"
         :description="t('inbox.noResults.text')"
       >
@@ -258,6 +262,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       <UiState
         v-else-if="store.state.items.length === 0 && view"
         kind="empty"
+        :pose="view === 'discarded' ? undefined : 'inbox-zero'"
         :title="t(`inbox.empty.${view}.title`)"
         :description="t(`inbox.empty.${view}.text`)"
       />

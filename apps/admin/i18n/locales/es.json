@@ -3,7 +3,11 @@
     "login": {
       "title": "Iniciar sesión",
       "continueWith": "Continuar con {provider}",
-      "noProviders": "No hay ningún proveedor de identidad configurado."
+      "noProviders": "No hay ningún proveedor de identidad configurado.",
+      "tagline": "Ayuda, sin complicaciones",
+      "hello": "Tasu, la mascota de Tasuke Desk, te saluda.",
+      "endedTitle": "Tu sesión terminó",
+      "endedText": "Por seguridad, la sesión se cierra tras un tiempo o cuando un administrador la termina. Vuelve a entrar para seguir trabajando."
     },
     "logout": {
       "action": "Cerrar sesión"
@@ -265,7 +269,8 @@
     },
     "skip": "Saltar al contenido",
     "menu": "Menú",
-    "logoutFailed": "No se pudo cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo."
+    "logoutFailed": "No se pudo cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo.",
+    "brand": "Tasuke Desk, ir a la bandeja"
   },
   "inbox": {
     "row": {
@@ -330,8 +335,8 @@
     },
     "empty": {
       "inbox": {
-        "title": "Nada por atender",
-        "text": "No hay tickets en este producto."
+        "title": "Bandeja al día",
+        "text": "No hay nada por atender en este producto. Buen trabajo."
       },
       "assigned": {
         "title": "No tienes tickets asignados",

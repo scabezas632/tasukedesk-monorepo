@@ -38,6 +38,7 @@ const date = computed(() => (window.value.deadline === undefined ? undefined : f
   background: var(--blocked-bg);
   border: 2px double var(--color-ink);
   border-radius: var(--radius-sm);
+  transform: rotate(-1.5deg);
 }
 
 .stamp__mark {

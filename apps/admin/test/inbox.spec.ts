@@ -97,6 +97,7 @@ test.describe('the inbox', () => {
     await test.step('with nothing left to show it says so and offers to clear the filters', async () => {
       await page.getByLabel(message('inbox.filters.topic'), { exact: true }).selectOption({ label: 'Acceso' });
       await expect(page.getByText(message('inbox.noResults.title'))).toBeVisible();
+      await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-searching.webp');
       await page.locator('.state').getByRole('button', { name: message('inbox.filters.clear') }).click();
       await expect(row(page, low.number)).toBeVisible();
     });
@@ -173,6 +174,9 @@ test.describe('the inbox', () => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await expect(page.getByText(message('inbox.empty.inbox.title'))).toBeVisible();
+    const tasu = page.locator('[data-part="tasu"]');
+    await expect(tasu, 'Tasu celebrates the empty inbox').toHaveAttribute('src', '/brand/tasu-inbox-zero.webp');
+    expect(await tasu.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0), 'the art loads').toBe(true);
   });
 
   test('keeps the discarded tickets in their own view, with the stamp @critical', async ({ page }) => {

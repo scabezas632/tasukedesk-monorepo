@@ -1,0 +1,19 @@
+{
+  "note": "Web-optimized copies of the approved brand rasters in docs/brand/. Nothing here is generated or redrawn: each file is a crop, a resize and a WebP/PNG re-encode of its source.",
+  "tool": "Python 3 with Pillow 12 (LANCZOS resize, WebP quality 84 method 6; Tasu poses de-fringed: alpha under 48 dropped and the matte pulled in by one pixel so no halo shows on a light ground)",
+  "processedOn": "2026-10-08",
+  "files": {
+    "brand/tasu-hello.webp": "docs/brand/tasu-hello.png, cropped to the figure, longest side 560 px",
+    "brand/tasu-inbox-zero.webp": "docs/brand/tasu-inbox-zero.png, cropped, 560 px",
+    "brand/tasu-searching.webp": "docs/brand/tasu-searching.png, cropped, 560 px",
+    "brand/tasu-fixing.webp": "docs/brand/tasu-fixing.png, cropped, 560 px",
+    "brand/tasu-at-work.webp": "docs/brand/tasu-at-work.png, cropped, 560 px",
+    "brand/tasu-resting.webp": "docs/brand/tasu-resting.png, cropped, 560 px",
+    "brand/tasu-avatar.webp": "docs/brand/tasu-avatar.png, cropped, 160 px",
+    "brand/logo-mark-on-dark.webp": "docs/brand/logo-mark-on-dark.png, cropped, 144 px wide",
+    "brand/logo-mark.webp": "docs/brand/logo-mark.png, cropped, 320 px wide",
+    "brand/logo-lockup.webp": "docs/brand/logo-lockup.png, cropped, 960 px wide (light backgrounds only)",
+    "favicon.png": "docs/brand/logo-mark-small.png, cropped and centred on a square, 64 px",
+    "apple-touch-icon.png": "docs/brand/app-icon.png, cropped, 180 px"
+  }
+}

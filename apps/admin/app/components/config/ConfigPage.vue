@@ -74,12 +74,14 @@ const { t } = useI18n();
     <UiState
       v-else-if="state === 'noProduct'"
       kind="empty"
+      pose="at-work"
       :title="t('config.noProduct.title')"
       :description="t('config.noProduct.text')"
     />
     <UiState
       v-else-if="state === 'error'"
       kind="error"
+      pose="fixing"
       :code="code"
     >
       <template #actions>

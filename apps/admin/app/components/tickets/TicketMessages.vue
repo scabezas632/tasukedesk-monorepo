@@ -9,7 +9,7 @@ import InternalNote from './InternalNote.vue';
 
 /**
  * The conversation. What the customer can read (a public message) and what only the team reads (an internal note) are drawn so that they cannot be mistaken for each other: a note
- * has its own warm surface with a hatched edge and says it does not reach the customer; a public message is a plain white one that says it is public.
+ * is a pale amber card pinned by an amber tape that says it does not reach the customer; a public message is a plain white one that says it is public.
  */
 defineProps<{ messages: AgentTicketView['messages']; contactName: string; lookup: Lookup; canSplit: boolean; splitting?: string }>();
 defineEmits<{ split: [messageId: string] }>();
@@ -91,7 +91,7 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 
 /* What the help desk said to the customer is set a little in, so the two voices have their own column. */

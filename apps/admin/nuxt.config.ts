@@ -34,6 +34,14 @@ export default defineNuxtConfig({
     '~/assets/css/base.css',
     '~/assets/css/config.css',
   ],
+  app: {
+    head: {
+      link: [
+        { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ],
+    },
+  },
   devServer: { port: 3001 }, // 3000 is the API's default port
   typescript: { strict: true },
 

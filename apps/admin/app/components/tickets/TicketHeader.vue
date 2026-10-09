@@ -8,9 +8,11 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import DiscardStamp from './DiscardStamp.vue';
 import PriorityTape from './PriorityTape.vue';
+import StatusSeal from './StatusSeal.vue';
 
 /**
- * The top of an open ticket: the triage band as its leading edge, the number, the subject (or the start of the first message when there is none) and who and what it is about.
+ * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
+ * and who and what it is about.
  * The subject can be rewritten by the owner team; it is internal, the customer never sees it.
  */
 const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
@@ -31,13 +33,9 @@ const status = computed(() => props.lookup.status(props.ticket.statusId));
 const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicName(props.ticket.topicId), t('inbox.row.noTopic')));
 const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
 const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
-/** The status and, when it says something more, its category ("Nuevo" in the category "Nuevo" is said once). A status the directory cannot name is a dash, like every other id of the panel. */
-const statusText = computed(() => {
-  const name = cellText(props.ticket.statusId, status.value?.name);
-  if (status.value === undefined) return name;
-  const category = t(`tickets.category.${props.ticket.statusCategory}`);
-  return name === category ? name : `${name} · ${category}`;
-});
+/** The name of the status; one the directory cannot name is a dash, like every other id of the panel. The category is the seal's title. */
+const statusName = computed(() => cellText(props.ticket.statusId, status.value?.name));
+const categoryText = computed(() => t(`tickets.category.${props.ticket.statusCategory}`));
 
 async function edit(): Promise<void> {
   draft.value = props.ticket.subject ?? '';
@@ -73,22 +71,18 @@ defineExpose({ settle });
 
 <template>
   <header class="head">
-    <PriorityTape
-      class="head__band"
-      :priority="ticket.priority"
-      :last-message-at="ticket.lastMessageAt"
-      :now="now"
-    />
     <div class="head__main">
       <p class="head__line">
         <span
           class="head__number"
           data-part="number"
         >{{ ticket.number }}</span>
-        <span
-          class="head__status"
-          data-part="status"
-        >{{ statusText }}</span>
+        <PriorityTape
+          class="head__tape"
+          :priority="ticket.priority"
+          :last-message-at="ticket.lastMessageAt"
+          :now="now"
+        />
       </p>
       <form
         v-if="editing"
@@ -201,48 +195,61 @@ defineExpose({ settle });
         </div>
       </dl>
     </div>
+    <StatusSeal
+      class="head__seal"
+      :category="ticket.statusCategory"
+      :name="statusName"
+      :title="categoryText"
+      size="large"
+      word="below"
+    />
   </header>
 </template>
 
 <style scoped>
 .head {
   display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-inline-end: var(--space-4);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
 }
 
-.head__band {
+.head__seal {
   flex: none;
-  align-self: stretch;
-  min-height: 6rem;
+  margin-block-start: var(--space-3);
+  max-width: 6.5rem;
 }
 
 .head__main {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
   flex: 1;
 }
 
 .head__line {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-1) var(--space-3);
 }
 
 .head__number {
-  font-weight: 700;
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.1;
 }
 
-.head__status {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+.head__tape {
+  --tape-size: 0.8125rem;
 }
 
 .head__title {
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   overflow-wrap: anywhere;
 }
 

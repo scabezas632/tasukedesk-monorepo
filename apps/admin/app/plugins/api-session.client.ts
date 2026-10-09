@@ -6,5 +6,10 @@ import { installApiSession } from '../utils/api-session';
  * plain `useFetch` showed a generic error forever when the session ended). Client only: the panel is a SPA, and the session ends in the browser.
  */
 export default defineNuxtPlugin((nuxtApp) => {
-  installApiSession(globalThis, navigateTo, () => void nuxtApp.runWithContext(forgetAgentData));
+  installApiSession(globalThis, navigateTo, () =>
+  void nuxtApp.runWithContext(() => {
+    forgetAgentData();
+    useState('session-ended', () => false).value = true; // the login page then says the session ended (and Tasu rests) instead of greeting a stranger
+  }),
+);
 });

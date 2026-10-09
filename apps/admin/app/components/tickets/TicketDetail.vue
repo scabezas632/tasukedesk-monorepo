@@ -190,6 +190,7 @@ const onTouchEnd = (event: TouchEvent): void => {
     <UiState
       v-else-if="store.state.status === 'error'"
       kind="error"
+      :pose="problemCode(store.state.error) === 'TICKET_NOT_FOUND' ? 'searching' : 'fixing'"
       :code="problemCode(store.state.error)"
     >
       <template #actions>
@@ -327,10 +328,14 @@ const onTouchEnd = (event: TouchEvent): void => {
   font-size: var(--text-sm);
 }
 
+/* The conversation lies on graph paper, the cards on it are white and amber. */
 .detail__body {
   display: grid;
+  flex: 1;
+  align-content: start;
   gap: var(--space-4);
   padding: var(--space-4);
+  background: var(--paper-grid);
 }
 
 .detail :deep(.state) {

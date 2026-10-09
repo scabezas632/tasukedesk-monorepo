@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import UiTasu from '../components/ui/UiTasu.vue';
+
 definePageMeta({ layout: false });
 
 const { t, te } = useI18n();
 onMounted(forgetAgentData); // whoever signs in next must not find the tickets of the one before
 const route = useRoute();
 const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
+
+/** Set by the handler of the API's answers when a session ended behind the panel (a 401): the page says so, and Tasu rests instead of waving. Read once: the next visit greets again. */
+const endedState = useState('session-ended', () => false);
+const ended = endedState.value;
+onMounted(() => (endedState.value = false));
 
 /** The reason a login failed, as a code the BFF put in the query; only codes with copy are shown, anything else reads as unknown. */
 const failure = computed(() => {
@@ -17,18 +24,149 @@ const failure = computed(() => {
 </script>
 
 <template>
-  <main>
-    <h1>{{ t('auth.login.title') }}</h1>
-    <p v-if="failure" role="alert" data-testid="login-error">
-      {{ t(`errors.${failure.key}`) }}
-      <template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-    </p>
-    <p v-if="status === 'success' && providers?.length === 0">{{ t('auth.login.noProviders') }}</p>
-    <ul v-else>
-      <li v-for="provider in providers" :key="provider.name">
-        <!-- A full navigation on purpose: the BFF answers with a redirect to the identity provider. -->
-        <a :href="`/api/auth/login/${encodeURIComponent(provider.name)}`">{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
-      </li>
-    </ul>
+  <main class="login paper">
+    <div class="login__card">
+      <img
+        class="login__lockup"
+        src="/brand/logo-lockup.webp"
+        width="960"
+        height="187"
+        alt="Tasuke Desk"
+      >
+      <p class="login__tagline">
+        {{ t('auth.login.tagline') }}
+      </p>
+      <div class="login__body">
+        <div class="login__text">
+          <h1>{{ t('auth.login.title') }}</h1>
+          <p
+            v-if="ended"
+            class="login__ended"
+            data-part="ended"
+          >
+            <strong>{{ t('auth.login.endedTitle') }}</strong>
+            {{ t('auth.login.endedText') }}
+          </p>
+          <p
+            v-if="failure"
+            class="login__error"
+            role="alert"
+            data-testid="login-error"
+          >
+            {{ t(`errors.${failure.key}`) }}
+            <template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+          </p>
+          <p v-if="status === 'success' && providers?.length === 0">{{ t('auth.login.noProviders') }}</p>
+          <ul
+            v-else
+            class="login__providers"
+          >
+            <li
+              v-for="provider in providers"
+              :key="provider.name"
+            >
+              <!-- A full navigation on purpose: the BFF answers with a redirect to the identity provider. -->
+              <a
+                class="login__provider"
+                :href="`/api/auth/login/${encodeURIComponent(provider.name)}`"
+              >{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
+            </li>
+          </ul>
+        </div>
+        <UiTasu
+          :pose="ended ? 'resting' : 'hello'"
+          :alt="ended ? t('auth.login.endedTitle') : t('auth.login.hello')"
+          height="11rem"
+        />
+      </div>
+    </div>
   </main>
 </template>
+
+<style scoped>
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-4);
+}
+
+.login__card {
+  display: grid;
+  gap: var(--space-2);
+  width: min(100%, 38rem);
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.login__lockup {
+  width: min(100%, 18rem);
+  height: auto;
+}
+
+.login__tagline {
+  font-family: var(--font-planner);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.login__body {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.login__text {
+  display: grid;
+  flex: 1 1 15rem;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.login__ended,
+.login__error {
+  padding: var(--space-2) var(--space-3);
+  background: var(--blocked-bg) var(--hatch);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.login__ended strong {
+  display: block;
+}
+
+.login__error {
+  font-weight: 600;
+}
+
+.login__providers {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.login__provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 700;
+  color: var(--color-action-ink);
+  text-decoration: none;
+  background: var(--color-action);
+  border-radius: var(--radius-md);
+}
+
+.login__provider:hover {
+  background: var(--color-action-hover);
+}
+</style>
