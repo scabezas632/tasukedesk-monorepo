@@ -1,382 +1,412 @@
 ---
 name: Tasuke Desk admin panel
-description: The agent workspace of Tasuke Desk, built as a triage desk where priority and waiting time are read before anything else.
+description: The help desk's working planner. Washi tape for priority, hanko seals for status, on graph paper.
 colors:
   rail: "#1e3a8a"
   rail-ink: "#ffffff"
   rail-muted: "#c7d2fe"
-  rail-hover: "rgb(255 255 255 / 0.12)"
-  rail-current: "rgb(255 255 255 / 0.2)"
-  rail-divider: "rgb(255 255 255 / 0.25)"
-  rail-edge: "rgb(255 255 255 / 0.35)"
-  focus-on-rail: "#ffffff"
-  ground: "#edf1f7"
-  surface: "#ffffff"
-  surface-sunken: "#f5f7fb"
-  selected: "#e6edf9"
-  scrim: "rgb(17 24 39 / 0.5)"
-  line: "#d5dce8"
-  line-strong: "#76839a"
-  ink: "#111827"
-  ink-muted: "#4b5563"
+  rail-edge-current: "#ff7d61"
   action: "#1e3a8a"
   action-hover: "#172e6e"
   action-ink: "#ffffff"
   focus: "#1e3a8a"
-  triage-urgent: "#d92d20"
-  triage-urgent-ink: "#ffffff"
-  triage-high: "#ff7d61"
-  triage-high-ink: "#111827"
-  triage-normal: "#fbbf24"
-  triage-normal-ink: "#111827"
-  triage-low: "#3b82f6"
-  triage-low-ink: "#111827"
-  note-bg: "#efeae3"
-  note-line: "#7a6e60"
-  note-ink: "#111827"
-  note-text: "#3f362c"
-  hatch-ink: "rgb(17 24 39 / 0.16)"
+  ground: "#fbfbfd"
+  paper-line: "#eef0f5"
+  surface: "#ffffff"
+  surface-sunken: "#f4f5f9"
+  selected: "#e8eefb"
+  line: "#e5e7eb"
+  line-strong: "#76839a"
+  ink: "#111827"
+  ink-muted: "#4b5563"
   blocked-bg: "#f3f4f6"
+  scrim: "rgb(17 24 39 / 0.5)"
+  triage-urgent: "#c8391f"
+  triage-urgent-ink: "#ffffff"
+  triage-high: "#ffd1c6"
+  triage-high-ink: "#7a1d0a"
+  triage-normal: "#fde68a"
+  triage-normal-ink: "#5a3a00"
+  triage-low: "#c7ddfd"
+  triage-low-ink: "#1e3a8a"
+  seal-new: "#1d4fd8"
+  seal-open: "#1e3a8a"
+  seal-waiting: "#8a5a00"
+  seal-hold: "#5b6472"
+  seal-solved: "#bf3a2d"
+  seal-closed: "#4a557a"
+  note-bg: "#fff4cf"
+  note-line: "#d9a514"
+  note-text: "#4a3b12"
+  note-tape: "#fbbf24"
 typography:
   headline:
-    fontFamily: "'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 600
+    fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 800
     lineHeight: 1.25
+  ticket-number:
+    fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 800
+    lineHeight: 1.1
   title:
-    fontFamily: "'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
     fontSize: "1.0625rem"
-    fontWeight: 600
+    fontWeight: 800
+    lineHeight: 1.25
+  state-title:
+    fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 800
     lineHeight: 1.25
   body:
-    fontFamily: "'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.5
     fontFeature: "tnum"
   label:
-    fontFamily: "'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif"
     fontSize: "0.8125rem"
     fontWeight: 600
     lineHeight: 1.5
   label-caps:
-    fontFamily: "'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 700
     letterSpacing: "0.04em"
-  band-code:
-    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 700
-    lineHeight: 1.05
-    letterSpacing: "0.04em"
+  tape-code:
+    fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 800
+    lineHeight: 1.2
+    letterSpacing: "0.02em"
     fontFeature: "tnum, lnum"
-  band-wait:
-    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
-    fontSize: "0.9375rem"
-    fontWeight: 500
-    lineHeight: 1.05
-    letterSpacing: "0.04em"
-    fontFeature: "tnum, lnum"
+  planner-date:
+    fontFamily: "'Klee One', 'Zen Kaku Gothic New', serif"
+    fontSize: "1.0625rem"
+    fontWeight: 600
+  seal-kanji:
+    fontFamily: "'Klee One', 'Zen Kaku Gothic New', serif"
+    fontWeight: 600
+    lineHeight: 1
 rounded:
-  sm: "4px"
-  md: "6px"
+  sm: "6px"
+  md: "10px"
+  seal: "50%"
 spacing:
-  space-1: "4px"
-  space-2: "8px"
-  space-3: "12px"
-  space-4: "16px"
-  space-5: "24px"
-  space-6: "32px"
-  space-7: "48px"
+  "1": "0.25rem"
+  "2": "0.5rem"
+  "3": "0.75rem"
+  "4": "1rem"
+  "5": "1.5rem"
+  "6": "2rem"
+  "7": "3rem"
 components:
   button-action:
     backgroundColor: "{colors.action}"
     textColor: "{colors.action-ink}"
-    typography: "{typography.body}"
     rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "44px"
+    padding: "0.5rem 1rem"
+    height: "2.75rem"
   button-action-hover:
     backgroundColor: "{colors.action-hover}"
+    textColor: "{colors.action-ink}"
   button-secondary:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.action}"
     rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "44px"
+    padding: "0.5rem 1rem"
+    height: "2.75rem"
   button-secondary-hover:
     backgroundColor: "{colors.surface-sunken}"
   button-quiet:
     textColor: "{colors.action}"
     rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "44px"
-  button-link:
-    textColor: "{colors.action}"
-    padding: "8px 0"
-    height: "44px"
+    padding: "0.5rem 1rem"
+    height: "2.75rem"
   button-icon:
     textColor: "{colors.ink-muted}"
     rounded: "{rounded.md}"
-    width: "44px"
-    height: "44px"
-  button-rail:
-    textColor: "{colors.rail-ink}"
-    rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "44px"
-  button-rail-hover:
-    backgroundColor: "{colors.rail-hover}"
+    width: "2.75rem"
+    height: "2.75rem"
   button-blocked:
     backgroundColor: "{colors.blocked-bg}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
+    padding: "0.5rem 1rem"
   input:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
-    padding: "8px 12px"
-    height: "44px"
-  select-compact:
+    padding: "0.5rem 0.75rem"
+    height: "2.75rem"
+  select:
     backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
-    padding: "0 8px"
-    height: "34px"
+    rounded: "{rounded.sm}"
+    padding: "0 1.75rem 0 0.5rem"
+    height: "2.25rem"
   chip:
     backgroundColor: "{colors.surface-sunken}"
     textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
-    padding: "0 8px"
-    height: "28px"
-  tab-selected:
-    textColor: "{colors.action}"
-    height: "44px"
-    padding: "8px 16px"
-  dialog:
+    padding: "0 0 0 0.5rem"
+    height: "1.75rem"
+  rail-item:
+    textColor: "{colors.rail-ink}"
+    rounded: "{rounded.md}"
+    padding: "0.5rem 0.75rem"
+    height: "2.75rem"
+  inbox-row:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.md}"
-    width: "min(32rem, calc(100vw - 2rem))"
-  toast:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.action-ink}"
-    rounded: "{rounded.md}"
-  band-urgent:
+    textColor: "{colors.ink}"
+    height: "2.75rem"
+  inbox-row-selected:
+    backgroundColor: "{colors.selected}"
+  tape-urgent:
     backgroundColor: "{colors.triage-urgent}"
     textColor: "{colors.triage-urgent-ink}"
-    width: "64px"
-  band-high:
+    typography: "{typography.tape-code}"
+    padding: "0.25rem 0.75rem"
+  tape-high:
     backgroundColor: "{colors.triage-high}"
     textColor: "{colors.triage-high-ink}"
-    width: "64px"
-  band-normal:
+    typography: "{typography.tape-code}"
+  tape-normal:
     backgroundColor: "{colors.triage-normal}"
     textColor: "{colors.triage-normal-ink}"
-    width: "64px"
-  band-low:
+    typography: "{typography.tape-code}"
+  tape-low:
     backgroundColor: "{colors.triage-low}"
     textColor: "{colors.triage-low-ink}"
-    width: "64px"
+    typography: "{typography.tape-code}"
+  seal-row:
+    textColor: "{colors.seal-open}"
+    rounded: "{rounded.seal}"
+    size: "1.75rem"
+  seal-large:
+    textColor: "{colors.seal-open}"
+    rounded: "{rounded.seal}"
+    size: "4.5rem"
+  seal-solved:
+    textColor: "{colors.seal-solved}"
+    rounded: "{rounded.seal}"
   internal-note:
     backgroundColor: "{colors.note-bg}"
-    textColor: "{colors.note-ink}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
+    padding: "1rem 1rem 0.75rem"
   discard-stamp:
     backgroundColor: "{colors.blocked-bg}"
     textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
-  inbox-row-selected:
-    backgroundColor: "{colors.selected}"
+    padding: "0.25rem 0.75rem"
 ---
 
 # Design System: Tasuke Desk admin panel
 
-Recorded from the shipped build (main at `2244492`, finish review verdict "ship"). The normative source of every value is `app/assets/css/tokens.css`; this file describes it and must follow it, never the reverse.
-
 ## Overview
 
-**Creative North Star: "Mesa de triage"**
+**Creative North Star: "Agenda y sellos hanko"**
 
-The panel reads like an emergency triage desk (wristband, referral slip, waiting board), in Operate mode (direction seed `ecdf1777`). Every ticket wears its priority and waiting time as a band at its leading edge, so urgency is scanned before anything is read. It refuses the category default of a grey list with pastel status pills, where priority is one more column.
+The panel is the team's working planner. The work area is a page of faint 20 px graph paper. Every ticket carries its priority as a strip of flat washi tape at its leading edge and its status as a small round hanko seal, so an agent reads urgency and state before opening anything. Closing work means stamping it. The look sits between two things it rejects: the grey list with pastel status pills, and the cold control-room board.
 
-The world is a committed navy rail as the shell, a cool tinted ground, white work surfaces and graphite ink. Saturated color is rationed: the four-step triage scale exists only for priority, and navy outside the rail means "this can be pressed". Density is that of an all-day work tool: tables with 8 px / 12 px cell padding, a 15 px body, and no decorative motion. Private content and refusals are told apart by pattern and words, never by color alone. Triage is a grammar here, not a hospital costume: no medical iconography.
+The shell is a committed indigo rail with white work surfaces, slate ink and graph paper. Colour stays in its own containers: brand colour appears in the rail, the tapes, the seals, the pinned notes and the Tasu moments, while the work ground stays neutral. Density suits an all-day tool: 44 px one-line rows, a 15 px body, and type in place of boxes for hierarchy. The Japanese touches are materials that do a job (tape, seal, planner date, kanji on the stamp), not decoration. There is no Fuji, no sakura and no torii pattern. The torii appears only as the logo mark.
+
+Private content, refusals and differences are told apart by pattern and words, never by colour alone. Motion has one signature, the hanko re-stamp. Everything else is short opacity/translate for panes and toasts.
 
 **Key Characteristics:**
-- A 64 px triage band (code + wait) at the leading edge of every inbox row and of the ticket header; the only saturated color in a row.
-- A 208 px navy rail on desktop; a navy top bar with a drawer below 64rem.
-- Flat white surfaces on a cool ground, divided by 1 px lines; one shadow, only for what floats.
-- A hatch plus words for every refused, blocked, absent or erroneous state.
-- Public Sans for the interface; Barlow Condensed caps with tabular figures only for band codes, times and the discard stamp.
+- A 200 px indigo rail (torii mark, product switcher, views, role sections). The current page has a coral inset edge. Below 64rem the rail becomes an indigo top bar with a drawer.
+- Graph paper (`#eef0f5` lines every 1.25rem on `#fbfbfd`) under the work area. Rows, cards and panes on it are white.
+- Washi tape with zig-zag cut ends, used only for priority. A round hanko with a kanji, used only for status.
+- Three faces with fixed territories: M PLUS Rounded 1c heavy for titles, Zen Kaku Gothic New for the interface, Klee One for the date line and seal kanji only.
+- Hatch plus a sentence for every refused, blocked, absent or failed state.
 
 ## Colors
 
-A cool, near-neutral field carrying one committed navy and a priority-only scale of four saturated steps.
+Indigo shell and action, a neutral cool page, and four reserved colour families: tape, seal, note and the hanko red.
 
 ### Primary
-- **Rail Navy / Action Navy** (#1e3a8a): the shell (`rail`) and, as `action`, the fill or ink of everything pressable: the main button, secondary and quiet button text and borders, links, the selected tab, the selected row's outline, the focus ring, `accent-color`, the caret and text selection. Hover deepens to **Pressed Navy** (#172e6e).
+- **Planner Indigo** (rail / action): the rail and top bar ground, and the only colour of things that can be pressed (action fill, secondary edge and text, quiet and link text, links, `accent-color`, `::selection`). It is also the focus ring off the rail.
+- **Pressed Indigo** (action-hover): the hover of the action fill.
+- **Rail Lavender** (rail-muted): the role section headings on the rail (7.6:1).
+- **Coral Edge** (rail-edge-current): the 3 px inset leading edge of the current rail item. It is the only coral in the shell.
 
-### Secondary (triage scale, priority only)
-- **Urgent Red** (#d92d20, white ink, 4.83:1): URG band.
-- **Coral** (#ff7d61, graphite ink): ALTA band.
-- **Amber** (#fbbf24, graphite ink): NORM band.
-- **Signal Blue** (#3b82f6, graphite ink): BAJA band.
+### Secondary: the priority tape ramp (priority only)
+One scale from solid to light. Alpha is 0.92, so the grid shows through. The ink stays ≥4.5:1 composited over white, ground, selected and sunken.
+- **URG Vermilion Tape** (triage-urgent, white ink): solid, 4.6:1.
+- **ALTA Light Coral Tape** (triage-high, ink triage-high-ink): 7.7:1.
+- **NORM Light Amber Tape** (triage-normal, ink triage-normal-ink): 8.3:1.
+- **BAJA Light Blue Tape** (triage-low, indigo ink): 7.6:1.
 
-### Tertiary (internal notes)
-- **Warm Note Grey** (#efeae3) with **Note Line** (#7a6e60) for its dashed border and hatched edge, **Note Text** (#3f362c, 8.6:1) for author and time. A warm neutral on purpose: it differs from public messages by tone, pattern and the label "does not reach the customer", and is never a triage color.
+### Tertiary: the status seals (status only)
+One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the kanji and the word beside the seal share that ink. Each ink is ≥3:1 on white as a graphic, and every seal word is ≥4.5:1 on surface, ground, selected and sunken (`app/components/design/__tests__/contrast.spec.ts` enforces this).
+- **New Blue** (seal-new) 新 · **In-progress Indigo** (seal-open) 進 · **Waiting Umber** (seal-waiting) 待 · **On-hold Slate** (seal-hold) 止 · **Closed Grey-Indigo** (seal-closed) 閉.
+- **Hanko Red** (seal-solved) 済: the red of the stamp. It is used for the solved seal and nothing else.
+
+### Note amber (internal notes only)
+- **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
 
 ### Neutral
-- **Cool Ground** (#edf1f7): the page behind the work surfaces.
-- **Surface White** (#ffffff): tables, detail pane, dialogs, inputs.
-- **Sunken** (#f5f7fb): hover of rows and quiet controls, table headers, the open toggletip.
-- **Selected** (#e6edf9): the selected inbox row, together with a 2 px inset action-navy outline.
-- **Line** (#d5dce8): dividers and surface borders. **Line Strong** (#76839a, 3.9:1 on white): the edge of every control.
-- **Graphite Ink** (#111827) and **Muted Ink** (#4b5563, 7.6:1 on white): text. Graphite is also the toast surface.
-- **Blocked** (#f3f4f6) under the **hatch** (`--hatch`: 135° lines of `hatch-ink` every 6 px): blocked, refused and error states.
-- **Scrim** (graphite at 50%): behind dialogs and the drawer.
-- **Rail inks**: white text, **Rail Muted** (#c7d2fe, 7.6:1 on the rail) for secondary text; white overlays at 12% (hover), 20% (current page), 25% (divider), 35% (control edge); a white focus ring on the rail, where the navy ring would vanish.
+- **Graph Paper** (ground + paper-line): the page under the work area (`.paper`, `--paper-grid`).
+- **Surface White** (surface): rows, cards, panes, dialogs, controls.
+- **Sunken** (surface-sunken): table heads, chips, quiet hovers.
+- **Selected Wash** (selected): the open ticket's row. It is a wash and nothing else.
+- **Brand Gray Line** (line): rules between rows and cards. **Control Edge** (line-strong): the 1 px edge of inputs, selects and blocked states (3.9:1).
+- **Slate Ink** (ink) for text. **Muted Ink** (ink-muted) for secondary text (7.6:1 on white).
+- **Blocked** (blocked-bg) under the hatch. **Scrim** (scrim) behind dialogs and the drawer.
 
 ### Named Rules
-**The Triage-Only Rule.** The four triage colors mark priority and nothing else: never a button, a status, a chart series or an ornament. They appear only in the triage band.
+**The Tape-Is-Priority Rule.** The zig-zag washi tape and the four `--triage-*` colours mark priority and nothing else. They are never a button, a status, a tag or an ornament. Coral elsewhere never takes tape form.
 
-**The Pressable Navy Rule.** Outside the rail, navy means "press me". Nothing non-interactive is drawn in action navy.
+**The Seal-Is-Status Rule.** A status is shown as a hanko seal in its category's ink. A seal never stands for anything else, and a status is never a pastel pill.
 
-**The One Palette Rule.** A color is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or color function in a component `<style>` or stylesheet under `app/` other than tokens.css. A new color is a new token, not a literal.
+**The Hanko Red Rule.** `seal-solved` appears only in the solved seal (済) and its word.
+
+**The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo.
+
+**The One Palette Rule.** Every colour is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or colour function elsewhere under `app/`. A new colour needs a new token, not a literal.
 
 ## Typography
 
-**UI Font:** Public Sans (fallback system-ui, -apple-system, Segoe UI, sans-serif), weights 400 / 600 / 700, self-hosted via @fontsource (latin subset).
-**Band Font:** Barlow Condensed (fallback Arial Narrow, sans-serif), weights 500 / 700, self-hosted via @fontsource.
+**Title Font:** M PLUS Rounded 1c 700/800 (fallback Zen Kaku Gothic New, system-ui)
+**Interface Font:** Zen Kaku Gothic New 400/500/700 (fallback system-ui, Segoe UI)
+**Planner Font:** Klee One 600, subset to Latin plus the six seal kanji 新 進 待 止 済 閉 (`fonts.css`; the 2 MB full face is never loaded)
 
-**Character:** a sober, legible government-grade sans for reading all day, against a condensed, wristband-like face that is only ever a code or a time.
+**Character:** The rounded heavy titles carry the brand's warmth and the hierarchy. The gothic interface face keeps the dense work legible. Klee One's handwritten stroke is used for the two places a person would write by hand in a planner: the date and the stamp.
 
 ### Hierarchy
-- **Headline** (600, 1.25rem / 20 px, 1.25): page titles (`h1`), balanced wrapping.
-- **Title** (600, 1.0625rem / 17 px, 1.25): section and dialog titles (`h2`), state titles.
-- **Body** (400, 0.9375rem / 15 px, 1.5): everything else; tabular figures on the whole body. Message and note bodies cap at 70ch.
-- **Label** (600, 0.8125rem / 13 px): field labels, hints, chips, toggletip text, compact selects.
-- **Label caps** (700, 0.75rem / 12 px, 0.04em, uppercase): functional term labels only: table headers, `dt` facts in the ticket header and identity panel, rail section headings, message visibility and the note's notice.
-- **Band code** (Barlow Condensed 700, 1.25rem, uppercase, 0.04em, tabular lining figures) and **band wait** (500, 0.9375rem).
-- **Stamp mark** (Barlow Condensed 700, 1.0625rem, uppercase, 0.08em): the word on the discard stamp.
+- **Headline** (800, 1.5rem, 1.25): page titles (h1, "Bandeja") and the ticket number in the header (line-height 1.1).
+- **Planner date** (Klee One 600, 1.0625rem): the date line on the page head's baseline. First letter capitalised.
+- **State title** (800, 1.25rem): the title of an empty, error or stage state.
+- **Title** (800, 1.0625rem): section, dialog and h2 titles. h1–h3 use `text-wrap: balance`.
+- **Body** (400, 0.9375rem, 1.5): all running text, tabular figures app-wide. Message and note bodies are capped at 70ch.
+- **Label** (600, 0.8125rem): field labels, the seal word, chips, compact selects.
+- **Label caps** (700, 0.75rem, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, `dt` facts in the ticket header, and the PÚBLICO visibility tag.
+- **Tape code** (M PLUS 800, 0.75rem; the wait in 700 at 0.85 opacity): URG / ALTA / NORM / BAJA plus the wait, with tabular lining figures. It is 0.8125rem in the ticket header.
 
 ### Named Rules
-**The Band Face Rule.** Barlow Condensed is for the band and the discard stamp only. Headings and body stay in Public Sans.
+**The Three Territories Rule.** M PLUS Rounded 1c is for titles, ticket numbers, tape codes, label caps and the discard mark. Zen Kaku Gothic New is for everything else. Klee One is for the planner date line and the seal kanji, nowhere else.
 
 ## Layout
 
-A 4 px rhythm (`space-1` 4 px to `space-7` 48 px). Fixed layout widths: the rail 13rem (208 px), the detail pane 28.75rem (460 px), the band 4rem (64 px), the tap target `--tap` 2.75rem (44 px).
-
-- **≥ 80rem (1280 px):** rail, inbox table, and the detail pane beside it (sticky, 1 px line on its leading edge).
-- **< 80rem:** an open ticket replaces the list, with "Volver a la bandeja" and previous / next.
-- **< 64rem (1024 px):** the rail becomes a navy top bar with a drawer over a scrim.
-- **< 48rem (768 px):** configuration tables (`.cfg-table`) reflow into labelled blocks, each cell prefixed by its column name in label caps; table actions align to the start; filter controls take the full row.
-- **≥ 48rem:** quiet actions inside dense configuration tables shrink to 32 px high (still above the 24 px floor).
-
-The inbox row puts status under the ticket number and topic under the contact (see Adaptations). Configuration tables use `table-layout: fixed` so columns keep their place across a screen. The shipped build is verified at 390 px (phone screenshots) and 320 px (`inbox-320`, `detail-320`), where content reflows without horizontal scrolling of the page; a wide table scrolls inside its own container.
-
-Motion: `--ease` cubic-bezier(0.22, 1, 0.36, 1); 150 ms (`motion-quick`) for button background and the band's in-place repaint when priority changes; 180 ms (`motion-pane`) for pane and toast opacity / 8 px translate. Nothing animates for attention. `prefers-reduced-motion: reduce` removes all transitions and animations globally.
+- **Shell:** a grid of `--rail-width` (12.5rem) plus the work area. At ≤63.99rem the rail becomes a sticky 3.5rem indigo top bar with a menu button and a drawer that slides on `--motion-pane`.
+- **Inbox + detail:** at ≥80rem the detail pane (`--detail-width`, 28.75rem) sits beside the list. Below that, the detail replaces the list (phone: list full screen, then detail full screen with back, `j`/`k` and swipe to next).
+- **Rows:** `--row-height` 2.75rem one-line rows in a fixed-layout table. Columns are tape (`--band-width` 5rem), ticket (number + subject, then the excerpt muted; the column that gives way with an ellipsis), Cliente ("Company · contact", 15rem), Estado (seal + word, 12rem) and Asignado (7rem).
+- **Container queries drop columns, not breakpoints.** The page's `queue` container decides. At ≤62rem the client narrows to 10rem, the seal to 10.5rem, and the muted contact goes. At ≤40rem the client column goes. At ≤30rem the assignee goes. Order is always contact → company → assignee. The filter bar is its own container: at ≤44rem the search takes the row.
+- **Phone (≤47.99rem):** each ticket is a three-line block (tape | seal; number + subject clamped to two lines; company · contact | assignee). The table head is kept for assistive technology only. Configuration tables reflow into labelled blocks.
+- **Verified widths:** 390 px and 320 px (reflow without horizontal scroll).
+- **Spacing:** a 4 px rhythm (`--space-1`…`--space-7`: 4, 8, 12, 16, 24, 32, 48 px). Cells use 8/12 px padding. Targets use `--tap` 2.75rem. Compact controls use `--control-height` 2.25rem.
 
 ## Elevation & Depth
 
-Flat by default. Depth comes from tonal layers (ground, white surface, sunken) and 1 px lines; rows and cards carry no shadow.
+The world is flat paper. Depth comes from tonal layers (graph-paper ground → white surface → sunken head) and 1 px lines. Exactly one shadow exists, and it is only for layers that float above the page.
 
 ### Shadow Vocabulary
-- **Pop** (`box-shadow: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)`): only for layers above the page: the dialog, the floating menu panel, the product switcher, toasts.
+- **Pop** (`box-shadow: 0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)`): dialog, menu, product switcher, toasts, the login card.
+
+Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surface, inset 0 0 0 3px seal`) and the rail's current-item edge (`inset 3px 0 0 coral`).
 
 ### Named Rules
-**The Pop-Only Rule.** One shadow exists, and only what floats over the page wears it. Selection is an inset outline, not a lift.
+**The Pop-Only Rule.** Rows, cards and panes on the page carry no shadow. A selected row is a wash. Keyboard focus is the ring. Neither is a lift.
 
 ## Shapes
 
-Two radii: 4 px (`sm`) for small things (chips, tags, the note, the stamp, chip actions) and 6 px (`md`) for controls and containers (buttons, fields, dialogs, tables, menus, toasts, error states). The triage band is square: it is an edge, not a pill. Borders carry meaning: solid 1 px is structure; **dashed** means a refusal or private content (blocked buttons, error states, the conflict panel, the internal note); **double 2 px** is the discard stamp. Patterned edges mark difference without color: the note's hatched 12 px leading strip, and the 6 px striped leading edge of a changed row in the workflow grid.
+Gently rounded controls (10px `--radius-md`) for buttons, inputs, dialogs, rail items and state cards. Tighter corners (6px `--radius-sm`) for selects, chips, notes, the discard stamp and small refusals. Two silhouettes break the rectangle, and each is reserved for one job. The tape has zig-zag cut ends (two 5 px teeth per end, `clip-path`). The seal is a perfect circle tilted −5° (row) or −7° (large). Hand-placed materials sit slightly crooked: the note's pin tape at −2° and the discard stamp at −1.5°. Refusals use a 135° hatch (`--hatch`, 1 px of 16 % ink every 6 px) with a dashed edge.
 
 ## Components
 
-Every component below lives in `app/components/ui/` (or the named domain folder) and has a section in the dev-only catalog at `/_design`.
-
 ### Buttons (`UiButton`)
-- **Shape:** gently rounded (6 px), min height 44 px, padding 8 px 16 px, weight 600, label and optional reason stacked.
-- **action** (default): navy fill, white text; hover Pressed Navy. The one look for the main move of a view.
-- **secondary:** white with navy border and text; hover sunken. Workflow transitions ("En progreso") and parallel moves.
-- **quiet:** transparent, navy text. Low-emphasis moves; the default look of a `UiMenu` trigger.
-- **link:** no inline padding, underlined at 0.2em offset, 2 px underline on hover; at least 24 px wide (WCAG 2.5.8). A move that sits in running text or facts ("Cambiar empresa").
-- **icon:** 44 × 44, muted ink, darkens with sunken background on hover; must have an `aria-label`.
-- **rail:** full-width, white on navy, left-aligned, 12% white hover; the rail's own focus ring.
-- **blocked** (modifier): a move the API refused with a reason: hatch over Blocked, dashed Line Strong border, `aria-disabled`, the reason printed under the label in 12 px. Not pressable.
-- **disabled / busy:** 60% opacity; busy sets `aria-busy` and the progress cursor.
+- **Shape:** 10px radius, min-height 44 px, 8/16 px padding, weight 600. Background transitions over `--motion-quick` 150 ms.
+- **action:** indigo fill, white text. Use it for the one main move of a view.
+- **secondary:** white with indigo edge and text. Use it for parallel moves such as workflow transitions ("Mover a"). Hover is sunken.
+- **quiet:** transparent with indigo text, for low-weight moves ("Descartar…", "Actualizar").
+- **link:** underlined indigo text, ≥24 px wide, for inline navigation-like actions.
+- **icon:** a 44 px square in muted ink. It needs an accessible name.
+- **rail:** full-width, white on the rail.
+- **blocked:** a move the API refused. It has the hatch over blocked-bg, a dashed control edge, and the reason as a sentence under the label. It is not pressable. Disabled is 0.6 opacity. Busy is `aria-busy`.
+
+### Inputs / Fields (`UiInput`, `UiSelect`, `UiCheckbox`, `UiFieldHelp`)
+- **Input:** label above (0.8125rem, 600), white, 1 px control edge, 10px radius, 44 px min-height. Hint in muted ink.
+- **Error:** a 2 px edge, the hatch behind the text, and a 600-weight sentence. Never colour alone.
+- **Select:** always a native `<select>` with `appearance: none`. It uses the icon set's chevron drawn as `--chevron-down` (`--chevron-down-on-rail` on the rail), 2.25rem high, 6px radius, and `field-sizing: content`.
+- **Help:** `UiFieldHelp` is a click/keyboard toggletip beside the label. It never opens on hover.
 
 ### Chips (`UiChip`)
-- **Style:** a list item (inside a `<ul>`), sunken fill, 1 px Line border, 4 px radius, 28 px high, 13 px text.
-- **Actions:** optional edit then remove buttons (28 × 28, muted ink, Line on hover), each named for what it does to this chip (`removeLabel`), never a bare cross.
+- **Style:** sunken background, 1 px line edge, 6px radius, 1.75rem high, 0.8125rem text.
+- **Variants:** with a remove action (a 28 px icon button named for what it removes) or `plain`.
 
-### Inputs / Fields (`UiInput`, `UiSelect`, `UiCheckbox`)
-- **Style:** label above in Label weight; control white, 1 px Line Strong border, 6 px radius, 44 px min height, padding 8 px 12 px. `multiline` gives a vertically resizable textarea.
-- **Error:** 2 px border plus the hatch behind the text, and a sentence tied by `aria-describedby`; never color alone. Hints in muted ink.
-- **Compact select:** 34 px, 13 px text, for filter bars; `hideLabel` keeps the label for screen readers only.
-- **Checkbox:** native, 20 px box, 44 px row, navy via `accent-color`.
+### Navigation (`AppRail`, `ProductSwitcher`, `UiTabs`, `UiMenu`)
+- **Rail:** indigo, white 44 px items with 10px radius, hover at 12 % white. The current item is 700 weight on 14 % white with the coral inset edge. Section headings use label caps in rail lavender. Focus is white (`--color-focus-on-rail`). The foot holds the agent name, the locale select and sign-out.
+- **Menu / switcher:** white floating list with Pop.
 
-### Field help (`UiFieldHelp`)
-A toggletip beside a field label: a 44 px info button in navy that opens on press (click, tap, Enter, Space), never on hover (WCAG 1.4.13), closes on Escape or an outside press. The text renders in a live region on its own row under the label (sunken, Line Strong border), pushing the control down, so it is never clipped by a dialog or off a phone screen.
+### Dialogs, toasts, states (`UiDialog`, `UiToastRegion`, `UiState`, `UiTasu`)
+- **Dialog:** `min(32rem, 100vw − 2rem)`, 10px radius, Pop, over the scrim.
+- **Toasts:** fade and translate 0.5rem over `--motion-pane` 180 ms. An error toast carries the hatch.
+- **State:** one component for empty and error states. An error is a hatched card with a dashed edge and a 600-weight sentence. With Tasu beside it, the card turns white so the hatch does not run behind the art. The `stage` variant centres Tasu large (8.5rem) with the message under it on a working page.
 
-### Menu (`UiMenu`)
-A disclosure of "more actions" with a `UiButton` trigger (quiet by default). The panel opens in the page flow so a table cannot clip it; `floating` places it under the trigger with the Pop shadow. Arrows, Home and End move focus; Escape returns focus to the trigger; `v-model:open` keeps one menu open per screen.
+### Table helpers (`UiSortHeader`, `UiIcon`)
+- **Sort header:** a column-head button with the sort direction.
+- **UiIcon:** the single inline-SVG icon set (stroke icons). No icon fonts or glyph icons.
 
-### Dialog (`UiDialog`)
-Native `<dialog>` (focus trap, Escape asks to close), up to 32rem wide, white, 1 px Line border, Pop shadow, scrim backdrop. Head with title and a 44 px close icon; body and footer at 16 px padding; footer actions right-aligned and wrapping.
+### Priority Tape (`PriorityTape`), signature
+Flat washi tape with zig-zag ends showing the code plus the time since the last message. The full sentence is in `sr-only`. It sits at the row's leading edge and beside the number in the ticket header. It repaints in place on change and never animates for attention. It is not a control.
 
-### Tabs (`UiTabs`)
-Automatic activation, arrows wrap, Home/End; 44 px tabs in muted ink; the selected tab turns navy with a 3 px navy underline. The list scrolls horizontally rather than wrapping.
+### Status Seal (`StatusSeal`), signature
+A round hanko in the category ink with the kanji (Klee One, `aria-hidden`) and the status name as the accessible word.
+- **row** (1.75rem, single ring, word beside it in the seal ink, 0.8125rem 600) is for list rows.
+- **large** (4.5rem, 3 px ring plus an inner ring) is the ticket header hanko, top-right, with the word below it in muted ink.
+- `word="hidden"` keeps the word for assistive technology only.
+- **Re-stamp:** on a status change (never on first render), a 160 ms (`--motion-stamp`) press from `scale(1.1) rotate(tilt − 5°)` to rest, on `--ease`. Under reduced motion there is no animation.
 
-### State (`UiState`)
-Loading, empty and error in one voice, up to 36rem. Errors are a sentence chosen by the API error code (never the raw `title`/`detail`), on hatch over Blocked with a dashed border, `role="alert"`.
+### Internal Note (`InternalNote`, `NoteComposer`), signature
+A pale amber card (6px radius, 1 px note-line edge) pinned by a blank, straight-edged strip of amber tape (4.5 × 1rem, −2°, half above the card). The head line is in sentence case: "Nota interna · no sale al cliente". It is the only surface that draws private content. The composer uses the same pin.
 
-### Toasts (`UiToastRegion`)
-Bottom-end stack. Success: graphite surface, white text, Pop shadow, `role="status"`. Error: hatch over white with a 2 px graphite border, `role="alert"`. 32 px dismiss button. Enter/leave with the pane motion.
+### Discard Stamp (`DiscardStamp`)
+A discarded ticket stays visible, cancelled by a stamp: blocked-bg, a 2 px double ink border, −1.5°, the uppercase mark in M PLUS 700, then the reason and "restaurable hasta …" (30-day window). `compact` (1 px border, xs) takes the seal's place in an inbox row.
 
-### Icons (`UiIcon`) and sort headers (`UiSortHeader`)
-Icons are drawn in-house on a 24 px grid with one 1.75 px round stroke in `currentColor`, default 20 px, decorative unless labelled. A sort header is a real button inside a `th` carrying `aria-sort`, with a chevron repeating the direction.
-
-### Triage band (`TriageBand`, signature)
-A 64 px wide, at least 52 px tall block at the leading edge of each inbox row and the full height of the ticket header: priority code (URG / ALTA / NORM / BAJA) over the time since the last message (11M, 3H, 1D). The visible text is `aria-hidden`; a sentence in `sr-only` says priority and wait. It is not a control and never animates for attention; a priority change repaints it in 150 ms.
-
-### Internal note (`InternalNote`)
-Warm Note Grey with a 1 px dashed Note Line border, a 12 px hatched leading strip, the label "Nota interna" and the notice "NO SALE AL CLIENTE" in label caps, author and time in Note Text. The only surface that draws private content. The note composer uses the same label and notice.
-
-### Discard stamp (`DiscardStamp`)
-A discarded ticket stays visible: Blocked fill, 2 px double graphite border, 4 px radius, the stamp word in Barlow Condensed caps, the reason, and the restore deadline (or that it expired).
-
-### Workflow compare grid and conflict (`WorkflowGrid`, `WorkflowConflict`)
-Two versions on one grid, one row per step in status order, so a step keeps its row and only what changed moves. A missing side is hatched and says so in words; a changed row gets a 6 px striped leading edge and heavier step names; an unchanged row says nothing. A publish conflict (409) shows theirs and the draft on that grid inside a dashed panel with a hatched head, a preview of the rebase, and two buttons: quiet "start over from theirs" and action "move the draft onto theirs".
-
-### Configuration tables (`config.css`)
-White table, 1 px Line border, 6 px radius, label-caps headers on sunken; state tags (`cfg-tag`) are words in an outlined 4 px box, archived ones hatched. Reflow on phones as described in Layout.
+### Workflow compare grid (`WorkflowGrid`, `WorkflowCompare`)
+Two versions are shown on the same grid so only what changed moves. A changed row gets a striped 6 px leading edge and heavier step names. A missing side is hatched, with the absence stated in words. Change tags are 2 px for added, removed and changed rows. Unchanged rows say nothing.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** take every color, size, space, radius, shadow and duration from `tokens.css` through `var(--…)`; add a token there when one is missing.
+- **Do** take every colour, size, space, radius, shadow and duration from `tokens.css` through `var(--…)`. When one is missing, add a token there.
 - **Do** reuse a `Ui*` component before writing a raw `<button>`, `<input>`, `<select>`, dialog, menu or chip.
-- **Do** give every new `Ui*` component a catalog section: its id in `components/design/sections.ts`, its `design.sections.<id>` copy in both locales, and its section in `pages/_design.vue` (`test/design.spec.ts` lists the same ids).
-- **Do** say every refused, blocked, absent or failed state with the hatch and a sentence, as `UiButton` blocked, `UiState` error, the input error and the workflow grid do.
-- **Do** keep targets at 44 px (`--tap`); 32 px is allowed only for quiet actions in dense desktop tables, and nothing goes under 24 px.
-- **Do** keep the 3 px focus ring with 2 px offset in action navy, and white on the rail.
-- **Do** keep the panel usable at 320 px wide and complete from the keyboard.
+- **Do** give every new `Ui*` component a catalog section: its id in `components/design/sections.ts`, its `design.sections.<id>` copy in es and en, and its section in `pages/_design.vue`. `test/design.spec.ts` lists the same ids.
+- **Do** show priority with `PriorityTape` and status with `StatusSeal`, wherever they appear.
+- **Do** keep every seal word at ≥4.5:1 on surface, ground, selected and sunken. Extend `contrast.spec.ts` when a seal or tape colour changes.
+- **Do** state every refused, blocked, absent or failed state with the hatch and a sentence.
+- **Do** keep targets at 44 px (`--tap`), and nothing under 24 px.
+- **Do** keep the 3 px focus ring at 2 px offset, indigo on the page and white on the rail.
+- **Do** keep keyboard focus and selection distinct: the selected row is a wash, and the focused row is the ring.
+- **Do** use Tasu only at the key moments: login (hello) and session ended (resting); empty inbox (inbox-zero); no results or not found (searching); errors such as an unreachable API (fixing); first use of a product or configuration (at-work); the avatar for small notices. The art is `alt=""` when the copy beside it says the moment.
+- **Do** drop columns through the `queue` container queries in the order contact → company → assignee, and keep the panel usable at 390 and 320 px.
+- **Do** let `prefers-reduced-motion: reduce` turn off every transition and animation (`base.css`).
 
 ### Don't:
-- **Don't** write a hex or color function outside `app/assets/css/tokens.css`; the lint fails.
-- **Don't** use a triage color for anything but priority: not a button, a status, a tag or an accent.
-- **Don't** use action navy on anything that cannot be pressed (outside the rail shell).
-- **Don't** tell states apart by color alone; private content, refusals and differences carry a pattern and words.
-- **Don't** add shadows to rows, cards or panels that sit on the page; Pop is for floating layers only.
-- **Don't** open help text on hover; use the `UiFieldHelp` toggletip.
-- **Don't** use Barlow Condensed outside the band and the discard stamp, or add medical iconography.
-- **Don't** animate anything for attention.
+- **Don't** write a hex or colour function outside `app/assets/css/tokens.css`. The lint fails.
+- **Don't** use tape form or a `--triage-*` colour for anything but priority, and don't cut the note's pin tape in a zig-zag.
+- **Don't** use `seal-solved` (the hanko red) outside the solved seal.
+- **Don't** use action indigo on anything that cannot be pressed (outside the rail).
+- **Don't** put Tasu in working rows, tables, or as decoration (an unreachable or missing ticket in the detail pane is an error moment, not decoration).
+- **Don't** use the torii, Fuji, sakura or other souvenir motifs as decoration. The torii is the logo mark only.
+- **Don't** use Klee One outside the date line and the seal kanji, or load the full Japanese face.
+- **Don't** tell states apart by colour alone.
+- **Don't** add shadows to rows, cards or panes on the page.
+- **Don't** open help text on hover. Use `UiFieldHelp`.
+- **Don't** animate anything for attention. The re-stamp happens only on a real status change.
 
-## Adaptations from the direction contract
+## Recorded adaptations
 
-Recorded in `.impeccable/surfaces/apps-admin.md`; each is a decision, not an omission.
-
-- **No counts in the rail.** The API has no count endpoint, and counting the loaded page would be wrong after the first page. Revisit when the API exposes counts.
-- **Status and topic sit under number and contact**, not in their own columns, so the subject/excerpt keeps two lines beside the 460 px detail pane.
-- **Default inbox order is priority, then longest time since last activity** (`sort=triage`), a stand-in for SLA ordering until SLA exists (Phase 4).
-- **No dark theme** in this build (office daylight, long desktop sessions).
+- **URG tape is a deep vermilion (`#c8391f`), not solid brand coral `#ff7d61`.** White ink on coral fails AA. The ramp still reads as one coral family (solid → light coral), then amber, then blue.
+- **Solved seal red is `#bf3a2d`**, moved from the contract's `#d9483b` so the seal word reaches 4.5:1. **New seal is `#1d4fd8`** for the same reason.
+- **A sixth seal, 閉 closed** (`seal-closed`), because the API has a `CLOSED` status category the contract's five kanji did not cover.
+- **The re-stamp starts at scale 1.1 with −5° extra tilt**, not 1.08 as the contract described.
+- **The rail is 200 px and the detail pane is 460 px** (the contract said ~420 px).
+- **No counts in the rail:** the API has no count endpoint.
+- **Default inbox order is priority, then longest since last activity** (`sort=triage`), a stand-in for SLA ordering.
+- **The internal note's pin tape is blank and straight-edged** so it is never read as a priority tape.

@@ -1,68 +1,753 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-08T00:00:00Z",
+  "generatedAt": "2026-10-09T02:03:43.946Z",
   "title": "Design System: Tasuke Desk admin panel",
   "extensions": {
     "colorMeta": {
-      "rail": { "role": "primary", "displayName": "Rail Navy", "canonical": "#1e3a8a", "tonalRamp": ["oklch(15.0% 0.138 265.5)", "oklch(26.4% 0.138 265.5)", "oklch(37.9% 0.138 265.5)", "oklch(49.3% 0.138 265.5)", "oklch(60.7% 0.138 265.5)", "oklch(72.1% 0.138 265.5)", "oklch(83.6% 0.138 265.5)", "oklch(95.0% 0.138 265.5)"] },
-      "action": { "role": "primary", "displayName": "Action Navy", "canonical": "#1e3a8a", "tonalRamp": ["oklch(15.0% 0.138 265.5)", "oklch(26.4% 0.138 265.5)", "oklch(37.9% 0.138 265.5)", "oklch(49.3% 0.138 265.5)", "oklch(60.7% 0.138 265.5)", "oklch(72.1% 0.138 265.5)", "oklch(83.6% 0.138 265.5)", "oklch(95.0% 0.138 265.5)"] },
-      "action-hover": { "role": "primary", "displayName": "Pressed Navy", "canonical": "#172e6e", "tonalRamp": ["oklch(15.0% 0.115 265.4)", "oklch(26.4% 0.115 265.4)", "oklch(37.9% 0.115 265.4)", "oklch(49.3% 0.115 265.4)", "oklch(60.7% 0.115 265.4)", "oklch(72.1% 0.115 265.4)", "oklch(83.6% 0.115 265.4)", "oklch(95.0% 0.115 265.4)"] },
-      "triage-urgent": { "role": "secondary", "displayName": "Urgent Red (URG, priority only)", "canonical": "#d92d20", "tonalRamp": ["oklch(15.0% 0.16 29.5)", "oklch(26.4% 0.16 29.5)", "oklch(37.9% 0.16 29.5)", "oklch(49.3% 0.16 29.5)", "oklch(60.7% 0.16 29.5)", "oklch(72.1% 0.16 29.5)", "oklch(83.6% 0.16 29.5)", "oklch(95.0% 0.16 29.5)"] },
-      "triage-high": { "role": "secondary", "displayName": "Coral (ALTA, priority only)", "canonical": "#ff7d61", "tonalRamp": ["oklch(15.0% 0.16 33.5)", "oklch(26.4% 0.16 33.5)", "oklch(37.9% 0.16 33.5)", "oklch(49.3% 0.16 33.5)", "oklch(60.7% 0.16 33.5)", "oklch(72.1% 0.16 33.5)", "oklch(83.6% 0.16 33.5)", "oklch(95.0% 0.16 33.5)"] },
-      "triage-normal": { "role": "secondary", "displayName": "Amber (NORM, priority only)", "canonical": "#fbbf24", "tonalRamp": ["oklch(15.0% 0.16 84.4)", "oklch(26.4% 0.16 84.4)", "oklch(37.9% 0.16 84.4)", "oklch(49.3% 0.16 84.4)", "oklch(60.7% 0.16 84.4)", "oklch(72.1% 0.16 84.4)", "oklch(83.6% 0.16 84.4)", "oklch(95.0% 0.16 84.4)"] },
-      "triage-low": { "role": "secondary", "displayName": "Signal Blue (BAJA, priority only)", "canonical": "#3b82f6", "tonalRamp": ["oklch(15.0% 0.16 259.8)", "oklch(26.4% 0.16 259.8)", "oklch(37.9% 0.16 259.8)", "oklch(49.3% 0.16 259.8)", "oklch(60.7% 0.16 259.8)", "oklch(72.1% 0.16 259.8)", "oklch(83.6% 0.16 259.8)", "oklch(95.0% 0.16 259.8)"] },
-      "note-bg": { "role": "tertiary", "displayName": "Warm Note Grey", "canonical": "#efeae3", "tonalRamp": ["oklch(15.0% 0.011 76.6)", "oklch(26.4% 0.011 76.6)", "oklch(37.9% 0.011 76.6)", "oklch(49.3% 0.011 76.6)", "oklch(60.7% 0.011 76.6)", "oklch(72.1% 0.011 76.6)", "oklch(83.6% 0.011 76.6)", "oklch(95.0% 0.011 76.6)"] },
-      "note-line": { "role": "tertiary", "displayName": "Note Line", "canonical": "#7a6e60", "tonalRamp": ["oklch(15.0% 0.026 71.5)", "oklch(26.4% 0.026 71.5)", "oklch(37.9% 0.026 71.5)", "oklch(49.3% 0.026 71.5)", "oklch(60.7% 0.026 71.5)", "oklch(72.1% 0.026 71.5)", "oklch(83.6% 0.026 71.5)", "oklch(95.0% 0.026 71.5)"] },
-      "ground": { "role": "neutral", "displayName": "Cool Ground", "canonical": "#edf1f7", "tonalRamp": ["oklch(15.0% 0.009 258.3)", "oklch(26.4% 0.009 258.3)", "oklch(37.9% 0.009 258.3)", "oklch(49.3% 0.009 258.3)", "oklch(60.7% 0.009 258.3)", "oklch(72.1% 0.009 258.3)", "oklch(83.6% 0.009 258.3)", "oklch(95.0% 0.009 258.3)"] },
-      "surface": { "role": "neutral", "displayName": "Surface White", "canonical": "#ffffff" },
-      "surface-sunken": { "role": "neutral", "displayName": "Sunken", "canonical": "#f5f7fb" },
-      "selected": { "role": "neutral", "displayName": "Selected Row", "canonical": "#e6edf9" },
-      "line": { "role": "neutral", "displayName": "Line", "canonical": "#d5dce8", "tonalRamp": ["oklch(15.0% 0.018 261.3)", "oklch(26.4% 0.018 261.3)", "oklch(37.9% 0.018 261.3)", "oklch(49.3% 0.018 261.3)", "oklch(60.7% 0.018 261.3)", "oklch(72.1% 0.018 261.3)", "oklch(83.6% 0.018 261.3)", "oklch(95.0% 0.018 261.3)"] },
-      "line-strong": { "role": "neutral", "displayName": "Line Strong (control edge)", "canonical": "#76839a", "tonalRamp": ["oklch(15.0% 0.038 261.9)", "oklch(26.4% 0.038 261.9)", "oklch(37.9% 0.038 261.9)", "oklch(49.3% 0.038 261.9)", "oklch(60.7% 0.038 261.9)", "oklch(72.1% 0.038 261.9)", "oklch(83.6% 0.038 261.9)", "oklch(95.0% 0.038 261.9)"] },
-      "ink": { "role": "neutral", "displayName": "Graphite Ink", "canonical": "#111827", "tonalRamp": ["oklch(15.0% 0.032 264.7)", "oklch(26.4% 0.032 264.7)", "oklch(37.9% 0.032 264.7)", "oklch(49.3% 0.032 264.7)", "oklch(60.7% 0.032 264.7)", "oklch(72.1% 0.032 264.7)", "oklch(83.6% 0.032 264.7)", "oklch(95.0% 0.032 264.7)"] },
-      "ink-muted": { "role": "neutral", "displayName": "Muted Ink", "canonical": "#4b5563", "tonalRamp": ["oklch(15.0% 0.026 256.8)", "oklch(26.4% 0.026 256.8)", "oklch(37.9% 0.026 256.8)", "oklch(49.3% 0.026 256.8)", "oklch(60.7% 0.026 256.8)", "oklch(72.1% 0.026 256.8)", "oklch(83.6% 0.026 256.8)", "oklch(95.0% 0.026 256.8)"] },
-      "blocked-bg": { "role": "neutral", "displayName": "Blocked", "canonical": "#f3f4f6" },
-      "scrim": { "role": "neutral", "displayName": "Scrim", "canonical": "rgb(17 24 39 / 0.5)" }
+      "rail": {
+        "role": "primary",
+        "displayName": "Planner Indigo (rail)",
+        "canonical": "#1e3a8a",
+        "tonalRamp": [
+          "oklch(15.0% 0.138 265.5)",
+          "oklch(26.4% 0.138 265.5)",
+          "oklch(37.9% 0.138 265.5)",
+          "oklch(49.3% 0.138 265.5)",
+          "oklch(60.7% 0.138 265.5)",
+          "oklch(72.1% 0.138 265.5)",
+          "oklch(83.6% 0.138 265.5)",
+          "oklch(95.0% 0.138 265.5)"
+        ]
+      },
+      "rail-ink": {
+        "role": "primary",
+        "displayName": "Rail Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.0% 0.000 89.9)",
+          "oklch(26.4% 0.000 89.9)",
+          "oklch(37.9% 0.000 89.9)",
+          "oklch(49.3% 0.000 89.9)",
+          "oklch(60.7% 0.000 89.9)",
+          "oklch(72.1% 0.000 89.9)",
+          "oklch(83.6% 0.000 89.9)",
+          "oklch(95.0% 0.000 89.9)"
+        ]
+      },
+      "rail-muted": {
+        "role": "primary",
+        "displayName": "Rail Lavender",
+        "canonical": "#c7d2fe",
+        "tonalRamp": [
+          "oklch(15.0% 0.062 274.0)",
+          "oklch(26.4% 0.062 274.0)",
+          "oklch(37.9% 0.062 274.0)",
+          "oklch(49.3% 0.062 274.0)",
+          "oklch(60.7% 0.062 274.0)",
+          "oklch(72.1% 0.062 274.0)",
+          "oklch(83.6% 0.062 274.0)",
+          "oklch(95.0% 0.062 274.0)"
+        ]
+      },
+      "rail-edge-current": {
+        "role": "primary",
+        "displayName": "Coral Edge (current rail item)",
+        "canonical": "#ff7d61",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 33.5)",
+          "oklch(26.4% 0.160 33.5)",
+          "oklch(37.9% 0.160 33.5)",
+          "oklch(49.3% 0.160 33.5)",
+          "oklch(60.7% 0.160 33.5)",
+          "oklch(72.1% 0.160 33.5)",
+          "oklch(83.6% 0.160 33.5)",
+          "oklch(95.0% 0.160 33.5)"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Planner Indigo (action)",
+        "canonical": "#1e3a8a",
+        "tonalRamp": [
+          "oklch(15.0% 0.138 265.5)",
+          "oklch(26.4% 0.138 265.5)",
+          "oklch(37.9% 0.138 265.5)",
+          "oklch(49.3% 0.138 265.5)",
+          "oklch(60.7% 0.138 265.5)",
+          "oklch(72.1% 0.138 265.5)",
+          "oklch(83.6% 0.138 265.5)",
+          "oklch(95.0% 0.138 265.5)"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "Pressed Indigo",
+        "canonical": "#172e6e",
+        "tonalRamp": [
+          "oklch(15.0% 0.115 265.4)",
+          "oklch(26.4% 0.115 265.4)",
+          "oklch(37.9% 0.115 265.4)",
+          "oklch(49.3% 0.115 265.4)",
+          "oklch(60.7% 0.115 265.4)",
+          "oklch(72.1% 0.115 265.4)",
+          "oklch(83.6% 0.115 265.4)",
+          "oklch(95.0% 0.115 265.4)"
+        ]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Action Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.0% 0.000 89.9)",
+          "oklch(26.4% 0.000 89.9)",
+          "oklch(37.9% 0.000 89.9)",
+          "oklch(49.3% 0.000 89.9)",
+          "oklch(60.7% 0.000 89.9)",
+          "oklch(72.1% 0.000 89.9)",
+          "oklch(83.6% 0.000 89.9)",
+          "oklch(95.0% 0.000 89.9)"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus Indigo",
+        "canonical": "#1e3a8a",
+        "tonalRamp": [
+          "oklch(15.0% 0.138 265.5)",
+          "oklch(26.4% 0.138 265.5)",
+          "oklch(37.9% 0.138 265.5)",
+          "oklch(49.3% 0.138 265.5)",
+          "oklch(60.7% 0.138 265.5)",
+          "oklch(72.1% 0.138 265.5)",
+          "oklch(83.6% 0.138 265.5)",
+          "oklch(95.0% 0.138 265.5)"
+        ]
+      },
+      "triage-urgent": {
+        "role": "secondary",
+        "displayName": "URG Vermilion Tape (priority only)",
+        "canonical": "#c8391f",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 32.5)",
+          "oklch(26.4% 0.160 32.5)",
+          "oklch(37.9% 0.160 32.5)",
+          "oklch(49.3% 0.160 32.5)",
+          "oklch(60.7% 0.160 32.5)",
+          "oklch(72.1% 0.160 32.5)",
+          "oklch(83.6% 0.160 32.5)",
+          "oklch(95.0% 0.160 32.5)"
+        ]
+      },
+      "triage-urgent-ink": {
+        "role": "secondary",
+        "displayName": "URG Tape Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.0% 0.000 89.9)",
+          "oklch(26.4% 0.000 89.9)",
+          "oklch(37.9% 0.000 89.9)",
+          "oklch(49.3% 0.000 89.9)",
+          "oklch(60.7% 0.000 89.9)",
+          "oklch(72.1% 0.000 89.9)",
+          "oklch(83.6% 0.000 89.9)",
+          "oklch(95.0% 0.000 89.9)"
+        ]
+      },
+      "triage-high": {
+        "role": "secondary",
+        "displayName": "ALTA Light Coral Tape (priority only)",
+        "canonical": "#ffd1c6",
+        "tonalRamp": [
+          "oklch(15.0% 0.054 33.7)",
+          "oklch(26.4% 0.054 33.7)",
+          "oklch(37.9% 0.054 33.7)",
+          "oklch(49.3% 0.054 33.7)",
+          "oklch(60.7% 0.054 33.7)",
+          "oklch(72.1% 0.054 33.7)",
+          "oklch(83.6% 0.054 33.7)",
+          "oklch(95.0% 0.054 33.7)"
+        ]
+      },
+      "triage-high-ink": {
+        "role": "secondary",
+        "displayName": "ALTA Tape Ink",
+        "canonical": "#7a1d0a",
+        "tonalRamp": [
+          "oklch(15.0% 0.131 33.1)",
+          "oklch(26.4% 0.131 33.1)",
+          "oklch(37.9% 0.131 33.1)",
+          "oklch(49.3% 0.131 33.1)",
+          "oklch(60.7% 0.131 33.1)",
+          "oklch(72.1% 0.131 33.1)",
+          "oklch(83.6% 0.131 33.1)",
+          "oklch(95.0% 0.131 33.1)"
+        ]
+      },
+      "triage-normal": {
+        "role": "secondary",
+        "displayName": "NORM Light Amber Tape (priority only)",
+        "canonical": "#fde68a",
+        "tonalRamp": [
+          "oklch(15.0% 0.115 95.7)",
+          "oklch(26.4% 0.115 95.7)",
+          "oklch(37.9% 0.115 95.7)",
+          "oklch(49.3% 0.115 95.7)",
+          "oklch(60.7% 0.115 95.7)",
+          "oklch(72.1% 0.115 95.7)",
+          "oklch(83.6% 0.115 95.7)",
+          "oklch(95.0% 0.115 95.7)"
+        ]
+      },
+      "triage-normal-ink": {
+        "role": "secondary",
+        "displayName": "NORM Tape Ink",
+        "canonical": "#5a3a00",
+        "tonalRamp": [
+          "oklch(15.0% 0.080 74.4)",
+          "oklch(26.4% 0.080 74.4)",
+          "oklch(37.9% 0.080 74.4)",
+          "oklch(49.3% 0.080 74.4)",
+          "oklch(60.7% 0.080 74.4)",
+          "oklch(72.1% 0.080 74.4)",
+          "oklch(83.6% 0.080 74.4)",
+          "oklch(95.0% 0.080 74.4)"
+        ]
+      },
+      "triage-low": {
+        "role": "secondary",
+        "displayName": "BAJA Light Blue Tape (priority only)",
+        "canonical": "#c7ddfd",
+        "tonalRamp": [
+          "oklch(15.0% 0.050 257.7)",
+          "oklch(26.4% 0.050 257.7)",
+          "oklch(37.9% 0.050 257.7)",
+          "oklch(49.3% 0.050 257.7)",
+          "oklch(60.7% 0.050 257.7)",
+          "oklch(72.1% 0.050 257.7)",
+          "oklch(83.6% 0.050 257.7)",
+          "oklch(95.0% 0.050 257.7)"
+        ]
+      },
+      "triage-low-ink": {
+        "role": "secondary",
+        "displayName": "BAJA Tape Ink",
+        "canonical": "#1e3a8a",
+        "tonalRamp": [
+          "oklch(15.0% 0.138 265.5)",
+          "oklch(26.4% 0.138 265.5)",
+          "oklch(37.9% 0.138 265.5)",
+          "oklch(49.3% 0.138 265.5)",
+          "oklch(60.7% 0.138 265.5)",
+          "oklch(72.1% 0.138 265.5)",
+          "oklch(83.6% 0.138 265.5)",
+          "oklch(95.0% 0.138 265.5)"
+        ]
+      },
+      "seal-new": {
+        "role": "tertiary",
+        "displayName": "New Blue seal 新",
+        "canonical": "#1d4fd8",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 264.2)",
+          "oklch(26.4% 0.160 264.2)",
+          "oklch(37.9% 0.160 264.2)",
+          "oklch(49.3% 0.160 264.2)",
+          "oklch(60.7% 0.160 264.2)",
+          "oklch(72.1% 0.160 264.2)",
+          "oklch(83.6% 0.160 264.2)",
+          "oklch(95.0% 0.160 264.2)"
+        ]
+      },
+      "seal-open": {
+        "role": "tertiary",
+        "displayName": "In-progress Indigo seal 進",
+        "canonical": "#1e3a8a",
+        "tonalRamp": [
+          "oklch(15.0% 0.138 265.5)",
+          "oklch(26.4% 0.138 265.5)",
+          "oklch(37.9% 0.138 265.5)",
+          "oklch(49.3% 0.138 265.5)",
+          "oklch(60.7% 0.138 265.5)",
+          "oklch(72.1% 0.138 265.5)",
+          "oklch(83.6% 0.138 265.5)",
+          "oklch(95.0% 0.138 265.5)"
+        ]
+      },
+      "seal-waiting": {
+        "role": "tertiary",
+        "displayName": "Waiting Umber seal 待",
+        "canonical": "#8a5a00",
+        "tonalRamp": [
+          "oklch(15.0% 0.108 73.3)",
+          "oklch(26.4% 0.108 73.3)",
+          "oklch(37.9% 0.108 73.3)",
+          "oklch(49.3% 0.108 73.3)",
+          "oklch(60.7% 0.108 73.3)",
+          "oklch(72.1% 0.108 73.3)",
+          "oklch(83.6% 0.108 73.3)",
+          "oklch(95.0% 0.108 73.3)"
+        ]
+      },
+      "seal-hold": {
+        "role": "tertiary",
+        "displayName": "On-hold Slate seal 止",
+        "canonical": "#5b6472",
+        "tonalRamp": [
+          "oklch(15.0% 0.025 259.2)",
+          "oklch(26.4% 0.025 259.2)",
+          "oklch(37.9% 0.025 259.2)",
+          "oklch(49.3% 0.025 259.2)",
+          "oklch(60.7% 0.025 259.2)",
+          "oklch(72.1% 0.025 259.2)",
+          "oklch(83.6% 0.025 259.2)",
+          "oklch(95.0% 0.025 259.2)"
+        ]
+      },
+      "seal-solved": {
+        "role": "tertiary",
+        "displayName": "Hanko Red seal 済 (solved only)",
+        "canonical": "#bf3a2d",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 29.4)",
+          "oklch(26.4% 0.160 29.4)",
+          "oklch(37.9% 0.160 29.4)",
+          "oklch(49.3% 0.160 29.4)",
+          "oklch(60.7% 0.160 29.4)",
+          "oklch(72.1% 0.160 29.4)",
+          "oklch(83.6% 0.160 29.4)",
+          "oklch(95.0% 0.160 29.4)"
+        ]
+      },
+      "seal-closed": {
+        "role": "tertiary",
+        "displayName": "Closed Grey-Indigo seal 閉",
+        "canonical": "#4a557a",
+        "tonalRamp": [
+          "oklch(15.0% 0.062 271.1)",
+          "oklch(26.4% 0.062 271.1)",
+          "oklch(37.9% 0.062 271.1)",
+          "oklch(49.3% 0.062 271.1)",
+          "oklch(60.7% 0.062 271.1)",
+          "oklch(72.1% 0.062 271.1)",
+          "oklch(83.6% 0.062 271.1)",
+          "oklch(95.0% 0.062 271.1)"
+        ]
+      },
+      "note-bg": {
+        "role": "tertiary",
+        "displayName": "Note Card",
+        "canonical": "#fff4cf",
+        "tonalRamp": [
+          "oklch(15.0% 0.049 93.4)",
+          "oklch(26.4% 0.049 93.4)",
+          "oklch(37.9% 0.049 93.4)",
+          "oklch(49.3% 0.049 93.4)",
+          "oklch(60.7% 0.049 93.4)",
+          "oklch(72.1% 0.049 93.4)",
+          "oklch(83.6% 0.049 93.4)",
+          "oklch(95.0% 0.049 93.4)"
+        ]
+      },
+      "note-line": {
+        "role": "tertiary",
+        "displayName": "Note Edge",
+        "canonical": "#d9a514",
+        "tonalRamp": [
+          "oklch(15.0% 0.150 85.1)",
+          "oklch(26.4% 0.150 85.1)",
+          "oklch(37.9% 0.150 85.1)",
+          "oklch(49.3% 0.150 85.1)",
+          "oklch(60.7% 0.150 85.1)",
+          "oklch(72.1% 0.150 85.1)",
+          "oklch(83.6% 0.150 85.1)",
+          "oklch(95.0% 0.150 85.1)"
+        ]
+      },
+      "note-text": {
+        "role": "tertiary",
+        "displayName": "Note Writing",
+        "canonical": "#4a3b12",
+        "tonalRamp": [
+          "oklch(15.0% 0.061 88.6)",
+          "oklch(26.4% 0.061 88.6)",
+          "oklch(37.9% 0.061 88.6)",
+          "oklch(49.3% 0.061 88.6)",
+          "oklch(60.7% 0.061 88.6)",
+          "oklch(72.1% 0.061 88.6)",
+          "oklch(83.6% 0.061 88.6)",
+          "oklch(95.0% 0.061 88.6)"
+        ]
+      },
+      "note-tape": {
+        "role": "tertiary",
+        "displayName": "Pin Tape",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "oklch(15.0% 0.160 84.4)",
+          "oklch(26.4% 0.160 84.4)",
+          "oklch(37.9% 0.160 84.4)",
+          "oklch(49.3% 0.160 84.4)",
+          "oklch(60.7% 0.160 84.4)",
+          "oklch(72.1% 0.160 84.4)",
+          "oklch(83.6% 0.160 84.4)",
+          "oklch(95.0% 0.160 84.4)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Graph Paper Ground",
+        "canonical": "#fbfbfd",
+        "tonalRamp": [
+          "oklch(15.0% 0.003 286.4)",
+          "oklch(26.4% 0.003 286.4)",
+          "oklch(37.9% 0.003 286.4)",
+          "oklch(49.3% 0.003 286.4)",
+          "oklch(60.7% 0.003 286.4)",
+          "oklch(72.1% 0.003 286.4)",
+          "oklch(83.6% 0.003 286.4)",
+          "oklch(95.0% 0.003 286.4)"
+        ]
+      },
+      "paper-line": {
+        "role": "neutral",
+        "displayName": "Graph Paper Line",
+        "canonical": "#eef0f5",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 268.5)",
+          "oklch(26.4% 0.007 268.5)",
+          "oklch(37.9% 0.007 268.5)",
+          "oklch(49.3% 0.007 268.5)",
+          "oklch(60.7% 0.007 268.5)",
+          "oklch(72.1% 0.007 268.5)",
+          "oklch(83.6% 0.007 268.5)",
+          "oklch(95.0% 0.007 268.5)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.0% 0.000 89.9)",
+          "oklch(26.4% 0.000 89.9)",
+          "oklch(37.9% 0.000 89.9)",
+          "oklch(49.3% 0.000 89.9)",
+          "oklch(60.7% 0.000 89.9)",
+          "oklch(72.1% 0.000 89.9)",
+          "oklch(83.6% 0.000 89.9)",
+          "oklch(95.0% 0.000 89.9)"
+        ]
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Sunken",
+        "canonical": "#f4f5f9",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 275.0)",
+          "oklch(26.4% 0.005 275.0)",
+          "oklch(37.9% 0.005 275.0)",
+          "oklch(49.3% 0.005 275.0)",
+          "oklch(60.7% 0.005 275.0)",
+          "oklch(72.1% 0.005 275.0)",
+          "oklch(83.6% 0.005 275.0)",
+          "oklch(95.0% 0.005 275.0)"
+        ]
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "Selected Wash",
+        "canonical": "#e8eefb",
+        "tonalRamp": [
+          "oklch(15.0% 0.019 266.0)",
+          "oklch(26.4% 0.019 266.0)",
+          "oklch(37.9% 0.019 266.0)",
+          "oklch(49.3% 0.019 266.0)",
+          "oklch(60.7% 0.019 266.0)",
+          "oklch(72.1% 0.019 266.0)",
+          "oklch(83.6% 0.019 266.0)",
+          "oklch(95.0% 0.019 266.0)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Brand Gray Line",
+        "canonical": "#e5e7eb",
+        "tonalRamp": [
+          "oklch(15.0% 0.006 264.5)",
+          "oklch(26.4% 0.006 264.5)",
+          "oklch(37.9% 0.006 264.5)",
+          "oklch(49.3% 0.006 264.5)",
+          "oklch(60.7% 0.006 264.5)",
+          "oklch(72.1% 0.006 264.5)",
+          "oklch(83.6% 0.006 264.5)",
+          "oklch(95.0% 0.006 264.5)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#76839a",
+        "tonalRamp": [
+          "oklch(15.0% 0.038 261.9)",
+          "oklch(26.4% 0.038 261.9)",
+          "oklch(37.9% 0.038 261.9)",
+          "oklch(49.3% 0.038 261.9)",
+          "oklch(60.7% 0.038 261.9)",
+          "oklch(72.1% 0.038 261.9)",
+          "oklch(83.6% 0.038 261.9)",
+          "oklch(95.0% 0.038 261.9)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "#111827",
+        "tonalRamp": [
+          "oklch(15.0% 0.032 264.7)",
+          "oklch(26.4% 0.032 264.7)",
+          "oklch(37.9% 0.032 264.7)",
+          "oklch(49.3% 0.032 264.7)",
+          "oklch(60.7% 0.032 264.7)",
+          "oklch(72.1% 0.032 264.7)",
+          "oklch(83.6% 0.032 264.7)",
+          "oklch(95.0% 0.032 264.7)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#4b5563",
+        "tonalRamp": [
+          "oklch(15.0% 0.026 256.8)",
+          "oklch(26.4% 0.026 256.8)",
+          "oklch(37.9% 0.026 256.8)",
+          "oklch(49.3% 0.026 256.8)",
+          "oklch(60.7% 0.026 256.8)",
+          "oklch(72.1% 0.026 256.8)",
+          "oklch(83.6% 0.026 256.8)",
+          "oklch(95.0% 0.026 256.8)"
+        ]
+      },
+      "blocked-bg": {
+        "role": "neutral",
+        "displayName": "Blocked",
+        "canonical": "#f3f4f6",
+        "tonalRamp": [
+          "oklch(15.0% 0.003 264.5)",
+          "oklch(26.4% 0.003 264.5)",
+          "oklch(37.9% 0.003 264.5)",
+          "oklch(49.3% 0.003 264.5)",
+          "oklch(60.7% 0.003 264.5)",
+          "oklch(72.1% 0.003 264.5)",
+          "oklch(83.6% 0.003 264.5)",
+          "oklch(95.0% 0.003 264.5)"
+        ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim",
+        "canonical": "rgb(17 24 39 / 0.5)"
+      }
     },
     "typographyMeta": {
-      "headline": { "displayName": "Headline", "purpose": "Page titles (h1)." },
-      "title": { "displayName": "Title", "purpose": "Section, dialog and state titles (h2)." },
-      "body": { "displayName": "Body", "purpose": "All running text, tabular figures; message and note bodies capped at 70ch." },
-      "label": { "displayName": "Label", "purpose": "Field labels, hints, chips, toggletip text, compact selects." },
-      "label-caps": { "displayName": "Label caps", "purpose": "Uppercase functional term labels only: table headers, dt facts, rail section headings, message visibility, the note notice." },
-      "band-code": { "displayName": "Band code", "purpose": "Priority code in the triage band (URG/ALTA/NORM/BAJA)." },
-      "band-wait": { "displayName": "Band wait", "purpose": "Time since the last message in the triage band." }
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles (h1)."
+      },
+      "ticket-number": {
+        "displayName": "Ticket number",
+        "purpose": "The ticket number in the detail header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section, dialog and h2 titles."
+      },
+      "state-title": {
+        "displayName": "State title",
+        "purpose": "Title of an empty, error or stage state."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text, tabular figures; message and note bodies capped at 70ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, the seal word, chips, compact selects."
+      },
+      "label-caps": {
+        "displayName": "Label caps",
+        "purpose": "Functional term labels only: config table heads, rail headings, dt facts, the visibility tag."
+      },
+      "tape-code": {
+        "displayName": "Tape code",
+        "purpose": "Priority code and wait on the washi tape."
+      },
+      "planner-date": {
+        "displayName": "Planner date",
+        "purpose": "The date line beside the page title. Klee One, only here and in seal kanji."
+      },
+      "seal-kanji": {
+        "displayName": "Seal kanji",
+        "purpose": "The kanji cut in a status seal (新 進 待 止 済 閉); aria-hidden."
+      }
     },
     "patterns": [
-      { "name": "hatch", "value": "repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch-ink) 5px 6px)", "purpose": "Laid over --blocked-bg or the surface for blocked buttons, error states, invalid fields, error toasts, absent workflow steps, archived tags and the conflict head." },
-      { "name": "note-edge", "value": "repeating-linear-gradient(135deg, var(--note-line) 0 2px, transparent 2px 6px)", "purpose": "The 12 px hatched leading strip of an internal note." },
-      { "name": "changed-row-edge", "value": "repeating-linear-gradient(135deg, var(--color-ink) 0 2px, transparent 2px 4px) no-repeat left / 6px 100%", "purpose": "The striped leading edge of a changed row in the workflow compare grid." }
+      {
+        "name": "paper-grid",
+        "value": "linear-gradient(var(--paper-line) 1px, transparent 1px) 0 0 / 1.25rem 1.25rem, linear-gradient(90deg, var(--paper-line) 1px, transparent 1px) 0 0 / 1.25rem 1.25rem, var(--paper-ground)",
+        "purpose": "The graph-paper page under the work area (.paper)."
+      },
+      {
+        "name": "hatch",
+        "value": "repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch-ink) 5px 6px)",
+        "purpose": "Over --blocked-bg or the surface for blocked buttons, error states, invalid fields, error toasts, absent workflow steps and refusals."
+      },
+      {
+        "name": "tape-clip",
+        "value": "clip-path: polygon(0 0, 100% 0, calc(100% - 0.3125rem) 25%, 100% 50%, calc(100% - 0.3125rem) 75%, 100% 100%, 0 100%, 0.3125rem 75%, 0 50%, 0.3125rem 25%);",
+        "purpose": "The zig-zag cut ends of the priority tape (two 5 px teeth per end). Priority tape only."
+      },
+      {
+        "name": "changed-row-edge",
+        "value": "repeating-linear-gradient(135deg, var(--color-ink) 0 2px, transparent 2px 4px) no-repeat left / 6px 100%",
+        "purpose": "The striped leading edge of a changed row in the workflow compare grid."
+      }
     ],
     "shadows": [
-      { "name": "shadow-pop", "value": "0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)", "purpose": "Only for layers above the page: dialog, floating menu, product switcher, toasts." },
-      { "name": "selected-row", "value": "inset 0 0 0 2px var(--color-action)", "purpose": "The selected inbox row, on --color-selected. An outline, not a lift." }
+      {
+        "name": "shadow-pop",
+        "value": "0 12px 28px rgb(17 24 39 / 0.2), 0 2px 6px rgb(17 24 39 / 0.12)",
+        "purpose": "Only for layers above the page: dialog, menu, product switcher, toasts, login card."
+      },
+      {
+        "name": "seal-inner-ring",
+        "value": "inset 0 0 0 3px var(--color-surface), inset 0 0 0 4.5px var(--seal-color)",
+        "purpose": "The drawn inner ring of the large hanko (2px/3px for medium). A drawing, not elevation."
+      },
+      {
+        "name": "rail-current-edge",
+        "value": "inset 3px 0 0 var(--color-rail-edge-current)",
+        "purpose": "The coral leading edge of the current rail item."
+      }
     ],
     "focus": [
-      { "name": "focus-ring", "value": "outline: 3px solid var(--color-focus); outline-offset: 2px", "purpose": "Every :focus-visible element." },
-      { "name": "focus-on-rail", "value": "outline-color: var(--color-focus-on-rail)", "purpose": "On the navy rail, where the navy ring would vanish." }
+      {
+        "name": "focus-ring",
+        "value": "outline: 3px solid var(--color-focus); outline-offset: 2px",
+        "purpose": "Every :focus-visible element; a focused inbox row carries it on the whole row."
+      },
+      {
+        "name": "focus-on-rail",
+        "value": "outline-color: var(--color-focus-on-rail)",
+        "purpose": "White on the indigo rail and top bar."
+      }
     ],
     "motion": [
-      { "name": "ease", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "The single easing curve." },
-      { "name": "motion-quick", "value": "150ms", "purpose": "Button background and the triage band's in-place repaint." },
-      { "name": "motion-pane", "value": "180ms", "purpose": "Pane and toast opacity plus 0.5rem translate." },
-      { "name": "reduced-motion", "value": "transition: none; animation: none", "purpose": "Applied globally under prefers-reduced-motion: reduce." }
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "The single easing curve."
+      },
+      {
+        "name": "motion-quick",
+        "value": "150ms",
+        "purpose": "Button background and the tape repaint in place."
+      },
+      {
+        "name": "motion-pane",
+        "value": "180ms",
+        "purpose": "Drawer slide, toast opacity + 0.5rem translate."
+      },
+      {
+        "name": "motion-stamp",
+        "value": "160ms",
+        "purpose": "The hanko re-stamp: scale(1.1) rotate(tilt - 5deg) to rest, on a real status change only."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none; animation: none",
+        "purpose": "Applied globally under prefers-reduced-motion: reduce (base.css)."
+      }
     ],
     "sizes": [
-      { "name": "tap", "value": "2.75rem", "purpose": "Minimum touch target (44 px); 32 px only for quiet actions in dense desktop tables; never under 24 px." },
-      { "name": "rail-width", "value": "13rem", "purpose": "Desktop navy rail." },
-      { "name": "detail-width", "value": "28.75rem", "purpose": "Ticket detail pane beside the list." },
-      { "name": "band-width", "value": "4rem", "purpose": "Triage band." }
+      {
+        "name": "tap",
+        "value": "2.75rem",
+        "purpose": "Minimum touch target (44 px); link buttons never under 24 px wide."
+      },
+      {
+        "name": "control-height",
+        "value": "2.25rem",
+        "purpose": "Native selects and compact controls."
+      },
+      {
+        "name": "row-height",
+        "value": "2.75rem",
+        "purpose": "One-line inbox row."
+      },
+      {
+        "name": "rail-width",
+        "value": "12.5rem",
+        "purpose": "Desktop indigo rail."
+      },
+      {
+        "name": "detail-width",
+        "value": "28.75rem",
+        "purpose": "Ticket detail pane beside the list."
+      },
+      {
+        "name": "band-width",
+        "value": "5rem",
+        "purpose": "The tape column of the inbox."
+      },
+      {
+        "name": "seal-row",
+        "value": "1.75rem",
+        "purpose": "Status seal in a row."
+      },
+      {
+        "name": "seal-large",
+        "value": "4.5rem",
+        "purpose": "The ticket header hanko."
+      }
     ],
     "breakpoints": [
-      { "name": "phone", "value": "max-width: 47.99rem", "purpose": "Configuration tables reflow into labelled blocks; filters take the full row." },
-      { "name": "drawer", "value": "max-width: 63.99rem", "purpose": "The rail becomes a top bar with a drawer." },
-      { "name": "split", "value": "min-width: 80rem", "purpose": "Detail pane beside the list; below it the detail replaces the list." },
-      { "name": "verified-widths", "value": "390px, 320px", "purpose": "Phone and reflow widths the shipped build is screenshotted and tested at." }
+      {
+        "name": "phone",
+        "value": "max-width: 47.99rem",
+        "purpose": "Inbox rows become three-line blocks; config tables reflow into labelled blocks."
+      },
+      {
+        "name": "drawer",
+        "value": "max-width: 63.99rem",
+        "purpose": "The rail becomes a top bar with a drawer."
+      },
+      {
+        "name": "split",
+        "value": "min-width: 80rem",
+        "purpose": "Detail pane beside the list; below it the detail replaces the list."
+      },
+      {
+        "name": "queue-62",
+        "value": "@container queue (max-width: 62rem)",
+        "purpose": "Client and seal columns narrow; the muted contact goes."
+      },
+      {
+        "name": "queue-40",
+        "value": "@container queue (max-width: 40rem)",
+        "purpose": "The client column goes."
+      },
+      {
+        "name": "queue-30",
+        "value": "@container queue (max-width: 30rem)",
+        "purpose": "The assignee column goes."
+      },
+      {
+        "name": "verified-widths",
+        "value": "390px, 320px",
+        "purpose": "Phone and reflow widths the build is screenshotted and tested at."
+      }
     ]
   },
   "components": [
@@ -70,25 +755,25 @@
       "name": "Action Button",
       "kind": "button",
       "refersTo": "button-action",
-      "description": "The main move of a view: navy fill, white text.",
+      "description": "The one main move of a view: indigo fill, white text.",
       "html": "<button class=\"ds-btn ds-btn-action\" type=\"button\">Tomar ticket</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.5rem 1rem; font-family: var(--font-ui); font-weight: 600; line-height: 1.25; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; } .ds-btn-action { background: var(--color-action); color: var(--color-action-ink); } .ds-btn-action:hover { background: var(--color-action-hover); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: var(--space-2) var(--space-4); font-family: var(--font-ui); font-weight: 600; line-height: var(--leading-tight); border: 1px solid transparent; border-radius: var(--radius-md); cursor: pointer; transition: background-color var(--motion-quick) var(--ease); } .ds-btn:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); } .ds-btn-action { background: var(--color-action); color: var(--color-action-ink); } .ds-btn-action:hover { background: var(--color-action-hover); }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Parallel moves such as workflow transitions: white with navy border and text.",
-      "html": "<button class=\"ds-btn2\" type=\"button\">En progreso</button>",
-      "css": ".ds-btn2 { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1rem; font-family: var(--font-ui); font-weight: 600; background: var(--color-surface); color: var(--color-action); border: 1px solid var(--color-action); border-radius: 6px; cursor: pointer; } .ds-btn2:hover { background: var(--color-surface-sunken); } .ds-btn2:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }"
+      "description": "Parallel moves such as workflow transitions: white, indigo edge and text.",
+      "html": "<button class=\"ds-btn ds-btn-secondary\" type=\"button\">En progreso</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: var(--space-2) var(--space-4); font-family: var(--font-ui); font-weight: 600; line-height: var(--leading-tight); border: 1px solid transparent; border-radius: var(--radius-md); cursor: pointer; transition: background-color var(--motion-quick) var(--ease); } .ds-btn:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); } .ds-btn-secondary { background: var(--color-surface); color: var(--color-action); border-color: var(--color-action); } .ds-btn-secondary:hover { background: var(--color-surface-sunken); }"
     },
     {
       "name": "Blocked Button",
       "kind": "button",
       "refersTo": "button-blocked",
-      "description": "A move the API refused: hatched, dashed edge, the reason in words, not pressable.",
-      "html": "<button class=\"ds-btn-blocked\" type=\"button\" aria-disabled=\"true\"><span>Resuelto</span><span class=\"ds-btn-blocked__reason\">Tiene derivaciones abiertas</span></button>",
-      "css": ".ds-btn-blocked { display: inline-flex; flex-direction: column; align-items: center; gap: 0.25rem; min-height: 2.75rem; padding: 0.5rem 1rem; font-family: var(--font-ui); font-weight: 600; color: var(--color-ink); background: var(--hatch), var(--blocked-bg); border: 1px dashed var(--color-line-strong); border-radius: 6px; cursor: not-allowed; } .ds-btn-blocked__reason { font-size: 0.75rem; font-weight: 500; }"
+      "description": "A move the API refused: hatch, dashed edge, the reason in words; not pressable.",
+      "html": "<button class=\"ds-btn ds-btn-blocked\" type=\"button\" aria-disabled=\"true\" style=\"flex-direction:column;gap:0.25rem\"><span>Resuelto</span><span class=\"ds-btn-blocked__reason\">Tiene derivaciones abiertas</span></button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: var(--space-2) var(--space-4); font-family: var(--font-ui); font-weight: 600; line-height: var(--leading-tight); border: 1px solid transparent; border-radius: var(--radius-md); cursor: pointer; transition: background-color var(--motion-quick) var(--ease); } .ds-btn:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); } .ds-btn-blocked { background: var(--hatch), var(--blocked-bg); color: var(--color-ink); border: 1px dashed var(--color-line-strong); cursor: not-allowed; } .ds-btn-blocked__reason { font-size: var(--text-xs); font-weight: 500; }"
     },
     {
       "name": "Text Field",
@@ -96,92 +781,130 @@
       "refersTo": "input",
       "description": "Label above, 1 px control edge; an error is a 2 px edge, the hatch and a sentence.",
       "html": "<div class=\"ds-field\"><label class=\"ds-field__label\" for=\"ds-f\">Asunto</label><input id=\"ds-f\" class=\"ds-field__control\" value=\"Facturación caída\"></div>",
-      "css": ".ds-field { display: flex; flex-direction: column; gap: 0.25rem; font-family: var(--font-ui); } .ds-field__label { font-size: 0.8125rem; font-weight: 600; color: var(--color-ink); } .ds-field__control { min-height: 2.75rem; padding: 0.5rem 0.75rem; font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-line-strong); border-radius: 6px; } .ds-field__control:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; } .ds-field__control[aria-invalid='true'] { border-width: 2px; background: var(--hatch), var(--color-surface); }"
+      "css": ".ds-field { display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-ui); } .ds-field__label { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); } .ds-field__control { min-height: var(--tap); padding: var(--space-2) var(--space-3); font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); } .ds-field__control:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); } .ds-field__control[aria-invalid='true'] { border-width: 2px; background: var(--hatch), var(--color-surface); }"
     },
     {
       "name": "Rail Navigation",
       "kind": "nav",
-      "refersTo": "button-rail",
-      "description": "The navy shell: white items, 20% white for the current page, white focus ring.",
-      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail__item ds-rail__item--current\" href=\"#\" aria-current=\"page\">Bandeja</a><a class=\"ds-rail__item\" href=\"#\">Asignados a mí</a><p class=\"ds-rail__heading\">Producto</p><a class=\"ds-rail__item\" href=\"#\">Equipos</a></nav>",
-      "css": ".ds-rail { display: grid; gap: 0.25rem; width: 13rem; padding: 0.75rem; background: var(--color-rail); font-family: var(--font-ui); } .ds-rail__item { display: flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 0.75rem; color: var(--color-rail-ink); font-weight: 600; text-decoration: none; border-radius: 6px; } .ds-rail__item:hover { background: var(--color-rail-hover); } .ds-rail__item--current { background: var(--color-rail-current); } .ds-rail__item:focus-visible { outline: 3px solid var(--color-focus-on-rail); outline-offset: 2px; } .ds-rail__heading { margin: 0.75rem 0.75rem 0.25rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-rail-muted); }"
+      "refersTo": "rail-item",
+      "description": "The indigo shell: white items, the current page on 14% white with a coral inset edge, white focus ring.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail__item\" href=\"#\" aria-current=\"page\">Bandeja</a><a class=\"ds-rail__item\" href=\"#\">Asignados a mí</a><p class=\"ds-rail__heading\">Producto</p><a class=\"ds-rail__item\" href=\"#\">Equipos</a></nav>",
+      "css": ".ds-rail { display: grid; gap: var(--space-1); width: var(--rail-width); padding: var(--space-4) var(--space-3); background: var(--color-rail); font-family: var(--font-ui); } .ds-rail__item { display: flex; align-items: center; min-height: var(--tap); padding: var(--space-2) var(--space-3); color: var(--color-rail-ink); text-decoration: none; border-radius: var(--radius-md); } .ds-rail__item:hover { background: var(--color-rail-hover); } .ds-rail__item[aria-current='page'] { font-weight: 700; background: var(--color-rail-current); box-shadow: inset 3px 0 0 var(--color-rail-edge-current); } .ds-rail__item:focus-visible { outline: 3px solid var(--color-focus-on-rail); outline-offset: var(--focus-offset); } .ds-rail__heading { margin: var(--space-4) 0 var(--space-1); padding: 0 var(--space-3); font-family: var(--font-title); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-rail-muted); }"
     },
     {
       "name": "Chip",
       "kind": "chip",
       "refersTo": "chip",
       "description": "A small fact in a list, with an action named for what it does to this chip.",
-      "html": "<ul class=\"ds-chips\"><li class=\"ds-chip\"><span>acme.test</span><button class=\"ds-chip__action\" type=\"button\" aria-label=\"Quitar el dominio acme.test\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12 M18 6L6 18\"/></svg></button></li></ul>",
-      "css": ".ds-chips { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; } .ds-chip { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.75rem; padding-inline-start: 0.5rem; font-family: var(--font-ui); font-size: 0.8125rem; color: var(--color-ink); background: var(--color-surface-sunken); border: 1px solid var(--color-line); border-radius: 4px; } .ds-chip__action { display: grid; place-items: center; min-width: 1.75rem; min-height: 1.75rem; padding: 0; color: var(--color-ink-muted); background: transparent; border: 0; border-radius: 4px; cursor: pointer; } .ds-chip__action:hover { color: var(--color-ink); background: var(--color-line); } .ds-chip__action:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }"
+      "html": "<span class=\"ds-chip\"><span>acme.test</span><button class=\"ds-chip__action\" type=\"button\" aria-label=\"Quitar el dominio acme.test\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12 M18 6L6 18\"/></svg></button></span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 1.75rem; padding-inline-start: var(--space-2); font-family: var(--font-ui); font-size: var(--text-sm); color: var(--color-ink); background: var(--color-surface-sunken); border: 1px solid var(--color-line); border-radius: var(--radius-sm); } .ds-chip__action { display: grid; place-items: center; min-width: 1.75rem; min-height: 1.75rem; padding: 0; color: var(--color-ink-muted); background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer; } .ds-chip__action:hover { color: var(--color-ink); background: var(--color-line); } .ds-chip__action:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }"
     },
     {
-      "name": "Triage Band",
+      "name": "Priority Tape",
       "kind": "custom",
-      "refersTo": "band-urgent",
-      "description": "Signature: priority code over waiting time at the leading edge of a row; the only saturated color in it.",
-      "html": "<div class=\"ds-bands\"><div class=\"ds-band ds-band--urgent\"><span class=\"ds-band__code\">URG</span><span class=\"ds-band__wait\">11M</span></div><div class=\"ds-band ds-band--high\"><span class=\"ds-band__code\">ALTA</span><span class=\"ds-band__wait\">46M</span></div><div class=\"ds-band ds-band--normal\"><span class=\"ds-band__code\">NORM</span><span class=\"ds-band__wait\">3H</span></div><div class=\"ds-band ds-band--low\"><span class=\"ds-band__code\">BAJA</span><span class=\"ds-band__wait\">2D</span></div></div>",
-      "css": ".ds-bands { display: grid; gap: 1px; } .ds-band { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 4rem; min-height: 3.25rem; padding: 0.25rem; font-family: var(--font-band); font-variant-numeric: tabular-nums lining-nums; text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.05; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-band__code { font-size: 1.25rem; font-weight: 700; } .ds-band__wait { font-size: 0.9375rem; font-weight: 500; } .ds-band--urgent { background: var(--triage-urgent); color: var(--triage-urgent-ink); } .ds-band--high { background: var(--triage-high); color: var(--triage-high-ink); } .ds-band--normal { background: var(--triage-normal); color: var(--triage-normal-ink); } .ds-band--low { background: var(--triage-low); color: var(--triage-low-ink); }"
+      "refersTo": "tape-urgent",
+      "description": "Signature: flat washi tape with zig-zag ends, code + wait, at the leading edge of a row. Priority only; not a control.",
+      "html": "<div class=\"ds-tapes\"><span class=\"ds-tape ds-tape--urgent\"><b>URG</b><span>11m</span></span><span class=\"ds-tape ds-tape--high\"><b>ALTA</b><span>46m</span></span><span class=\"ds-tape ds-tape--normal\"><b>NORM</b><span>1d</span></span><span class=\"ds-tape ds-tape--low\"><b>BAJA</b><span>2d</span></span></div>",
+      "css": ".ds-tapes { display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-3); background: var(--paper-grid); } .ds-tape { display: inline-flex; align-items: baseline; justify-content: center; gap: 0.375rem; min-width: 4.25rem; padding: 0.25rem 0.75rem; font-family: var(--font-title); font-size: 0.75rem; line-height: 1.2; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; color: var(--ink); background: color-mix(in srgb, var(--tc) calc(var(--tape-alpha) * 100%), transparent); clip-path: polygon(0 0, 100% 0, calc(100% - 0.3125rem) 25%, 100% 50%, calc(100% - 0.3125rem) 75%, 100% 100%, 0 100%, 0.3125rem 75%, 0 50%, 0.3125rem 25%); transition: background-color var(--motion-quick) var(--ease); } .ds-tape b { font-weight: 800; letter-spacing: 0.02em; } .ds-tape span { font-weight: 700; opacity: 0.85; } .ds-tape--urgent { --tc: var(--triage-urgent); --ink: var(--triage-urgent-ink); } .ds-tape--high { --tc: var(--triage-high); --ink: var(--triage-high-ink); } .ds-tape--normal { --tc: var(--triage-normal); --ink: var(--triage-normal-ink); } .ds-tape--low { --tc: var(--triage-low); --ink: var(--triage-low-ink); }"
+    },
+    {
+      "name": "Status Seal",
+      "kind": "custom",
+      "refersTo": "seal-row",
+      "description": "Signature: a round hanko in the category ink with its kanji, the word beside it; re-stamps in 160 ms on a status change.",
+      "html": "<div class=\"ds-seals\"><span class=\"ds-seal\" style=\"--sc: var(--seal-new)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">新</span><span class=\"ds-seal__word\">Nuevo</span></span><span class=\"ds-seal\" style=\"--sc: var(--seal-open)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">進</span><span class=\"ds-seal__word\">En progreso</span></span><span class=\"ds-seal\" style=\"--sc: var(--seal-waiting)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">待</span><span class=\"ds-seal__word\">Esperando cliente</span></span><span class=\"ds-seal\" style=\"--sc: var(--seal-hold)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">止</span><span class=\"ds-seal__word\">En pausa</span></span><span class=\"ds-seal\" style=\"--sc: var(--seal-solved)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">済</span><span class=\"ds-seal__word\">Resuelto</span></span><span class=\"ds-seal\" style=\"--sc: var(--seal-closed)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">閉</span><span class=\"ds-seal__word\">Cerrado</span></span><span class=\"ds-seal ds-seal--large\" style=\"--sc: var(--seal-solved)\"><span class=\"ds-seal__stamp\" aria-hidden=\"true\">済</span></span></div>",
+      "css": ".ds-seals { display: grid; gap: var(--space-2); justify-items: start; font-family: var(--font-ui); } .ds-seal { --d: 1.75rem; --tilt: -5deg; display: inline-flex; align-items: center; gap: var(--space-2); } .ds-seal__stamp { display: grid; place-items: center; width: var(--d); height: var(--d); font-family: var(--font-planner); font-size: calc(var(--d) * 0.62); font-weight: 600; line-height: 1; color: var(--sc); background: color-mix(in srgb, var(--sc) calc(var(--seal-tint) * 100%), var(--color-surface)); border: 2px solid var(--sc); border-radius: 50%; transform: rotate(var(--tilt)); } .ds-seal:hover .ds-seal__stamp { animation: ds-stamp var(--motion-stamp) var(--ease); } .ds-seal__word { font-size: var(--text-sm); font-weight: 600; color: var(--sc); } .ds-seal--large { --d: 4.5rem; --tilt: -7deg; } .ds-seal--large .ds-seal__stamp { font-size: calc(var(--d) * 0.5); border-width: 3px; box-shadow: inset 0 0 0 3px var(--color-surface), inset 0 0 0 4.5px var(--sc); } @keyframes ds-stamp { from { transform: scale(1.1) rotate(calc(var(--tilt) - 5deg)); } to { transform: scale(1) rotate(var(--tilt)); } } @media (prefers-reduced-motion: reduce) { .ds-seal__stamp { animation: none !important; } }"
     },
     {
       "name": "Internal Note",
       "kind": "card",
       "refersTo": "internal-note",
-      "description": "The only surface for private content: warm grey, dashed border, hatched edge, the notice in words.",
-      "html": "<article class=\"ds-note\"><header class=\"ds-note__head\"><b>Nota interna</b><span class=\"ds-note__notice\">No sale al cliente</span></header><p class=\"ds-note__body\">Ya lo vimos con infraestructura.</p></article>",
-      "css": ".ds-note { position: relative; padding: 0.75rem 1rem 0.75rem 1.75rem; font-family: var(--font-ui); background: var(--note-bg); color: var(--note-ink); border: 1px dashed var(--note-line); border-radius: 4px; } .ds-note::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 0.75rem; background: repeating-linear-gradient(135deg, var(--note-line) 0 2px, transparent 2px 6px); } .ds-note__head { display: flex; gap: 0.75rem; align-items: baseline; margin-bottom: 0.5rem; font-size: 0.8125rem; } .ds-note__notice { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; } .ds-note__body { margin: 0; max-inline-size: 70ch; }"
+      "description": "The only surface for private content: a pale amber card pinned by a blank, straight-edged amber tape strip.",
+      "html": "<article class=\"ds-note\"><span class=\"ds-note__pin\" aria-hidden=\"true\"></span><header class=\"ds-note__head\">Nota interna · no sale al cliente</header><p class=\"ds-note__body\">Ya lo vimos con infraestructura: el servicio de facturación no responde desde las 10:40.</p><footer class=\"ds-note__foot\">Grace Hopper · 9 oct 2026, 10:52</footer></article>",
+      "css": ".ds-note { position: relative; margin-top: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-3); font-family: var(--font-ui); background: var(--note-bg); color: var(--note-ink); border: 1px solid var(--note-line); border-radius: var(--radius-sm); } .ds-note__pin { position: absolute; top: -0.5rem; left: var(--space-4); width: 4.5rem; height: 1rem; background: var(--note-tape); transform: rotate(-2deg); } .ds-note__head { margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: 700; } .ds-note__body { margin: 0; max-inline-size: 70ch; } .ds-note__foot { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--note-text); }"
     },
     {
       "name": "Discard Stamp",
       "kind": "custom",
       "refersTo": "discard-stamp",
-      "description": "A discarded ticket stays visible, stamped with reason and restore deadline.",
-      "html": "<div class=\"ds-stamp\"><span class=\"ds-stamp__mark\">Descartado</span><span>Spam</span><time>Restaurable hasta el 7 nov 2026</time></div>",
-      "css": ".ds-stamp { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; padding: 0.25rem 0.75rem; font-family: var(--font-ui); font-size: 0.8125rem; color: var(--color-ink); background: var(--blocked-bg); border: 2px double var(--color-ink); border-radius: 4px; } .ds-stamp__mark { font-family: var(--font-band); font-size: 1.0625rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }"
-    },
-    {
-      "name": "Error State",
-      "kind": "card",
-      "refersTo": "button-blocked",
-      "description": "Loading, empty and error in one voice; an error is a sentence on the hatch, never color alone.",
-      "html": "<div class=\"ds-state ds-state--error\" role=\"alert\"><p class=\"ds-state__text\">No se pudo cargar la bandeja. Inténtalo de nuevo.</p></div>",
-      "css": ".ds-state { display: grid; gap: 0.5rem; max-inline-size: 36rem; padding: 1.5rem 1rem; font-family: var(--font-ui); } .ds-state__text { margin: 0; color: var(--color-ink-muted); } .ds-state--error { background: var(--hatch), var(--blocked-bg); border: 1px dashed var(--color-line-strong); border-radius: 6px; } .ds-state--error .ds-state__text { color: var(--color-ink); font-weight: 600; }"
+      "description": "A discarded ticket stays visible, cancelled by a stamp with reason and restore deadline.",
+      "html": "<div class=\"ds-stamp\"><span class=\"ds-stamp__mark\">Descartado</span><span>Spam</span><time>Restaurable hasta el 8 nov 2026</time></div>",
+      "css": ".ds-stamp { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-sm); color: var(--color-ink); background: var(--blocked-bg); border: 2px double var(--color-ink); border-radius: var(--radius-sm); transform: rotate(-1.5deg); } .ds-stamp__mark { font-family: var(--font-title); font-size: var(--text-md); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }"
     }
   ],
   "narrative": {
-    "northStar": "Mesa de triage",
-    "overview": "The panel reads like an emergency triage desk (wristband, referral slip, waiting board), in Operate mode (direction seed `ecdf1777`). Every ticket wears its priority and waiting time as a band at its leading edge, so urgency is scanned before anything is read. It refuses the category default of a grey list with pastel status pills, where priority is one more column.\n\nThe world is a committed navy rail as the shell, a cool tinted ground, white work surfaces and graphite ink. Saturated color is rationed: the four-step triage scale exists only for priority, and navy outside the rail means \"this can be pressed\". Density is that of an all-day work tool: tables with 8 px / 12 px cell padding, a 15 px body, and no decorative motion. Private content and refusals are told apart by pattern and words, never by color alone. Triage is a grammar here, not a hospital costume: no medical iconography.",
+    "northStar": "Agenda y sellos hanko",
+    "overview": "The panel is the team's working planner. The work area is a page of faint 20 px graph paper. Every ticket carries its priority as a strip of flat washi tape at its leading edge and its status as a small round hanko seal, so an agent reads urgency and state before opening anything. Closing work means stamping it. The look sits between two things it rejects: the grey list with pastel status pills, and the cold control-room board.\n\nThe shell is a committed indigo rail with white work surfaces, slate ink and graph paper. Colour stays in its own containers: brand colour appears in the rail, the tapes, the seals, the pinned notes and the Tasu moments, while the work ground stays neutral. Density suits an all-day tool: 44 px one-line rows, a 15 px body, and type in place of boxes for hierarchy. The Japanese touches are materials that do a job (tape, seal, planner date, kanji on the stamp), not decoration. There is no Fuji, no sakura and no torii pattern. The torii appears only as the logo mark.\n\nPrivate content, refusals and differences are told apart by pattern and words, never by colour alone. Motion has one signature, the hanko re-stamp. Everything else is short opacity/translate for panes and toasts.",
     "keyCharacteristics": [
-      "A 64 px triage band (code + wait) at the leading edge of every inbox row and of the ticket header; the only saturated color in a row.",
-      "A 208 px navy rail on desktop; a navy top bar with a drawer below 64rem.",
-      "Flat white surfaces on a cool ground, divided by 1 px lines; one shadow, only for what floats.",
-      "A hatch plus words for every refused, blocked, absent or erroneous state.",
-      "Public Sans for the interface; Barlow Condensed caps with tabular figures only for band codes, times and the discard stamp."
+      "A 200 px indigo rail (torii mark, product switcher, views, role sections). The current page has a coral inset edge. Below 64rem the rail becomes an indigo top bar with a drawer.",
+      "Graph paper (`#eef0f5` lines every 1.25rem on `#fbfbfd`) under the work area. Rows, cards and panes on it are white.",
+      "Washi tape with zig-zag cut ends, used only for priority. A round hanko with a kanji, used only for status.",
+      "Three faces with fixed territories: M PLUS Rounded 1c heavy for titles, Zen Kaku Gothic New for the interface, Klee One for the date line and seal kanji only.",
+      "Hatch plus a sentence for every refused, blocked, absent or failed state."
     ],
     "rules": [
-      { "name": "The Triage-Only Rule", "body": "The four triage colors mark priority and nothing else: never a button, a status, a chart series or an ornament. They appear only in the triage band.", "section": "colors" },
-      { "name": "The Pressable Navy Rule", "body": "Outside the rail, navy means \"press me\". Nothing non-interactive is drawn in action navy.", "section": "colors" },
-      { "name": "The One Palette Rule", "body": "A color is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or color function in a component `<style>` or stylesheet under `app/` other than tokens.css. A new color is a new token, not a literal.", "section": "colors" },
-      { "name": "The Band Face Rule", "body": "Barlow Condensed is for the band and the discard stamp only. Headings and body stay in Public Sans.", "section": "typography" },
-      { "name": "The Pop-Only Rule", "body": "One shadow exists, and only what floats over the page wears it. Selection is an inset outline, not a lift.", "section": "elevation" }
+      {
+        "name": "The Tape-Is-Priority Rule",
+        "body": "The zig-zag washi tape and the four `--triage-*` colours mark priority and nothing else: never a button, a status, a tag or an ornament. Coral elsewhere never takes tape form.",
+        "section": "colors"
+      },
+      {
+        "name": "The Seal-Is-Status Rule",
+        "body": "A status is a hanko seal in its category's ink; a seal never stands for anything else, and a status is never a pastel pill.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hanko Red Rule",
+        "body": "`seal-solved` appears in the solved seal (済) and its word, and nowhere else.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pressable Indigo Rule",
+        "body": "Off the rail, indigo means \"press me\". Nothing non-interactive is drawn in action indigo.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Palette Rule",
+        "body": "Every colour is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or colour function elsewhere under `app/`. A new colour is a new token, not a literal.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Territories Rule",
+        "body": "M PLUS Rounded 1c: titles, ticket numbers, tape codes, label caps, the discard mark. Zen Kaku Gothic New: everything else. Klee One: the planner date line and the seal kanji, nowhere else.",
+        "section": "typography"
+      },
+      {
+        "name": "The Pop-Only Rule",
+        "body": "Rows, cards and panes on the page carry no shadow. A selected row is a wash; keyboard focus is the ring; neither is a lift.",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "Do take every color, size, space, radius, shadow and duration from `tokens.css` through `var(--…)`; add a token there when one is missing.",
+      "Do take every colour, size, space, radius, shadow and duration from `tokens.css` through `var(--…)`. When one is missing, add a token there.",
       "Do reuse a `Ui*` component before writing a raw `<button>`, `<input>`, `<select>`, dialog, menu or chip.",
-      "Do give every new `Ui*` component a catalog section: its id in `components/design/sections.ts`, its `design.sections.<id>` copy in both locales, and its section in `pages/_design.vue` (`test/design.spec.ts` lists the same ids).",
-      "Do say every refused, blocked, absent or failed state with the hatch and a sentence, as `UiButton` blocked, `UiState` error, the input error and the workflow grid do.",
-      "Do keep targets at 44 px (`--tap`); 32 px is allowed only for quiet actions in dense desktop tables, and nothing goes under 24 px.",
-      "Do keep the 3 px focus ring with 2 px offset in action navy, and white on the rail.",
-      "Do keep the panel usable at 320 px wide and complete from the keyboard."
+      "Do give every new `Ui*` component a catalog section: its id in `components/design/sections.ts`, its `design.sections.<id>` copy in es and en, and its section in `pages/_design.vue`. `test/design.spec.ts` lists the same ids.",
+      "Do show priority with `PriorityTape` and status with `StatusSeal`, wherever they appear.",
+      "Do keep every seal word at ≥4.5:1 on surface, ground, selected and sunken. Extend `contrast.spec.ts` when a seal or tape colour changes.",
+      "Do state every refused, blocked, absent or failed state with the hatch and a sentence.",
+      "Do keep targets at 44 px (`--tap`), and nothing under 24 px.",
+      "Do keep the 3 px focus ring at 2 px offset, indigo on the page and white on the rail.",
+      "Do keep keyboard focus and selection distinct: the selected row is a wash, and the focused row is the ring.",
+      "Do use Tasu only at the key moments: login (hello) and session ended (resting); empty inbox (inbox-zero); no results or not found (searching); errors such as an unreachable API (fixing); first use of a product or configuration (at-work); the avatar for small notices. The art is `alt=\"\"` when the copy beside it says the moment.",
+      "Do drop columns through the `queue` container queries in the order contact → company → assignee, and keep the panel usable at 390 and 320 px.",
+      "Do let `prefers-reduced-motion: reduce` turn off every transition and animation (`base.css`)."
     ],
     "donts": [
-      "Don't write a hex or color function outside `app/assets/css/tokens.css`; the lint fails.",
-      "Don't use a triage color for anything but priority: not a button, a status, a tag or an accent.",
-      "Don't use action navy on anything that cannot be pressed (outside the rail shell).",
-      "Don't tell states apart by color alone; private content, refusals and differences carry a pattern and words.",
-      "Don't add shadows to rows, cards or panels that sit on the page; Pop is for floating layers only.",
-      "Don't open help text on hover; use the `UiFieldHelp` toggletip.",
-      "Don't use Barlow Condensed outside the band and the discard stamp, or add medical iconography.",
-      "Don't animate anything for attention."
+      "Don't write a hex or colour function outside `app/assets/css/tokens.css`. The lint fails.",
+      "Don't use tape form or a `--triage-*` colour for anything but priority, and don't cut the note's pin tape in a zig-zag.",
+      "Don't use `seal-solved` (the hanko red) outside the solved seal.",
+      "Don't use action indigo on anything that cannot be pressed (outside the rail).",
+      "Don't put Tasu in working rows, tables, or as decoration (an unreachable or missing ticket in the detail pane is an error moment, not decoration).",
+      "Don't use the torii, Fuji, sakura or other souvenir motifs as decoration. The torii is the logo mark only.",
+      "Don't use Klee One outside the date line and the seal kanji, or load the full Japanese face.",
+      "Don't tell states apart by colour alone.",
+      "Don't add shadows to rows, cards or panes on the page.",
+      "Don't open help text on hover. Use `UiFieldHelp`.",
+      "Don't animate anything for attention. The re-stamp happens only on a real status change."
     ]
   }
 }
