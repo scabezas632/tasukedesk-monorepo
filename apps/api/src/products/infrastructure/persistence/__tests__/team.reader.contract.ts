@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { TeamReader } from '../../../application/ports/team.reader.js';
 import { Team } from '../../../domain/team.js';
 import type { TeamRepository } from '../../../domain/team.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TeamReaderWorld {
   readonly reader: TeamReader;
@@ -26,7 +27,7 @@ export function teamReaderContract(make: () => Promise<TeamReaderWorld>): void {
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
 
   /** Stores a team; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */

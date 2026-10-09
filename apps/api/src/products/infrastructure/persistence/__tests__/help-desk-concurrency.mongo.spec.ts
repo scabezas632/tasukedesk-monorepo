@@ -28,6 +28,7 @@ import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 /** The real repository, except that the first `parties` callers of `findHelpDesk` all see the product WITHOUT a help desk, then meet. */
 function blindUntilBoth(repository: MongoTeamRepository, parties: number): TeamRepository {
@@ -69,10 +70,10 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     teamRepository = new MongoTeamRepository(teams, writer);
     productRepository = new MongoProductRepository(products, writer);
-    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await productRepository.save(product));
     productId = product.id;
-    productAdmin = { type: 'AGENT', agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    productAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
   });
   afterAll(async () => {
     await db.close();

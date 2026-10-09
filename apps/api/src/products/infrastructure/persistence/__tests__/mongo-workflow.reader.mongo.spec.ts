@@ -20,6 +20,7 @@ import { MongoWorkflowRepository } from '../mongo-workflow.repository.js';
 import { WorkflowSchema } from '../workflow.schema.js';
 import type { WorkflowDoc } from '../workflow.schema.js';
 import { PRODUCT_A, PRODUCT_B, workflowReaderContract } from './workflow.reader.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoWorkflowReader', () => {
   let db: TestDatabase;
@@ -55,7 +56,7 @@ describe('MongoWorkflowReader', () => {
   describe('indexes: the list of a product is answered by the index of its versions, in order', () => {
     const seedMany = async (): Promise<void> => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       for (const productId of [PRODUCT_A, PRODUCT_B]) {
         const seeded = StatusCatalog.seed(productId, ctx);
         expectOk(await repository.save(Workflow.seedDefault(productId, seeded.ids, seeded.catalog, ctx)));

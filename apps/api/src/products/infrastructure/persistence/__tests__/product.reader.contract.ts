@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { ProductReader } from '../../../application/ports/product.reader.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ProductReaderWorld {
   readonly reader: ProductReader;
@@ -24,7 +25,7 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
 
   /** Stores a product; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */

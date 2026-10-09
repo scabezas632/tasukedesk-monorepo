@@ -8,6 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { HelpDeskAlreadyExistsError } from '../../../domain/team.errors.js';
 import { Team } from '../../../domain/team.js';
 import type { TeamRepository } from '../../../domain/team.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TeamRepositoryWorld {
   readonly repository: TeamRepository;
@@ -26,7 +27,7 @@ export function teamRepositoryContract(make: () => Promise<TeamRepositoryWorld>)
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const aTeam = (level: number, productId = PRODUCT, name = `Team ${level}`): Team => expectOk(Team.create({ productId, name, level }, ctx));
   const stored = async (team: Team): Promise<Team> => (await world.repository.findById(team.id)).unwrap();

@@ -8,6 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ProductRepositoryWorld {
   readonly repository: ProductRepository;
@@ -21,7 +22,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const aProduct = (prefix = 'IBU', name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, ctx));
   const stored = async (product: Product): Promise<Product> => (await world.repository.findById(product.id)).unwrap();

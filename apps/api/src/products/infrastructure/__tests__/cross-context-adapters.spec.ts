@@ -11,9 +11,10 @@ import { Team } from '../../domain/team.js';
 import { CustomerIdentityDirectory } from '../customer-identity.directory.js';
 import { ProductExistenceDirectory } from '../product-existence.directory.js';
 import { TeamMembershipDirectory } from '../team-membership.directory.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
-const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 describe('what the products context offers the rest of the system', () => {
   let products: InMemoryProductRepository;

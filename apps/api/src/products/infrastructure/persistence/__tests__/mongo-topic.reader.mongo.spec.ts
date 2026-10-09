@@ -19,6 +19,7 @@ import { MongoTopicTreeRepository } from '../mongo-topic-tree.repository.js';
 import { TopicTreeSchema } from '../topic-tree.schema.js';
 import type { TopicTreeDoc } from '../topic-tree.schema.js';
 import { PRODUCT_A, topicReaderContract } from './topic.reader.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoTopicReader', () => {
   let db: TestDatabase;
@@ -52,7 +53,7 @@ describe('MongoTopicReader', () => {
   describe('what it asks the store', () => {
     it('reads the one tree of the product by its id, asking for the topics and not the version', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       const tree = expectOk(TopicTree.plant(PRODUCT_A));
       expectOk(tree.addTopic({ name: 'Facturación', parentTopicId: null }, ctx));
       expectOk(await repository.save(tree));

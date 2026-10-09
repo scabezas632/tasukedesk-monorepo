@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { StatusCatalog } from '../../../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../../../domain/status-catalog.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface StatusCatalogRepositoryWorld {
   readonly repository: StatusCatalogRepository;
@@ -22,7 +23,7 @@ export function statusCatalogRepositoryContract(make: () => Promise<StatusCatalo
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const seeded = (productId = PRODUCT): StatusCatalog => StatusCatalog.seed(productId, ctx).catalog;
   const stored = async (productId = PRODUCT): Promise<StatusCatalog> => (await world.repository.findByProduct(productId)).unwrap();

@@ -15,12 +15,13 @@ import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
 import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
 const GRACE = '00000000-0000-7000-8000-00000000a002';
 const GHOST = 'ffffffff-ffff-7fff-8fff-ffffffffffff';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-const ctx = () => contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } });
+const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
 /** What the ticketing context asks of products (the ports of `ticketing/application/ports`), answered from the real aggregates over in-memory stores. */
 describe('what the products context offers ticketing', () => {

@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { TopicTree } from '../../../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../../../domain/topic-tree.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TopicTreeRepositoryWorld {
   readonly repository: TopicTreeRepository;
@@ -24,7 +25,7 @@ export function topicTreeRepositoryContract(make: () => Promise<TopicTreeReposit
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const planted = (productId = PRODUCT): TopicTree => expectOk(TopicTree.plant(productId));
   const stored = async (productId = PRODUCT): Promise<TopicTree> => (await world.repository.findByProduct(productId)).unwrap();

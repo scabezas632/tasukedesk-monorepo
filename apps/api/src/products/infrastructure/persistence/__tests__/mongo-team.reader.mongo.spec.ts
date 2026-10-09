@@ -20,6 +20,7 @@ import { MongoTeamRepository } from '../mongo-team.repository.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
 import { PRODUCT_A, PRODUCT_B, teamReaderContract } from './team.reader.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoTeamReader', () => {
   let db: TestDatabase;
@@ -53,7 +54,7 @@ describe('MongoTeamReader', () => {
   describe('what it asks the store', () => {
     it('asks for the fields of a row, sorted by the order of the list', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       expectOk(await repository.save(expectOk(Team.create({ productId: PRODUCT_A, name: 'Mesa de ayuda', level: 1 }, ctx))));
       const asked = vi.spyOn(teams.collection, 'find');
       await reader.page({ productId: PRODUCT_A, limit: 5 });
@@ -77,7 +78,7 @@ describe('MongoTeamReader', () => {
   describe('indexes: the list of a product is answered by an index, in order', () => {
     const seedMany = async (): Promise<void> => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
       for (let i = 0; i < 60; i += 1) {
         const productId = i % 4 === 0 ? PRODUCT_A : PRODUCT_B; // 15 teams of A among 45 of B
         expectOk(await repository.save(expectOk(Team.create({ productId, name: `Team ${i}`, level: i + 2 }, ctx))));

@@ -19,6 +19,7 @@ import { MongoStatusCatalogRepository } from '../mongo-status-catalog.repository
 import { StatusCatalogSchema } from '../status-catalog.schema.js';
 import type { StatusCatalogDoc } from '../status-catalog.schema.js';
 import { statusCatalogRepositoryContract } from './status-catalog.repository.contract.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -46,7 +47,7 @@ describe('MongoStatusCatalogRepository', () => {
 
   statusCatalogRepositoryContract(() => Promise.resolve({ repository, reset }));
 
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   it('writes the event with the aggregate, validated against the status contracts, without any status name', async () => {
     await reset();

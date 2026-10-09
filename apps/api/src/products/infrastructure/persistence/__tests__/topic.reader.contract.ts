@@ -7,6 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { TopicReader } from '../../../application/ports/topic.reader.js';
 import { TopicTree } from '../../../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../../../domain/topic-tree.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TopicReaderWorld {
   readonly reader: TopicReader;
@@ -24,7 +25,7 @@ export function topicReaderContract(make: () => Promise<TopicReaderWorld>): void
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', reason: 'test' } });
+    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
 
   /** Stores a topic in the tree of its product; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */

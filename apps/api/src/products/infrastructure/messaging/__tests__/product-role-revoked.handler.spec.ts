@@ -13,6 +13,7 @@ import { Err } from '../../../../shared/kernel/result.js';
 import { RemoveAgentFromProductTeams } from '../../../application/remove-agent-from-product-teams.js';
 import { Team } from '../../../domain/team.js';
 import { ProductRoleRevokedHandler } from '../product-role-revoked.handler.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -41,8 +42,8 @@ describe('ProductRoleRevokedHandler (the products side of identity.product-role-
   beforeEach(async () => {
     teams = new InMemoryTeamRepository();
     handler = new ProductRoleRevokedHandler(new RemoveAgentFromProductTeams(teams, new FakeAgentProductAccess(), new InMemoryUnitOfWork(), contexts));
-    const team = expectOk(Team.create({ productId: PRODUCT, name: 'Help desk', level: 1 }, contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
-    expectOk(team.addMember(ADA, contexts.create({ actor: { type: 'SYSTEM', reason: 'test' } })));
+    const team = expectOk(Team.create({ productId: PRODUCT, name: 'Help desk', level: 1 }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(team.addMember(ADA, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await teams.save(team));
     teamId = team.id;
     teams.outbox.length = 0;
