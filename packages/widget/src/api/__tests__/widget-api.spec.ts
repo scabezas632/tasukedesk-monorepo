@@ -81,4 +81,21 @@ describe('WidgetApi', () => {
     expect(sent(0).url).toBe(`https://desk.example.test/v1/tickets/${customerView.id}/messages`);
     expect(sent(0).method).toBe('POST');
   });
+
+  it('reports the host\'s failure to give a fresh token, and asks the host again on the next call', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'))
+      .mockResolvedValueOnce(json(200, { items: [], nextCursor: null }));
+    const getToken = vi.fn<(request: { forceRefresh: boolean }) => string>()
+      .mockReturnValueOnce('t1')
+      .mockImplementationOnce(() => {
+        throw new Error('host session ended');
+      })
+      .mockReturnValueOnce('t3');
+    const api = new WidgetApi({ apiUrl: 'https://desk.example.test', productKey: 'prod-1', getToken, fetch });
+    await expect(api.listMyTickets()).rejects.toThrow('host session ended');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(api.listMyTickets()).resolves.toEqual({ items: [], nextCursor: null });
+    expect(getToken.mock.calls.at(-1)).toEqual([{ forceRefresh: true }]);
+  });
 });

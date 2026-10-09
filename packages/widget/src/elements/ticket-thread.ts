@@ -142,7 +142,8 @@ export class TasukeTicketThread extends TasukeElement {
   declare private notice: Notice | undefined;
   private request = 0;
   private loadedFor: unknown;
-  private pendingFollowUp = false;
+  /** The follow-up a reply just opened: its load shows the notice. Forgotten once any load ends or another request is opened. */
+  private pendingFollowUp: string | undefined;
 
   constructor() {
     super();
@@ -153,7 +154,20 @@ export class TasukeTicketThread extends TasukeElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (changed.has('ticketId') && this.api !== undefined) void this.load();
+    if (!changed.has('ticketId')) return;
+    if (!this.ticketId?.trim()) this.reset();
+    else if (this.api !== undefined) void this.load();
+  }
+
+  /** No request named: nothing to show and nothing to reply to. An answer still on its way is ignored. */
+  private reset(): void {
+    this.request += 1;
+    this.loadedFor = undefined;
+    this.pendingFollowUp = undefined;
+    this.state = { kind: 'idle' };
+    this.notice = undefined;
+    this.replyError = undefined;
+    this.draft = '';
   }
 
   protected override configured(): void {
@@ -168,21 +182,21 @@ export class TasukeTicketThread extends TasukeElement {
     if (!force && Array.isArray(this.loadedFor) && this.loadedFor[0] === api && this.loadedFor[1] === ticketId) return;
     this.loadedFor = key;
     const request = ++this.request;
+    if (this.pendingFollowUp !== ticketId) this.pendingFollowUp = undefined; // another request was opened meanwhile
     if (!force) {
       this.state = { kind: 'loading' };
       this.replyError = undefined;
-      if (!this.pendingFollowUp) this.notice = undefined;
+      if (this.pendingFollowUp === undefined) this.notice = undefined;
     }
     try {
       const ticket = await api.getTicket(ticketId);
       if (request !== this.request) return;
       this.state = { kind: 'ready', ticket };
-      if (this.pendingFollowUp) {
-        this.pendingFollowUp = false;
-        this.notice = { kind: 'follow-up', number: ticket.number };
-      }
+      if (this.pendingFollowUp === ticket.id) this.notice = { kind: 'follow-up', number: ticket.number };
     } catch (error) {
       if (request === this.request) this.state = { kind: 'error', key: errorKeyOf(error) };
+    } finally {
+      if (request === this.request) this.pendingFollowUp = undefined;
     }
   }
 
@@ -205,7 +219,7 @@ export class TasukeTicketThread extends TasukeElement {
       this.draft = '';
       const followUp = created.ticketId !== state.ticket.id;
       if (followUp) {
-        this.pendingFollowUp = true;
+        this.pendingFollowUp = created.ticketId;
         this.ticketId = created.ticketId; // the reply opened a follow-up: the conversation continues there
         await this.updateComplete;
       } else {
@@ -225,6 +239,7 @@ export class TasukeTicketThread extends TasukeElement {
     const state = this.state;
     switch (state.kind) {
       case 'idle':
+        return html``;
       case 'loading':
         return renderState(this, { kind: 'loading' });
       case 'error':

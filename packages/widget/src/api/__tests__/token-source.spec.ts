@@ -38,6 +38,7 @@ describe('TokenSource', () => {
     const getToken = vi.fn(() => new Promise<string>((resolve) => (release = resolve)));
     const source = new TokenSource(getToken, () => 1_000_000);
     const both = Promise.all([source.current(), source.current()]);
+    await vi.waitFor(() => expect(getToken).toHaveBeenCalled());
     release(tokenExpiringAt(9_000));
     expect(await both).toEqual([tokenExpiringAt(9_000), tokenExpiringAt(9_000)]);
     expect(getToken).toHaveBeenCalledTimes(1);
@@ -61,5 +62,16 @@ describe('TokenSource', () => {
   it('refuses an empty token from the host', async () => {
     const source = new TokenSource(() => '  ', () => 1_000_000);
     await expect(source.current()).rejects.toThrow(TypeError);
+  });
+
+  it('asks again after the host threw at once instead of returning a promise', async () => {
+    const getToken = vi.fn<(request: { forceRefresh: boolean }) => string>()
+      .mockImplementationOnce(() => {
+        throw new Error('host offline');
+      })
+      .mockReturnValueOnce(tokenExpiringAt(9_000));
+    const source = new TokenSource(getToken, () => 1_000_000);
+    await expect(source.current()).rejects.toThrow('host offline');
+    expect(await source.current()).toBe(tokenExpiringAt(9_000));
   });
 });

@@ -96,4 +96,21 @@ describe('<tasuke-my-tickets>', () => {
     expect(api.calls).toHaveLength(2);
     expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
   });
+
+  it('keeps the requests it has when an older page fails, says why and lets the customer try again', async () => {
+    const api = stubApi({
+      'GET /v1/me/tickets?limit=20': page([listItem(ids.a, 'OBR-2', '2026-10-14T10:00:00.000Z')], 'next-page'),
+      'GET /v1/me/tickets?limit=20&cursor=next-page': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), page([listItem(ids.b, 'OBR-1', '2026-10-01T10:00:00.000Z')])],
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]')?.click();
+    await settle(element);
+    expect(text(shadow(element).querySelector('[role="alert"]'))).toContain('No pudimos confirmar tu sesión en este momento');
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"]')].map(text)).toEqual(['OBR-2']);
+    shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]')?.click();
+    await settle(element);
+    expect(api.calls).toHaveLength(3);
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"]')].map(text)).toEqual(['OBR-2', 'OBR-1']);
+    expect(shadow(element).querySelector('[role="alert"]')).toBeNull();
+  });
 });

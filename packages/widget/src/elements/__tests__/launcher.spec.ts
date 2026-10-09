@@ -78,7 +78,7 @@ describe('<tasuke-launcher>', () => {
     expect(heard).toEqual(['tasuke:ticket-created']);
   });
 
-  it('closes from its close button and opens again on the list', async () => {
+  it('closes from its close button and opens again where the customer left off', async () => {
     stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
     const element = await mount<TasukeLauncher>('tasuke-launcher');
     await open(element);
@@ -90,6 +90,46 @@ describe('<tasuke-launcher>', () => {
     expect(dialog(element).open).toBe(false);
     expect(button(element).getAttribute('aria-expanded')).toBe('false');
     await open(element);
-    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+  });
+
+  it('names its button for what it does: open while closed, close while open', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher', { lang: 'en' });
+    expect(button(element).getAttribute('aria-label')).toBe('Open support');
+    await open(element);
+    expect(button(element).getAttribute('aria-label')).toBe('Close support');
+    element.setAttribute('lang', 'es');
+    await settle(element);
+    expect(button(element).getAttribute('aria-label')).toBe('Cerrar soporte');
+  });
+
+  it('still tells the host about a request created while the panel was closing, and shows it on reopening', async () => {
+    let release: (response: Response) => void = () => undefined;
+    stubApi({
+      'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
+      'POST /v1/tickets': () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+      [`GET /v1/tickets/${ids.b}`]: respond.problem(404, 'TICKET_NOT_FOUND'),
+    });
+    const heard: unknown[] = [];
+    document.addEventListener('tasuke:ticket-created', (event) => heard.push((event as CustomEvent).detail));
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    const form = view(element) as HTMLElement;
+    const message = form.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement;
+    message.value = 'Hola';
+    message.dispatchEvent(new Event('input'));
+    await settle(element);
+    form.shadowRoot?.querySelector<HTMLButtonElement>('[part~="submit"]')?.click();
+    await settle(element);
+    element.hide();
+    await settle(element);
+    release(respond.json({ id: ids.b, number: 'OBR-9' }, 201));
+    await settle(element);
+    expect(heard).toEqual([{ ticketId: ids.b, number: 'OBR-9' }]);
+    await open(element);
+    expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
+    expect(view(element)?.getAttribute('ticket-id')).toBe(ids.b);
   });
 });

@@ -130,4 +130,87 @@ describe('<tasuke-ticket-thread>', () => {
     expect(text(shadow(element).querySelector('label'))).toBe('Your reply');
     expect(text(reply(element).send)).toBe('Send reply');
   });
+
+  it('goes back to an empty, idle state when its ticket-id is removed or emptied', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    for (const clear of [() => element.removeAttribute('ticket-id'), () => element.setAttribute('ticket-id', '  ')]) {
+      element.setAttribute('ticket-id', ids.a);
+      await settle(element);
+      expect(shadow(element).querySelector('textarea')).not.toBeNull();
+      clear();
+      await settle(element);
+      expect(shadow(element).querySelector('textarea')).toBeNull();
+      expect(shadow(element).querySelector('[part~="letter"]')).toBeNull();
+      expect(shadow(element).querySelector('[role="status"]')).toBeNull();
+    }
+  });
+
+  it('ignores an answer for a ticket-id that was cleared while it loaded', async () => {
+    let release: (response: Response) => void = () => undefined;
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    element.removeAttribute('ticket-id');
+    await settle(element);
+    release(respond.json(ticketView()));
+    await settle(element);
+    expect(shadow(element).querySelector('[part~="letter"]')).toBeNull();
+  });
+
+  it('forgets a follow-up whose load failed, so another request never claims to be it', async () => {
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.json({ id: ids.m3, ticketId: ids.b }, 201),
+      [`GET /v1/tickets/${ids.b}`]: respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'),
+      [`GET /v1/tickets/${ids.c}`]: respond.json(ticketView({ id: ids.c, number: 'OBR-7' })),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Sigue igual');
+    reply(element).send.click();
+    await settle(element);
+    expect(shadow(element).querySelector('[role="alert"]')).not.toBeNull();
+    element.setAttribute('ticket-id', ids.c);
+    await settle(element);
+    expect(text(shadow(element).querySelector('[part~="ticket-number"]'))).toBe('OBR-7');
+    expect(text(shadow(element).querySelector('[part~="notice"]'))).toBe('');
+  });
+
+  it('forgets a follow-up when the host opens another request before it loads', async () => {
+    let release: (response: Response) => void = () => undefined;
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.json({ id: ids.m3, ticketId: ids.b }, 201),
+      [`GET /v1/tickets/${ids.b}`]: () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+      [`GET /v1/tickets/${ids.c}`]: respond.json(ticketView({ id: ids.c, number: 'OBR-7' })),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Sigue igual');
+    reply(element).send.click();
+    await settle(element);
+    element.setAttribute('ticket-id', ids.c);
+    await settle(element);
+    release(respond.json(ticketView({ id: ids.b, number: 'OBR-1050' })));
+    await settle(element);
+    expect(text(shadow(element).querySelector('[part~="ticket-number"]'))).toBe('OBR-7');
+    expect(text(shadow(element).querySelector('[part~="notice"]'))).toBe('');
+  });
+
+  it('offers to try again after a failure that may pass', async () => {
+    const api = stubApi({ [`GET /v1/tickets/${ids.a}`]: [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), respond.json(ticketView())] });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    const alert = shadow(element).querySelector('[role="alert"]');
+    expect(text(alert)).toContain('No pudimos confirmar tu sesión en este momento');
+    alert?.querySelector('button')?.click();
+    await settle(element);
+    expect(api.calls).toHaveLength(2);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(2);
+  });
+
+  it('says it is not configured when the host gave no connection', async () => {
+    const element = document.createElement('tasuke-ticket-thread');
+    element.setAttribute('ticket-id', ids.a);
+    document.body.append(element);
+    await settle(element);
+    expect(text(shadow(element).querySelector('[role="alert"]'))).toContain('no está configurado');
+  });
 });

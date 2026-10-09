@@ -21,7 +21,8 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * reach the host.
  *
  * Keyboard: the panel is a modal dialog (the page behind is inert, focus stays inside), Escape closes it and focus returns
- * to the button. Parts: `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body`, plus the parts
+ * to the button. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
+ * and a request still being sent when the panel closes completes and reaches the host (`tasuke:ticket-created`). Parts: `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body`, plus the parts
  * of the views (their own shadow roots: style them through the views' tags).
  */
 export class TasukeLauncher extends TasukeElement {
@@ -160,22 +161,26 @@ export class TasukeLauncher extends TasukeElement {
 
   static override properties = {
     open: { state: true },
+    mounted: { state: true },
     view: { state: true },
   };
 
   declare private open: boolean;
+  /** The views exist from the first opening on, so closing the panel never drops a request in flight. */
+  declare private mounted: boolean;
   declare private view: View;
   private focusAfterUpdate: FocusTarget;
 
   constructor() {
     super();
     this.open = false;
+    this.mounted = false;
     this.view = { kind: 'list' };
   }
 
-  /** Opens the panel on «Mis consultas». */
+  /** Opens the panel where the customer left it («Mis consultas» the first time). */
   show(): void {
-    this.view = { kind: 'list' };
+    this.mounted = true;
     this.open = true;
   }
 
@@ -207,12 +212,11 @@ export class TasukeLauncher extends TasukeElement {
 
   private go(view: View, focus: FocusTarget): void {
     this.view = view;
-    this.focusAfterUpdate = focus;
+    this.focusAfterUpdate = this.open ? focus : undefined; // a view that changes while the panel is closed takes no focus
   }
 
   private onClosed(): void {
     this.open = false;
-    this.view = { kind: 'list' };
     this.renderRoot.querySelector<HTMLElement>('[part~="launcher-button"]')?.focus();
   }
 
@@ -231,7 +235,7 @@ export class TasukeLauncher extends TasukeElement {
         type="button"
         class="fab"
         part="launcher-button"
-        aria-label=${this.t('launcher.open')}
+        aria-label=${this.open ? this.t('launcher.close') : this.t('launcher.open')}
         aria-haspopup="dialog"
         aria-expanded=${this.open ? 'true' : 'false'}
         aria-controls="panel"
@@ -240,7 +244,7 @@ export class TasukeLauncher extends TasukeElement {
         ${this.open ? close('') : speech('')}
       </button>
       <dialog id="panel" part="panel" aria-labelledby="launcher-title" @close=${() => this.onClosed()} @click=${(event: MouseEvent) => this.onDialogClick(event)}>
-        ${this.open ? this.renderPanel() : nothing}
+        ${this.mounted ? this.renderPanel() : nothing}
       </dialog>
     `;
   }

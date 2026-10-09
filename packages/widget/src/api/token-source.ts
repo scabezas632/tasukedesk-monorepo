@@ -29,6 +29,8 @@ export class TokenSource {
   private token: string | undefined;
   private expiresAt: number | undefined;
   private pending: Promise<string> | undefined;
+  /** The API refused the last token: every request to the host forces a new one until one arrives. */
+  private refused = false;
 
   constructor(
     private readonly getToken: GetToken,
@@ -44,14 +46,23 @@ export class TokenSource {
 
   /** A new token, after the API refused the current one. */
   refresh(): Promise<string> {
-    return this.pending ?? this.ask(true);
+    if (this.pending !== undefined) return this.pending;
+    // The refused token is never sent again, even when the host fails to give a new one.
+    this.token = undefined;
+    this.expiresAt = undefined;
+    this.refused = true;
+    return this.ask(true);
   }
 
   private ask(forceRefresh: boolean): Promise<string> {
     const request = (async () => {
+      // Yield first: a host function that throws at once must still end AFTER `pending` is set below, or the failed request
+      // would stay pending for good.
+      await Promise.resolve();
       try {
-        const token = (await this.getToken({ forceRefresh })).trim();
+        const token = (await this.getToken({ forceRefresh: forceRefresh || this.refused })).trim();
         if (token === '') throw new TypeError('The host returned an empty customer token');
+        this.refused = false;
         this.token = token;
         this.expiresAt = expiryOf(token);
         return token;

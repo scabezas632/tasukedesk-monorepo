@@ -9,6 +9,7 @@ export const es = {
   },
   launcher: {
     open: 'Abrir soporte',
+    close: 'Cerrar soporte',
     title: 'Soporte',
     back: 'Mis consultas',
   },
@@ -80,6 +81,7 @@ export const en: Catalog<typeof es> = {
   },
   launcher: {
     open: 'Open support',
+    close: 'Close support',
     title: 'Support',
     back: 'My requests',
   },

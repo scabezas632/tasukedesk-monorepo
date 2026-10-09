@@ -23,7 +23,9 @@ export default defineConfig({
   },
   projects: engines.map((device) => ({ name: devices[device].defaultBrowserType, use: { ...devices[device] } })),
   webServer: {
-    command: 'node scripts/demo-server.ts',
+    // The bundle is built here too, so `playwright test` on a clean checkout never serves a missing or stale dist/tasuke-widget.js
+    // (turbo's test:e2e also builds first; this covers running Playwright directly). It needs @tasuke/sdk built.
+    command: 'node scripts/bundle.mjs && node scripts/demo-server.ts',
     url: `${widgetUrl}/harness/launcher.html`,
     env: { WIDGET_DEMO_PORT: String(widgetPort) },
     reuseExistingServer: false,

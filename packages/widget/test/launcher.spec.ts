@@ -4,13 +4,15 @@ test.describe('the launcher', () => {
   test('opens from the keyboard, keeps focus inside the panel, and Escape returns focus to the button @critical', async ({ host }) => {
     const { page, launcher } = host;
     await host.open();
-    const button = launcher.getByRole('button', { name: copy('launcher.open') });
+    const button = launcher.locator('[part~="launcher-button"]');
+    await expect(button).toHaveAccessibleName(copy('launcher.open'));
     await button.focus();
     await page.keyboard.press('Enter');
     const dialog = launcher.getByRole('dialog', { name: copy('launcher.title') });
     await expect(dialog).toBeVisible();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
-    await expect(launcher.getByRole('button', { name: copy('common.close') })).toBeFocused();
+    await expect(button).toHaveAccessibleName(copy('launcher.close'));
+    await expect(launcher.getByRole('button', { name: copy('common.close'), exact: true })).toBeFocused();
 
     // The page behind is inert: tabbing around never reaches the host's own button.
     for (let step = 0; step < 8; step += 1) {
@@ -29,7 +31,7 @@ test.describe('the launcher', () => {
     await host.open();
     const dialog = launcher.getByRole('dialog', { name: copy('launcher.title') });
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
-    await launcher.getByRole('button', { name: copy('common.close') }).click();
+    await launcher.getByRole('button', { name: copy('common.close'), exact: true }).click();
     await expect(dialog).toBeHidden();
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(dialog).toBeVisible();
