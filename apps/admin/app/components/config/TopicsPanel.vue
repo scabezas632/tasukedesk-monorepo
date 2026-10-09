@@ -272,7 +272,6 @@ async function restore(): Promise<void> {
       <UiInput
         v-model="newName"
         :label="t('config.name.label')"
-        :maxlength="100"
         required
         :error="addError"
       />
@@ -290,7 +289,6 @@ async function restore(): Promise<void> {
       <UiInput
         v-model="renameDraft"
         :label="t('config.name.label')"
-        :maxlength="100"
         required
         :error="renameError"
       />

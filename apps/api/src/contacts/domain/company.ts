@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { normalizeDomain } from './company-domain.js';
 import { FreeEmailDomainNotAllowedError, InvalidCompanyDataError } from './company.errors.js';
 import type { FreeEmailProviders } from './free-email-providers.js';
@@ -46,7 +47,7 @@ export class Company extends AggregateRoot<string> {
 
   static create(input: CreateCompanyInput, ctx: DomainContext): Result<Company, InvalidCompanyDataError> {
     const name = cleanName(input.name);
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidCompanyDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidCompanyDataError('name'));
     const company = new Company({ id: ctx.nextId(), version: 0, name, domains: [] });
     company.record(eventOf(COMPANY_CREATED, { type: 'Company', id: company.id, productId: null }, { companyId: company.id }, ctx));
     return Ok(company);
@@ -68,7 +69,7 @@ export class Company extends AggregateRoot<string> {
    */
   rename(raw: string, ctx: DomainContext): Result<void, InvalidCompanyDataError> {
     const name = cleanName(raw);
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidCompanyDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidCompanyDataError('name'));
 
     if (name === this.state.name) return Ok(undefined);
     this.state = { ...this.state, name };

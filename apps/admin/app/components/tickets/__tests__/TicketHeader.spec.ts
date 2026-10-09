@@ -220,9 +220,10 @@ describe('editing the subject', () => {
     expect(wrapper.emitted('change-subject')).toBeUndefined();
   });
 
-  it('keeps to the 200 characters the API takes', async () => {
+  // Product decision (2026-10-09): the API counts characters; a browser's maxlength counts UTF-16 units and would stop 200 characters outside the BMP at 100.
+  it('leaves the 200 characters to the API, with no maxlength that counts UTF-16 units', async () => {
     const wrapper = header();
     await wrapper.get('[data-part="edit-subject"]').trigger('click');
-    expect(wrapper.get('input').attributes('maxlength')).toBe('200');
+    expect(wrapper.get('input').attributes('maxlength')).toBeUndefined();
   });
 });

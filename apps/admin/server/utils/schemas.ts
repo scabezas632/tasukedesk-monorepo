@@ -36,12 +36,14 @@ export const noteBody = z.object({ body: z.string().min(1).max(20_000) }).strict
 export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
 /** ADR-0042: any topic of the product's tree; a change never takes it out (product decision, 2026-10-09). Whether it is an active topic of the ticket's product is the API's. */
 export const topicBody = z.object({ topicId: uuid }).strict();
-export const subjectBody = z.object({ subject: z.string().min(1).max(200).nullable() }).strict();
+/** Free text is measured in characters of its NFC form, as the API counts it (product decision, 2026-10-09): the BFF never refuses what the API takes. */
+const freeText = (max: number) => z.string().trim().normalize('NFC').min(1).max(max);
+export const subjectBody = z.object({ subject: freeText(200).nullable() }).strict();
 export const assigneeBody = z.object({ agentId: uuid }).strict();
 export const transitionBody = z.object({ statusId: uuid }).strict();
 export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
 
-const configName = z.string().min(1).max(100);
+const configName = freeText(100);
 const teamLevel = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export const CUSTOMER_ALGORITHMS = ['RS256', 'ES256', 'EdDSA'] as const;
 
@@ -76,7 +78,7 @@ export const publishWorkflowBody = z.object({ basedOnVersion: z.number().int().m
 export const versionListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 
 /** The companies (docs/04, ADR-0032, ADR-0038): the registry is the platform admins', a contact is linked by the administrator of a product that knows it. */
-export const companyBody = z.object({ name: z.string().min(1).max(200) }).strict();
+export const companyBody = z.object({ name: freeText(200) }).strict();
 export const companyDomainBody = z.object({ domain: z.string().min(1).max(512) }).strict();
 /** The customer is the ticket's (ADR-0041): the body never names a contact, which is personal data. */
 export const customerCompanyBody = z.object({ companyId: uuid.nullable(), includeOtherOpenTickets: z.boolean().optional() }).strict();

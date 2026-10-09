@@ -4,6 +4,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError } from './status.errors.js';
 
 /**
@@ -156,7 +157,7 @@ export class StatusCatalog extends AggregateRoot<string> {
 
   addStatus(input: AddStatusInput, ctx: DomainContext): Result<string, InvalidStatusDataError | StatusNameTakenError> {
     const name = cleanName(input.name);
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidStatusDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidStatusDataError('name'));
     if (!isStatusCategory(input.category)) return Err(new InvalidStatusDataError('category'));
     if (this.nameTakenBy(name) !== undefined) return Err(new StatusNameTakenError());
     const status: StatusSnapshot = { id: ctx.nextId(), name, category: input.category, archived: false, syncRole: null };
@@ -171,7 +172,7 @@ export class StatusCatalog extends AggregateRoot<string> {
     if (status === undefined) return Err(new StatusNotFoundError());
     if (status.archived) return Err(new StatusArchivedError());
     const name = cleanName(newName);
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidStatusDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidStatusDataError('name'));
     if (name === status.name) return Ok(undefined);
     const holder = this.nameTakenBy(name);
     if (holder !== undefined && holder.id !== statusId) return Err(new StatusNameTakenError());

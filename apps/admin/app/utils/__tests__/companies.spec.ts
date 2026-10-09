@@ -38,3 +38,12 @@ describe('listing companies', () => {
     expect(searchCompanies(all, 'nada')).toEqual([]);
   });
 });
+
+// Product decision (2026-10-09): a company name is measured in characters (code points of the NFC form), as the API counts them.
+describe('the length of a company name, in characters', () => {
+  it('takes 200 characters outside the BMP and 200 composed accents, and refuses one more', () => {
+    expect(cleanCompanyName('\u{1F600}'.repeat(200))).toMatchObject({ ok: true });
+    expect(cleanCompanyName('\u{1F600}'.repeat(201))).toEqual({ ok: false, reason: 'TOO_LONG' });
+    expect(cleanCompanyName('e\u0301'.repeat(200))).toEqual({ ok: true, value: '\u00e9'.repeat(200) });
+  });
+});

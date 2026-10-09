@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import {
   InvalidTopicDataError,
@@ -163,7 +164,7 @@ export class TopicTree extends AggregateRoot<string> {
 
   addTopic(input: AddTopicInput, ctx: DomainContext): Result<string, InvalidTopicDataError | TopicParentNotAvailableError | TopicDepthExceededError | TopicNameTakenError> {
     const name = cleanName(input.name);
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidTopicDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidTopicDataError('name'));
     const { parentTopicId } = input;
     if (parentTopicId !== null && !this.isActive(parentTopicId)) return Err(new TopicParentNotAvailableError());
     if ((parentTopicId === null ? 0 : (this.depthOf(parentTopicId) ?? 0)) + 1 > MAX_TOPIC_DEPTH) return Err(new TopicDepthExceededError(MAX_TOPIC_DEPTH));
@@ -179,7 +180,7 @@ export class TopicTree extends AggregateRoot<string> {
     const topic = this.find(topicId);
     if (topic === undefined) return Err(new TopicNotFoundError());
     const name = cleanName(newName);
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidTopicDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidTopicDataError('name'));
     if (topic.archived) return Err(new TopicArchivedError());
     if (name === topic.name) return Ok(undefined);
     const holder = this.siblingNamed(topic.parentTopicId, name);

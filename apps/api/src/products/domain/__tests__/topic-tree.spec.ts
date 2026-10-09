@@ -348,9 +348,9 @@ describe('TopicTree (ADR-0042: the topics of a product as one tree of up to thre
       ['100 accented letters written with combining accents (200 code units)', 'e\u0301'.repeat(100), true],
       ['101 accented letters written with combining accents', 'e\u0301'.repeat(101), false],
       ['100 characters plus surrounding blanks', `  ${'x'.repeat(100)}  `, true],
-      // Review R3: the measure is the one of the flat topics (ADR-0027) and of the wire schema: UTF-16 code units of the NFC form. A character outside the BMP counts two.
-      ['50 characters outside the BMP (100 code units)', '\u{1F600}'.repeat(50), true],
-      ['51 characters outside the BMP (102 code units)', '\u{1F600}'.repeat(51), false],
+      // Product decision (2026-10-09): characters (code points of the NFC form), as the wire schema counts them. A character outside the BMP counts one.
+      ['100 characters outside the BMP (200 code units)', '\u{1F600}'.repeat(100), true],
+      ['101 characters outside the BMP', '\u{1F600}'.repeat(101), false],
     ])('on add and rename, a name of %s is accepted: %s', (_, name, accepted) => {
       expect(aTree().addTopic({ name, parentTopicId: null }, ctx()).isOk()).toBe(accepted);
       const { tree, login } = aChain();

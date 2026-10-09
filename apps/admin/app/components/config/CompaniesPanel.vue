@@ -244,7 +244,6 @@ async function addDomain(): Promise<void> {
       <UiInput
         v-model="newName"
         :label="t('config.name.label')"
-        :maxlength="200"
         required
         :error="createError"
       />
@@ -262,7 +261,6 @@ async function addDomain(): Promise<void> {
       <UiInput
         v-model="renameDraft"
         :label="t('config.name.label')"
-        :maxlength="200"
         required
         :error="renameError"
       />

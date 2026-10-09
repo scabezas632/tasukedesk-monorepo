@@ -1,4 +1,5 @@
 import type { Company } from '@tasuke/sdk';
+import { characterCount } from './product-config';
 
 export const MAX_COMPANY_NAME_LENGTH = 200;
 export const MAX_DOMAIN_LENGTH = 512;
@@ -11,8 +12,12 @@ function bounded(text: string, max: number): Cleaned {
   return value.length > max ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
 }
 
-/** The name of a company as typed: trimmed, 1 to 200 characters. */
-export const cleanCompanyName = (text: string): Cleaned => bounded(text, MAX_COMPANY_NAME_LENGTH);
+/** The name of a company as typed: trimmed and in NFC, as the API keeps it, 1 to 200 characters (code points, as the API counts them). */
+export function cleanCompanyName(text: string): Cleaned {
+  const value = text.trim().normalize('NFC');
+  if (value === '') return { ok: false, reason: 'EMPTY' };
+  return characterCount(value) > MAX_COMPANY_NAME_LENGTH ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
+}
 
 /** The domain as typed: trimmed, 1 to 512 characters. Whether it is a domain the registry can take (not a free e-mail provider, not already someone else's) is the API's to say. */
 export const cleanDomain = (text: string): Cleaned => bounded(text, MAX_DOMAIN_LENGTH);

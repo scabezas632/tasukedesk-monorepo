@@ -55,11 +55,14 @@ export function memberCandidates(team: Team, agents: readonly ProductAgent[]): P
 
 export const MAX_NAME_LENGTH = 100;
 
-/** The name of a status, a topic or a team: trimmed, 1 to 100 characters. */
+/** How long a name is for a person and for the API (product decision, 2026-10-09): its characters (code points), not the UTF-16 units of `length`. */
+export const characterCount = (text: string): number => [...text].length;
+
+/** The name of a status, a topic or a team: trimmed and in NFC, as the API keeps it, 1 to 100 characters. */
 export function cleanName(text: string): { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: 'EMPTY' | 'TOO_LONG' } {
-  const value = text.trim();
+  const value = text.trim().normalize('NFC');
   if (value === '') return { ok: false, reason: 'EMPTY' };
-  return value.length > MAX_NAME_LENGTH ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
+  return characterCount(value) > MAX_NAME_LENGTH ? { ok: false, reason: 'TOO_LONG' } : { ok: true, value };
 }
 
 /** The level of a team as typed: a whole number from 1 that is safe to send. */

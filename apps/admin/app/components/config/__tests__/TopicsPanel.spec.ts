@@ -325,3 +325,13 @@ describe('the tree of topics', () => {
     wrapper.unmount();
   });
 });
+
+// Product decision (2026-10-09): a name is measured in characters; a browser's maxlength counts UTF-16 units and would cut 100 characters outside the BMP at 50.
+describe('the name field', () => {
+  it('has no maxlength: the length is checked in characters before asking', async () => {
+    const { wrapper } = make();
+    await wrapper.get('[data-part="new-topic"]').trigger('click');
+    expect(dialogOf(wrapper, 'Nuevo tema').get('input').attributes('maxlength')).toBeUndefined();
+    wrapper.unmount();
+  });
+});

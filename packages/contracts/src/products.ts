@@ -33,7 +33,7 @@ export type ProductList = z.infer<typeof productListSchema>;
  * rides along. The name is trimmed as the domain keeps it; `apps/api/test/products-contract-limits.spec.ts` ties both limits to the domain's. The reserved prefix `TRI` is the
  * domain's to refuse (INVALID_PRODUCT_DATA).
  */
-export const createProductRequestSchema = z.strictObject({ name: z.string().trim().min(1).max(100), prefix: z.string().regex(/^[A-Z]{2,5}$/) }).meta({ id: 'CreateProductRequest' });
+export const createProductRequestSchema = z.strictObject({ name: z.string().trim().normalize('NFC').min(1).max(100), prefix: z.string().regex(/^[A-Z]{2,5}$/) }).meta({ id: 'CreateProductRequest' });
 export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 
 /** What creating a product answers: its id. */

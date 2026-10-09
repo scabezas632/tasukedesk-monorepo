@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidTeamDataError, TeamMemberAlreadyExistsError, TeamMemberNotFoundError } from './team.errors.js';
 
@@ -46,9 +47,9 @@ export class Team extends AggregateRoot<string> {
   }
 
   static create(input: CreateTeamInput, ctx: DomainContext): Result<Team, InvalidTeamDataError> {
-    const name = input.name.trim();
+    const name = input.name.trim().normalize('NFC');
     if (!isCanonicalUuid(input.productId)) return Err(new InvalidTeamDataError('productId'));
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidTeamDataError('name'));
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidTeamDataError('name'));
     if (!isLevel(input.level)) return Err(new InvalidTeamDataError('level'));
     const team = new Team({ id: ctx.nextId(), version: 0, productId: input.productId, name, level: input.level, members: [] });
     team.emit(TEAM_CREATED, { level: input.level }, ctx);

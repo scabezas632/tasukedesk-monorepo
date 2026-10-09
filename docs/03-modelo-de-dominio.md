@@ -374,7 +374,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
   repetirlo y sin llegar al almacén. Las aristas de una versión del flujo se normalizan igual antes de validarlas.
 - **Versiones del flujo.** Publicar es el caso de uso de siempre: el grafo completo y la versión que se editó; si ya no es la vigente, 409. Los límites del cable son los del
   dominio (mil aristas; 100 caracteres en el nombre de un estado, un tema o un equipo y 200 en el de una empresa) salvo uno que el cable pone y el dominio no: a lo sumo 100 equipos por arista.
-- **Nombres.** Los de estados, temas, empresas y equipos son texto libre del administrador: se miden en NFC y sin blancos en los bordes, y no van a eventos, auditoría ni logs.
+- **Nombres.** Los de estados, temas, empresas, equipos y productos son texto libre del administrador: se guardan en NFC y sin blancos en los bordes, su largo se mide en **caracteres** (los puntos de código de esa forma NFC, la misma unidad que cuenta el esquema de la API: un emoji o una letra con tilde escrita en dos partes cuentan uno; decisión de producto del 2026-10-09), y no van a eventos, auditoría ni logs. El asunto de un ticket sigue la misma regla (ADR-0039).
 - **Eventos sin agregado.** El intercambio de tokens (ADR-0016) no cambia ningún agregado, así que registra su propio evento con
   un `EventRecorder` (la misma escritura del outbox, versión de agregado 0, con el contrato del evento validado antes de escribir):
   `identity.token-exchanged` (`agentId`, `provider`; actor el agente) cuando entra un agente activo. Ni el token ni el sujeto ni los

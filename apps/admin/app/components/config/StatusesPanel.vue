@@ -226,7 +226,6 @@ async function archive(): Promise<void> {
         v-model="newName"
         data-part="status-name"
         :label="t('config.name.label')"
-        :maxlength="100"
         required
         :error="nameError"
       />
@@ -249,7 +248,6 @@ async function archive(): Promise<void> {
       <UiInput
         v-model="renameDraft"
         :label="t('config.name.label')"
-        :maxlength="100"
         required
         :error="renameError"
       />

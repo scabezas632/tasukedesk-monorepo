@@ -16,7 +16,7 @@ bandeja sin cargar los mensajes en el listado.
 
 ### 1. `subject`: asunto opcional
 - `OpenTicketRequest` acepta `subject` opcional (token del widget o API key; el asunto del correo, en la Fase 2). Se guarda recortado (`trim`) y en NFC, de 1 a 200
-  caracteres y en una sola línea (sin caracteres de control ni separadores de línea o párrafo). Las mismas reglas de texto libre que los nombres de la configuración. Un
+  caracteres y en una sola línea (sin caracteres de control ni separadores de línea o párrafo). Las mismas reglas de texto libre que los nombres de la configuración (el largo se mide en caracteres, los puntos de código de la forma NFC: nota del 2026-10-09, ver docs/03 «Nombres»). Un
   valor que no cumple es 422 (`VALIDATION_FAILED` en el cuerpo, o `INVALID_TICKET_DATA` con el campo `subject` si lo rechaza el dominio); el error nunca repite el texto.
 - Es un **dato personal** (lo escribió una persona): se guarda bajo `pii` del ticket (`pii.subject`) y **nunca** en eventos, logs, spans ni auditoría.
 - Lo pueden **cambiar o borrar** (`null`) los miembros del equipo dueño del ticket (la mesa de ayuda, con al menos `AGENT` en el producto; la regla de descartar,

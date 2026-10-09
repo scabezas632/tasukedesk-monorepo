@@ -152,3 +152,13 @@ describe('the state of a configuration screen', () => {
     expect(screenState({ ...base, entitled: false, directoryReady: false, directoryError: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' })).toEqual({ state: 'forbidden' });
   });
 });
+
+// Product decision (2026-10-09): a name of the configuration is measured in characters (code points of the NFC form), as the API counts them.
+describe('the length of a name, in characters', () => {
+  it('takes 100 characters outside the BMP and 100 accents typed as two code points, keeps the NFC form, and refuses one more', () => {
+    expect(cleanName('\u{1F600}'.repeat(100))).toMatchObject({ ok: true });
+    expect(cleanName('\u{1F600}'.repeat(101))).toEqual({ ok: false, reason: 'TOO_LONG' });
+    expect(cleanName('e\u0301'.repeat(100))).toEqual({ ok: true, value: '\u00e9'.repeat(100) });
+    expect(cleanName('e\u0301'.repeat(101))).toEqual({ ok: false, reason: 'TOO_LONG' });
+  });
+});

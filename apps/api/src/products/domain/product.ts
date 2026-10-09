@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput } from './customer-identity.js';
 import { InvalidCustomerIdentityError, InvalidProductDataError } from './product.errors.js';
@@ -44,8 +45,8 @@ export class Product extends AggregateRoot<string> {
   }
 
   static create(input: CreateProductInput, ctx: DomainContext): Result<Product, InvalidProductDataError> {
-    const name = input.name.trim();
-    if (name === '' || name.length > MAX_NAME) return Err(new InvalidProductDataError('name'));
+    const name = input.name.trim().normalize('NFC');
+    if (name === '' || characterCount(name) > MAX_NAME) return Err(new InvalidProductDataError('name'));
     if (!PREFIX.test(input.prefix) || input.prefix === RESERVED_PREFIX) return Err(new InvalidProductDataError('prefix'));
     const product = new Product({ id: ctx.nextId(), version: 0, name, prefix: input.prefix, active: true, customerIdentity: null });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));

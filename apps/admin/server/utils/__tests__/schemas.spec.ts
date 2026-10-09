@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { ticketListQuery, validationProblem, workflowParams } from '../schemas';
+import { addTopicBody, companyBody, nameBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -83,5 +83,19 @@ describe('the version of a workflow in the address', () => {
     expect(workflowParams.parse({ productId: ID, number: '12' }).number).toBe('12');
     expect(() => workflowParams.parse({ productId: ID, number: '9007199254740993' })).toThrow(ZodError);
     expect(() => workflowParams.parse({ productId: ID, number: '0' })).toThrow(ZodError);
+  });
+});
+
+// Product decision (2026-10-09): names are measured in characters (code points of the NFC form), as the API counts them; the BFF never refuses what the API takes.
+describe('the length of a name or a subject, in characters', () => {
+  it.each([
+    ['a configuration name', (v: string) => nameBody.safeParse({ name: v }).success, 100],
+    ['a topic name', (v: string) => addTopicBody.safeParse({ name: v }).success, 100],
+    ['a company name', (v: string) => companyBody.safeParse({ name: v }).success, 200],
+    ['a subject', (v: string) => subjectBody.safeParse({ subject: v }).success, 200],
+  ] as const)('%s takes as many characters outside the BMP or composed as the API, and not one more', (_, accepts, max) => {
+    expect(accepts('\u{1F600}'.repeat(max))).toBe(true);
+    expect(accepts('e\u0301'.repeat(max))).toBe(true);
+    expect(accepts('\u{1F600}'.repeat(max + 1))).toBe(false);
   });
 });

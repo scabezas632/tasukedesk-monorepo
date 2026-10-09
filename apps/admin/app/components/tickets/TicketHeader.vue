@@ -101,7 +101,6 @@ defineExpose({ settle });
           v-model="draft"
           class="head__input"
           type="text"
-          maxlength="200"
           autocomplete="off"
           aria-describedby="ticket-subject-hint"
           @keydown.esc.stop.prevent="close"

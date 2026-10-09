@@ -237,7 +237,6 @@ async function addMember(): Promise<void> {
         v-model="newName"
         data-part="team-name"
         :label="t('config.name.label')"
-        :maxlength="100"
         required
         :error="newNameError"
       />

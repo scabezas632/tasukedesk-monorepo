@@ -28,7 +28,7 @@ export type TeamList = z.infer<typeof teamListSchema>;
  * each one checked to hold a role in the product, so nothing else rides along. The name is trimmed as the domain keeps it; `apps/api/test/teams-contract-limits.spec.ts` ties
  * its limit to the domain's.
  */
-export const createTeamRequestSchema = z.strictObject({ name: z.string().trim().min(1).max(100), level }).meta({ id: 'CreateTeamRequest' });
+export const createTeamRequestSchema = z.strictObject({ name: z.string().trim().normalize('NFC').min(1).max(100), level }).meta({ id: 'CreateTeamRequest' });
 export type CreateTeamRequest = z.infer<typeof createTeamRequestSchema>;
 
 /** What creating a team answers: its id. */

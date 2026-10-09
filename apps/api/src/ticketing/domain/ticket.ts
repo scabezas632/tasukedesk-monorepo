@@ -4,6 +4,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketNumber } from './ticket-number.js';
 import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketStateType } from './ticket-vocabulary.js';
@@ -136,7 +137,7 @@ export function cleanExternalId(raw: string): string | undefined {
  */
 export function cleanSubject(raw: string): string | undefined {
   const subject = raw.trim().normalize('NFC');
-  return subject === '' || subject.length > MAX_SUBJECT || CONTROL_OR_SEPARATOR.test(subject) ? undefined : subject;
+  return subject === '' || characterCount(subject) > MAX_SUBJECT || CONTROL_OR_SEPARATOR.test(subject) ? undefined : subject;
 }
 
 const BLANKS = /[\s\p{Cc}]+/gu;
