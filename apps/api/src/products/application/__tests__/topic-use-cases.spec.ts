@@ -8,6 +8,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { TopicTreeRepository } from '../../domain/topic-tree.repository.js';
@@ -375,8 +376,12 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
       expect(await names()).toEqual(['Acceso', 'Cobros']);
     });
 
-    it('still answers the conflict after three attempts that all lost, and stops there', async () => {
-      expectOk(await add.execute({ actor: admin, productId, name: 'Existente' }));
+    it('still answers the conflict after three attempts that all lost, and stops there, on every use case of the tree', async () => {
+      // Two roots, a child to rename, move and archive, and an archived topic to restore: each use case below really saves.
+      const [rootA, rootB] = [expectOk(await add.execute({ actor: admin, productId, name: 'Raíz A' })).topicId, expectOk(await add.execute({ actor: admin, productId, name: 'Raíz B' })).topicId];
+      const child = expectOk(await add.execute({ actor: admin, productId, name: 'Hijo', parentTopicId: rootA })).topicId;
+      const old = expectOk(await add.execute({ actor: admin, productId, name: 'Viejo' })).topicId;
+      expectOk(await archive.execute({ actor: admin, topicId: old }));
       let saves = 0;
       const losing: TopicTreeRepository = {
         findByProduct: (id) => topics.findByProduct(id),
@@ -387,20 +392,17 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
         },
       };
       const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
-      const { topicId } = { topicId: (await topics.findByProduct(productId)).unwrap().topics()[0]!.id };
-      expectErr(await new AddTopic(products, losing, policy, uow, contexts()).execute({ actor: admin, productId, name: 'Pagos' }), ConcurrencyError);
-      expect(saves).toBe(3);
-      for (const run of [
-        () => new RenameTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId, name: 'Otro' }),
-        () => new MoveTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId, parentTopicId: null }),
-        () => new ArchiveTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId }),
-      ]) {
+      const runs: ReadonlyArray<readonly [string, () => Promise<Result<unknown, DomainError>>]> = [
+        ['add', () => new AddTopic(products, losing, policy, uow, contexts()).execute({ actor: admin, productId, name: 'Pagos' })],
+        ['rename', () => new RenameTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId: child, name: 'Otro' })],
+        ['move', () => new MoveTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId: child, parentTopicId: rootB })],
+        ['archive', () => new ArchiveTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId: child })],
+        ['restore', () => new RestoreTopic(losing, policy, uow, contexts()).execute({ actor: admin, topicId: old })],
+      ];
+      for (const [name, run] of runs) {
         saves = 0;
-        const result = await run();
-        if (saves > 0) {
-          expectErr(result, ConcurrencyError);
-          expect(saves).toBe(3);
-        }
+        expectErr(await run(), ConcurrencyError);
+        expect(saves, name).toBe(3);
       }
     });
   });
