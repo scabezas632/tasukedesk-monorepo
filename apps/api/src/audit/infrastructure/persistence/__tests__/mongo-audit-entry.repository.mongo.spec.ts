@@ -7,6 +7,7 @@ import { AuditEntrySchema } from '../audit-entry.schema.js';
 import type { AuditEntryDoc } from '../audit-entry.schema.js';
 import { MongoAuditEntryRepository } from '../mongo-audit-entry.repository.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const id = (n: number) => `00000000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const entry = (n: number, overrides: Partial<AuditEntry> = {}): AuditEntry => ({
@@ -15,6 +16,7 @@ const entry = (n: number, overrides: Partial<AuditEntry> = {}): AuditEntry => ({
   aggregateType: 'Sample',
   aggregateId: id(100),
   aggregateVersion: n,
+  tenantId: TEST_TENANT_ID,
   productId: id(200),
   actor: { type: 'AGENT', id: 'agent-1' },
   occurredAt: new Date(Date.UTC(2026, 0, 1, 0, n)),
@@ -44,6 +46,13 @@ describe('MongoAuditEntryRepository', () => {
   it('stores an entry and reads it back by event id', async () => {
     await repository.append(entry(1));
     expect((await repository.findByEventId(id(1))).unwrap()).toEqual(entry(1));
+  });
+
+  it('keeps the tenant of the event as a BSON UUID (ADR-0030)', async () => {
+    await repository.append(entry(2, { tenantId: OTHER_TENANT_ID }));
+    expect((await repository.findByEventId(id(2))).unwrap().tenantId).toBe(OTHER_TENANT_ID);
+    const raw = await model.collection.findOne({ _id: toBinary(id(2)) });
+    expect((raw?.['tenantId'] as { sub_type: number } | undefined)?.sub_type).toBe(4);
   });
 
   it('answers None for an unknown event id', async () => {
@@ -96,7 +105,7 @@ describe('MongoAuditEntryRepository', () => {
     await repository.append(entry(1));
     const raw = await model.collection.findOne({ _id: toBinary(id(1)) });
     expect(Object.keys(raw ?? {}).sort()).toEqual(
-      ['_id', 'actor', 'aggregateId', 'aggregateType', 'aggregateVersion', 'correlationId', 'eventType', 'facts', 'occurredAt', 'productId'],
+      ['_id', 'actor', 'aggregateId', 'aggregateType', 'aggregateVersion', 'correlationId', 'eventType', 'facts', 'occurredAt', 'productId', 'tenantId'],
     );
   });
 });

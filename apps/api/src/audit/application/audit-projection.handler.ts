@@ -25,6 +25,7 @@ export class AuditProjectionHandler implements EventHandler {
       aggregateType: event.aggregateType,
       aggregateId: event.aggregateId,
       aggregateVersion: event.aggregateVersion,
+      tenantId: event.tenantId,
       productId: event.productId,
       actor: event.actor,
       occurredAt: event.occurredAt,

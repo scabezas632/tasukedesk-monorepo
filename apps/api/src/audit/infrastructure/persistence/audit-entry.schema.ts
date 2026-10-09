@@ -11,6 +11,7 @@ export interface AuditEntryDoc {
   aggregateType: string;
   aggregateId: Binary;
   aggregateVersion: number;
+  tenantId: Binary;
   productId: Binary | null;
   actor: { type: string; id: string };
   occurredAt: Date;
@@ -27,6 +28,7 @@ export const AuditEntrySchema = new Schema<AuditEntryDoc>(
     aggregateType: { type: String, required: true },
     aggregateId: { type: Schema.Types.UUID, required: true },
     aggregateVersion: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     productId: { type: Schema.Types.UUID, default: null },
     actor: { type: ActorSchema, required: true },
     occurredAt: { type: Date, required: true },

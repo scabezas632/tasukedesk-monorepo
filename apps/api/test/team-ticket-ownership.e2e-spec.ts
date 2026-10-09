@@ -62,7 +62,7 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
           firstMessageId: ids.next(),
           firstMessageBody: 'My invoice is wrong',
         },
-        { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' }, now: new Date(), correlationId: 'c', causationId: 'c', nextId: () => ids.next() },
+        { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' }, tenantId: TEST_TENANT_ID, now: new Date(), correlationId: 'c', causationId: 'c', nextId: () => ids.next() },
       ),
     );
     expectOk(await testApp.get<TicketRepository>(TICKET_REPOSITORY).save(ticket));

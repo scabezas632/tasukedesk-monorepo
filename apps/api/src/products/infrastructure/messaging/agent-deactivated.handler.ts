@@ -24,7 +24,7 @@ export class AgentDeactivatedHandler implements EventHandler {
     const payload = identityEventSchemas[EVENT].safeParse(event.payload);
     if (!payload.success) throw new PermanentHandlerError('The payload of identity.agent-deactivated breaks its contract', 'INVALID_PAYLOAD'); // never echoes it
     const result = await this.removeAgent.execute({
-      actor: { type: 'SYSTEM', reason: REASON },
+      actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: REASON }, // the system, in the tenant of the event
       agentId: payload.data.agentId,
       correlationId: event.correlationId,
       causationId: event.id,

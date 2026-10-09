@@ -7,7 +7,7 @@ import { AggregateRoot } from '../aggregate-root.js';
 import { DefaultDomainContextFactory } from '../domain-context.js';
 import type { DomainContext } from '../domain-context.js';
 import { eventOf } from '../event-factory.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', platformAdmin: false, memberships: [], teamIds: [] };
 
@@ -43,6 +43,12 @@ describe('DefaultDomainContextFactory', () => {
     expect(ctx.nextId()).toBe('00000000-0000-7000-8000-000000000002');
   });
 
+  it("takes the tenant from the actor: a change always happens in the actor's tenant (ADR-0030)", () => {
+    const { factory } = make();
+    expect(factory.create({ actor: agent }).tenantId).toBe(TEST_TENANT_ID);
+    expect(factory.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'scheduler' } }).tenantId).toBe(OTHER_TENANT_ID);
+  });
+
   it('defaults correlation and causation to fresh ids', () => {
     const { factory } = make();
     const ctx = factory.create({ actor: agent });
@@ -61,7 +67,7 @@ class SampleThing extends AggregateRoot<string> {
 }
 
 describe('eventOf', () => {
-  it('stamps id, time, actor and correlation from the context', () => {
+  it('stamps id, time, tenant, actor and correlation from the context', () => {
     const factory = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const ctx = factory.create({ actor: agent, correlationId: 'corr-1', causationId: 'cause-1' });
     const event = eventOf('sample.touched', { type: 'SampleThing', id: 'a-1', productId: 'p-1' }, { n: 1 }, ctx);
@@ -69,6 +75,7 @@ describe('eventOf', () => {
       id: '00000000-0000-7000-8000-000000000001',
       type: 'sample.touched',
       occurredAt: new Date('2026-01-01T00:00:00.000Z'),
+      tenantId: TEST_TENANT_ID,
       aggregateType: 'SampleThing',
       aggregateId: 'a-1',
       productId: 'p-1',

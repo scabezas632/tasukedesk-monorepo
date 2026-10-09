@@ -381,7 +381,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       const first = await opened();
       const repository = testApp.get<AgentRepository>(AGENT_REPOSITORY); // no use case unlinks an identity yet: the aggregate does, as a later one will
       const agent = (await repository.findById(agentId)).unwrap();
-      expectOk(agent.unlinkIdentity({ provider: 'google', subject: SUBJECT }, { actor: admin, now: clock.now(), correlationId: 'c', causationId: 'c', nextId: () => crypto.randomUUID() }));
+      expectOk(agent.unlinkIdentity({ provider: 'google', subject: SUBJECT }, { actor: admin, tenantId: admin.tenantId, now: clock.now(), correlationId: 'c', causationId: 'c', nextId: () => crypto.randomUUID() }));
       expectOk(await repository.save(agent));
       await whoAmI(first.accessToken).expect(200); // the access token it holds lives out its 15 minutes: only the agent's deactivation cuts it (ADR-0040)
       await refresh(first.refreshToken).expect(401);

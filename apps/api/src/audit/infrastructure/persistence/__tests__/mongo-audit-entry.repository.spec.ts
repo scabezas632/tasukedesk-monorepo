@@ -4,6 +4,7 @@ import { PermanentHandlerError } from '../../../../shared/application/permanent-
 import type { AuditEntry } from '../../../domain/audit-entry.js';
 import type { AuditEntryDoc } from '../audit-entry.schema.js';
 import { MongoAuditEntryRepository } from '../mongo-audit-entry.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const entry: AuditEntry = {
   eventId: '00000000-0000-7000-8000-000000000001',
@@ -11,6 +12,7 @@ const entry: AuditEntry = {
   aggregateType: 'Sample',
   aggregateId: '00000000-0000-7000-8000-0000000000aa',
   aggregateVersion: 1,
+  tenantId: TEST_TENANT_ID,
   productId: null,
   actor: { type: 'SYSTEM', id: 'test' },
   occurredAt: new Date('2026-01-01T00:00:00.000Z'),

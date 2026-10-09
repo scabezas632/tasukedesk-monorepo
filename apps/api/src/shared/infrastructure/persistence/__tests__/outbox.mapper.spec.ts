@@ -8,6 +8,7 @@ import { EventSchemaRegistry, InvalidEventPayloadError, UnregisteredEventTypeErr
 import { OutboxMapper } from '../outbox.mapper.js';
 import { fromBinary } from '../uuid-binary.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { DomainEvent } from '../../../kernel/domain-event.js';
 
 const ids = new FakeIdGenerator();
 const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({
@@ -28,6 +29,7 @@ describe('OutboxMapper', () => {
     const doc = mapper.toDocument(event, { aggregateVersion: 4 });
     expect(fromBinary(doc._id)).toBe(event.id);
     expect(fromBinary(doc.aggregateId)).toBe(aggregate.id);
+    expect(fromBinary(doc.tenantId)).toBe(TEST_TENANT_ID);
     expect(doc.productId && fromBinary(doc.productId)).toBe(aggregate.productId);
     expect(doc).toMatchObject({
       type: 'sample.renamed',
@@ -65,6 +67,7 @@ describe('OutboxMapper', () => {
       aggregateType: 'Sample',
       aggregateId: aggregate.id,
       aggregateVersion: 4,
+      tenantId: TEST_TENANT_ID,
       productId: aggregate.productId,
       actor: { type: 'SYSTEM', id: 'scheduler' },
       correlationId: 'corr-1',
@@ -77,6 +80,20 @@ describe('OutboxMapper', () => {
     const doc = mapper.toDocument(event, { aggregateVersion: 4 });
     expect(() => mapper.toEnvelope({ ...doc, type: 'sample.unknown' })).toThrow(UnregisteredEventTypeError);
     expect(() => mapper.toEnvelope({ ...doc, payload: { from: 1, to: 'b' } })).toThrow(InvalidEventPayloadError);
+  });
+
+  // ADR-0030: a row without its tenant could be handed to a consumer in no tenant, or in the wrong one.
+  it('refuses an event without a tenant before anything reaches the database', () => {
+    const withoutTenant = { ...event };
+    Reflect.deleteProperty(withoutTenant, 'tenantId');
+    expect(() => mapper.toDocument(withoutTenant, { aggregateVersion: 1 })).toThrow(/tenant/i);
+    expect(() => mapper.toDocument({ ...event, tenantId: 'not-an-id' as DomainEvent['tenantId'] }, { aggregateVersion: 1 })).toThrow(/tenant/i);
+  });
+
+  it('refuses to build an envelope from a stored row without a tenant, so the dispatcher fails it as poison', () => {
+    const withoutTenant = mapper.toDocument(event, { aggregateVersion: 4 });
+    Reflect.deleteProperty(withoutTenant, 'tenantId');
+    expect(() => mapper.toEnvelope(withoutTenant)).toThrow(/tenant/i);
   });
 
   it('refuses an event type nobody registered a payload contract for', () => {

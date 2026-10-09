@@ -26,6 +26,8 @@ export interface OutboxDoc {
   aggregateId: Binary;
   /** Aggregate version after the change; an ordering hint, never a gap detector. */
   aggregateVersion: number;
+  /** The tenant of the event (ADR-0030). Required: a row without one is never written and, if found, never delivered. */
+  tenantId: Binary;
   productId: Binary | null;
   payload: Record<string, unknown>;
   schemaVersion: number;
@@ -57,6 +59,7 @@ export const OutboxSchema = new Schema<OutboxDoc>(
     aggregateType: { type: String, required: true },
     aggregateId: { type: Schema.Types.UUID, required: true },
     aggregateVersion: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     productId: { type: Schema.Types.UUID, default: null },
     payload: { type: Schema.Types.Mixed, required: true },
     schemaVersion: { type: Number, required: true },

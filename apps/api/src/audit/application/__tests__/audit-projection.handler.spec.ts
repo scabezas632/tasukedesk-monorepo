@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InMemoryAuditEntries } from '../../../../test/in-memory/in-memory-audit-entries.js';
 import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
 import { AuditProjectionHandler } from '../audit-projection.handler.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const envelope: EventEnvelope = {
   id: '00000000-0000-7000-8000-000000000001',
@@ -11,6 +12,7 @@ const envelope: EventEnvelope = {
   aggregateType: 'Ticket',
   aggregateId: '00000000-0000-7000-8000-0000000000aa',
   aggregateVersion: 4,
+  tenantId: TEST_TENANT_ID,
   productId: '00000000-0000-7000-8000-0000000000bb',
   actor: { type: 'AGENT', id: 'agent-1' },
   correlationId: 'corr-1',
@@ -25,7 +27,7 @@ describe('AuditProjectionHandler', () => {
     expect(handler.eventTypes).toBe('*');
   });
 
-  it('appends an entry with the event facts, the actor and the time the event occurred', async () => {
+  it('appends an entry with the event facts, the tenant, the actor and the time the event occurred', async () => {
     const entries = new InMemoryAuditEntries();
     await new AuditProjectionHandler(entries).handle(envelope);
     expect(entries.entries).toEqual([
@@ -35,6 +37,7 @@ describe('AuditProjectionHandler', () => {
         aggregateType: 'Ticket',
         aggregateId: envelope.aggregateId,
         aggregateVersion: 4,
+        tenantId: TEST_TENANT_ID,
         productId: envelope.productId,
         actor: { type: 'AGENT', id: 'agent-1' },
         occurredAt: envelope.occurredAt,

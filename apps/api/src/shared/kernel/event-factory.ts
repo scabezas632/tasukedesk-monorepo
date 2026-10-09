@@ -8,7 +8,7 @@ export interface AggregateRef {
   readonly productId: string | null;
 }
 
-/** Uniform event construction: id, time, actor and correlation always come from the context. */
+/** Uniform event construction: id, time, tenant, actor and correlation always come from the context. */
 export function eventOf(
   type: string,
   aggregate: AggregateRef,
@@ -20,6 +20,7 @@ export function eventOf(
     id: ctx.nextId(),
     type,
     occurredAt: ctx.now,
+    tenantId: ctx.tenantId,
     aggregateType: aggregate.type,
     aggregateId: aggregate.id,
     productId: aggregate.productId,

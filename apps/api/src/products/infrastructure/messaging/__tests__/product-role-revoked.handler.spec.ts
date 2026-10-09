@@ -26,6 +26,7 @@ const revoked = (payload: Record<string, unknown> = { agentId: ADA, productId: P
   aggregateType: 'Agent',
   aggregateId: ADA,
   aggregateVersion: 3,
+  tenantId: TEST_TENANT_ID,
   productId: PRODUCT,
   actor: { type: 'AGENT', id: '00000000-0000-7000-8000-00000000ad01' },
   correlationId: 'corr-1',

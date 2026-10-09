@@ -29,6 +29,7 @@ import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface AddCustomerMessageCommand {
   /** The contact who owns the ticket, authenticated with the token their product signed. */
@@ -68,7 +69,8 @@ export interface FollowUpDependencies {
 }
 
 /** The actor of the transition that reopens a SOLVED ticket (ADR-0035): the system, not the customer, whose own event is the message. */
-const REOPEN_ACTOR: ActorRef = { type: 'SYSTEM', reason: 'customer-message' };
+/** The actor of the reopening a customer message causes: the system, in the tenant of the change (ADR-0030). */
+const reopenActor = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'customer-message' });
 /**
  * A request that loses the race for the follow-up of a CLOSED ticket reads the winner and adds its message there: once is enough, a few are allowed. Only the refusal
  * of the key of the follow-up is retried here: a write conflict between two transactions is not a `ConcurrencyError` (the store throws it as a TransientTransactionError
@@ -233,7 +235,7 @@ export class AddCustomerMessage {
     if (target.isNone()) throw new Error(`The product ${productId} has no reopen status`); // a catalog always has one: a bug of ours, never an outcome
     const { statusId, statusCategory } = target.unwrap();
     const { workflowVersion } = ticket.placeInWorkflow().unwrap(); // it was just accepted as a SOLVED product ticket
-    const moved = ticket.reopen({ statusId, statusCategory }, { messageId }, { ...ctx, actor: REOPEN_ACTOR }); // the same instant and correlation, another actor
+    const moved = ticket.reopen({ statusId, statusCategory }, { messageId }, { ...ctx, actor: reopenActor(ctx.tenantId) }); // the same instant and correlation, another actor
     if (moved.isErr()) return moved;
     if (!(await this.workflows.referencesStatus(productId, workflowVersion, statusId))) {
       this.unitOfWork.afterCommit(() => this.logger.warn('ticket_reopened_outside_its_workflow', { ticketId: ticket.id, productId, workflowVersion }));

@@ -26,6 +26,7 @@ const deactivated = (payload: Record<string, unknown> = { agentId: ADA }): Event
   aggregateType: 'Agent',
   aggregateId: ADA,
   aggregateVersion: 4,
+  tenantId: TEST_TENANT_ID,
   productId: null,
   actor: { type: 'AGENT', id: '00000000-0000-7000-8000-00000000ad01' },
   correlationId: 'corr-2',

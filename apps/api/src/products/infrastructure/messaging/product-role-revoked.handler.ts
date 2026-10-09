@@ -26,7 +26,7 @@ export class ProductRoleRevokedHandler implements EventHandler {
     if (!payload.success) throw new PermanentHandlerError('The payload of identity.product-role-revoked breaks its contract', 'INVALID_PAYLOAD'); // never echoes it
     const { agentId, productId } = payload.data;
     const result = await this.removeAgent.execute({
-      actor: { type: 'SYSTEM', reason: REASON },
+      actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: REASON }, // the system, in the tenant of the event
       agentId,
       productId,
       correlationId: event.correlationId,

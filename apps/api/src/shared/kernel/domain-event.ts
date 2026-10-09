@@ -1,4 +1,5 @@
 import type { ActorSummary } from './actor-ref.js';
+import type { TenantId } from './tenant-id.js';
 
 /**
  * A fact that happened to an aggregate. Recorded by the aggregate, persisted to the outbox in the same
@@ -13,6 +14,8 @@ export interface DomainEvent<TPayload = Record<string, unknown>> {
   readonly type: string;
   /** From the Clock, through the DomainContext. */
   readonly occurredAt: Date;
+  /** The tenant the change happened in (ADR-0030), from the DomainContext. Metadata of every event, never part of a payload contract. */
+  readonly tenantId: TenantId;
   readonly aggregateType: string;
   readonly aggregateId: string;
   readonly productId: string | null;

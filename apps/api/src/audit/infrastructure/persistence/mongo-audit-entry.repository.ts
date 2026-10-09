@@ -9,6 +9,7 @@ import type { AuditEntryAppender } from '../../application/ports/audit-entry-app
 import type { AuditEntry } from '../../domain/audit-entry.js';
 import type { AuditEntryRepository } from '../../domain/audit-entry.repository.js';
 import type { ActorSummary } from '../../../shared/kernel/actor-ref.js';
+import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { AuditEntryDoc } from './audit-entry.schema.js';
 
 function toDomain(doc: AuditEntryDoc): AuditEntry {
@@ -18,6 +19,7 @@ function toDomain(doc: AuditEntryDoc): AuditEntry {
     aggregateType: doc.aggregateType,
     aggregateId: fromBinary(doc.aggregateId),
     aggregateVersion: doc.aggregateVersion,
+    tenantId: TenantId(fromBinary(doc.tenantId)),
     productId: doc.productId === null ? null : fromBinary(doc.productId),
     actor: doc.actor as ActorSummary, // written from an ActorSummary
     occurredAt: doc.occurredAt,
@@ -54,6 +56,7 @@ export class MongoAuditEntryRepository implements AuditEntryAppender, AuditEntry
           aggregateType: entry.aggregateType,
           aggregateId: toBinary(entry.aggregateId),
           aggregateVersion: entry.aggregateVersion,
+          tenantId: toBinary(entry.tenantId),
           productId: entry.productId === null ? null : toBinary(entry.productId),
           actor: { type: entry.actor.type, id: entry.actor.id },
           occurredAt: entry.occurredAt,

@@ -1,4 +1,5 @@
 import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export type AuditFact = string | number | boolean | null;
 
@@ -13,6 +14,8 @@ export interface AuditEntry {
   readonly aggregateType: string;
   readonly aggregateId: string;
   readonly aggregateVersion: number;
+  /** The tenant of the event (ADR-0030): the trail of one organization is never read by another. */
+  readonly tenantId: TenantId;
   readonly productId: string | null;
   readonly actor: ActorSummary;
   readonly occurredAt: Date;
