@@ -133,7 +133,8 @@ export function identityDraft(draft: IdentityDraft): { readonly ok: true; readon
     source = { jwksUri };
   }
   // One trailing slash, as an address bar shows an origin, is dropped: an origin has no path, and the API would refuse it.
-  const allowedOrigins = draft.allowedOrigins.split('\n').map((line) => line.trim().replace(/(?<=^https?:\/\/[^/]+)\/$/i, '')).filter((line) => line !== '');
+  // A capture group, not a lookbehind: a lookbehind does not parse in every browser the panel supports (Safari before 16.4).
+  const allowedOrigins = draft.allowedOrigins.split('\n').map((line) => line.trim().replace(/^(https?:\/\/[^/]+)\/$/i, '$1')).filter((line) => line !== '');
   if (allowedOrigins.length > MAX_ORIGINS || !allowedOrigins.every((origin) => ORIGIN.test(origin))) return { ok: false, field: 'allowedOrigins' };
   // The API reads a field that is left out as "all of them" and refuses an empty list, so "none chosen" means nothing to it: at least one is asked for, and the list is always sent.
   const algorithms = IDENTITY_ALGORITHMS.filter((algorithm) => draft.algorithms.includes(algorithm));

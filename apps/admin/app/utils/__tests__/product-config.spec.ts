@@ -135,6 +135,10 @@ describe('the customer identity form', () => {
     expect(identityDraft({ ...base, allowedOrigins: 'https://app.acme.test/' })).toMatchObject({ ok: true, value: { allowedOrigins: ['https://app.acme.test'] } });
   });
 
+  it('drops only the slash after the host, so an address with a path is still refused', () => {
+    expect(identityDraft({ ...base, allowedOrigins: 'https://app.acme.test/x/' })).toMatchObject({ ok: false, field: 'allowedOrigins' });
+  });
+
   it.each([
     ['no issuer', { issuer: ' ' }, 'issuer'],
     ['an issuer over 255 characters', { issuer: 'x'.repeat(256) }, 'issuer'],
