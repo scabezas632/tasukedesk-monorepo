@@ -94,8 +94,11 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
   en la caja y se ofrece escribir una consulta nueva.
 - **Eventos para el producto:** `tasuke:ticket-created`, `tasuke:ticket-selected`, `tasuke:new-ticket-requested` y
   `tasuke:reply-sent`, con identificadores solamente (nunca el texto ni datos de la persona).
-- **Apariencia:** el producto la ajusta con seis variables CSS (`--tasuke-accent`, `--tasuke-font`,
-  `--tasuke-font-heading`, `--tasuke-radius`, `--tasuke-ink`, `--tasuke-surface`) y con `::part`. Sin variables se ve con
+- **Apariencia:** el producto la ajusta con siete variables CSS (`--tasuke-accent`, `--tasuke-font`,
+  `--tasuke-font-heading`, `--tasuke-radius`, `--tasuke-ink`, `--tasuke-surface`, `--tasuke-edge`) y con `::part`.
+  `--tasuke-edge` es el borde de campos, selectores y etiquetas de estado; si el producto cambia `--tasuke-ink` o
+  `--tasuke-surface`, debe mantener ese borde con un contraste de al menos 3:1 contra el fondo (WCAG 1.4.11), como ya debe
+  mantener su acento con al menos 4.5:1 contra el blanco. Sin variables se ve con
   los colores y el radio de Tasuke y con la tipografía de la página que lo inserta: el widget no carga fuentes de interfaz,
   así que sin `--tasuke-font` hereda la de la página (los títulos usan `--tasuke-font-heading`, si no `--tasuke-font`). La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
   `brand="off"`. Español por defecto, inglés con `lang="en"`.

@@ -1,7 +1,7 @@
 import { copy, expect, test } from './support/fixtures.ts';
 
 test.describe('styling the widget from the host', () => {
-  test('the six variables and ::part restyle it; the Tasuke look is the default', async ({ host }) => {
+  test('the public variables and ::part restyle it; the Tasuke look is the default', async ({ host }) => {
     await host.open();
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     const action = host.panel.getByRole('button', { name: copy('myTickets.newTicket') });

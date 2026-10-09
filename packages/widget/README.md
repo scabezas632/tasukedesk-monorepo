@@ -95,6 +95,7 @@ so a page that sets nothing gets the Tasuke colours in its own type.
 | `--tasuke-radius` | `10px` | Corners of controls and the panel. |
 | `--tasuke-ink` | `#111827` | Text. Muted text and lines are mixed from ink and surface. |
 | `--tasuke-surface` | `#ffffff` | Background. |
+| `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white) | Edges of fields, selects and status labels. If you change ink or surface, set it so it keeps at least 3:1 against your surface (WCAG 1.4.11). |
 
 The widget loads no interface font and names none: unset, `--tasuke-font` leaves `font-family` to inherit from the page, also
 through the shadow root. Set it to a face the page already loads to use another. The one exception is

@@ -118,7 +118,7 @@ export class TasukeMyTickets extends TasukeElement {
         align-self: center;
         width: 1rem;
         height: 1rem;
-        color: var(--_line-strong);
+        color: var(--_edge);
       }
       .foot {
         display: grid;

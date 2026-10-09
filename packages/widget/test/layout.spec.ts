@@ -45,7 +45,9 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
 
 const contrast = (foreground: string, background: string): number => {
   const luminance = (rgb: string): number => {
-    const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((channel) => channel / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    // `rgb(r, g, b)` in 0-255, or `color(srgb r g b)` in 0-1, as browsers serialize a color-mix().
+    const scale = rgb.startsWith('color(srgb') ? 1 : 255;
+    const [r, g, b] = (rgb.replace('color(srgb', '').match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((channel) => channel / scale).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
   };
   const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
@@ -129,6 +131,37 @@ test.describe('the panel at every size', () => {
       await inListOrThread();
     });
   }
+
+  /** The edges of the new-request fields, then of the request's status label and reply box, as computed colours. */
+  async function edgesOf(host: WidgetHost): Promise<Record<string, string>> {
+    // Unfocused: a focused field's edge turns accent (the form focuses its first field on opening).
+    const edge = (locator: Locator): Promise<string> =>
+      locator.evaluate((element) => {
+        (element as HTMLElement).blur();
+        return getComputedStyle(element).borderTopColor;
+      });
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    const fields = {
+      topic: await edge(host.panel.getByLabel(copy('newTicket.topic'))),
+      subject: await edge(host.panel.getByLabel(copy('newTicket.subject'))),
+      message: await edge(host.panel.getByLabel(copy('newTicket.message'))),
+    };
+    await host.panel.getByLabel(copy('newTicket.subject')).fill('Cambio de administrador');
+    await host.panel.getByLabel(copy('newTicket.message')).fill('Quiero cambiar el administrador de la cuenta.');
+    await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    return { ...fields, status: await edge(host.panel.locator('[part~="header"] [part~="status"]')), reply: await edge(host.panel.getByLabel(copy('thread.replyLabel'))) };
+  }
+
+  test('the default look: the edges of fields, selects and status labels read at 3:1 against the surface (WCAG 1.4.11)', async ({ host }) => {
+    await host.open();
+    for (const [name, color] of Object.entries(await edgesOf(host))) expect(contrast(color, 'rgb(255, 255, 255)'), name).toBeGreaterThanOrEqual(3);
+  });
+
+  test('a themed host sets the edge with --tasuke-edge, and every field, select and status label takes it', async ({ host }) => {
+    await host.open({ theme: true }); // the test host sets --tasuke-edge: rgb(120, 113, 108)
+    for (const [name, color] of Object.entries(await edgesOf(host))) expect(color, name).toBe('rgb(120, 113, 108)');
+  });
 
   test('every other status stays an outlined neutral tag', async ({ host }) => {
     await host.open();

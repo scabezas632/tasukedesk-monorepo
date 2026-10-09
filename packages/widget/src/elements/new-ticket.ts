@@ -64,7 +64,7 @@ export class TasukeNewTicket extends TasukeElement {
         width: 100%;
         min-height: var(--_tap);
         padding: var(--_space-2) var(--_space-3);
-        border: 1px solid var(--_line-strong);
+        border: 1px solid var(--_edge);
         border-radius: var(--_radius);
         background: var(--_surface);
         color: var(--_ink);
@@ -82,8 +82,8 @@ export class TasukeNewTicket extends TasukeElement {
         top: calc(-1 * var(--_space-1));
         width: var(--_space-2);
         height: calc(50% + var(--_space-1));
-        border-inline-start: 1px solid var(--_line-strong);
-        border-bottom: 1px solid var(--_line-strong);
+        border-inline-start: 1px solid var(--_edge);
+        border-bottom: 1px solid var(--_edge);
       }
       .topic-path {
         font-size: 0.8125rem;

@@ -1,8 +1,8 @@
 import { css } from 'lit';
 
 /**
- * The only place where the widget writes colours, fonts and radii. The host themes it through six public custom properties;
- * the colours and the radius have a Tasuke default as their `var()` fallback (PRODUCT.md palette), the fonts the page's own:
+ * The only place where the widget writes colours, fonts and radii. The host themes it through seven public custom properties;
+ * the colours, the edge and the radius have a Tasuke default as their `var()` fallback (PRODUCT.md palette), the fonts the page's own:
  *
  * - `--tasuke-accent`: the colour of things that can be pressed (actions, links, focus). Never used for status.
  * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces. Unset, the widget writes in the font of the page around it: the widget
@@ -10,6 +10,7 @@ import { css } from 'lit';
  *   through the shadow boundary. The heading face falls back to `--tasuke-font`.
  * - `--tasuke-radius`: corner radius of controls and the panel.
  * - `--tasuke-ink` / `--tasuke-surface`: text and background. Every other neutral is mixed from these two.
+ * - `--tasuke-edge`: the edge of fields, selects and status labels. A host that changes ink or surface keeps it at 3:1 against the surface.
  *
  * The private `--_*` names are internal and may change; hosts style through the public ones and `::part`.
  */
@@ -26,11 +27,11 @@ export const theme = css`
 
     --_muted: color-mix(in srgb, var(--_ink) 70%, var(--_surface));
     --_line: color-mix(in srgb, var(--_ink) 13%, var(--_surface));
-    --_line-strong: color-mix(in srgb, var(--_ink) 42%, var(--_surface));
+    /* The edge of fields, selects and status labels (WCAG 1.4.11: 3:1 against the surface). 51% ink is the least share at 3.4:1 on the Tasuke pair: 3.5:1. */
+    --_edge: var(--tasuke-edge, color-mix(in srgb, var(--_ink) 51%, var(--_surface)));
     --_sunken: color-mix(in srgb, var(--_ink) 4%, var(--_surface));
     --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
     --_accent-hover: color-mix(in srgb, var(--_accent) 82%, var(--_ink));
-    --_accent-wash: color-mix(in srgb, var(--_accent) 8%, var(--_surface));
     --_danger: #b42318;
     /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a fixed vermilion, not themed by the host. */
     --_seal: #bf3a2d;
@@ -146,7 +147,7 @@ export const theme = css`
     width: 100%;
     min-height: var(--_tap);
     padding: var(--_space-2) var(--_space-3);
-    border: 1px solid var(--_line-strong);
+    border: 1px solid var(--_edge);
     border-radius: var(--_radius);
     background: var(--_surface);
     line-height: 1.5;
@@ -199,7 +200,7 @@ export const theme = css`
     align-items: center;
     min-height: 1.375rem;
     padding: 0 var(--_space-2);
-    border: 1px solid var(--_line-strong);
+    border: 1px solid var(--_edge);
     border-radius: var(--_radius-sm);
     background: var(--_sunken);
     color: var(--_ink);

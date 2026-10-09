@@ -9,7 +9,7 @@ colors:
   surface: "#ffffff"
   muted: "color-mix(in srgb, #111827 70%, #ffffff)"
   line: "color-mix(in srgb, #111827 13%, #ffffff)"
-  line-strong: "color-mix(in srgb, #111827 42%, #ffffff)"
+  edge: "color-mix(in srgb, #111827 51%, #ffffff)"
   sunken: "color-mix(in srgb, #111827 4%, #ffffff)"
   hover: "color-mix(in srgb, #111827 6%, #ffffff)"
   selection: "color-mix(in srgb, #1e3a8a 22%, #ffffff)"
@@ -131,7 +131,7 @@ components:
 
 A request is an exchange of letters between the customer and one voice, Support. The widget refuses the chat-bubble messenger and its fake liveness: no bubbles, no avatars, no agent names, no presence or typing, no response-time promises. Each message is a full-width letter headed «Tú» or «Soporte» with a quiet date at the right. Requests are a compact spine list. Status is a small neutral label. The only stamp is the vermilion hanko on a solved request.
 
-Identity works in layers. The structure is neutral ink on surface and takes on the host product through six public custom properties and `::part`. The type is the host page's own unless the host names a face. On top sits an optional Tasuke brand layer (the solved seal and Tasu in empty and error states), which `brand="off"` removes completely. With nothing set, a host gets Tasuke colours and radius in its own type.
+Identity works in layers. The structure is neutral ink on surface and takes on the host product through seven public custom properties and `::part`. The type is the host page's own unless the host names a face. On top sits an optional Tasuke brand layer (the solved seal and Tasu in empty and error states), which `brand="off"` removes completely. With nothing set, a host gets Tasuke colours and radius in its own type.
 
 Everything is written in one file, `src/theme/theme.ts`, and the colour test (`src/theme/__tests__/colors.spec.ts`) fails on a colour literal anywhere else.
 
@@ -153,8 +153,9 @@ Everything is written in one file, `src/theme/theme.ts`, and the colour test (`s
 | `--tasuke-radius` | `10px` | Controls, inputs, the panel. Small radius is `min(radius, 6px)`. |
 | `--tasuke-ink` | `#111827` | Text. Every neutral is mixed from ink and surface. |
 | `--tasuke-surface` | `#ffffff` | Background. |
+| `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white) | Edges of fields, selects and status labels, the list chevron and the topic elbow. |
 
-Private `--_*` names are internal and may change. Hosts style through the six public properties and `::part`.
+Private `--_*` names are internal and may change. Hosts style through the seven public properties and `::part`. A host that changes `--tasuke-ink` or `--tasuke-surface` keeps `--tasuke-edge` at 3:1 or more against its surface (WCAG 1.4.11), as it keeps its accent at 4.5:1 against white.
 
 ## Colors
 
@@ -171,7 +172,7 @@ The palette is neutral ink on white plus one host-owned accent. The only fixed c
 - **Ink** / **Surface**: text and ground. The host can override both.
 - **Muted** (70 % ink): dates, ticket numbers, hints, loading text, closed labels. 6.6:1 on white.
 - **Line** (13 % ink): row, letter, header and panel dividers.
-- **Line Strong** (42 % ink): field, select and status-label edges, the list chevron, the topic elbow.
+- **Edge** (`--tasuke-edge`, default 51 % ink, 3.5:1 on white): field, select and status-label edges, the list chevron, the topic elbow.
 - **Sunken** (4 % ink): status-label fill, the launcher's back-link strip, the follow-up notice.
 - **Hover** (6 % ink): list row and icon-button hover.
 - **Danger** (`#b42318`): field errors and the invalid field edge only.
@@ -234,7 +235,7 @@ The widget is flat inside. Rows, letters and headers are separated by 1 px lines
 - Controls, inputs, selects and the panel use the host radius (default 10px).
 - Small things use `min(radius, 6px)`: status labels, quiet links, icon buttons and the notice. A host radius of 0 squares everything.
 - Two things are round: the launcher button and the seal.
-- Edges are 1 px everywhere. The CLOSED status label uses a dashed edge. The new-ticket form hangs a subtopic from its parent with a 1 px line-strong elbow.
+- Edges are 1 px everywhere. The CLOSED status label uses a dashed edge. The new-ticket form hangs a subtopic from its parent with a 1 px edge elbow.
 - Icons are inline SVG on a 20 grid with a 1.75 stroke, round caps, `currentColor` and `aria-hidden`. The set is chevron, back, close and speech.
 
 ## Components
@@ -245,16 +246,16 @@ The widget is flat inside. Rows, letters and headers are separated by 1 px lines
 - **Icon button:** a 2.75rem square in muted colour. On hover it gets the hover fill and ink colour. Used for close.
 
 ### Status label (ADR-0043)
-Fixed copy per status category: Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto, Cerrado (en: Received, In progress, Waiting for your reply, On hold, Solved, Closed). By default the label is a sunken fill with a line-strong 1 px edge and ink text. **WAITING_CUSTOMER** is inverted, surface text on ink, because it is the one status that asks something of the customer. **CLOSED** is transparent with a dashed edge and muted text, so it differs by edge as well as by word. Parts: `status` plus `status-<category>`. The list keeps a plain «Resuelto» label and never shows a seal.
+Fixed copy per status category: Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto, Cerrado (en: Received, In progress, Waiting for your reply, On hold, Solved, Closed). By default the label is a sunken fill with a 1 px edge and ink text. **WAITING_CUSTOMER** is inverted, surface text on ink, because it is the one status that asks something of the customer. **CLOSED** is transparent with a dashed edge and muted text, so it differs by edge as well as by word. Parts: `status` plus `status-<category>`. The list keeps a plain «Resuelto» label and never shows a seal.
 
 ### Letter
 An `<article>` labelled by its `<h3>` («Tú» / «Soporte»). The header is a flex row with the name on the left and a `<time>` on the right that wraps under the name when it doesn't fit. The body is `pre-wrap` and at most 70ch wide. Support letters add the 2 px accent rule. Letters show public content only, with no agent names.
 
 ### Spine list row
-A full-width `<button>` inside each `<li>`: number, then subject and meta, then the chevron (line-strong). Hover gets the hover fill. Focus uses an inset ring (offset −3px) so it isn't clipped. An empty subject reads «Sin asunto · {date}».
+A full-width `<button>` inside each `<li>`: number, then subject and meta, then the chevron (edge colour). Hover gets the hover fill. Focus uses an inset ring (offset −3px) so it isn't clipped. An empty subject reads «Sin asunto · {date}».
 
 ### Inputs / Fields
-The label sits above the control (700, 0.875rem) and «(opcional)» or hints are muted 0.8125rem. Controls have a 1 px line-strong edge, the host radius and a surface fill. On focus they keep the 3 px accent outline at offset 0 and the edge turns accent. An invalid field gets a danger edge plus a danger sentence below (`aria-describedby`). The topic is up to three cascading selects, each nested level indented 1.5rem with an elbow, and the chosen path is echoed muted.
+The label sits above the control (700, 0.875rem) and «(opcional)» or hints are muted 0.8125rem. Controls have a 1 px edge, the host radius and a surface fill. On focus they keep the 3 px accent outline at offset 0 and the edge turns accent. An invalid field gets a danger edge plus a danger sentence below (`aria-describedby`). The topic is up to three cascading selects, each nested level indented 1.5rem with an elbow, and the chosen path is echoed muted.
 
 ### Launcher
 The bar holds «Soporte» (focus target on return to the list) and close. The back-link strip is sunken. The panel enters with a 200 ms fade and a 0.5rem rise. The backdrop is transparent, and a click outside, Escape or close closes the panel and returns focus to the button. The views stay mounted while the panel is closed, so drafts survive.
@@ -283,7 +284,7 @@ Every status label also exposes `status-new | status-open | status-waiting-custo
 - The seal, icons and Tasu art are decorative and hidden. Words carry every state.
 - Under `prefers-reduced-motion: reduce`, every transition and animation is off.
 - Muted text is 6.6:1 on white and 6.1:1 on sunken. `test/layout.spec.ts` asserts 4.5:1 on rendered text.
-- Known gap: line-strong is 2.7:1 on white, which is below the 3:1 that WCAG 1.4.11 asks of field edges. Treat it as a defect to fix, not a target to match.
+- The edge of fields, selects and status labels defaults to 51% ink (#868991, 3.5:1 on white), the least share at 3.4:1, which leaves a margin over the 3:1 of WCAG 1.4.11. It holds for the Tasuke ink and surface only: a host that changes them sets `--tasuke-edge` to keep 3:1 against its surface. `src/theme/__tests__/colors.spec.ts` checks the default mix and `test/layout.spec.ts` the rendered edges and that `--tasuke-edge` is applied.
 
 ## Do's and Don'ts
 
