@@ -372,12 +372,13 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
-   * The topic of the ticket (ADR-0042, docs/04 `ChangeTicketTopic`): any topic of the product's tree, a root or a subtopic, or none with `null`. A CLOSED ticket is immutable and a
+   * The topic of the ticket (ADR-0042, docs/04 `ChangeTicketTopic`): any topic of the product's tree, a root or a subtopic. A ticket may open without a topic, but a change never takes
+   * it out (product decision, 2026-10-09): anything that is not an id, `null` included, is invalid data. A CLOSED ticket is immutable and a
    * DISCARDED one takes nothing, as for the priority; a ticket in triage has no product to have topics. Idempotent: the topic it already has changes nothing and records nothing. The
    * event carries the two topics by id, never a name (golden rule 7). Whether the topic is an active one of the product, and who may change it, are the use case's.
    */
-  changeTopic(topicId: string | null, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
-    if (topicId !== null && !isCanonicalUuid(topicId)) return invalid('topicId');
+  changeTopic(topicId: string, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    if (typeof topicId !== 'string' || !isCanonicalUuid(topicId)) return invalid('topicId');
     const blocked = this.blockedBy(category);
     if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
     if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // no product, so no topics

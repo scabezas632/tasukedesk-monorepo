@@ -34,8 +34,8 @@ export const ticketListQuery = z
 
 export const noteBody = z.object({ body: z.string().min(1).max(20_000) }).strict();
 export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
-/** ADR-0042: any topic of the product's tree, or `null` to take it out. Whether it is an active topic of the ticket's product is the API's. */
-export const topicBody = z.object({ topicId: uuid.nullable() }).strict();
+/** ADR-0042: any topic of the product's tree; a change never takes it out (product decision, 2026-10-09). Whether it is an active topic of the ticket's product is the API's. */
+export const topicBody = z.object({ topicId: uuid }).strict();
 export const subjectBody = z.object({ subject: z.string().min(1).max(200).nullable() }).strict();
 export const assigneeBody = z.object({ agentId: uuid }).strict();
 export const transitionBody = z.object({ statusId: uuid }).strict();

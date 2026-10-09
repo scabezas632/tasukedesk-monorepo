@@ -430,7 +430,6 @@ describe('the other changes', () => {
     ['rewrites the subject', (s: ReturnType<typeof setup>['store']) => s.changeSubject('Nuevo asunto'), '/api/tickets/t1/subject', 'PUT', { subject: 'Nuevo asunto' }, 'tickets.toast.subjectChanged'],
     ['clears the subject', (s: ReturnType<typeof setup>['store']) => s.changeSubject(null), '/api/tickets/t1/subject', 'PUT', { subject: null }, 'tickets.toast.subjectChanged'],
     ['changes the topic', (s: ReturnType<typeof setup>['store']) => s.changeTopic('tp1'), '/api/tickets/t1/topic', 'PUT', { topicId: 'tp1' }, 'tickets.toast.topicChanged'],
-    ['takes the topic out', (s: ReturnType<typeof setup>['store']) => s.changeTopic(null), '/api/tickets/t1/topic', 'PUT', { topicId: null }, 'tickets.toast.topicChanged'],
     ['assigns', (s: ReturnType<typeof setup>['store']) => s.assign('a1'), '/api/tickets/t1/assignee', 'PUT', { agentId: 'a1' }, 'tickets.toast.assigned'],
     ['discards', (s: ReturnType<typeof setup>['store']) => s.discard('SPAM'), '/api/tickets/t1/discard', 'POST', { reason: 'SPAM' }, 'tickets.toast.discarded'],
     ['restores', (s: ReturnType<typeof setup>['store']) => s.restore(), '/api/tickets/t1/restore', 'POST', undefined, 'tickets.toast.restored'],

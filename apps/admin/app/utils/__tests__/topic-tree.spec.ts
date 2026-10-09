@@ -33,6 +33,20 @@ describe('the topic tree of the panel (ADR-0042)', () => {
     expect(byId('web').activeChildren).toBe(0);
   });
 
+  // Review R3: the API never sends a cycle, but a list that has one must neither hang the screen nor lose its topics.
+  it('shows the topics of a cycle once each, as roots, instead of losing them', () => {
+    const cycle = [topic('a', 'Alfa', 'b', 2), topic('b', 'Beta', 'a', 2), topic('r', 'Raíz', null, 1)];
+    const rows = topicRows(cycle);
+    expect(rows.map((row) => row.topic.id).sort()).toEqual(['a', 'b', 'r']);
+    expect(new Set(rows.map((row) => row.topic.id)).size).toBe(rows.length);
+    expect(rows.every((row) => row.depth >= 1 && row.depth <= MAX_TOPIC_DEPTH)).toBe(true);
+  });
+
+  it('ends the subtree of a topic in a cycle, each topic once', () => {
+    const cycle = [topic('a', 'Alfa', 'b', 2), topic('b', 'Beta', 'a', 2)];
+    expect(topicSubtree(cycle, 'a')).toEqual(['a', 'b']);
+  });
+
   it('keeps a topic whose parent is not in the list as a root, instead of losing it', () => {
     expect(topicRows([topic('orphan', 'Huérfano', 'gone', 2)]).map((row) => [row.topic.id, row.depth])).toEqual([['orphan', 1]]);
   });

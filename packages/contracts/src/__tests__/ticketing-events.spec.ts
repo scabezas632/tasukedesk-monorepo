@@ -191,15 +191,16 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     const schema = ticketingEventSchemas['ticketing.ticket-topic-changed'];
     const event = valid['ticketing.ticket-topic-changed'];
 
-    it('takes a topic to none and none to a topic', () => {
-      expect(schema.safeParse({ ...event, from: TOPIC, to: null }).success).toBe(true);
+    it('takes a ticket from no topic or from a topic to a topic', () => {
       expect(schema.safeParse(event).success).toBe(true);
+      expect(schema.safeParse({ ...event, from: TOPIC }).success).toBe(true);
     });
 
     it.each([
+      ['no final topic: a change never takes the topic out', { to: null }],
       ['a topic that is a name', { to: 'Problema de Login' }],
       ['a starting topic that is a name', { from: 'Aplicación Mobile' }],
-      ['no final topic (null is none)', { to: undefined }],
+      ['no final topic at all', { to: undefined }],
       ['the name of the topic riding along', { name: 'Problema de Login' }],
     ])('refuses %s', (_, change) => {
       expect(schema.safeParse({ ...event, ...change }).success).toBe(false);

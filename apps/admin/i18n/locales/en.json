@@ -240,10 +240,10 @@
       "level1": "Topic",
       "level2": "Subtopic",
       "level3": "Third level",
-      "none": "No topic",
+      "none": "Choose a topic",
       "noSubtopic": "No subtopic",
       "preview": "It will be: {path}",
-      "previewNone": "It will have no topic",
+      "previewNone": "Choose a topic to save it: a change does not leave the ticket without a topic.",
       "archivedCurrent": "The current topic, {path}, is archived and no longer offered.",
       "change": "Change",
       "changeOf": "Change the topic of the ticket"

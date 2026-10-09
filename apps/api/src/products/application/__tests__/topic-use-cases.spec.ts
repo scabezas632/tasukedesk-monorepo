@@ -248,6 +248,19 @@ describe('topic use cases (ADR-0017, ADR-0020, ADR-0042)', () => {
       expect(events()).toEqual([]);
     });
 
+    // Review R3: an archived topic is history (ADR-0042, like a rename): it is restored first, then moved.
+    it('rejects moving an archived topic, writing nothing, and moves it once restored', async () => {
+      const { login, web } = await chain();
+      expectOk(await archive.execute({ actor: admin, topicId: login }));
+      topics.outbox.length = 0;
+      expectErr(await move.execute({ actor: admin, topicId: login, parentTopicId: web }), TopicArchivedError);
+      expectErr(await move.execute({ actor: admin, topicId: login, parentTopicId: null }), TopicArchivedError);
+      expect(events()).toEqual([]);
+      expectOk(await restore.execute({ actor: admin, topicId: login }));
+      expectOk(await move.execute({ actor: admin, topicId: login, parentTopicId: web }));
+      expect((await stored(login))?.parentTopicId).toBe(web);
+    });
+
     it('rejects a parent of another product: a tree holds the topics of one product only', async () => {
       const { login } = await chain();
       const other = Product.fromSnapshot({ id: OTHER_PRODUCT, version: 0, name: 'Other', prefix: 'OTH', active: true, customerIdentity: null });

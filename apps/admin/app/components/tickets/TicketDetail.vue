@@ -77,7 +77,7 @@ const openTopic = (): void => {
   topicFailure.value = undefined;
   changingTopic.value = true;
 };
-async function changeTopic(topicId: string | null): Promise<void> {
+async function changeTopic(topicId: string): Promise<void> {
   const forTicket = props.ticketId;
   topicFailure.value = undefined;
   const done = await store.changeTopic(topicId);

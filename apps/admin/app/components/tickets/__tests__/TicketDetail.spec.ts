@@ -350,7 +350,7 @@ describe('changing the topic of the ticket', () => {
     await flushPromises();
     await wrapper.get('[data-part="change-topic"]').trigger('click');
     const dialog = topicDialog(wrapper);
-    await dialog.findAll('select')[0]!.setValue('');
+    await dialog.findAll('select')[1]!.setValue('t2');
     await dialog.get('form').trigger('submit');
     await flushPromises();
     expect((dialog.element as HTMLDialogElement).open).toBe(true);

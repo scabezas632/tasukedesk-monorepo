@@ -268,7 +268,7 @@ test.describe('the topic of the ticket', () => {
     expect(await storedTopic(world, id)).toBe(world.topics.login);
   });
 
-  test('takes the topic out, and the dialog fits a 320 px screen', async ({ page }) => {
+  test('does not take the topic out, and the dialog fits a 320 px screen', async ({ page }) => {
     const { world, id, number } = await withTicket({ topic: 'login' });
     await signIn(page, world.agent);
     await page.setViewportSize({ width: 320, height: 640 });
@@ -280,9 +280,9 @@ test.describe('the topic of the ticket', () => {
     expect((await dialog.boundingBox())?.width ?? 0).toBeLessThanOrEqual(320);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await dialog.getByLabel(message('tickets.topic.level1'), { exact: true }).selectOption('');
-    await dialog.getByRole('button', { name: message('tickets.topic.submit') }).click();
-    await expect(detail(page).locator('[data-part="topic"]')).toHaveText(message('inbox.row.noTopic'));
-    expect(await storedTopic(world, id)).toBeNull();
+    await expect(dialog.getByRole('button', { name: message('tickets.topic.submit') })).toBeDisabled();
+    await dialog.getByRole('button', { name: message('common.cancel') }).click();
+    expect(await storedTopic(world, id)).toBe(world.topics.login);
   });
 });
 

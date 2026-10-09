@@ -7,11 +7,12 @@ import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * Chooses the topic of the open ticket with cascading selectors (ADR-0042): the main topic, then, when the chosen one has active subtopics, a subtopic, up to three levels. Any level is a
- * valid topic, so the most specific one chosen is sent ("Aplicación Mobile" alone is fine when nothing more is known); "no topic" takes it out. Archived topics are not offered. It only
+ * valid topic, so the most specific one chosen is sent ("Aplicación Mobile" alone is fine when nothing more is known). A change never takes the topic out (product decision,
+ * 2026-10-09): with nothing chosen it asks for a topic and does not save. Archived topics are not offered. It only
  * asks: the page sends the request, and when the API refuses its code is said here, next to the choice, which is kept. Choosing what the ticket already has just closes it.
  */
 const props = defineProps<{ open: boolean; currentTopicId: string | null; topics: readonly Topic[]; busy: boolean; error?: string }>();
-const emit = defineEmits<{ submit: [topicId: string | null]; close: [] }>();
+const emit = defineEmits<{ submit: [topicId: string]; close: [] }>();
 const { t } = useI18n();
 
 /** The chosen topic of each level, root first; `''` where nothing is chosen. */
@@ -53,6 +54,7 @@ function choose(depth: number, value: string): void {
 }
 
 function submit(): void {
+  if (result.value === null) return; // never takes the topic out
   if (result.value === props.currentTopicId) return void emit('close');
   emit('submit', result.value);
 }
@@ -64,6 +66,7 @@ function submit(): void {
     :title="t('tickets.topic.title')"
     :submit-label="t('tickets.topic.submit')"
     :busy="busy"
+    :disabled="result === null"
     :error="error"
     @submit="submit"
     @close="emit('close')"

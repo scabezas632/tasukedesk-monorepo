@@ -11,7 +11,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { TicketNotFoundError, TicketNotModifiableError, TopicChangeNotAllowedError, TopicNotAvailableError } from '../../domain/ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotFoundError, TicketNotModifiableError, TopicChangeNotAllowedError, TopicNotAvailableError } from '../../domain/ticketing.errors.js';
 import { ChangeTicketTopic } from '../change-ticket-topic.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 
@@ -87,28 +87,44 @@ describe('ChangeTicketTopic (ADR-0042, docs/04: the members of the owner team pu
     ]);
   });
 
-  it('takes a subtopic in any spelling of its id (any node of the tree is valid), and takes the topic out with null', async () => {
+  it('takes a subtopic in any spelling of its id (any node of the tree is valid)', async () => {
     expectOk(await change.execute({ actor: ada, ticketId, topicId: SUBTOPIC.toUpperCase() }));
     expect(topics.asked).toEqual([SUBTOPIC]); // the directory is asked for the canonical id
-    expectOk(await change.execute({ actor: ada, ticketId, topicId: null }));
-    expect(await stored()).toMatchObject({ version: 3, topicId: null });
-    expect(tickets.outbox.map((e) => e.payload)).toEqual([
-      { ticketId, productId: PRODUCT, from: null, to: SUBTOPIC },
-      { ticketId, productId: PRODUCT, from: SUBTOPIC, to: null },
-    ]);
+    expect(await stored()).toMatchObject({ version: 2, topicId: SUBTOPIC });
+    expect(tickets.outbox.map((e) => e.payload)).toEqual([{ ticketId, productId: PRODUCT, from: null, to: SUBTOPIC }]);
   });
 
-  it('writes nothing for the topic the ticket already has', async () => {
+  // Product decision (2026-10-09): a ticket may open without a topic, but a change never takes the topic out.
+  it('refuses to take the topic out, changing nothing and asking no directory', async () => {
     ticketId = await store({ topicId: ROOT });
-    expectOk(await change.execute({ actor: ada, ticketId, topicId: ROOT }));
-    expectOk(await change.execute({ actor: ada, ticketId: await store(), topicId: null }));
-    expect(tickets.outbox).toEqual([]);
+    expect(expectErr(await change.execute({ actor: ada, ticketId, topicId: null as unknown as string }), InvalidTicketDataError).field).toBe('topicId');
+    expect(await stored()).toMatchObject({ version: 1, topicId: ROOT });
+    expect(topics.asked).toEqual([]);
   });
 
-  it('refuses a topic that is not an active topic of the product (archived, another product\'s, unknown or not an id), asking no store for what is not an id', async () => {
-    for (const topicId of ['00000000-0000-7000-8000-0000000000ef', 'Facturación']) {
-      expectErr(await change.execute({ actor: ada, ticketId, topicId }), TopicNotAvailableError);
-    }
+  // Review R3: the state of the ticket and the no-op come before the availability of the topic.
+  it('writes nothing for the topic the ticket already has, even when that topic was archived meanwhile, without asking the directory', async () => {
+    const ARCHIVED = '00000000-0000-7000-8000-0000000000d9'; // not allowed by the directory: archived after the ticket took it
+    ticketId = await store({ topicId: ARCHIVED });
+    expectOk(await change.execute({ actor: ada, ticketId, topicId: ARCHIVED.toUpperCase() }));
+    expect(tickets.outbox).toEqual([]);
+    expect(await stored()).toMatchObject({ version: 1, topicId: ARCHIVED });
+    expect(topics.asked).toEqual([]);
+  });
+
+  it('answers that a CLOSED or discarded ticket does not change before saying whether the topic is available', async () => {
+    const UNAVAILABLE = '00000000-0000-7000-8000-0000000000ef';
+    statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
+    expect(expectErr(await change.execute({ actor: ada, ticketId, topicId: UNAVAILABLE }), TicketNotModifiableError).reason).toBe('CLOSED');
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const discarded = await store({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T12:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } });
+    expect(expectErr(await change.execute({ actor: ada, ticketId: discarded, topicId: UNAVAILABLE }), TicketNotModifiableError).reason).toBe('DISCARDED');
+    expect(topics.asked).toEqual([]);
+  });
+
+  it('refuses a topic that is not an active topic of the product (archived, another product\'s, unknown), and a value that is not an id as invalid data, asking no store for it', async () => {
+    expectErr(await change.execute({ actor: ada, ticketId, topicId: '00000000-0000-7000-8000-0000000000ef' }), TopicNotAvailableError);
+    expect(expectErr(await change.execute({ actor: ada, ticketId, topicId: 'Facturación' }), InvalidTicketDataError).field).toBe('topicId');
     expect(topics.asked).toEqual(['00000000-0000-7000-8000-0000000000ef']);
     expect(await stored()).toMatchObject({ version: 1, topicId: null });
   });

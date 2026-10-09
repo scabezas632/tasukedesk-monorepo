@@ -102,7 +102,6 @@ describe('what an agent does to a ticket', () => {
     ['adds an internal note', 'POST', `/api/tickets/${TICKET}/notes`, { body: 'Pedir logs' }, `/v1/tickets/${TICKET}/notes`, 201, { id: MESSAGE }],
     ['changes the priority', 'PUT', `/api/tickets/${TICKET}/priority`, { priority: 'HIGH' }, `/v1/tickets/${TICKET}/priority`, 204, undefined],
     ['changes the topic', 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: TOPIC }, `/v1/tickets/${TICKET}/topic`, 204, undefined],
-    ['takes the topic out', 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: null }, `/v1/tickets/${TICKET}/topic`, 204, undefined],
     ['changes the subject', 'PUT', `/api/tickets/${TICKET}/subject`, { subject: 'No puedo entrar' }, `/v1/tickets/${TICKET}/subject`, 204, undefined],
     ['clears the subject', 'PUT', `/api/tickets/${TICKET}/subject`, { subject: null }, `/v1/tickets/${TICKET}/subject`, 204, undefined],
     ['assigns the ticket', 'PUT', `/api/tickets/${TICKET}/assignee`, { agentId: AGENT }, `/v1/tickets/${TICKET}/assignee`, 200, { assigneeId: AGENT }],
@@ -134,6 +133,7 @@ describe('what an agent does to a ticket', () => {
     expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/priority`, { priority: 'MEGA' })).status).toBe(422);
     expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: 'Facturación' })).status).toBe(422);
     expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/topic`, {})).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/topic`, { topicId: null })).status).toBe(422); // a change never takes the topic out
     expect((await mutate(jar, 'POST', `/api/tickets/${TICKET}/discard`, { reason: 'BORED' })).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });

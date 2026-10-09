@@ -17,8 +17,8 @@ export interface ChangeTicketTopicCommand {
   /** An agent, authenticated with a Tasuke access token. */
   readonly actor: ActorRef;
   readonly ticketId: string;
-  /** A topic of the ticket's product, as the caller typed it, or `null` to take the topic out. */
-  readonly topicId: string | null;
+  /** A topic of the ticket's product, as the caller typed it. A change never takes the topic out (product decision, 2026-10-09). */
+  readonly topicId: string;
   readonly correlationId?: string;
 }
 
@@ -32,8 +32,8 @@ export type ChangeTicketTopicError =
   | ConcurrencyError;
 
 /**
- * `ChangeTicketTopic` (ADR-0042, docs/04): the help desk classifies a ticket with any topic of its product's tree, a root or a subtopic (the panel invites the most specific one), or
- * takes the topic out. Who may: the members of the ticket's OWNER team with at least AGENT in the product (the policy, as for the priority); whoever does not see the ticket is told
+ * `ChangeTicketTopic` (ADR-0042, docs/04): the help desk classifies a ticket with any topic of its product's tree, a root or a subtopic (the panel invites the most specific one).
+ * A ticket may open without a topic, but this never takes it out (product decision, 2026-10-09). Who may: the members of the ticket's OWNER team with at least AGENT in the product (the policy, as for the priority); whoever does not see the ticket is told
  * it does not exist, and one who sees it and may not is refused. The topic must be an ACTIVE topic of the ticket's product, as on intake (`TOPIC_NOT_AVAILABLE`). A CLOSED or
  * DISCARDED ticket takes nothing. The event and the audit entry carry the ticket, its product and the two topics by id (golden rule 7); the topic it already has writes nothing.
  */
@@ -56,17 +56,14 @@ export class ChangeTicketTopic {
       if (this.access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
       if (!this.access.canChangeTopic(command.actor, ticket)) return Err(new TopicChangeNotAllowedError());
 
-      let topicId: string | null = null;
-      if (command.topicId !== null) {
-        // A value that is not an id is no topic of the product: the directory (a store of BSON UUIDs) never sees it.
-        const canonical = canonicalUuid(command.topicId);
-        const productId = ticket.toSnapshot().productId;
-        if (canonical === undefined || productId === null || !(await this.topics.isActiveTopicOf(productId, canonical))) return Err(new TopicNotAvailableError());
-        topicId = canonical;
-      }
+      // The state of the ticket and the no-op come first (review R3): a CLOSED or discarded ticket answers 409 whatever the topic, and the topic it already has writes nothing even
+      // when it was archived meanwhile. Only a real change asks whether the topic is an active one of the product. A value that is not an id never reaches the directory.
+      const topicId = typeof command.topicId === 'string' ? (canonicalUuid(command.topicId) ?? command.topicId) : command.topicId;
       const changed = ticket.changeTopic(topicId, await categoryOfTicket(this.statuses, ticket), ctx);
       if (changed.isErr()) return changed;
       if (ticket.peekEvents().length === 0) return Ok(undefined); // the topic it already has: nothing to write
+      const productId = ticket.toSnapshot().productId;
+      if (productId === null || !(await this.topics.isActiveTopicOf(productId, topicId))) return Err(new TopicNotAvailableError());
       return this.tickets.save(ticket);
     });
   }

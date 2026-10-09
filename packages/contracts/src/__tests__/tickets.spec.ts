@@ -305,13 +305,14 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   });
 
   describe('changing the topic of a ticket (PUT /v1/tickets/:id/topic, ADR-0042)', () => {
-    it('takes a topic by id, and null to take it out', () => {
+    it('takes a topic by id', () => {
       expect(changeTicketTopicRequestSchema.parse({ topicId: ID })).toEqual({ topicId: ID });
-      expect(changeTicketTopicRequestSchema.parse({ topicId: null })).toEqual({ topicId: null });
     });
 
+    // Product decision (2026-10-09): a ticket may open without a topic, but a change never takes it out.
     it.each([
-      ['no topic (null is none)', {}],
+      ['null: a change never takes the topic out', { topicId: null }],
+      ['no topic', {}],
       ['a topic that is a name', { topicId: 'Problema de Login' }],
       ['a path of names', { topicId: 'Aplicación Mobile › Problema de Login' }],
       ['anything next to it', { topicId: ID, productId: ID }],

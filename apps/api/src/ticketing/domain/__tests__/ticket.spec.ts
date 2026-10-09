@@ -386,7 +386,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
-  describe('changeTopic (ADR-0042: the owner team puts any topic of the tree on the ticket, or takes it out)', () => {
+  describe('changeTopic (ADR-0042: the owner team puts any topic of the tree on the ticket; it never takes it out)', () => {
     const TOPIC_A = '00000000-0000-7000-8000-0000000000d1';
     const TOPIC_B = '00000000-0000-7000-8000-0000000000d2';
 
@@ -397,21 +397,24 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(eventsOf(ticket)).toEqual([['ticketing.ticket-topic-changed', { ticketId: ticket.id, productId: PRODUCT, from: null, to: TOPIC_A }]]);
     });
 
-    it('changes one topic for another, and takes it out with null', () => {
+    it('changes one topic for another', () => {
       const ticket = loaded({ topicId: TOPIC_A });
       expectOk(ticket.changeTopic(TOPIC_B, StatusCategory.SOLVED, ctx()));
-      expectOk(ticket.changeTopic(null, StatusCategory.NEW, ctx()));
-      expect(ticket.toSnapshot().topicId).toBeNull();
-      expect(eventsOf(ticket).map(([, payload]) => payload)).toEqual([
-        { ticketId: ticket.id, productId: PRODUCT, from: TOPIC_A, to: TOPIC_B },
-        { ticketId: ticket.id, productId: PRODUCT, from: TOPIC_B, to: null },
-      ]);
+      expect(ticket.toSnapshot().topicId).toBe(TOPIC_B);
+      expect(eventsOf(ticket).map(([, payload]) => payload)).toEqual([{ ticketId: ticket.id, productId: PRODUCT, from: TOPIC_A, to: TOPIC_B }]);
+    });
+
+    // Product decision (2026-10-09): a ticket may open without a topic, but a change never takes the topic out.
+    it('refuses to take the topic out, changing nothing', () => {
+      const ticket = loaded({ topicId: TOPIC_A });
+      expect(expectErr(ticket.changeTopic(null as unknown as string, StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('topicId');
+      expect(ticket.toSnapshot().topicId).toBe(TOPIC_A);
+      expect(ticket.peekEvents()).toEqual([]);
     });
 
     it('is idempotent: the topic it already has changes nothing and records nothing', () => {
       const ticket = loaded({ topicId: TOPIC_A });
       expectOk(ticket.changeTopic(TOPIC_A, StatusCategory.OPEN, ctx()));
-      expectOk(loaded().changeTopic(null, StatusCategory.OPEN, ctx()));
       expect(ticket.peekEvents()).toEqual([]);
     });
 

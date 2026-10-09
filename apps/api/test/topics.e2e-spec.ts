@@ -325,6 +325,9 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       expect(w.problem(await move(admin, login, { parentTopicId: help }).expect(422)).code).toBe('TOPIC_DEPTH_EXCEEDED');
       expect(w.problem(await move(admin, login, {}).expect(422)).code).toBe('VALIDATION_FAILED');
       expect(w.problem(await move(admin, UNKNOWN, { parentTopicId: null }).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+      const old = await create(admin, 'Viejo', w.productA, mobile);
+      await archive(admin, old).expect(204);
+      expect(w.problem(await move(admin, old, { parentTopicId: null }).expect(409)).code).toBe('TOPIC_ARCHIVED'); // an archived topic is restored first
       expect((await storedTopic(login))?.['parentTopicId']).toEqual(toBinary(mobile));
     });
 

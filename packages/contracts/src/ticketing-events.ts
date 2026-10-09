@@ -69,8 +69,8 @@ export const ticketingEventSchemas = {
    */
   'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
   'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),
-  /** The owner team changed the topic of the ticket (ADR-0042): any topic of the product's tree, by id, `null` for none. No name of a topic travels. */
-  'ticketing.ticket-topic-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
+  /** The owner team changed the topic of the ticket (ADR-0042): any topic of the product's tree, by id; `from` is `null` for a ticket that had none, `to` is always a topic. No name of a topic travels. */
+  'ticketing.ticket-topic-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
   /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)

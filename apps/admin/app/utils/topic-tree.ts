@@ -19,21 +19,24 @@ const activeFirst = (a: Topic, b: Topic): number => Number(a.archived) - Number(
 
 /**
  * The topics of a product in the order of their tree: each topic followed by its subtopics, active ones first and then by name, at every level. The depth is counted on the list
- * itself, so a topic whose parent is missing from it is shown as a root instead of being lost.
+ * itself, so a topic whose parent is missing from it is shown as a root instead of being lost. The API never sends a cycle or a fourth level, but a list that has one is still
+ * shown: every topic once (a visited set), never deeper than `MAX_TOPIC_DEPTH`, and what no root reaches is shown as a root of its own.
  */
 export function topicRows(topics: readonly Topic[]): TopicRow[] {
   const ids = new Set(topics.map((t) => t.id));
   const parentOf = (t: Topic): string | null => (t.parentTopicId !== null && ids.has(t.parentTopicId) ? t.parentTopicId : null);
   const rows: TopicRow[] = [];
-  const visit = (parentId: string | null, path: readonly string[]): void => {
-    for (const topic of topics.filter((t) => parentOf(t) === parentId).sort(activeFirst)) {
-      if (rows.some((row) => row.topic.id === topic.id)) continue; // a cycle the API never makes: shown once
-      const here = [...path, topic.name];
-      rows.push({ topic, depth: here.length, path: here, activeChildren: topics.filter((t) => t.parentTopicId === topic.id && !t.archived).length });
-      visit(topic.id, here);
-    }
+  const visited = new Set<string>();
+  const add = (topic: Topic, path: readonly string[]): void => {
+    if (visited.has(topic.id)) return;
+    visited.add(topic.id);
+    const here = [...path, topic.name];
+    rows.push({ topic, depth: here.length, path: here, activeChildren: topics.filter((t) => t.parentTopicId === topic.id && !t.archived).length });
+    if (here.length >= MAX_TOPIC_DEPTH) return;
+    for (const child of topics.filter((t) => parentOf(t) === topic.id).sort(activeFirst)) add(child, here);
   };
-  visit(null, []);
+  for (const root of topics.filter((t) => parentOf(t) === null).sort(activeFirst)) add(root, []);
+  for (const rest of [...topics].sort(activeFirst)) add(rest, []); // what no root reached: a cycle, or deeper than the limit
   return rows;
 }
 
@@ -54,10 +57,16 @@ export function topicPath(topics: readonly Topic[], topicId: string): string[] |
   return names.length === 0 ? undefined : names;
 }
 
-/** The topic and every topic under it, archived ones included, the topic first. */
+/** The topic and every topic under it, archived ones included, the topic first and then level by level; each once, so a cycle still ends. */
 export function topicSubtree(topics: readonly Topic[], topicId: string): string[] {
   const ids = [topicId];
-  for (let i = 0; i < ids.length; i += 1) ids.push(...topics.filter((t) => t.parentTopicId === ids[i]).map((t) => t.id));
+  const seen = new Set(ids);
+  for (let i = 0; i < ids.length; i += 1) {
+    for (const child of topics.filter((t) => t.parentTopicId === ids[i] && !seen.has(t.id))) {
+      seen.add(child.id); // a cycle the API never makes still ends
+      ids.push(child.id);
+    }
+  }
   return ids;
 }
 

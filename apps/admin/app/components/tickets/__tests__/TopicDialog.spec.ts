@@ -61,14 +61,22 @@ describe('choosing the topic of a ticket with cascading selectors (ADR-0042)', (
     wrapper.unmount();
   });
 
-  it('takes the topic out with "no topic", and just closes when nothing changed', async () => {
+  it('just closes when nothing changed', async () => {
     const wrapper = make({ currentTopicId: 'web' });
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toBeUndefined();
     expect(wrapper.emitted('close')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  // Product decision (2026-10-09): a ticket may open without a topic, but a change never takes it out.
+  it('never takes the topic out: with no topic chosen it asks for one and does not save', async () => {
+    const wrapper = make({ currentTopicId: 'web' });
     await selects(wrapper)[0]!.setValue('');
+    expect(preview(wrapper)).toBe(es.tickets.topic.previewNone);
+    expect(wrapper.get('[data-part="submit"]').attributes('disabled')).toBeDefined();
     await wrapper.get('form').trigger('submit');
-    expect(wrapper.emitted('submit')).toEqual([[null]]);
+    expect(wrapper.emitted('submit')).toBeUndefined();
     wrapper.unmount();
   });
 

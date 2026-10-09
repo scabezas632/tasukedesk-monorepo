@@ -240,10 +240,10 @@
       "level1": "Tema",
       "level2": "Subtema",
       "level3": "Tercer nivel",
-      "none": "Sin tema",
+      "none": "Elige un tema",
       "noSubtopic": "Ningún subtema",
       "preview": "Quedará: {path}",
-      "previewNone": "Quedará sin tema",
+      "previewNone": "Elige un tema para guardarlo: un cambio no deja el ticket sin tema.",
       "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece.",
       "change": "Cambiar",
       "changeOf": "Cambiar el tema del ticket"

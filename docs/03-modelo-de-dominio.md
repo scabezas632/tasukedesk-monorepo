@@ -46,7 +46,7 @@ es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }`
   árbol de hasta tres niveles (dos recomendados: servicio y problema, ej. "Aplicación Mobile →
   Problema de Login"; ADR-0042); el nombre es único entre hermanos y cualquier nodo es seleccionable.
   Lo administra `PRODUCT_ADMIN` y un tema en uso se archiva, no se borra. Los miembros del equipo
-  dueño lo cambian con `ChangeTicketTopic`. No es la categoría de estado (`StatusCategory`).
+  dueño lo cambian con `ChangeTicketTopic` (a otro tema activo: un cambio nunca deja el ticket sin tema). No es la categoría de estado (`StatusCategory`).
 
 ### Ingreso, mensajes y acceso (ADR-0034)
 

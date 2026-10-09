@@ -29,7 +29,7 @@ describe('tickets through the app: changing the topic', () => {
   const setTopic = (who: Headers, ticketId: string, body: unknown) => w.as(w.http.put(`/v1/tickets/${ticketId}/topic`), who).send(body as object);
   const view = async (ticketId: string, who: Headers = w.agent(w.ada)) => (await w.as(w.http.get(`/v1/tickets/${ticketId}`), who).expect(200)).body as Record<string, unknown>;
 
-  it('lets a member of the owner team put a root or a subtopic on the ticket and take it out: 204, and the ticket says so', async () => {
+  it('lets a member of the owner team put a root or a subtopic on the ticket: 204, and the ticket says so', async () => {
     const mobile = await addTopic('Aplicación Mobile');
     const login = await addTopic('Problema de Login', mobile);
     const ticketId = await open();
@@ -37,8 +37,27 @@ describe('tickets through the app: changing the topic', () => {
     expect(await view(ticketId)).toMatchObject({ topicId: mobile });
     await setTopic(w.agent(w.ada), ticketId, { topicId: login.toUpperCase() }).expect(204);
     expect(await w.stored(ticketId)).toMatchObject({ topicId: toBinary(login) });
-    await setTopic(w.agent(w.ada), ticketId, { topicId: null }).expect(204);
-    expect(await view(ticketId)).toMatchObject({ topicId: null });
+  });
+
+  // Product decision (2026-10-09): a ticket may open without a topic, but a change never takes it out.
+  it('answers 422 VALIDATION_FAILED to null, keeping the topic', async () => {
+    const topicId = await addTopic('Facturación');
+    const ticketId = await open();
+    await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(204);
+    expect(w.problem(await setTopic(w.agent(w.ada), ticketId, { topicId: null }).expect(422)).code).toBe('VALIDATION_FAILED');
+    expect(await view(ticketId)).toMatchObject({ topicId });
+  });
+
+  // Review R3: the state of the ticket and the no-op come before the availability of the topic.
+  it('answers 204 and writes nothing for the topic the ticket already has, even when that topic was archived meanwhile', async () => {
+    const topicId = await addTopic('Viejo');
+    const ticketId = await open();
+    await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(204);
+    expectOk(await w.app.get(ArchiveTopic).execute({ actor: adminOf(w.productA), topicId }));
+    const outbox = await w.count('outbox');
+    await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(204);
+    expect(await w.count('outbox')).toBe(outbox);
+    expect(await view(ticketId)).toMatchObject({ topicId });
   });
 
   it('keeps the topic of a ticket when the topic moves in the tree: ids never change', async () => {
@@ -100,12 +119,13 @@ describe('tickets through the app: changing the topic', () => {
     }
   });
 
-  it('answers 409 TICKET_NOT_MODIFIABLE for a discarded ticket, as for its priority', async () => {
+  it('answers 409 TICKET_NOT_MODIFIABLE for a discarded ticket, as for its priority, even with a topic that is not available', async () => {
     const topicId = await addTopic('Facturación');
     const ticketId = await open();
     const ada: ActorRef = { type: 'AGENT', agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
     await w.app.get(DiscardTicket).execute({ actor: ada, ticketId, reason: 'SPAM' });
     expect(w.problem(await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
+    expect(w.problem(await setTopic(w.agent(w.ada), ticketId, { topicId: UNKNOWN }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
   });
 
   // ADR-0042: the list of tickets filters by a topic with its subtopics; without `topicScope` the filter keeps its meaning (only that topic).
