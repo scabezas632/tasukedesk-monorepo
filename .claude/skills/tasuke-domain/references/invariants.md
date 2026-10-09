@@ -34,8 +34,11 @@ the tests and `docs/` in the same PR.
       (`basedOnVersion`) and a version number is published once per product (unique index).
 - [ ] A transition joins two ACTIVE statuses of the product, and every transition into a `SOLVED`
       category status carries `NO_OPEN_ESCALATIONS` (the workflow refuses to exist without it).
-- [ ] Two active topics (and two active statuses) of a product never share a name, letter case aside;
-      an archived one frees its name. Names never appear in events, logs or the audit trail.
+- [ ] Two active statuses of a product never share a name, and two ACTIVE SIBLING topics (same parent in the product's
+      `TopicTree`, ADR-0042) never do either, letter case and Unicode form aside; an archived one frees its name. Names never
+      appear in events, logs or the audit trail.
+- [ ] A topic tree has at most three levels, no cycle, no active topic under an archived parent; a move takes the subtree;
+      a topic with active children is not archived; topic ids never change (tickets keep `topicId`).
 
 ## One help desk per product (ADR-0025)
 - [ ] A product has at most one level-1 team: `CreateTeam` with level 1 and `ChangeTeamLevel` to 1
@@ -47,7 +50,8 @@ the tests and `docs/` in the same PR.
 - [ ] Reply, discard/restore and ticket-read policies check membership of the ticket's `ownerTeamId`;
       none of them queries the product's teams.
 - [ ] Priority is one of `LOW`, `NORMAL` (default), `HIGH`, `URGENT`; anything else is rejected.
-- [ ] `topicId` is optional, belongs to the ticket's product, and a topic in use is archived, not deleted.
+- [ ] `topicId` is optional on opening, belongs to the ticket's product (any active node of its tree), and a topic in use
+      is archived, not deleted. `ChangeTicketTopic` never clears it.
 
 ## Tickets and workflow
 - [ ] Every status belongs to exactly one `StatusCategory`.

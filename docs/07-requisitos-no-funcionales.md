@@ -104,7 +104,7 @@ Los listados paginan por cursor opaco (25 por página, máximo 100), nunca por d
 cada forma de consulta tiene un índice que termina en el orden de la página, y se lee una fila
 de más para saber si hay página siguiente sin contar el total. Los de agentes y claves de API (slice 8a) van por id, el más nuevo
 primero, y un test lee los planes sobre datos y comprueba cuántos documentos examina el filtro por producto.
-En la configuración (slice 8b) lo mismo vale para productos, equipos, temas y empresas, y las versiones del flujo van por su número, con el índice único que ya las protege; cada
+En la configuración (slice 8b) lo mismo vale para productos, equipos y empresas; los temas de un producto son un solo documento (ADR-0042) y la página se corta de él con el mismo cursor; las versiones del flujo van por su número, con el índice único que ya las protege; cada
 lectura tiene su proyección (una lista de versiones no trae sus aristas) y su test de planes sobre datos.
 
 ## Confiabilidad

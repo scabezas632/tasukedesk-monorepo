@@ -158,7 +158,8 @@ Ready-to-copy examples are in the references listed at the end.
   (where every candidate index costs the same), and assert the documents examined.
 - An id that arrives as text in a path is canonicalized by the use case or the load helper (`loadAgent`, `RevokeApiKey`, `GetAgent`): any letter case finds the row, and
   a value that is not an id never reaches a store of BSON UUIDs (it would throw) nor is repeated in the error.
-- Configuration reads (slice 8b) follow the same shape: `ProductReader`, `TeamReader`, `TopicReader` (keyset on `_id`, index `productId + _id` for teams and topics) and `CompanyReader`
+- Configuration reads (slice 8b) follow the same shape: `ProductReader`, `TeamReader` (keyset on `_id`, index `productId + _id`), `TopicReader` (the topics of a product are ONE
+  `topic_trees` document, ADR-0042: a page is cut from it with the same id keyset, each row with `parentTopicId` and `depth`) and `CompanyReader`
   (no product: the id index), each with its own projection, in-memory twin and contract test run by both adapters. Workflow versions are paged by the NUMBER of the version
   (`encodeNumberCursor`, `numberPageBounds`, `numberPageOf`; the unique `productId + number` index serves it backwards) and the list carries the size of a version, never its edges.
   A status catalog is one small aggregate per product: its query use case reads it through its repository, no page. Policy first, store second, on every read.

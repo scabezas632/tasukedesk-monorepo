@@ -129,14 +129,25 @@ How it is modeled (ADR-0027), all in `products`:
   `PublishWorkflowVersion` takes the whole graph and `basedOnVersion`; transitions join active statuses only, carry
   conditions (`minimumRole`, `assigneeOnly`, `teamIds`) and validators as data, and every way into `SOLVED` must carry
   `NO_OPEN_ESCALATIONS`. Ticketing evaluates them later.
-- **`Topic`**: one aggregate per topic; two active topics of a product never share a name (unique partial index).
-  Use cases: `AddTopic`, `RenameTopic`, `ArchiveTopic`.
+- **`TopicTree`** (ADR-0042, replacing the per-topic aggregate of ADR-0027): ONE aggregate per product holding all its topics
+  (its id is the product's, one `topic_trees` document, an index on `topics.id` finds the tree of a topic), so the rules that span
+  topics hold under one version: at most `MAX_TOPIC_DEPTH = 3` levels (two recommended: service and problem), a name unique
+  among the ACTIVE siblings (same parent; letter case and Unicode form aside; no unique index any more), a move takes its subtree
+  and is refused for a cycle or a fourth level (archived descendants count), a topic with active children is not archived
+  (`TOPIC_HAS_ACTIVE_CHILDREN`), a restore needs an active parent (`TOPIC_PARENT_ARCHIVED`), an archived topic is not renamed nor
+  moved. Topic ids never change. Use cases: `AddTopic` (optional `parentTopicId`), `RenameTopic`, `MoveTopic`, `ArchiveTopic`,
+  `RestoreTopic`; each retries its load-decide-save up to three times on a `ConcurrencyError`. Reads answer `parentTopicId` and
+  `depth`; a stored tree that is not a tree fails loudly (500), never shown as roots.
 - Events carry ids, categories and version numbers, never names.
 
 - **Priority**: fixed const map `LOW`, `NORMAL` (default), `HIGH`, `URGENT`; not configurable per
   product (SLA targets are per priority, ADR-0019).
-- **Topic** (`Topic`, `topicId`): a flat per-product list of subjects ("Facturación", "Acceso"),
-  optional on ticket creation, managed by `PRODUCT_ADMIN`, archived (not deleted) when in use.
+- **Topic** (`Topic`, `topicId`): a node of the product's topic tree ("Aplicación Mobile › Problema de Login"), optional on
+  ticket creation, managed by `PRODUCT_ADMIN`, archived (not deleted) when in use. Any node is a valid topic of a ticket, not
+  only a leaf. `ChangeTicketTopic` (`PUT /v1/tickets/:id/topic`, owner-team members like the priority) changes it to another
+  ACTIVE topic and never clears it (`null` is 422: a ticket may OPEN without a topic, a change never removes it); the state
+  (`CLOSED`/discarded: 409) and the no-op (the same topic, even archived since) come before the availability check; event
+  `ticketing.ticket-topic-changed` with ids (`from` null when it had none, `to` always a topic).
   It is **not** a `StatusCategory`; the word "category" is reserved for `StatusCategory`.
 - A product accepts tickets only once it has its level-1 team. Until then `OpenTicket` and
   `TriageTicket` into it return a domain error.
@@ -219,7 +230,7 @@ Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Pha
   the product's default `NEW` on the current workflow version when that status was archived meanwhile (ADR-0027).
 - **`ListTickets`** (`GET /v1/tickets`): the visibility of `GetTicket` expressed as data (`TicketVisibilityScope`), applied inside
   the query and checked against `TicketAccessPolicy.viewerOf` by a parity test; discarded tickets are left out. Filters: product,
-  owner team, status category (never a status name), assignee (`me`, `unassigned` or an id). Keyset pagination (sort `newest` by default, `oldest`, `priority` = URGENT first via the stored `priorityRank`, `triage` = the same rank and then the OLDEST last activity first (the longest wait; the inbox of the panel opens by it; its cursor carries the last activity, which a message moves, so `priority` and `triage` pages are not a snapshot); one cursor per sort, a cursor of another sort is a 422; filters also by exact `number`, `priority`, `topicId`, `companyId` (the company in each ticket's snapshot) and `contactId` (the customer's history; ADR-0032 updated); `discarded=true` lists discarded tickets with `discard {reason, discardedAt}`) on `(createdAt, _id)` with an opaque unsigned cursor, 25 per page (1 to 100), one row
+  owner team, status category (never a status name), assignee (`me`, `unassigned` or an id). Keyset pagination (sort `newest` by default, `oldest`, `priority` = URGENT first via the stored `priorityRank`, `triage` = the same rank and then the OLDEST last activity first (the longest wait; the inbox of the panel opens by it; its cursor carries the last activity, which a message moves, so `priority` and `triage` pages are not a snapshot); one cursor per sort, a cursor of another sort is a 422; filters also by exact `number`, `priority`, `topicId` (with `topicScope=subtree` also its subtopics, on the current tree; without it only that topic), `companyId` (the company in each ticket's snapshot) and `contactId` (the customer's history; ADR-0032 updated); `discarded=true` lists discarded tickets with `discard {reason, discardedAt}`) on `(createdAt, _id)` with an opaque unsigned cursor, 25 per page (1 to 100), one row
   more than asked to know if there is a next page. Whoever has no scope gets `TICKET_LIST_NOT_ALLOWED`; a bad filter, size or cursor
   is `INVALID_TICKET_QUERY` naming the field only.
 - **HTTP**: `GET /v1/tickets`, `PUT /v1/tickets/:id/assignee`, `POST /v1/tickets/:id/transitions`, `POST /v1/tickets/:id/discard`,
@@ -363,7 +374,7 @@ product that knows the contact (a token of the product identified them, or they 
 | Solicitar información | `RequestInformation` |
 | Respuesta rápida | `CannedResponse` |
 | Estado / categoría de estado | `Status` / `StatusCategory` |
-| Categoría (tema) de ticket | `Topic` (`topicId`) |
+| Categoría (tema) de ticket | `Topic` (`topicId`), a node of the `TopicTree` of the product (ADR-0042) |
 | Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |
 | Transición | `Transition` |
 | Fuente de ingreso | `TicketSource` (`WEB`, `EMAIL`, `API`) |
