@@ -27,6 +27,8 @@ const field = useTemplateRef<HTMLInputElement>('field');
 const opener = useTemplateRef<{ $el: HTMLElement }>('opener');
 
 const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
+/** What the customer reads as the subject (ADR-0043): their own words, never the rewrite. Shown only when it differs from the title above. */
+const customerSubject = computed(() => props.ticket.originalSubject ?? props.ticket.excerpt);
 const company = computed(() => (props.ticket.contact.companyId == null ? undefined : cellText(props.ticket.contact.companyId, props.lookup.companyName(props.ticket.contact.companyId))));
 const contact = computed(() => (company.value === undefined ? props.ticket.contact.displayName : `${props.ticket.contact.displayName} · ${company.value}`));
 const status = computed(() => props.lookup.status(props.ticket.statusId));
@@ -152,6 +154,14 @@ defineExpose({ settle });
           />
         </UiButton>
       </h2>
+      <p
+        v-if="!editing && customerSubject !== title"
+        class="head__customer-subject"
+        data-part="customer-subject"
+      >
+        <span class="head__customer-label">{{ t('tickets.detail.customerSubject') }}</span>
+        {{ customerSubject }}
+      </p>
       <DiscardStamp
         v-if="ticket.discard"
         class="head__stamp"
@@ -272,6 +282,19 @@ defineExpose({ settle });
 .head__title {
   font-size: var(--text-lg);
   overflow-wrap: anywhere;
+}
+
+/* ADR-0043: the customer's own words, quieter than the working subject above. */
+.head__customer-subject {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.head__customer-label {
+  font-weight: 600;
+  color: var(--color-ink);
 }
 
 .head__form {

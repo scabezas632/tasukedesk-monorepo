@@ -160,6 +160,7 @@
       "editSubject": "Edit subject",
       "saveSubject": "Save subject",
       "subjectHint": "Only the team sees it. Left empty, the start of the first message is shown.",
+      "customerSubject": "Customer's subject",
       "contact": "Contact",
       "topic": "Topic",
       "team": "Team",

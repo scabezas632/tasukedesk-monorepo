@@ -160,6 +160,7 @@
       "editSubject": "Editar asunto",
       "saveSubject": "Guardar asunto",
       "subjectHint": "Solo lo ve el equipo. Si lo dejas vacío se muestra el inicio del primer mensaje.",
+      "customerSubject": "Asunto del cliente",
       "contact": "Contacto",
       "topic": "Tema",
       "team": "Equipo",

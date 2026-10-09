@@ -102,6 +102,23 @@ describe('the header of a ticket', () => {
     expect(header({ subject: null }).get('h2').text()).toBe('Hola, desde ayer no puedo iniciar sesión');
   });
 
+  // ADR-0043: the customer reads the subject in their own words; whoever answers must know it when the help desk's differs.
+  it('says what the customer reads as the subject when the help desk rewrote it', () => {
+    const line = header({ subject: 'Acceso: SSO caído', originalSubject: 'No puedo entrar al panel' }).get('[data-part="customer-subject"]');
+    expect(line.text()).toBe(`${es.tickets.detail.customerSubject} No puedo entrar al panel`);
+  });
+
+  it('says it is the start of the first message when the customer opened the ticket without a subject and the help desk wrote one', () => {
+    expect(header({ subject: 'Acceso: SSO caído', originalSubject: null }).get('[data-part="customer-subject"]').text()).toContain('Hola, desde ayer no puedo iniciar sesión');
+  });
+
+  it.each([
+    ['the subject is the one the customer wrote', { subject: 'No puedo entrar al panel', originalSubject: 'No puedo entrar al panel' }],
+    ['neither has a subject: both read the start of the first message', { subject: null, originalSubject: null }],
+  ])('says nothing more when %s', (_, overrides) => {
+    expect(header(overrides).find('[data-part="customer-subject"]').exists()).toBe(false);
+  });
+
   it('says who has it, or that nobody does', () => {
     expect(header({ assigneeId: null }).get('[data-part="assignee"]').text()).toBe('Sin asignar');
   });
