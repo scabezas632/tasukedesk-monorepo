@@ -165,7 +165,7 @@ describe('agent session use cases (ADR-0040)', () => {
       expect(unauthenticated(await refresh().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
       expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'REUSE_DETECTED' });
       expect(sessions.outbox.at(-1)).toMatchObject({ type: AGENT_SESSION_REVOKED, tenantId: REQUEST_TENANT_ID, actor: { type: 'SYSTEM' }, payload: { agentId, reason: 'REUSE_DETECTED' } });
-      expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: second.refreshToken })).reason).toBe('SESSION_REVOKED'); // the thief and the owner are both out
+      expect(unauthenticated(await refresh().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: second.refreshToken })).reason).toBe('SESSION_REVOKED'); // the thief and the owner are both out
     });
 
     // R4 revised (ADR-0040, second modification): the answer of a refresh can be lost (timeout, dropped connection, a crash of the BFF) and a slow original can finish after its retry.
@@ -350,7 +350,7 @@ describe('agent session use cases (ADR-0040)', () => {
       expectOk(await revoke().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken }));
       expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'LOGOUT' });
       expect(sessions.outbox.at(-1)).toMatchObject({ type: AGENT_SESSION_REVOKED, tenantId: REQUEST_TENANT_ID, actor: { type: 'AGENT', id: agentId }, payload: { agentId, reason: 'LOGOUT' } });
-      expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_REVOKED');
+      expect(unauthenticated(await refresh().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_REVOKED');
     });
 
     it('also revokes by a retired token, the one a BFF that lost the last answer still holds', async () => {

@@ -20,7 +20,7 @@ import type { ApiKeyDoc } from '../api-key.schema.js';
 import { API_KEY_LIST_PROJECTION, API_KEY_LIST_SORT, apiKeyListFilter, MongoApiKeyReader } from '../mongo-api-key.reader.js';
 import { MongoApiKeyRepository } from '../mongo-api-key.repository.js';
 import { ADMIN, apiKeyReaderContract, PRODUCT_A, PRODUCT_B, SECRET_HASH } from './api-key.reader.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoApiKeyReader', () => {
   let db: TestDatabase;
@@ -36,8 +36,8 @@ describe('MongoApiKeyReader', () => {
     await Promise.all([keys.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
-    repository = new MongoApiKeyRepository(keys, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoApiKeyReader(keys);
+    repository = new MongoApiKeyRepository(scoped(keys), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoApiKeyReader(scoped(keys));
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -88,7 +88,8 @@ describe('MongoApiKeyReader', () => {
     const plan = async (criteria: { productId?: string; after?: string; limit: number }): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = apiKeyListFilter(criteria);
       expect(filter).toBeDefined();
-      const explained = (await keys.collection.find(filter as object, { projection: API_KEY_LIST_PROJECTION, sort: API_KEY_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
+      // What the chokepoint sends: the filter of the page within the tenant.
+      const explained = (await keys.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: API_KEY_LIST_PROJECTION, sort: API_KEY_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
         queryPlanner: { winningPlan: unknown };
         executionStats: { totalDocsExamined: number; nReturned: number };
       };
@@ -111,14 +112,15 @@ describe('MongoApiKeyReader', () => {
     it('reads only the keys of the product for a product page: the index starts from the product', async () => {
       await seedMany();
       const { text, examined, returned } = await plan({ productId: PRODUCT_A, limit: 26 });
-      expect(text).toContain('productId_1__id_-1');
+      expect(text).toContain('tenantId_1_productId_1__id_-1');
       expect([examined, returned]).toEqual([5, 5]); // 5 of the 60 keys are of product A
     });
 
     it('has the index that serves a product page, ending in the order of the list, and no index by product alone (the compound one serves it)', async () => {
       const keysOfIndexes = (await keys.collection.indexes()).map((i) => JSON.stringify(i.key));
-      expect(keysOfIndexes).toContain(JSON.stringify({ productId: 1, _id: -1 }));
-      expect(keysOfIndexes).not.toContain(JSON.stringify({ productId: 1 }));
+      expect(keysOfIndexes).toContain(JSON.stringify({ tenantId: 1, _id: -1 }));
+      expect(keysOfIndexes).toContain(JSON.stringify({ tenantId: 1, productId: 1, _id: -1 }));
+      expect(keysOfIndexes).not.toContain(JSON.stringify({ tenantId: 1, productId: 1 }));
     });
   });
 });

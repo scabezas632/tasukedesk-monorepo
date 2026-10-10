@@ -1,5 +1,5 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -29,23 +29,23 @@ const toAggregate = (doc: AgentSessionDoc): AgentSession =>
 
 export class MongoAgentSessionRepository implements AgentSessionRepository {
   constructor(
-    private readonly model: Model<AgentSessionDoc>,
+    private readonly sessions: TenantScopedCollection<AgentSessionDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
   async findByTokenHash(hash: string): Promise<Option<AgentSession>> {
-    const doc = await this.model.findOne({ $or: [{ tokenHash: hash }, { retiredHashes: hash }] }).lean<AgentSessionDoc>().exec();
+    const doc = await this.sessions.findOne({ $or: [{ tokenHash: hash }, { retiredHashes: hash }] });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findActiveByAgent(agentId: string): Promise<AgentSession[]> {
-    const docs = await this.model.find({ agentId: toBinary(agentId), revokedAt: null }).lean<AgentSessionDoc[]>().exec(); // joins the ambient transaction
+    const docs = await this.sessions.find({ agentId: toBinary(agentId), revokedAt: null }); // joins the ambient transaction
     return docs.map(toAggregate);
   }
 
   save(session: AgentSession): Promise<Result<void, ConcurrencyError>> {
     const s = session.toSnapshot();
-    const document: Omit<AgentSessionDoc, 'version'> = {
+    const document: Omit<AgentSessionDoc, 'version' | 'tenantId'> = {
       _id: toBinary(s.id),
       agentId: toBinary(s.agentId),
       provider: s.provider,
@@ -60,6 +60,6 @@ export class MongoAgentSessionRepository implements AgentSessionRepository {
       revokedReason: s.revokedReason,
       purgeAt: new Date(s.absoluteExpiresAt.getTime() + AGENT_SESSION_RETENTION_DAYS * 86_400_000),
     };
-    return this.writer.saveAggregate(this.model, session, { aggregateType: 'AgentSession', document });
+    return this.writer.saveAggregate(this.sessions, session, { aggregateType: 'AgentSession', document });
   }
 }

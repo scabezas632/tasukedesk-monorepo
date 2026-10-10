@@ -22,7 +22,7 @@ import { CryptoSessionTokens } from '../../crypto-session-tokens.js';
 import { AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const AGENT = '00000000-0000-7000-8000-00000000a001';
 const POLICY = { maxSeconds: 36_000, idleSeconds: 7_200 };
@@ -45,7 +45,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
     await Promise.all([docs.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
-    repository = new MongoAgentSessionRepository(docs, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentSessionRepository(scoped(docs), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();

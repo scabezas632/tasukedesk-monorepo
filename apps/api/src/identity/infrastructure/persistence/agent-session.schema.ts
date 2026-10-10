@@ -8,6 +8,8 @@ export const AGENT_SESSIONS_COLLECTION = 'agent_sessions';
 export const AGENT_SESSION_RETENTION_DAYS = 7;
 
 export interface AgentSessionDoc extends VersionedDoc {
+  /** ADR-0030: the tenant of the agent, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   agentId: Binary;
   provider: string;
   /** The subject at the provider: opaque, possibly personal, and kept only here (never in an event or a log). */
@@ -30,6 +32,7 @@ export const AgentSessionSchema = new Schema<AgentSessionDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     agentId: { type: Schema.Types.UUID, required: true },
     provider: { type: String, required: true },
     subject: { type: String, required: true },
@@ -46,11 +49,13 @@ export const AgentSessionSchema = new Schema<AgentSessionDoc>(
   { collection: AGENT_SESSIONS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// The lookup of every refresh. Unique: a second session with the same current token would make a refresh ambiguous.
-AgentSessionSchema.index({ tokenHash: 1 }, { unique: true });
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030), but the TTL one.
+// The lookup of every refresh. Unique per tenant: a second session with the same current token would make a refresh ambiguous.
+AgentSessionSchema.index({ tenantId: 1, tokenHash: 1 }, { unique: true });
 // The same lookup for a token that was retired (reuse detection, the grace window, a logout with the previous token).
-AgentSessionSchema.index({ retiredHashes: 1 });
+AgentSessionSchema.index({ tenantId: 1, retiredHashes: 1 });
 // The open sessions of an agent, read when it is deactivated.
-AgentSessionSchema.index({ agentId: 1, revokedAt: 1 });
-// Retention: expired sessions are removed some days after their absolute expiry.
+AgentSessionSchema.index({ tenantId: 1, agentId: 1, revokedAt: 1 });
+// Retention: expired sessions are removed some days after their absolute expiry. A TTL index has a single field, so it cannot start with the tenant;
+// it only deletes by time and serves no query.
 AgentSessionSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });

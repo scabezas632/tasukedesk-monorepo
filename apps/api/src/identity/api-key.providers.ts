@@ -23,6 +23,9 @@ import { PRODUCT_EXISTENCE_QUERY } from './identity.tokens.js';
 import { CryptoApiKeySecrets } from './infrastructure/crypto-api-key-secrets.js';
 import { ApiKeySchema } from './infrastructure/persistence/api-key.schema.js';
 import type { ApiKeyDoc } from './infrastructure/persistence/api-key.schema.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { MongoApiKeyReader } from './infrastructure/persistence/mongo-api-key.reader.js';
 import { MongoApiKeyRepository } from './infrastructure/persistence/mongo-api-key.repository.js';
 
@@ -31,8 +34,8 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
   { provide: API_KEY_MODEL, useFactory: (connection: Connection) => connection.model<ApiKeyDoc>('ApiKey', ApiKeySchema), inject: [MONGO_CONNECTION] },
   {
     provide: API_KEY_REPOSITORY,
-    useFactory: (model: Model<ApiKeyDoc>, writer: AggregateWriter) => new MongoApiKeyRepository(model, writer),
-    inject: [API_KEY_MODEL, AGGREGATE_WRITER],
+    useFactory: (model: Model<ApiKeyDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoApiKeyRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [API_KEY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   { provide: API_KEY_SECRETS, useFactory: () => new CryptoApiKeySecrets() },
   { provide: ApiKeyAdministrationPolicy, useFactory: () => new ApiKeyAdministrationPolicy() },
@@ -43,7 +46,7 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
     inject: [API_KEY_REPOSITORY, API_KEY_SECRETS, PRODUCT_EXISTENCE_QUERY, ApiKeyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
   // The read side: the list of the platform admins (the policy of the use case decides who reads; the hash of a secret is not read).
-  { provide: API_KEY_READER, useFactory: (model: Model<ApiKeyDoc>) => new MongoApiKeyReader(model), inject: [API_KEY_MODEL] },
+  { provide: API_KEY_READER, useFactory: (model: Model<ApiKeyDoc>, tenants: TenantContext) => new MongoApiKeyReader(new TenantScopedCollection(model, tenants)), inject: [API_KEY_MODEL, TENANT_CONTEXT] },
   {
     provide: ListApiKeys,
     useFactory: (reader: ApiKeyReader, policy: ApiKeyAdministrationPolicy) => new ListApiKeys(reader, policy),

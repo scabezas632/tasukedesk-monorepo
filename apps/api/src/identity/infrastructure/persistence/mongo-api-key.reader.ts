@@ -1,4 +1,4 @@
-import type { Model } from 'mongoose';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Scope } from '../../../shared/kernel/actor-ref.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
@@ -48,13 +48,13 @@ const rowOf = (doc: ApiKeyDoc): ApiKeyRow => ({
 });
 
 export class MongoApiKeyReader implements ApiKeyReader {
-  constructor(private readonly keys: Model<ApiKeyDoc>) {}
+  constructor(private readonly keys: TenantScopedCollection<ApiKeyDoc>) {}
 
   async page(criteria: ApiKeyListCriteria): Promise<readonly ApiKeyRow[]> {
     const filter = apiKeyListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.keys.collection.find(filter, { projection: API_KEY_LIST_PROJECTION, sort: API_KEY_LIST_SORT, limit: criteria.limit }).toArray();
-    return (docs as unknown as ApiKeyDoc[]).map(rowOf);
+    const docs = await this.keys.driver.find(filter, { projection: API_KEY_LIST_PROJECTION, sort: API_KEY_LIST_SORT, limit: criteria.limit });
+    return docs.map(rowOf);
   }
 }

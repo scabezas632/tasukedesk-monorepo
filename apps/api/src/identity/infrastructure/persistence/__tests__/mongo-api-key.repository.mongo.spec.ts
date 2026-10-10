@@ -19,7 +19,7 @@ import { ApiKeySchema } from '../api-key.schema.js';
 import type { ApiKeyDoc } from '../api-key.schema.js';
 import { MongoApiKeyRepository } from '../mongo-api-key.repository.js';
 import { apiKeyRepositoryContract } from './api-key.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const SECRET_HASH = 'c'.repeat(64);
 
@@ -36,7 +36,7 @@ describe('MongoApiKeyRepository', () => {
     await Promise.all([apiKeys.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoApiKeyRepository(apiKeys, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoApiKeyRepository(scoped(apiKeys), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -80,8 +80,14 @@ describe('MongoApiKeyRepository', () => {
     // so: any other error (a validation failure, a violation of some other unique index) would not prove the lookup is unambiguous.
     const failure = await repository.save(issued('3333333333333333')).then(() => undefined, (error: unknown) => error);
     expect(failure).toBeDefined();
-    expect(isDuplicateKeyOn(failure, 'prefix')).toBe(true);
+    expect(isDuplicateKeyOn(failure, 'tenantId', 'prefix')).toBe(true);
     const unique = (await apiKeys.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ prefix: 1 }]);
+    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, prefix: 1 }]);
+  });
+
+  it('keeps the prefix unique per tenant only (ADR-0030)', async () => {
+    await apiKeys.deleteMany({});
+    expectOk(await repository.save(issued('4444444444444444')));
+    expectOk(await inTenant(OTHER_TENANT_ID, () => repository.save(issued('4444444444444444'))));
   });
 });

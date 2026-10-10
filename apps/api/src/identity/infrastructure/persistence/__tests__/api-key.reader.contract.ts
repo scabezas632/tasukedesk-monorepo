@@ -8,7 +8,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { ApiKeyReader } from '../../../application/ports/api-key.reader.js';
 import { ApiKey } from '../../../domain/api-key.js';
 import type { ApiKeyRepository } from '../../../domain/api-key.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ApiKeyReaderWorld {
   readonly reader: ApiKeyReader;
@@ -118,6 +118,14 @@ export function apiKeyReaderContract(make: () => Promise<ApiKeyReaderWorld>): vo
       await seed();
       expect(await idsOf({ productId: 'iBuilder', limit: 5 })).toEqual([]);
       expect(await idsOf({ after: 'not-an-id', limit: 5 })).toEqual([]);
+    });
+
+    it('lists only the keys of the tenant of the context: "all" means all in the tenant (ADR-0030)', async () => {
+      const here = await seed();
+      const there = await inTenant(OTHER_TENANT_ID, () => seed());
+      expect(await idsOf({ limit: 10 })).toEqual([here]);
+      expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toEqual([here]);
+      expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ limit: 10 }))).toEqual([there]);
     });
   });
 }

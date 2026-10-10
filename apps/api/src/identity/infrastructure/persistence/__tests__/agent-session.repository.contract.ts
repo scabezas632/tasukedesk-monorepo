@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { AgentSession } from '../../../domain/agent-session.js';
 import type { AgentSessionPolicy } from '../../../domain/agent-session.js';
 import type { AgentSessionRepository } from '../../../domain/agent-session.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface AgentSessionRepositoryWorld {
   readonly repository: AgentSessionRepository;
@@ -100,5 +100,20 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       const winner = contenders[outcomes.findIndex((o) => o.isOk())] as AgentSession;
       expect((await world.repository.findByTokenHash(winner.toSnapshot().tokenHash)).unwrap().toSnapshot()).toMatchObject({ version: 2, retiredHashes: [first] });
     });
+
+  describe('AgentSessionRepository isolation between tenants (ADR-0030)', () => {
+    it('never finds, lists or updates a session of another tenant', async () => {
+      const session = aSession();
+      expectOk(await world.repository.save(session));
+      const loaded = await stored(session);
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findByTokenHash(session.toSnapshot().tokenHash)).isNone()).toBe(true);
+        expect(await world.repository.findActiveByAgent(AGENT)).toEqual([]);
+        expectOk(loaded.revoke('LOGOUT', ctx));
+        expectErr(await world.repository.save(loaded), ConcurrencyError);
+      });
+      expect((await stored(session)).toSnapshot()).toMatchObject({ revokedAt: null, version: 1 });
+    });
+  });
   });
 }

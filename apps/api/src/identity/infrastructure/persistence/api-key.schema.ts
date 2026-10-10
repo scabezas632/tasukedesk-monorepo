@@ -5,6 +5,8 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 export const API_KEYS_COLLECTION = 'api_keys';
 
 export interface ApiKeyDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the key belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   productId: Binary;
   label: string;
   scopes: string[];
@@ -22,6 +24,7 @@ export const ApiKeySchema = new Schema<ApiKeyDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     productId: { type: Schema.Types.UUID, required: true },
     label: { type: String, required: true },
     scopes: { type: [String], required: true },
@@ -35,8 +38,10 @@ export const ApiKeySchema = new Schema<ApiKeyDoc>(
   { collection: API_KEYS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// The lookup of every authenticated request. Unique: a second key with the same prefix would make authentication ambiguous.
-ApiKeySchema.index({ prefix: 1 }, { unique: true });
-// The list of keys (newest first by id): the keys of a product start from their product and end in the order of the page; the whole list reads `_id` backwards. It
-// replaces the index by product alone, which this one serves as a prefix.
-ApiKeySchema.index({ productId: 1, _id: -1 });
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030).
+// The lookup of every authenticated request. Unique per tenant: a second key with the same prefix would make authentication ambiguous.
+ApiKeySchema.index({ tenantId: 1, prefix: 1 }, { unique: true });
+// The list of keys (newest first by id, within the tenant): the keys of a product start from their product and end in the order of the page; the whole list reads
+// the tenant by `_id` backwards. It replaces the index by product alone, which this one serves as a prefix.
+ApiKeySchema.index({ tenantId: 1, _id: -1 });
+ApiKeySchema.index({ tenantId: 1, productId: 1, _id: -1 });

@@ -59,7 +59,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     agentRepository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), writer);
-    sessionRepository = new MongoAgentSessionRepository(sessionDocs, writer);
+    sessionRepository = new MongoAgentSessionRepository(scoped(sessionDocs), writer);
   });
   afterAll(async () => {
     await db.close();

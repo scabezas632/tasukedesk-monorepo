@@ -140,8 +140,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     { provide: AGENT_SESSION_MODEL, useFactory: (connection: Connection) => connection.model<AgentSessionDoc>('AgentSession', AgentSessionSchema), inject: [MONGO_CONNECTION] },
     {
       provide: AGENT_SESSION_REPOSITORY,
-      useFactory: (model: Model<AgentSessionDoc>, writer: AggregateWriter) => new MongoAgentSessionRepository(model, writer),
-      inject: [AGENT_SESSION_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<AgentSessionDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAgentSessionRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [AGENT_SESSION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     {
       provide: DeactivateAgent,

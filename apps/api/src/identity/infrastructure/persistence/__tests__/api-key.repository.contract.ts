@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { ApiKey } from '../../../domain/api-key.js';
 import type { ApiKeyRepository } from '../../../domain/api-key.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ApiKeyRepositoryWorld {
   readonly repository: ApiKeyRepository;
@@ -95,5 +95,22 @@ export function apiKeyRepositoryContract(make: () => Promise<ApiKeyRepositoryWor
         await expect(world.repository.touchLastUsed('00000000-0000-7000-8000-0000000000ff', T0, T0)).resolves.toBeUndefined();
       });
     });
+
+  describe('ApiKeyRepository isolation between tenants (ADR-0030)', () => {
+    it('never finds, touches or updates a key of another tenant', async () => {
+      const key = aKey();
+      expectOk(await world.repository.save(key));
+      const loaded = await stored(key);
+      const prefix = key.toSnapshot().prefix;
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findById(key.id)).isNone()).toBe(true);
+        expect((await world.repository.findByPrefix(prefix)).isNone()).toBe(true);
+        await world.repository.touchLastUsed(key.id, new Date('2026-06-01T13:00:00.000Z'), new Date('2026-06-01T13:00:00.000Z'));
+        expectOk(loaded.revoke(ctx));
+        expectErr(await world.repository.save(loaded), ConcurrencyError);
+      });
+      expect((await stored(key)).toSnapshot()).toMatchObject({ lastUsedAt: null, revokedAt: null, version: 1 });
+    });
+  });
   });
 }

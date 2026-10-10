@@ -5,10 +5,11 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
 
 /** Same contract as the Mongo repository: a save wins only on the version the session was loaded with. */
 export class InMemoryAgentSessionRepository implements AgentSessionRepository {
-  private readonly rows = new Map<string, AgentSessionSnapshot>();
+  private readonly rows = new TenantRows<AgentSessionSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findByTokenHash(hash: string): Promise<Option<AgentSession>> {

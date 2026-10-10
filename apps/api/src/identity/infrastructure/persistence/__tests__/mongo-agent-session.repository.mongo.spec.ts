@@ -19,7 +19,7 @@ import { AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
 import { agentSessionRepositoryContract } from './agent-session.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const HASH = 'c'.repeat(64);
 const SUBJECT = 'subject-that-must-stay-out-of-events';
@@ -37,7 +37,7 @@ describe('MongoAgentSessionRepository', () => {
     await Promise.all([sessions.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoAgentSessionRepository(sessions, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentSessionRepository(scoped(sessions), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -70,9 +70,9 @@ describe('MongoAgentSessionRepository', () => {
     await reset();
     expectOk(await repository.save(opened()));
     const failure = await repository.save(opened()).then(() => undefined, (error: unknown) => error);
-    expect(isDuplicateKeyOn(failure, 'tokenHash')).toBe(true);
+    expect(isDuplicateKeyOn(failure, 'tenantId', 'tokenHash')).toBe(true);
     const unique = (await sessions.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ tokenHash: 1 }]);
+    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, tokenHash: 1 }]);
   });
 
   it('lets the TTL index remove a session some days after its absolute expiry, never before', async () => {
