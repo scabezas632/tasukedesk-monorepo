@@ -15,12 +15,12 @@ import { ListProducts } from '../list-products.js';
 import { ProductReadPolicy } from '../product-read.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
-  platformAdmin: false,
+  tenantAdmin: false,
   memberships: memberships.map(([productId, role]) => ({ productId, role })),
   teamIds: [],
 });

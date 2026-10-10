@@ -25,7 +25,7 @@ export interface CreateProductCommand {
 export type CreateProductError = ProductAdministrationNotAllowedError | InvalidProductDataError | ProductPrefixTakenError | CustomerIssuerTakenError | ConcurrencyError;
 
 /**
- * ADR-0017: PLATFORM_ADMIN only. ADR-0020: the same transaction seeds the product's seven statuses (with the default
+ * ADR-0017: TENANT_ADMIN only. ADR-0020: the same transaction seeds the product's seven statuses (with the default
  * `NEW` one) and its default workflow, version 1, so a new product is configured and usable at once; only its level-1 team
  * (ADR-0025) is still needed before it takes tickets. If any of the three writes fails, none of them stays. Topics start
  * empty: they are the product's own subjects.

@@ -30,7 +30,7 @@ import { WorkflowSchema } from '../workflow.schema.js';
 import type { WorkflowDoc } from '../workflow.schema.js';
 import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
-const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** ADR-0020: the product and its seeds are one transaction, on real MongoDB transactions. */
 describe('CreateProduct seeds statuses and workflow in the transaction of the product', () => {

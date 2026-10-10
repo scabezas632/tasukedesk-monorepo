@@ -2,7 +2,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 
 /**
  * What a PRODUCT_ADMIN reads of a team (ADR-0017, ADR-0019): its name, its level (1 is the help desk, ADR-0025) and who belongs to it, by agent id. Not the names of its
- * members: they are an agent's data, which only a platform admin reads (`AgentReader`), and a team is no way around that.
+ * members: they are an agent's data, which only a tenant admin reads (`AgentReader`), and a team is no way around that.
  */
 export interface TeamRow {
   readonly id: string;

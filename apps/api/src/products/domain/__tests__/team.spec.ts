@@ -18,7 +18,7 @@ describe('Team (ADR-0019, ADR-0025)', () => {
   let ctx: DomainContext;
   beforeEach(() => {
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
-      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] },
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] },
     });
   });
   const input = (overrides: Partial<CreateTeamInput> = {}): CreateTeamInput => ({ productId: PRODUCT, name: 'Help desk', level: 1, ...overrides });

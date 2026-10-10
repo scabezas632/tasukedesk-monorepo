@@ -17,7 +17,7 @@ const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
-  platformAdmin: false,
+  tenantAdmin: false,
   memberships: memberships.map(([productId, role]) => ({ productId, role })),
   teamIds: [],
 });
@@ -56,7 +56,7 @@ describe('reading the status catalog: GetStatusCatalog', () => {
 
   it.each<[string, ActorRef]>([
     ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
-    ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] }],
+    ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] }],
     ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-00000000ad02', scopes: ['tickets:read'] }],
   ])('refuses %s before the store is asked', async (_, actor) => {
     const asked = vi.spyOn(catalogs, 'findByProduct');

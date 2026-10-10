@@ -12,8 +12,8 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const AGENT_ID = '00000000-0000-7000-8000-00000000a001';
 
-const agent = (overrides: { platformAdmin?: boolean; memberships?: Array<{ productId: string; role: ProductRole }> } = {}): ActorRef => ({
-  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT_ID, platformAdmin: false, memberships: [], teamIds: [], ...overrides,
+const agent = (overrides: { tenantAdmin?: boolean; memberships?: Array<{ productId: string; role: ProductRole }> } = {}): ActorRef => ({
+  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT_ID, tenantAdmin: false, memberships: [], teamIds: [], ...overrides,
 });
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: AGENT_ID, scopes: ['tickets:read'] };
 const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: AGENT_ID, productId: PRODUCT, companyScope: false };
@@ -23,8 +23,8 @@ describe('ProductCreationPolicy (ADR-0017: only PLATFORM_ADMIN creates products)
   const policy = new ProductCreationPolicy();
 
   it.each([
-    ['a platform admin without any membership', agent({ platformAdmin: true }), 'allowed'],
-    ['a platform admin that is also a product admin', agent({ platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['a platform admin without any membership', agent({ tenantAdmin: true }), 'allowed'],
+    ['a platform admin that is also a product admin', agent({ tenantAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
     ['a PRODUCT_ADMIN of some product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
     ['a SUPERVISOR', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'denied'],
     ['an AGENT', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
@@ -35,7 +35,7 @@ describe('ProductCreationPolicy (ADR-0017: only PLATFORM_ADMIN creates products)
   ])('%s is %s', (_, actor, expected) => {
     const result = policy.check(actor);
     if (expected === 'allowed') expectOk(result);
-    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('PLATFORM_ADMIN');
+    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe('TENANT_ADMIN');
   });
 });
 
@@ -47,12 +47,12 @@ describe.each([
 
   it.each([
     ['a PRODUCT_ADMIN of the product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
-    ['a PRODUCT_ADMIN of the product who is also a platform admin', agent({ platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
+    ['a PRODUCT_ADMIN of the product who is also a platform admin', agent({ tenantAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
     ['a PRODUCT_ADMIN of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
     ['a PRODUCT_ADMIN of another product and an AGENT here', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }, { productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
     ['a SUPERVISOR of the product', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'denied'],
     ['an AGENT of the product', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'denied'],
-    ['a platform admin without a membership (least privilege: it creates products, it does not run them)', agent({ platformAdmin: true }), 'denied'],
+    ['a platform admin without a membership (least privilege: it creates products, it does not run them)', agent({ tenantAdmin: true }), 'denied'],
     ['an agent without roles', agent(), 'denied'],
     ['a service, whatever its scopes', service, 'denied'],
     ['a contact', contact, 'denied'],
@@ -78,10 +78,10 @@ describe('ProductMemberReadPolicy (ADR-0038: any role in the product reads its c
     ['an AGENT of the product', agent({ memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'allowed'],
     ['a SUPERVISOR of the product', agent({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), 'allowed'],
     ['a PRODUCT_ADMIN of the product', agent({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'allowed'],
-    ['an AGENT of the product who is also a platform admin', agent({ platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'allowed'],
+    ['an AGENT of the product who is also a platform admin', agent({ tenantAdmin: true, memberships: [{ productId: PRODUCT, role: 'AGENT' }] }), 'allowed'],
     ['an AGENT of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'AGENT' }] }), 'denied'],
     ['a PRODUCT_ADMIN of another product only', agent({ memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] }), 'denied'],
-    ['a platform admin without a membership (the mark gives no access to a product, ADR-0017)', agent({ platformAdmin: true }), 'denied'],
+    ['a platform admin without a membership (the mark gives no access to a product, ADR-0017)', agent({ tenantAdmin: true }), 'denied'],
     ['an agent without roles', agent(), 'denied'],
     ['a service, whatever its scopes', service, 'denied'],
     ['a contact', contact, 'denied'],

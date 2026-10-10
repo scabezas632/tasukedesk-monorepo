@@ -8,7 +8,7 @@ import { DomainError } from './domain-error.js';
  */
 export class ProductAdministrationNotAllowedError extends DomainError {
   readonly code = 'PRODUCT_ADMINISTRATION_NOT_ALLOWED';
-  constructor(readonly required: 'PLATFORM_ADMIN' | 'PRODUCT_ADMIN' | 'PRODUCT_MEMBER') {
+  constructor(readonly required: 'TENANT_ADMIN' | 'PRODUCT_ADMIN' | 'PRODUCT_MEMBER') {
     super(`This action requires ${required}`);
   }
 }

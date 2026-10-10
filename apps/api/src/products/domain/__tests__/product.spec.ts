@@ -14,7 +14,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   let ctx: DomainContext;
   beforeEach(() => {
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
-      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, platformAdmin: true, memberships: [], teamIds: [] },
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, tenantAdmin: true, memberships: [], teamIds: [] },
     });
   });
 

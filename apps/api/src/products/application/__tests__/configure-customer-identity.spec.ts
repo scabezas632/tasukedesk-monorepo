@@ -17,10 +17,10 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
 const SERVICE: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: OTHER_PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
 const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
-const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId, role }], teamIds: [] });
+const adminOf = (productId: string, role: 'PRODUCT_ADMIN' | 'SUPERVISOR' = 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: false, memberships: [{ productId, role }], teamIds: [] });
 const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' };
 
 describe('ConfigureCustomerIdentity (ADR-0017, ADR-0023: the PRODUCT_ADMIN says how the product proves who its customers are)', () => {

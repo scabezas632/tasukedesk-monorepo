@@ -49,11 +49,11 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
   let changeLevel: ChangeTeamLevel;
   let addMember: AddTeamMember;
   let removeMember: RemoveTeamMember;
-  let platformAdmin: ActorRef;
+  let tenantAdmin: ActorRef;
   let productId: string;
   let productAdmin: ActorRef;
 
-  const adminOf = (id: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PRODUCT_ADMIN_ID, platformAdmin: false, memberships: [{ productId: id, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+  const adminOf = (id: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PRODUCT_ADMIN_ID, tenantAdmin: false, memberships: [{ productId: id, role: 'PRODUCT_ADMIN' }], teamIds: [] });
   const events = () => [...products.outbox, ...teams.outbox].map((e) => e.type);
 
   beforeEach(async () => {
@@ -71,8 +71,8 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     changeLevel = new ChangeTeamLevel(teams, ownership, teamPolicy, uow, contexts);
     addMember = new AddTeamMember(teams, access, teamPolicy, uow, contexts);
     removeMember = new RemoveTeamMember(teams, teamPolicy, uow, contexts);
-    platformAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-    productId = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'iBuilder', prefix: 'IBU' })).productId;
+    tenantAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
+    productId = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'iBuilder', prefix: 'IBU' })).productId;
     productAdmin = adminOf(productId);
     products.outbox.length = 0;
     catalogs.outbox.length = 0;
@@ -82,14 +82,14 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
 
   describe('CreateProduct (ADR-0017, ADR-0018)', () => {
     it('creates the product with its event, stamped with the acting platform admin', async () => {
-      const created = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'Finance', prefix: 'FIN' }));
+      const created = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
       expect((await products.findById(created.productId)).unwrap().toSnapshot()).toMatchObject({ name: 'Finance', prefix: 'FIN', active: true, version: 1 });
       expect(products.outbox.map((e) => [e.type, e.aggregateId, e.actor])).toEqual([['products.product-created', created.productId, { type: 'AGENT', id: PLATFORM_ADMIN_ID }]]);
     });
 
     // ADR-0020: a new product is usable at once; configuring it is an adjustment, not a prerequisite.
     it('seeds the seven statuses with the default NEW one and the default workflow version 1, with their events, stamped with the acting platform admin', async () => {
-      const { productId: id } = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'Finance', prefix: 'FIN' }));
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
       const catalog = (await catalogs.findByProduct(id)).unwrap().toSnapshot();
       expect(catalog.statuses.map((s) => [s.name, s.category, s.syncRole])).toEqual([
         ['Nuevo', 'NEW', null],
@@ -111,7 +111,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it('seeds every product on its own: statuses and workflow are never shared', async () => {
-      const other = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'Finance', prefix: 'FIN' })).productId;
+      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId;
       const [a, b] = [(await catalogs.findByProduct(productId)).unwrap().toSnapshot(), (await catalogs.findByProduct(other)).unwrap().toSnapshot()];
       expect(a.statuses.map((s) => s.id).filter((id) => b.statuses.some((s) => s.id === id))).toEqual([]);
       expect((await workflows.findCurrent(other)).unwrap().productId).toBe(other);
@@ -121,9 +121,9 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       products.outbox.length = 0;
       catalogs.outbox.length = 0;
       workflows.outbox.length = 0;
-      expectErr(await createProduct.execute({ actor: platformAdmin, name: 'Another', prefix: 'IBU' }), ProductPrefixTakenError);
-      expectErr(await createProduct.execute({ actor: platformAdmin, name: 'Triage', prefix: 'TRI' }), InvalidProductDataError);
-      expectErr(await createProduct.execute({ actor: platformAdmin, name: '', prefix: 'OK' }), InvalidProductDataError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Another', prefix: 'IBU' }), ProductPrefixTakenError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Triage', prefix: 'TRI' }), InvalidProductDataError);
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: '', prefix: 'OK' }), InvalidProductDataError);
       expect([products.outbox, catalogs.outbox, workflows.outbox]).toEqual([[], [], []]);
     });
 
@@ -173,7 +173,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it('lets two products have a help desk each', async () => {
-      const other = expectOk(await createProduct.execute({ actor: platformAdmin, name: 'Finance', prefix: 'FIN' })).productId;
+      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId;
       await aTeam(1);
       expectOk(await createTeam.execute({ actor: adminOf(other), productId: other, name: 'Help desk', level: 1 }));
     });
@@ -187,8 +187,8 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it.each([
-      ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] } satisfies ActorRef],
-      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships: [{ productId: '', role: 'SUPERVISOR' }], teamIds: [] } satisfies ActorRef],
+      ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] } satisfies ActorRef],
+      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: '', role: 'SUPERVISOR' }], teamIds: [] } satisfies ActorRef],
       ['a PRODUCT_ADMIN of another product', adminOf('00000000-0000-7000-8000-0000000000bb')],
     ])('rejects %s, writing nothing', async (_, actor) => {
       const withProduct = actor.type === 'AGENT' ? { ...actor, memberships: actor.memberships.map((m) => (m.productId === '' ? { ...m, productId } : m)) } : actor;
@@ -318,7 +318,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       expectErr(await changeLevel.execute({ actor: productAdmin, teamId: team, level: 0 }), InvalidTeamDataError);
       expectErr(await changeLevel.execute({ actor: productAdmin, teamId: '00000000-0000-7000-8000-0000000000ee', level: 3 }), TeamNotFoundError);
       expectErr(await changeLevel.execute({ actor: adminOf('00000000-0000-7000-8000-0000000000bb'), teamId: team, level: 3 }), ProductAdministrationNotAllowedError);
-      expectErr(await changeLevel.execute({ actor: platformAdmin, teamId: team, level: 3 }), ProductAdministrationNotAllowedError);
+      expectErr(await changeLevel.execute({ actor: tenantAdmin, teamId: team, level: 3 }), ProductAdministrationNotAllowedError);
       expect((await teams.findById(team)).unwrap().toSnapshot().level).toBe(2);
     });
   });
@@ -377,7 +377,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       const team = await aTeam(2);
       expectErr(await removeMember.execute({ actor: productAdmin, teamId: team, agentId: ADA }), TeamMemberNotFoundError);
       expectErr(await removeMember.execute({ actor: productAdmin, teamId: '00000000-0000-7000-8000-0000000000ee', agentId: ADA }), TeamNotFoundError);
-      expectErr(await removeMember.execute({ actor: platformAdmin, teamId: team, agentId: ADA }), ProductAdministrationNotAllowedError);
+      expectErr(await removeMember.execute({ actor: tenantAdmin, teamId: team, agentId: ADA }), ProductAdministrationNotAllowedError);
     });
 
     it('still removes an agent whose role was revoked meanwhile: the access check is for adding, never for leaving', async () => {

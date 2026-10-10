@@ -6,7 +6,7 @@ import { ProductAdministrationNotAllowedError } from '../domain/product.errors.j
 
 /**
  * Pure (ADR-0017): configuring a product (its teams, statuses, workflow and topics) needs PRODUCT_ADMIN IN THAT
- * PRODUCT. A role in another product grants nothing here, and PLATFORM_ADMIN does not run a product it has no membership
+ * PRODUCT. A role in another product grants nothing here, and TENANT_ADMIN does not run a product it has no membership
  * in (least privilege: it grants the role to somebody else, ADR-0026). Roles come from Tasuke, never from a token.
  */
 export class ProductConfigurationPolicy {

@@ -52,7 +52,7 @@ describe('ListCustomerTopics', () => {
   });
 
   it.each<[string, ActorRef]>([
-    ['an agent', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [], teamIds: [] }],
+    ['an agent', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [], teamIds: [] }],
     ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }],
   ])('is refused to %s: the customer topics are the customer\'s read (agents have the configuration)', async (_, actor) => {
     expectErr(await list.execute({ actor }), CustomerTopicsNotAllowedError);
