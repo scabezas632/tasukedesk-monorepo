@@ -5,7 +5,7 @@ import { TenantId } from '../../kernel/tenant-id.js';
 import { isCanonicalUuid } from '../../kernel/uuid.js';
 import { isDuplicateKeyOn } from '../persistence/mongo-errors.js';
 import { TenantIsolationError } from '../persistence/tenant-scoped-collection.js';
-import { TenantLocationError } from '../persistence/tenant-models.js';
+import { storedLocationOf } from '../persistence/tenant-models.js';
 import type { DataLocation } from '../persistence/tenant-models.js';
 import { fromBinary, toBinary } from '../persistence/uuid-binary.js';
 import type { Binary } from '../persistence/uuid-binary.js';
@@ -18,14 +18,6 @@ import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKe
 const MAX_UPSERT_ATTEMPTS = 3;
 
 const tenantOf = (doc: { tenantId: Binary } | null): Option<TenantId> => (doc === null ? None : Some(TenantId(fromBinary(doc.tenantId))));
-
-/** A stored location this code cannot serve is a fault, never a guess: the tenant's data would be looked for in the wrong place. */
-function locationOf(stored: unknown): DataLocation {
-  const { kind, database } = (stored ?? {}) as { kind?: unknown; database?: unknown };
-  if (kind === 'SHARED') return { kind: 'SHARED' };
-  if (kind === 'DATABASE' && typeof database === 'string') return { kind: 'DATABASE', database };
-  throw new TenantLocationError('A tenant has a data location this code cannot serve');
-}
 
 /** The key of an agent identity: the tenant first (Q1), as JSON so that no provider or subject can be read as another. */
 const identityKey = (tenantId: TenantId, provider: string, subject: string): string => JSON.stringify([tenantId, provider, subject]);
@@ -61,12 +53,12 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   async locationOfTenant(tenantId: TenantId): Promise<DataLocation | undefined> {
     if (!isCanonicalUuid(tenantId)) return undefined;
     const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ _id: toBinary(tenantId) }, { projection: { location: 1 } });
-    return doc === null ? undefined : locationOf(doc['location']);
+    return doc === null ? undefined : storedLocationOf(doc['location']);
   }
 
   async databaseLocations(): Promise<DataLocation[]> {
     const databases = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).distinct('location.database', { 'location.kind': 'DATABASE' });
-    return databases.map((database: unknown) => locationOf({ kind: 'DATABASE', database }));
+    return databases.map((database: unknown) => storedLocationOf({ kind: 'DATABASE', database }));
   }
 
   async tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>> {

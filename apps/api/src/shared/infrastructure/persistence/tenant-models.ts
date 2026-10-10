@@ -1,4 +1,5 @@
 import type { Connection, Model, Schema } from 'mongoose';
+import { isTenantDatabaseName } from '../../kernel/tenant-database.js';
 import type { TenantId } from '../../kernel/tenant-id.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 
@@ -28,9 +29,16 @@ export class TenantLocationError extends Error {
   }
 }
 
-/** The same rule as the `Tenant` aggregate: a name every MongoDB deployment accepts, none of the server's own. */
-const DATABASE_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
-const SERVER_DATABASES: ReadonlySet<string> = new Set(['admin', 'local', 'config']);
+/**
+ * A location as it is stored (the `location` of a tenant's directory entry and of its `Tenant` document): the one reading of it. One this code cannot
+ * serve is a fault, never a guess: the tenant's data would be looked for in the wrong place.
+ */
+export function storedLocationOf(stored: unknown): DataLocation {
+  const { kind, database } = (stored ?? {}) as { kind?: unknown; database?: unknown };
+  if (kind === 'SHARED') return { kind: 'SHARED' };
+  if (kind === 'DATABASE' && typeof database === 'string') return { kind: 'DATABASE', database };
+  throw new TenantLocationError('A tenant has a data location this code cannot serve');
+}
 
 export const locationKey = (location: DataLocation): string => (location.kind === 'SHARED' ? 'SHARED' : `DATABASE:${location.database}`);
 
@@ -165,7 +173,7 @@ export class TenantModels {
     if (known !== undefined) return known;
     if (location.kind !== 'DATABASE') return Promise.reject(new TenantLocationError('A data location this code cannot serve'));
     const database = location.database;
-    if (!DATABASE_NAME.test(database) || SERVER_DATABASES.has(database) || database === this.shared.name || database === this.directory.name) {
+    if (!isTenantDatabaseName(database) || database === this.shared.name || database === this.directory.name) {
       return Promise.reject(new TenantLocationError('A tenant database must be a valid database of its own, apart from the shared and the directory databases'));
     }
     const preparing = (async () => {

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { INVALID_TENANT_DATABASE_NAMES } from '../../../../../test/support/tenant-database-names.js';
 import { Err, Ok } from '../../../kernel/result.js';
 import type { Result } from '../../../kernel/result.js';
 import { TenantId } from '../../../kernel/tenant-id.js';
@@ -221,6 +222,13 @@ describe('TenantModels: the models of the location of the tenant in context (ADR
     expect((await models.modelAt<ThingDoc>({ kind: 'SHARED' }, 'Thing')).db.name).toBe(db.dbName);
     expect((await models.modelAt<ThingDoc>({ kind: 'DATABASE', database: own }, 'Thing')).db.name).toBe(own);
     await expect(models.modelAt({ kind: 'DATABASE', database: db.dbName }, 'Thing')).rejects.toThrow(TenantLocationError);
+  });
+
+  // The same rule as the `Tenant` aggregate (`isTenantDatabaseName`), held to the same cases: a name the aggregate refuses is never served either.
+  it.each(INVALID_TENANT_DATABASE_NAMES)('refuses to serve a database name with %s, like the Tenant aggregate', async (_, database) => {
+    const models = make();
+    models.model<ThingDoc>('Thing', ThingSchema);
+    await expect(models.modelAt({ kind: 'DATABASE', database }, 'Thing')).rejects.toThrow(TenantLocationError);
   });
 
   it('answers where a tenant lives, for the dispatcher to check that a row is in its tenant\'s location', async () => {

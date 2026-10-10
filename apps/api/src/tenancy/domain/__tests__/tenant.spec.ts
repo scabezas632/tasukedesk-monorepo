@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
+import { INVALID_TENANT_DATABASE_NAMES, VALID_TENANT_DATABASE_NAMES } from '../../../../test/support/tenant-database-names.js';
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { InvalidTenantDataError } from '../tenant.errors.js';
 import { RESERVED_TENANT_SLUGS, ReservedTenantSlugs, Tenant, TenantStatus } from '../tenant.js';
@@ -90,24 +91,11 @@ describe('Tenant (ADR-0030: the organization, isolation boundary above the produ
       expect(expectOk(Tenant.createDefault(DEFAULT_TENANT_NAME)).location).toEqual({ kind: 'SHARED' });
     });
 
-    it.each(['a', 'tenant_acme', 'acme-2', '9lives', 'x'.repeat(63)])('takes %s as a database name', (database) => {
+    it.each(VALID_TENANT_DATABASE_NAMES)('takes %s as a database name', (database) => {
       expect(expectOk(inDatabase(database)).location).toEqual({ kind: 'DATABASE', database });
     });
 
-    it.each([
-      ['empty', ''],
-      ['upper case (MongoDB refuses two names that differ only in case)', 'Tenant_acme'],
-      ['a dot', 'tenant.acme'],
-      ['a slash', 'tenant/acme'],
-      ['a space', 'tenant acme'],
-      ['a dollar sign', 'tenant$acme'],
-      ['a leading hyphen', '-acme'],
-      ['a leading underscore', '_acme'],
-      ['more than 63 characters', 'x'.repeat(64)],
-      ['a database of the server itself: admin', 'admin'],
-      ['a database of the server itself: local', 'local'],
-      ['a database of the server itself: config', 'config'],
-    ])('refuses a database name with %s', (_, database) => {
+    it.each(INVALID_TENANT_DATABASE_NAMES)('refuses a database name with %s', (_, database) => {
       expect(expectErr(inDatabase(database), InvalidTenantDataError).field).toBe('database');
     });
 

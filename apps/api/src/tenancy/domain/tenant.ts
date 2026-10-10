@@ -3,6 +3,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../../shared/kernel/default-tenant.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { isTenantDatabaseName } from '../../shared/kernel/tenant-database.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidTenantDataError } from './tenant.errors.js';
 
@@ -18,17 +19,6 @@ export type TenantStatus = (typeof TenantStatus)[keyof typeof TenantStatus];
  * its data and updating the directory (the operator's, S10).
  */
 export type TenantLocation = { readonly kind: 'SHARED' } | { readonly kind: 'DATABASE'; readonly database: string };
-
-/** The databases of the server itself: no tenant's data may live in them. */
-const SERVER_DATABASES: ReadonlySet<string> = new Set(['admin', 'local', 'config']);
-
-/**
- * A database name every MongoDB deployment accepts: 1 to 63 of a-z, 0-9, `_` and `-`, starting with a letter or a digit. Lowercase only, because MongoDB
- * refuses two databases whose names differ only in case. Which name a tenant gets is the operator's decision; this only refuses one that cannot work.
- */
-const DATABASE_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
-
-const isDatabaseName = (database: string): boolean => DATABASE_NAME.test(database) && !SERVER_DATABASES.has(database);
 
 export interface TenantSnapshot {
   id: TenantId;
@@ -118,7 +108,7 @@ export class Tenant extends AggregateRoot<TenantId> {
     if (!isWellFormedSlug(input.slug) || reserved.has(input.slug)) return Err(new InvalidTenantDataError('slug'));
     const name = parseName(input.name);
     if (name === undefined) return Err(new InvalidTenantDataError('name'));
-    if (input.database !== undefined && !isDatabaseName(input.database)) return Err(new InvalidTenantDataError('database'));
+    if (input.database !== undefined && !isTenantDatabaseName(input.database)) return Err(new InvalidTenantDataError('database'));
     return Ok(Tenant.active(input.id, input.slug, name, input.database === undefined ? { kind: 'SHARED' } : { kind: 'DATABASE', database: input.database }));
   }
 

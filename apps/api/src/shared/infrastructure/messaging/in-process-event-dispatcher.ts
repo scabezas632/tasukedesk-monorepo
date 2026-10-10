@@ -51,7 +51,7 @@ export function outboxLocationsOf(models: TenantModels): OutboxLocations {
 }
 
 /** One outbox only, where every tenant lives: a test of the outbox mechanics alone. */
-const singleOutbox = (outbox: Model<OutboxDoc>): OutboxLocations => ({
+export const singleOutbox = (outbox: Model<OutboxDoc>): OutboxLocations => ({
   all: () => Promise.resolve([locationKey({ kind: 'SHARED' })]),
   outboxAt: () => Promise.resolve(outbox),
   locationOf: () => Promise.resolve(locationKey({ kind: 'SHARED' })),
@@ -131,11 +131,9 @@ export class InProcessEventDispatcher implements EventDispatcher {
   private loop: Promise<void> | undefined;
   private wake: (() => void) | undefined;
 
-  private readonly locations: OutboxLocations;
-
-  /** `outbox`: the outbox of every tenant location (`outboxLocationsOf`), or a single outbox model for a test of the mechanics alone. */
+  /** `locations`: the outbox of every tenant location (`outboxLocationsOf`), or `singleOutbox` for a test of the mechanics alone. */
   constructor(
-    outbox: Model<OutboxDoc> | OutboxLocations,
+    private readonly locations: OutboxLocations,
     private readonly mapper: OutboxMapper,
     private readonly handlers: EventHandlerRegistry,
     private readonly inbox: Inbox,
@@ -145,7 +143,6 @@ export class InProcessEventDispatcher implements EventDispatcher {
     private readonly options: DispatcherOptions,
   ) {
     this.jitter = options.jitter ?? (() => Math.random() * 500);
-    this.locations = typeof outbox === 'function' ? singleOutbox(outbox) : outbox;
   }
 
   /**

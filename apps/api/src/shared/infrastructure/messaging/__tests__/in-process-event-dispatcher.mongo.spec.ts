@@ -21,7 +21,7 @@ import type { OutboxDoc } from '../../persistence/outbox.schema.js';
 import { toBinary } from '../../persistence/uuid-binary.js';
 import { TenantLocationError } from '../../persistence/tenant-models.js';
 import { EventHandlerRegistry, RegistrySealedError } from '../event-handler-registry.js';
-import { InProcessEventDispatcher } from '../in-process-event-dispatcher.js';
+import { InProcessEventDispatcher, singleOutbox } from '../in-process-event-dispatcher.js';
 import type { DispatcherConfig, OutboxLocations } from '../in-process-event-dispatcher.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -70,7 +70,7 @@ describe('InProcessEventDispatcher', () => {
 
   const makeDispatcher = (workerId = 'worker-1', overrides: Partial<DispatcherConfig> = {}) =>
     new InProcessEventDispatcher(
-      outbox,
+      singleOutbox(outbox),
       mapper,
       registry,
       new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock),
@@ -223,7 +223,7 @@ describe('InProcessEventDispatcher', () => {
     expect(renames.ids).toEqual([renamed]);
 
     const lonely = new EventHandlerRegistry();
-    const dispatcher = new InProcessEventDispatcher(outbox, mapper, lonely, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 });
+    const dispatcher = new InProcessEventDispatcher(singleOutbox(outbox), mapper, lonely, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 });
     const orphan = await commitEvent();
     await dispatcher.drain();
     expect((await row(orphan))?.status).toBe('published');
