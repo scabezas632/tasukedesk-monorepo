@@ -108,6 +108,8 @@ export type AuthenticationFailureReason =
   | 'TOKEN_TOO_LONG_LIVED'
   | 'INVALID_TOKEN'
   | 'AGENT_UNAVAILABLE'
+  // ADR-0030 §3: an agent token naming a tenant the global directory does not hold.
+  | 'UNKNOWN_TENANT'
   | 'KEY_REVOKED'
   | 'BROWSER_ORIGIN'
   // The session refresh (ADR-0040): for the log only, the caller always gets the same 401.

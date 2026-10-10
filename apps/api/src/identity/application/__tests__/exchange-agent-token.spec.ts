@@ -20,7 +20,8 @@ class StubVerifier implements ExternalTokenVerifier {
     return Promise.resolve(this.outcome);
   }
 }
-const issuer: AgentTokenIssuer = { issue: (agentId) => Promise.resolve({ accessToken: `token-for-${agentId}`, expiresIn: 900 }) };
+/** The token names the agent AND the tenant the exchange ran in (Q5 of ADR-0030). */
+const issuer: AgentTokenIssuer = { issue: (agentId, tenantId) => Promise.resolve({ accessToken: `token-for-${agentId}@${tenantId}`, expiresIn: 900 }) };
 const IDENTITY = { provider: 'google', subject: 'sub-1' } as const;
 const SECRET_TOKEN = 'secret.external.token';
 
@@ -48,7 +49,8 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
   it('issues a token for the active agent linked to the verified identity', async () => {
     const { agents, agentId } = await agentsWith(true);
     const issued = expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
-    expect(issued).toEqual({ accessToken: `token-for-${agentId}`, expiresIn: 900 });
+    expect(issued).toEqual({ accessToken: `token-for-${agentId}@${TEST_TENANT_ID}`, expiresIn: 900 });
+    expect(expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: OTHER_TENANT_ID, subjectToken: 't' })).accessToken).toBe(`token-for-${agentId}@${OTHER_TENANT_ID}`);
   });
 
   it('passes on the verifier rejection untouched (its reason is for the log)', async () => {

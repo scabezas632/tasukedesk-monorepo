@@ -1,4 +1,5 @@
 import { beforeEach } from 'vitest';
+import { TEST_TENANT_ID } from './tenant.js';
 import { GrantProductRole } from '../../src/identity/application/grant-product-role.js';
 import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../../src/identity/application/register-agent.js';
@@ -25,7 +26,7 @@ export function configurationWorld(options: Pick<TestAppOptions, 'tenancy'> = {}
     await w.dispatcher.drain();
   });
 
-  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}` });
+  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   /** A real agent that holds the role in the product, with its id and the headers of its token. */
   const agentWith = async (productId: string, role: ProductRole, name = `${role} of a product`): Promise<{ readonly id: string; readonly headers: Headers }> => {
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: name }));

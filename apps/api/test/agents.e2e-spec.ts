@@ -1,4 +1,5 @@
 import { agentListSchema, agentSchema } from '@tasuke/contracts';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
@@ -29,7 +30,7 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
 
   const list = (who: Headers, query = '') => w.as(w.http.get(`/v1/agents${query}`), who);
   const get = (who: Headers, id: string) => w.as(w.http.get(`/v1/agents/${id}`), who);
-  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}` });
+  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   const pageOf = async (who: Headers, query = '') => {
     const res = await list(who, query).expect(200);
     expect(agentListSchema.parse(res.body)).toEqual(res.body);

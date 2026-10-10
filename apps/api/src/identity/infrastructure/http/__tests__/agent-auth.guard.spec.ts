@@ -7,13 +7,16 @@ import { DomainProblemException } from '../../../../shared/infrastructure/http/p
 import { ActorRefAssembler } from '../../../application/actor-ref.assembler.js';
 import { AuthenticationNotConfiguredError } from '../../../domain/identity.errors.js';
 import { AgentAuthGuard } from '../agent-auth.guard.js';
-import type { RequestTenant } from '../../../../shared/infrastructure/tenancy/request-tenant.js';
+import { TenantResolver } from '../../../../shared/infrastructure/tenancy/tenant-resolver.js';
+import type { TenantDirectoryReader } from '../../../../shared/infrastructure/directory/global-directory.js';
 import { Agent } from '../../../domain/agent.js';
-import { Ok } from '../../../../shared/kernel/result.js';
+import { None, Ok } from '../../../../shared/kernel/result.js';
+import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
+import { AuthenticationFailedError } from '../../../domain/identity.errors.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, testTenants } from '../../../../../test/support/tenant.js';
 import { expectOk } from '../../../../../test/support/result.js';
 
 const context = (headers: Record<string, string> = {}): ExecutionContext =>
@@ -25,7 +28,7 @@ describe('AgentAuthGuard in a deployment without the signing key', () => {
 
   beforeEach(() => {
     errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    guard = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { stamp: () => TEST_TENANT_ID });
+    guard = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { ofAgentToken: () => Promise.resolve(None) });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -46,31 +49,64 @@ describe('AgentAuthGuard in a deployment without the signing key', () => {
   });
 });
 
-describe('AgentAuthGuard and the tenant of the request (ADR-0030)', () => {
+describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const make = async () => {
+  /** An agent of OTHER_TENANT_ID, a directory that knows `known` tenants, and a verifier that answers a token naming the agent and `tokenTenant`. */
+  const make = async (tokenTenant: TenantId, known: readonly TenantId[] = [OTHER_TENANT_ID]) => {
     const agents = new InMemoryAgentRepository();
-    const agent = expectOk(Agent.register({ displayName: 'Ada' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
-    expectOk(await agents.save(agent));
-    let stamps = 0;
-    const tenant: RequestTenant = { stamp: () => ((stamps += 1), OTHER_TENANT_ID) };
-    const guard = new AgentAuthGuard({ verify: () => Promise.resolve(Ok(agent.id)) }, agents, new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), tenant);
-    return { guard, agent, stamps: () => stamps };
+    const agent = expectOk(Agent.register({ displayName: 'Ada' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } })));
+    await inTenant(OTHER_TENANT_ID, async () => expectOk(await agents.save(agent)));
+    const asked: TenantId[] = [];
+    const directory: TenantDirectoryReader = {
+      tenantOfProduct: () => Promise.resolve(None),
+      tenantOfApiKey: () => Promise.resolve(None),
+      isTenant: (tenantId) => (asked.push(tenantId), Promise.resolve(known.includes(tenantId))),
+    };
+    const guard = new AgentAuthGuard(
+      { verify: () => Promise.resolve(Ok({ agentId: agent.id, tenantId: tokenTenant })) },
+      agents,
+      new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }),
+      new TenantResolver(testTenants, directory), // the context the in-memory store reads too
+    );
+    return { guard, agent, asked };
   };
+  const run = (guard: AgentAuthGuard, headers: Record<string, string> = { authorization: 'Bearer a.b.c' }) => {
+    const request: { headers: Record<string, string>; tasukeActor?: unknown } = { headers };
+    return testTenants.open(() =>
+      guard.canActivate({ switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext).then(
+        () => ({ actor: request.tasukeActor, tenant: testTenants.current() }),
+        (error: unknown) => error,
+      ),
+    );
+  };
+  const reasonOf = (failure: unknown): string => ((failure as DomainProblemException).domainError as AuthenticationFailedError).reason;
 
-  it('puts the tenant it stamped for the request on the AGENT actor', async () => {
-    const { guard, agent, stamps } = await make();
-    const request: { headers: Record<string, string>; tasukeActor?: unknown } = { headers: { authorization: 'Bearer a.b.c' } };
-    expect(await guard.canActivate({ switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext)).toBe(true);
-    expect(request.tasukeActor).toMatchObject({ type: 'AGENT', tenantId: OTHER_TENANT_ID, agentId: agent.id });
-    expect(stamps()).toBe(1);
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('stamps no tenant for a request without credentials', async () => {
-    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const { guard, stamps } = await make();
-    expect(await guard.canActivate(context()).catch((error: unknown) => error)).toBeInstanceOf(DomainProblemException);
-    expect(stamps()).toBe(0);
-    vi.restoreAllMocks();
+  it('resolves the tenant the token names through the directory, stamps it, and loads the agent and its actor in it', async () => {
+    const { guard, agent, asked } = await make(OTHER_TENANT_ID);
+    expect(await run(guard)).toMatchObject({ actor: { type: 'AGENT', tenantId: OTHER_TENANT_ID, agentId: agent.id }, tenant: OTHER_TENANT_ID });
+    expect(asked).toEqual([OTHER_TENANT_ID]);
+  });
+
+  it('refuses a token that names a tenant the directory does not hold, with the generic 401', async () => {
+    const { guard } = await make(OTHER_TENANT_ID, []);
+    expect(reasonOf(await run(guard))).toBe('UNKNOWN_TENANT');
+  });
+
+  it('refuses a token whose tenant is not the agent\'s: the agent is not found in it (Q5)', async () => {
+    const { guard } = await make(TEST_TENANT_ID, [TEST_TENANT_ID, OTHER_TENANT_ID]); // the agent lives in OTHER_TENANT_ID
+    expect(reasonOf(await run(guard))).toBe('AGENT_UNAVAILABLE');
+  });
+
+  it('asks the directory nothing for a request without credentials', async () => {
+    const { guard, asked } = await make(OTHER_TENANT_ID);
+    expect(reasonOf(await run(guard, {}))).toBe('MISSING_CREDENTIALS');
+    expect(asked).toEqual([]);
   });
 });

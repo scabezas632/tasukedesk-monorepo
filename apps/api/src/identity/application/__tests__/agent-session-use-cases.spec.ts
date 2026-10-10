@@ -30,7 +30,8 @@ class StubVerifier implements ExternalTokenVerifier {
     return Promise.resolve(this.outcome);
   }
 }
-const issuer: AgentTokenIssuer = { issue: (agentId) => Promise.resolve({ accessToken: `access-for-${agentId}`, expiresIn: 900 }) };
+/** The token names the agent AND the tenant the session belongs to (Q5 of ADR-0030). */
+const issuer: AgentTokenIssuer = { issue: (agentId, tenantId) => Promise.resolve({ accessToken: `access-for-${agentId}@${tenantId}`, expiresIn: 900 }) };
 const IDENTITY = { provider: 'google', subject: 'sub-1' } as const;
 const POLICY: AgentSessionPolicy = { maxSeconds: 36_000, idleSeconds: 7_200 };
 const START = new Date('2026-06-01T12:00:00.000Z');
@@ -74,7 +75,7 @@ describe('agent session use cases (ADR-0040)', () => {
   describe('OpenAgentSession', () => {
     it('opens a session for the active agent: an access token, a refresh token, and when the session ends at the latest', async () => {
       const result = await opened();
-      expect(result).toEqual({ accessToken: `access-for-${agentId}`, expiresIn: 900, refreshToken: expect.stringMatching(/^tsr_[A-Za-z0-9_-]{43}$/), sessionExpiresAt: new Date(START.getTime() + 36_000_000) });
+      expect(result).toEqual({ accessToken: `access-for-${agentId}@${TEST_TENANT_ID}`, expiresIn: 900, refreshToken: expect.stringMatching(/^tsr_[A-Za-z0-9_-]{43}$/), sessionExpiresAt: new Date(START.getTime() + 36_000_000) });
     });
 
     it('keeps only the hash of the refresh token and the identity that opened the session', async () => {
@@ -121,7 +122,7 @@ describe('agent session use cases (ADR-0040)', () => {
       ['an agent id that is not a canonical uuid', { agentId: 'Agent-1', provider: 'google', subject: 'sub-1' }],
       ['a provider that is not a slug', { agentId: undefined, provider: 'Google Workspace', subject: 'sub-1' }],
     ])('refuses the login with the generic error, opening nothing and issuing no token, for %s', async (_label, identity) => {
-      const issue = vi.fn((id: string) => issuer.issue(id));
+      const issue = vi.fn((id: string, tenantId: TenantId) => issuer.issue(id, tenantId));
       const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: identity.agentId ?? agentId, tenantAdmin: false, memberships: [] })) };
       const useCase = new OpenAgentSession(new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), holder, { issue }, sessions, tokens, contexts, new UnlimitedRateLimiter(), POLICY);
       const error = expectErr(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
@@ -137,7 +138,7 @@ describe('agent session use cases (ADR-0040)', () => {
       const first = await opened();
       clock.advance({ minutes: 14 });
       const next = expectOk(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken }));
-      expect(next).toEqual({ accessToken: `access-for-${agentId}`, expiresIn: 900, refreshToken: expect.stringMatching(/^tsr_/), sessionExpiresAt: first.sessionExpiresAt });
+      expect(next).toEqual({ accessToken: `access-for-${agentId}@${TEST_TENANT_ID}`, expiresIn: 900, refreshToken: expect.stringMatching(/^tsr_/), sessionExpiresAt: first.sessionExpiresAt });
       expect(next.refreshToken).not.toBe(first.refreshToken);
       expect(sessions.snapshots()[0]).toMatchObject({ tokenHash: tokens.hashOf(next.refreshToken), retiredHashes: [tokens.hashOf(first.refreshToken)] });
     });

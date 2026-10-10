@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { meSchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
@@ -70,7 +71,7 @@ describe('who is calling through the app: GET /v1/me', () => {
     it('says nothing personal: no e-mail, no subject at a provider, in the answer or in a log line', async () => {
       const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Canary Agent', email: 'canary.agent@example.test' }));
       expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: 'subject-canary-must-never-leak' }));
-      const token = (await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken;
+      const token = (await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken;
       const res = await me({ Authorization: `Bearer ${token}` }).expect(200);
       expect(res.body).toMatchObject({ kind: 'AGENT', id: agentId, displayName: 'Canary Agent' });
       expect(JSON.stringify([res.body, lines])).not.toMatch(/canary\.agent@example|subject-canary-must-never-leak|google/);

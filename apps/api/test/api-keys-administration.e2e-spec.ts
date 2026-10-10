@@ -1,4 +1,5 @@
 import { apiKeyCreatedSchema, apiKeyListSchema } from '@tasuke/contracts';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
@@ -46,7 +47,7 @@ describe('API key administration through the app: /v1/api-keys', () => {
     expect(apiKeyListSchema.parse(res.body)).toEqual(res.body);
     return res.body as { items: Array<{ id: string; productId: string }>; nextCursor: string | null };
   };
-  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}` });
+  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   const productAdmin = async (): Promise<Headers> => {
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Product Admin' }));
     expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId, productId: w.productA, role: 'PRODUCT_ADMIN' }));

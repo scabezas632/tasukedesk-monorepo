@@ -94,7 +94,7 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy'> = {}) {
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: name }));
     if (productId !== null && role !== null) expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role }));
     if (productId !== null && teamId !== undefined) expectOk(await testApp.get(AddTeamMember).execute({ actor: adminOf(productId), teamId, agentId }));
-    tokens.set(agentId, (await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken);
+    tokens.set(agentId, (await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken);
     return agentId;
   };
 

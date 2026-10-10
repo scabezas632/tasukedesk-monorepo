@@ -135,7 +135,7 @@ describe('tickets through the app: discard and restore', () => {
       const ticketId = await openTicket();
       await post(ticketId, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(200);
       w.clock.advance({ minutes: 30 * 24 * 60, milliseconds: 1 });
-      const fresh = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(w.ada)).accessToken}` }; // the one of the world expired weeks ago
+      const fresh = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(w.ada, TEST_TENANT_ID)).accessToken}` }; // the one of the world expired weeks ago
       const res = await post(ticketId, 'restore', fresh).expect(409);
       expect(w.problem(res).code).toBe('TICKET_NOT_RESTORABLE');
       expect(await w.stored(ticketId)).toMatchObject({ state: 'DISCARDED' });

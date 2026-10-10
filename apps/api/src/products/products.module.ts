@@ -1,8 +1,8 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { REQUEST_TENANT, TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
-import type { RequestTenant } from '../shared/infrastructure/tenancy/request-tenant.js';
-import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.tokens.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantResolver } from '../shared/infrastructure/tenancy/tenant-resolver.js';
+import { GLOBAL_DIRECTORY, TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
 import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
@@ -137,8 +137,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: CUSTOMER_IDENTITY_DIRECTORY,
-      useFactory: (products: ProductRepository, reader: ProductReader, tenant: RequestTenant) => new CustomerIdentityDirectory(products, reader, tenant),
-      inject: [PRODUCT_REPOSITORY, PRODUCT_READER, REQUEST_TENANT],
+      useFactory: (products: ProductRepository, reader: ProductReader, tenants: TenantResolver) => new CustomerIdentityDirectory(products, reader, tenants),
+      inject: [PRODUCT_REPOSITORY, PRODUCT_READER, TENANT_RESOLVER],
     },
     { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },

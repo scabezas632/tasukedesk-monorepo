@@ -1,5 +1,5 @@
 import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../contacts/application/ports/customer-identity.lookup.js';
-import type { RequestTenant } from '../../shared/infrastructure/tenancy/request-tenant.js';
+import type { TenantResolver } from '../../shared/infrastructure/tenancy/tenant-resolver.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -22,7 +22,8 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
   constructor(
     private readonly products: ProductRepository,
     private readonly reader: Pick<ProductReader, 'anyActiveProductAllows'>,
-    private readonly tenant: RequestTenant,
+    /** ADR-0030 §3: the tenant of a product key comes from the global directory, stamped before the product is read. */
+    private readonly tenants: Pick<TenantResolver, 'ofProduct'>,
   ) {}
 
   async isOriginAllowedByAnyProduct(origin: string): Promise<boolean> {
@@ -33,13 +34,15 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
   async findByProductKey(productKey: string): Promise<Option<ProductCustomerIdentity>> {
     const id = canonicalUuid(productKey); // any spelling of a valid id finds the product...
     if (id === undefined) return None; // ...and a value that is not an id never reaches the store, whose BSON conversion would throw on it
-    // ADR-0030 §3: a customer request belongs to the tenant of its product key, stamped before the product is read (the CORS middleware asks this
-    // before any guard; the guard's own stamp is then the same tenant). Single mode: the default tenant; the global directory replaces it in hosted mode.
-    this.tenant.stamp();
+    // ADR-0030 §3: a customer request belongs to the tenant of its product key, resolved through the global directory and stamped before the product
+    // is read (the CORS middleware asks this before any guard; the guard then reuses the answer, tenant included). A key the directory does not know
+    // is no product: nothing is read, and the guard answers its generic 401.
+    const tenant = await this.tenants.ofProduct(id);
+    if (tenant.isNone()) return None;
     const found = await this.products.findById(id);
     if (found.isNone() || !found.unwrap().active) return None;
     const product = found.unwrap();
     const identity = product.customerIdentity;
-    return Some({ productId: product.id, config: identity === null ? null : { productId: product.id, ...identity } });
+    return Some({ tenantId: tenant.unwrap(), productId: product.id, config: identity === null ? null : { productId: product.id, ...identity } });
   }
 }

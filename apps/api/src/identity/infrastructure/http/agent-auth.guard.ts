@@ -1,8 +1,8 @@
 import { createParamDecorator, Inject, Injectable, Logger } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
-import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
-import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
+import { TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
+import type { TenantResolver } from '../../../shared/infrastructure/tenancy/tenant-resolver.js';
 import { ActorRefAssembler } from '../../application/actor-ref.assembler.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import type { AgentTokenVerifier } from '../../application/ports/agent-tokens.js';
@@ -28,8 +28,8 @@ const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
 
 /**
  * Authenticates a Tasuke agent access token (golden rules 3, 9, 10). It verifies the token (EdDSA, issuer `tasuke`,
- * audience `tasuke-api`: customer tokens and external provider tokens fail here), then loads the agent on EVERY
- * request: roles, memberships and activity come from Tasuke, never from the token, so a deactivation or a role
+ * audience `tasuke-api`: customer tokens and external provider tokens fail here), resolves the tenant it names (`tid`) through the
+ * global directory (ADR-0030 §3) and stamps it, then loads the agent IN THAT TENANT on EVERY request: roles, memberships and activity come from Tasuke, never from the token, so a deactivation or a role
  * change applies at once. It only authenticates: authorization stays in the use case policies.
  *
  * Every authentication failure is the same 401 problem (with a `Bearer` challenge); the reason goes to the log as a
@@ -46,7 +46,7 @@ export class AgentAuthGuard implements CanActivate {
     @Inject(AGENT_TOKENS) private readonly tokens: AgentTokenVerifier | undefined,
     @Inject(AGENT_REPOSITORY) private readonly agents: AgentRepository,
     @Inject(ActorRefAssembler) private readonly assembler: ActorRefAssembler,
-    @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'ofAgentToken'>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -62,11 +62,14 @@ export class AgentAuthGuard implements CanActivate {
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
-    const tenantId = this.tenant.stamp(); // ADR-0030: the tenant of the request, on the context and on the actor
 
     const verified = await this.tokens.verify(token);
     if (verified.isErr()) return this.reject(verified.unwrapErr().reason);
-    const agent = await this.agents.findById(verified.unwrap());
+    const { agentId, tenantId } = verified.unwrap();
+    // ADR-0030 §3, Q5: the token names the tenant it was issued in (`tid`); the directory must still hold it, and it is stamped BEFORE the agent is read,
+    // so the agent is loaded in that tenant only: an agent of another tenant is not found there. `tid` grants nothing (golden rule 9).
+    if ((await this.tenants.ofAgentToken(tenantId)).isNone()) return this.reject('UNKNOWN_TENANT');
+    const agent = await this.agents.findById(agentId);
     const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap(), tenantId) : undefined;
     if (actor === undefined || actor.isNone()) return this.reject('AGENT_UNAVAILABLE'); // unknown and inactive look alike
     request[AGENT_ACTOR_KEY] = actor.unwrap();

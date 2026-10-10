@@ -6,7 +6,9 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { AgentTokenIssuer, AgentTokenVerifier, IssuedAgentToken } from '../application/ports/agent-tokens.js';
+import { TenantId } from '../../shared/kernel/tenant-id.js';
+import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import type { AgentTokenIssuer, AgentTokenVerifier, IssuedAgentToken, VerifiedAgentToken } from '../application/ports/agent-tokens.js';
 import { AuthenticationFailedError } from '../domain/identity.errors.js';
 import { AGENT_TOKEN_SIGNING_KEY_VARIABLE } from './config/agent-auth.config.js';
 import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, ed25519PrivateKeyOf } from './jose-shared.js';
@@ -16,10 +18,13 @@ export const TASUKE_ISSUER = 'tasuke';
 export const TASUKE_API_AUDIENCE = 'tasuke-api';
 export const AGENT_TOKEN_TTL_SECONDS = 15 * 60;
 const ALGORITHM = 'EdDSA';
+/** The private claim naming the tenant the agent was let in (Q5 of ADR-0030). */
+const TENANT_CLAIM = 'tid';
 
 /**
- * Issues and verifies the Tasuke agent access token with one Ed25519 key. The token names the agent and nothing
- * else (golden rule 9: roles and memberships are loaded per request), lives 15 minutes and has no refresh token.
+ * Issues and verifies the Tasuke agent access token with one Ed25519 key. The token names the agent and the tenant it was let in (`tid`, Q5 of
+ * ADR-0030) and nothing else (golden rule 9: roles and memberships are loaded per request, and the tenant is checked against the agent the guard
+ * loads), lives 15 minutes and has no refresh token. A token without a well-formed `tid` is refused.
  * The public key is derived from the private one, so there is a single secret to configure.
  */
 export class JoseAgentTokens implements AgentTokenIssuer, AgentTokenVerifier {
@@ -38,9 +43,9 @@ export class JoseAgentTokens implements AgentTokenIssuer, AgentTokenVerifier {
     this.publicKey = createPublicKey(privateKey);
   }
 
-  async issue(agentId: string): Promise<IssuedAgentToken> {
+  async issue(agentId: string, tenantId: TenantId): Promise<IssuedAgentToken> {
     const issuedAt = Math.floor(this.clock.now().getTime() / 1000);
-    const accessToken = await new SignJWT({})
+    const accessToken = await new SignJWT({ [TENANT_CLAIM]: tenantId })
       .setProtectedHeader({ alg: ALGORITHM, kid: this.keyId, typ: 'JWT' })
       .setIssuer(TASUKE_ISSUER)
       .setAudience(TASUKE_API_AUDIENCE)
@@ -52,7 +57,7 @@ export class JoseAgentTokens implements AgentTokenIssuer, AgentTokenVerifier {
     return { accessToken, expiresIn: AGENT_TOKEN_TTL_SECONDS };
   }
 
-  async verify(token: string): Promise<Result<string, AuthenticationFailedError>> {
+  async verify(token: string): Promise<Result<VerifiedAgentToken, AuthenticationFailedError>> {
     try {
       const { payload, protectedHeader } = await jwtVerify(token, this.publicKey, {
         issuer: TASUKE_ISSUER,
@@ -64,7 +69,9 @@ export class JoseAgentTokens implements AgentTokenIssuer, AgentTokenVerifier {
       });
       // A single key today; a `kid` we do not hold is a rotated-away or foreign token. (Rotation would hold several.)
       if (protectedHeader.kid !== this.keyId) return Err(new AuthenticationFailedError('UNKNOWN_KEY'));
-      return payload.sub === undefined || payload.sub === '' ? Err(new AuthenticationFailedError('INVALID_CLAIMS')) : Ok(payload.sub);
+      const tenant = payload[TENANT_CLAIM];
+      if (payload.sub === undefined || payload.sub === '' || typeof tenant !== 'string' || !isCanonicalUuid(tenant)) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
+      return Ok({ agentId: payload.sub, tenantId: TenantId(tenant) });
     } catch (error) {
       // Local key, no network: whatever is not a credential problem is an invalid token as far as the caller can tell.
       return Err(new AuthenticationFailedError(credentialFailureReason(error) ?? 'INVALID_TOKEN'));

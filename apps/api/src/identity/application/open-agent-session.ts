@@ -68,7 +68,7 @@ export class OpenAgentSession {
       // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
       const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
       if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
-      return Ok({ session: opened.unwrap(), access: await issuer.issue(agentId), refreshToken: refresh.plaintext });
+      return Ok({ session: opened.unwrap(), access: await issuer.issue(agentId, command.tenantId), refreshToken: refresh.plaintext });
     });
     if (prepared.isErr()) return prepared;
     const { session, access, refreshToken } = prepared.unwrap();

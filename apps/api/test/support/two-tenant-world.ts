@@ -30,6 +30,10 @@ import { TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
 import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 import { FakeClock } from '../fakes/fake-clock.js';
+import { Tenant as TenantAggregate } from '../../src/tenancy/domain/tenant.js';
+import type { ReservedTenantSlugs } from '../../src/tenancy/domain/tenant.js';
+import type { TenantRepository } from '../../src/tenancy/domain/tenant.repository.js';
+import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../../src/tenancy/tenancy.tokens.js';
 import { createTestApp, uriFor } from './app.js';
 import { helpDeskOf } from './help-desk.js';
 import type { TestApp } from './app.js';
@@ -134,7 +138,7 @@ export function twoTenantWorld() {
           .sign(key.privateKey);
       const subjectToken = (): Promise<string> =>
         new SignJWT({ iss: STAFF_ISSUER, aud: 'tasuke-agent', sub: subject, jti: randomUUID(), iat: now(), exp: now() + 60 }).setProtectedHeader({ alg: 'ES256', kid: staffKey.kid }).sign(staffKey.privateKey);
-      const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}` });
+      const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, tenantId)).accessToken}` });
 
       // The configuration, through the use cases, inside the tenant (what its guards would stamp): an unstored platform admin of the tenant starts it.
       const tenants = app.get<TenantContext>(TENANT_CONTEXT);
@@ -204,7 +208,10 @@ export function twoTenantWorld() {
     };
 
     const appA = await boot(TEST_TENANT_ID);
-    const appB = await boot(OTHER_TENANT_ID, uriFor(appA.dbName)); // the same database as A
+    const appB = await boot(OTHER_TENANT_ID, uriFor(appA.dbName)); // the same database as A, and so the same global directory
+    // A is the default tenant, which the boot seeds; B is created as the operator would (S10), so the directory holds both (ADR-0030 §3).
+    const tenantB = expectOk(TenantAggregate.create({ id: OTHER_TENANT_ID, slug: 'tenant-b' }, appB.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)));
+    expectOk(await appB.get<TenantRepository>(TENANT_REPOSITORY).save(tenantB));
     world.a = await seed('A', TEST_TENANT_ID, appA, keyA);
     world.b = await seed('B', OTHER_TENANT_ID, appB, keyB);
   });
@@ -239,7 +246,7 @@ export function twoTenantWorld() {
     /** The raw connection of the shared database: only tests forge documents with it. */
     connection: (): Connection => tenant('a').app.get<Connection>(MONGO_CONNECTION),
     tokenOf: async (which: 'a' | 'b', agentId: string): Promise<Headers> => ({
-      Authorization: `Bearer ${(await tenant(which).app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}`,
+      Authorization: `Bearer ${(await tenant(which).app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, tenant(which).tenantId)).accessToken}`,
     }),
   };
 }

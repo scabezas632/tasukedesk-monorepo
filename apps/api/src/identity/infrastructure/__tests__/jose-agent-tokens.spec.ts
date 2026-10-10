@@ -7,6 +7,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 import { AuthenticationFailedError } from '../../domain/identity.errors.js';
 import { JoseAgentTokens } from '../jose-agent-tokens.js';
+import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const pemOf = (type: 'ed25519' | 'rsa' = 'ed25519'): string => {
   const { privateKey } = type === 'rsa' ? generateKeyPairSync('rsa', { modulusLength: 2048 }) : generateKeyPairSync('ed25519');
@@ -31,29 +32,30 @@ describe('JoseAgentTokens (Tasuke agent access tokens, EdDSA)', () => {
     return new SignJWT(claims).setProtectedHeader({ alg, kid }).sign(createPrivateKey(pem));
   };
   const now = (): number => Math.floor(clock.now().getTime() / 1000);
-  const good = (): Record<string, unknown> => ({ iss: 'tasuke', aud: 'tasuke-api', sub: AGENT_ID, iat: now(), exp: now() + 900, jti: 'j' });
+  const good = (): Record<string, unknown> => ({ iss: 'tasuke', aud: 'tasuke-api', sub: AGENT_ID, tid: OTHER_TENANT_ID, iat: now(), exp: now() + 900, jti: 'j' });
   const reasonOf = async (jwt: string): Promise<string> => expectErr(await tokens.verify(jwt), AuthenticationFailedError).reason;
 
-  it('issues a 15 minute token with iss, aud, sub, iat, exp and jti, and nothing about roles or people', async () => {
-    const issued = await tokens.issue(AGENT_ID);
+  it('issues a 15 minute token with iss, aud, sub, the tenant (tid), iat, exp and jti, and nothing about roles or people', async () => {
+    const issued = await tokens.issue(AGENT_ID, OTHER_TENANT_ID);
     expect(issued.expiresIn).toBe(900);
     expect(decodeProtectedHeader(issued.accessToken)).toEqual({ alg: 'EdDSA', kid: KEY_ID, typ: 'JWT' });
     const claims = decodeJwt(issued.accessToken);
-    expect(claims).toEqual({ iss: 'tasuke', aud: 'tasuke-api', sub: AGENT_ID, iat: now(), exp: now() + 900, jti: expect.any(String) });
-    expect(Object.keys(claims).sort()).toEqual(['aud', 'exp', 'iat', 'iss', 'jti', 'sub']);
+    // Q5 (ADR-0030): `tid` names the tenant the agent was let in; it is no role (golden rule 9): the guard checks it against the agent it loads.
+    expect(claims).toEqual({ iss: 'tasuke', aud: 'tasuke-api', sub: AGENT_ID, tid: OTHER_TENANT_ID, iat: now(), exp: now() + 900, jti: expect.any(String) });
+    expect(Object.keys(claims).sort()).toEqual(['aud', 'exp', 'iat', 'iss', 'jti', 'sub', 'tid']);
   });
 
   it('gives every token its own jti', async () => {
-    const [a, b] = [decodeJwt((await tokens.issue(AGENT_ID)).accessToken), decodeJwt((await tokens.issue(AGENT_ID)).accessToken)];
+    const [a, b] = [decodeJwt((await tokens.issue(AGENT_ID, OTHER_TENANT_ID)).accessToken), decodeJwt((await tokens.issue(AGENT_ID, OTHER_TENANT_ID)).accessToken)];
     expect(a.jti).not.toBe(b.jti);
   });
 
-  it('verifies its own token and answers the agent id', async () => {
-    expect(expectOk(await tokens.verify((await tokens.issue(AGENT_ID)).accessToken))).toBe(AGENT_ID);
+  it('verifies its own token and answers the agent id and the tenant it names', async () => {
+    expect(expectOk(await tokens.verify((await tokens.issue(AGENT_ID, OTHER_TENANT_ID)).accessToken))).toEqual({ agentId: AGENT_ID, tenantId: OTHER_TENANT_ID });
   });
 
   it('rejects an expired token, with a few seconds of tolerance', async () => {
-    const { accessToken } = await tokens.issue(AGENT_ID);
+    const { accessToken } = await tokens.issue(AGENT_ID, OTHER_TENANT_ID);
     clock.advance({ seconds: 900 + 3 });
     expectOk(await tokens.verify(accessToken));
     clock.advance({ seconds: 10 });
@@ -66,13 +68,16 @@ describe('JoseAgentTokens (Tasuke agent access tokens, EdDSA)', () => {
     ['another issuer', { iss: 'https://accounts.example.test' }],
     ['no subject', { sub: undefined }],
     ['no expiry', { exp: undefined }],
+    ['no tenant (a token issued before ADR-0030 named one)', { tid: undefined }],
+    ['a tenant that is not an id', { tid: 'default' }],
+    ['a tenant that is not text', { tid: 42 }],
   ])('rejects %s even when signed with the Tasuke key', async (_, overrides) => {
     expect(await reasonOf(await forged({ ...good(), ...overrides }))).toBe('INVALID_CLAIMS');
   });
 
   it('rejects tokens signed by another key, a different kid, other algorithms and none', async () => {
     const other = new JoseAgentTokens(pemOf(), KEY_ID, clock, new FakeIdGenerator());
-    expect(await reasonOf((await other.issue(AGENT_ID)).accessToken)).toBe('BAD_SIGNATURE');
+    expect(await reasonOf((await other.issue(AGENT_ID, OTHER_TENANT_ID)).accessToken)).toBe('BAD_SIGNATURE');
     expect(await reasonOf(await forged(good(), 'EdDSA', 'rotated-away'))).toBe('UNKNOWN_KEY');
     const es256 = await new SignJWT(good()).setProtectedHeader({ alg: 'ES256', kid: KEY_ID }).sign((await generateKeyPair('ES256')).privateKey);
     expect(await reasonOf(es256)).toBe('ALGORITHM_NOT_ALLOWED');

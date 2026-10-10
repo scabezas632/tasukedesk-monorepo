@@ -225,26 +225,26 @@ describe('cross-tenant isolation of every /v1 route (ADR-0030)', () => {
   });
 
   /**
-   * A credential of B is valid everywhere (same signing key, same identity provider, same key sets) and A's app still refuses it: the agent, the API key and the customer it
-   * names do not exist in A. Each is the 401 of its guard, and nothing of either tenant is written.
+   * A credential of B is valid everywhere (same signing key, same identity provider, same key sets) and the global directory resolves it to B whichever app serves it
+   * (ADR-0030 §3): it is B acting as B. Through A's app, on A's ids, it reads nothing of A and writes nothing of A; what it writes is B's own.
    */
-  describe('a credential of tenant B, presented to tenant A', () => {
-    it.each<[string, (b: Tenant) => Promise<Headers>, Method, string, object | undefined]>([
-      ['the agent token of B\'s platform admin', (b) => world.tokenOf('b', b.bossId), 'GET', '/v1/me', undefined],
-      ['the agent token of B\'s platform admin, on a ticket of B', (b) => world.tokenOf('b', b.bossId), 'GET', '/v1/tickets/{ticket}', undefined],
-      ['the API key of B', (b) => Promise.resolve(b.service), 'POST', '/v1/tickets', { body: 'From B', requester: { email: 'b@customer.example.com' } }],
-      ['the token of B\'s customer with B\'s product key', (b) => b.customer(), 'GET', '/v1/me/tickets', undefined],
-      ['the token of B\'s customer with B\'s product key, opening a ticket', (b) => b.customer(), 'POST', '/v1/tickets', { body: 'From B' }],
-    ])('%s is refused with a 401', async (_, credential, method, path, body) => {
+  describe('a credential of tenant B, presented through the app of tenant A', () => {
+    it.each<[string, (b: Tenant) => Promise<Headers>, Method, (a: Tenant) => string, object | undefined, number]>([
+      ['the agent token of B\'s platform admin, on /v1/me', (b) => world.tokenOf('b', b.bossId), 'GET', () => '/v1/me', undefined, 200],
+      ['the agent token of B\'s platform admin, on a ticket of A', (b) => world.tokenOf('b', b.bossId), 'GET', (a) => `/v1/tickets/${a.ticketId}`, undefined, 404],
+      ['the API key of B, opening a ticket', (b) => Promise.resolve(b.service), 'POST', () => '/v1/tickets', { body: 'From B', requester: { email: 'b@customer.example.com' } }, 201],
+      ['the token of B\'s customer with B\'s product key, on their tickets', (b) => b.customer(), 'GET', () => '/v1/me/tickets', undefined, 200],
+      ['the token of B\'s customer with B\'s product key, on a ticket of A', (b) => b.customer(), 'GET', (a) => `/v1/tickets/${a.ticketId}`, undefined, 404],
+    ])('%s is resolved to B: nothing of A is read or written', async (_, credential, method, path, body, status) => {
       const { a, b } = world;
-      const [beforeA, beforeB] = [await world.snapshotOf(a.tenantId), await world.snapshotOf(b.tenantId)];
+      const beforeA = await world.snapshotOf(a.tenantId);
       const verb = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'delete' } as const;
-      let req = a.http[verb[method]](path.replace('{ticket}', b.ticketId)).set(await credential(b));
+      let req = a.http[verb[method]](path(a)).set(await credential(b));
       if (body !== undefined) req = req.send(body);
       const res = await req;
-      expect(res.status).toBe(401);
-      expect(b.secrets.filter((secret) => !path.includes(secret) && JSON.stringify(res.body).includes(secret) && secret !== b.ticketId)).toEqual([]);
-      expect([await world.snapshotOf(a.tenantId), await world.snapshotOf(b.tenantId)]).toEqual([beforeA, beforeB]);
+      expect(res.status).toBe(status);
+      expect(a.secrets.filter((secret) => !path(a).includes(secret) && JSON.stringify(res.body).includes(secret))).toEqual([]);
+      expect(await world.snapshotOf(a.tenantId)).toEqual(beforeA);
     });
   });
 });

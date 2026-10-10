@@ -1,4 +1,5 @@
 import type { Result } from '../../../shared/kernel/result.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 
 /** Who a token of an agent identity provider says the caller is. Verified, but not yet linked to an `Agent`. */
@@ -29,12 +30,21 @@ export interface IssuedAgentToken {
   readonly expiresIn: number;
 }
 
-/** Issues the Tasuke agent access token. It identifies the agent only: roles are loaded per request (rule 9). */
+/**
+ * Issues the Tasuke agent access token. It identifies the agent and the tenant it was let in (`tid`, Q5 of ADR-0030) only: roles are loaded per request
+ * (rule 9), and the tenant is checked against the agent the guard loads, so it grants nothing by itself.
+ */
 export interface AgentTokenIssuer {
-  issue(agentId: string): Promise<IssuedAgentToken>;
+  issue(agentId: string, tenantId: TenantId): Promise<IssuedAgentToken>;
 }
 
-/** Verifies a Tasuke agent access token and answers the agent id it was issued for. */
+/** Who a verified Tasuke agent access token was issued for. */
+export interface VerifiedAgentToken {
+  readonly agentId: string;
+  readonly tenantId: TenantId;
+}
+
+/** Verifies a Tasuke agent access token and answers the agent and the tenant it was issued for. */
 export interface AgentTokenVerifier {
-  verify(token: string): Promise<Result<string, AuthenticationFailedError>>;
+  verify(token: string): Promise<Result<VerifiedAgentToken, AuthenticationFailedError>>;
 }

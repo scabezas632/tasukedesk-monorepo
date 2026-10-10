@@ -11,7 +11,10 @@ import { Team } from '../../domain/team.js';
 import { CustomerIdentityDirectory } from '../customer-identity.directory.js';
 import { ProductExistenceDirectory } from '../product-existence.directory.js';
 import { TeamMembershipDirectory } from '../team-membership.directory.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
@@ -76,7 +79,8 @@ describe('what the products context offers the rest of the system', () => {
   // The widget names its product with `product-key`. Widget keys belong to the intake sources of a later slice; until then the
   // key IS the id of the product (an id is not a secret: it opens nothing without a token signed by that product's keys).
   describe('CustomerIdentityDirectory (contacts verifies a customer token with it)', () => {
-    const requestTenant = { stamp: () => TEST_TENANT_ID };
+    /** The directory knows every product (in the test tenant); the tests of an unknown key replace it. */
+    const requestTenant = { ofProduct: (): Promise<Option<TenantId>> => Promise.resolve(Some(TEST_TENANT_ID)) };
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.example.com'] };
 
     it('answers the product and how it verifies its customers, for the key of a configured product', async () => {
@@ -84,13 +88,13 @@ describe('what the products context offers the rest of the system', () => {
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
       const found = (await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(product.id)).unwrap();
-      expect(found).toEqual({ productId: product.id, config: { productId: product.id, ...identity } });
+      expect(found).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: { productId: product.id, ...identity } });
     });
 
     it('answers the product with no configuration for one that never configured its customer identity: no token can be valid for it', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(await products.save(product));
-      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(product.id)).unwrap()).toEqual({ productId: product.id, config: null });
+      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(product.id)).unwrap()).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: null });
     });
 
     it('finds the product whatever the letter case of its key, and answers the canonical id', async () => {
@@ -118,9 +122,9 @@ describe('what the products context offers the rest of the system', () => {
       expect(await directory.isOriginAllowedByAnyProduct('null')).toBe(false);
     });
 
-    // ADR-0030 §3: a customer request is resolved to its tenant from its product key, before any store is asked; the CORS middleware asks
-    // this before any guard ran. Single mode stamps the default tenant; the global directory takes over in hosted mode.
-    it('stamps the tenant of the request before it reads the product of a key', async () => {
+    // ADR-0030 §3: a customer request is resolved to its tenant from its product key, through the global directory, before any store is asked; the
+    // CORS middleware asks this before any guard ran, and the guard puts the tenant it answers on the actor.
+    it('resolves the tenant of the key through the directory before it reads the product, and answers it', async () => {
       const calls: string[] = [];
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(await products.save(product));
@@ -129,9 +133,18 @@ describe('what the products context offers the rest of the system', () => {
         calls.push('read');
         return read(id);
       };
-      const directory = new CustomerIdentityDirectory(products, new InMemoryProductReader(products), { stamp: () => (calls.push('stamp'), TEST_TENANT_ID) });
-      expect((await directory.findByProductKey(product.id)).isSome()).toBe(true);
-      expect(calls).toEqual(['stamp', 'read']);
+      const resolver = { ofProduct: (key: string): Promise<Option<TenantId>> => (calls.push(`resolve ${key}`), Promise.resolve(Some(OTHER_TENANT_ID))) };
+      const found = await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), resolver).findByProductKey(product.id.toUpperCase());
+      expect(found.unwrap().tenantId).toBe(OTHER_TENANT_ID);
+      expect(calls).toEqual([`resolve ${product.id}`, 'read']); // the canonical id, and the directory first
+    });
+
+    it('answers None, without asking the store, for a key the directory does not know', async () => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
+      expectOk(await products.save(product));
+      products.findById = () => Promise.reject(new Error('the store must not be asked'));
+      const unknown = { ofProduct: (): Promise<Option<TenantId>> => Promise.resolve(None) };
+      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), unknown).findByProductKey(product.id)).isNone()).toBe(true);
     });
 
     it('answers None for a product that does not exist and, without asking the store, for a key that is not an id', async () => {

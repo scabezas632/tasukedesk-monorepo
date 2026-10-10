@@ -49,7 +49,7 @@ export const LETTERED_STATUS = '00000000-0000-7000-8000-00000000ab06';
 export async function storeAgent(app: TestApp, id: string, options: { readonly tenantAdmin?: boolean } = {}): Promise<Record<string, string>> {
   const agent = Agent.fromSnapshot({ id, version: 0, displayName: 'Lettered Agent', email: null, active: true, tenantAdmin: options.tenantAdmin ?? false, identities: [], memberships: [] });
   expectOk(await app.get<AgentRepository>(AGENT_REPOSITORY).save(agent));
-  return { Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(id)).accessToken}` };
+  return { Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(id, TEST_TENANT_ID)).accessToken}` };
 }
 
 /** Stores a key of a product under that id (through the real repository). Its secret is nobody's: it only has to exist, to be listed and revoked. */

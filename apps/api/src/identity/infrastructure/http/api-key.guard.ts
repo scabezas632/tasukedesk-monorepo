@@ -2,12 +2,14 @@ import { createParamDecorator, Inject, Injectable, Logger, SetMetadata } from '@
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
-import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
-import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
+import { TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
+import type { TenantResolver } from '../../../shared/infrastructure/tenancy/tenant-resolver.js';
 import type { Scope } from '../../../shared/kernel/actor-ref.js';
 import { AuthenticateApiKey } from '../../application/authenticate-api-key.js';
 import type { ServiceActorRef } from '../../application/authenticate-api-key.js';
 import { requireScopes } from '../../application/require-scopes.js';
+import type { ApiKeySecrets } from '../../application/ports/api-key-secrets.js';
+import { API_KEY_SECRETS } from '../../api-key.tokens.js';
 import { AuthenticationFailedError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
 import { API_KEY_HEADER } from './api-key.header.js';
@@ -28,7 +30,8 @@ interface ServiceRequest {
  * Authenticates a service API key (golden rules 3 and 10): the key goes in `X-API-Key` only (never `Authorization`, so
  * an agent or customer token can never be mistaken for it, nor the other way round), and a request that carries an
  * `Origin` header is refused even with a valid key, because browsers send it and a key in a browser is a leaked key.
- * It authenticates and enforces `@RequireScopes`; what the service may do with a resource stays in the use cases.
+ * It authenticates and enforces `@RequireScopes`; what the service may do with a resource stays in the use cases. The tenant is the key's, from the
+ * global directory (ADR-0030 §3).
  *
  * Every authentication failure is the same 401 problem; the reason goes to the log as a constant code. Neither the
  * key, its hash nor the header is ever logged.
@@ -40,7 +43,8 @@ export class ApiKeyGuard implements CanActivate {
   constructor(
     @Inject(AuthenticateApiKey) private readonly authenticate: AuthenticateApiKey,
     @Inject(Reflector) private readonly reflector: Reflector,
-    @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'ofApiKey'>,
+    @Inject(API_KEY_SECRETS) private readonly secrets: Pick<ApiKeySecrets, 'parse'>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -49,7 +53,13 @@ export class ApiKeyGuard implements CanActivate {
     const presented = request.headers[API_KEY_HEADER.toLowerCase()];
     if (presented === undefined) return this.reject('MISSING_CREDENTIALS'); // a repeated header arrives merged ("a, b"): not shaped like a key, so MALFORMED_TOKEN below
 
-    const authenticated = await this.authenticate.execute(presented, this.tenant.stamp()); // ADR-0030: the tenant of the request, on the context and on the actor
+    // ADR-0030 §3: the global directory knows the tenant of a key by the hash of its secret; it is stamped before the key is looked up in it. A value
+    // that is not shaped like a key is never looked up, and a key the directory does not know is the same 401 as any other.
+    const parsed = this.secrets.parse(presented);
+    if (parsed === undefined) return this.reject('MALFORMED_TOKEN');
+    const tenant = await this.tenants.ofApiKey(parsed.secretHash);
+    if (tenant.isNone()) return this.reject('UNKNOWN_KEY');
+    const authenticated = await this.authenticate.execute(presented, tenant.unwrap());
     if (authenticated.isErr()) return this.reject(authenticated.unwrapErr().reason);
     const actor = authenticated.unwrap();
     request[SERVICE_ACTOR_KEY] = actor;

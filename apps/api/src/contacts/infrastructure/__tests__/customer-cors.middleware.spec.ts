@@ -4,10 +4,12 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
 import { OriginNotAllowedError } from '../../domain/customer-authentication.errors.js';
 import { CustomerCorsMiddleware, RESOLVED_CUSTOMER_PRODUCT } from '../http/customer-cors.middleware.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ALLOWED = 'https://app.acme.example.com';
 const identity: ProductCustomerIdentity = {
+  tenantId: TEST_TENANT_ID,
   productId: PRODUCT,
   config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [ALLOWED] },
 };

@@ -1,4 +1,5 @@
 import { agentCreatedSchema } from '@tasuke/contracts';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
@@ -39,7 +40,7 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
 
   const register = (who: Headers, body: unknown) => w.as(w.http.post('/v1/agents'), who).send(body as object);
   const link = (who: Headers, id: string, body: unknown) => w.as(w.http.post(`/v1/agents/${id}/identities`), who).send(body as object);
-  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}` });
+  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   const storedAgent = (id: string) => w.connection.collection('agents').findOne({ _id: toBinary(id) });
   const productAdmin = async (): Promise<Headers> => {
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Product Admin' }));

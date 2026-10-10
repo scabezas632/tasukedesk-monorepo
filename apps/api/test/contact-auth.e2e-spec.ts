@@ -215,7 +215,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
 
     it('for an agent access token that Tasuke itself issued (golden rule 10: the two are never interchangeable)', async () => {
       const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace' }));
-      const { accessToken } = await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId);
+      const { accessToken } = await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID);
       await expectGeneric(whoAmI(accessToken));
       const forged = await new SignJWT({ iss: 'tasuke', aud: 'tasuke-contact', sub: agentId, email: SECRET_EMAIL, name: SECRET_NAME, iat: now(), exp: now() + 60 })
         .setProtectedHeader({ alg: 'EdDSA', kid: 'tasuke-agent-test' })
