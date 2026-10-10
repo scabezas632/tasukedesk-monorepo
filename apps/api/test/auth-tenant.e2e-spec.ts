@@ -208,19 +208,19 @@ describe('the tenant of the guardless auth routes: /v1/auth (ADR-0030)', () => {
 
     it('answers the generic 401 in an organization without an enabled provider (ADR-0046 §14)', async () => {
       const repository = w.app.get<AgentIdentityProviderRepository>(AGENT_IDENTITY_PROVIDER_REPOSITORY);
-      const disable = async (enabled: boolean): Promise<void> =>
+      const setProviderEnabled = async (enabled: boolean): Promise<void> =>
         w.app.get<TenantContext>(TENANT_CONTEXT).run(OTHER_TENANT_ID, async () => {
           const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { ...admin, tenantId: OTHER_TENANT_ID } });
           const provider = (await repository.findBySlug('google')).unwrap();
           expectOk(enabled ? provider.enable(ctx) : provider.disable(ctx));
           expectOk(await repository.save(provider));
         });
-      await disable(false);
+      await setProviderEnabled(false);
       try {
         await problemOf('/v1/auth/exchange', { subjectToken: await w.externalToken(), tenant: 'tenant-other' });
         expect(w.lines).toContain('token_exchange_failed reason=UNKNOWN_ISSUER');
       } finally {
-        await disable(true);
+        await setProviderEnabled(true);
       }
     });
   });

@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 /**
- * Body of `POST /v1/auth/exchange` (ADR-0016): a token of a configured agent identity provider. The size cap is a
- * cheap guard before any parsing; real tokens are far smaller.
- */
-/**
  * The slug of the organization a sign-in is for (ADR-0046 §8), until the panel's subdomain names it. Optional: without it, single mode signs in to its default
  * organization. A slug no organization has gets the same 401 as any failed sign-in, so nobody can learn which organizations exist.
  */
 const tenantSlug = z.string().min(1).max(63);
 
+/**
+ * Body of `POST /v1/auth/exchange` (ADR-0016): a token of an agent identity provider of the organization, which the body may name (`tenant`). The size cap is a
+ * cheap guard before any parsing; real tokens are far smaller.
+ */
 export const exchangeTokenRequestSchema = z
   .object({ subjectToken: z.string().min(1).max(8192), tenant: tenantSlug.optional() })
   .meta({ id: 'ExchangeTokenRequest' });
