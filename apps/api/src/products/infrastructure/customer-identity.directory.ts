@@ -3,7 +3,7 @@ import type { TenantResolver } from '../../shared/infrastructure/tenancy/tenant-
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { ProductReader } from '../application/ports/product.reader.js';
+import type { OriginDirectory } from '../../shared/infrastructure/directory/global-directory.js';
 import { parseOrigin } from '../domain/customer-identity.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 
@@ -21,14 +21,15 @@ import type { ProductRepository } from '../domain/product.repository.js';
 export class CustomerIdentityDirectory implements CustomerIdentityLookup {
   constructor(
     private readonly products: ProductRepository,
-    private readonly reader: Pick<ProductReader, 'anyActiveProductAllows'>,
+    /** ADR-0044, ADR-0030 §3: the preflight names no product nor tenant; the global directory answers it for every active product, a yes or a no. */
+    private readonly origins: OriginDirectory,
     /** ADR-0030 §3: the tenant of a product key comes from the global directory, stamped before the product is read. */
     private readonly tenants: Pick<TenantResolver, 'ofProduct'>,
   ) {}
 
   async isOriginAllowedByAnyProduct(origin: string): Promise<boolean> {
     const normalized = parseOrigin(origin); // the form a product keeps; `null`, a wildcard or a page with a path never matches anything
-    return normalized === undefined ? false : this.reader.anyActiveProductAllows(normalized);
+    return normalized === undefined ? false : this.origins.anyActiveProductAllows(normalized);
   }
 
   async findByProductKey(productKey: string): Promise<Option<ProductCustomerIdentity>> {

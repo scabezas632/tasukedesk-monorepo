@@ -164,15 +164,6 @@ export class TenantScopedCollection<TDoc extends object> {
     await this.model.create(docs.map((doc) => ({ ...doc, [TENANT_FIELD]: toBinary(tenantId) })) as never);
   }
 
-  /**
-   * The ONE question across tenants, asked by name: does any document match? Only for what is asked before any tenant is known (the preflight of a
-   * browser, ADR-0044); the global directory answers it once it exists. It returns a yes or a no, never a document.
-   */
-  async existsInAnyTenant(filter: Clause): Promise<boolean> {
-    refuseTenant('filter', filter);
-    return (await this.model.exists(filter as never).exec()) !== null;
-  }
-
   private scoped(filter: Clause, tenantId: TenantId): Clause {
     refuseTenant('filter', filter);
     return { ...filter, [TENANT_FIELD]: toBinary(tenantId) };

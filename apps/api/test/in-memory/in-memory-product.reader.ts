@@ -15,11 +15,7 @@ const rowOf = (s: ProductSnapshot): ProductRow => ({
 
 /** Same contract as the Mongo reader, over the rows of an in-memory repository. */
 export class InMemoryProductReader implements ProductReader {
-  constructor(private readonly source: { snapshots(): ProductSnapshot[]; snapshotsInAnyTenant(): ProductSnapshot[] }) {}
-
-  anyActiveProductAllows(origin: string): Promise<boolean> {
-    return Promise.resolve(this.source.snapshotsInAnyTenant().some((s) => s.active && s.customerIdentity !== null && s.customerIdentity.allowedOrigins.includes(origin)));
-  }
+  constructor(private readonly source: { snapshots(): ProductSnapshot[] }) {}
 
   page(criteria: ProductListCriteria): Promise<readonly ProductRow[]> {
     const wanted = criteria.productIds?.map(canonicalUuid);

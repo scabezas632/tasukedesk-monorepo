@@ -110,7 +110,11 @@ rechazando datos válidos, y los documentos sin `tenantId` (agentes, productos, 
 viejos, con clave solo por prefijo, se ignoran: la numeración de cada organización vuelve a empezar en 1 y chocaría con los tickets ya guardados. La marca
 del administrador de la organización se guarda en el campo `tenantAdmin` de cada agente (antes `platformAdmin`): una base anterior se queda sin
 administradores y la siembra (`BOOTSTRAP_ADMIN_*`) no puede reponer uno mientras la identidad siga vinculada al agente viejo, así que también hay que
-borrarla. No hay entornos desplegados, así que no hace falta migrar datos.
+borrarla. Desde el directorio global (ADR-0030 §3) hay además una segunda base, con el nombre de la principal más `_directory` (por ejemplo
+`tasuke_directory`): guarda las organizaciones, a qué organización pertenece cada producto, emisor, clave de API e identidad de agente, las sesiones del
+panel y los tokens de proveedor ya usados. Los datos creados antes de ella no tienen entrada en el directorio y los guards los rechazan (401), y los
+tokens de acceso emitidos antes no llevan `tid`: hay que borrar las dos bases (`docker compose down -v` borra ambas) y volver a sembrar. No hay entornos
+desplegados, así que no hace falta migrar datos.
 
 Prueba de navegador (Playwright, un flujo completo: proveedor de desarrollo, panel, nombre del agente, cierre de sesión): una vez por máquina,
 `corepack pnpm --filter admin exec playwright install chromium`; después `corepack pnpm turbo run test:e2e --filter=admin`. La prueba levanta su propio MongoDB efímero, la API, el

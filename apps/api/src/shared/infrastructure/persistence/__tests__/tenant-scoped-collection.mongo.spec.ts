@@ -152,9 +152,4 @@ describe('TenantScopedCollection', () => {
     await expect(inA(() => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000c2'), name: 'x', count: 0, tenantId: tenant } as never]))).rejects.toThrow(TenantIsolationError);
     expect(await model.countDocuments({ tenantId: tenant })).toBe(1);
   });
-
-  it('answers a question across tenants only when asked by name (the preflight of a browser, before any tenant is known)', async () => {
-    expect(await things.existsInAnyTenant({ name: 'two' })).toBe(true);
-    expect(await things.existsInAnyTenant({ name: 'three' })).toBe(false);
-  });
 });

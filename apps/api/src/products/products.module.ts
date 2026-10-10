@@ -34,7 +34,6 @@ import type { TeamTicketOwnershipReader } from './application/ports/team-ticket-
 import { RemoveAgentFromProductTeams } from './application/remove-agent-from-product-teams.js';
 import { RemoveTeamMember } from './application/remove-team-member.js';
 import { TeamAdministrationPolicy } from './application/team-administration.policy.js';
-import type { ProductReader } from './application/ports/product.reader.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
@@ -59,7 +58,6 @@ import {
   CUSTOMER_IDENTITY_DIRECTORY,
   PRODUCT_EXISTENCE_DIRECTORY,
   PRODUCT_MODEL,
-  PRODUCT_READER,
   PRODUCT_REPOSITORY,
   STATUS_CATALOG_REPOSITORY,
   TEAM_MEMBERSHIP_DIRECTORY,
@@ -137,8 +135,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: CUSTOMER_IDENTITY_DIRECTORY,
-      useFactory: (products: ProductRepository, reader: ProductReader, tenants: TenantResolver) => new CustomerIdentityDirectory(products, reader, tenants),
-      inject: [PRODUCT_REPOSITORY, PRODUCT_READER, TENANT_RESOLVER],
+      useFactory: (products: ProductRepository, directory: GlobalDirectory, tenants: TenantResolver) => new CustomerIdentityDirectory(products, directory, tenants),
+      inject: [PRODUCT_REPOSITORY, GLOBAL_DIRECTORY, TENANT_RESOLVER],
     },
     { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },

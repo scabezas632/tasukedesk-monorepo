@@ -45,6 +45,4 @@ export interface ProductReader {
   page(criteria: ProductListCriteria): Promise<readonly ProductRow[]>;
   /** `None` for a product that does not exist and for a value that is not an id (the use case asks with the canonical id, but a reader must not throw on text). */
   findById(id: string): Promise<Option<ProductRow>>;
-  /** ADR-0044: whether an ACTIVE product allows this exact (normalized) origin. The preflight of a browser cannot name the product, so it asks about all of them. */
-  anyActiveProductAllows(origin: string): Promise<boolean>;
 }

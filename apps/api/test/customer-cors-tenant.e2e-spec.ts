@@ -57,10 +57,10 @@ describe('customer CORS and authentication across tenants (F4)', () => {
   });
 
   /**
-   * The one read across tenants left until the global directory (S5): a preflight names no product, so it asks whether ANY active product allows the origin. It answers a
-   * yes or a no in CORS headers, never a product, and the real request that follows is refused above.
+   * A preflight names no product, so the global directory answers whether ANY active product allows the origin (ADR-0044, ADR-0030 §3): a yes or a no in CORS headers,
+   * never a product, and no tenant-scoped collection is read across tenants. The real request that follows is checked against its own product, above.
    */
-  it('a preflight through A from an origin only B allows is answered yes or no only (cross-tenant until S5), with nothing of B', async () => {
+  it('a preflight through A from an origin only B allows is answered by the directory, yes or no only, with nothing of B', async () => {
     const { a, b } = world;
     const res = await a.http.options('/v1/me/tickets').set('Origin', originOf(b)).set('Access-Control-Request-Method', 'GET').expect(204);
     expect(res.headers['access-control-allow-origin']).toBe(originOf(b));

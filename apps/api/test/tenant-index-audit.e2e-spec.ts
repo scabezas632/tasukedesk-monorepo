@@ -31,11 +31,6 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its admin set; its string _id embeds the tenant (lockTenantAdminSet).' },
   // Not tenant-scoped by design: what one process runs for the whole installation. What the guards ask before any tenant is known (the tenants, the
   // keys of each, the panel sessions and the used provider tokens) lives in the directory database (ADR-0030 §3), outside this audit.
-  {
-    collection: 'products',
-    key: '{"customerIdentity.allowedOrigins":1,"active":1}',
-    reason: 'A browser preflight cannot name a product nor a tenant (ADR-0044): existsInAnyTenant answers yes/no until the directory does.',
-  },
   // The relay's queue: the dispatcher claims across tenants and runs each event inside the tenant of its row (S1). No request reads it.
   { collection: 'outbox', key: ID_KEY, reason: 'Event ids are unique in the whole installation; the outbox is read by the dispatcher only, never by a request.' },
   { collection: 'outbox', key: '{"status":1,"nextAttemptAt":1}', reason: 'The claim of pending events: one dispatcher (relay) serves every tenant and runs each event in its own tenant.' },

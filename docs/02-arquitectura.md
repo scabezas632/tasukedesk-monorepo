@@ -137,7 +137,7 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   defecto, de id fijo y oculto en la interfaz; la configuración actual sigue sirviendo sin cambios. Un valor desconocido
   impide arrancar.
 - **Contexto `tenancy`.** El agregado `Tenant` (id, `slug`, estado `ACTIVE`/`SUSPENDED` y ubicación, hoy siempre las
-  colecciones compartidas) vive en la colección `tenants`, que no pertenece a ningún tenant. El `slug` es una etiqueta DNS
+  colecciones compartidas) vive en la colección `tenants` de la base del directorio global, que no pertenece a ningún tenant. El `slug` es una etiqueta DNS
   en minúsculas, única (índice único) y fuera de la lista de subdominios reservados (ADR-0030 §7). Al arrancar, un seeder
   crea el tenant por defecto si no existe; el seeder del primer administrador lo espera antes de crear al administrador,
   así un administrador nunca existe sin su organización.
@@ -158,10 +158,11 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   llama nunca nombra el tenant en un filtro, una actualización, una proyección ni un documento: lo decide el contexto. Las
   firmas de los casos de uso y de los puertos no cambian.
 - **Colecciones ya separadas.** Hoy pasan por ese punto `agents` (y el centinela de administradores, uno por
-  organización), `api_keys`, `agent_sessions`, `products`, `teams`, `status_catalogs`, `workflows` y `topic_trees`. Todo
-  documento guarda su `tenantId` y todo índice empieza por él, así que los índices únicos lo son por organización: el
-  prefijo del producto, la identidad del agente (proveedor y sujeto, decisión Q1), el prefijo de la clave de API, el hash
-  del refresh token, el equipo de nivel 1 de un producto y el número de versión del flujo. Un administrador que pide «todos»
+  organización), `api_keys`, `agent_sessions` (en la base del directorio), `products`, `teams`, `status_catalogs`,
+  `workflows` y `topic_trees`. Todo documento guarda su `tenantId` y, en la base de las organizaciones, todo índice
+  empieza por él, así que los índices únicos lo son por organización: el prefijo del producto, la identidad del agente
+  (proveedor y sujeto, decisión Q1), el prefijo de la clave de API, el equipo de nivel 1 de un producto y el número de
+  versión del flujo. El hash del refresh token es único en toda la instalación (ver el directorio global). Un administrador que pide «todos»
   los agentes, productos o claves ve todos los de su organización, y el último administrador activo se cuenta por
   organización.
 - **Clientes y tickets por organización.** También pasan por ese punto `contacts`, `companies`, `tickets`, `messages` y
@@ -177,34 +178,50 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   con otra que use el mismo prefijo. El incremento se hace fuera de la transacción de la unidad de trabajo, así que un
   ticket que se revierte deja un salto (ADR-0018).
 - **Excepciones con motivo.** El índice `_id` es global (los ids son únicos en toda la instalación; en `counters` la
-  clave ya empieza por la organización) y el índice TTL de las
-  sesiones tiene un solo campo, como exige MongoDB. Dos preguntas se responden entre organizaciones a propósito hasta que
-  exista el directorio global: el emisor del token del cliente es único en toda la instalación (ADR-0030 §6), y la
-  verificación previa (preflight) del navegador pregunta si algún producto activo permite un origen antes de conocer la
-  organización (solo un sí o un no, nunca un documento). Una petición de cliente se resuelve a su organización desde su
-  `product-key`: el directorio de identidad del cliente estampa el tenant de la petición antes de leer el producto, porque
-  el middleware de CORS lo consulta antes que cualquier guard.
+  clave ya empieza por la organización). Ninguna colección de una organización responde ya preguntas entre
+  organizaciones: lo que se pregunta antes de conocer la organización lo responde el directorio global.
+- **Directorio global (ADR-0030 §3).** Una base chica propia en el mismo cluster y en el mismo cliente (`useDb`), con el
+  nombre de la base principal más `_directory` (por ejemplo `tasuke` → `tasuke_directory`), así que la configuración
+  actual no cambia. Guarda a qué organización pertenece cada clave única en la instalación: las organizaciones
+  (`tenants`), los productos (con si están activos y los orígenes del widget), el emisor del token del cliente (único en
+  toda la instalación, ADR-0030 §6), el hash del secreto de cada clave de API y las identidades de cada agente por
+  organización (decisión Q1). También viven allí las sesiones del panel (`agent_sessions`, a través del punto de paso) y
+  los tokens de proveedor ya usados (`agent_used_tokens`, rechazados en toda la instalación). Cada entrada se escribe en la
+  misma unidad de trabajo que su agregado (una transacción que abarca las dos bases), con la organización del
+  `TenantContext`, nunca la de un argumento: si el agregado se revierte, la entrada también, y una entrada de otra
+  organización nunca se toma.
+- **Resolución de la organización de cada petición.** Los guards la obtienen del directorio a partir de lo que trae la
+  petición y la estampan antes de leer cualquier dato de una organización: el `product-key` del cliente (el middleware de
+  CORS y el guard comparten esa lectura), el hash del secreto de la clave de API y, para el agente, el tenant que nombra su
+  token de acceso. Ese token lleva el claim `tid` con la organización en la que se emitió (decisión Q5): el directorio
+  debe conocerla y el agente se carga en ella, así que un token cuyo `tid` no es la organización del agente se rechaza.
+  `tid` no es un rol: los roles siguen saliendo de Tasuke (regla de oro 9). Un refresco o un cierre de sesión toma la
+  organización de la sesión que tiene ese refresh token. Una clave que el directorio no conoce recibe la misma falla
+  genérica de siempre (401), así que nadie distingue organizaciones preguntando. La verificación previa (preflight) del
+  navegador no nombra producto ni organización: el directorio responde si algún producto activo permite el origen, solo
+  un sí o un no. `RequestTenant` (en modo `single`, el tenant por defecto) queda solo para las rutas de ingreso sin guard
+  (canje de token y apertura de sesión) y para un refresh token que ninguna sesión tiene.
 - **Compuertas de aislamiento en CI.** Cuatro pruebas impiden que el aislamiento se rompa sin que nadie lo note:
   - *Auditoría de índices* (`test/tenant-index-audit.e2e-spec.ts`): arranca la aplicación, lee los índices reales de cada
     colección y falla si alguno no empieza por `tenantId` y no está en la lista de excepciones. Cada excepción nombra su
-    colección, su clave y su motivo (los `_id`, los TTL, `counters`, el directorio `tenants`, el emisor del cliente, los
-    orígenes del preflight, el outbox, el inbox, los tokens usados y la auditoría, que aún no tiene lectura por HTTP). Una
+    colección, su clave y su motivo (los `_id`, los TTL, `counters`, el centinela de administradores, el outbox, el inbox y
+    la auditoría, que aún no tiene lectura por HTTP). La base del directorio no se audita: es global por diseño. Una
     excepción cuyo índice ya no existe también falla: la lista nunca sobrevive a sus motivos.
   - *Prueba de arquitectura* (`tenant-chokepoint.architecture.spec.ts`): recorre el código de `apps/api/src` y falla si un
     repositorio, lector o módulo guarda un modelo de Mongoose, una conexión o una colección del driver, abre una colección
     (`.collection`, `.models`, `useDb`) o entrega un modelo a algo que no sea `TenantScopedCollection`. Las excepciones son
     archivos con motivo: el propio punto de paso, el despachador y el escritor del outbox, el inbox, la conexión, el
-    directorio de tenants, los tokens usados y la auditoría.
-  - *Rutas entre organizaciones* (`test/cross-tenant-routes.e2e-spec.ts`): dos organizaciones en la misma base, cada una
-    servida por su propia aplicación cuyo `RequestTenant` estampa la suya (sin agregar un modo multiorganización en
-    producción). Una tabla con una fila por cada operación de `/v1`, tomada del documento OpenAPI de la aplicación (una ruta
+    directorio global, el repositorio de `tenants`, los tokens usados y la auditoría.
+  - *Rutas entre organizaciones* (`test/cross-tenant-routes.e2e-spec.ts`): dos organizaciones en la misma base y con el
+    mismo directorio, cada una con su propia aplicación; los guards de ambas resuelven cada credencial con el directorio y
+    solo las rutas de ingreso sin guard toman la organización de la aplicación (su `RequestTenant`). Una tabla con una fila por cada operación de `/v1`, tomada del documento OpenAPI de la aplicación (una ruta
     nueva sin fila hace fallar la prueba), intenta cada ruta desde A con los ids de B. El atacante es el administrador de A
     con el producto y el equipo de B falsificados en su membresía guardada. Cada intento debe recibir la respuesta
     documentada (404, o 422 cuando el id de B va en el cuerpo de un recurso de A), no mostrar ningún id ni nombre de B y
-    dejar intactos todos los documentos de B. Las credenciales de B (token de agente, clave de API, token de cliente)
-    reciben 401 en A, y un cliente de B desde un origen que B permite recibe 403 en A antes de que corra nada
-    (`test/customer-cors-tenant.e2e-spec.ts`): el producto que lee el middleware de CORS y reutiliza el guard es siempre de
-    la organización de la petición.
+    dejar intactos todos los documentos de B. Las credenciales de B (token de agente, clave de API, token de cliente,
+    refresh token) son de B en cualquier aplicación: no leen ni escriben nada de A, y lo que escriben es de B. Un cliente de
+    B desde un origen que solo A permite recibe 403 antes de que corra nada (`test/customer-cors-tenant.e2e-spec.ts`): el
+    producto que lee el middleware de CORS y reutiliza el guard es siempre de la organización de la petición.
   - *Membresías falsificadas* (`test/forged-membership.e2e-spec.ts`): un actor de A con el rol y los equipos de B
     falsificados en su `ActorRef` recibe «no existe» en cada caso de uso sobre recursos de B.
 - **El tenant antes que el producto.** Las políticas comparan solo productos y equipos: los agregados no guardan su

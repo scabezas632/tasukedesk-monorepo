@@ -89,21 +89,10 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
       expect(JSON.stringify(row)).not.toContain(Buffer.alloc(32, 3).toString('base64url'));
     });
 
-    // ADR-0044: the preflight of a browser cannot name the product, so it asks whether ANY active product allows the origin.
-    describe('anyActiveProductAllows (the preflight of the customer routes, ADR-0044)', () => {
-      it('says whether an active product allows the origin, and tells the administrator the list', async () => {
-        const allowing = await seed('Allowing', 'ALW', { issuer: 'https://login.allowing.example', jwksUri: 'https://keys.allowing.example/jwks.json', allowedOrigins: ['https://app.allowing.example'] });
-        expect(await world.reader.anyActiveProductAllows('https://app.allowing.example')).toBe(true);
-        expect(await world.reader.anyActiveProductAllows('https://other.example')).toBe(false);
-        expect((await world.reader.page({ productIds: [allowing], limit: 1 }))[0]?.customerIdentity?.allowedOrigins).toEqual(['https://app.allowing.example']);
-      });
-
-      it('does not count an inactive product', async () => {
-        const id = await seed('Off', 'OFF', { issuer: 'https://login.off.example', jwksUri: 'https://keys.off.example/jwks.json', allowedOrigins: ['https://app.off.example'] });
-        const stored = (await world.repository.findById(id)).unwrap();
-        expectOk(await world.repository.save(Product.fromSnapshot({ ...stored.toSnapshot(), active: false }))); // deactivation is not built yet: the stored state
-        expect(await world.reader.anyActiveProductAllows('https://app.off.example')).toBe(false);
-      });
+    // ADR-0044: the origins of the widget's pages. Whether ANY product allows one (the preflight) is the global directory's question (ADR-0030 §3), not a reader's.
+    it('tells the administrator the origins a product allows', async () => {
+      const allowing = await seed('Allowing', 'ALW', { issuer: 'https://login.allowing.example', jwksUri: 'https://keys.allowing.example/jwks.json', allowedOrigins: ['https://app.allowing.example'] });
+      expect((await world.reader.page({ productIds: [allowing], limit: 1 }))[0]?.customerIdentity?.allowedOrigins).toEqual(['https://app.allowing.example']);
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {
@@ -135,11 +124,6 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
         expect(await idsOf({ productIds: [here, there], limit: 10 })).toEqual([here]);
         expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ limit: 10 }))).toEqual([there]);
         expect((await world.reader.findById(there)).isNone()).toBe(true);
-      });
-
-      it('answers the preflight of a browser across tenants, before any tenant is known (until the global directory exists)', async () => {
-        await inTenant(OTHER_TENANT_ID, () => seed('There', 'THE', { issuer: 'https://login.there.example', jwksUri: 'https://keys.there.example/jwks.json', allowedOrigins: ['https://app.there.example'] }));
-        expect(await world.reader.anyActiveProductAllows('https://app.there.example')).toBe(true);
       });
     });
   });

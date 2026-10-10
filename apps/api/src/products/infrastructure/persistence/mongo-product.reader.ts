@@ -87,11 +87,6 @@ export class MongoProductReader implements ProductReader {
     return docs.map(rowOf);
   }
 
-  /** Asked by the preflight of a browser, before any tenant is known: across tenants, a yes or a no (ADR-0044; the global directory will answer it). */
-  async anyActiveProductAllows(origin: string): Promise<boolean> {
-    return this.products.existsInAnyTenant({ 'customerIdentity.allowedOrigins': origin, active: true });
-  }
-
   async findById(id: string): Promise<Option<ProductRow>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it

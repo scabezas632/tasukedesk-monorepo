@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -79,6 +78,9 @@ describe('what the products context offers the rest of the system', () => {
   // The widget names its product with `product-key`. Widget keys belong to the intake sources of a later slice; until then the
   // key IS the id of the product (an id is not a secret: it opens nothing without a token signed by that product's keys).
   describe('CustomerIdentityDirectory (contacts verifies a customer token with it)', () => {
+    /** The preflight's question to the global directory (ADR-0044): here, one origin is allowed; the adapter normalizes what it asks. */
+    const asked: string[] = [];
+    const origins = { anyActiveProductAllows: (origin: string): Promise<boolean> => (asked.push(origin), Promise.resolve(origin === 'https://app.acme.example.com')) };
     /** The directory knows every product (in the test tenant); the tests of an unknown key replace it. */
     const requestTenant = { ofProduct: (): Promise<Option<TenantId>> => Promise.resolve(Some(TEST_TENANT_ID)) };
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.example.com'] };
@@ -87,20 +89,20 @@ describe('what the products context offers the rest of the system', () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
-      const found = (await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(product.id)).unwrap();
+      const found = (await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(product.id)).unwrap();
       expect(found).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: { productId: product.id, ...identity } });
     });
 
     it('answers the product with no configuration for one that never configured its customer identity: no token can be valid for it', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(await products.save(product));
-      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(product.id)).unwrap()).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: null });
+      expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(product.id)).unwrap()).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: null });
     });
 
     it('finds the product whatever the letter case of its key, and answers the canonical id', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
       expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null })));
-      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
+      expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
     });
 
     // An inactive product takes no tickets (ADR-0020); its customers must not be authenticated either, or the guard
@@ -108,18 +110,20 @@ describe('what the products context offers the rest of the system', () => {
     it('answers None for an inactive product, whatever its configuration: it identifies no customer', async () => {
       const id = '00000000-0000-7000-8000-0000000000ac';
       expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: false, customerIdentity: { ...identity } })));
-      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant).findByProductKey(id)).isNone()).toBe(true);
+      expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(id)).isNone()).toBe(true);
     });
 
-    // ADR-0044: the preflight of the customer routes asks whether any active product allows the page's origin; what it is told is normalized first.
-    it('says whether an active product allows an origin, in any spelling of it, and never for something that is not an origin', async () => {
+    // ADR-0044: the preflight of the customer routes asks the global directory whether any active product allows the page's origin, normalized first.
+    it('asks the directory whether an active product allows an origin, in its normalized form, and never for something that is not an origin', async () => {
+      asked.length = 0;
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
-      const directory = new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant);
+      const directory = new CustomerIdentityDirectory(products, origins, requestTenant);
       expect(await directory.isOriginAllowedByAnyProduct('https://APP.acme.example.com')).toBe(true);
       expect(await directory.isOriginAllowedByAnyProduct('https://other.example.com')).toBe(false);
       expect(await directory.isOriginAllowedByAnyProduct('null')).toBe(false);
+      expect(asked).toEqual(['https://app.acme.example.com', 'https://other.example.com']);
     });
 
     // ADR-0030 §3: a customer request is resolved to its tenant from its product key, through the global directory, before any store is asked; the
@@ -134,7 +138,7 @@ describe('what the products context offers the rest of the system', () => {
         return read(id);
       };
       const resolver = { ofProduct: (key: string): Promise<Option<TenantId>> => (calls.push(`resolve ${key}`), Promise.resolve(Some(OTHER_TENANT_ID))) };
-      const found = await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), resolver).findByProductKey(product.id.toUpperCase());
+      const found = await new CustomerIdentityDirectory(products, origins, resolver).findByProductKey(product.id.toUpperCase());
       expect(found.unwrap().tenantId).toBe(OTHER_TENANT_ID);
       expect(calls).toEqual([`resolve ${product.id}`, 'read']); // the canonical id, and the directory first
     });
@@ -144,11 +148,11 @@ describe('what the products context offers the rest of the system', () => {
       expectOk(await products.save(product));
       products.findById = () => Promise.reject(new Error('the store must not be asked'));
       const unknown = { ofProduct: (): Promise<Option<TenantId>> => Promise.resolve(None) };
-      expect((await new CustomerIdentityDirectory(products, new InMemoryProductReader(products), unknown).findByProductKey(product.id)).isNone()).toBe(true);
+      expect((await new CustomerIdentityDirectory(products, origins, unknown).findByProductKey(product.id)).isNone()).toBe(true);
     });
 
     it('answers None for a product that does not exist and, without asking the store, for a key that is not an id', async () => {
-      const directory = new CustomerIdentityDirectory(products, new InMemoryProductReader(products), requestTenant);
+      const directory = new CustomerIdentityDirectory(products, origins, requestTenant);
       expect((await directory.findByProductKey('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
       products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect((await directory.findByProductKey('not-a-uuid')).isNone()).toBe(true);
