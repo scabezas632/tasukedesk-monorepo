@@ -211,7 +211,8 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   /**
    * The organization edits its provider. Only the fields given change; nothing changes, nothing is recorded. The issuer is immutable (ADR-0046 §11): the identities linked through
-   * the provider were vouched for by it, so an issuer given must be the same one (trimmed), or nothing changes at all.
+   * the provider were vouched for by it, so an issuer given must be the same one once read by the rule of creation (F35: any spelling creation stores the same way is a no-op),
+   * or nothing changes at all. An issuer that rule refuses (not a text, not a public https URL) is invalid data, not an attempt to change it.
    */
   update(
     input: UpdateBridgeProviderInput,
@@ -219,7 +220,11 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   ): Result<void, InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
     const editable = this.editable();
     if (editable.isErr()) return editable;
-    if (input.issuer !== undefined && (typeof input.issuer !== 'string' || input.issuer.trim() !== this.state.settings.issuer)) return Err(new IdentityProviderIssuerImmutableError());
+    if (input.issuer !== undefined) {
+      const issuer = tenantIssuerOf(input.issuer);
+      if (issuer.isErr()) return issuer;
+      if (issuer.unwrap() !== this.state.settings.issuer) return Err(new IdentityProviderIssuerImmutableError());
+    }
     const next = { displayName: this.state.displayName, settings: this.state.settings };
     if (input.displayName !== undefined) {
       const displayName = displayNameOf(input.displayName);

@@ -111,6 +111,34 @@ describe('AgentIdentityProvider (ADR-0046)', () => {
       expect(provider.pullEvents().map((event) => event.payload['fields'])).toEqual([['displayName']]);
     });
 
+    // F35: the issuer given in an edit goes through the rule of creation first. Any spelling creation stores the same way is the same issuer (a no-op); what creation
+    // would refuse is invalid data, not an attempt to change the issuer.
+    it.each([
+      ['surrounding spaces', ' https://login.acme.example.com '],
+      ['tabs and line breaks around it', '\thttps://login.acme.example.com\n'],
+    ])('treats an issuer with %s as the same one: nothing changes, nothing is recorded', (_, issuer) => {
+      const provider = expectOk(AgentIdentityProvider.create(bridge(), ctx));
+      provider.pullEvents();
+      expectOk(provider.update({ issuer }, ctx));
+      expect(provider.pullEvents()).toEqual([]);
+    });
+
+    it.each([
+      ['a number', 42],
+      ['null', null],
+      ['an object', { href: 'https://login.acme.example.com' }],
+      ['an empty text', '  '],
+      ['a text that is not a url', 'login.acme'],
+      ['an http issuer', 'http://login.acme.example.com'],
+      ['an issuer longer than 255 characters', `https://login.acme.example.com/${'a'.repeat(240)}`],
+    ])('refuses %s as an issuer with invalid data on the issuer, not as a change of it, and changes nothing', (_, issuer) => {
+      const provider = expectOk(AgentIdentityProvider.create(bridge(), ctx));
+      provider.pullEvents();
+      expect(expectErr(provider.update({ displayName: 'Acme', issuer: issuer as unknown as string }, ctx), InvalidIdentityProviderDataError).field).toBe('issuer');
+      expect(provider.toSnapshot()).toMatchObject({ displayName: 'Acme staff', settings: { issuer: 'https://login.acme.example.com' } });
+      expect(provider.pullEvents()).toEqual([]);
+    });
+
     it('cannot be changed once deleted: it is gone for everybody', () => {
       const provider = expectOk(AgentIdentityProvider.create(bridge(), ctx));
       expectOk(provider.delete(ctx));
