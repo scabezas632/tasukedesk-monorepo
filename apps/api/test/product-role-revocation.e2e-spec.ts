@@ -8,7 +8,6 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { RevokeProductRole } from '../src/identity/application/revoke-product-role.js';
 import { AddTeamMember } from '../src/products/application/add-team-member.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
-import { CreateTeam } from '../src/products/application/create-team.js';
 import type { TeamRepository } from '../src/products/domain/team.repository.js';
 import { TEAM_REPOSITORY } from '../src/products/products.tokens.js';
 import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
@@ -17,6 +16,7 @@ import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persi
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { helpDeskOf } from './support/help-desk.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -50,10 +50,10 @@ describe('revoking a product role through the app', () => {
 
   /** A product with a help desk and an agent that holds a role in it and belongs to the help desk. */
   const aMember = async (prefix = 'IBU') => {
-    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix })).productId;
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix, ownerMembership: false })).productId;
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace' }));
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'AGENT' }));
-    const { teamId } = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(productId), productId, name: 'Help desk', level: 1 }));
+    const teamId = await helpDeskOf(testApp, productId); // seeded by CreateProduct (ADR-0030)
     expectOk(await testApp.get(AddTeamMember).execute({ actor: adminOf(productId), teamId, agentId }));
     await dispatcher.drain();
     return { productId, agentId, teamId };

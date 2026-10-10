@@ -23,6 +23,7 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddTeamMember } from './application/add-team-member.js';
 import { ChangeTeamLevel } from './application/change-team-level.js';
 import { CreateProduct } from './application/create-product.js';
+import type { ProductOwnerGrant } from './application/ports/product-owner-grant.port.js';
 import { CreateTeam } from './application/create-team.js';
 import { ProductCreationPolicy } from './application/product-creation.policy.js';
 import { ProductReadiness } from './application/product-readiness.js';
@@ -52,6 +53,7 @@ import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import {
   AGENT_PRODUCT_ACCESS,
+  PRODUCT_OWNER_GRANT,
   CUSTOMER_IDENTITY_DIRECTORY,
   PRODUCT_EXISTENCE_DIRECTORY,
   PRODUCT_MODEL,
@@ -139,9 +141,17 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },
     {
       provide: CreateProduct,
-      useFactory: (products: ProductRepository, catalogs: StatusCatalogRepository, workflows: WorkflowRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new CreateProduct(products, catalogs, workflows, policy, uow, contexts),
-      inject: [PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (
+        products: ProductRepository,
+        catalogs: StatusCatalogRepository,
+        workflows: WorkflowRepository,
+        teams: TeamRepository,
+        owners: ProductOwnerGrant,
+        policy: ProductCreationPolicy,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new CreateProduct(products, catalogs, workflows, teams, owners, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TEAM_REPOSITORY, PRODUCT_OWNER_GRANT, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: CreateTeam,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeAgentProductAccess, FakeTeamTicketOwnership } from '../../../../test/fakes/fake-products-ports.js';
+import { FakeAgentProductAccess, FakeProductOwnerGrant, FakeTeamTicketOwnership } from '../../../../test/fakes/fake-products-ports.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
@@ -10,8 +10,9 @@ import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None } from '../../../shared/kernel/result.js';
-import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../../domain/product.errors.js';
+import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductOwnerUnavailableError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import {
   HelpDeskAlreadyExistsError,
@@ -44,6 +45,8 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
   let teams: InMemoryTeamRepository;
   let access: FakeAgentProductAccess;
   let ownership: FakeTeamTicketOwnership;
+  let owners: FakeProductOwnerGrant;
+  let contexts: DomainContextFactory;
   let createProduct: CreateProduct;
   let createTeam: CreateTeam;
   let changeLevel: ChangeTeamLevel;
@@ -61,22 +64,24 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     teams = new InMemoryTeamRepository();
     access = new FakeAgentProductAccess();
     ownership = new FakeTeamTicketOwnership();
-    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    owners = new FakeProductOwnerGrant();
+    contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const uow = new InMemoryUnitOfWork();
     const teamPolicy = new TeamAdministrationPolicy();
     catalogs = new InMemoryStatusCatalogRepository();
     workflows = new InMemoryWorkflowRepository();
-    createProduct = new CreateProduct(products, catalogs, workflows, new ProductCreationPolicy(), uow, contexts);
+    createProduct = new CreateProduct(products, catalogs, workflows, teams, owners, new ProductCreationPolicy(), uow, contexts);
     createTeam = new CreateTeam(products, teams, teamPolicy, uow, contexts);
     changeLevel = new ChangeTeamLevel(teams, ownership, teamPolicy, uow, contexts);
     addMember = new AddTeamMember(teams, access, teamPolicy, uow, contexts);
     removeMember = new RemoveTeamMember(teams, teamPolicy, uow, contexts);
     tenantAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: PLATFORM_ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
-    productId = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'iBuilder', prefix: 'IBU' })).productId;
+    // A bare product (no seeds, no help desk): the team rules below start from a product without teams. CreateProduct has its own tests.
+    const bare = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: tenantAdmin })));
+    expectOk(await products.save(bare));
+    productId = bare.id;
     productAdmin = adminOf(productId);
     products.outbox.length = 0;
-    catalogs.outbox.length = 0;
-    workflows.outbox.length = 0;
   });
   const aTeam = async (level: number, name = `Team ${level}`) => expectOk(await createTeam.execute({ actor: productAdmin, productId, name, level })).teamId;
 
@@ -111,8 +116,9 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it('seeds every product on its own: statuses and workflow are never shared', async () => {
+      const first = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Billing', prefix: 'BIL' })).productId;
       const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId;
-      const [a, b] = [(await catalogs.findByProduct(productId)).unwrap().toSnapshot(), (await catalogs.findByProduct(other)).unwrap().toSnapshot()];
+      const [a, b] = [(await catalogs.findByProduct(first)).unwrap().toSnapshot(), (await catalogs.findByProduct(other)).unwrap().toSnapshot()];
       expect(a.statuses.map((s) => s.id).filter((id) => b.statuses.some((s) => s.id === id))).toEqual([]);
       expect((await workflows.findCurrent(other)).unwrap().productId).toBe(other);
     });
@@ -125,6 +131,29 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Triage', prefix: 'TRI' }), InvalidProductDataError);
       expectErr(await createProduct.execute({ actor: tenantAdmin, name: '', prefix: 'OK' }), InvalidProductDataError);
       expect([products.outbox, catalogs.outbox, workflows.outbox]).toEqual([[], [], []]);
+    });
+
+    // ADR-0030 section 4: whoever creates a product can run it at once, so an organization of one person can operate.
+    it('seeds the level-1 «Mesa de ayuda» team with the creator as its member, and makes the creator PRODUCT_ADMIN of the product', async () => {
+      teams.outbox.length = 0;
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
+      expect((await teams.findHelpDesk(id)).unwrap().toSnapshot()).toMatchObject({ productId: id, name: 'Mesa de ayuda', level: 1, members: [PLATFORM_ADMIN_ID] });
+      expect(owners.grants).toEqual([{ agentId: PLATFORM_ADMIN_ID, productId: id }]);
+      expect(teams.outbox.map((e) => [e.type, e.actor])).toEqual([
+        ['products.team-created', { type: 'AGENT', id: PLATFORM_ADMIN_ID }],
+        ['products.team-member-added', { type: 'AGENT', id: PLATFORM_ADMIN_ID }],
+      ]);
+    });
+
+    it('seeds the help desk without the creator when the request opts out of the owner membership', async () => {
+      const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', ownerMembership: false }));
+      expect((await teams.findHelpDesk(id)).unwrap().toSnapshot()).toMatchObject({ name: 'Mesa de ayuda', level: 1, members: [] });
+      expect(owners.grants).toEqual([]);
+    });
+
+    it('fails with ProductOwnerUnavailableError when the creator can no longer become the owner (deactivated meanwhile)', async () => {
+      owners.unavailable = true;
+      expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ProductOwnerUnavailableError);
     });
 
     it.each([
@@ -173,9 +202,10 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     it('lets two products have a help desk each', async () => {
-      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId;
+      const other = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' })).productId; // seeded with its own
       await aTeam(1);
-      expectOk(await createTeam.execute({ actor: adminOf(other), productId: other, name: 'Help desk', level: 1 }));
+      expect((await teams.findHelpDesk(other)).isSome()).toBe(true);
+      expect((await teams.findHelpDesk(productId)).isSome()).toBe(true);
     });
 
     it('rejects an unknown product, and invalid data', async () => {

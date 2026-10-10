@@ -26,6 +26,7 @@ import type { ActorRef, ProductRole } from '../../src/shared/kernel/actor-ref.js
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { createTestApp } from './app.js';
+import { helpDeskOf } from './help-desk.js';
 import type { TestApp, TestAppOptions } from './app.js';
 import { expectOk } from './result.js';
 import { TEST_TENANT_ID } from './tenant.js';
@@ -126,16 +127,18 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy'> = {}) {
     );
     tokens.clear();
     const create = async (prefix: string, issuer: string, jwksUri: string) => {
-      const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix }));
+      const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false })); // the admin is no stored agent
       expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri }));
       return productId;
     };
     data.productA = await create('AAA', ISSUER_A, JWKS_A);
     data.productB = await create('BBB', ISSUER_B, JWKS_B);
     data.productEmpty = await create('CCC', 'https://auth.empty.example.net', 'https://keys.empty.example.net/jwks.json');
-    data.helpDeskA = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(data.productA), productId: data.productA, name: 'Mesa de ayuda', level: 1 })).teamId;
+    data.helpDeskA = await helpDeskOf(testApp, data.productA); // seeded by CreateProduct (ADR-0030)
+    // The empty product has no team at all, so it takes no tickets (ADR-0020): the help desk CreateProduct seeded is taken away.
+    await connection.collection('teams').deleteMany({ productId: toBinary(data.productEmpty) });
     const specialistsA = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(data.productA), productId: data.productA, name: 'Facturación', level: 2 })).teamId;
-    const helpDeskB = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(data.productB), productId: data.productB, name: 'Mesa de ayuda', level: 1 })).teamId;
+    const helpDeskB = await helpDeskOf(testApp, data.productB);
     data.ada = await createAgent('Ada Lovelace', data.productA, 'AGENT', data.helpDeskA);
     data.grace = await createAgent('Grace Hopper', data.productA, 'AGENT', specialistsA);
     data.sam = await createAgent('Sam Supervisor', data.productA, 'SUPERVISOR');

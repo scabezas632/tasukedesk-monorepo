@@ -122,7 +122,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
   });
   beforeEach(async () => {
     await Promise.all(['products', 'contacts', 'companies', 'agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
-    const create = async (prefix: string): Promise<string> => expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix })).productId;
+    const create = async (prefix: string): Promise<string> => expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false })).productId;
     [productA, productB, productUnconfigured, productDown] = [await create('AAA'), await create('BBB'), await create('CCC'), await create('DDD')];
     for (const [productId, issuer, jwksUri] of [[productA, ISSUER_A, JWKS_A], [productB, ISSUER_B, JWKS_B], [productDown, 'https://auth.down.example.net', JWKS_DOWN]] as const) {
       expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri }));

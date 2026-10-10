@@ -19,7 +19,7 @@ import {
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../../../contacts/domain/customer-authentication.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
-import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
+import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductOwnerUnavailableError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
 import { ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
 import {
@@ -121,6 +121,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new HelpDeskAlreadyExistsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Help desk already exists', 'HELP_DESK_ALREADY_EXISTS'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
+    [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],
     [new MemberNotInProductError('00000000-0000-7000-8000-0000000000aa'), 422, 'Member not in product', 'MEMBER_NOT_IN_PRODUCT'],
     [new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Product administration not allowed', 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'],
     [new StatusArchiveNotAllowedError('SYNC_ROLE'), 409, 'Status archive not allowed', 'STATUS_ARCHIVE_NOT_ALLOWED'],

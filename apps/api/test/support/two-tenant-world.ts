@@ -17,6 +17,7 @@ import { JoseExternalTokenVerifier } from '../../src/identity/infrastructure/jos
 import { AddTeamMember } from '../../src/products/application/add-team-member.js';
 import { ConfigureCustomerIdentity } from '../../src/products/application/configure-customer-identity.js';
 import { CreateProduct } from '../../src/products/application/create-product.js';
+import { ChangeTeamLevel } from '../../src/products/application/change-team-level.js';
 import { CreateTeam } from '../../src/products/application/create-team.js';
 import type { InProcessEventDispatcher } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { EVENT_DISPATCHER } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
@@ -30,6 +31,7 @@ import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
 import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { createTestApp, uriFor } from './app.js';
+import { helpDeskOf } from './help-desk.js';
 import type { TestApp } from './app.js';
 import { lazyUsedTokenStore } from './lazy-used-token-store.js';
 import { expectOk } from './result.js';
@@ -139,9 +141,11 @@ export function twoTenantWorld() {
       const ids = await tenants.run(tenantId, async () => {
         const root: ActorRef = { type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
         // The same prefix in both tenants: prefixes are unique per tenant (ADR-0030 §5).
-        const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: `Canary Product ${label}`, prefix: 'IBU' }));
+        const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: `Canary Product ${label}`, prefix: 'IBU', ownerMembership: false })); // root is no stored agent
         const productAdmin: ActorRef = { ...root, tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }] };
         expectOk(await app.get(ConfigureCustomerIdentity).execute({ actor: productAdmin, productId, issuer, jwksUri: jwks(label), allowedOrigins: [`https://app.${label.toLowerCase()}.example.com`] }));
+        // The seeded «Mesa de ayuda» (ADR-0030) steps aside so the help desk carries a canary name of its own.
+        expectOk(await app.get(ChangeTeamLevel).execute({ actor: productAdmin, teamId: await helpDeskOf(app, productId), level: 3 }));
         const helpDeskId = expectOk(await app.get(CreateTeam).execute({ actor: productAdmin, productId, name: `Canary Help Desk ${label}`, level: 1 })).teamId;
         const specialistsId = expectOk(await app.get(CreateTeam).execute({ actor: productAdmin, productId, name: `Canary Specialists ${label}`, level: 2 })).teamId;
         const agent = async (displayName: string, role: 'AGENT' | 'PRODUCT_ADMIN'): Promise<string> => {

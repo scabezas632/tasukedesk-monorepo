@@ -2,7 +2,6 @@ import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ChangeTeamLevel } from '../src/products/application/change-team-level.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
-import { CreateTeam } from '../src/products/application/create-team.js';
 import { TeamOwnsTicketsError } from '../src/products/domain/team.errors.js';
 import type { TeamRepository } from '../src/products/domain/team.repository.js';
 import { TEAM_REPOSITORY } from '../src/products/products.tokens.js';
@@ -14,6 +13,7 @@ import type { TicketRepository } from '../src/ticketing/domain/ticket.repository
 import { TICKET_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { helpDeskOf } from './support/help-desk.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectErr, expectOk } from './support/result.js';
@@ -43,8 +43,8 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
   });
 
   const productWithHelpDesk = async (prefix: string) => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix }));
-    const { teamId } = expectOk(await testApp.get(CreateTeam).execute({ actor: adminOf(productId), productId, name: 'Help desk', level: 1 }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false }));
+    const teamId = await helpDeskOf(testApp, productId); // seeded by CreateProduct (ADR-0030)
     return { productId, teamId };
   };
   const openTicketOwnedBy = async (productId: string, ownerTeamId: string): Promise<void> => {

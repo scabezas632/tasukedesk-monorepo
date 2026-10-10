@@ -45,6 +45,32 @@ describe('products through the app: /v1/products', () => {
       expect((await read(owner(), id).expect(200)).body).toEqual({ id, name: 'Billing', prefix: 'BIL', active: true, customerIdentity: null });
     });
 
+    // ADR-0030 section 4: an organization of one person can run what it creates.
+    it('makes the creator PRODUCT_ADMIN and a member of the seeded «Mesa de ayuda», both audited as the acting admin', async () => {
+      const { id } = (await create(owner(), body()).expect(201)).body as { id: string };
+      const me = (await w.as(w.http.get(`/v1/agents/${w.root}`), owner()).expect(200)).body as { memberships: unknown[]; platformAdmin: boolean };
+      expect(me).toMatchObject({ platformAdmin: true, memberships: [{ productId: id, role: 'PRODUCT_ADMIN' }] });
+      const teams = (await w.as(w.http.get(`/v1/products/${id}/teams`), owner()).expect(200)).body as { items: unknown[] };
+      expect(teams.items).toEqual([expect.objectContaining({ productId: id, name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: [w.root] })]);
+      await w.dispatcher.drain();
+      const granted = (await w.audit.listByAggregate('Agent', w.root)).filter((e) => e.eventType === 'identity.product-role-granted');
+      expect(granted.map((e) => [e.facts, e.actor])).toEqual([[{ agentId: w.root, productId: id, role: 'PRODUCT_ADMIN' }, { type: 'AGENT', id: w.root }]]);
+    });
+
+    it('seeds the help desk without the creator when the request says ownerMembership: false', async () => {
+      const { id } = (await create(owner(), body({ ownerMembership: false })).expect(201)).body as { id: string };
+      expect(await w.connection.collection('teams').findOne({ productId: toBinary(id) })).toMatchObject({ name: 'Mesa de ayuda', level: 1, members: [] });
+      const me = (await w.as(w.http.get(`/v1/agents/${w.root}`), owner()).expect(200)).body as { memberships: Array<{ productId: string }> };
+      expect(me.memberships.filter((m) => m.productId === id)).toEqual([]);
+      expect(w.problem(await w.as(w.http.get(`/v1/products/${id}/teams`), owner()).expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    });
+
+    it('answers 422 for an ownerMembership that is not a boolean, writing nothing', async () => {
+      const products = await w.count('products');
+      expect(w.problem(await create(owner(), body({ ownerMembership: 'no' })).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(await w.count('products')).toBe(products);
+    });
+
     it('trims the name as the domain keeps it', async () => {
       const { id } = (await create(owner(), body({ name: '  Billing  ' })).expect(201)).body as { id: string };
       expect(await storedProduct(id)).toMatchObject({ name: 'Billing' });

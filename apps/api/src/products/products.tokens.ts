@@ -16,6 +16,8 @@ export const TOPIC_TREE_MODEL = Symbol('TopicTreeModel');
 export const TOPIC_TREE_REPOSITORY = Symbol('TopicTreeRepository');
 /** `AgentProductAccessQuery`: implemented by the identity context (its `AgentStoreModule` provides it). */
 export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
+/** `ProductOwnerGrant` (ADR-0030): implemented by the identity context (its `AgentStoreModule` provides it). */
+export const PRODUCT_OWNER_GRANT = Symbol('ProductOwnerGrant');
 /** `TeamTicketOwnershipReader`: implemented by the ticketing context (`TicketTeamOwnershipReader`, from its `TicketStoreModule`). */
 export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */

@@ -49,3 +49,11 @@ export class ProductPrefixTakenError extends DomainError {
     super(`The prefix ${prefix} is already used by another product`);
   }
 }
+
+/** ADR-0030: the agent creating a product cannot become its owner (not found or deactivated meanwhile). Nothing is created. */
+export class ProductOwnerUnavailableError extends DomainError {
+  readonly code = 'PRODUCT_OWNER_UNAVAILABLE';
+  constructor() {
+    super('The agent creating the product cannot become its owner');
+  }
+}

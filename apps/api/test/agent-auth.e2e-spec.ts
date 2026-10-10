@@ -14,7 +14,6 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { IdentityModule } from '../src/identity/identity.module.js';
 import { AddTeamMember } from '../src/products/application/add-team-member.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
-import { CreateTeam } from '../src/products/application/create-team.js';
 import { RemoveTeamMember } from '../src/products/application/remove-team-member.js';
 import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
@@ -23,6 +22,7 @@ import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persi
 import type { Connection } from 'mongoose';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { helpDeskOf } from './support/help-desk.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
@@ -151,10 +151,10 @@ describe('agent authentication through the app (ADR-0016)', () => {
   });
 
   it('puts the teams of the agent in its ActorRef, read from the products context at every request, with the same token', async () => {
-    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).productId;
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false })).productId;
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'AGENT' }));
     const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
-    const { teamId } = expectOk(await testApp.get(CreateTeam).execute({ actor: productAdmin, productId, name: 'Help desk', level: 1 }));
+    const teamId = await helpDeskOf(testApp, productId); // seeded by CreateProduct (ADR-0030)
     const token = await accessTokenOf();
     expect((await whoAmI(token).expect(200)).body).toMatchObject({ teamIds: [] });
     expectOk(await testApp.get(AddTeamMember).execute({ actor: productAdmin, teamId, agentId }));
@@ -165,7 +165,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
 
   it('applies role changes at once with the same token: roles are never in it (golden rule 9)', async () => {
     const token = await accessTokenOf();
-    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).productId; // a role is held in a product that exists
+    const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false })).productId; // a role is held in a product that exists
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'SUPERVISOR' }));
     expect((await whoAmI(token).expect(200)).body).toMatchObject({ memberships: [{ productId, role: 'SUPERVISOR' }] });
   });

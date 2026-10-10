@@ -57,7 +57,7 @@ describe('a product and its configuration through the app', () => {
   });
 
   it('creates a usable product: seven statuses, the default workflow and three audited events, none carrying a name', async () => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
     await dispatcher.drain();
 
     const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
@@ -79,8 +79,8 @@ describe('a product and its configuration through the app', () => {
   });
 
   it('configures how the product verifies its customers (ADR-0023): audited without the issuer or the URL, and one issuer per product', async () => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
-    const other = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'Finance', prefix: 'FIN' })).productId;
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
+    const other = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'Finance', prefix: 'FIN', ownerMembership: false })).productId;
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/.well-known/jwks.json' };
 
     expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, ...identity, algorithms: ['ES256'] }));
@@ -95,7 +95,7 @@ describe('a product and its configuration through the app', () => {
   });
 
   it('configures the product through the use cases: a status, the next workflow version on top of it, and topics', async () => {
-    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
+    const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
     const productAdmin = adminOf(productId);
     const { statusId } = expectOk(await testApp.get(AddStatus).execute({ actor: productAdmin, productId, name: 'Esperando proveedor', category: 'WAITING_CUSTOMER' }));
     const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
@@ -119,7 +119,7 @@ describe('a product and its configuration through the app', () => {
     const types = (await connection.collection('audit_entries').find({}).toArray()).map((e) => e['eventType'] as string);
     // Exactly what happened, once each: a refused archiving and a duplicate delivery would both show up here.
     expect([...types].sort()).toEqual([
-      'products.product-created', 'products.status-catalog-seeded',
+      'products.product-created', 'products.status-catalog-seeded', 'products.team-created',
       'products.status-added', 'products.status-added', 'products.status-renamed', 'products.status-archived', 'products.default-new-status-changed',
       'products.workflow-version-published', 'products.workflow-version-published', 'products.workflow-version-published',
       'products.topic-added', 'products.topic-renamed', 'products.topic-archived',
