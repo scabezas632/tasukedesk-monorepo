@@ -10,6 +10,9 @@ import type { AggregateWriter } from '../shared/infrastructure/persistence/aggre
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
@@ -89,8 +92,8 @@ class ContactsEventRegistration implements OnModuleInit {
     },
     {
       provide: CONTACT_REPOSITORY,
-      useFactory: (model: Model<ContactDoc>, writer: AggregateWriter) => new MongoContactRepository(model, writer),
-      inject: [CONTACT_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<ContactDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoContactRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [CONTACT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     { provide: FREE_EMAIL_PROVIDERS, useFactory: () => new StaticFreeEmailProviders() },
     {

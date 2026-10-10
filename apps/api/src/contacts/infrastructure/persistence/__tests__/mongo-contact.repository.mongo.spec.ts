@@ -19,7 +19,8 @@ import { ContactSchema } from '../contact.schema.js';
 import type { ContactDoc } from '../contact.schema.js';
 import { emailFilter, identityFilter, MongoContactRepository } from '../mongo-contact.repository.js';
 import { COMPANY, contactRepositoryContract, OTHER_PRODUCT, PRODUCT } from './contact.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 
 const CANARY_EMAIL = 'canary-1@example.test';
 const CANARY_NAME = 'Canary Person';
@@ -38,7 +39,7 @@ describe('MongoContactRepository', () => {
     await Promise.all([contacts.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoContactRepository(contacts, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoContactRepository(scoped(contacts), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -61,7 +62,7 @@ describe('MongoContactRepository', () => {
     expectOk(contact.changeCompany(COMPANY, system()));
     expectOk(await repository.save(contact));
     const raw = await contacts.collection.findOne({});
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'companyId', 'identities', 'pii', 'version']);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'companyId', 'identities', 'pii', 'tenantId', 'version']);
     expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME });
     const outsidePii = JSON.stringify({ ...raw, pii: undefined, identities: undefined });
     expect(outsidePii).not.toContain(CANARY_EMAIL);
@@ -90,9 +91,9 @@ describe('MongoContactRepository', () => {
     expect(subtypes).toEqual([4, 4, 4]);
   });
 
-  it('backs the uniqueness with two unique PARTIAL indexes: contacts without an address or an identity are not indexed', async () => {
+  it('backs the uniqueness with two unique PARTIAL indexes per tenant: contacts without an address or an identity are not indexed', async () => {
     const unique = (await contacts.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual(expect.arrayContaining([{ 'pii.email': 1 }, { 'identities.productId': 1, 'identities.externalUserId': 1 }]));
+    expect(unique.map((i) => i.key)).toEqual(expect.arrayContaining([{ tenantId: 1, 'pii.email': 1 }, { tenantId: 1, 'identities.productId': 1, 'identities.externalUserId': 1 }]));
     expect(unique.find((i) => 'pii.email' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'pii.email': { $type: 'string' } } });
     expect(unique.find((i) => 'identities.productId' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'identities.externalUserId': { $exists: true } } });
     expect(unique).toHaveLength(2);
@@ -102,8 +103,9 @@ describe('MongoContactRepository', () => {
     await reset();
     expectOk(await repository.save(aContact('jane@acme.example.com', 'u-1')));
     for (const [name, plan] of [
-      ['address', await contacts.find(emailFilter('jane@acme.example.com')).explain('queryPlanner')],
-      ['identity', await contacts.find(identityFilter({ productId: PRODUCT, externalUserId: 'u-1' })).explain('queryPlanner')],
+      // What the chokepoint sends: the filter within the tenant.
+      ['address', await contacts.find({ ...emailFilter('jane@acme.example.com'), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner')],
+      ['identity', await contacts.find({ ...identityFilter({ productId: PRODUCT, externalUserId: 'u-1' }), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner')],
     ] as const) {
       expect(JSON.stringify(plan), name).toContain('IXSCAN');
       expect(JSON.stringify(plan), name).not.toContain('COLLSCAN');

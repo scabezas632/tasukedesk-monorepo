@@ -1,6 +1,6 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
@@ -25,7 +25,7 @@ const toAggregate = (doc: ContactDoc): Contact =>
   });
 
 // Each filter repeats the filter of the partial index that serves it: without it the planner cannot prove the index covers
-// the query and scans (checked with explain). `$elemMatch` keeps product and user id on the SAME identity: two separate
+// the query and scans (checked with explain). The tenant, the first key of both, is added by the TenantScopedCollection. `$elemMatch` keeps product and user id on the SAME identity: two separate
 // conditions on an array of identities would match a product of one identity with the user id of another.
 export const emailFilter = (email: string) => ({ 'pii.email': { $eq: email, $type: 'string' as const } });
 export const identityFilter = (identity: ExternalIdentity) => ({
@@ -37,26 +37,26 @@ const sameKeys = (keyPattern: unknown, key: Record<string, number>): boolean => 
 
 export class MongoContactRepository implements ContactRepository {
   constructor(
-    private readonly model: Model<ContactDoc>,
+    private readonly contacts: TenantScopedCollection<ContactDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
   async findById(id: string): Promise<Option<Contact>> {
-    const doc = await this.model.findById(toBinary(id)).lean<ContactDoc>().exec();
+    const doc = await this.contacts.findOne({ _id: toBinary(id) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findByEmail(email: string): Promise<Option<Contact>> {
     const normalized = normalizeEmail(email);
     if (normalized === undefined) return None;
-    const doc = await this.model.findOne(emailFilter(normalized)).lean<ContactDoc>().exec();
+    const doc = await this.contacts.findOne(emailFilter(normalized));
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findByIdentity(identity: ExternalIdentity): Promise<Option<Contact>> {
     const productId = canonicalUuid(identity.productId);
     if (productId === undefined) return None; // BSON UUIDs would throw on it
-    const doc = await this.model.findOne(identityFilter({ productId, externalUserId: identity.externalUserId })).lean<ContactDoc>().exec();
+    const doc = await this.contacts.findOne(identityFilter({ productId, externalUserId: identity.externalUserId }));
     return doc === null ? None : Some(toAggregate(doc));
   }
 
@@ -69,12 +69,12 @@ export class MongoContactRepository implements ContactRepository {
       pii: { email: s.email, displayName: s.displayName },
     };
     try {
-      return await this.writer.saveAggregate(this.model, contact, { aggregateType: 'Contact', document });
+      return await this.writer.saveAggregate(this.contacts, contact, { aggregateType: 'Contact', document });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the address and identity indexes mean.
       const keyPattern = (error as { keyPattern?: unknown }).keyPattern;
-      if (isDuplicateKeyOn(error, ...(Object.keys(CONTACT_EMAIL_INDEX_KEY) as [string]))) return Err(new ContactAlreadyExistsError('EMAIL'));
-      if (sameKeys(keyPattern, CONTACT_IDENTITY_INDEX_KEY) && isDuplicateKeyOn(error, ...(Object.keys(CONTACT_IDENTITY_INDEX_KEY) as [string, string]))) return Err(new ContactAlreadyExistsError('IDENTITY'));
+      if (isDuplicateKeyOn(error, ...(Object.keys(CONTACT_EMAIL_INDEX_KEY) as [string, string]))) return Err(new ContactAlreadyExistsError('EMAIL'));
+      if (sameKeys(keyPattern, CONTACT_IDENTITY_INDEX_KEY) && isDuplicateKeyOn(error, ...(Object.keys(CONTACT_IDENTITY_INDEX_KEY) as [string, string, string]))) return Err(new ContactAlreadyExistsError('IDENTITY'));
       throw error;
     }
   }

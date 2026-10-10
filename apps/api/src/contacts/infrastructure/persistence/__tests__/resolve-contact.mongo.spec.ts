@@ -23,7 +23,7 @@ import type { ContactDoc } from '../contact.schema.js';
 import { MongoCompanyRepository } from '../mongo-company.repository.js';
 import { MongoContactRepository } from '../mongo-contact.repository.js';
 import { ResolveContact } from '../../../application/resolve-contact.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'contact-authentication' };
@@ -50,7 +50,7 @@ describe('ResolveContact against MongoDB', () => {
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     resolve = new ResolveContact(
-      new MongoContactRepository(contacts, writer),
+      new MongoContactRepository(scoped(contacts), writer),
       new MongoCompanyRepository(companies, writer),
       new StaticFreeEmailProviders(),
       unitOfWork,

@@ -8,12 +8,13 @@ import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+import { TenantRows } from './tenant-rows.js';
 
 const sameIdentity = (a: ExternalIdentity, b: ExternalIdentity): boolean => a.productId === b.productId && a.externalUserId === b.externalUserId;
 
-/** Same contract as the Mongo repository, including the unique address and the unique external identities. */
+/** Same contract as the Mongo repository, including the address and the external identities unique per tenant (ADR-0030 §6). */
 export class InMemoryContactRepository implements ContactRepository {
-  private readonly rows = new Map<string, ContactSnapshot>();
+  private readonly rows = new TenantRows<ContactSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Contact>> {

@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Contact } from '../../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import type { ContactRepository } from '../../../domain/contact.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ContactRepositoryWorld {
   readonly repository: ContactRepository;
@@ -146,6 +146,35 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
 
     it('lets many contacts without an identity coexist (the e-mail channel creates most of them)', async () => {
       for (const name of ['a', 'b', 'c']) expectOk(await world.repository.save(aContact(`${name}@acme.example.com`)));
+    });
+  });
+
+  describe('ContactRepository isolation between tenants (ADR-0030 §6)', () => {
+    const inOther = <T>(work: () => Promise<T>): Promise<T> => inTenant(OTHER_TENANT_ID, work);
+
+    it('never finds or updates a contact of another tenant, by id, address or identity', async () => {
+      const contact = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+      expectOk(await world.repository.save(contact));
+      const loaded = await stored(contact);
+      await inOther(async () => {
+        expect((await world.repository.findById(contact.id)).isNone()).toBe(true);
+        expect((await world.repository.findByEmail('jane@acme.example.com')).isNone()).toBe(true);
+        expect((await world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-1' })).isNone()).toBe(true);
+        expectOk(loaded.changeCompany(COMPANY, ctx));
+        expectErr(await world.repository.save(loaded), ConcurrencyError);
+      });
+      expect((await stored(contact)).toSnapshot()).toMatchObject({ companyId: null, version: 1 });
+    });
+
+    it('keeps an address and an identity unique per tenant only: another tenant has a contact of its own', async () => {
+      const here = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+      const there = aContact('JANE@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+      expectOk(await world.repository.save(here));
+      expectOk(await inOther(() => world.repository.save(there)));
+      expect((await world.repository.findByEmail('jane@acme.example.com')).unwrap().id).toBe(here.id);
+      expect((await inOther(() => world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-1' }))).unwrap().id).toBe(there.id);
+      const rival = aContact('jane@acme.example.com');
+      expect(expectErr(await inOther(() => world.repository.save(rival)), ContactAlreadyExistsError).reason).toBe('EMAIL');
     });
   });
 }
