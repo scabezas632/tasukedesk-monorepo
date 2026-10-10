@@ -196,6 +196,39 @@ describe('InProcessEventDispatcher', () => {
       expect(logged.join(' ')).not.toContain('broken');
     });
 
+    it('counts the rows a location delivered before it failed mid-drain, and still serves the others', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const delivered = [await commitIn(own, OTHER_TENANT_ID, 1), await commitIn(own, OTHER_TENANT_ID, 2)];
+      const stranded = await commitIn(own, OTHER_TENANT_ID, 3);
+      const shared = await commitIn(outbox, TEST_TENANT_ID);
+      // The database of its own goes away after two claims: its third claim fails, as an unreachable database would.
+      let claims = 0;
+      const lost = Object.assign(new Error('connection lost'), { name: 'MongoNetworkError' });
+      const flaky = new Proxy(own, {
+        get(target, key, receiver) {
+          if (key !== 'findOneAndUpdate') return Reflect.get(target, key, receiver) as unknown;
+          return (filter: Record<string, unknown>, ...rest: unknown[]) => {
+            if ('$or' in filter && (claims += 1) > 2) return { exec: () => Promise.reject(lost) };
+            return (target.findOneAndUpdate as (...args: unknown[]) => unknown).call(target, filter, ...rest);
+          };
+        },
+      });
+      const failing: OutboxLocations = {
+        all: () => Promise.resolve(['DATABASE:own', 'SHARED']),
+        outboxAt: (location) => Promise.resolve(location === 'SHARED' ? outbox : flaky),
+        locationOf: (tenantId) => locations.locationOf(tenantId),
+      };
+
+      const dispatcher = new InProcessEventDispatcher(failing, mapper, registry, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 });
+      expect(await dispatcher.drain()).toBe(3);
+
+      expect(handler.ids).toEqual([...delivered, shared]);
+      expect((await own.findById(toBinary(stranded)).lean())?.status).toBe('pending');
+      const logged = (errorLog.mock.calls as unknown[][]).map((call) => String(call[0]));
+      expect(logged).toEqual(['outbox_location_failed error=MongoNetworkError']);
+    });
+
     it('gives every location its own batch per drain, so a busy shared location never starves a database of its own', async () => {
       const handler = new RecordingHandler('audit');
       registry.register(handler);

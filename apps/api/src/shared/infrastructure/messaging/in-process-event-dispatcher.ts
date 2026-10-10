@@ -184,26 +184,26 @@ export class InProcessEventDispatcher implements EventDispatcher {
    */
   async drain(): Promise<number> {
     let handled = 0;
-    for (const location of await this.locations.all()) {
-      try {
-        handled += await this.drainLocation({ location, outbox: await this.locations.outboxAt(location) });
-      } catch (error) {
-        this.logger.error(`outbox_location_failed ${describeError(error)}`);
-      }
-    }
+    for (const location of await this.locations.all()) handled += await this.drainLocation(location);
     return handled;
   }
 
-  private async drainLocation(located: LocatedOutbox): Promise<number> {
-    await this.failExhaustedLeases(located.outbox);
-    let handled = 0;
-    while (handled < this.config.batchSize) {
-      const doc = await this.claimNext(located.outbox);
-      if (doc === null) break;
-      await this.dispatchOne(located, doc);
-      handled += 1;
+  /** The rows of one location it claimed, those claimed before the location failed included: a failure mid-drain is logged, never thrown. */
+  private async drainLocation(location: string): Promise<number> {
+    let claimed = 0;
+    try {
+      const located: LocatedOutbox = { location, outbox: await this.locations.outboxAt(location) };
+      await this.failExhaustedLeases(located.outbox);
+      while (claimed < this.config.batchSize) {
+        const doc = await this.claimNext(located.outbox);
+        if (doc === null) break;
+        claimed += 1;
+        await this.dispatchOne(located, doc);
+      }
+    } catch (error) {
+      this.logger.error(`outbox_location_failed ${describeError(error)}`);
     }
-    return handled;
+    return claimed;
   }
 
   private async run(mine: symbol, previous: Promise<void> | undefined): Promise<void> {
