@@ -56,7 +56,7 @@ describe('a product and its configuration through the app', () => {
     await Promise.all(['products', 'status_catalogs', 'workflows', 'topic_trees', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
   });
 
-  it('creates a usable product: seven statuses, the default workflow and three audited events, none carrying a name', async () => {
+  it('creates a usable product: seven statuses, the default workflow, and the audited events of the product, its catalog and its workflow, none carrying a name', async () => {
     const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false }));
     await dispatcher.drain();
 
