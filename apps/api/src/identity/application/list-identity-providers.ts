@@ -2,6 +2,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ProviderKind, ProviderManagement } from '../domain/agent-identity-provider.js';
+import type { ClientAuthMethod, JitSettings } from '../domain/oidc-settings.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { IdentityProviderAdministrationPolicy } from './identity-provider-administration.policy.js';
@@ -10,7 +11,18 @@ export interface ListIdentityProvidersQuery {
   readonly actor: ActorRef;
 }
 
-/** What a TENANT_ADMIN reads of a provider: its configuration. A BRIDGE has no secret; a secret would never be here. */
+/** The settings of an OIDC or Google Workspace provider a TENANT_ADMIN reads: never its client secret or a private key (ADR-0046 §4, write-only). */
+export interface OidcProviderRow {
+  readonly clientId: string;
+  readonly clientAuthMethod: ClientAuthMethod;
+  readonly redirectUris: readonly string[];
+  readonly allowedDomains: readonly string[];
+  readonly jit: JitSettings;
+  readonly authorizationEndpoint: string;
+  readonly tokenEndpoint: string;
+}
+
+/** What a TENANT_ADMIN reads of a provider: its configuration. A BRIDGE has no secret; an OIDC provider's is write-only and never here. */
 export interface IdentityProviderRow {
   readonly id: string;
   readonly slug: string;
@@ -20,9 +32,11 @@ export interface IdentityProviderRow {
   readonly enabled: boolean;
   readonly issuer: string;
   readonly jwksUri: string;
-  /** `null` for a provider of the environment. */
+  /** `null` for a provider of the environment and for the OIDC kinds. */
   readonly ssoUrl: string | null;
   readonly createdAt: Date;
+  /** Only for the OIDC kinds. */
+  readonly oidc?: OidcProviderRow;
 }
 
 /**
@@ -39,9 +53,12 @@ export class ListIdentityProviders {
     const allowed = this.policy.check(query.actor);
     if (allowed.isErr()) return allowed;
     return Ok(
-      (await this.providers.list()).map((provider) => {
+      (await this.providers.list()).map((provider): IdentityProviderRow => {
         const { id, slug, displayName, managedBy, enabled, settings, createdAt } = provider.toSnapshot();
-        return { id, slug, kind: settings.kind, displayName, managedBy, enabled, issuer: settings.issuer, jwksUri: settings.jwksUri, ssoUrl: settings.ssoUrl, createdAt };
+        const common = { id, slug, kind: settings.kind, displayName, managedBy, enabled, issuer: settings.issuer, jwksUri: settings.jwksUri, createdAt };
+        if (settings.kind === 'BRIDGE') return { ...common, ssoUrl: settings.ssoUrl };
+        const { clientId, credentials, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint } = settings;
+        return { ...common, ssoUrl: null, oidc: { clientId, clientAuthMethod: credentials.method, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint } };
       }),
     );
   }

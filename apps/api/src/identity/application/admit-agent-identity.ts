@@ -6,7 +6,7 @@ import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.
 import type { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
 import type { ActiveAgentAccess, AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { ExternalTokenVerifier, TrustedProvider } from './ports/agent-tokens.js';
-import { ProviderManagement } from '../domain/agent-identity-provider.js';
+import { ProviderKind, ProviderManagement } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProvider } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
@@ -34,9 +34,14 @@ export interface AgentAdmission {
   readonly logger?: AppLogger | undefined;
 }
 
-/** What the verification needs of a provider (ADR-0046 §7, §9): an organization's own provider is fetched with the strict rules, the installation's with its own. */
-export function trustedProviderOf(provider: AgentIdentityProvider): TrustedProvider {
+/**
+ * What the verification needs of a provider (ADR-0046 §7, §9): an organization's own provider is fetched with the strict rules, the installation's with its own. Only a
+ * BRIDGE vouches for a token handed to the exchange or the session opening: an ID token of an OIDC provider signs nobody in there (`undefined`), because it is bound to a
+ * sign-in attempt (its nonce) that only the authorization code flow checks (§3, §5).
+ */
+export function trustedProviderOf(provider: AgentIdentityProvider): TrustedProvider | undefined {
   const { settings } = provider;
+  if (settings.kind !== ProviderKind.BRIDGE) return undefined;
   return {
     slug: provider.slug,
     issuer: settings.issuer,
@@ -62,7 +67,7 @@ export async function admitAgentIdentity(
 ): Promise<Result<AdmittedAgent, AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError>> {
   const { verifier, providers, agents, identityLimiter, logger } = admission;
   // Read for the tenant of the command, the one that also keys the budget below: a store whose work runs in another tenant fails closed (F28).
-  const enabled = (await providers.findEnabledOf(tenantId)).map(trustedProviderOf);
+  const enabled = (await providers.findEnabledOf(tenantId)).map(trustedProviderOf).filter((provider) => provider !== undefined);
   const verified = await verifier.verify(subjectToken, enabled);
   if (verified.isErr()) return verified;
   const { provider, subject, release: giveBack } = verified.unwrap();

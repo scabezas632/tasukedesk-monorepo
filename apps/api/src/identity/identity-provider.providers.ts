@@ -23,7 +23,13 @@ import { UpdateIdentityProvider } from './application/update-identity-provider.j
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
-import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY } from './identity.tokens.js';
+import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY, OIDC_FETCH, PROVIDER_DISCOVERY } from './identity.tokens.js';
+import type { ProviderDiscovery } from './application/ports/provider-discovery.js';
+import { GuardedProviderDiscovery } from './infrastructure/oidc/guarded-provider-discovery.js';
+import { createGuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import type { GuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import type { SecretSealer } from '../shared/application/secret-sealer.js';
+import { SECRET_SEALER } from '../shared/infrastructure/secrets/secrets.tokens.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { EnvironmentIdentityProvidersSeeder } from './infrastructure/environment-identity-providers.seeder.js';
 import { AgentIdentityProviderSchema } from './infrastructure/persistence/agent-identity-provider.schema.js';
@@ -57,16 +63,27 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
     useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy) => new ListIdentityProviders(providers, policy),
     inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy],
   },
+  // What an organization's OIDC provider serves is fetched with the strict rules of ADR-0046 §9 (https, public addresses, no redirect, a capped answer).
+  { provide: OIDC_FETCH, useFactory: (): GuardedFetch => createGuardedFetch() },
+  { provide: PROVIDER_DISCOVERY, useFactory: (fetch: GuardedFetch) => new GuardedProviderDiscovery(fetch), inject: [OIDC_FETCH] },
   {
     provide: CreateIdentityProvider,
-    useFactory: (providers: AgentIdentityProviderRepository, agents: AgentRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-      new CreateIdentityProvider(providers, agents, policy, uow, contexts),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    useFactory: (
+      providers: AgentIdentityProviderRepository,
+      agents: AgentRepository,
+      policy: IdentityProviderAdministrationPolicy,
+      uow: UnitOfWork,
+      contexts: DomainContextFactory,
+      sealer: SecretSealer,
+      discovery: ProviderDiscovery,
+    ) => new CreateIdentityProvider(providers, agents, policy, uow, contexts, { sealer, discovery }),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY],
   },
   {
     provide: UpdateIdentityProvider,
-    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new UpdateIdentityProvider(providers, policy, uow, contexts),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sealer: SecretSealer, discovery: ProviderDiscovery) =>
+      new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery }),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY],
   },
   ...[SetIdentityProviderEnabled, DeleteIdentityProvider].map((useCase) => ({
     provide: useCase,

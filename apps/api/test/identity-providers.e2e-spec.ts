@@ -109,7 +109,9 @@ describe('identity provider administration through the app: /v1/identity-provide
     problem(await create({ ...BRIDGE, issuer: 'https://other.example.com' }), 409, 'IDENTITY_PROVIDER_SLUG_TAKEN');
     problem(await create({ ...BRIDGE, slug: 'dev-idp', issuer: 'https://other.example.com' }), 409, 'IDENTITY_PROVIDER_SLUG_TAKEN');
     problem(await create({ ...BRIDGE, slug: 'other' }), 409, 'IDENTITY_PROVIDER_ISSUER_TAKEN');
-    validationProblemDetailsSchema.parse((await create({ ...BRIDGE, slug: 'other', issuer: 'https://x.example.com', clientSecret: 's3cr3t' }).expect(422)).body);
+    validationProblemDetailsSchema.parse((await create({ ...BRIDGE, slug: 'other', issuer: 'https://x.example.com', requireJti: false }).expect(422)).body);
+    // A field of the OIDC kinds on a bridge: refused naming it, never ignored.
+    expect(problemDetailsSchema.parse((await create({ ...BRIDGE, slug: 'other', issuer: 'https://x.example.com', clientSecret: 's3cr3t' }).expect(422)).body).detail).toBe('Invalid identity provider data: clientSecret');
   });
 
   it('edits, disables, enables and deletes an organization provider (204 each); a deleted one is gone (404), its slug kept', async () => {

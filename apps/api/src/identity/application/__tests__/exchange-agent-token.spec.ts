@@ -15,6 +15,8 @@ import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier, Trusted
 import { admissionOf } from '../../../../test/support/admission.js';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
+import { NO_JIT } from '../../domain/oidc-settings.js';
+import type { SealedSecret } from '../../../shared/application/secret-sealer.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 class StubVerifier implements ExternalTokenVerifier {
@@ -160,6 +162,22 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       const useCase = new ExchangeAgentToken(admissionOf({ verifier, agents, providers }), issuer, recorder, contexts);
       await expect(useCase.execute({ tenantId: OTHER_TENANT_ID, subjectToken: 't' })).rejects.toMatchObject({ name: 'TenantIsolationError' }); // the store's fault (infrastructure), named rather than imported
       expect([verifier.offered, recorder.events]).toEqual([[], []]);
+    });
+
+    // ADR-0046 §3, §5: an ID token of an OIDC provider is bound to a sign-in attempt (its nonce) that only the authorization code flow checks. Its audience is a client id
+    // the organization chose, so a verifier offered it would let anybody holding an ID token of that client exchange it here, replayed and unbound.
+    it('never offers an OIDC or Google Workspace provider to the verifier: their ID tokens sign in through the code flow only', async () => {
+      const { agents } = await agentsWith(true);
+      const providers = new InMemoryAgentIdentityProviderRepository();
+      const issuerUrl = 'https://login.acme.example.com';
+      const oidc = expectOk(AgentIdentityProvider.createOidc({
+        kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme', issuer: issuerUrl, clientId: 'tasuke-staff', credentials: { method: 'client_secret_basic', secret: 'sealed' as SealedSecret },
+        redirectUris: ['https://acme.desk.example.com/cb'], allowedDomains: [], jit: NO_JIT, endpoints: { authorizationEndpoint: `${issuerUrl}/a`, tokenEndpoint: `${issuerUrl}/t`, jwksUri: `${issuerUrl}/k` },
+      }, ctx));
+      expectOk(await providers.save(oidc));
+      const verifier = new StubVerifier(Ok(IDENTITY));
+      await new ExchangeAgentToken(admissionOf({ verifier, agents, providers }), issuer, recorder, contexts).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' });
+      expect(verifier.offered).toEqual([[]]);
     });
 
     it('hands the verifier the enabled providers of the organization only, each with the fetch rules of who manages it', async () => {

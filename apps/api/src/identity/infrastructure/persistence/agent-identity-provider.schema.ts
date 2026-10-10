@@ -4,7 +4,30 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 
 export const AGENT_IDENTITY_PROVIDERS_COLLECTION = 'agent_identity_providers';
 
-/** An agent identity provider of an organization (ADR-0046). Configuration only: no secret (a BRIDGE has none) and nothing of a person. */
+/** A key pair Tasuke generated for `private_key_jwt`: the public JWK as published, the private key SEALED (ADR-0046 §4). */
+export interface ClientKeyDoc {
+  kid: string;
+  publicJwk: Record<string, string>;
+  privateKey: string;
+  createdAt: Date;
+}
+
+/** The OIDC settings of an `OIDC` or `GOOGLE_WORKSPACE` provider. Secrets only sealed (`clientSecret`, `clientKeys[].privateKey`): never in the clear. */
+export interface OidcProviderDoc {
+  clientId: string;
+  clientAuthMethod: string;
+  /** Sealed; `null` with `private_key_jwt`. */
+  clientSecret: string | null;
+  /** The signing key first; empty with a client secret. */
+  clientKeys: ClientKeyDoc[];
+  redirectUris: string[];
+  allowedDomains: string[];
+  jit: { enabled: boolean; allowedDomains: string[] };
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+}
+
+/** An agent identity provider of an organization (ADR-0046). Configuration, and for an OIDC provider its credentials SEALED (§4); nothing of a person. */
 export interface AgentIdentityProviderDoc extends VersionedDoc {
   /** ADR-0030: the organization, stamped by the TenantScopedCollection. */
   tenantId: Binary;
@@ -15,8 +38,11 @@ export interface AgentIdentityProviderDoc extends VersionedDoc {
   issuer: string;
   jwksUri: string;
   ssoUrl: string | null;
-  requireJti: boolean;
-  maxTokenAgeSeconds: number;
+  /** The token rules of a bridge; `null` for an OIDC provider (its ID tokens are bound to the sign-in attempt instead, §5). */
+  requireJti: boolean | null;
+  maxTokenAgeSeconds: number | null;
+  /** Only for an OIDC or Google Workspace provider. */
+  oidc: OidcProviderDoc | null;
   enabled: boolean;
   /** Mirrors `deletedAt !== null`: a partial index can test a boolean, not a null. */
   deleted: boolean;
@@ -34,12 +60,32 @@ export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
     slug: { type: String, required: true },
     displayName: { type: String, required: true },
     managedBy: { type: String, required: true, enum: ['ENVIRONMENT', 'TENANT'] },
-    kind: { type: String, required: true, enum: ['BRIDGE'] },
+    kind: { type: String, required: true, enum: ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE'] },
     issuer: { type: String, required: true },
     jwksUri: { type: String, required: true },
     ssoUrl: { type: String, default: null },
-    requireJti: { type: Boolean, required: true },
-    maxTokenAgeSeconds: { type: Number, required: true },
+    requireJti: { type: Boolean, default: null },
+    maxTokenAgeSeconds: { type: Number, default: null },
+    oidc: {
+      type: new Schema<OidcProviderDoc>(
+        {
+          clientId: { type: String, required: true },
+          clientAuthMethod: { type: String, required: true, enum: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'] },
+          clientSecret: { type: String, default: null },
+          clientKeys: {
+            type: [new Schema<ClientKeyDoc>({ kid: { type: String, required: true }, publicJwk: { type: Schema.Types.Mixed, required: true }, privateKey: { type: String, required: true }, createdAt: { type: Date, required: true } }, { _id: false })],
+            default: [],
+          },
+          redirectUris: { type: [String], default: [] },
+          allowedDomains: { type: [String], default: [] },
+          jit: { type: new Schema({ enabled: { type: Boolean, required: true }, allowedDomains: { type: [String], default: [] } }, { _id: false }), required: true },
+          authorizationEndpoint: { type: String, required: true },
+          tokenEndpoint: { type: String, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     enabled: { type: Boolean, required: true },
     deleted: { type: Boolean, required: true },
     holdsIssuer: { type: Boolean, required: true },

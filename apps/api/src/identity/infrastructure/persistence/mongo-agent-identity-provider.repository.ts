@@ -7,11 +7,68 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { SealedSecret } from '../../../shared/application/secret-sealer.js';
 import { AgentIdentityProvider, ProviderKind } from '../../domain/agent-identity-provider.js';
-import type { ProviderManagement } from '../../domain/agent-identity-provider.js';
+import type { OidcKind, ProviderManagement, ProviderSettings } from '../../domain/agent-identity-provider.js';
+import { ClientAuthMethod } from '../../domain/oidc-settings.js';
+import type { ClientCredentials, ClientSecretMethod } from '../../domain/oidc-settings.js';
 import type { AgentIdentityProviderRepository } from '../../domain/agent-identity-provider.repository.js';
 import { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../../domain/identity-provider.errors.js';
-import type { AgentIdentityProviderDoc } from './agent-identity-provider.schema.js';
+import type { AgentIdentityProviderDoc, OidcProviderDoc } from './agent-identity-provider.schema.js';
+
+function credentialsOf(oidc: OidcProviderDoc): ClientCredentials {
+  if (oidc.clientAuthMethod === ClientAuthMethod.PRIVATE_KEY_JWT) {
+    return { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: oidc.clientKeys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey as SealedSecret, createdAt: key.createdAt })) };
+  }
+  if (oidc.clientSecret === null) throw new Error('A stored OIDC provider with a client secret method has no secret'); // a bug of the writer: never made up
+  return { method: oidc.clientAuthMethod as ClientSecretMethod, secret: oidc.clientSecret as SealedSecret };
+}
+
+function settingsOf(doc: AgentIdentityProviderDoc): ProviderSettings {
+  if (doc.kind === ProviderKind.BRIDGE || doc.oidc === null) {
+    return { kind: ProviderKind.BRIDGE, issuer: doc.issuer, jwksUri: doc.jwksUri, ssoUrl: doc.ssoUrl, requireJti: doc.requireJti ?? true, maxTokenAgeSeconds: doc.maxTokenAgeSeconds ?? 60 };
+  }
+  const { oidc } = doc;
+  return {
+    kind: doc.kind as OidcKind,
+    issuer: doc.issuer,
+    jwksUri: doc.jwksUri,
+    clientId: oidc.clientId,
+    credentials: credentialsOf(oidc),
+    redirectUris: [...oidc.redirectUris],
+    allowedDomains: [...oidc.allowedDomains],
+    jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
+    authorizationEndpoint: oidc.authorizationEndpoint,
+    tokenEndpoint: oidc.tokenEndpoint,
+  };
+}
+
+function settingsDoc(settings: ProviderSettings): Pick<AgentIdentityProviderDoc, 'kind' | 'issuer' | 'jwksUri' | 'ssoUrl' | 'requireJti' | 'maxTokenAgeSeconds' | 'oidc'> {
+  if (settings.kind === ProviderKind.BRIDGE) {
+    const { kind, issuer, jwksUri, ssoUrl, requireJti, maxTokenAgeSeconds } = settings;
+    return { kind, issuer, jwksUri, ssoUrl, requireJti, maxTokenAgeSeconds, oidc: null };
+  }
+  const { credentials } = settings;
+  return {
+    kind: settings.kind,
+    issuer: settings.issuer,
+    jwksUri: settings.jwksUri,
+    ssoUrl: null,
+    requireJti: null,
+    maxTokenAgeSeconds: null,
+    oidc: {
+      clientId: settings.clientId,
+      clientAuthMethod: credentials.method,
+      clientSecret: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? null : credentials.secret,
+      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt })) : [],
+      redirectUris: [...settings.redirectUris],
+      allowedDomains: [...settings.allowedDomains],
+      jit: { enabled: settings.jit.enabled, allowedDomains: [...settings.jit.allowedDomains] },
+      authorizationEndpoint: settings.authorizationEndpoint,
+      tokenEndpoint: settings.tokenEndpoint,
+    },
+  };
+}
 
 const toAggregate = (doc: AgentIdentityProviderDoc): AgentIdentityProvider =>
   AgentIdentityProvider.fromSnapshot({
@@ -20,7 +77,7 @@ const toAggregate = (doc: AgentIdentityProviderDoc): AgentIdentityProvider =>
     slug: doc.slug,
     displayName: doc.displayName,
     managedBy: doc.managedBy as ProviderManagement,
-    settings: { kind: ProviderKind.BRIDGE, issuer: doc.issuer, jwksUri: doc.jwksUri, ssoUrl: doc.ssoUrl, requireJti: doc.requireJti, maxTokenAgeSeconds: doc.maxTokenAgeSeconds },
+    settings: settingsOf(doc),
     enabled: doc.enabled,
     createdAt: doc.createdAt,
     deletedAt: doc.deletedAt,
@@ -64,12 +121,7 @@ export class MongoAgentIdentityProviderRepository implements AgentIdentityProvid
       slug: s.slug,
       displayName: s.displayName,
       managedBy: s.managedBy,
-      kind: s.settings.kind,
-      issuer: s.settings.issuer,
-      jwksUri: s.settings.jwksUri,
-      ssoUrl: s.settings.ssoUrl,
-      requireJti: s.settings.requireJti,
-      maxTokenAgeSeconds: s.settings.maxTokenAgeSeconds,
+      ...settingsDoc(s.settings),
       enabled: s.enabled,
       deleted: s.deletedAt !== null,
       holdsIssuer: provider.holdsIssuer(),

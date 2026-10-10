@@ -11,6 +11,8 @@ import { AgentIdentityProvider } from '../../../domain/agent-identity-provider.j
 import type { CreateBridgeProviderInput } from '../../../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../../../domain/agent-identity-provider.repository.js';
 import { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../../../domain/identity-provider.errors.js';
+import { GOOGLE_ISSUER, NO_JIT } from '../../../domain/oidc-settings.js';
+import type { SealedSecret } from '../../../../shared/application/secret-sealer.js';
 
 export interface AgentIdentityProviderRepositoryWorld {
   readonly repository: AgentIdentityProviderRepository;
@@ -40,6 +42,24 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
   describe('AgentIdentityProviderRepository contract', () => {
     it('persists and reloads every field of both kinds of management, with the version', async () => {
       for (const provider of [aProvider(), anEnvironmentProvider()]) {
+        expectOk(await world.repository.save(provider));
+        expect((await stored(provider)).toSnapshot()).toEqual({ ...provider.toSnapshot(), version: 1 });
+      }
+    });
+
+    it('persists and reloads every setting of the OIDC kinds, their credentials sealed as they came (ADR-0046 §4)', async () => {
+      const issuer = 'https://login.acme.example.com';
+      const endpoints = { authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUri: `${issuer}/keys` };
+      const oidc = expectOk(AgentIdentityProvider.createOidc({
+        kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme', issuer, clientId: 'tasuke-staff', credentials: { method: 'client_secret_post', secret: 'v1.k.sealed.secret' as SealedSecret },
+        redirectUris: ['https://acme.desk.example.com/cb', 'https://acme.desk.example.com/cb2'], allowedDomains: [], jit: { enabled: true, allowedDomains: ['acme.example.com'] }, endpoints,
+      }, ctx));
+      const google = expectOk(AgentIdentityProvider.createOidc({
+        kind: 'GOOGLE_WORKSPACE', slug: 'google', displayName: 'Google', issuer: GOOGLE_ISSUER, clientId: '1.apps.googleusercontent.com', credentials: { method: 'client_secret_basic', secret: 'v1.k.sealed.other' as SealedSecret },
+        redirectUris: ['https://acme.desk.example.com/cb'], allowedDomains: ['acme.example.com'], jit: NO_JIT,
+        endpoints: { authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth', tokenEndpoint: 'https://oauth2.googleapis.com/token', jwksUri: 'https://www.googleapis.com/oauth2/v3/certs' },
+      }, ctx));
+      for (const provider of [oidc, google]) {
         expectOk(await world.repository.save(provider));
         expect((await stored(provider)).toSnapshot()).toEqual({ ...provider.toSnapshot(), version: 1 });
       }

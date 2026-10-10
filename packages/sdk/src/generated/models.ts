@@ -540,14 +540,52 @@ export interface CreateCompanyRequest {
   name: string;
 }
 
+export type CreateIdentityProviderRequestClientAuthMethod = typeof CreateIdentityProviderRequestClientAuthMethod[keyof typeof CreateIdentityProviderRequestClientAuthMethod];
+
+
+export const CreateIdentityProviderRequestClientAuthMethod = {
+  client_secret_basic: 'client_secret_basic',
+  client_secret_post: 'client_secret_post',
+  private_key_jwt: 'private_key_jwt',
+} as const;
+
 export type CreateIdentityProviderRequestKind = typeof CreateIdentityProviderRequestKind[keyof typeof CreateIdentityProviderRequestKind];
 
 
 export const CreateIdentityProviderRequestKind = {
   BRIDGE: 'BRIDGE',
+  OIDC: 'OIDC',
+  GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE',
 } as const;
 
+export interface IdentityProviderJit {
+  /**
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 253
+     */
+  allowedDomains: string[];
+  enabled: boolean;
+}
+
 export interface CreateIdentityProviderRequest {
+  /**
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 253
+     */
+  allowedDomains?: string[];
+  clientAuthMethod?: CreateIdentityProviderRequestClientAuthMethod;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  clientId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 1024
+     */
+  clientSecret?: string;
   /**
      * @minLength 1
      * @maxLength 100
@@ -557,20 +595,28 @@ export interface CreateIdentityProviderRequest {
      * @minLength 1
      * @maxLength 2048
      */
-  issuer: string;
+  issuer?: string;
+  jit?: IdentityProviderJit;
   /**
      * @minLength 1
      * @maxLength 2048
      */
-  jwksUri: string;
+  jwksUri?: string;
   kind: CreateIdentityProviderRequestKind;
+  /**
+     * @minItems 1
+     * @maxItems 10
+     * @items.minLength 1
+     * @items.maxLength 2048
+     */
+  redirectUris?: string[];
   /** @pattern ^[a-z][a-z0-9-]{1,31}$ */
   slug: string;
   /**
      * @minLength 1
      * @maxLength 2048
      */
-  ssoUrl: string;
+  ssoUrl?: string;
 }
 
 export interface CreateProductRequest {
@@ -780,12 +826,19 @@ export interface HealthStatus {
   status: HealthStatusStatus;
 }
 
-export type IdentityProviderKind = typeof IdentityProviderKind[keyof typeof IdentityProviderKind];
+export type IdentityProviderClientAuthMethod = typeof IdentityProviderClientAuthMethod[keyof typeof IdentityProviderClientAuthMethod];
 
 
-export const IdentityProviderKind = {
-  BRIDGE: 'BRIDGE',
+export const IdentityProviderClientAuthMethod = {
+  client_secret_basic: 'client_secret_basic',
+  client_secret_post: 'client_secret_post',
+  private_key_jwt: 'private_key_jwt',
 } as const;
+
+export type IdentityProviderJitProperty = {
+  allowedDomains: string[];
+  enabled: boolean;
+};
 
 export type IdentityProviderManagedBy = typeof IdentityProviderManagedBy[keyof typeof IdentityProviderManagedBy];
 
@@ -796,6 +849,10 @@ export const IdentityProviderManagedBy = {
 } as const;
 
 export interface IdentityProvider {
+  allowedDomains?: string[];
+  authorizationEndpoint?: string;
+  clientAuthMethod?: IdentityProviderClientAuthMethod;
+  clientId?: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
   displayName: string;
@@ -803,12 +860,15 @@ export interface IdentityProvider {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   issuer: string;
+  jit?: IdentityProviderJitProperty;
   jwksUri: string;
-  kind: IdentityProviderKind;
+  kind: string;
   managedBy: IdentityProviderManagedBy;
+  redirectUris?: string[];
   slug: string;
   /** @nullable */
   ssoUrl: string | null;
+  tokenEndpoint?: string;
 }
 
 export interface IdentityProviderCreated {
@@ -1376,7 +1436,33 @@ export interface TransitionTicketRequest {
   statusId: string;
 }
 
+export type UpdateIdentityProviderRequestClientAuthMethod = typeof UpdateIdentityProviderRequestClientAuthMethod[keyof typeof UpdateIdentityProviderRequestClientAuthMethod];
+
+
+export const UpdateIdentityProviderRequestClientAuthMethod = {
+  client_secret_basic: 'client_secret_basic',
+  client_secret_post: 'client_secret_post',
+  private_key_jwt: 'private_key_jwt',
+} as const;
+
 export interface UpdateIdentityProviderRequest {
+  /**
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 253
+     */
+  allowedDomains?: string[];
+  clientAuthMethod?: UpdateIdentityProviderRequestClientAuthMethod;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  clientId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 1024
+     */
+  clientSecret?: string;
   /**
      * @minLength 1
      * @maxLength 100
@@ -1386,17 +1472,25 @@ export interface UpdateIdentityProviderRequest {
      * @minLength 1
      * @maxLength 2048
      */
-  issuer: string;
+  issuer?: string;
+  jit?: IdentityProviderJit;
   /**
      * @minLength 1
      * @maxLength 2048
      */
-  jwksUri: string;
+  jwksUri?: string;
+  /**
+     * @minItems 1
+     * @maxItems 10
+     * @items.minLength 1
+     * @items.maxLength 2048
+     */
+  redirectUris?: string[];
   /**
      * @minLength 1
      * @maxLength 2048
      */
-  ssoUrl: string;
+  ssoUrl?: string;
 }
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];

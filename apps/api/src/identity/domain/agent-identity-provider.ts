@@ -5,6 +5,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { parsePublicHttpsUrl } from '../../shared/domain/public-https-url.js';
 import { IdentityProviderIssuerImmutableError, IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from './identity-provider.errors.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, redirectUrisOf } from './oidc-settings.js';
+import type { ClientCredentials, JitSettings, ProviderEndpoints } from './oidc-settings.js';
 import type { IdentityProviderField } from './identity-provider.errors.js';
 
 /** The staff-only audience of a bridge token (ADR-0016, ADR-0046 §2, golden rule 10): never `tasuke-contact`. */
@@ -18,8 +20,12 @@ export const MAX_ENVIRONMENT_TOKEN_AGE_SECONDS = 86_400;
 export const ProviderManagement = { ENVIRONMENT: 'ENVIRONMENT', TENANT: 'TENANT' } as const;
 export type ProviderManagement = (typeof ProviderManagement)[keyof typeof ProviderManagement];
 
-/** The kinds of ADR-0046 §1. Only BRIDGE exists yet; `OIDC` and `GOOGLE_WORKSPACE` arrive with the authorization code flow (S8b) as more variants of `ProviderSettings`. */
-export const ProviderKind = { BRIDGE: 'BRIDGE' } as const;
+/**
+ * The kinds of ADR-0046 §1: the signed handoff of the product users' bridge, a generic OIDC provider (issuer discovery) and Google Workspace (Google's issuer, `hd` required).
+ * The two OIDC kinds sign people in only through the authorization code flow the API runs (§3): their ID tokens are never accepted by the token exchange.
+ */
+export const ProviderKind = { BRIDGE: 'BRIDGE', OIDC: 'OIDC', GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE' } as const;
+export type OidcKind = typeof ProviderKind.OIDC | typeof ProviderKind.GOOGLE_WORKSPACE;
 export type ProviderKind = (typeof ProviderKind)[keyof typeof ProviderKind];
 
 /** The signed handoff of the product users' bridge (docs/09): the panel sends the browser to `ssoUrl`, the product signs a token with `iss` = `issuer`, verified with `jwksUri`. */
@@ -34,8 +40,48 @@ export interface BridgeSettings {
   readonly maxTokenAgeSeconds: number;
 }
 
+/**
+ * An OIDC provider (ADR-0046 §1-§4, §13): the API is its confidential client. The audience of its ID tokens is the client id (§2). The credentials are sealed (never in the
+ * clear, never returned), and the endpoints come from the issuer's discovery document. `allowedDomains` is Google's `hd` restriction (required there, empty for OIDC).
+ */
+export interface OidcSettings {
+  readonly kind: OidcKind;
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly credentials: ClientCredentials;
+  readonly redirectUris: readonly string[];
+  readonly allowedDomains: readonly string[];
+  readonly jit: JitSettings;
+  readonly authorizationEndpoint: string;
+  readonly tokenEndpoint: string;
+  readonly jwksUri: string;
+}
+
 /** Discriminated by `kind`: each kind brings its own settings. */
-export type ProviderSettings = BridgeSettings;
+export type ProviderSettings = BridgeSettings | OidcSettings;
+
+/** What an organization configures for an OIDC or Google Workspace provider, once its secret was sealed (or its key generated) and its issuer discovered. */
+export interface OidcProviderInput {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly credentials: ClientCredentials;
+  readonly redirectUris: readonly string[];
+  readonly allowedDomains: readonly string[];
+  readonly jit: JitSettings;
+  readonly endpoints: ProviderEndpoints;
+}
+
+export interface CreateOidcProviderInput extends OidcProviderInput {
+  readonly kind: OidcKind;
+  readonly slug: string;
+  readonly displayName: string;
+}
+
+export interface UpdateOidcProviderInput extends OidcProviderInput {
+  readonly displayName: string;
+}
+
+export const isOidcSettings = (settings: ProviderSettings): settings is OidcSettings => settings.kind !== ProviderKind.BRIDGE;
 
 export interface AgentIdentityProviderSnapshot {
   id: string;
@@ -126,8 +172,60 @@ function environmentSettingsOf(input: EnvironmentProviderInput): Checked<BridgeS
   return Ok({ kind: ProviderKind.BRIDGE, issuer: input.issuer, jwksUri: input.jwksUri, ssoUrl: null, requireJti: input.requireJti, maxTokenAgeSeconds: age });
 }
 
-const sameSettings = (a: ProviderSettings, b: ProviderSettings): boolean =>
-  a.kind === b.kind && a.issuer === b.issuer && a.jwksUri === b.jwksUri && a.ssoUrl === b.ssoUrl && a.requireJti === b.requireJti && a.maxTokenAgeSeconds === b.maxTokenAgeSeconds;
+const sameSettings = (a: BridgeSettings, b: ProviderSettings): boolean =>
+  b.kind === ProviderKind.BRIDGE && a.issuer === b.issuer && a.jwksUri === b.jwksUri && a.ssoUrl === b.ssoUrl && a.requireJti === b.requireJti && a.maxTokenAgeSeconds === b.maxTokenAgeSeconds;
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((value, index) => value === b[index]);
+
+/** The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13). */
+function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput): Checked<OidcSettings> {
+  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (input.issuer.trim() === GOOGLE_ISSUER ? Ok(GOOGLE_ISSUER) : invalid('issuer')) : tenantIssuerOf(input.issuer);
+  if (issuer.isErr()) return issuer;
+  const clientId = clientIdOf(input.clientId);
+  if (clientId.isErr()) return clientId;
+  const { credentials } = input;
+  // Google takes a client secret only: it does not support private_key_jwt.
+  if (kind === ProviderKind.GOOGLE_WORKSPACE && credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
+  if (credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT && credentials.keys.length === 0) return invalid('clientAuthMethod');
+  const redirectUris = redirectUrisOf(input.redirectUris);
+  if (redirectUris.isErr()) return redirectUris;
+  const allowedDomains = domainsOf(input.allowedDomains, 'allowedDomains');
+  if (allowedDomains.isErr()) return allowedDomains;
+  // Google Workspace: the `hd` of every sign-in must be one of the organization's domains, so there must be one. A generic OIDC provider is the organization's own issuer.
+  if ((kind === ProviderKind.GOOGLE_WORKSPACE) !== (allowedDomains.unwrap().length > 0)) return invalid('allowedDomains');
+  const jitDomains = domainsOf(input.jit.allowedDomains, 'jit');
+  if (jitDomains.isErr()) return jitDomains;
+  if (typeof input.jit.enabled !== 'boolean' || (input.jit.enabled && jitDomains.unwrap().length === 0)) return invalid('jit');
+  // A domain that can never sign in through Google cannot be provisioned through it either.
+  if (kind === ProviderKind.GOOGLE_WORKSPACE && !jitDomains.unwrap().every((domain) => allowedDomains.unwrap().includes(domain))) return invalid('jit');
+  const endpoints = endpointsOf(input.endpoints);
+  if (endpoints.isErr()) return endpoints;
+  return Ok({
+    kind,
+    issuer: issuer.unwrap(),
+    clientId: clientId.unwrap(),
+    credentials,
+    redirectUris: redirectUris.unwrap(),
+    allowedDomains: allowedDomains.unwrap(),
+    jit: { enabled: input.jit.enabled, allowedDomains: jitDomains.unwrap() },
+    ...endpoints.unwrap(),
+  });
+}
+
+/** The names of the OIDC settings that differ (never their values): what an update event says. A new secret or key always counts. */
+function changedOidcFields(before: OidcSettings, after: OidcSettings): string[] {
+  const secretOf = (credentials: ClientCredentials): string | undefined => (credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? undefined : credentials.secret);
+  const secret = secretOf(after.credentials);
+  return [
+    ...(before.clientId === after.clientId ? [] : ['clientId']),
+    ...(before.credentials.method === after.credentials.method ? [] : ['clientAuthMethod']),
+    ...(secret !== undefined && secret !== secretOf(before.credentials) ? ['clientSecret'] : []),
+    ...(sameList(before.redirectUris, after.redirectUris) ? [] : ['redirectUris']),
+    ...(sameList(before.allowedDomains, after.allowedDomains) ? [] : ['allowedDomains']),
+    ...(before.jit.enabled === after.jit.enabled && sameList(before.jit.allowedDomains, after.jit.allowedDomains) ? [] : ['jit']),
+    ...(['authorizationEndpoint', 'tokenEndpoint', 'jwksUri'] as const).filter((field) => before[field] !== after[field]),
+  ];
+}
 
 /**
  * An agent identity provider of an organization (ADR-0046): whose tokens may sign the organization's agents in. The organization (TENANT_ADMIN) creates, edits,
@@ -154,6 +252,17 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
       kind: ProviderKind.BRIDGE, issuer: issuer.unwrap(), jwksUri: jwksUri.unwrap(), ssoUrl: ssoUrl.unwrap(), requireJti: true, maxTokenAgeSeconds: BRIDGE_MAX_TOKEN_AGE_SECONDS,
     };
     return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, settings, ctx));
+  }
+
+  /** ADR-0046 §1: an OIDC or Google Workspace provider of the organization, enabled at once. Its secret arrives sealed, its endpoints discovered. */
+  static createOidc(input: CreateOidcProviderInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
+    if (input.kind !== ProviderKind.OIDC && input.kind !== ProviderKind.GOOGLE_WORKSPACE) return invalid('kind');
+    if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
+    const displayName = displayNameOf(input.displayName);
+    if (displayName.isErr()) return displayName;
+    const settings = oidcSettingsOf(input.kind, input);
+    if (settings.isErr()) return settings;
+    return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, settings.unwrap(), ctx));
   }
 
   /** An entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (§10): enabled, named by its slug, with the installation's URL and token rules. */
@@ -185,9 +294,14 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return this.state.settings;
   }
 
-  /** The audience its tokens must carry: per kind (ADR-0046 §2). */
+  get kind(): ProviderKind {
+    return this.state.settings.kind;
+  }
+
+  /** The audience its tokens must carry: per kind (ADR-0046 §2): `tasuke-agent` for a bridge, the client id for an OIDC provider. */
   audience(): string {
-    return BRIDGE_AUDIENCE;
+    const { settings } = this.state;
+    return settings.kind === ProviderKind.BRIDGE ? BRIDGE_AUDIENCE : settings.clientId;
   }
 
   isDeleted(): boolean {
@@ -220,12 +334,14 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   ): Result<void, InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
     const editable = this.editable();
     if (editable.isErr()) return editable;
+    const current = this.state.settings;
+    if (current.kind !== ProviderKind.BRIDGE) return invalid('kind'); // an OIDC provider is edited with `updateOidc`
     if (input.issuer !== undefined) {
       const issuer = tenantIssuerOf(input.issuer);
       if (issuer.isErr()) return issuer;
-      if (issuer.unwrap() !== this.state.settings.issuer) return Err(new IdentityProviderIssuerImmutableError());
+      if (issuer.unwrap() !== current.issuer) return Err(new IdentityProviderIssuerImmutableError());
     }
-    const next = { displayName: this.state.displayName, settings: this.state.settings };
+    const next: { displayName: string; settings: BridgeSettings } = { displayName: this.state.displayName, settings: current };
     if (input.displayName !== undefined) {
       const displayName = displayNameOf(input.displayName);
       if (displayName.isErr()) return displayName;
@@ -240,12 +356,48 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     }
     const fields = [
       ...(next.displayName === this.state.displayName ? [] : ['displayName']),
-      ...(['jwksUri', 'ssoUrl'] as const).filter((field) => next.settings[field] !== this.state.settings[field]),
+      ...(['jwksUri', 'ssoUrl'] as const).filter((field) => next.settings[field] !== current[field]),
     ];
     if (fields.length === 0) return Ok(undefined);
     this.state = { ...this.state, displayName: next.displayName, settings: next.settings };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(undefined);
+  }
+
+  /**
+   * The organization replaces the settings of its OIDC or Google Workspace provider (ADR-0046 §11): everything but the slug, the kind and the issuer, which must be the same
+   * (409 otherwise). The credentials given replace the current ones (the caller keeps them when the request sends no new secret). Nothing changed, nothing recorded.
+   */
+  updateOidc(
+    input: UpdateOidcProviderInput,
+    ctx: DomainContext,
+  ): Result<void, InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
+    const editable = this.editable();
+    if (editable.isErr()) return editable;
+    const current = this.state.settings;
+    if (current.kind === ProviderKind.BRIDGE) return invalid('kind');
+    const sameIssuer = this.keepsIssuer(input.issuer);
+    if (sameIssuer.isErr()) return sameIssuer;
+    const displayName = displayNameOf(input.displayName);
+    if (displayName.isErr()) return displayName;
+    const settings = oidcSettingsOf(current.kind, input);
+    if (settings.isErr()) return settings;
+    const fields = [...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']), ...changedOidcFields(current, settings.unwrap())];
+    if (fields.length === 0) return Ok(undefined);
+    this.state = { ...this.state, displayName: displayName.unwrap(), settings: settings.unwrap() };
+    this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0046 §11: whether `raw` names this provider's own issuer once read by the rule of its creation (F35). Asked before anything is fetched for an edit, so another issuer
+   * is the 409 it is, never a discovery failure of the other issuer.
+   */
+  keepsIssuer(raw: string): Result<void, InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError> {
+    const { settings } = this.state;
+    const issuer = settings.kind === ProviderKind.GOOGLE_WORKSPACE ? (typeof raw === 'string' ? Ok(raw.trim()) : invalid('issuer')) : tenantIssuerOf(raw);
+    if (issuer.isErr()) return issuer;
+    return issuer.unwrap() === settings.issuer ? Ok(undefined) : Err(new IdentityProviderIssuerImmutableError());
   }
 
   /** Idempotent. Its tokens stop signing anybody in; the sessions opened through it are revoked by the use case (§12). */
@@ -280,9 +432,11 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (this.state.managedBy !== ProviderManagement.ENVIRONMENT) return Err(new IdentityProviderSlugTakenError(this.state.slug));
     const settings = environmentSettingsOf(input);
     if (settings.isErr()) return settings;
-    const changed = !sameSettings(settings.unwrap(), this.state.settings);
+    const current = this.state.settings;
+    if (current.kind !== ProviderKind.BRIDGE) return Err(new IdentityProviderSlugTakenError(this.state.slug)); // unreachable: the environment only makes bridges
+    const changed = !sameSettings(settings.unwrap(), current);
     if (changed) {
-      const fields = (['issuer', 'jwksUri', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings.unwrap()[field] !== this.state.settings[field]);
+      const fields = (['issuer', 'jwksUri', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings.unwrap()[field] !== current[field]);
       this.state = { ...this.state, settings: settings.unwrap() };
       this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     }
@@ -300,6 +454,12 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   toSnapshot(): AgentIdentityProviderSnapshot {
     return { ...this.state, version: this.version, settings: { ...this.state.settings } };
+  }
+
+  /** The OIDC settings, or `undefined` for a bridge. */
+  oidc(): OidcSettings | undefined {
+    const { settings } = this.state;
+    return isOidcSettings(settings) ? settings : undefined;
   }
 
   private editable(): Result<void, IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {

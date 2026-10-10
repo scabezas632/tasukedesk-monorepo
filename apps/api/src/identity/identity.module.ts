@@ -14,6 +14,7 @@ import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -121,7 +122,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },

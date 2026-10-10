@@ -40,7 +40,13 @@ export class IdentityProvidersController {
   @ApiProblems(401, 403, 500)
   async list(@CurrentActor() actor: AgentActorRef): Promise<IdentityProviderList> {
     const rows = orProblem(await this.listProviders.execute({ actor }));
-    return { items: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) };
+    return {
+      items: rows.map(({ oidc, ...row }) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+        ...(oidc === undefined ? {} : { ...oidc, redirectUris: [...oidc.redirectUris], allowedDomains: [...oidc.allowedDomains], jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] } }),
+      })),
+    };
   }
 
   /**

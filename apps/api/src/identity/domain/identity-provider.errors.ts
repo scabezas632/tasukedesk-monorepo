@@ -2,7 +2,9 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // The agent identity providers of an organization (ADR-0046). Messages name fields and slugs only: never a URL somebody typed, a subject or an e-mail.
 
-export type IdentityProviderField = 'kind' | 'slug' | 'displayName' | 'issuer' | 'jwksUri' | 'ssoUrl' | 'requireJti' | 'maxTokenAgeSeconds';
+export type IdentityProviderField =
+  | 'kind' | 'slug' | 'displayName' | 'issuer' | 'jwksUri' | 'ssoUrl' | 'requireJti' | 'maxTokenAgeSeconds'
+  | 'clientId' | 'clientAuthMethod' | 'clientSecret' | 'redirectUris' | 'allowedDomains' | 'jit';
 
 export class InvalidIdentityProviderDataError extends DomainError {
   readonly code = 'INVALID_IDENTITY_PROVIDER_DATA';

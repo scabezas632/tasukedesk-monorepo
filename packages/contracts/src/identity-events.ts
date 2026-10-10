@@ -6,7 +6,10 @@ const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
 const providerId = z.uuid();
 /** The fields of a provider an update names (never their values: a URL is configuration, and may name an internal host). */
-const providerField = z.enum(['displayName', 'issuer', 'jwksUri', 'ssoUrl', 'requireJti', 'maxTokenAgeSeconds']);
+const providerField = z.enum([
+  'displayName', 'issuer', 'jwksUri', 'ssoUrl', 'requireJti', 'maxTokenAgeSeconds',
+  'clientId', 'clientAuthMethod', 'clientSecret', 'redirectUris', 'allowedDomains', 'jit', 'authorizationEndpoint', 'tokenEndpoint',
+]);
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 
 /**
@@ -43,7 +46,7 @@ export const identityEventSchemas = {
    * The agent identity providers of an organization (ADR-0046 §11): created by its TENANT_ADMIN or, in single mode, from the installation's configuration (`managedBy`).
    * The id, the slug and facts only: never a URL, a secret or anything of a person.
    */
-  'identity.identity-provider-created': z.strictObject({ providerId, slug: provider, kind: z.enum(['BRIDGE']), managedBy: z.enum(['ENVIRONMENT', 'TENANT']) }),
+  'identity.identity-provider-created': z.strictObject({ providerId, slug: provider, kind: z.enum(['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE']), managedBy: z.enum(['ENVIRONMENT', 'TENANT']) }),
   /** Which fields changed, never their values. */
   'identity.identity-provider-updated': z.strictObject({ providerId, slug: provider, fields: z.array(providerField).min(1) }),
   'identity.identity-provider-enabled': z.strictObject({ providerId, slug: provider }),

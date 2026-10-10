@@ -1,11 +1,9 @@
 import type { SecretSealingNotConfiguredError } from '../domain/secret-sealing.errors.js';
 import type { Result } from '../kernel/result.js';
 
-/**
- * A secret sealed at rest (ADR-0046 §4): opaque, versioned text that only the installation's `SecretSealer` opens. It is what the domain and the stores keep
- * (a client secret, a private key); the plaintext never is. Never logged, never returned by the API.
- */
-export type SealedSecret = string & { readonly __sealed: unique symbol };
+import type { SealedSecret } from '../kernel/sealed-secret.js';
+
+export type { SealedSecret } from '../kernel/sealed-secret.js';
 
 /**
  * Seals and opens recoverable secrets (ADR-0046 §4): a hash cannot do, because the secret is presented to someone else (an identity provider). The `context`

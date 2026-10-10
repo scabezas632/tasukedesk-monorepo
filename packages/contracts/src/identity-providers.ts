@@ -8,8 +8,44 @@ const slug = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
 const url = z.string().min(1).max(2048);
 const displayName = z.string().trim().min(1).max(100);
 
-/** The kinds of ADR-0046 §1 the API takes. Only BRIDGE (the signed handoff of the product users' bridge) exists yet; OIDC kinds come later as new variants. */
-export const identityProviderKindSchema = z.enum(['BRIDGE']);
+/**
+ * The kinds of ADR-0046 §1: `BRIDGE` (the signed handoff of the product users' bridge), `OIDC` (any OpenID Connect provider, through the discovery of its issuer) and
+ * `GOOGLE_WORKSPACE` (Google's issuer, the `hd` of every sign-in among `allowedDomains`). The OIDC kinds sign agents in through the authorization code flow the API runs.
+ */
+export const IDENTITY_PROVIDER_KINDS = ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE'] as const;
+export const identityProviderKindSchema = z.enum(IDENTITY_PROVIDER_KINDS);
+/**
+ * The kind of a provider in an ANSWER: one of `IDENTITY_PROVIDER_KINDS` today, declared extensible (`x-extensible-enum`) because the list grows (ADR-0046 §1: SAML is out of
+ * scope, not ruled out for ever), so a client must handle a kind it does not know. A request keeps the closed list.
+ */
+const identityProviderKindOutSchema = z.string().meta({ 'x-extensible-enum': [...IDENTITY_PROVIDER_KINDS] });
+
+/** How the API authenticates to the provider's token endpoint (ADR-0046 §3). `private_key_jwt` uses a key Tasuke generates and publishes; Google takes a client secret only. */
+export const clientAuthMethodSchema = z.enum(['client_secret_basic', 'client_secret_post', 'private_key_jwt']);
+
+/** A DNS name (lowercased by the API). */
+const domain = z.string().min(1).max(253);
+const domains = z.array(domain).max(20);
+/** ADR-0046 §13: off by default. On, a verified sign-in with one of the domains and no linked agent creates an agent with no roles and no teams. */
+const jitSchema = z.strictObject({ enabled: z.boolean(), allowedDomains: domains }).meta({ id: 'IdentityProviderJit' });
+
+/**
+ * The fields of an OIDC or Google Workspace provider. The client secret is WRITE-ONLY: sealed at rest, never returned, never logged (ADR-0046 §4); without one an edit
+ * keeps the provider's own. The API answers 409 `SECRET_SEALING_NOT_CONFIGURED` when the installation has no master key, and 422 `IDENTITY_PROVIDER_DISCOVERY_FAILED` when
+ * the issuer's discovery document cannot be used.
+ */
+const oidcFields = {
+  /** The audience of its ID tokens (ADR-0046 §2). */
+  clientId: z.string().min(1).max(255).optional(),
+  /** Default: the provider's current one, else `client_secret_basic`. */
+  clientAuthMethod: clientAuthMethodSchema.optional(),
+  clientSecret: z.string().min(1).max(1024).optional(),
+  /** The callback pages registered at the provider: a sign-in must name one of them exactly. https on public DNS names; 1 to 10. */
+  redirectUris: z.array(url).min(1).max(10).optional(),
+  /** GOOGLE_WORKSPACE: the Workspace domains (`hd`) that may sign in; required there, not taken by OIDC. */
+  allowedDomains: domains.optional(),
+  jit: jitSchema.optional(),
+};
 
 /**
  * `POST /v1/identity-providers` (ADR-0046 §11): a TENANT_ADMIN adds a provider to the organization. STRICT: the token rules are those of its kind (§5) and the management is
@@ -20,17 +56,23 @@ export const createIdentityProviderRequestSchema = z
     kind: identityProviderKindSchema,
     slug,
     displayName,
-    issuer: url,
-    jwksUri: url,
-    /** Where the panel sends the browser to sign in. */
-    ssoUrl: url,
+    /** Required for BRIDGE and OIDC; GOOGLE_WORKSPACE has Google's (`https://accounts.google.com`). */
+    issuer: url.optional(),
+    /** BRIDGE only, required there. */
+    jwksUri: url.optional(),
+    /** BRIDGE only, required there: where the panel sends the browser to sign in. */
+    ssoUrl: url.optional(),
+    ...oidcFields,
   })
   .meta({ id: 'CreateIdentityProviderRequest' });
 export type CreateIdentityProviderRequest = z.infer<typeof createIdentityProviderRequestSchema>;
 
-/** `PUT /v1/identity-providers/{id}`: the settings, all of them. The slug and the kind never change, nor the issuer: it must be the provider's own (409 otherwise). STRICT. */
+/**
+ * `PUT /v1/identity-providers/{id}`: the settings, all of them, those of the provider's kind only (another kind's field is 422 naming it). The slug and the kind never change,
+ * nor the issuer: it must be the provider's own (409 otherwise). STRICT.
+ */
 export const updateIdentityProviderRequestSchema = z
-  .strictObject({ displayName, issuer: url, jwksUri: url, ssoUrl: url })
+  .strictObject({ displayName, issuer: url.optional(), jwksUri: url.optional(), ssoUrl: url.optional(), ...oidcFields })
   .meta({ id: 'UpdateIdentityProviderRequest' });
 export type UpdateIdentityProviderRequest = z.infer<typeof updateIdentityProviderRequestSchema>;
 
@@ -39,15 +81,24 @@ export const identityProviderSchema = z
   .object({
     id,
     slug: z.string(),
-    kind: identityProviderKindSchema,
+    kind: identityProviderKindOutSchema,
     displayName: z.string(),
     managedBy: z.enum(['ENVIRONMENT', 'TENANT']),
     enabled: z.boolean(),
     issuer: z.string(),
     jwksUri: z.string(),
-    /** `null` for a provider of the environment. */
+    /** `null` for a provider of the environment and for the OIDC kinds. */
     ssoUrl: z.string().nullable(),
     createdAt: instant,
+    /** The OIDC kinds only. Never the client secret. */
+    clientId: z.string().optional(),
+    clientAuthMethod: clientAuthMethodSchema.optional(),
+    redirectUris: z.array(z.string()).optional(),
+    allowedDomains: z.array(z.string()).optional(),
+    jit: z.object({ enabled: z.boolean(), allowedDomains: z.array(z.string()) }).optional(),
+    /** From the issuer's discovery document. */
+    authorizationEndpoint: z.string().optional(),
+    tokenEndpoint: z.string().optional(),
   })
   .meta({ id: 'IdentityProvider' });
 export type IdentityProvider = z.infer<typeof identityProviderSchema>;

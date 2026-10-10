@@ -110,7 +110,8 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
   it.each([
     ['a url', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'BRIDGE', managedBy: 'TENANT', issuer: 'https://login.acme.example.com' }],
     ['the values of the changed fields', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['jwksUri'], jwksUri: 'https://x.example.com' }],
-    ['a field name it does not know', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['clientSecret'] }],
+    ['a field name it does not know', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['privateKey'] }],
+    ['the value of a new client secret', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['clientSecret'], clientSecret: 's3cr3t' }],
     ['a kind that does not exist', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'SAML', managedBy: 'TENANT' }],
     ['a slug that is not one', 'identity.identity-provider-deleted', { providerId: PROVIDER_ID, slug: 'Acme SSO' }],
   ] as const)('refuses %s', (_, type, payload) => {

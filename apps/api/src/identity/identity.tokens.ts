@@ -32,3 +32,7 @@ export const AGENT_IDENTITY_PROVIDER_MODEL = Symbol('AgentIdentityProviderModel'
 export const AGENT_IDENTITY_PROVIDER_REPOSITORY = Symbol('AgentIdentityProviderRepository');
 /** `AgentAdmission`: what the token exchange and the opening of a session share to sign an agent in. */
 export const AGENT_ADMISSION = Symbol('AgentAdmission');
+/** The guarded fetch of everything an OIDC provider of an organization serves (discovery, token endpoint, key set): public addresses only, no redirect (ADR-0046 §9). Tests replace it. */
+export const OIDC_FETCH = Symbol('OidcFetch');
+/** `GuardedProviderDiscovery`: reads the discovery document of an OIDC provider's issuer. */
+export const PROVIDER_DISCOVERY = Symbol('ProviderDiscovery');

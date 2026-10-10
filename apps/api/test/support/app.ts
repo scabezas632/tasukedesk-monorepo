@@ -12,7 +12,10 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
+import type { SecretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import { agentSessionConfig, DEFAULT_AGENT_SESSION_CONFIG } from '../../src/identity/infrastructure/config/agent-session.config.js';
 import type { AgentSessionConfig } from '../../src/identity/infrastructure/config/agent-session.config.js';
@@ -93,6 +96,10 @@ export interface TestAppOptions {
   readonly tenancy?: Partial<TenancyConfig>;
   /** Replaces the `RequestTenant` of the configured mode (ADR-0030), built over the app's own `TenantContext`: a test proves WHICH tenant a route stamps, or what a failed stamp answers. */
   readonly requestTenant?: (tenants: TenantContext) => RequestTenant;
+  /** The master keys that seal secrets (`SECRET_SEALING_KEYS`). Left out: none, whatever the process environment holds (OIDC providers are refused). */
+  readonly secretSealing?: SecretSealingConfig;
+  /** Replaces the guarded fetch of what an organization's OIDC provider serves (discovery, token endpoint, key set): tests answer it locally, no network. */
+  readonly oidcFetch?: GuardedFetch;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -118,6 +125,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
+  builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
+  if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch);
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);

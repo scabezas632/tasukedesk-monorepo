@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeProviderDiscovery } from '../../../../test/fakes/fake-provider-discovery.js';
+import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
@@ -62,8 +64,9 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const [policy, uow] = [new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork()];
     const list = new ListIdentityProviders(providers, policy);
-    const create = new CreateIdentityProvider(providers, agents, policy, uow, contexts);
-    const update = new UpdateIdentityProvider(providers, policy, uow, contexts);
+    const oidcPorts = { sealer: new FakeSecretSealer(), discovery: new FakeProviderDiscovery() };
+    const create = new CreateIdentityProvider(providers, agents, policy, uow, contexts, oidcPorts);
+    const update = new UpdateIdentityProvider(providers, policy, uow, contexts, oidcPorts);
     const setEnabled = new SetIdentityProviderEnabled(providers, agents, sessions, policy, uow, contexts);
     const remove = new DeleteIdentityProvider(providers, agents, sessions, policy, uow, contexts);
     administration = { list: (q) => list.execute(q), create: (c) => create.execute(c), update: (c) => update.execute(c), setEnabled: (c) => setEnabled.execute(c), delete: (c) => remove.execute(c) };
@@ -164,8 +167,8 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
       expectOk(await administration.create(bridge({ slug: 'acme-new' }))); // the issuer of the deleted one is free again
     });
 
-    // F29: only BRIDGE exists until the authorization code flow (S8b); any other kind is refused, never created as a BRIDGE.
-    it.each(['OIDC', 'GOOGLE_WORKSPACE', 'SAML', ''])('refuses the kind %j with INVALID_IDENTITY_PROVIDER_DATA (kind), creating nothing', async (kind) => {
+    // F29: a kind the API does not know is refused, never created as a BRIDGE (the OIDC kinds have their own suite: oidc-identity-provider-administration.spec.ts).
+    it.each(['SAML', 'oidc', ''])('refuses the kind %j with INVALID_IDENTITY_PROVIDER_DATA (kind), creating nothing', async (kind) => {
       const error = expectErr(await administration.create(bridge({ kind: kind as CreateIdentityProviderCommand['kind'] })), InvalidIdentityProviderDataError);
       expect(error.field).toBe('kind');
       expect(await providers.list()).toEqual([]);
