@@ -4,7 +4,9 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import type { CryptoKey } from 'jose';
-import { chooserPage, errorPage, handoffPage } from './pages.js';
+import { chooserPage, errorPage, handoffPage, oidcChooserPage } from './pages.js';
+import { DevOidcProvider, OidcError } from './oidc.js';
+import type { OidcClient } from './oidc.js';
 import type { IdentityChoice } from './pages.js';
 import { parseLocalRedirect } from './local-redirect.js';
 
@@ -26,6 +28,8 @@ export interface DevIdpOptions {
   readonly issuer?: string;
   /** Ready choices in the chooser. Free entry is always available. */
   readonly identities?: readonly IdentityChoice[];
+  /** The clients of the OpenID Connect flow (ADR-0046 §3). None: the flow refuses every client; the bridge handoff works as always. */
+  readonly oidcClients?: readonly OidcClient[];
   readonly now?: () => Date;
 }
 
@@ -68,8 +72,9 @@ async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
 /**
  * A development and CI identity provider that imitates the product-user bridge (auth-and-identity skill): it serves its public key
  * and, for a page that asks to log someone in, signs a short-lived token and hands it back with `state` by an auto-submitting form
- * POST. The signing key lives in memory and changes at every start. It never reads Tasuke's database: who to log in as is typed in
- * (or picked from `identities`).
+ * POST. It also plays an OpenID provider for the authorization code flow the API runs (ADR-0046 §3: discovery, authorize, token, the
+ * same key set) for the clients it is given. The signing key lives in memory and changes at every start. It never reads Tasuke's
+ * database: who to log in as is typed in (or picked from `identities`).
  */
 export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningDevIdp> {
   const { publicKey, privateKey } = await generateKeyPair(ALGORITHM);
@@ -79,6 +84,11 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
   const identities = options.identities ?? [];
   let issuer = options.issuer ?? '';
   let origin = '';
+  const oidc = new DevOidcProvider(options.oidcClients ?? [], { key: privateKey, kid, alg: ALGORITHM }, now);
+
+  const sendJson = (response: ServerResponse, status: number, body: unknown): void => send(response, status, 'application/json', JSON.stringify(body));
+  /** RFC 6749 §5.2: the token endpoint answers its errors as JSON. */
+  const oidcErrorOf = (error: unknown): OidcError => (error instanceof OidcError ? error : new OidcError('invalid_request', 400, 'The request is malformed.'));
 
   const sign = (subject: string, email: string, key: CryptoKey): Promise<string> => {
     const issuedAt = Math.floor(now().getTime() / 1000);
@@ -130,6 +140,53 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
     if (url.pathname === '/.well-known/jwks.json') {
       if (method !== 'GET') throw new Refusal(405, 'Method not allowed.');
       return send(response, 200, 'application/json', JSON.stringify({ keys: [publicJwk] }), { 'cache-control': 'no-cache' });
+    }
+    if (url.pathname === '/.well-known/openid-configuration') {
+      if (method !== 'GET') throw new Refusal(405, 'Method not allowed.');
+      return sendJson(response, 200, oidc.discovery(issuer, origin));
+    }
+    if (url.pathname === '/oidc/authorize') {
+      if (method === 'GET') {
+        let asked;
+        try {
+          asked = oidc.authorizationRequest(url.searchParams);
+        } catch (error) {
+          throw new Refusal(400, oidcErrorOf(error).message);
+        }
+        return sendHtml(response, 200, oidcChooserPage({ fields: Object.fromEntries(url.searchParams), clientId: asked.client.clientId, identities }));
+      }
+      if (method === 'POST') {
+        if (!isOwnPost(request.headers)) throw new Refusal(403, 'Refused: the form must be posted from this page, on this provider\'s own origin.');
+        const form = await readForm(request);
+        let authorization;
+        try {
+          authorization = oidc.authorizationRequest(form);
+        } catch (error) {
+          throw new Refusal(400, oidcErrorOf(error).message);
+        }
+        const subject = form.get('subject') ?? '';
+        const email = form.get('email') ?? '';
+        if (subject === '' || subject.length > MAX_SUBJECT_LENGTH) throw new Refusal(400, 'The subject is missing or too long.');
+        if (!EMAIL.test(email)) throw new Refusal(400, 'The email is missing or malformed.');
+        const back = new URL(authorization.redirectUri);
+        back.searchParams.set('code', oidc.issueCode(authorization, subject, email));
+        back.searchParams.set('state', authorization.state);
+        back.searchParams.set('iss', issuer); // RFC 9207: the client can tell which provider answered
+        response.writeHead(303, { ...SECURITY_HEADERS, location: back.href });
+        response.end();
+        return;
+      }
+      throw new Refusal(405, 'Method not allowed.');
+    }
+    if (url.pathname === '/oidc/token') {
+      if (method !== 'POST') throw new Refusal(405, 'Method not allowed.');
+      const form = await readForm(request);
+      try {
+        return sendJson(response, 200, await oidc.token(form, request.headers.authorization, `${origin}/oidc/token`, issuer));
+      } catch (error) {
+        const refusal = oidcErrorOf(error);
+        return sendJson(response, refusal.status, { error: refusal.error, error_description: refusal.message });
+      }
     }
     if (url.pathname === '/tasuke/sso') {
       if (method === 'GET') {
