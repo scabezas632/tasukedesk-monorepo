@@ -212,7 +212,9 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   - *Despachador.* Reclama el outbox de cada ubicación por turno (la compartida primero, luego cada base propia), con su
     propio lote por pasada para que ninguna deje sin servicio a otra. Entrega una fila solo desde la ubicación de su
     organización, así que el inbox y los efectos de los manejadores quedan junto a ella; una fila fuera de esa ubicación, o
-    de una organización que el directorio no conoce, falla sin reintentos. No hay programador de tareas (`scheduled_tasks`)
+    de una organización que el directorio no conoce, falla sin reintentos. Una ubicación que no se puede servir (su base no
+    responde, o tiene un nombre que el código rechaza) queda en el log, solo con el nombre y el código del error, y no
+    detiene la entrega en las demás. No hay programador de tareas (`scheduled_tasks`)
     todavía: cuando exista, seguirá la misma regla.
   - Una organización de la ubicación compartida, y el modo `single`, se comportan exactamente como antes.
 - **Resolución de la organización de cada petición.** Los guards la obtienen del directorio a partir de lo que trae la

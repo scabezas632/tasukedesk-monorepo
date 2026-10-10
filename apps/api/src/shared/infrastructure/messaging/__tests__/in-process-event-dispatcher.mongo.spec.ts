@@ -130,7 +130,8 @@ describe('InProcessEventDispatcher', () => {
 
     /** TEST_TENANT_ID lives in the shared outbox, OTHER_TENANT_ID in a database of its own. */
     const locations: OutboxLocations = {
-      all: () => Promise.resolve([{ location: 'SHARED', outbox }, { location: 'DATABASE:own', outbox: own }]),
+      all: () => Promise.resolve(['SHARED', 'DATABASE:own']),
+      outboxAt: (location) => Promise.resolve(location === 'SHARED' ? outbox : own),
       locationOf: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID ? 'DATABASE:own' : 'SHARED'),
     };
     const locatedDispatcher = (overrides: Partial<DispatcherConfig> = {}) =>
@@ -173,6 +174,26 @@ describe('InProcessEventDispatcher', () => {
       await new InProcessEventDispatcher(unknown, mapper, registry, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 }).drain();
       expect(handler.ids).toEqual([]);
       expect(await outbox.findById(toBinary(id)).lean()).toMatchObject({ status: 'failed', lastError: { name: 'TenantLocationError' } });
+    });
+
+    it('keeps delivering the other locations when one cannot be reached, and logs it without naming it', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const broken: OutboxLocations = {
+        all: () => Promise.resolve(['DATABASE:broken', 'SHARED', 'DATABASE:own']),
+        outboxAt: (location) => (location === 'DATABASE:broken' ? Promise.reject(new TenantLocationError('not a database of its own')) : locations.outboxAt(location)),
+        locationOf: (tenantId) => locations.locationOf(tenantId),
+      };
+      const shared = await commitIn(outbox, TEST_TENANT_ID);
+      const mine = await commitIn(own, OTHER_TENANT_ID);
+
+      const dispatcher = new InProcessEventDispatcher(broken, mapper, registry, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 });
+      expect(await dispatcher.drain()).toBe(2);
+
+      expect(handler.ids).toEqual([shared, mine]);
+      const logged = (errorLog.mock.calls as unknown[][]).map((call) => String(call[0]));
+      expect(logged).toEqual([expect.stringMatching(/^outbox_location_failed error=TenantLocationError/)]);
+      expect(logged.join(' ')).not.toContain('broken');
     });
 
     it('gives every location its own batch per drain, so a busy shared location never starves a database of its own', async () => {

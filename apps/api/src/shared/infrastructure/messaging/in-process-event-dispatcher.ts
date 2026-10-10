@@ -10,7 +10,7 @@ import type { OutboxDoc, OutboxLastError } from '../persistence/outbox.schema.js
 import type { OutboxMapper } from '../persistence/outbox.mapper.js';
 import { fromBinary } from '../persistence/uuid-binary.js';
 import { locationKey, TenantLocationError } from '../persistence/tenant-models.js';
-import type { TenantModels } from '../persistence/tenant-models.js';
+import type { DataLocation, TenantModels } from '../persistence/tenant-models.js';
 import { TenantIsolationError } from '../persistence/tenant-scoped-collection.js';
 import { classifyError, describeError } from '../safe-error-code.js';
 import type { EventHandlerRegistry } from './event-handler-registry.js';
@@ -18,29 +18,42 @@ import type { TenantContext } from '../tenancy/tenant-context.js';
 import type { TenantId } from '../../kernel/tenant-id.js';
 
 /** The outbox of one tenant location (ADR-0030 §2), with the key that names the location. */
-export interface LocatedOutbox {
+interface LocatedOutbox {
   readonly location: string;
   readonly outbox: Model<OutboxDoc>;
 }
 
-/** Where the dispatcher finds outbox rows: every tenant location, and the location each tenant lives in. */
+/** Where the dispatcher finds outbox rows: every tenant location, the outbox of each, and the location each tenant lives in. */
 export interface OutboxLocations {
-  all(): Promise<readonly LocatedOutbox[]>;
+  /** The key of every tenant location, the shared one first. */
+  all(): Promise<readonly string[]>;
+  /** The outbox of one location, ready; throws when that location cannot be served (a bad name, its database unreachable). */
+  outboxAt(location: string): Promise<Model<OutboxDoc>>;
   /** The key of the location `tenantId` lives in; throws for a tenant the directory does not know. */
   locationOf(tenantId: TenantId): Promise<string>;
 }
 
 /** The outbox of every location of the registry (`TenantModels`): the shared one first, then each database of its own. */
 export function outboxLocationsOf(models: TenantModels): OutboxLocations {
+  const known = new Map<string, DataLocation>();
   return {
-    all: async () => Promise.all((await models.locations()).map(async (location) => ({ location: locationKey(location), outbox: await models.modelAt<OutboxDoc>(location, 'Outbox') }))),
+    all: async () => {
+      const locations = await models.locations();
+      for (const location of locations) known.set(locationKey(location), location);
+      return locations.map(locationKey);
+    },
+    outboxAt: (location) => {
+      const found = known.get(location);
+      return found === undefined ? Promise.reject(new TenantLocationError('An unknown tenant location')) : models.modelAt<OutboxDoc>(found, 'Outbox');
+    },
     locationOf: async (tenantId) => locationKey(await models.locationOf(tenantId)),
   };
 }
 
 /** One outbox only, where every tenant lives: a test of the outbox mechanics alone. */
 const singleOutbox = (outbox: Model<OutboxDoc>): OutboxLocations => ({
-  all: () => Promise.resolve([{ location: locationKey({ kind: 'SHARED' }), outbox }]),
+  all: () => Promise.resolve([locationKey({ kind: 'SHARED' })]),
+  outboxAt: () => Promise.resolve(outbox),
   locationOf: () => Promise.resolve(locationKey({ kind: 'SHARED' })),
 });
 
@@ -168,17 +181,30 @@ export class InProcessEventDispatcher implements EventDispatcher {
     this.wake?.();
   }
 
-  /** Handles up to `batchSize` due events of each tenant location. Returns how many it claimed. Also callable without `start()`. */
+  /**
+   * Handles up to `batchSize` due events of each tenant location. Returns how many it claimed. Also callable without `start()`. A location that cannot be
+   * served (its database unreachable, a name this code refuses) is logged by the error's name and code only, and the others are still served.
+   */
   async drain(): Promise<number> {
     let handled = 0;
-    for (const located of await this.locations.all()) {
-      await this.failExhaustedLeases(located.outbox);
-      for (let claimed = 0; claimed < this.config.batchSize; claimed += 1) {
-        const doc = await this.claimNext(located.outbox);
-        if (doc === null) break;
-        await this.dispatchOne(located, doc);
-        handled += 1;
+    for (const location of await this.locations.all()) {
+      try {
+        handled += await this.drainLocation({ location, outbox: await this.locations.outboxAt(location) });
+      } catch (error) {
+        this.logger.error(`outbox_location_failed ${describeError(error)}`);
       }
+    }
+    return handled;
+  }
+
+  private async drainLocation(located: LocatedOutbox): Promise<number> {
+    await this.failExhaustedLeases(located.outbox);
+    let handled = 0;
+    while (handled < this.config.batchSize) {
+      const doc = await this.claimNext(located.outbox);
+      if (doc === null) break;
+      await this.dispatchOne(located, doc);
+      handled += 1;
     }
     return handled;
   }
