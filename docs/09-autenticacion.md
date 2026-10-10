@@ -54,8 +54,8 @@ nunca se hablan servidor a servidor: el navegador del agente lleva el traspaso.
 
 ### Proveedores por organización (ADR-0046)
 
-Cada organización tiene sus propios proveedores de identidad de agentes. Por ahora existe un solo tipo, `BRIDGE` (el traspaso firmado de más abajo); los
-tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, llegan después.
+Cada organización tiene sus propios proveedores de identidad de agentes, de tres tipos: `BRIDGE` (el traspaso firmado de más abajo), `OIDC` y
+`GOOGLE_WORKSPACE` (el flujo de código de autorización, en la sección siguiente). Lo de esta sección vale para los tres salvo donde se dice.
 
 - **Quién los administra:** el administrador de la organización (`TENANT_ADMIN`), en `/v1/identity-providers`: listar, crear, editar (`PUT`), habilitar
   (`PUT …/enabled`), deshabilitar (`DELETE …/enabled`) y borrar. Cada cambio queda auditado (`identity.identity-provider-*`, con el id, el slug y qué campos
@@ -111,6 +111,80 @@ usuarios de un producto, que firma `jti` y vive 60 segundos como máximo, no nec
 Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }` (más `requireJti` y `maxTokenAgeSeconds` si no
 son los valores por defecto), y una entrada en la lista de proveedores del panel (nombre, etiqueta y `ssoUrl`).
 
+### Proveedores OIDC y Google Workspace (ADR-0046 §1-§4)
+
+Además de `BRIDGE`, una organización puede configurar proveedores `OIDC` (cualquier proveedor OpenID Connect: Entra ID, Okta, Keycloak) y `GOOGLE_WORKSPACE`. En los dos la API
+es el único cliente OIDC (confidencial): el panel nunca ve un secreto ni canjea un `code`.
+
+- **Qué se configura** (`POST`/`PUT /v1/identity-providers`): `issuer` (en `GOOGLE_WORKSPACE` es siempre `https://accounts.google.com` y puede omitirse), `clientId` (la
+  audiencia de los ID tokens, §2), `clientAuthMethod` (`client_secret_basic`, `client_secret_post` o `private_key_jwt`; Google solo admite los dos primeros), `clientSecret`
+  (con los métodos de secreto), `redirectUris` (de 1 a 10 páginas de retorno registradas en el proveedor: `https` con nombre DNS público; el ingreso debe nombrar una de ellas
+  exactamente), `allowedDomains` (solo `GOOGLE_WORKSPACE`, obligatorio: los dominios de Workspace cuyo `hd` puede entrar) y `jit` (más abajo). Los campos de otro tipo se
+  rechazan con 422 nombrando el campo (`jwksUri` y `ssoUrl` son solo de `BRIDGE`).
+- **Descubrimiento:** al crear y al editar, la API lee `<issuer>/.well-known/openid-configuration` con la protección contra SSRF (solo direcciones públicas, sin
+  redirecciones, 64 KiB, 5 s). El documento debe nombrar exactamente el mismo `issuer`, sus endpoints deben ser `https` con nombre DNS público y, si los declara, admitir
+  `code`, PKCE `S256`, el método de autenticación elegido y una firma asimétrica del ID token. Si no, 422 `IDENTITY_PROVIDER_DISCOVERY_FAILED` con un motivo constante
+  (`UNREACHABLE`, `INVALID_DOCUMENT`, `ISSUER_MISMATCH`, `UNSAFE_ENDPOINT`, `UNSUPPORTED`). Los endpoints descubiertos se guardan con el proveedor y se listan.
+- **Secretos guardados cifrados (§4):** el `clientSecret` se sella antes de cualquier otra cosa con cifrado de sobre (una clave de datos aleatoria de 256 bits por secreto,
+  AES-256-GCM, envuelta por la clave maestra activa) y nunca se devuelve ni se registra; una edición sin `clientSecret` conserva el guardado. El valor sellado está ligado a
+  su organización y a su proveedor: copiado a otra fila no se abre. Sin clave maestra, crear o editar un proveedor `OIDC` o `GOOGLE_WORKSPACE` es 409
+  `SECRET_SEALING_NOT_CONFIGURED`; los `BRIDGE` y todo lo demás siguen funcionando igual.
+- **Los ID tokens de estos tipos nunca se aceptan en `POST /v1/auth/exchange` ni en `POST /v1/auth/sessions`:** solo entran por el flujo de código, porque cada ID token está
+  atado a un intento de ingreso por su `nonce`.
+
+**Clave maestra (variables de la API, solo nombres):** `SECRET_SEALING_KEYS`, una lista separada por comas de `<id>:<base64 de 32 bytes aleatorios>` (por ejemplo, generada con
+`openssl rand -base64 32`), y `SECRET_SEALING_ACTIVE_KEY_ID`, el id con el que se sellan los secretos nuevos. Las dos juntas o ninguna (una sola impide arrancar). Para rotar:
+añadir una clave nueva, hacerla activa y mantener la anterior en la lista mientras exista un secreto sellado con ella (el valor sellado nombra su clave). La clave maestra es
+un secreto de la instalación: va en el gestor de secretos, nunca en el repositorio. Un adaptador de KMS puede reemplazar al llavero local más adelante.
+
+### Ingreso con el flujo de código de autorización (ADR-0046 §3)
+
+La API ya ofrece el flujo completo; el panel todavía no lo usa (sus pantallas de proveedores y su lista de ingreso llegan después).
+
+1. El BFF pide `POST /v1/auth/oidc/authorizations` con `{ provider, redirectUri, tenant? }` (`tenant` como en el intercambio). La API responde 201
+   `{ authorizationUrl, expiresAt }`: el endpoint de autorización del proveedor con `response_type=code`, `client_id`, `redirect_uri`, `scope=openid email profile`, un
+   `state` y un `nonce` nuevos y el desafío PKCE `S256` (también para el cliente confidencial, RFC 9700). En Google se añade `hd` como pista.
+2. El BFF lleva al navegador a esa URL; la persona entra en su proveedor, que la devuelve a la `redirectUri` con `code` y `state`.
+3. El BFF envía `POST /v1/auth/oidc/sessions` con `{ state, code }` y recibe 201 con la misma sesión que `POST /v1/auth/sessions` (ADR-0040).
+
+Lo que la API comprueba:
+
+- **Intento de un solo uso:** cada inicio guarda un intento durante 10 minutos en la base del directorio (`agent_sign_in_attempts`, con TTL): el `state` y el `nonce`
+  solo como resumen SHA-256 y el verificador PKCE sellado. El retorno lo consume de forma atómica: un `state` desconocido, usado o vencido es el 401 genérico. El intento
+  dice a qué organización pertenece; el retorno no la nombra.
+- **Canje del código:** en el endpoint de token descubierto, con el `redirect_uri` exacto, el verificador PKCE y la autenticación del cliente configurada, a través de la
+  protección contra SSRF. Un código que el proveedor rechaza es el 401 genérico; un proveedor que no responde, 503 `IDENTITY_PROVIDER_UNAVAILABLE`.
+- **ID token:** firma con el key set del proveedor (descarga protegida), `iss` del proveedor (Google: `https://accounts.google.com` o `accounts.google.com`), `aud` con el
+  `clientId` (con varias audiencias, `azp` igual al `clientId`), `exp` futuro, `iat` no futuro ni anterior al inicio del intento, y el `nonce` del intento. En
+  `GOOGLE_WORKSPACE`, el `hd` debe estar en `allowedDomains`. El ID token no necesita `jti`: el código es de un solo uso en el proveedor y el intento en Tasuke (§5).
+- **Agente:** la identidad verificada (proveedor + `sub`) gasta el mismo límite por identidad que el intercambio y debe estar vinculada a un agente activo de la
+  organización (o lo crea el alta automática). Todo rechazo es el 401 `AUTHENTICATION_FAILED`, con la razón solo en el log (`oidc_sign_in_failed reason=...`): nunca el
+  `code`, el `state`, el `sub` ni el correo.
+- **Límites:** las dos rutas usan el freno por dirección del intercambio. Iniciar gasta una unidad y no la devuelve (cada inicio guarda un intento); terminar la devuelve
+  si se abrió la sesión.
+- Sin clave de firma (`AGENT_TOKEN_SIGNING_KEY`) las dos rutas responden 404, como el intercambio. Deshabilitar el proveedor revoca las sesiones abiertas por él (§12).
+
+### `private_key_jwt` (ADR-0046 §3, RFC 7523)
+
+Con `clientAuthMethod: private_key_jwt`, Tasuke genera un par de claves RSA de 2048 bits por proveedor (RS256: es el algoritmo que aceptan todos los proveedores que admiten el
+método; Entra ID solo acepta RSA). La parte privada se sella con la clave maestra; la pública se publica en
+`GET /v1/auth/oidc/{tenant}/{provider}/jwks` (pública, sin autenticación, `Cache-Control: public, max-age=300`), que es la URL que la organización registra en su proveedor.
+La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual al endpoint de token, un `jti` aleatorio y un minuto de vida.
+
+- **Rotación:** `POST /v1/identity-providers/{id}/client-keys` genera una clave nueva que firma desde ese momento y responde su `kid`; las anteriores siguen publicadas
+  para que el proveedor pueda verificar mientras toma la nueva. `DELETE /v1/identity-providers/{id}/client-keys/{kid}` deja de publicar una clave vieja; la clave que firma
+  no se puede quitar (409 `CLIENT_KEY_IN_USE`). Hasta 3 claves publicadas a la vez (409 `CLIENT_KEY_LIMIT_REACHED`). La lista de proveedores muestra el `kid` y la fecha de
+  cada clave, nunca una clave privada.
+
+### Alta automática (JIT, ADR-0046 §13)
+
+Opcional por proveedor `OIDC` o `GOOGLE_WORKSPACE` y desactivada por defecto: `jit: { enabled, allowedDomains }`. Activada, un ingreso verificado cuya identidad no tiene
+agente crea uno en la organización, **sin roles, sin equipos y sin la marca de administrador** (ADR-0026), vinculado a esa identidad. El dominio verificado es el `hd` en
+Google (y debe estar también en `allowedDomains` del proveedor) o, en un proveedor `OIDC`, el dominio del correo solo si el proveedor dice `email_verified: true`. Un
+subdominio no cuenta como el dominio. El alta queda auditada como hecha por el sistema (`identity.agent-registered`, `identity.identity-linked` e
+`identity.agent-provisioned`, con ids y el slug del proveedor; nunca el correo ni el nombre). Un agente desactivado que ya tiene la identidad nunca se reactiva por un
+ingreso: se rechaza. Un administrador de la organización le da después lo que necesite.
+
 ### Proveedor de desarrollo (`tools/dev-idp`)
 
 Paquete privado solo para desarrollo y CI: imita al producto del contrato anterior para entrar al panel en local y en Playwright. Ninguna app ni paquete puede depender de él
@@ -119,7 +193,12 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del sel
 
 - Arranque: `corepack pnpm --filter dev-idp dev`. Escucha en `127.0.0.1:${DEV_IDP_PORT}` (por defecto 4010).
 - Variables (solo nombres): `DEV_IDP_PORT`, `DEV_IDP_ISSUER` (opcional; por defecto `http://127.0.0.1:<puerto>`), `DEV_IDP_IDENTITIES` (opcional; JSON `[{ label, subject, email }]` con
-  identidades listas para elegir junto a la entrada libre).
+  identidades listas para elegir junto a la entrada libre), `DEV_IDP_OIDC_CLIENTS` (opcional; JSON `[{ clientId, secret?, jwksUri?, redirectUris }]`: los clientes del flujo OIDC).
+- **Flujo OIDC (ADR-0046 §3):** además del traspaso, sirve `/.well-known/openid-configuration`, `/oidc/authorize` (la misma página de elección; devuelve `code`, `state` e `iss` a una
+  `redirect_uri` registrada) y `/oidc/token` (PKCE `S256` obligatorio, códigos de un solo uso durante un minuto, `client_secret_basic`, `client_secret_post` o `private_key_jwt`
+  verificado con las claves públicas del cliente y de un solo uso). Firma los ID tokens con la misma clave ES256, con `nonce`, `email`, `email_verified` y `name`. Como la API
+  solo acepta proveedores de organización con `https` y un nombre DNS público, este flujo sirve para probar el contrato de un proveedor y no se conecta a la API local; las
+  pruebas e2e de la API usan un proveedor de prueba dentro del proceso (`apps/api/test/support/oidc-test-provider.ts`).
 - En la API: una entrada de `AGENT_IDENTITY_PROVIDERS` con `name` `dev-idp`, `issuer` igual al emisor, `jwksUri` `<emisor>/.well-known/jwks.json` y `audience` `tasuke-agent`. El agente que
   entra debe existir y tener vinculada la identidad (`dev-idp` + el `sub` elegido); para el administrador inicial, el propio arranque de la API (`BOOTSTRAP_ADMIN_*`) con proveedor
   `dev-idp` y el mismo `sub`.

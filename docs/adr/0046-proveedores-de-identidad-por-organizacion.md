@@ -50,11 +50,16 @@ configuración de la instalación a configuración por organización, sin decidi
 - PKCE también para el cliente confidencial (RFC 9700), `state` y `nonce` atados al intento de ingreso y un
   `redirect_uri` registrado que debe coincidir exactamente.
 - Autenticación del cliente con `private_key_jwt` cuando el proveedor la admite; si no (Google), con client secret.
+- Aclaración (S8b): la clave de `private_key_jwt` es un par RSA (RS256) que Tasuke genera por proveedor; la parte pública se publica en una URL pública por
+  organización y proveedor, y la aserción lleva como `aud` el endpoint de token. Los ID tokens de los tipos `OIDC` y `GOOGLE_WORKSPACE` solo se aceptan en este
+  flujo, nunca en el intercambio de tokens ni en la apertura de sesión del puente.
 
 ### 4. Secretos guardados cifrados
 - Los client secrets se guardan con cifrado de sobre: una clave de datos por secreto, AES-256-GCM, y esa clave
   envuelta por una clave maestra que viene de la configuración de la instalación o de un KMS.
 - La API nunca devuelve un secreto (solo escritura) y se admite rotar la clave maestra.
+- Aclaración (S8b): la clave maestra es un llavero de la instalación (`SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`); el valor sellado nombra la clave que
+  lo selló y está ligado a su organización y proveedor. Sin clave maestra, los proveedores `OIDC` y `GOOGLE_WORKSPACE` se rechazan y todo lo demás funciona igual.
 - Un hash no sirve: el secreto se presenta al proveedor, así que hay que poder recuperarlo.
 
 ### 5. Edad del token y `jti` según el tipo
@@ -124,6 +129,8 @@ configuración de la instalación a configuración por organización, sin decidi
 - Activada, un ingreso por ese proveedor cuyo dominio verificado esté permitido (`hd` de Google o un dominio de
   correo verificado por el proveedor) crea un `Agent` sin roles y sin equipos. Se mantiene
   [ADR-0026](0026-sin-autoadministracion-de-roles.md): nadie se otorga permisos. El alta queda auditada.
+- Aclaración (S8b): el dominio verificado es el `hd` en Google (que además debe estar entre los dominios del proveedor) y, en un proveedor `OIDC`, el dominio del
+  correo solo con `email_verified` verdadero. Un agente desactivado que ya tiene la identidad nunca se reactiva.
 
 ### 14. Organización sin proveedores
 - Una organización sin proveedores habilitados rechaza el ingreso con el 401 genérico.

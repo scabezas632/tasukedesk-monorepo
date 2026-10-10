@@ -236,7 +236,10 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   `iss` con ellos: la organización nunca sale del `iss`, y el directorio ya no indexa identidades por proveedor y sujeto.
   El token usado se recuerda por la huella (RFC 7638) de la clave que verificó la firma, el emisor y el `jti` en toda la instalación (`agent_used_tokens`). En modo `single`, las
   entradas de `AGENT_IDENTITY_PROVIDERS` se copian al arrancar a la organización por defecto como proveedores gestionados
-  por el entorno. Detalle en [09](09-autenticacion.md).
+  por el entorno. Los proveedores `OIDC` y `GOOGLE_WORKSPACE` guardan sus secretos sellados (puerto `SecretSealer`: cifrado
+  de sobre AES-256-GCM con un llavero de la instalación, reemplazable por un KMS) y la API corre el flujo de código: los
+  intentos de ingreso viven en la base del directorio (`agent_sign_in_attempts`, de un solo uso y con TTL) porque el retorno
+  del navegador no nombra la organización; el intento sí. Detalle en [09](09-autenticacion.md).
 - **Compuertas de aislamiento en CI.** Cuatro pruebas impiden que el aislamiento se rompa sin que nadie lo note:
   - *Auditoría de índices* (`test/tenant-index-audit.e2e-spec.ts`): arranca la aplicación, lee los índices reales de cada
     colección y falla si alguno no empieza por `tenantId` y no está en la lista de excepciones. Cada excepción nombra su
