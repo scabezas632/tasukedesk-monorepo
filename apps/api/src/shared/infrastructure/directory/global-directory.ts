@@ -19,7 +19,11 @@ export interface DirectoryApiKeyEntry {
   readonly secretHash: string;
 }
 
-/** `IDENTITY_TAKEN`: another agent of the tenant holds an identity at `provider` (never the subject). Nothing usable was written; the unit of work must roll back. */
+/**
+ * `IDENTITY_TAKEN`: another agent of the tenant holds an identity at `provider` (never the subject). Every owner is checked before any write, so nothing was
+ * written; only an identity taken by a concurrent writer between that check and its own write is refused after earlier writes ran, which the caller's unit of
+ * work rolls back (it must roll back on this answer).
+ */
 export type AgentIdentitiesRecording = { readonly kind: 'RECORDED' } | { readonly kind: 'IDENTITY_TAKEN'; readonly provider: string };
 
 export interface DirectoryAgentIdentities {

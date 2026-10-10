@@ -134,6 +134,16 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       expect(await identities()).toEqual([{ provider: 'google', subject: 's-1', tenantId: TEST_TENANT_ID, agentId: AGENT_A }]);
     });
 
+    // F18: the refusal is checked before any write, so it holds without a unit of work: no identity dropped, none added before the taken one.
+    it('writes nothing at all when one identity is taken, even outside a unit of work', async () => {
+      await inA(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }, { provider: 'github', subject: 'g-1' }] }));
+      await inA(() => directory.recordAgentIdentities({ agentId: AGENT_B, identities: [{ provider: 'bridge', subject: 'u-1' }] }));
+      const before = await identities();
+      const recording = { agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }, { provider: 'okta', subject: 'o-1' }, { provider: 'bridge', subject: 'u-1' }] };
+      expect(await inA(() => directory.recordAgentIdentities(recording))).toEqual({ kind: 'IDENTITY_TAKEN', provider: 'bridge' });
+      expect(await identities()).toEqual(before);
+    });
+
     it('writes nothing when the unit of work it joined rolls back', async () => {
       await inA(() => rolledBack(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }] })));
       expect(await identities()).toEqual([]);

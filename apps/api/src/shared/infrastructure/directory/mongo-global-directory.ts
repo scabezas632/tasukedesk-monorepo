@@ -93,6 +93,10 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     const tenant = this.tenants.current();
     const [tenantId, agentId] = [toBinary(tenant), toBinary(entry.agentId)];
     const keys = entry.identities.map(({ provider, subject }) => identityKey(tenant, provider, subject));
+    // Every owner is checked before any write (F18), so a refusal leaves the directory as it was even without a unit of work.
+    const held = new Set((await this.models.agentIdentities.find({ _id: { $in: keys }, agentId: { $ne: agentId } }, { _id: 1 }).lean<Array<{ _id: string }>>().exec()).map((doc) => doc._id));
+    const taken = entry.identities.find((_, index) => held.has(keys[index] ?? ''));
+    if (taken !== undefined) return { kind: 'IDENTITY_TAKEN', provider: taken.provider };
     await this.models.agentIdentities.deleteMany({ tenantId, agentId, _id: { $nin: keys } }).exec();
     for (const { provider, subject } of entry.identities) {
       // The key embeds the tenant, so it never names another tenant's entry; matching on the agent too, an identity another agent of the tenant holds is refused.
@@ -102,7 +106,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
         async () => (await this.models.agentIdentities.findById(key, { agentId: 1 }).session(null).lean<{ agentId: Binary }>().exec())?.agentId,
         agentId,
       );
-      if (recorded === 'OTHER_OWNER') return { kind: 'IDENTITY_TAKEN', provider };
+      if (recorded === 'OTHER_OWNER') return { kind: 'IDENTITY_TAKEN', provider }; // taken by a concurrent writer after the check: only the unit of work undoes what ran
     }
     return { kind: 'RECORDED' };
   }
