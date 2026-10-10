@@ -49,7 +49,7 @@
     "TEAM_NOT_FOUND": "The team no longer exists.",
     "TEAM_MEMBER_NOT_FOUND": "That person is no longer a member of the team.",
     "TEAM_MEMBER_ALREADY_EXISTS": "That person is already a member of the team.",
-    "MEMBER_NOT_IN_PRODUCT": "That person has no role in this product, or is no longer active. Ask a platform administrator to give them one.",
+    "MEMBER_NOT_IN_PRODUCT": "That person has no role in this product, or is no longer active. Ask an organization administrator to give them one.",
     "TEAM_OWNS_TICKETS": "The help desk has tickets and cannot leave level 1.",
     "INVALID_TEAM_DATA": "The team data is not valid: the name is 1 to 100 characters and the level is a whole number from 1.",
     "STATUS_NAME_TAKEN": "An active status already has that name.",
@@ -70,7 +70,7 @@
     "REOPEN_STATUS_NOT_REFERENCED": "The workflow must include the reopening status (where a customer message reopens a solved ticket) in some step.",
     "INVALID_WORKFLOW_DATA": "The workflow is not valid: check that it repeats no step, that each step joins two different statuses and that the teams belong to this product.",
     "WORKFLOW_VERSION_NOT_FOUND": "That workflow version does not exist.",
-    "COMPANY_ADMINISTRATION_NOT_ALLOWED": "Only platform administrators keep the registry of companies.",
+    "COMPANY_ADMINISTRATION_NOT_ALLOWED": "Only organization administrators keep the registry of companies.",
     "COMPANY_NOT_FOUND": "The company no longer exists.",
     "INVALID_COMPANY_DATA": "The company data is not valid: the name has 1 to 200 characters and the domain must be a domain.",
     "COMPANY_NAME_TAKEN": "A company with that name already exists.",
@@ -80,14 +80,14 @@
     "CUSTOMER_COMPANY_LINK_NOT_ALLOWED": "Only the product administrator can change the company of a customer from a ticket.",
     "CONTACT_NOT_FOUND": "We could not find that customer in this product.",
     "INSUFFICIENT_ROLE": "You do not have the role needed to do this.",
-    "SELF_ADMINISTRATION_NOT_ALLOWED": "You cannot change your own account: ask another platform administrator.",
+    "SELF_ADMINISTRATION_NOT_ALLOWED": "You cannot change your own account: ask another organization administrator.",
     "AGENT_NOT_FOUND": "The agent no longer exists.",
     "INVALID_AGENT_DATA": "The agent data is not valid: the name has 1 to 255 characters.",
     "IDENTITY_ALREADY_LINKED": "That identity is already linked to another agent.",
     "IDENTITY_NOT_LINKED": "That identity is not linked.",
     "MEMBERSHIP_ALREADY_EXISTS": "The agent already has a role in that product.",
     "MEMBERSHIP_NOT_FOUND": "The agent no longer has a role in that product.",
-    "LAST_PLATFORM_ADMIN": "At least one active platform administrator must remain.",
+    "LAST_PLATFORM_ADMIN": "At least one active organization administrator must remain.",
     "API_KEY_NOT_FOUND": "The key no longer exists.",
     "INVALID_API_KEY_DATA": "The key data is not valid: the name has 1 to 100 characters and at least one permission is needed.",
     "TOPIC_PARENT_NOT_AVAILABLE": "The parent topic is no longer active in this product.",
@@ -280,7 +280,7 @@
       "identity": "Customer identity"
     },
     "platform": {
-      "title": "Platform",
+      "title": "Organization",
       "products": "Products",
       "agents": "Agents",
       "apiKeys": "API keys"
@@ -296,7 +296,7 @@
       "products": "Products",
       "none": "No product matches",
       "change": "Change",
-      "platform": "Tasuke Desk · Platform"
+      "platform": "Tasuke Desk · Organization"
     },
     "skip": "Skip to content",
     "menu": "Menu",
@@ -448,7 +448,7 @@
         "label": "Person",
         "choose": "Choose who to add",
         "submit": "Add",
-        "none": "Nobody with a role in this product is left to add. A platform administrator gives the roles."
+        "none": "Nobody with a role in this product is left to add. An organization administrator gives the roles."
       }
     },
     "statuses": {
@@ -724,7 +724,7 @@
     "companies": {
       "title": "Companies",
       "description": "The companies customers belong to. A customer joins their company through the domain of their e-mail address, or a product administrator links them.",
-      "readOnly": "Read only: the registry of companies is kept by platform administrators.",
+      "readOnly": "Read only: the registry of companies is kept by organization administrators.",
       "add": "New company",
       "search": "Search by name or domain",
       "table": "Companies",
@@ -745,7 +745,7 @@
       "addDomainOf": "Add a domain to {company}",
       "empty": {
         "title": "There are no companies yet",
-        "text": "A platform administrator creates them.",
+        "text": "An organization administrator creates them.",
         "textAdmin": "Create the first one with “New company”."
       },
       "noMatch": {
@@ -763,12 +763,12 @@
       "domainTooLong": "The domain can have up to 512 characters."
     },
     "forbiddenPlatform": {
-      "title": "Only for platform administrators",
-      "text": "This screen is for the people who administer the platform. If you need it, ask one of them."
+      "title": "Only for organization administrators",
+      "text": "This screen is for the people who administer the organization. If you need it, ask one of them."
     },
     "forbiddenMember": {
       "title": "Only for people who work in a product",
-      "text": "You need a role in some product to see this screen. Ask a platform administrator to give you one."
+      "text": "You need a role in some product to see this screen. Ask an organization administrator to give you one."
     },
     "breadcrumb": "Breadcrumb"
   },
@@ -778,8 +778,8 @@
       "identityLinked": "Identity linked.",
       "roleGranted": "Role granted.",
       "roleRevoked": "Role removed.",
-      "platformAdminMarked": "They are now a platform administrator.",
-      "platformAdminUnmarked": "They are no longer a platform administrator.",
+      "platformAdminMarked": "They are now an organization administrator.",
+      "platformAdminUnmarked": "They are no longer an organization administrator.",
       "agentDeactivated": "Agent deactivated.",
       "keyRevoked": "Key revoked.",
       "roleChanged": "Role changed."
@@ -817,7 +817,7 @@
       },
       "you": "You",
       "inactive": "Deactivated",
-      "platformAdmin": "Platform administrator",
+      "platformAdmin": "Organization administrator",
       "noRoles": "No roles",
       "noIdentities": "No identity linked",
       "selfNote": "You cannot administer your own account.",
@@ -855,14 +855,14 @@
       "subjectHint": "The stable identifier of the person at that provider, not their e-mail address.",
       "subjectEmpty": "Type the identifier.",
       "subjectTooLong": "The identifier can have up to 255 characters.",
-      "makePlatformAdmin": "Make platform administrator",
-      "makePlatformAdminOf": "Make {name} a platform administrator",
-      "removePlatformAdmin": "Remove platform administration",
-      "removePlatformAdminOf": "Remove platform administration from {name}",
-      "markTitle": "Make {name} a platform administrator?",
+      "makePlatformAdmin": "Make organization administrator",
+      "makePlatformAdminOf": "Make {name} an organization administrator",
+      "removePlatformAdmin": "Remove organization administration",
+      "removePlatformAdminOf": "Remove organization administration from {name}",
+      "markTitle": "Make {name} an organization administrator?",
       "markText": "They will be able to create products and administer agents, API keys and companies. They do not see ticket content without a role in the product.",
       "markSubmit": "Make administrator",
-      "unmarkTitle": "Remove platform administration from {name}?",
+      "unmarkTitle": "Remove organization administration from {name}?",
       "unmarkText": "They will no longer administer agents, API keys and companies. Their roles in products do not change.",
       "unmarkSubmit": "Remove administration",
       "deactivate": "Deactivate",

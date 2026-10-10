@@ -49,7 +49,7 @@
     "TEAM_NOT_FOUND": "El equipo ya no existe.",
     "TEAM_MEMBER_NOT_FOUND": "Esa persona ya no es miembro del equipo.",
     "TEAM_MEMBER_ALREADY_EXISTS": "Esa persona ya es miembro del equipo.",
-    "MEMBER_NOT_IN_PRODUCT": "Esa persona no tiene un rol en este producto, o ya no está activa. Pídele a un administrador de plataforma que le dé uno.",
+    "MEMBER_NOT_IN_PRODUCT": "Esa persona no tiene un rol en este producto, o ya no está activa. Pídele a un administrador de la organización que le dé uno.",
     "TEAM_OWNS_TICKETS": "La mesa de ayuda tiene tickets y no puede salir del nivel 1.",
     "INVALID_TEAM_DATA": "Los datos del equipo no son válidos: el nombre va de 1 a 100 caracteres y el nivel es un número entero desde 1.",
     "STATUS_NAME_TAKEN": "Ya hay un estado activo con ese nombre.",
@@ -70,7 +70,7 @@
     "REOPEN_STATUS_NOT_REFERENCED": "El flujo debe incluir el estado de reapertura (donde un mensaje del cliente reabre un ticket resuelto) en algún paso.",
     "INVALID_WORKFLOW_DATA": "El flujo no es válido: revisa que no repita pasos, que cada paso una dos estados distintos y que los equipos sean de este producto.",
     "WORKFLOW_VERSION_NOT_FOUND": "Esa versión del flujo no existe.",
-    "COMPANY_ADMINISTRATION_NOT_ALLOWED": "Solo los administradores de plataforma mantienen el registro de empresas.",
+    "COMPANY_ADMINISTRATION_NOT_ALLOWED": "Solo los administradores de la organización mantienen el registro de empresas.",
     "COMPANY_NOT_FOUND": "La empresa ya no existe.",
     "INVALID_COMPANY_DATA": "Los datos de la empresa no son válidos: el nombre va de 1 a 200 caracteres y el dominio debe ser un dominio.",
     "COMPANY_NAME_TAKEN": "Ya hay una empresa con ese nombre.",
@@ -80,14 +80,14 @@
     "CUSTOMER_COMPANY_LINK_NOT_ALLOWED": "Solo el administrador del producto puede cambiar la empresa de un cliente desde un ticket.",
     "CONTACT_NOT_FOUND": "No encontramos a ese cliente en este producto.",
     "INSUFFICIENT_ROLE": "No tienes el rol necesario para hacer esto.",
-    "SELF_ADMINISTRATION_NOT_ALLOWED": "No puedes cambiar tu propia cuenta: pídeselo a otro administrador de plataforma.",
+    "SELF_ADMINISTRATION_NOT_ALLOWED": "No puedes cambiar tu propia cuenta: pídeselo a otro administrador de la organización.",
     "AGENT_NOT_FOUND": "El agente ya no existe.",
     "INVALID_AGENT_DATA": "Los datos del agente no son válidos: el nombre va de 1 a 255 caracteres.",
     "IDENTITY_ALREADY_LINKED": "Esa identidad ya está vinculada a otro agente.",
     "IDENTITY_NOT_LINKED": "Esa identidad no está vinculada.",
     "MEMBERSHIP_ALREADY_EXISTS": "El agente ya tiene un rol en ese producto.",
     "MEMBERSHIP_NOT_FOUND": "El agente ya no tiene un rol en ese producto.",
-    "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de plataforma activo.",
+    "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de la organización activo.",
     "API_KEY_NOT_FOUND": "La clave ya no existe.",
     "INVALID_API_KEY_DATA": "Los datos de la clave no son válidos: el nombre va de 1 a 100 caracteres y hace falta al menos un permiso.",
     "TOPIC_PARENT_NOT_AVAILABLE": "El tema padre ya no está activo en este producto.",
@@ -280,7 +280,7 @@
       "identity": "Identidad de clientes"
     },
     "platform": {
-      "title": "Plataforma",
+      "title": "Organización",
       "products": "Productos",
       "agents": "Agentes",
       "apiKeys": "Claves de API"
@@ -296,7 +296,7 @@
       "products": "Productos",
       "none": "Ningún producto coincide",
       "change": "Cambiar",
-      "platform": "Tasuke Desk · Plataforma"
+      "platform": "Tasuke Desk · Organización"
     },
     "skip": "Saltar al contenido",
     "menu": "Menú",
@@ -448,7 +448,7 @@
         "label": "Persona",
         "choose": "Elige a quién añadir",
         "submit": "Añadir",
-        "none": "No hay personas con rol en este producto que no sean ya miembros. Un administrador de plataforma da los roles."
+        "none": "No hay personas con rol en este producto que no sean ya miembros. Un administrador de la organización da los roles."
       }
     },
     "statuses": {
@@ -724,7 +724,7 @@
     "companies": {
       "title": "Empresas",
       "description": "Las empresas a las que pertenecen los clientes. Un cliente se asocia a su empresa por el dominio de su correo o la asocia un administrador del producto.",
-      "readOnly": "Solo lectura: el registro de empresas lo mantienen los administradores de plataforma.",
+      "readOnly": "Solo lectura: el registro de empresas lo mantienen los administradores de la organización.",
       "add": "Nueva empresa",
       "search": "Buscar por nombre o dominio",
       "table": "Empresas",
@@ -745,7 +745,7 @@
       "addDomainOf": "Añadir un dominio a {company}",
       "empty": {
         "title": "Todavía no hay empresas",
-        "text": "Un administrador de plataforma las crea.",
+        "text": "Un administrador de la organización las crea.",
         "textAdmin": "Crea la primera con «Nueva empresa»."
       },
       "noMatch": {
@@ -763,12 +763,12 @@
       "domainTooLong": "El dominio admite hasta 512 caracteres."
     },
     "forbiddenPlatform": {
-      "title": "Solo para administradores de plataforma",
-      "text": "Esta pantalla es de quienes administran la plataforma. Si la necesitas, pídesela a uno de ellos."
+      "title": "Solo para administradores de la organización",
+      "text": "Esta pantalla es de quienes administran la organización. Si la necesitas, pídesela a uno de ellos."
     },
     "forbiddenMember": {
       "title": "Solo para quienes trabajan en un producto",
-      "text": "Para ver esta pantalla hace falta un rol en algún producto. Pídele a un administrador de plataforma que te dé uno."
+      "text": "Para ver esta pantalla hace falta un rol en algún producto. Pídele a un administrador de la organización que te dé uno."
     },
     "breadcrumb": "Ruta de navegación"
   },
@@ -778,8 +778,8 @@
       "identityLinked": "Identidad vinculada.",
       "roleGranted": "Rol concedido.",
       "roleRevoked": "Rol quitado.",
-      "platformAdminMarked": "Ahora es administrador de plataforma.",
-      "platformAdminUnmarked": "Ya no es administrador de plataforma.",
+      "platformAdminMarked": "Ahora es administrador de la organización.",
+      "platformAdminUnmarked": "Ya no es administrador de la organización.",
       "agentDeactivated": "Agente desactivado.",
       "keyRevoked": "Clave revocada.",
       "roleChanged": "Rol cambiado."
@@ -817,7 +817,7 @@
       },
       "you": "Tú",
       "inactive": "Desactivado",
-      "platformAdmin": "Administrador de plataforma",
+      "platformAdmin": "Administrador de la organización",
       "noRoles": "Sin roles",
       "noIdentities": "Sin identidad vinculada",
       "selfNote": "No puedes administrar tu propia cuenta.",
@@ -855,14 +855,14 @@
       "subjectHint": "El identificador estable de la persona en ese proveedor, no su correo.",
       "subjectEmpty": "Escribe el identificador.",
       "subjectTooLong": "El identificador admite hasta 255 caracteres.",
-      "makePlatformAdmin": "Hacer administrador de plataforma",
-      "makePlatformAdminOf": "Hacer a {name} administrador de plataforma",
-      "removePlatformAdmin": "Quitar administración de plataforma",
-      "removePlatformAdminOf": "Quitar la administración de plataforma a {name}",
-      "markTitle": "¿Hacer a {name} administrador de plataforma?",
+      "makePlatformAdmin": "Hacer administrador de la organización",
+      "makePlatformAdminOf": "Hacer a {name} administrador de la organización",
+      "removePlatformAdmin": "Quitar administración de la organización",
+      "removePlatformAdminOf": "Quitar la administración de la organización a {name}",
+      "markTitle": "¿Hacer a {name} administrador de la organización?",
       "markText": "Podrá crear productos, administrar agentes, claves de API y empresas. No ve el contenido de los tickets sin un rol en el producto.",
       "markSubmit": "Hacer administrador",
-      "unmarkTitle": "¿Quitar la administración de plataforma a {name}?",
+      "unmarkTitle": "¿Quitar la administración de la organización a {name}?",
       "unmarkText": "Dejará de poder administrar agentes, claves de API y empresas. Sus roles en productos no cambian.",
       "unmarkSubmit": "Quitar administración",
       "deactivate": "Desactivar",

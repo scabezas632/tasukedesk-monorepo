@@ -555,7 +555,7 @@ describe('the platform mark', () => {
     const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
     expect(button.text()).toBe(es.platform.agents.makePlatformAdmin);
     await button.trigger('click');
-    const dialog = dialogOf(wrapper, '¿Hacer a Barbara administrador de plataforma?');
+    const dialog = dialogOf(wrapper, '¿Hacer a Barbara administrador de la organización?');
     expect(submit).not.toHaveBeenCalled();
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.platformAdmin', agentId: 'a2', platformAdmin: true });
@@ -569,7 +569,7 @@ describe('the platform mark', () => {
     const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
     expect(button.text()).toBe(es.platform.agents.removePlatformAdmin);
     await button.trigger('click');
-    const dialog = dialogOf(wrapper, '¿Quitar la administración de plataforma a Barbara?');
+    const dialog = dialogOf(wrapper, '¿Quitar la administración de la organización a Barbara?');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.platformAdmin', agentId: 'a2', platformAdmin: false });
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.LAST_PLATFORM_ADMIN);
@@ -599,7 +599,7 @@ describe('deactivating an agent', () => {
     await dialogOf(wrapper, '¿Desactivar a Barbara?').get('[data-part="cancel"]').trigger('click');
     await openMore(wrapper, 'Barbara');
     await row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').trigger('click');
-    expect(dialogOf(wrapper, '¿Hacer a Barbara administrador de plataforma?').find('[data-part="error"]').exists()).toBe(false);
+    expect(dialogOf(wrapper, '¿Hacer a Barbara administrador de la organización?').find('[data-part="error"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

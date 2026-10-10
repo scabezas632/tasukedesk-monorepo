@@ -33,7 +33,7 @@ describe('the rail', () => {
   it('shows no Product or Platform section when there is no screen to go to', () => {
     const text = mountRail(base).text();
     expect(text).not.toContain('Producto');
-    expect(text).not.toContain('Plataforma');
+    expect(text).not.toContain('Organización');
     expect(text).not.toContain('Pronto');
   });
 

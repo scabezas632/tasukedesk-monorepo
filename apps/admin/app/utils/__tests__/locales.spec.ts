@@ -27,4 +27,9 @@ describe('the catalogs of words', () => {
     const different = spanish.filter(([key, text]) => JSON.stringify(placeholders(text)) !== JSON.stringify(placeholders(englishByKey.get(key) ?? '')));
     expect(different.map(([key]) => key)).toEqual([]);
   });
+
+  it('call the role the administrator of the organization (ADR-0030), never of the platform', () => {
+    expect(spanish.filter(([, text]) => /plataforma/i.test(text)).map(([key]) => key)).toEqual([]);
+    expect(english.filter(([, text]) => /platform/i.test(text)).map(([key]) => key)).toEqual([]);
+  });
 });
