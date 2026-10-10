@@ -9,7 +9,7 @@ import { Company } from '../../../domain/company.js';
 import { CompanyDomainTakenError, CompanyNameTakenError } from '../../../domain/company.errors.js';
 import type { CompanyRepository } from '../../../domain/company.repository.js';
 import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface CompanyRepositoryWorld {
   readonly repository: CompanyRepository;
@@ -188,6 +188,35 @@ export function companyRepositoryContract(make: () => Promise<CompanyRepositoryW
           expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
         }
       });
+    });
+  });
+
+  describe('CompanyRepository isolation between tenants (ADR-0030 §6)', () => {
+    const inOther = <T>(work: () => Promise<T>): Promise<T> => inTenant(OTHER_TENANT_ID, work);
+
+    it('never finds or updates a company of another tenant, by id, domain or name', async () => {
+      const company = aCompany('Acme', 'acme.example.com');
+      expectOk(await world.repository.save(company));
+      const loaded = await stored(company);
+      await inOther(async () => {
+        expect((await world.repository.findById(company.id)).isNone()).toBe(true);
+        expect((await world.repository.findByDomain('acme.example.com')).isNone()).toBe(true); // step 3 of the resolution never crosses tenants
+        expect((await world.repository.findByName('Acme')).isNone()).toBe(true);
+        expectOk(loaded.rename('Stolen', ctx));
+        expectErr(await world.repository.save(loaded), ConcurrencyError);
+      });
+      expect((await stored(company)).toSnapshot()).toMatchObject({ name: 'Acme', version: 1 });
+    });
+
+    it('keeps a name and a domain unique per tenant only: another tenant may have its own company with both', async () => {
+      const here = aCompany('Acme', 'acme.example.com');
+      const there = aCompany('ACME', 'acme.example.com');
+      expectOk(await world.repository.save(here));
+      expectOk(await inOther(() => world.repository.save(there)));
+      expect((await world.repository.findByDomain('acme.example.com')).unwrap().id).toBe(here.id);
+      expect((await inOther(() => world.repository.findByDomain('acme.example.com'))).unwrap().id).toBe(there.id);
+      expectErr(await inOther(() => world.repository.save(aCompany('acme'))), CompanyNameTakenError);
+      expectErr(await inOther(() => world.repository.save(aCompany('Rival', 'acme.example.com'))), CompanyDomainTakenError);
     });
   });
 }

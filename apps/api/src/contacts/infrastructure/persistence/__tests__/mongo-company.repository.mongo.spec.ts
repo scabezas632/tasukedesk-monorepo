@@ -12,7 +12,7 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
-import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Company } from '../../../domain/company.js';
 import { CompanyDomainTakenError, CompanyNameTakenError } from '../../../domain/company.errors.js';
@@ -21,7 +21,7 @@ import { CompanySchema } from '../company.schema.js';
 import type { CompanyDoc } from '../company.schema.js';
 import { MongoCompanyRepository } from '../mongo-company.repository.js';
 import { companyRepositoryContract } from './company.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoCompanyRepository', () => {
   let db: TestDatabase;
@@ -36,7 +36,7 @@ describe('MongoCompanyRepository', () => {
     await Promise.all([companies.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoCompanyRepository(companies, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoCompanyRepository(scoped(companies), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -77,16 +77,17 @@ describe('MongoCompanyRepository', () => {
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4);
   });
 
-  it('backs the uniqueness of names and domains with unique indexes, the domain one PARTIAL (a company without domains is not indexed)', async () => {
+  it('backs the uniqueness of names and domains with unique indexes per tenant, the domain one PARTIAL (a company without domains is not indexed)', async () => {
     const unique = (await companies.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual(expect.arrayContaining([{ nameKey: 1 }, { domains: 1 }]));
+    expect(unique.map((i) => i.key)).toEqual(expect.arrayContaining([{ tenantId: 1, nameKey: 1 }, { tenantId: 1, domains: 1 }]));
     expect(unique.find((i) => 'domains' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'domains.0': { $exists: true } } });
     expect(unique).toHaveLength(2);
   });
 
   it('looks a domain and a name up through an index, never a scan', async () => {
-    const byDomain = await companies.find({ domains: 'acme.example.com', 'domains.0': { $exists: true } }).explain('queryPlanner');
-    const byName = await companies.find({ nameKey: 'acme' }).explain('queryPlanner');
+    const tenantId = toBinary(TEST_TENANT_ID); // what the chokepoint adds
+    const byDomain = await companies.find({ tenantId, domains: 'acme.example.com', 'domains.0': { $exists: true } }).explain('queryPlanner');
+    const byName = await companies.find({ tenantId, nameKey: 'acme' }).explain('queryPlanner');
     expect(JSON.stringify(byDomain)).toContain('IXSCAN');
     expect(JSON.stringify(byName)).toContain('IXSCAN');
   });

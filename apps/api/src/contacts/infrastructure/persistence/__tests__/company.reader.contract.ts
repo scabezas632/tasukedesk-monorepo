@@ -8,7 +8,7 @@ import type { CompanyReader } from '../../../application/ports/company.reader.js
 import { Company } from '../../../domain/company.js';
 import type { CompanyRepository } from '../../../domain/company.repository.js';
 import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface CompanyReaderWorld {
   readonly reader: CompanyReader;
@@ -81,6 +81,14 @@ export function companyReaderContract(make: () => Promise<CompanyReaderWorld>): 
         expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
         expect((await world.reader.findById('')).isNone()).toBe(true);
       });
+    });
+
+    it('lists and finds only the companies of the tenant of the context: "all" means all in the tenant (ADR-0030 §6)', async () => {
+      const here = await seed('Here');
+      const there = await inTenant(OTHER_TENANT_ID, () => seed('There'));
+      expect(await idsOf({ limit: 10 })).toEqual([here]);
+      expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ limit: 10 }))).toEqual([there]);
+      expect((await world.reader.findById(there)).isNone()).toBe(true);
     });
   });
 }

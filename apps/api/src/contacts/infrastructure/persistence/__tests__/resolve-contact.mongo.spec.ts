@@ -23,7 +23,8 @@ import type { ContactDoc } from '../contact.schema.js';
 import { MongoCompanyRepository } from '../mongo-company.repository.js';
 import { MongoContactRepository } from '../mongo-contact.repository.js';
 import { ResolveContact } from '../../../application/resolve-contact.js';
-import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { Company } from '../../../domain/company.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'contact-authentication' };
@@ -36,22 +37,25 @@ const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'co
 describe('ResolveContact against MongoDB', () => {
   let db: TestDatabase;
   let contacts: Model<ContactDoc>;
+  let companies: Model<CompanyDoc>;
   let outbox: Model<OutboxDoc>;
+  let companyRepository: MongoCompanyRepository;
   let resolve: ResolveContact;
 
   beforeAll(async () => {
     db = await openTestDatabase();
     contacts = db.connection.model<ContactDoc>('Contact', ContactSchema);
-    const companies = db.connection.model<CompanyDoc>('Company', CompanySchema);
+    companies = db.connection.model<CompanyDoc>('Company', CompanySchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([contacts.init(), companies.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema);
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
+    companyRepository = new MongoCompanyRepository(scoped(companies), writer);
     resolve = new ResolveContact(
       new MongoContactRepository(scoped(contacts), writer),
-      new MongoCompanyRepository(companies, writer),
+      companyRepository,
       new StaticFreeEmailProviders(),
       unitOfWork,
       new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()),
@@ -103,5 +107,20 @@ describe('ResolveContact against MongoDB', () => {
       expect(new Set(results.map((r) => expectOk(r).contactId)).size).toBe(1);
       expect(await contacts.countDocuments({})).toBe(1);
     }
+  });
+
+  // ADR-0030 §6: contacts and companies are per tenant, so the chain never crosses one. The same address in another tenant is a contact of its own, and
+  // the company that owns its domain in the first tenant is not looked at.
+  it('resolves an address in each tenant to a contact of that tenant, and links only a company of that tenant', async () => {
+    await companies.deleteMany({});
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const acme = expectOk(Company.create({ name: 'Acme' }, contexts.create({ actor: SYSTEM })));
+    expectOk(acme.addDomain('acme.example.com', new StaticFreeEmailProviders(), contexts.create({ actor: SYSTEM })));
+    expectOk(await companyRepository.save(acme));
+    const here = expectOk(await resolve.execute({ actor: SYSTEM, email: 'jane@acme.example.com' }));
+    const there = expectOk(await inTenant(OTHER_TENANT_ID, () => resolve.execute({ actor: { ...SYSTEM, tenantId: OTHER_TENANT_ID }, email: 'jane@acme.example.com' })));
+    expect(here).toMatchObject({ companyId: acme.id, created: true });
+    expect(there).toMatchObject({ companyId: null, created: true });
+    expect(there.contactId).not.toBe(here.contactId);
   });
 });

@@ -1,4 +1,4 @@
-import type { Model } from 'mongoose';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -6,7 +6,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { CompanyListCriteria, CompanyReader, CompanyRow } from '../../application/ports/company.reader.js';
 import type { CompanyDoc } from './company.schema.js';
 
-/** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the companies. */
+/** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the companies. The companies are those of the tenant of the context (ADR-0030 §6). */
 export const COMPANY_LIST_SORT = { _id: -1 } as const;
 
 /** What the store reads of a company: what a platform admin sees. The version and the key the unique index compares are not read. */
@@ -24,20 +24,20 @@ export function companyListFilter(criteria: CompanyListCriteria): Clause | undef
 const rowOf = (doc: CompanyDoc): CompanyRow => ({ id: fromBinary(doc._id), name: doc.name, domains: [...doc.domains] });
 
 export class MongoCompanyReader implements CompanyReader {
-  constructor(private readonly companies: Model<CompanyDoc>) {}
+  constructor(private readonly companies: TenantScopedCollection<CompanyDoc>) {}
 
   async page(criteria: CompanyListCriteria): Promise<readonly CompanyRow[]> {
     const filter = companyListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.companies.collection.find(filter, { projection: COMPANY_LIST_PROJECTION, sort: COMPANY_LIST_SORT, limit: criteria.limit }).toArray();
-    return (docs as unknown as CompanyDoc[]).map(rowOf);
+    const docs = await this.companies.driver.find(filter, { projection: COMPANY_LIST_PROJECTION, sort: COMPANY_LIST_SORT, limit: criteria.limit });
+    return docs.map(rowOf);
   }
 
   async findById(id: string): Promise<Option<CompanyRow>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
-    const doc = (await this.companies.collection.findOne({ _id: toBinary(canonical) } as never, { projection: COMPANY_LIST_PROJECTION })) as unknown as CompanyDoc | null;
+    const doc = await this.companies.driver.findOne({ _id: toBinary(canonical) }, { projection: COMPANY_LIST_PROJECTION });
     return doc === null ? None : Some(rowOf(doc));
   }
 }

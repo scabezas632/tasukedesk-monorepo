@@ -87,8 +87,8 @@ class ContactsEventRegistration implements OnModuleInit {
     { provide: CONTACT_MODEL, useFactory: (connection: Connection) => connection.model<ContactDoc>('Contact', ContactSchema), inject: [MONGO_CONNECTION] },
     {
       provide: COMPANY_REPOSITORY,
-      useFactory: (model: Model<CompanyDoc>, writer: AggregateWriter) => new MongoCompanyRepository(model, writer),
-      inject: [COMPANY_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<CompanyDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCompanyRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [COMPANY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     {
       provide: CONTACT_REPOSITORY,
@@ -126,7 +126,7 @@ class ContactsEventRegistration implements OnModuleInit {
       inject: [COMPANY_REPOSITORY, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     // The read side of the registry (platform admins read it: `CompanyAdministrationPolicy`).
-    { provide: COMPANY_READER, useFactory: (model: Model<CompanyDoc>) => new MongoCompanyReader(model), inject: [COMPANY_MODEL] },
+    { provide: COMPANY_READER, useFactory: (model: Model<CompanyDoc>, tenants: TenantContext) => new MongoCompanyReader(new TenantScopedCollection(model, tenants)), inject: [COMPANY_MODEL, TENANT_CONTEXT] },
     {
       provide: ListCompanies,
       useFactory: (reader: CompanyReader, policy: CompanyAdministrationPolicy) => new ListCompanies(reader, policy),

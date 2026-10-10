@@ -20,7 +20,7 @@ import type { CompanyDoc } from '../company.schema.js';
 import { COMPANY_LIST_PROJECTION, COMPANY_LIST_SORT, companyListFilter, MongoCompanyReader } from '../mongo-company.reader.js';
 import { MongoCompanyRepository } from '../mongo-company.repository.js';
 import { companyReaderContract } from './company.reader.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 describe('MongoCompanyReader', () => {
   let db: TestDatabase;
@@ -36,8 +36,8 @@ describe('MongoCompanyReader', () => {
     await Promise.all([companies.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema);
-    repository = new MongoCompanyRepository(companies, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoCompanyReader(companies);
+    repository = new MongoCompanyRepository(scoped(companies), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoCompanyReader(scoped(companies));
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -70,9 +70,9 @@ describe('MongoCompanyReader', () => {
     });
   });
 
-  // The list is a read of the newest companies: the id index every collection has serves it, so the planner reads in order and stops at the limit instead of sorting what it
+  // The list is a read of the newest companies of the tenant: the index `tenantId, _id` serves it, so the planner reads in order and stops at the limit instead of sorting what it
   // found. On data: on an empty collection every candidate costs the same and the pick says nothing.
-  describe('indexes: the list is answered by the id index, in order', () => {
+  describe('indexes: the list is answered by the tenant and id index, in order', () => {
     const seedMany = async (): Promise<void> => {
       await reset();
       const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
@@ -85,11 +85,13 @@ describe('MongoCompanyReader', () => {
     ])('%s: an index scan, no collection scan, no sort stage, and only the rows of the page are examined', async (_, criteria) => {
       await seedMany();
       const filter = companyListFilter(criteria);
-      const explained = (await companies.collection.find(filter as object, { projection: COMPANY_LIST_PROJECTION, sort: COMPANY_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
+      // What the chokepoint sends: the filter of the page within the tenant.
+      const explained = (await companies.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: COMPANY_LIST_PROJECTION, sort: COMPANY_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
         queryPlanner: { winningPlan: unknown };
         executionStats: { totalDocsExamined: number; nReturned: number };
       };
       const text = JSON.stringify(explained.queryPlanner.winningPlan);
+      expect(text).toContain('tenantId_1__id_-1');
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
       expect(text).not.toContain('"stage":"SORT"');

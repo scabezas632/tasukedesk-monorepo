@@ -6,10 +6,11 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
 
-/** Same contract as the Mongo repository, including the unique name and the unique domains. */
+/** Same contract as the Mongo repository, including the name and the domains unique per tenant (ADR-0030 §6). */
 export class InMemoryCompanyRepository implements CompanyRepository {
-  private readonly rows = new Map<string, CompanySnapshot>();
+  private readonly rows = new TenantRows<CompanySnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Company>> {
@@ -39,7 +40,7 @@ export class InMemoryCompanyRepository implements CompanyRepository {
     return Promise.resolve(Ok(undefined));
   }
 
-  /** What is stored, as snapshots: the source of the in-memory reader. */
+  /** What is stored in the tenant of the context, as snapshots: the source of the in-memory reader. */
   snapshots(): CompanySnapshot[] {
     return [...this.rows.values()].map((row) => ({ ...row, domains: [...row.domains] }));
   }
