@@ -6,8 +6,8 @@ import { ApiKeyAdministrationPolicy } from '../api-key-administration.policy.js'
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const agent = (platformAdmin: boolean, memberships: Extract<ActorRef, { type: 'AGENT' }>['memberships'] = []): ActorRef => ({
-  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin, memberships, teamIds: [],
+const agent = (tenantAdmin: boolean, memberships: Extract<ActorRef, { type: 'AGENT' }>['memberships'] = []): ActorRef => ({
+  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin, memberships, teamIds: [],
 });
 
 describe('ApiKeyAdministrationPolicy (ADR-0017: only PLATFORM_ADMIN manages API keys)', () => {

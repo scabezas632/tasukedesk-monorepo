@@ -59,8 +59,8 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
     it.each<[string, ActorRef]>([
       ['an AGENT of another product', memberOf(OTHER, 'AGENT')],
       ['a PRODUCT_ADMIN of another product', memberOf(OTHER, 'PRODUCT_ADMIN')],
-      ['a platform admin without a role in the product (the mark gives no access, ADR-0017)', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: true, memberships: [], teamIds: [] }],
-      ['an agent without roles', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [], teamIds: [] }],
+      ['a platform admin without a role in the product (the mark gives no access, ADR-0017)', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: true, memberships: [], teamIds: [] }],
+      ['an agent without roles', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [], teamIds: [] }],
       ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
       ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],

@@ -16,7 +16,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
-const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const SECRET_EMAIL = 'ada.canary@example.test';
 
 describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform administration)', () => {
@@ -43,8 +43,8 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
 
   describe('who may', () => {
     it.each<[string, ActorRef]>([
-      ['an AGENT', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
-      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
+      ['an AGENT', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
+      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
       ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
       ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
@@ -65,7 +65,7 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
 
   // ADR-0036: a PRODUCT_ADMIN reads the agents that hold a role in a product they administer, and nothing else of the platform.
   describe('a PRODUCT_ADMIN', () => {
-    const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
     const seedBoth = async (): Promise<string> => {
       const agent = expectOk(Agent.register({ displayName: 'Both' }, ctx));
       expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));

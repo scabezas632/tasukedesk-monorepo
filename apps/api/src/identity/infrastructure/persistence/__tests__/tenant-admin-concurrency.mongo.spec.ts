@@ -64,7 +64,7 @@ function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockTe
   };
 }
 
-const admin = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: true, memberships: [], teamIds: [] });
+const admin = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: true, memberships: [], teamIds: [] });
 
 /** Real transactions on the in-memory replica set: snapshot isolation alone cannot see write skew across documents. */
 describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {

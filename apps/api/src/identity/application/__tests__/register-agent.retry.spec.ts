@@ -38,7 +38,7 @@ describe('RegisterAgent when the driver re-runs the transaction callback', () =>
     const agents = new RecordingAgents();
     const unitOfWork = new RetryingUnitOfWork();
     const register = new RegisterAgent(agents, new AgentAdministrationPolicy(), unitOfWork, new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()));
-    const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', platformAdmin: true, memberships: [], teamIds: [] } as const;
+    const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', tenantAdmin: true, memberships: [], teamIds: [] } as const;
 
     const { agentId } = expectOk(await register.execute({ actor: admin, displayName: 'Ada' }));
 

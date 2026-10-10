@@ -57,7 +57,7 @@ describe('identity use cases', () => {
     sessions = new InMemoryAgentSessionRepository();
     products = new FakeProductExistence([PRODUCT]);
     uses = build(agents);
-    admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', platformAdmin: true, memberships: [], teamIds: [] };
+    admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', tenantAdmin: true, memberships: [], teamIds: [] };
   });
   const registerAgent = async (name = 'Ada') => expectOk(await uses.register.execute({ actor: admin, displayName: name, email: `${name}@example.test` })).agentId;
 
@@ -121,7 +121,7 @@ describe('identity use cases', () => {
     it('is not looked for before the policy: whoever may not administer is told so, and learns nothing about the products', async () => {
       const id = await registerAgent();
       const asked = vi.spyOn(products, 'exists');
-      const nobody: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'ada', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      const nobody: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'ada', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
       expectErr(await uses.grant.execute({ actor: nobody, agentId: id, productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }), InsufficientRoleError);
       expect(asked).not.toHaveBeenCalled();
     });
@@ -240,7 +240,7 @@ describe('identity use cases', () => {
     const id = await registerAgent('Ada');
     const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     expectOk(await sessions.save(expectOk(AgentSession.open({ agentId: id, provider: 'google', subject: 's-1', tokenHash: 'a'.repeat(64) }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx))));
-    expectErr(await uses.deactivate.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: id, platformAdmin: false, memberships: [], teamIds: [] }, agentId: id }), InsufficientRoleError);
+    expectErr(await uses.deactivate.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: id, tenantAdmin: false, memberships: [], teamIds: [] }, agentId: id }), InsufficientRoleError);
     expect(sessions.snapshots()[0]?.revokedAt).toBeNull();
   });
 
@@ -276,7 +276,7 @@ describe('identity use cases', () => {
   });
 
   describe('authorization (the policy runs in the use case, before anything is loaded or written)', () => {
-    const supervisor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'sup', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    const supervisor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'sup', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
     it('refuses every administration to a non platform admin and writes nothing', async () => {
       const id = await registerAgent();

@@ -15,7 +15,7 @@ describe('requireScopes', () => {
     ['nothing required', service(), [], true],
     ['one of two required scopes held', service('tickets:read'), ['tickets:read', 'analytics:read'], false],
     ['the required scope missing', service('analytics:read'), ['tickets:read'], false],
-    ['an agent, even a platform admin', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-1', platformAdmin: true, memberships: [], teamIds: [] }, ['tickets:read'], false],
+    ['an agent, even a platform admin', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-1', tenantAdmin: true, memberships: [], teamIds: [] }, ['tickets:read'], false],
     ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c-1', productId: 'p-1', companyScope: true }, ['tickets:read'], false],
     ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'x' }, ['tickets:read'], false],
   ] as const)('%s: allowed is %s', (_, actor, required, allowed) => {

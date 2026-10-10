@@ -30,7 +30,7 @@ import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
 import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
-const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000c1', platformAdmin: true, memberships: [], teamIds: [] };
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000c1', tenantAdmin: true, memberships: [], teamIds: [] };
 
 /**
  * A panel refresh rotates the session of the agent that is being offboarded. The deactivation reads the sessions inside its transaction, and a refresh that commits after that read

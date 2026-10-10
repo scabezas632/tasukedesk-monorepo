@@ -36,7 +36,7 @@ export class RevokeAgentSession {
       const found = await this.sessions.findByTokenHash(hash);
       if (found.isNone()) return Ok(undefined);
       const session = found.unwrap();
-      const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId: session.agentId, platformAdmin: false, memberships: [], teamIds: [] } });
+      const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId: session.agentId, tenantAdmin: false, memberships: [], teamIds: [] } });
       // Expiry is a state, not an event (ADR-0040): a session that ran out of time (idle or absolute) is over already, so there is nothing to end and nothing to record.
       if (session.verdictFor(hash, ctx.now) === 'EXPIRED') return Ok(undefined);
       session.revoke(SessionRevocationReason.LOGOUT, ctx);

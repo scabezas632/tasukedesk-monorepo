@@ -18,7 +18,7 @@ describe('ApiKey', () => {
   let ctx: DomainContext;
   beforeEach(() => {
     ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({
-      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, platformAdmin: true, memberships: [], teamIds: [] },
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, tenantAdmin: true, memberships: [], teamIds: [] },
     });
   });
   const input = (overrides: Partial<IssueApiKeyInput> = {}): IssueApiKeyInput => ({

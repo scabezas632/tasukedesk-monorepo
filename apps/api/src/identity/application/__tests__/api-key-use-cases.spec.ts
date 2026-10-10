@@ -32,7 +32,7 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
     const uow = new InMemoryUnitOfWork();
     create = new CreateApiKey(keys, secrets, new FakeProductExistence([PRODUCT]), new ApiKeyAdministrationPolicy(), uow, contexts);
     revoke = new RevokeApiKey(keys, new ApiKeyAdministrationPolicy(), uow, contexts);
-    admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+    admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
   });
   const command = (overrides: Record<string, unknown> = {}) => ({ actor: admin, productId: PRODUCT, label: 'Backoffice', scopes: ['analytics:read'] as const, ...overrides });
 
@@ -61,7 +61,7 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
     });
 
     it.each([
-      ['an agent that is not a platform admin', { actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-2', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] } }],
+      ['an agent that is not a platform admin', { actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-2', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] } }],
       ['a service', { actor: { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k-1', scopes: ['tickets:create'] } }],
     ])('refuses %s and writes nothing', async (_, overrides) => {
       expectErr(await create.execute(command(overrides)), InsufficientRoleError);
@@ -83,7 +83,7 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
     });
 
     it('asks about the product only after the policy: a non-admin learns nothing about which products exist', async () => {
-      const productAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-2', platformAdmin: false, memberships: [], teamIds: [] } as const;
+      const productAdmin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-2', tenantAdmin: false, memberships: [], teamIds: [] } as const;
       expectErr(await create.execute(command({ actor: productAdmin, productId: '00000000-0000-7000-8000-0000000000ee' })), InsufficientRoleError);
     });
 
@@ -136,7 +136,7 @@ describe('API key use cases (ADR-0017: PLATFORM_ADMIN only, audited through even
 
     it('refuses anybody but a platform admin, before even looking the key up', async () => {
       const { apiKeyId } = expectOk(await create.execute(command()));
-      const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-2', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a-2', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
       expectErr(await revoke.execute({ actor: productAdmin, apiKeyId }), InsufficientRoleError);
       expectErr(await revoke.execute({ actor: productAdmin, apiKeyId: 'unknown' }), InsufficientRoleError); // not a "not found" oracle
       expect((await keys.findById(apiKeyId)).unwrap().isActive()).toBe(true);

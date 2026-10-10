@@ -16,7 +16,7 @@ import { RevokeApiKey } from '../revoke-api-key.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
-const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const;
 
 describe('AuthenticateApiKey (golden rules 3, 7, 10: a key becomes a SERVICE ActorRef, never an agent)', () => {
   let keys: InMemoryApiKeyRepository;

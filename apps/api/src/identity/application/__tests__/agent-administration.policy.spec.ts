@@ -72,7 +72,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
     const P1 = '00000000-0000-7000-8000-0000000000a1';
     const P2 = '00000000-0000-7000-8000-0000000000a2';
     const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, identities: [] });
-    const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', platformAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
+    const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
 
     it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {
       expect(ADMINISTRATION_ACTIONS).not.toContain('LIST_AGENTS');
@@ -94,7 +94,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
     });
 
     it('does not take a role in the product to be the administration of it: only PRODUCT_ADMIN counts', () => {
-      expect(expectErr(policy.readScope({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: P1, role: 'SUPERVISOR' }], teamIds: [] }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
+      expect(expectErr(policy.readScope({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: P1, role: 'SUPERVISOR' }], teamIds: [] }), InsufficientRoleError).required).toBe('PRODUCT_ADMIN');
     });
 
     it.each<[string, ActorRef]>([

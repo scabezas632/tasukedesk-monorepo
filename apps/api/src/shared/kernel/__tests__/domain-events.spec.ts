@@ -9,7 +9,7 @@ import type { DomainContext } from '../domain-context.js';
 import { eventOf } from '../event-factory.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', platformAdmin: false, memberships: [], teamIds: [] };
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', tenantAdmin: false, memberships: [], teamIds: [] };
 
 describe('actorSummary', () => {
   it.each<[string, ActorRef, { type: string; id: string }]>([

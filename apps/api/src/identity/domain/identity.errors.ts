@@ -56,7 +56,7 @@ export class InsufficientRoleError extends DomainError {
   }
 }
 
-/** Decided rule: nobody grants or revokes roles or platformAdmin to themselves, nor deactivates themselves. */
+/** Decided rule: nobody grants or revokes roles or the tenant admin mark to themselves, nor deactivates themselves. */
 export class SelfAdministrationNotAllowedError extends DomainError {
   readonly code = 'SELF_ADMINISTRATION_NOT_ALLOWED';
   constructor() {
