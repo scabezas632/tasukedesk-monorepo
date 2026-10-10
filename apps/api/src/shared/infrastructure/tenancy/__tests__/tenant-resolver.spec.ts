@@ -16,6 +16,7 @@ const directory: TenantDirectoryReader = {
   tenantOfApiKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : None),
   isTenant: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID),
   tenantOfSessionToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : None),
+  tenantOfSlug: (slug): Promise<Option<TenantId>> => Promise.resolve(slug === 'acme' ? Some(OTHER_TENANT_ID) : None),
 };
 
 describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the key it brings)', () => {
@@ -38,6 +39,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['an API key (by the hash of its secret)', (r: TenantResolver) => r.stampFromApiKey(HASH)],
     ['an agent token (by the tenant it names)', (r: TenantResolver) => r.stampFromAgentToken(OTHER_TENANT_ID)],
     ['a refresh token (by the session that holds it)', (r: TenantResolver) => r.stampFromSessionToken(HASH)],
+    ['a sign-in that names its organization (ADR-0046 §8)', (r: TenantResolver) => r.stampFromTenantSlug('acme')],
   ])('answers and stamps the tenant the directory holds for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.unwrap()).toBe(OTHER_TENANT_ID);
@@ -49,6 +51,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['an unknown API key', (r: TenantResolver) => r.stampFromApiKey('cd'.repeat(32))],
     ['an agent token that names a tenant the directory does not hold', (r: TenantResolver) => r.stampFromAgentToken(TEST_TENANT_ID)],
     ['a refresh token no session holds', (r: TenantResolver) => r.stampFromSessionToken('cd'.repeat(32))],
+    ['a sign-in that names an organization the directory does not know', (r: TenantResolver) => r.stampFromTenantSlug('globex')],
   ])('answers none and stamps nothing for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.isNone()).toBe(true);

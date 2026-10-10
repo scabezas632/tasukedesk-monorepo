@@ -77,3 +77,18 @@ describe('agentSessionSchema', () => {
     expect(z.globalRegistry.get(agentSessionSchema)?.id).toBe('AgentSession');
   });
 });
+
+// ADR-0046 §8: until the panel's subdomain names it, a sign-in may name its organization by slug. Optional: single mode signs in to the default one without it.
+describe.each([
+  ['exchangeTokenRequestSchema', exchangeTokenRequestSchema],
+  ['openSessionRequestSchema', openSessionRequestSchema],
+] as const)('the organization a sign-in names (%s)', (_, schema) => {
+  it('takes an optional slug of the organization', () => {
+    expect(schema.parse({ subjectToken: 'a.b.c', tenant: 'acme' })).toEqual({ subjectToken: 'a.b.c', tenant: 'acme' });
+    expect(schema.parse({ subjectToken: 'a.b.c' })).toEqual({ subjectToken: 'a.b.c' });
+  });
+
+  it.each([{ tenant: '' }, { tenant: 1 }, { tenant: 'x'.repeat(64) }])('rejects %j: never a value that no organization could have', (extra) => {
+    expect(schema.safeParse({ subjectToken: 'a.b.c', ...extra }).success).toBe(false);
+  });
+});

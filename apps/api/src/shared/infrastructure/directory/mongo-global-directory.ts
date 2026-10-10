@@ -14,6 +14,9 @@ import { DIRECTORY_COLLECTIONS } from './directory.schema.js';
 import type { DirectoryModels } from './directory.schema.js';
 import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryProductEntry, GlobalDirectory, ProductRecording } from './global-directory.js';
 
+/** A tenant slug is a DNS label (ADR-0030 §7). */
+const MAX_SLUG = 63;
+
 /** How often a key is written again after a concurrent writer of the same owner inserted it first: the next attempt finds it and updates it. */
 const MAX_UPSERT_ATTEMPTS = 3;
 
@@ -64,6 +67,12 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   async tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>> {
     const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.agentSessions).findOne({ $or: [{ tokenHash }, { retiredHashes: tokenHash }] }, { projection: { tenantId: 1 } });
     return tenantOf(doc as { tenantId: Binary } | null);
+  }
+
+  async tenantOfSlug(slug: string): Promise<Option<TenantId>> {
+    if (typeof slug !== 'string' || slug === '' || slug.length > MAX_SLUG) return None; // no slug is longer than a DNS label: nothing to ask
+    const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ slug }, { projection: { _id: 1 } });
+    return doc === null ? None : Some(TenantId(fromBinary(doc._id as unknown as Binary)));
   }
 
   async anyActiveProductAllows(origin: string): Promise<boolean> {

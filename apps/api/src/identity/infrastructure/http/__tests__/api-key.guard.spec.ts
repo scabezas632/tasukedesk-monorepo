@@ -38,6 +38,7 @@ describe('ApiKeyGuard and the tenant of a key (ADR-0030 §3)', () => {
       tenantOfApiKey: (hash) => (directoryAsked.push(hash), Promise.resolve(known ? Some(OTHER_TENANT_ID) : None)),
       isTenant: () => Promise.resolve(false),
       tenantOfSessionToken: () => Promise.resolve(None),
+    tenantOfSlug: () => Promise.resolve(None),
     };
     return new ApiKeyGuard(new AuthenticateApiKey(stored, secrets, new FakeClock(), () => undefined), new Reflector(), new TenantResolver(tenants, directory), secrets);
   };

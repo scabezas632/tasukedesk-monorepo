@@ -48,6 +48,8 @@ export interface TenantDirectoryReader {
   isTenant(tenantId: TenantId): Promise<boolean>;
   /** The tenant of the panel session whose current or retired refresh token hashes to `tokenHash` (ADR-0040). */
   tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>>;
+  /** The tenant whose slug is exactly `slug`: the organization a sign-in names (ADR-0046 §8). */
+  tenantOfSlug(slug: string): Promise<Option<TenantId>>;
 }
 
 /** ADR-0044: the preflight of a browser names no product and no tenant, so it can only ask whether ANY active product allows an origin: a yes or a no. */

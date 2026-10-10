@@ -32,6 +32,10 @@ import { createTestApp } from './support/app.js';
 import type { TestApp, TestAppOptions } from './support/app.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
 import { configureProvider } from './support/identity-providers.js';
+import type { AgentIdentityProviderRepository } from '../src/identity/domain/agent-identity-provider.repository.js';
+import { AGENT_IDENTITY_PROVIDER_REPOSITORY } from '../src/identity/identity.tokens.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
 import { expectOk } from './support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from './support/tenant.js';
 
@@ -109,6 +113,9 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
     get http() {
       return http;
     },
+    get app() {
+      return testApp;
+    },
     get clock() {
       return clock;
     },
@@ -163,6 +170,58 @@ describe('the tenant of the guardless auth routes: /v1/auth (ADR-0030)', () => {
       const { refreshToken } = await opened();
       await w.http.post('/v1/auth/sessions/revocation').send({ refreshToken }).expect(204);
       expect(await w.tenantsOf('identity.agent-session-revoked', 'LOGOUT')).toEqual({ outbox: [expected], audit: [expected] });
+    });
+  });
+
+  // ADR-0046 §8: until the panel's subdomain names it, the body of a sign-in may name its organization by slug; single mode signs in to the default one without it.
+  describe('the organization a sign-in names by its slug (single mode)', () => {
+    const w = authWorld(undefined, OTHER_TENANT_ID); // the agent and the organization's own provider live in the other tenant, slug `tenant-other`
+    const problemOf = async (path: string, body: object): Promise<unknown> => {
+      const res = await w.http.post(path).send(body).expect(401);
+      return problemDetailsSchema.parse(res.body);
+    };
+
+    it.each([
+      ['/v1/auth/exchange', 'identity.token-exchanged', 200],
+      ['/v1/auth/sessions', 'identity.agent-session-started', 201],
+    ] as const)('POST %s signs in to the organization it names', async (path, event, status) => {
+      await w.http.post(path).send({ subjectToken: await w.externalToken(), tenant: 'tenant-other' }).expect(status);
+      expect(await w.tenantsOf(event)).toEqual({ outbox: [OTHER_TENANT_ID], audit: [OTHER_TENANT_ID] });
+    });
+
+    it('signs in to the default organization without a slug, where this agent does not exist: the generic 401', async () => {
+      await w.http.post('/v1/auth/exchange').send({ subjectToken: await w.externalToken() }).expect(401);
+    });
+
+    it('answers a slug no organization has with the generic 401 of any failed sign-in, says why only in the log, and leaves the token unspent', async () => {
+      const token = await w.externalToken();
+      const unknown = await problemOf('/v1/auth/exchange', { subjectToken: token, tenant: 'globex' });
+      const bad = await problemOf('/v1/auth/exchange', { subjectToken: 'not.a.token', tenant: 'tenant-other' });
+      const strip = (problem: unknown): unknown => ({ ...(problem as Record<string, unknown>), traceId: undefined });
+      expect(strip(unknown)).toEqual(strip(bad)); // nothing tells an unknown organization from a bad token
+      expect(JSON.stringify(unknown)).not.toContain('globex');
+      expect(w.lines).toContain('token_exchange_failed reason=UNKNOWN_TENANT');
+      expect(await problemOf('/v1/auth/sessions', { subjectToken: token, tenant: 'globex' })).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
+      await w.http.post('/v1/auth/exchange').send({ subjectToken: token, tenant: 'tenant-other' }).expect(200); // the token was never verified, so never spent
+      expect(await w.tenantsOf('identity.token-exchanged')).toEqual({ outbox: [OTHER_TENANT_ID], audit: [OTHER_TENANT_ID] });
+    });
+
+    it('answers the generic 401 in an organization without an enabled provider (ADR-0046 §14)', async () => {
+      const repository = w.app.get<AgentIdentityProviderRepository>(AGENT_IDENTITY_PROVIDER_REPOSITORY);
+      const disable = async (enabled: boolean): Promise<void> =>
+        w.app.get<TenantContext>(TENANT_CONTEXT).run(OTHER_TENANT_ID, async () => {
+          const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { ...admin, tenantId: OTHER_TENANT_ID } });
+          const provider = (await repository.findBySlug('google')).unwrap();
+          expectOk(enabled ? provider.enable(ctx) : provider.disable(ctx));
+          expectOk(await repository.save(provider));
+        });
+      await disable(false);
+      try {
+        await problemOf('/v1/auth/exchange', { subjectToken: await w.externalToken(), tenant: 'tenant-other' });
+        expect(w.lines).toContain('token_exchange_failed reason=UNKNOWN_ISSUER');
+      } finally {
+        await disable(true);
+      }
     });
   });
 

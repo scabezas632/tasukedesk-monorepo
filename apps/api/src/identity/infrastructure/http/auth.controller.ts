@@ -2,6 +2,7 @@ import { Body, Controller, Header, HttpCode, Inject, Logger, Post, Req, UseGuard
 import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from '@tasuke/contracts';
 import type { AccessToken, AgentSession, ExchangeTokenRequest, OpenSessionRequest, RefreshSessionRequest, RevokeSessionRequest } from '@tasuke/contracts';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
@@ -46,7 +47,7 @@ export class AuthController {
     /** No guard authenticates these routes (the token or the refresh token in the body is the credential): the tenant of the request is stamped here (ADR-0030). */
     @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
     /** A refresh token names its session, and the global directory knows the tenant of the session (ADR-0030 §3). */
-    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromSessionToken'>,
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromSessionToken' | 'stampFromTenantSlug'>,
     @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
   ) {}
 
@@ -61,6 +62,20 @@ export class AuthController {
     return tenant !== undefined && tenant.isSome() ? tenant.unwrap() : this.tenant.stamp();
   }
 
+  /**
+   * The tenant of a sign-in (ADR-0046 §8): the organization the body names by its slug, from the global directory, or, without one, the tenant of the configured mode (single:
+   * the default one). A slug the directory does not know stamps nothing and THROWS the generic 401 of any failed sign-in (logged under the door's key with a constant reason), so
+   * nobody learns which organizations exist; the address brake keeps the unit it spent.
+   */
+  private async signInTenantOf(slug: string | undefined, door: string): Promise<TenantId> {
+    if (slug === undefined) return this.tenant.stamp();
+    const tenant = await this.tenants.stampFromTenantSlug(slug);
+    if (tenant.isSome()) return tenant.unwrap();
+    const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError('UNKNOWN_TENANT'));
+    this.logOrThrowRefusal(refused, door, 'identity');
+    return orProblem(refused);
+  }
+
   @Post('exchange')
   @UseGuards(ExchangeAddressGuard)
   @HttpCode(200)
@@ -69,7 +84,8 @@ export class AuthController {
   @ApiProblems(401, 404, 422, 500, 503)
   @ApiRateLimited()
   async exchange(@Body({ schema: exchangeTokenRequestSchema }) body: ExchangeTokenRequest, @Req() request: { readonly ip?: string }): Promise<AccessToken> {
-    const result = await this.exchangeAgentToken.execute({ tenantId: this.tenant.stamp(), subjectToken: body.subjectToken });
+    const tenantId = await this.signInTenantOf(body.tenant, 'token_exchange');
+    const result = await this.exchangeAgentToken.execute({ tenantId, subjectToken: body.subjectToken });
     this.logOrThrowRefusal(result, 'token_exchange', 'identity');
     const issued = orProblem(result);
     // A token was issued: this was a login, not a knock. The guard spent a unit of the address before anything was verified; every other outcome (garbage, a provider outage, a
@@ -89,7 +105,8 @@ export class AuthController {
   @ApiProblems(401, 404, 422, 500, 503)
   @ApiRateLimited()
   async openSession(@Body({ schema: openSessionRequestSchema }) body: OpenSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
-    const result = await this.openAgentSession.execute({ tenantId: this.tenant.stamp(), subjectToken: body.subjectToken });
+    const tenantId = await this.signInTenantOf(body.tenant, 'session_open');
+    const result = await this.openAgentSession.execute({ tenantId, subjectToken: body.subjectToken });
     this.logOrThrowRefusal(result, 'session_open', 'identity');
     const opened = orProblem(result);
     await this.refundQuietly(request.ip); // a session was opened: a login, not a knock

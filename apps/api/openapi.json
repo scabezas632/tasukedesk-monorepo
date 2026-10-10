@@ -1274,6 +1274,11 @@
             "maxLength": 8192,
             "minLength": 1,
             "type": "string"
+          },
+          "tenant": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
@@ -1431,6 +1436,11 @@
         "properties": {
           "subjectToken": {
             "maxLength": 8192,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tenant": {
+            "maxLength": 63,
             "minLength": 1,
             "type": "string"
           }

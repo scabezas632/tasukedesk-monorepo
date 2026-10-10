@@ -716,6 +716,11 @@ export interface ExchangeTokenRequest {
      * @maxLength 8192
      */
   subjectToken: string;
+  /**
+     * @minLength 1
+     * @maxLength 63
+     */
+  tenant?: string;
 }
 
 export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[keyof typeof GrantProductRoleRequestRole];
@@ -793,6 +798,11 @@ export interface OpenSessionRequest {
      * @maxLength 8192
      */
   subjectToken: string;
+  /**
+     * @minLength 1
+     * @maxLength 63
+     */
+  tenant?: string;
 }
 
 export type OpenTicketRequestRequester = {

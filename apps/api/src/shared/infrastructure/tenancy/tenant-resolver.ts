@@ -39,6 +39,14 @@ export class TenantResolver {
     return this.stamped(await this.directory.tenantOfSessionToken(tokenHash));
   }
 
+  /**
+   * A sign-in that names its organization (ADR-0046 §8: the optional slug of the token exchange and the session opening, until the panel's subdomain names it): stamps the
+   * tenant of that slug, and answers it. An unknown slug stamps nothing; the route answers the generic 401 of any failed sign-in, so no organization can be told to exist.
+   */
+  async stampFromTenantSlug(slug: string): Promise<Option<TenantId>> {
+    return this.stamped(await this.directory.tenantOfSlug(slug));
+  }
+
   private stamped(tenant: Option<TenantId>): Option<TenantId> {
     if (tenant.isSome()) this.context.set(tenant.unwrap());
     return tenant;

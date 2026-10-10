@@ -277,6 +277,18 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       expect(await directory.isTenant(OTHER_TENANT_ID)).toBe(false);
     });
 
+    it('finds a tenant by its slug (the organization a sign-in names, ADR-0046 §8), and nothing for a slug it does not know', async () => {
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+      await collection.deleteMany({});
+      await collection.insertMany([
+        { _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+        { _id: toBinary(OTHER_TENANT_ID) as never, slug: 'acme', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+      ]);
+      expect((await directory.tenantOfSlug('acme')).unwrap()).toBe(OTHER_TENANT_ID);
+      expect((await directory.tenantOfSlug('default')).unwrap()).toBe(TEST_TENANT_ID);
+      for (const unknown of ['globex', 'ACME', ' acme', '', 'x'.repeat(300)]) expect((await directory.tenantOfSlug(unknown)).isNone()).toBe(true);
+    });
+
     it('keeps where each tenant lives (ADR-0030 §2), and every database of its own one lives in', async () => {
       const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
       await collection.deleteMany({});
