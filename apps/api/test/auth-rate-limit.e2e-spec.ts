@@ -11,7 +11,7 @@ import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { Err, Ok } from '../src/shared/kernel/result.js';
 import type { Result } from '../src/shared/kernel/result.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
@@ -50,8 +50,7 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
   const lines: string[] = [];
 
   beforeAll(async () => {
-    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-    clock = new FakeClock(new Date('2036-06-01T12:00:00.000Z'));
+    clock = new FakeClock(TTL_SAFE_EPOCH);
     verifier = new NamedVerifier();
     testApp = await createTestApp({
       clock,

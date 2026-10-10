@@ -11,7 +11,7 @@ import { Ticket } from '../src/ticketing/domain/ticket.js';
 import { TicketNumber } from '../src/ticketing/domain/ticket-number.js';
 import type { TicketRepository } from '../src/ticketing/domain/ticket.repository.js';
 import { TICKET_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { helpDeskOf } from './support/help-desk.js';
 import { createTestApp } from './support/app.js';
@@ -32,8 +32,7 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
 
   beforeAll(async () => {
     ids = new FakeIdGenerator();
-    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-    testApp = await createTestApp({ clock: new FakeClock(new Date('2036-01-01T00:00:00.000Z')), ids });
+    testApp = await createTestApp({ clock: new FakeClock(TTL_SAFE_EPOCH), ids });
     connection = testApp.get<Connection>(MONGO_CONNECTION);
   });
   afterAll(async () => {

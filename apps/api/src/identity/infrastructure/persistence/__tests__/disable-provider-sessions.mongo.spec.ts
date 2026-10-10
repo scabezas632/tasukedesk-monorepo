@@ -1,7 +1,7 @@
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -39,7 +39,7 @@ const AGENT = '00000000-0000-7000-8000-00000000a001';
 /**
  * ADR-0046 §12 (F30): disabling a provider revokes the sessions opened through it in one bulk write, in the unit of work of the change, on real transactions. A panel
  * refresh that rotates a session between the read of the open sessions and the bulk write makes the store refuse the write; the unit of work runs again and revokes the
- * session as it is then, with one event. The fake time is in the future of the real clock: the TTL monitor never removes a session in the middle of a test.
+ * session as it is then, with one event.
  */
 describe('disabling a provider against a panel refresh racing it', () => {
   let db: TestDatabase;
@@ -50,7 +50,7 @@ describe('disabling a provider against a panel refresh racing it', () => {
   let agents: MongoAgentRepository;
   let writer: AggregateWriter;
   let unitOfWork: MongoTransactionRunner;
-  const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator());
+  const contexts = new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator());
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeAll(async () => {

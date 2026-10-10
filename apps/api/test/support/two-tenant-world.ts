@@ -30,7 +30,7 @@ import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tena
 import { TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
 import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
-import { FakeClock } from '../fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from '../fakes/fake-clock.js';
 import { Tenant as TenantAggregate } from '../../src/tenancy/domain/tenant.js';
 import type { ReservedTenantSlugs } from '../../src/tenancy/domain/tenant.js';
 import type { TenantRepository } from '../../src/tenancy/domain/tenant.repository.js';
@@ -44,11 +44,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from './tenant.js';
 
 export type Headers = Record<string, string>;
 
-/**
- * The fake time of the world: in the future of the real clock on purpose. The sessions and the used provider tokens have TTL indexes on dates derived from it, and
- * MongoDB's TTL monitor runs on the real clock: a date in the past would let it delete B's session (or a used token) in the middle of a probe.
- */
-const START = new Date('2036-06-01T12:00:00.000Z');
+const START = TTL_SAFE_EPOCH;
 const STAFF_ISSUER = 'https://accounts.example.test';
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */

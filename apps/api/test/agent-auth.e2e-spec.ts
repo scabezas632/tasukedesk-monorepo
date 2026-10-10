@@ -20,7 +20,7 @@ import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-e
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { Connection } from 'mongoose';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { helpDeskOf } from './support/help-desk.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
@@ -35,8 +35,7 @@ const SUBJECT = 'external-subject-must-never-leak';
 const admin ={ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const KEY_ID = 'tasuke-agent-test';
-// In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-const START = new Date('2036-06-01T12:00:00.000Z');
+const START = TTL_SAFE_EPOCH;
 
 /** Test-only protected route: proves the guard and `@CurrentActor()`; it is not part of the production app. */
 @Controller({ path: 'probe/agent', version: '1' })

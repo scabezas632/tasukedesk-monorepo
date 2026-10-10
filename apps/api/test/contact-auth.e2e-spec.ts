@@ -22,7 +22,7 @@ import { ConfigureCustomerIdentity } from '../src/products/application/configure
 import { RETRY_AFTER_SECONDS } from '../src/shared/infrastructure/http/problem-details.filter.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
@@ -30,8 +30,7 @@ import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 
-// In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-const START = new Date('2036-06-01T12:00:00.000Z');
+const START = TTL_SAFE_EPOCH;
 const ISSUER_A = 'https://auth.acme.example.com';
 const ISSUER_B = 'https://auth.other.example.org';
 const JWKS_A = 'https://keys.acme.example.com/jwks.json';

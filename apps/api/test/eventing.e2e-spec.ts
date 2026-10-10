@@ -13,7 +13,7 @@ import { MONGO_CONNECTION, UNIT_OF_WORK } from '../src/shared/infrastructure/per
 import { ConcurrencyError } from '../src/shared/kernel/domain-error.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
 import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import { RecordingHandler } from './support/recording-handler.js';
@@ -52,8 +52,7 @@ describe('events end to end', () => {
   let uow: UnitOfWork;
   let contexts: DomainContextFactory;
   let connection: Connection;
-  // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-  const clock = new FakeClock(new Date('2036-01-01T00:00:00.000Z'));
+  const clock = new FakeClock(TTL_SAFE_EPOCH);
 
   beforeAll(async () => {
     // The idle poll is ten minutes away: nothing in this file is ever delivered "by waiting", only by a drain, a start or a nudge.

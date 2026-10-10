@@ -2,7 +2,7 @@ import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -48,8 +48,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
   let agentRepository: MongoAgentRepository;
   let sessionRepository: MongoAgentSessionRepository;
   let unitOfWork: MongoTransactionRunner;
-  // In the future of the real clock: the TTL monitor of MongoDB (real time) must never purge a session in the middle of a test.
-  const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator());
+  const contexts = new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator());
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeAll(async () => {

@@ -9,7 +9,7 @@ import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { Err, Ok } from '../src/shared/kernel/result.js';
 import type { Result } from '../src/shared/kernel/result.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
@@ -30,8 +30,7 @@ class NamedVerifier implements ExternalTokenVerifier {
 
 /** supertest connects from the loopback address, so the socket is always `127.0.0.1` (or its IPv6 form): the hop that may or may not be trusted. */
 async function appTrusting(trustedProxies: readonly string[] | undefined) {
-  // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-  const clock = new FakeClock(new Date('2036-06-01T12:00:00.000Z'));
+  const clock = new FakeClock(TTL_SAFE_EPOCH);
   const testApp = await createTestApp({
     clock,
     ids: new FakeIdGenerator(),

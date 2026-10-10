@@ -16,7 +16,7 @@ import { DIRECTORY_COLLECTIONS } from '../src/shared/infrastructure/directory/di
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
@@ -47,8 +47,7 @@ describe('identity provider administration through the app: /v1/identity-provide
   let productAdmin: Headers;
 
   beforeAll(async () => {
-    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-    clock = new FakeClock(new Date('2036-06-01T12:00:00.000Z'));
+    clock = new FakeClock(TTL_SAFE_EPOCH);
     const pair = await generateKeyPair('ES256');
     idpKey = pair.privateKey;
     const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] }); // every provider of this file signs with it

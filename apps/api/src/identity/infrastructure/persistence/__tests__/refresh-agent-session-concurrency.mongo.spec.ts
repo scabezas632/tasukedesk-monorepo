@@ -2,7 +2,7 @@ import { enabledProviders } from '../../../../../test/support/admission.js';
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { UnlimitedRateLimiter } from '../../../../../test/fakes/fake-rate-limiter.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -35,8 +35,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
   let outbox: Model<OutboxDoc>;
   let repository: MongoAgentSessionRepository;
   const tokens = new CryptoSessionTokens(Buffer.alloc(32, 3));
-  // In the future of the real clock: the TTL monitor of MongoDB (real time) must never purge a session in the middle of a test.
-  const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator());
+  const contexts = new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator());
   const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: AGENT, tenantAdmin: false, memberships: [] })) };
   const issuer = { issue: () => Promise.resolve({ accessToken: 'access', expiresIn: 900 }) };
 

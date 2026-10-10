@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -19,8 +19,7 @@ describe('MongoInbox', () => {
   let inbox: Model<InboxDoc>;
   let effects: Model<EffectDoc>;
   let mongoInbox: MongoInbox;
-  // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-  const clock = new FakeClock(new Date('2036-01-01T00:00:00.000Z'));
+  const clock = new FakeClock(TTL_SAFE_EPOCH);
   const event = { id: new FakeIdGenerator().next(), type: 'sample.created' };
 
   beforeAll(async () => {

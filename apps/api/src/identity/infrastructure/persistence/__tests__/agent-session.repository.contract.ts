@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
@@ -32,8 +32,7 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    // In the future of the real clock: the TTL monitor of MongoDB (real time) must never purge a session in the middle of a test.
-    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const aSession = (agentId = AGENT, provider = 'google'): AgentSession => {
     counter += 1;

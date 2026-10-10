@@ -19,7 +19,7 @@ import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messagi
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
-import { FakeClock } from './fakes/fake-clock.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
@@ -39,8 +39,7 @@ describe('identity through the app', () => {
   let audit: AuditEntryRepository;
 
   beforeAll(async () => {
-    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-    testApp = await createTestApp({ clock: new FakeClock(new Date('2036-01-01T00:00:00.000Z')), ids: new FakeIdGenerator() });
+    testApp = await createTestApp({ clock: new FakeClock(TTL_SAFE_EPOCH), ids: new FakeIdGenerator() });
     dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     await dispatcher.stop(); // driven by hand: deterministic
     connection = testApp.get<Connection>(MONGO_CONNECTION);
@@ -99,8 +98,7 @@ describe('first platform admin bootstrap', () => {
   let connection: Connection;
 
   beforeAll(async () => {
-    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
-    testApp = await createTestApp({ clock: new FakeClock(new Date('2036-01-01T00:00:00.000Z')), ids: new FakeIdGenerator(), bootstrapAdmin: SEED });
+    testApp = await createTestApp({ clock: new FakeClock(TTL_SAFE_EPOCH), ids: new FakeIdGenerator(), bootstrapAdmin: SEED });
     dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     connection = testApp.get<Connection>(MONGO_CONNECTION);
   });
