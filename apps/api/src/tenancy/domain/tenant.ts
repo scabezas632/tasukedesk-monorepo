@@ -23,6 +23,8 @@ export interface TenantSnapshot {
   version: number;
   /** The subdomain label of the organization's panel (ADR-0030 §7). */
   slug: string;
+  /** What its agents read as the name of their organization (Q7): trimmed, 1 to 100 characters (decision of 2026-10-10). */
+  name: string;
   status: TenantStatus;
   location: TenantLocation;
 }
@@ -30,7 +32,16 @@ export interface TenantSnapshot {
 export interface CreateTenantInput {
   readonly id: TenantId;
   readonly slug: string;
+  readonly name: string;
 }
+
+export const MAX_TENANT_NAME = 100;
+
+/** The name as it is kept (trimmed), or `undefined` when it is empty or longer than allowed. */
+const parseName = (raw: string): string | undefined => {
+  const name = raw.trim();
+  return name.length >= 1 && name.length <= MAX_TENANT_NAME ? name : undefined;
+};
 
 /**
  * Subdomains no organization may take (ADR-0030 §7): the ones the product serves or may serve, the ones mail and certificate checks rely on, and
@@ -88,16 +99,19 @@ export class Tenant extends AggregateRoot<TenantId> {
   static create(input: CreateTenantInput, reserved: ReservedTenantSlugs): Result<Tenant, InvalidTenantDataError> {
     if (!isCanonicalUuid(input.id)) return Err(new InvalidTenantDataError('id'));
     if (!isWellFormedSlug(input.slug) || reserved.has(input.slug)) return Err(new InvalidTenantDataError('slug'));
-    return Ok(Tenant.active(input.id, input.slug));
+    const name = parseName(input.name);
+    if (name === undefined) return Err(new InvalidTenantDataError('name'));
+    return Ok(Tenant.active(input.id, input.slug, name));
   }
 
-  /** The default tenant of single mode, with its fixed id and its reserved slug: the only way to it, used by its seeder. */
-  static createDefault(): Tenant {
-    return Tenant.active(DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG);
+  /** The default tenant of single mode, with its fixed id and its reserved slug: the only way to it, used by its seeder. Its name follows the same rule. */
+  static createDefault(name: string): Result<Tenant, InvalidTenantDataError> {
+    const parsed = parseName(name);
+    return parsed === undefined ? Err(new InvalidTenantDataError('name')) : Ok(Tenant.active(DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG, parsed));
   }
 
-  private static active(id: TenantId, slug: string): Tenant {
-    return new Tenant({ id, version: 0, slug, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
+  private static active(id: TenantId, slug: string, name: string): Tenant {
+    return new Tenant({ id, version: 0, slug, name, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
   }
 
   static fromSnapshot(snapshot: TenantSnapshot): Tenant {
@@ -106,6 +120,10 @@ export class Tenant extends AggregateRoot<TenantId> {
 
   get slug(): string {
     return this.state.slug;
+  }
+
+  get name(): string {
+    return this.state.name;
   }
 
   get status(): TenantStatus {

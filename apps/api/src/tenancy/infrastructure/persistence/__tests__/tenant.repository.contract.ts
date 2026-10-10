@@ -19,7 +19,7 @@ export function tenantRepositoryContract(make: () => Promise<TenantRepositoryWor
     world = await make();
     await world.reset();
   });
-  const aTenant = (slug = 'acme', id: TenantId = TEST_TENANT_ID): Tenant => expectOk(Tenant.create({ id, slug }, ReservedTenantSlugs.of([])));
+  const aTenant = (slug = 'acme', id: TenantId = TEST_TENANT_ID): Tenant => expectOk(Tenant.create({ id, slug, name: 'Acme Corp' }, ReservedTenantSlugs.of([])));
 
   describe('TenantRepository contract', () => {
     it('persists and reloads every field with the version, by id and by slug', async () => {

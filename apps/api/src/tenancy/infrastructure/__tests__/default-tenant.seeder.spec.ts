@@ -19,13 +19,13 @@ describe('DefaultTenantSeeder', () => {
 
   it('creates the default tenant on boot, with its fixed id and slug', async () => {
     const tenants = new InMemoryTenantRepository();
-    await new DefaultTenantSeeder(new EnsureDefaultTenant(tenants)).onApplicationBootstrap();
+    await new DefaultTenantSeeder(new EnsureDefaultTenant(tenants, 'Default organization')).onApplicationBootstrap();
     expect((await tenants.findById(DEFAULT_TENANT_ID)).unwrap().slug).toBe(DEFAULT_TENANT_SLUG);
     expect(lines).toEqual([`default_tenant_created tenantId=${DEFAULT_TENANT_ID}`]);
   });
 
   it('seeds once however many times it is asked (its own hook and the seeders that need it first)', async () => {
-    const ensure = new EnsureDefaultTenant(new InMemoryTenantRepository());
+    const ensure = new EnsureDefaultTenant(new InMemoryTenantRepository(), 'Default organization');
     const spy = vi.spyOn(ensure, 'execute');
     const seeder = new DefaultTenantSeeder(ensure);
     await Promise.all([seeder.seed(), seeder.onApplicationBootstrap(), seeder.seed()]);
@@ -34,9 +34,9 @@ describe('DefaultTenantSeeder', () => {
 
   it('logs a tenant that already exists and leaves it alone', async () => {
     const tenants = new InMemoryTenantRepository();
-    await new DefaultTenantSeeder(new EnsureDefaultTenant(tenants)).seed();
+    await new DefaultTenantSeeder(new EnsureDefaultTenant(tenants, 'Default organization')).seed();
     lines.length = 0;
-    await new DefaultTenantSeeder(new EnsureDefaultTenant(tenants)).seed();
+    await new DefaultTenantSeeder(new EnsureDefaultTenant(tenants, 'Default organization')).seed();
     expect(lines).toEqual(['default_tenant_already_present']);
   });
 

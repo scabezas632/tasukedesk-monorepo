@@ -7,7 +7,7 @@ import { createTicketCache } from '../../../utils/ticket-cache';
 import TicketDetail from '../TicketDetail.vue';
 import { NOW, lookup, ticket } from './fixtures';
 
-const me: AgentMe = { kind: 'AGENT', id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team1'] };
+const me: AgentMe = { kind: 'AGENT', id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team1'], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' } };
 
 interface Call {
   readonly url: string;

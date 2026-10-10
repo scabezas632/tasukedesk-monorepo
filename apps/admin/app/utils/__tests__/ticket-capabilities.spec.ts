@@ -6,7 +6,7 @@ import type { AgentMe } from '@tasuke/sdk';
 const PRODUCT = 'p1';
 const TEAM = 'team-help';
 const OTHER_TEAM = 'team-tech';
-const me = (overrides: Partial<AgentMe> = {}): AgentMe => ({ kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM], ...overrides });
+const me = (overrides: Partial<AgentMe> = {}): AgentMe => ({ kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' }, ...overrides });
 const ticket = (overrides: Record<string, unknown> = {}) => ({ productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null as string | null, statusCategory: 'OPEN' as const, discard: null, ...overrides });
 
 describe('what the panel offers on a ticket', () => {

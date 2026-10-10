@@ -14,6 +14,7 @@ import {
   listApiKeysQuerySchema,
   listProductAgentsQuerySchema,
   meSchema,
+  meTenantSchema,
   productAgentListSchema,
   productAgentSchema,
   registerAgentRequestSchema,
@@ -260,7 +261,8 @@ describe('apiKeyCreatedSchema (what creating a key answers: the ONLY time its pl
 });
 
 describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
-  const agent = { kind: 'AGENT', id: ID, displayName: 'Ada Lovelace', platformAdmin: false, active: true, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [PRODUCT] };
+  const tenant = { id: PRODUCT, slug: 'acme', name: 'Acme Corp' };
+  const agent = { kind: 'AGENT', id: ID, displayName: 'Ada Lovelace', platformAdmin: false, active: true, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [PRODUCT], tenant };
   const contact = { kind: 'CONTACT', id: ID, displayName: 'Jane Doe', productId: PRODUCT };
 
   it('is the agent with its roles and teams, or the customer with the product of their token', () => {
@@ -279,6 +281,15 @@ describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
     expect(meSchema.safeParse({ kind: 'AGENT', id: ID, displayName: 'Ada' }).success).toBe(false); // an agent says its roles, even when there are none
     expect(meSchema.safeParse({ ...agent, memberships: [{ productId: PRODUCT, role: 'OWNER' }] }).success).toBe(false);
     expect(meSchema.safeParse({ ...contact, productId: 'ibu' }).success).toBe(false);
+  });
+
+  // Q7 (ADR-0030): an agent is told its organization; a customer never is, whatever a use case hands over.
+  it('tells an agent its organization (id, slug, name) and strips it from a customer', () => {
+    const withoutTenant = Object.fromEntries(Object.entries(agent).filter(([key]) => key !== 'tenant'));
+    expect(meSchema.safeParse(withoutTenant).success).toBe(false);
+    expect(meSchema.safeParse({ ...agent, tenant: { ...tenant, id: 'acme' } }).success).toBe(false);
+    expect(meSchema.parse({ ...contact, tenant })).toEqual(contact);
+    expect(z.globalRegistry.get(meTenantSchema)?.id).toBe('MeTenant');
   });
 
   it('is named, with a named component for each kind, for OpenAPI generation', () => {

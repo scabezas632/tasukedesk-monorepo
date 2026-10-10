@@ -33,7 +33,11 @@ import { RESERVED_TENANT_SLUGS, TENANT_MODEL, TENANT_REPOSITORY } from './tenanc
     },
     // Built at boot from the validated configuration; whatever creates tenants (the operator API) passes it to `Tenant.create`.
     { provide: RESERVED_TENANT_SLUGS, useFactory: (config: ConfigType<typeof tenancyConfig>) => ReservedTenantSlugs.of(config.reservedSlugs), inject: [tenancyConfig.KEY] },
-    { provide: EnsureDefaultTenant, useFactory: (tenants: TenantRepository) => new EnsureDefaultTenant(tenants), inject: [TENANT_REPOSITORY] },
+    {
+      provide: EnsureDefaultTenant,
+      useFactory: (tenants: TenantRepository, config: ConfigType<typeof tenancyConfig>) => new EnsureDefaultTenant(tenants, config.defaultTenantName),
+      inject: [TENANT_REPOSITORY, tenancyConfig.KEY],
+    },
     { provide: DefaultTenantSeeder, useFactory: (ensure: EnsureDefaultTenant) => new DefaultTenantSeeder(ensure), inject: [EnsureDefaultTenant] },
   ],
   exports: [TENANT_REPOSITORY, RESERVED_TENANT_SLUGS, DefaultTenantSeeder],

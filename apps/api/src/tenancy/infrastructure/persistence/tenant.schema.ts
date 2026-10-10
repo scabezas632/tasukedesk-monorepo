@@ -10,6 +10,7 @@ export interface TenantLocationDoc {
 /** One document per organization (ADR-0030). Not data of a tenant: the collection is never scoped to one. */
 export interface TenantDoc extends VersionedDoc {
   slug: string;
+  name: string;
   status: string;
   location: TenantLocationDoc;
 }
@@ -21,6 +22,7 @@ export const TenantSchema = new Schema<TenantDoc>(
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
     slug: { type: String, required: true },
+    name: { type: String, required: true },
     status: { type: String, required: true },
     location: { type: TenantLocationSchema, required: true },
   },

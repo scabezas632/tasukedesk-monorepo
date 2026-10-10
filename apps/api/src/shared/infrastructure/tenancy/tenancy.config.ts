@@ -1,5 +1,6 @@
 import { registerAs } from '@nestjs/config';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { DEFAULT_TENANT_NAME } from '../../kernel/default-tenant.js';
 
 /**
  * How requests are resolved to a tenant (ADR-0030). `single`, the default, is the self-hosted installation: one hidden default tenant, so today's
@@ -14,9 +15,15 @@ export interface TenancyConfig {
   readonly mode: TenancyMode;
   /** Subdomains this installation reserves on top of the built-in list (decision of 2026-10-09): no tenant may take them. */
   readonly reservedSlugs: readonly string[];
+  /**
+   * `TENANT_DEFAULT_NAME` (optional): the name the default tenant of single mode is created with, shown to its agents (`GET /v1/me`). Unset or empty:
+   * "Default organization". Trimmed, 1 to 100 characters, like every tenant name; a default tenant that already exists keeps its name.
+   */
+  readonly defaultTenantName: string;
 }
 
-const VARIABLE = { mode: 'TENANCY_MODE', reservedSlugs: 'TENANT_RESERVED_SLUGS' } as const;
+const VARIABLE = { mode: 'TENANCY_MODE', reservedSlugs: 'TENANT_RESERVED_SLUGS', defaultTenantName: 'TENANT_DEFAULT_NAME' } as const;
+const MAX_TENANT_NAME = 100;
 const MODES: ReadonlySet<string> = new Set(Object.values(TenancyMode));
 /** A lowercase DNS label (RFC 1123), the shape of a tenant slug. */
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -40,8 +47,17 @@ function parseReservedSlugs(env: NodeJS.ProcessEnv): readonly string[] {
   return [...new Set(labels)];
 }
 
+/** Unset or empty: the built-in name. Blank after trimming, or longer than 100 characters, fails the boot, naming the variable only. */
+function parseDefaultTenantName(env: NodeJS.ProcessEnv): string {
+  const raw = env[VARIABLE.defaultTenantName];
+  if (raw === undefined || raw === '') return DEFAULT_TENANT_NAME;
+  const name = raw.trim();
+  if (name.length < 1 || name.length > MAX_TENANT_NAME) throw new InvalidEnvironmentError([VARIABLE.defaultTenantName]);
+  return name;
+}
+
 export function parseTenancyEnv(env: NodeJS.ProcessEnv): TenancyConfig {
-  return { mode: parseMode(env), reservedSlugs: parseReservedSlugs(env) };
+  return { mode: parseMode(env), reservedSlugs: parseReservedSlugs(env), defaultTenantName: parseDefaultTenantName(env) };
 }
 
 /** Typed `tenancy` namespace. The factory runs when the app is created, so a bad value fails the boot. */

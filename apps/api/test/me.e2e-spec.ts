@@ -46,6 +46,8 @@ describe('who is calling through the app: GET /v1/me', () => {
         active: true,
         memberships: [{ productId: w.productA, role: 'AGENT' }],
         teamIds: [w.helpDeskA],
+        // Q7 (ADR-0030): the organization of the agent; in single mode the default one, under its default name.
+        tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' },
       });
     });
 
@@ -89,7 +91,7 @@ describe('who is calling through the app: GET /v1/me', () => {
       const res = await me(await w.customer()).expect(200);
       expect(meSchema.parse(res.body)).toEqual(res.body);
       const contact = await w.connection.collection('contacts').findOne({});
-      expect(res.body).toEqual({ kind: 'CONTACT', id: fromBinary(contact?.['_id'] as never), displayName: SECRET_NAME, productId: w.productA });
+      expect(res.body).toEqual({ kind: 'CONTACT', id: fromBinary(contact?.['_id'] as never), displayName: SECRET_NAME, productId: w.productA }); // never the organization (Q7)
       expect(JSON.stringify(res.body)).not.toContain(SECRET_EMAIL);
       expect(JSON.stringify(lines)).not.toContain(SECRET_EMAIL);
     });

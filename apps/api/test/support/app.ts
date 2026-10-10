@@ -35,6 +35,7 @@ import type { TenancyConfig } from '../../src/shared/infrastructure/tenancy/tena
 import { REQUEST_TENANT, TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
 import { inTestTenant } from './tenant.js';
+import { DEFAULT_TENANT_NAME } from '../../src/shared/kernel/default-tenant.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
@@ -116,7 +117,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
-  builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], ...options.tenancy } satisfies TenancyConfig);
+  builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);

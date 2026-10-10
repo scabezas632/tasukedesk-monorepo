@@ -13,7 +13,7 @@ import type { TenantRepository } from '../../domain/tenant.repository.js';
 import type { TenantDoc } from './tenant.schema.js';
 
 const toDomain = (doc: TenantDoc): Tenant =>
-  Tenant.fromSnapshot({ id: TenantId(fromBinary(doc._id)), version: doc.version, slug: doc.slug, status: doc.status as TenantStatus, location: { kind: doc.location.kind } });
+  Tenant.fromSnapshot({ id: TenantId(fromBinary(doc._id)), version: doc.version, slug: doc.slug, name: doc.name, status: doc.status as TenantStatus, location: { kind: doc.location.kind } });
 
 export class MongoTenantRepository implements TenantRepository {
   constructor(
@@ -35,7 +35,7 @@ export class MongoTenantRepository implements TenantRepository {
     const s = tenant.toSnapshot();
     try {
       // No events: the writer still owns the version and the conditional write.
-      return await this.writer.saveAggregate(this.model, tenant, { aggregateType: 'Tenant', document: { _id: toBinary(s.id), slug: s.slug, status: s.status, location: { kind: s.location.kind } } });
+      return await this.writer.saveAggregate(this.model, tenant, { aggregateType: 'Tenant', document: { _id: toBinary(s.id), slug: s.slug, name: s.name, status: s.status, location: { kind: s.location.kind } } });
     } catch (error) {
       if (isDuplicateKeyOn(error, 'slug')) return Err(new TenantSlugTakenError());
       throw error;

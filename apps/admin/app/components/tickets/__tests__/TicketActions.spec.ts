@@ -8,7 +8,7 @@ import en from '../../../../i18n/locales/en.json';
 import { setLocale } from '../../../test-support/setup';
 import { NOW, ticket } from './fixtures';
 
-const me = { kind: 'AGENT' as const, id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' as const }], teamIds: ['team1'] };
+const me = { kind: 'AGENT' as const, id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' as const }], teamIds: ['team1'], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' } };
 const moves = [
   { statusId: 's-prog', name: 'En progreso', category: 'OPEN' },
   { statusId: 's-wait', name: 'Esperando cliente', category: 'WAITING_CUSTOMER' },

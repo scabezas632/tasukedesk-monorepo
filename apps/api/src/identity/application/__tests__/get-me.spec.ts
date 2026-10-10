@@ -12,7 +12,8 @@ import { Agent } from '../../domain/agent.js';
 import { AuthenticationFailedError } from '../../domain/identity.errors.js';
 import { GetMe } from '../get-me.js';
 import type { ContactProfileReader } from '../ports/contact-profile.reader.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { TenantProfileReader } from '../ports/tenant-profile.reader.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -30,6 +31,11 @@ class FakeContactProfiles implements ContactProfileReader {
 }
 
 describe('GetMe (GET /v1/me: who is calling)', () => {
+  let tenantsAsked: string[] = [];
+  /** The tenancy context answers what an agent reads of its organization (Q7): its id, slug and name. One tenant exists here. */
+  const tenants: TenantProfileReader = {
+    profileOf: (tenantId: string) => (tenantsAsked.push(tenantId), Promise.resolve(tenantId === TEST_TENANT_ID ? Some({ id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' }) : None)),
+  };
   let repository: InMemoryAgentRepository;
   let me: GetMe;
   let profiles: FakeContactProfiles;
@@ -38,7 +44,8 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
   beforeEach(() => {
     repository = new InMemoryAgentRepository();
     profiles = new FakeContactProfiles(new Map([[CONTACT, 'Jane Doe']]));
-    me = new GetMe(new InMemoryAgentReader(repository), profiles);
+    tenantsAsked = [];
+    me = new GetMe(new InMemoryAgentReader(repository), profiles, tenants);
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const stored = async (options: { active?: boolean } = {}): Promise<string> => {
@@ -65,7 +72,13 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
         active: true,
         memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
         teamIds: [TEAM],
+        tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' }, // Q7: the organization of the actor, for agents only
       });
+    });
+
+    it('is the generic authentication failure for an agent whose organization the directory no longer holds', async () => {
+      const id = await stored();
+      expect(expectErr(await me.execute({ actor: { ...asAgent(id), tenantId: OTHER_TENANT_ID } }), AuthenticationFailedError).reason).toBe('UNKNOWN_TENANT');
     });
 
     it('says nothing personal: no e-mail, no subject at a provider', async () => {
@@ -85,6 +98,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
 
     it('says who they are (their own name) and the product of their token, and nothing else: no company, no scope, no e-mail', async () => {
       expect(expectOk(await me.execute({ actor: asContact() }))).toEqual({ kind: 'CONTACT', id: CONTACT, displayName: 'Jane Doe', productId: PRODUCT });
+      expect(tenantsAsked).toEqual([]); // Q7: never the organization of a customer
     });
 
     it('is the generic authentication failure for a contact that does not exist', async () => {

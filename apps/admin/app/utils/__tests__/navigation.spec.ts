@@ -4,7 +4,7 @@ import type { AgentMe } from '@tasuke/sdk';
 
 const P1 = 'p1';
 const P2 = 'p2';
-const me = (overrides: Partial<AgentMe> = {}): AgentMe => ({ kind: 'AGENT', id: 'a', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: P1, role: 'AGENT' }], teamIds: [], ...overrides });
+const me = (overrides: Partial<AgentMe> = {}): AgentMe => ({ kind: 'AGENT', id: 'a', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: P1, role: 'AGENT' }], teamIds: [], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' }, ...overrides });
 
 describe('the views of the queue', () => {
   it('are the inbox, what is assigned to me, what is unassigned and what was discarded, in that order', () => {

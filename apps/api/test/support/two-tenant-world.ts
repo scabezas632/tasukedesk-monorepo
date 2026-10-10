@@ -211,7 +211,7 @@ export function twoTenantWorld() {
     const appA = await boot(TEST_TENANT_ID);
     const appB = await boot(OTHER_TENANT_ID, uriFor(appA.dbName)); // the same database as A, and so the same global directory
     // A is the default tenant, which the boot seeds; B is created as the operator would (S10), so the directory holds both (ADR-0030 §3).
-    const tenantB = expectOk(TenantAggregate.create({ id: OTHER_TENANT_ID, slug: 'tenant-b' }, appB.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)));
+    const tenantB = expectOk(TenantAggregate.create({ id: OTHER_TENANT_ID, slug: 'tenant-b', name: 'Canary Organization B' }, appB.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)));
     expectOk(await appB.get<TenantRepository>(TENANT_REPOSITORY).save(tenantB));
     world.a = await seed('A', TEST_TENANT_ID, appA, keyA);
     world.b = await seed('B', OTHER_TENANT_ID, appB, keyB);

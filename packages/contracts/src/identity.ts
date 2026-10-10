@@ -138,8 +138,20 @@ export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
 export const apiKeyCreatedSchema = z.object({ id, key: z.string() }).meta({ id: 'ApiKeyCreated' });
 export type ApiKeyCreated = z.infer<typeof apiKeyCreatedSchema>;
 
+/** The organization of the agent at `GET /v1/me` (Q7 of ADR-0030): told to agents only, never to customers. */
+export const meTenantSchema = z
+  .object({
+    id,
+    /** The subdomain label of the organization's panel (ADR-0030 §7). */
+    slug: z.string(),
+    name: z.string(),
+  })
+  .meta({ id: 'MeTenant' });
+export type MeTenant = z.infer<typeof meTenantSchema>;
+
 /**
- * What an AGENT reads of themselves at `GET /v1/me`: who they are, whether they are active, the platform mark, their role in each product and the teams they belong to.
+ * What an AGENT reads of themselves at `GET /v1/me`: who they are, whether they are active, the platform mark, their role in each product, the teams they belong to and
+ * their organization.
  * All of it is what Tasuke Desk holds (golden rule 9), loaded for this request: never read from the token. No e-mail: the schema is an allowlist (golden rule 7).
  */
 export const agentMeSchema = z
@@ -151,6 +163,7 @@ export const agentMeSchema = z
     active: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     teamIds: z.array(id),
+    tenant: meTenantSchema,
   })
   .meta({ id: 'AgentMe' });
 export type AgentMe = z.infer<typeof agentMeSchema>;

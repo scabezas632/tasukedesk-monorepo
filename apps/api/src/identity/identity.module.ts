@@ -62,6 +62,9 @@ import { createAgentTokens, createExternalTokenVerifier } from './infrastructure
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
+import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
+import { TenantProfileDirectory } from './infrastructure/tenant-profile.directory.js';
 import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
@@ -169,8 +172,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     { provide: CONTACT_PROFILE_READER, useExisting: CONTACT_PROFILE_DIRECTORY },
     {
       provide: GetMe,
-      useFactory: (agents: AgentReader, contacts: ContactProfileReader) => new GetMe(agents, contacts),
-      inject: [AGENT_READER, CONTACT_PROFILE_READER],
+      useFactory: (agents: AgentReader, contacts: ContactProfileReader, tenants: TenantRepository) => new GetMe(agents, contacts, new TenantProfileDirectory(tenants)),
+      inject: [AGENT_READER, CONTACT_PROFILE_READER, TENANT_REPOSITORY],
     },
     // The guards `CallerGuard` chooses between: Nest builds a guard named in `@UseGuards` in the module of its controller, and the one that chooses injects the two.
     AgentAuthGuard,

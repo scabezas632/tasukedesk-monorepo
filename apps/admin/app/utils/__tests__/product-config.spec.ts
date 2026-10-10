@@ -13,7 +13,7 @@ const agents: ProductAgent[] = [
 
 describe('who configures a product', () => {
   const me = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>, platformAdmin = false) =>
-    ({ kind: 'AGENT' as const, id: 'a', displayName: 'A', active: true, platformAdmin, memberships, teamIds: [] });
+    ({ kind: 'AGENT' as const, id: 'a', displayName: 'A', active: true, platformAdmin, memberships, teamIds: [], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' } });
 
   it('is the PRODUCT_ADMIN of that product, and nobody else', () => {
     expect(administersProduct(me([{ productId: 'p', role: 'PRODUCT_ADMIN' }]), 'p')).toBe(true);

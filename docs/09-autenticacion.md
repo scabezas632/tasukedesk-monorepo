@@ -90,6 +90,7 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | Variable | Dónde | Para qué |
 |---|---|---|
 | `AGENT_SESSION_TOKEN_SECRET` | API | Secreto del servidor (al menos 32 bytes aleatorios, hexadecimal o base64url) del que se deriva el sucesor de cada refresh token. Obligatorio donde hay un proveedor configurado. Generarlo: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Cambiarlo solo rompe un reintento en vuelo |
+| `TENANT_DEFAULT_NAME` | API | Opcional: el nombre con el que se crea la organización por defecto de la instalación propia (modo `single`), el que sus agentes ven en `GET /v1/me`. Sin valor, «Default organization». Se recorta y debe tener de 1 a 100 caracteres; uno inválido impide arrancar y el error nombra la variable, nunca el valor. Una organización por defecto que ya existe conserva su nombre |
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
 | `NUXT_AGENT_PROVIDERS` | panel | JSON `[{ "name", "label", "ssoUrl" }]`: los proveedores que ofrece la página de inicio de sesión; `name` coincide con el de `AGENT_IDENTITY_PROVIDERS` |

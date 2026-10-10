@@ -183,7 +183,9 @@ describe('generateOpenApi', () => {
     it('tells who is calling by kind, with a component for each, and no e-mail in either', async () => {
       const { components } = await documentOf();
       expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }]);
-      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'displayName', 'id', 'kind', 'memberships', 'platformAdmin', 'teamIds']);
+      expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'displayName', 'id', 'kind', 'memberships', 'platformAdmin', 'teamIds', 'tenant']);
+      // Q7 (ADR-0030): the organization of an agent, never of a customer.
+      expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug']);
       expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
     });
 

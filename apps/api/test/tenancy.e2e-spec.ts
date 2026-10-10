@@ -32,8 +32,8 @@ describe('the default tenant through the app (single mode)', () => {
     const directory = w.app.get<Connection>(DIRECTORY_CONNECTION);
     expect(directory.name).toBe(`${w.app.dbName}_directory`);
     const rows = await directory.collection('tenants').find({}).toArray();
-    expect(rows.map((row) => ({ id: fromBinary(row._id as unknown as Binary), slug: row['slug'] as unknown, status: row['status'] as unknown, location: row['location'] as unknown }))).toEqual([
-      { id: DEFAULT_TENANT_ID, slug: DEFAULT_TENANT_SLUG, status: 'ACTIVE', location: { kind: 'SHARED' } },
+    expect(rows.map((row) => ({ id: fromBinary(row._id as unknown as Binary), slug: row['slug'] as unknown, name: row['name'] as unknown, status: row['status'] as unknown, location: row['location'] as unknown }))).toEqual([
+      { id: DEFAULT_TENANT_ID, slug: DEFAULT_TENANT_SLUG, name: 'Default organization', status: 'ACTIVE', location: { kind: 'SHARED' } },
     ]);
   });
 

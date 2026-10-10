@@ -4,15 +4,15 @@ import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { InvalidTenantDataError } from '../tenant.errors.js';
 import { RESERVED_TENANT_SLUGS, ReservedTenantSlugs, Tenant, TenantStatus } from '../tenant.js';
-import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../../../shared/kernel/default-tenant.js';
+import { DEFAULT_TENANT_ID, DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG } from '../../../shared/kernel/default-tenant.js';
 
 const BUILT_IN = ReservedTenantSlugs.of([]);
-const create = (slug: string, id: TenantId = OTHER_TENANT_ID, reserved: ReservedTenantSlugs = BUILT_IN) => Tenant.create({ id, slug }, reserved);
+const create = (slug: string, id: TenantId = OTHER_TENANT_ID, reserved: ReservedTenantSlugs = BUILT_IN, name = 'Acme Corp') => Tenant.create({ id, slug, name }, reserved);
 
 describe('Tenant (ADR-0030: the organization, isolation boundary above the product)', () => {
-  it('is born active, in the shared location, with its id and slug and nothing else', () => {
+  it('is born active, in the shared location, with its id, slug and name and nothing else', () => {
     const tenant = expectOk(create('acme'));
-    expect(tenant.toSnapshot()).toEqual({ id: OTHER_TENANT_ID, version: 0, slug: 'acme', status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
+    expect(tenant.toSnapshot()).toEqual({ id: OTHER_TENANT_ID, version: 0, slug: 'acme', name: 'Acme Corp', status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
     expect(tenant.peekEvents()).toEqual([]); // no event contract exists for tenants yet: nothing reaches the outbox
   });
 
@@ -37,6 +37,16 @@ describe('Tenant (ADR-0030: the organization, isolation boundary above the produ
     if (slug !== '') expect(error.message).not.toContain(slug);
   });
 
+  // Decision 2026-10-10 (Q7): the name of the organization, shown to its agents (`GET /v1/me`): required, trimmed, 1 to 100 characters.
+  it.each([['  Acme Corp  ', 'Acme Corp'], ['A', 'A'], ['x'.repeat(100), 'x'.repeat(100)]])('takes the name %j as %j: trimmed', (name, expected) => {
+    expect(expectOk(create('acme', OTHER_TENANT_ID, BUILT_IN, name)).name).toBe(expected);
+  });
+
+  it.each([['empty', ''], ['blank', '   '], ['more than 100 characters', 'x'.repeat(101)]])('refuses a name that is %s, naming the field only', (_, name) => {
+    const error = expectErr(create('acme', OTHER_TENANT_ID, BUILT_IN, name), InvalidTenantDataError);
+    expect(error.field).toBe('name');
+  });
+
   it.each(['www', 'app', 'api', 'admin', 'ops', 'console', 'status', 'docs', 'mail', 'help'])('refuses the reserved subdomain %s (ADR-0030 §7)', (slug) => {
     expect(RESERVED_TENANT_SLUGS.has(slug)).toBe(true);
     expect(expectErr(create(slug), InvalidTenantDataError).field).toBe('slug');
@@ -49,8 +59,10 @@ describe('Tenant (ADR-0030: the organization, isolation boundary above the produ
     expect(expectErr(create(DEFAULT_TENANT_SLUG, DEFAULT_TENANT_ID), InvalidTenantDataError).field).toBe('slug'); // not even with its id: only its own factory
   });
 
-  it('creates the default tenant only through its own factory, with its fixed id and slug', () => {
-    expect(Tenant.createDefault().toSnapshot()).toEqual({ id: DEFAULT_TENANT_ID, version: 0, slug: DEFAULT_TENANT_SLUG, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
+  it('creates the default tenant only through its own factory, with its fixed id and slug and the name it is given, by the same rule', () => {
+    expect(expectOk(Tenant.createDefault(DEFAULT_TENANT_NAME)).toSnapshot()).toEqual({ id: DEFAULT_TENANT_ID, version: 0, slug: DEFAULT_TENANT_SLUG, name: 'Default organization', status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
+    expect(expectOk(Tenant.createDefault(' Acme Desk ')).name).toBe('Acme Desk');
+    expect(expectErr(Tenant.createDefault(' '), InvalidTenantDataError).field).toBe('name');
   });
 
   it('refuses the slugs the installation reserved by configuration, on top of the built-in ones', () => {
@@ -66,7 +78,7 @@ describe('Tenant (ADR-0030: the organization, isolation boundary above the produ
   });
 
   it('rebuilds from a snapshot without validating again, and hands out copies', () => {
-    const snapshot = { id: OTHER_TENANT_ID, version: 3, slug: 'acme', status: TenantStatus.SUSPENDED, location: { kind: 'SHARED' as const } };
+    const snapshot = { id: OTHER_TENANT_ID, version: 3, slug: 'acme', name: 'Acme Corp', status: TenantStatus.SUSPENDED, location: { kind: 'SHARED' as const } };
     const tenant = Tenant.fromSnapshot(snapshot);
     expect(tenant.version).toBe(3);
     expect(tenant.status).toBe(TenantStatus.SUSPENDED);
