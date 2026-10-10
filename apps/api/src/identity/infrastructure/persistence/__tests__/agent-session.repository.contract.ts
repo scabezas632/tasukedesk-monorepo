@@ -32,7 +32,8 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    // In the future of the real clock: the TTL monitor of MongoDB (real time) must never purge a session in the middle of a test.
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const aSession = (agentId = AGENT, provider = 'google'): AgentSession => {
     counter += 1;

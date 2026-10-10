@@ -35,7 +35,8 @@ describe('refreshing with the same token concurrently against Mongo', () => {
   let outbox: Model<OutboxDoc>;
   let repository: MongoAgentSessionRepository;
   const tokens = new CryptoSessionTokens(Buffer.alloc(32, 3));
-  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  // In the future of the real clock: the TTL monitor of MongoDB (real time) must never purge a session in the middle of a test.
+  const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator());
   const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: AGENT, tenantAdmin: false, memberships: [] })) };
   const issuer = { issue: () => Promise.resolve({ accessToken: 'access', expiresIn: 900 }) };
 

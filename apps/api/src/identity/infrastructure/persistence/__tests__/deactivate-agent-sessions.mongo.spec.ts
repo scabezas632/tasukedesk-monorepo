@@ -48,7 +48,8 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
   let agentRepository: MongoAgentRepository;
   let sessionRepository: MongoAgentSessionRepository;
   let unitOfWork: MongoTransactionRunner;
-  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  // In the future of the real clock: the TTL monitor of MongoDB (real time) must never purge a session in the middle of a test.
+  const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2036-06-01T12:00:00.000Z')), new FakeIdGenerator());
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeAll(async () => {
