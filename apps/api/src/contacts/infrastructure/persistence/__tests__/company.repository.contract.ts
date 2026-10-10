@@ -9,7 +9,7 @@ import { Company } from '../../../domain/company.js';
 import { CompanyDomainTakenError, CompanyNameTakenError } from '../../../domain/company.errors.js';
 import type { CompanyRepository } from '../../../domain/company.repository.js';
 import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface CompanyRepositoryWorld {
   readonly repository: CompanyRepository;
@@ -25,7 +25,7 @@ export function companyRepositoryContract(make: () => Promise<CompanyRepositoryW
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const aCompany = (name: string, ...domains: string[]): Company => {
     const company = expectOk(Company.create({ name }, ctx));
@@ -210,7 +210,7 @@ export function companyRepositoryContract(make: () => Promise<CompanyRepositoryW
 
     it('keeps a name and a domain unique per tenant only: another tenant may have its own company with both', async () => {
       const here = aCompany('Acme', 'acme.example.com');
-      const there = aCompany('ACME', 'acme.example.com');
+      const there = inTenant(OTHER_TENANT_ID, () => aCompany('ACME', 'acme.example.com')); // built by an actor of that tenant
       expectOk(await world.repository.save(here));
       expectOk(await inOther(() => world.repository.save(there)));
       expect((await world.repository.findByDomain('acme.example.com')).unwrap().id).toBe(here.id);

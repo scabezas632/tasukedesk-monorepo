@@ -9,7 +9,7 @@ import type { AgentByIdentityQuery } from '../../../application/ports/agent-by-i
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { IdentityAlreadyLinkedError } from '../../../domain/identity.errors.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface AgentRepositoryWorld {
   readonly repository: AgentRepository;
@@ -26,7 +26,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const anAgent = (name = 'Ada', platformAdmin = false): Agent => expectOk(Agent.register({ displayName: name, email: `${name}@example.test`, platformAdmin }, ctx));
   const stored = async (agent: Agent): Promise<Agent> => (await world.repository.findById(agent.id)).unwrap();
@@ -141,8 +141,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await inOther(() => world.repository.findById(agent.id))).isNone()).toBe(true);
       expect((await inOther(() => world.query.findActive('google', 'root'))).isNone()).toBe(true);
       expect(await inOther(() => world.repository.countActivePlatformAdmins())).toBe(0);
-      expectOk(loaded.deactivate(ctx));
-      expectErr(await inOther(() => world.repository.save(loaded)), ConcurrencyError);
+      expectErr(await inOther(() => { expectOk(loaded.deactivate(ctx)); return world.repository.save(loaded); }), ConcurrencyError); // changed by an actor of that tenant
       expect((await stored(agent)).toSnapshot()).toMatchObject({ active: true, version: 1 });
     });
 
@@ -150,8 +149,8 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       const here = anAgent('Ada');
       expectOk(here.linkIdentity({ provider: 'google', subject: 'same' }, ctx));
       expectOk(await world.repository.save(here));
-      const there = anAgent('Grace');
-      expectOk(there.linkIdentity({ provider: 'google', subject: 'same' }, ctx));
+      const there = inTenant(OTHER_TENANT_ID, () => anAgent('Grace')); // built by an actor of that tenant
+      inTenant(OTHER_TENANT_ID, () => expectOk(there.linkIdentity({ provider: 'google', subject: 'same' }, ctx)));
       expectOk(await inOther(() => world.repository.save(there)));
 
       expect((await world.query.findActive('google', 'same')).unwrap().agentId).toBe(here.id);

@@ -20,7 +20,7 @@ import type { ApiKeyDoc } from '../api-key.schema.js';
 import { API_KEY_LIST_PROJECTION, API_KEY_LIST_SORT, apiKeyListFilter, MongoApiKeyReader } from '../mongo-api-key.reader.js';
 import { MongoApiKeyRepository } from '../mongo-api-key.repository.js';
 import { ADMIN, apiKeyReaderContract, PRODUCT_A, PRODUCT_B, SECRET_HASH } from './api-key.reader.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 describe('MongoApiKeyReader', () => {
   let db: TestDatabase;
@@ -54,7 +54,7 @@ describe('MongoApiKeyReader', () => {
   describe('what it asks the store', () => {
     it('does not read the hash of the secret: the projection leaves it out (golden rule 10)', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       expectOk(await repository.save(expectOk(ApiKey.issue({ productId: PRODUCT_A, label: 'Backoffice', scopes: ['tickets:read'], prefix: 'a'.repeat(16), secretHash: SECRET_HASH, createdBy: ADMIN }, ctx))));
       const asked = vi.spyOn(keys.collection, 'find');
       await reader.page({ limit: 5 });
@@ -79,7 +79,7 @@ describe('MongoApiKeyReader', () => {
     const seedMany = async (): Promise<void> => {
       await reset();
       const ids = new FakeIdGenerator();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       for (let i = 0; i < 60; i += 1) {
         const key = expectOk(ApiKey.issue({ productId: i % 12 === 0 ? PRODUCT_A : PRODUCT_B, label: `Key ${i}`, scopes: ['tickets:read'], prefix: i.toString(16).padStart(16, '0'), secretHash: SECRET_HASH, createdBy: ADMIN }, ctx));
         expectOk(await repository.save(key));

@@ -20,7 +20,7 @@ import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { AgentSchema, platformAdminGuardModel } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { agentReaderContract, PRODUCT_A, PRODUCT_B } from './agent.reader.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 describe('MongoAgentReader', () => {
   let db: TestDatabase;
@@ -54,7 +54,7 @@ describe('MongoAgentReader', () => {
   describe('what it asks the store', () => {
     it('does not read the e-mail nor the subject at a provider: the projection leaves them out', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       const agent = expectOk(Agent.register({ displayName: 'Ada', email: 'ada.canary@example.test' }, ctx));
       expectOk(agent.linkIdentity({ provider: 'google', subject: 'subject-canary' }, ctx));
       expectOk(await repository.save(agent));
@@ -83,7 +83,7 @@ describe('MongoAgentReader', () => {
     const seedMany = async (): Promise<void> => {
       await reset();
       const ids = new FakeIdGenerator();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       for (let i = 0; i < 60; i += 1) {
         const agent = expectOk(Agent.register({ displayName: `Agent ${i}` }, ctx));
         if (i % 12 === 0) expectOk(agent.grantProductRole(PRODUCT_A, 'AGENT', ctx)); // a few agents hold a role in A, among many that hold none

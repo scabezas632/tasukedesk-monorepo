@@ -8,7 +8,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { AgentReader } from '../../../application/ports/agent.reader.js';
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface AgentReaderWorld {
   readonly reader: AgentReader;
@@ -35,7 +35,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
 
   /** Stores an agent; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */

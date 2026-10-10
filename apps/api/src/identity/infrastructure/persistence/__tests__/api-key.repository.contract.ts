@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { ApiKey } from '../../../domain/api-key.js';
 import type { ApiKeyRepository } from '../../../domain/api-key.repository.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface ApiKeyRepositoryWorld {
   readonly repository: ApiKeyRepository;
@@ -25,7 +25,7 @@ export function apiKeyRepositoryContract(make: () => Promise<ApiKeyRepositoryWor
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const aKey = (): ApiKey => {
     counter += 1;

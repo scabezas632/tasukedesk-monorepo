@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Contact } from '../../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import type { ContactRepository } from '../../../domain/contact.repository.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface ContactRepositoryWorld {
   readonly repository: ContactRepository;
@@ -26,7 +26,7 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const aContact = (email: string, identity?: { productId: string; externalUserId: string }, companyId: string | null = null): Contact =>
     expectOk(Contact.create({ email, displayName: 'Jane Doe', companyId, ...(identity === undefined ? {} : { identity }) }, ctx));
@@ -168,12 +168,12 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
 
     it('keeps an address and an identity unique per tenant only: another tenant has a contact of its own', async () => {
       const here = aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
-      const there = aContact('JANE@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' });
+      const there = inTenant(OTHER_TENANT_ID, () => aContact('JANE@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })); // built by an actor of that tenant
       expectOk(await world.repository.save(here));
       expectOk(await inOther(() => world.repository.save(there)));
       expect((await world.repository.findByEmail('jane@acme.example.com')).unwrap().id).toBe(here.id);
       expect((await inOther(() => world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-1' }))).unwrap().id).toBe(there.id);
-      const rival = aContact('jane@acme.example.com');
+      const rival = inTenant(OTHER_TENANT_ID, () => aContact('jane@acme.example.com'));
       expect(expectErr(await inOther(() => world.repository.save(rival)), ContactAlreadyExistsError).reason).toBe('EMAIL');
     });
   });

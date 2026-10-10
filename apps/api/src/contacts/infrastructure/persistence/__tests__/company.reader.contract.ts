@@ -8,7 +8,7 @@ import type { CompanyReader } from '../../../application/ports/company.reader.js
 import { Company } from '../../../domain/company.js';
 import type { CompanyRepository } from '../../../domain/company.repository.js';
 import { StaticFreeEmailProviders } from '../../../domain/free-email-providers.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface CompanyReaderWorld {
   readonly reader: CompanyReader;
@@ -24,7 +24,7 @@ export function companyReaderContract(make: () => Promise<CompanyReaderWorld>): 
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
 
   /** Stores a company; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */

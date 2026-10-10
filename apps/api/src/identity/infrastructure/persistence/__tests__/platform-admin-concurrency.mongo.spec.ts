@@ -24,7 +24,7 @@ import { AgentAdministrationPolicy } from '../../../application/agent-administra
 import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
 import { InMemoryAgentSessionRepository } from '../../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 
@@ -74,7 +74,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
   let repository: MongoAgentRepository;
   let unitOfWork: MongoTransactionRunner;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const system = (): ReturnType<typeof contexts.create> => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const system = (): ReturnType<typeof contexts.create> => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
 
   beforeAll(async () => {
     db = await openTestDatabase();

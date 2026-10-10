@@ -19,7 +19,7 @@ import { AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
 import { agentSessionRepositoryContract } from './agent-session.repository.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 const HASH = 'c'.repeat(64);
 const SUBJECT = 'subject-that-must-stay-out-of-events';
@@ -56,7 +56,7 @@ describe('MongoAgentSessionRepository', () => {
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator());
   const opened = (tokenHash = HASH): AgentSession =>
-    expectOk(AgentSession.open({ agentId: '00000000-0000-7000-8000-00000000a001', provider: 'google', subject: SUBJECT, tokenHash }, { maxSeconds: 36_000, idleSeconds: 7_200 }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(AgentSession.open({ agentId: '00000000-0000-7000-8000-00000000a001', provider: 'google', subject: SUBJECT, tokenHash }, { maxSeconds: 36_000, idleSeconds: 7_200 }, contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }))));
 
   it('keeps the hash and the subject in the session and neither in an event', async () => {
     await reset();

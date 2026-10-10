@@ -8,7 +8,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { ApiKeyReader } from '../../../application/ports/api-key.reader.js';
 import { ApiKey } from '../../../domain/api-key.js';
 import type { ApiKeyRepository } from '../../../domain/api-key.repository.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface ApiKeyReaderWorld {
   readonly reader: ApiKeyReader;
@@ -38,7 +38,7 @@ export function apiKeyReaderContract(make: () => Promise<ApiKeyReaderWorld>): vo
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
 
   /** Stores a key; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */

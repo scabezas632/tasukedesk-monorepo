@@ -1,5 +1,6 @@
 import { DEFAULT_TENANT_ID } from '../../src/shared/infrastructure/tenancy/default-tenant.js';
 import type { Model } from 'mongoose';
+import type { DomainContext } from '../../src/shared/kernel/domain-context.js';
 import { TenantScopedCollection } from '../../src/shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TenantContext, TenantContextError } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
 import { TenantId } from '../../src/shared/kernel/tenant-id.js';
@@ -61,4 +62,16 @@ export function inTestTenant<T>(provider: T, tenants: TenantContext): T {
       };
     },
   });
+}
+
+/**
+ * `base` with its actor and tenant read from the tenant the test runs in (`testTenants`) each time an event is recorded: an aggregate a fixture builds inside
+ * `inTenant(OTHER_TENANT_ID, ...)` belongs to that tenant, as it would if a use case running there built it (ADR-0030: the AggregateWriter refuses events of
+ * another tenant than the store's).
+ */
+export function contextOfCurrentTenant(base: DomainContext): DomainContext {
+  return Object.create(base, {
+    tenantId: { get: () => testTenants.current(), enumerable: true },
+    actor: { get: () => ({ ...base.actor, tenantId: testTenants.current() }), enumerable: true },
+  }) as DomainContext;
 }
