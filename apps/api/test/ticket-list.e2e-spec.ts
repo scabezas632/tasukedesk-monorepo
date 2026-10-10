@@ -37,7 +37,7 @@ describe('tickets through the app: the list', () => {
   const listMine = (who: Record<string, string>, query = '') => w.as(w.http.get(`/v1/me/tickets${query}`), who);
   const pageOf = async (who: Record<string, string>, query = ''): Promise<Page> => (await list(who, query).expect(200)).body as Page;
   const idsOf = (page: Page): string[] => page.items.map((i) => i.id);
-  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
   const statusOf = async (category: string): Promise<string> =>
     (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot().statuses.find((s) => s.category === category && (s.syncRole === null || s.syncRole === 'REOPEN'))?.id as string; // "En progreso" holds the REOPEN role (ADR-0035)
 
@@ -137,7 +137,7 @@ describe('tickets through the app: the list', () => {
 
     it('lists a follow-up and the ticket it continues, and says where the follow-up came from, by the id of that ticket', async () => {
       const closed = await openAsCustomer();
-      const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) } as const;
+      const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) } as const;
       const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
       for (const status of [catalog.statuses.find((s) => s.syncRole === 'REOPEN'), catalog.statuses.find((s) => s.category === 'SOLVED'), catalog.statuses.find((s) => s.category === 'CLOSED')]) {
         expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId: closed, toStatusId: status?.id as string })); // a closed ticket is still the customer's to list

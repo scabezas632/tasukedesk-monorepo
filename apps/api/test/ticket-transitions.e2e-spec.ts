@@ -23,7 +23,7 @@ describe('tickets through the app: transitions', () => {
     type: 'AGENT',
     tenantId: TEST_TENANT_ID,
     agentId,
-    platformAdmin: false,
+    tenantAdmin: false,
     memberships: [{ productId: w.productA, role }],
     teamIds: teamIds ?? (await w.teamIdsOf(agentId)),
   });

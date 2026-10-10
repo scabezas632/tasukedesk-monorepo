@@ -46,7 +46,7 @@ describe('tickets through the app: messages, notes, events and the audit trail',
   // ADR-0035 §1, through the real wiring: the products context finds the REOPEN status by role, the ticket and the message are one transaction, and the audit trail keeps the move.
   describe('a customer message on a SOLVED ticket reopens it (ADR-0035)', () => {
     const catalogOf = async () => (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
-    const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+    const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
     /** Opens a ticket as the customer, takes it as Ada and solves it through the real transitions: NEW, then the status with the REOPEN role, then SOLVED. */
     const solvedTicket = async (): Promise<{ ticketId: string; reopen: string; solved: string }> => {
       const [ticketId, catalog] = [await openAsCustomer(), await catalogOf()];
@@ -134,7 +134,7 @@ describe('tickets through the app: messages, notes, events and the audit trail',
       // The token's address is the one the backend named, so it is the SAME contact (ADR-0032 step 2): they own the ticket.
       const messageId = ((await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
       const noteId = ((await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: SECRET_NOTE }).expect(201)).body as { id: string }).id;
-      const adaActor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
+      const adaActor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
       expectOk(await w.app.get(AssignTicket).execute({ actor: adaActor, ticketId, assigneeId: w.ada }));
       await w.dispatcher.drain();
 

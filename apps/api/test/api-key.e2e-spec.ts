@@ -29,7 +29,7 @@ const START = new Date('2026-06-01T12:00:00.000Z');
 const ARRIVES = { timeout: 20_000, interval: 25 } as const;
 /** The secret part of `tsk_<16 hex>_<secret>`. Never `split('_')`: base64url secrets contain `_` themselves. */
 const secretOf = (key: string): string => /^tsk_[0-9a-f]{16}_(.+)$/.exec(key)?.[1] as string;
-const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** Test-only routes: they prove the guard, `@RequireScopes` and `@CurrentService()`; they are not part of the production app. */
 @Controller({ path: 'probe/service', version: '1' })

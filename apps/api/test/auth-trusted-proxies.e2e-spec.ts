@@ -19,7 +19,7 @@ import { TEST_TENANT_ID } from './support/tenant.js';
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const ADDRESS_LIMIT = 2;
 const WINDOW_SECONDS = 60;
-const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** `agent:<name>` is a token of that subject; anything else does not verify. */
 class NamedVerifier implements ExternalTokenVerifier {

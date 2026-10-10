@@ -30,7 +30,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from './support/tenant.js';
 
 const ISSUER = 'https://accounts.example.test';
 const SUBJECT = 'external-subject-must-never-leak';
-const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const START = new Date('2026-06-01T12:00:00.000Z');
 

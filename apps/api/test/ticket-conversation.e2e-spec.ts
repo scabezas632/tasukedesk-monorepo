@@ -20,7 +20,7 @@ describe('tickets through the app: a customer writes on a CLOSED or a DISCARDED 
 
   const openAsCustomer = async (body = SECRET_BODY): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body }).expect(201)).body as { id: string }).id;
   const catalogOf = async () => (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
-  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
   /** Sends the message and answers the response, whatever it is: `status` says what it must be. */
   const write = async (ticketId: string, body = 'Still broken', who?: Record<string, string>) => w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), who ?? (await w.customer())).send({ body }).then((res) => res);
   const status = <T extends { status: number; body: unknown }>(res: T, expected: number): T => {

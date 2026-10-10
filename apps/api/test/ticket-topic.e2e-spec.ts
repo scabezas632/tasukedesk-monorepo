@@ -19,7 +19,7 @@ const SECRET_TOPIC_NAME = 'Secret topic name';
 describe('tickets through the app: changing the topic', () => {
   const w = ticketingWorld();
 
-  const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
+  const adminOf = (productId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] });
   const addTopic = async (name: string, parentTopicId: string | null = null, productId = w.productA): Promise<string> =>
     expectOk(await w.app.get(AddTopic).execute({ actor: adminOf(productId), productId, name, parentTopicId })).topicId;
   const open = async (): Promise<string> => {
@@ -123,7 +123,7 @@ describe('tickets through the app: changing the topic', () => {
   it('answers 409 TICKET_NOT_MODIFIABLE for a discarded ticket, as for its priority, even with a topic that is not available', async () => {
     const topicId = await addTopic('Facturación');
     const ticketId = await open();
-    const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
+    const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
     await w.app.get(DiscardTicket).execute({ actor: ada, ticketId, reason: 'SPAM' });
     expect(w.problem(await setTopic(w.agent(w.ada), ticketId, { topicId }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
     expect(w.problem(await setTopic(w.agent(w.ada), ticketId, { topicId: UNKNOWN }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');

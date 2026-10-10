@@ -56,7 +56,7 @@ describe('tickets through the app: sorts, filters and discarded tickets in the l
     }
     throw new Error('the list never ends');
   };
-  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, platformAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
+  const adaActor = async (): Promise<ActorRef> => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) });
 
   /** Five tickets, oldest first: LOW, URGENT, HIGH, NORMAL, URGENT. */
   const five = async (): Promise<[string, string, string, string, string]> => {
