@@ -4918,7 +4918,7 @@
                 }
               }
             },
-            "description": "The product was created, with its statuses and its first workflow"
+            "description": "The product was created, with its statuses, its first workflow and its help desk"
           },
           "401": {
             "content": {

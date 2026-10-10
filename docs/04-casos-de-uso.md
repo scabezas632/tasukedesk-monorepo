@@ -138,7 +138,7 @@ Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id
 
 #### Empresas (ADR-0032)
 
-El registro de empresas es compartido por todos los productos, así que lo **lleva** (crea empresas y agrega dominios) **solo el administrador de plataforma** (la marca, leída de Tasuke): ningún rol de producto lo representa. Lo **lee** además un `PRODUCT_ADMIN` de cualquier producto, para elegir la empresa al vincular un contacto (ADR-0036). Para cualquier otro agente, un 403 `COMPANY_ADMINISTRATION_NOT_ALLOWED` no dice si la empresa existe. Nombres y dominios no son datos personales ni contenido de tickets.
+El registro de empresas es compartido por todos los productos, así que lo **lleva** (crea empresas y agrega dominios) **solo el administrador de la organización** (`TENANT_ADMIN`, la marca, leída de Tasuke): ningún rol de producto lo representa. Lo **lee** además cualquier agente con un rol en algún producto: un `PRODUCT_ADMIN` elige la empresa al vincular un contacto (ADR-0036) y todo agente lee la empresa que nombra un ticket (ADR-0038). Para cualquier otro agente, un 403 `COMPANY_ADMINISTRATION_NOT_ALLOWED` no dice si la empresa existe. Nombres y dominios no son datos personales ni contenido de tickets.
 
 | Ruta | Caso de uso | Respuesta | Reglas clave |
 |---|---|---|---|

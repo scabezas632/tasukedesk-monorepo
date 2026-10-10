@@ -42,12 +42,14 @@ export class ProductsController {
   ) {}
 
   /**
-   * ADR-0017: a tenant admin creates a product with its name and its immutable prefix (ADR-0018). It is born with its seven statuses and its first workflow, in one
-   * transaction; it takes tickets once it has its level-1 team. 409 when the prefix is taken, 403 to any agent that is not a tenant admin (a PRODUCT_ADMIN included).
+   * ADR-0017: a tenant admin creates a product with its name and its immutable prefix (ADR-0018). It is born with its seven statuses, its first workflow and its
+   * level-1 help desk «Mesa de ayuda», in one transaction, so it takes tickets at once (ADR-0030); unless `ownerMembership` is `false`, the creator becomes its
+   * PRODUCT_ADMIN and a member of that help desk. 409 when the prefix is taken or the creator can no longer own it, 403 to any agent that is not a tenant admin
+   * (a PRODUCT_ADMIN included).
    */
   @Post()
   @UseGuards(AgentAuthGuard)
-  @ApiOk(productCreatedSchema, { status: 201, description: 'The product was created, with its statuses and its first workflow' })
+  @ApiOk(productCreatedSchema, { status: 201, description: 'The product was created, with its statuses, its first workflow and its help desk' })
   @ApiProblems(401, 403, 409, 422, 500)
   async create(@Body({ schema: createProductRequestSchema }) body: CreateProductRequest, @CurrentActor() actor: AgentActorRef): Promise<ProductCreated> {
     const { productId } = orProblem(await this.createProduct.execute({ actor, name: body.name, prefix: body.prefix, ownerMembership: body.ownerMembership }));
