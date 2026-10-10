@@ -20,7 +20,7 @@ import { MongoTopicTreeRepository } from '../mongo-topic-tree.repository.js';
 import { TopicTreeSchema } from '../topic-tree.schema.js';
 import type { TopicTreeDoc } from '../topic-tree.schema.js';
 import { topicTreeRepositoryContract } from './topic-tree.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -37,7 +37,7 @@ describe('MongoTopicTreeRepository', () => {
     await Promise.all([trees.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsTopicEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoTopicTreeRepository(trees, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoTopicTreeRepository(scoped(trees), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -80,7 +80,7 @@ describe('MongoTopicTreeRepository', () => {
     const [root, child] = (raw?.['topics'] ?? []) as Record<string, unknown>[];
     expect([subType(raw?._id), subType(root?.['id']), subType(child?.['id']), subType(child?.['parentTopicId'])]).toEqual([4, 4, 4, 4]);
     expect(root?.['parentTopicId']).toBeNull();
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'topics', 'version']);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'tenantId', 'topics', 'version']);
     expect(Object.keys(child ?? {}).sort()).toEqual(['archived', 'id', 'name', 'parentTopicId']);
   });
 
@@ -90,6 +90,7 @@ describe('MongoTopicTreeRepository', () => {
     const [root, child] = ['00000000-0000-7000-8000-00000000f00a', '00000000-0000-7000-8000-00000000f00b'];
     await trees.collection.insertOne({
       _id: toBinary(PRODUCT),
+      tenantId: toBinary(TEST_TENANT_ID),
       version: 1,
       topics: [
         { id: toBinary(root), name: 'Raíz', archived: false },
@@ -111,7 +112,7 @@ describe('MongoTopicTreeRepository', () => {
   it('has no unique index on names (the aggregate checks them) and finds a tree by a topic id through an index', async () => {
     const indexes = await trees.collection.indexes();
     expect(indexes.filter((i) => i.unique === true && i.name !== '_id_')).toEqual([]);
-    expect(indexes.map((i) => i.key)).toContainEqual({ 'topics.id': 1 });
+    expect(indexes.map((i) => i.key)).toContainEqual({ tenantId: 1, 'topics.id': 1 });
   });
 
   it('lets only one of two concurrent first topics of a product win, leaving no outbox row for the loser', async () => {

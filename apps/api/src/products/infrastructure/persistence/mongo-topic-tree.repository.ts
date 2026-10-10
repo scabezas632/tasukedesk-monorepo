@@ -1,5 +1,5 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -21,17 +21,17 @@ const toAggregate = (doc: TopicTreeDoc): TopicTree => TopicTree.fromSnapshot({ i
 
 export class MongoTopicTreeRepository implements TopicTreeRepository {
   constructor(
-    private readonly model: Model<TopicTreeDoc>,
+    private readonly trees: TenantScopedCollection<TopicTreeDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
   async findByProduct(productId: string): Promise<Option<TopicTree>> {
-    const doc = await this.model.findById(toBinary(productId)).lean<TopicTreeDoc>().exec();
+    const doc = await this.trees.findOne({ _id: toBinary(productId) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findByTopic(topicId: string): Promise<Option<TopicTree>> {
-    const doc = await this.model.findOne({ 'topics.id': toBinary(topicId) }).lean<TopicTreeDoc>().exec();
+    const doc = await this.trees.findOne({ 'topics.id': toBinary(topicId) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
@@ -41,6 +41,6 @@ export class MongoTopicTreeRepository implements TopicTreeRepository {
       _id: toBinary(s.id),
       topics: s.topics.map((t) => ({ id: toBinary(t.id), parentTopicId: t.parentTopicId === null ? null : toBinary(t.parentTopicId), name: t.name, archived: t.archived })),
     };
-    return this.writer.saveAggregate(this.model, tree, { aggregateType: 'TopicTree', document });
+    return this.writer.saveAggregate(this.trees, tree, { aggregateType: 'TopicTree', document });
   }
 }

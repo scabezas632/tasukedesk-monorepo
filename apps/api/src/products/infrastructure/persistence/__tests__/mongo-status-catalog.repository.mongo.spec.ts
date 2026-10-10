@@ -19,7 +19,7 @@ import { MongoStatusCatalogRepository } from '../mongo-status-catalog.repository
 import { StatusCatalogSchema } from '../status-catalog.schema.js';
 import type { StatusCatalogDoc } from '../status-catalog.schema.js';
 import { statusCatalogRepositoryContract } from './status-catalog.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -36,7 +36,7 @@ describe('MongoStatusCatalogRepository', () => {
     await Promise.all([catalogs.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries({ ...productsEventSchemas, ...productsStatusEventSchemas })) schemas.register(type, schema); // the real contracts
-    repository = new MongoStatusCatalogRepository(catalogs, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoStatusCatalogRepository(scoped(catalogs), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -65,7 +65,7 @@ describe('MongoStatusCatalogRepository', () => {
     expect(subtype(raw?._id)).toBe(4); // Binary subtype 4: UUID (ADR-0018)
     expect(subtype(raw?.['defaultNewStatusId'])).toBe(4);
     expect((raw?.['statuses'] as Array<{ id: unknown }>).map((s) => subtype(s.id))).toEqual([4, 4, 4, 4, 4, 4, 4]);
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'defaultNewStatusId', 'statuses', 'version']);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'defaultNewStatusId', 'statuses', 'tenantId', 'version']);
     expect(Object.keys((raw?.['statuses'] as object[])[0] ?? {}).sort()).toEqual(['archived', 'category', 'id', 'name', 'syncRole']);
     expect(await catalogs.countDocuments()).toBe(1);
   });

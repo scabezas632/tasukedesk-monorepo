@@ -5,10 +5,11 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
 
 /** Same contract as the Mongo repository: one tree per product, optimistic concurrency on the whole tree. */
 export class InMemoryTopicTreeRepository implements TopicTreeRepository {
-  private readonly rows = new Map<string, TopicTreeSnapshot>();
+  private readonly rows = new TenantRows<TopicTreeSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findByProduct(productId: string): Promise<Option<TopicTree>> {

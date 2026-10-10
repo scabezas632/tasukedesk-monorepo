@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { StatusCatalog } from '../../../domain/status-catalog.js';
 import { Workflow } from '../../../domain/workflow.js';
 import type { WorkflowRepository } from '../../../domain/workflow.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface WorkflowRepositoryWorld {
   readonly repository: WorkflowRepository;
@@ -88,6 +88,18 @@ export function workflowRepositoryContract(make: () => Promise<WorkflowRepositor
       expectErr(await world.repository.save(rival), ConcurrencyError);
       expect((await world.repository.findVersion(PRODUCT, 2)).unwrap().toSnapshot().id).toBe(first.id);
     });
+
+  describe('WorkflowRepository isolation between tenants (ADR-0030)', () => {
+    it('never reads the versions of another tenant, and numbers the versions of a product per tenant', async () => {
+      expectOk(await world.repository.save(version(1)));
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findCurrent(PRODUCT)).isNone()).toBe(true);
+        expect((await world.repository.findVersion(PRODUCT, 1)).isNone()).toBe(true);
+        expectOk(await world.repository.save(version(1))); // the same number in another tenant never clashes
+      });
+      expect((await world.repository.findCurrent(PRODUCT)).unwrap().number).toBe(1);
+    });
+  });
   });
 }
 

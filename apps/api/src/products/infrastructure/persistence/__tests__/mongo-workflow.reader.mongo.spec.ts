@@ -1,3 +1,4 @@
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { productsEventSchemas, productsStatusEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,7 +21,7 @@ import { MongoWorkflowRepository } from '../mongo-workflow.repository.js';
 import { WorkflowSchema } from '../workflow.schema.js';
 import type { WorkflowDoc } from '../workflow.schema.js';
 import { PRODUCT_A, PRODUCT_B, workflowReaderContract } from './workflow.reader.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoWorkflowReader', () => {
   let db: TestDatabase;
@@ -36,8 +37,8 @@ describe('MongoWorkflowReader', () => {
     await Promise.all([workflows.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries({ ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas })) schemas.register(type, schema);
-    repository = new MongoWorkflowRepository(workflows, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoWorkflowReader(workflows);
+    repository = new MongoWorkflowRepository(scoped(workflows), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoWorkflowReader(scoped(workflows));
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -71,30 +72,29 @@ describe('MongoWorkflowReader', () => {
 
     it('asks for the product, in the order of the list, with the fields of a summary and the size of the version, through the driver', async () => {
       await seedMany();
-      const asked = vi.spyOn(workflows.collection, 'aggregate');
+      const asked = vi.spyOn(workflows.collection, 'find');
       await reader.page({ productId: PRODUCT_A, limit: 5 });
-      const pipeline = asked.mock.calls[0]?.[0] as Array<Record<string, unknown>>;
-      expect(pipeline.map((stage) => Object.keys(stage)[0])).toEqual(['$match', '$sort', '$limit', '$project']);
-      expect(pipeline[1]).toEqual({ $sort: { number: -1 } });
+      expect(asked.mock.calls[0]?.[0]).toEqual({ productId: toBinary(PRODUCT_A), tenantId: toBinary(TEST_TENANT_ID) });
+      expect(asked.mock.calls[0]?.[1]).toEqual({ projection: { ...WORKFLOW_VERSION_SUMMARY_PROJECTION, tenantId: 1 }, sort: { number: -1 }, limit: 5 });
       expect(JSON.stringify(WORKFLOW_VERSION_SUMMARY_PROJECTION)).not.toContain('"transitions":1');
     });
 
     it('reads only the versions of the product for a page, in order: an index scan, no collection scan and no sort stage', async () => {
       await seedMany();
       const explained = (await workflows.collection
-        .find({ productId: (await workflows.findOne({}, { productId: 1 }).lean())?.productId } as never, { sort: { number: -1 }, limit: 6 })
+        .find({ productId: (await workflows.findOne({}, { productId: 1 }).lean())?.productId, tenantId: toBinary(TEST_TENANT_ID) } as never, { sort: { number: -1 }, limit: 6 }) // what the chokepoint sends
         .explain('executionStats')) as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number; nReturned: number } };
       const text = JSON.stringify(explained.queryPlanner.winningPlan);
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
       expect(text).not.toContain('"stage":"SORT"');
-      expect(text).toContain('productId_1_number_1');
+      expect(text).toContain('tenantId_1_productId_1_number_1');
       expect([explained.executionStats.totalDocsExamined, explained.executionStats.nReturned]).toEqual([6, 6]);
     });
 
     it('has the unique index that serves the list, ending in the order of the page', async () => {
       const indexes = await workflows.collection.indexes();
-      expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ productId: 1, number: 1 }))?.unique).toBe(true);
+      expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, productId: 1, number: 1 }))?.unique).toBe(true);
     });
   });
 });

@@ -5,10 +5,11 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
 
 /** Same contract as the Mongo repository: insert-only versions, one per (product, number). */
 export class InMemoryWorkflowRepository implements WorkflowRepository {
-  private readonly rows = new Map<string, WorkflowSnapshot>();
+  private readonly rows = new TenantRows<WorkflowSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findCurrent(productId: string): Promise<Option<Workflow>> {

@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { TopicTree } from '../../../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../../../domain/topic-tree.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TopicTreeRepositoryWorld {
   readonly repository: TopicTreeRepository;
@@ -116,6 +116,20 @@ export function topicTreeRepositoryContract(make: () => Promise<TopicTreeReposit
       expectOk(await world.repository.save(adminA));
       expectErr(await world.repository.save(adminB), ConcurrencyError);
     });
+
+  describe('TopicTreeRepository isolation between tenants (ADR-0030)', () => {
+    it('never reads, finds by a topic or updates the tree of a product of another tenant', async () => {
+      const { mobile } = await aStoredTree();
+      const tree = await stored();
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findByProduct(PRODUCT)).isNone()).toBe(true);
+        expect((await world.repository.findByTopic(mobile)).isNone()).toBe(true);
+        expectOk(tree.addTopic({ name: 'Robado', parentTopicId: null }, ctx));
+        expectErr(await world.repository.save(tree), ConcurrencyError);
+      });
+      expect((await stored()).toSnapshot().version).toBe(1);
+    });
+  });
   });
 }
 

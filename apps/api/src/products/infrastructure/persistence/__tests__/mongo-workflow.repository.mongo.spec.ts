@@ -21,7 +21,7 @@ import { MongoWorkflowRepository } from '../mongo-workflow.repository.js';
 import { WorkflowSchema } from '../workflow.schema.js';
 import type { WorkflowDoc } from '../workflow.schema.js';
 import { workflowRepositoryContract } from './workflow.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000dd';
@@ -39,7 +39,7 @@ describe('MongoWorkflowRepository', () => {
     await Promise.all([workflows.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries({ ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas })) schemas.register(type, schema);
-    repository = new MongoWorkflowRepository(workflows, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoWorkflowRepository(scoped(workflows), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -72,12 +72,12 @@ describe('MongoWorkflowRepository', () => {
     const subtype = (value: unknown): number => (value as { sub_type: number }).sub_type;
     const transition = (raw?.['transitions'] as Array<{ fromStatusId: unknown; toStatusId: unknown; conditions: { teamIds: unknown[] } }>)[0]!;
     expect([raw?._id, raw?.['productId'], transition.fromStatusId, transition.toStatusId, ...transition.conditions.teamIds].map(subtype)).toEqual([4, 4, 4, 4, 4]);
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'number', 'productId', 'publishedAt', 'transitions', 'version']);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'number', 'productId', 'publishedAt', 'tenantId', 'transitions', 'version']);
   });
 
   it('has exactly one unique index besides _id: (productId, number), so a version number is published once per product', async () => {
     const unique = (await workflows.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ productId: 1, number: 1 }]);
+    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, productId: 1, number: 1 }]);
   });
 
   it('lets only one of two concurrent publications of the same number win, leaving no outbox row for the loser', async () => {

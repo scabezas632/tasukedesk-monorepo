@@ -7,6 +7,7 @@ import { LETTERED_PRODUCT, LETTERED_TOPIC, storeProduct, storeTopic } from './su
 import { captureLogs } from './support/log-capture.js';
 import { UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const SECRET_TOPIC_NAME = 'Secret topic name';
 
@@ -169,6 +170,7 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       const [a, b] = ['00000000-0000-7000-8000-00000000e00a', '00000000-0000-7000-8000-00000000e00b'];
       await w.connection.collection('topic_trees').insertOne({
         _id: toBinary(w.productA) as never,
+        tenantId: toBinary(TEST_TENANT_ID), // stored in the tenant of the requests
         version: 1,
         topics: [
           { id: toBinary(a), parentTopicId: toBinary(b), name: SECRET_TOPIC_NAME, archived: false },

@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { TopicReader } from '../../../application/ports/topic.reader.js';
 import { TopicTree } from '../../../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../../../domain/topic-tree.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TopicReaderWorld {
   readonly reader: TopicReader;
@@ -111,6 +111,13 @@ export function topicReaderContract(make: () => Promise<TopicReaderWorld>): void
       await seed(PRODUCT_A, 'A');
       expect(await idsOf({ productId: 'ada@example.test', limit: 5 })).toEqual([]);
       expect(await idsOf({ productId: PRODUCT_A, after: 'not-an-id', limit: 5 })).toEqual([]);
+    });
+
+    it('lists only the topics of the tenant of the context (ADR-0030)', async () => {
+      await seed(PRODUCT_A, 'Aplicación móvil');
+      expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ productId: PRODUCT_A, limit: 10 }))).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.reader.activeOfProduct(PRODUCT_A))).toEqual([]);
+      expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toHaveLength(1);
     });
   });
 }

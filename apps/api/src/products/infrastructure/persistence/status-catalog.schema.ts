@@ -14,8 +14,13 @@ export interface StatusDoc {
   syncRole: string | null;
 }
 
-/** One document per product: `_id` is the product id, so a second catalog for a product cannot exist and no other index is needed. */
+/**
+ * One document per product: `_id` is the product id, so a second catalog for a product cannot exist and no other index is needed. A product id is
+ * unique in the installation, and every read also filters by the tenant (ADR-0030): the `_id` index serves it.
+ */
 export interface StatusCatalogDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the document belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   statuses: StatusDoc[];
   defaultNewStatusId: Binary;
 }
@@ -35,6 +40,7 @@ export const StatusCatalogSchema = new Schema<StatusCatalogDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     statuses: { type: [StatusSchema], required: true },
     defaultNewStatusId: { type: Schema.Types.UUID, required: true },
   },

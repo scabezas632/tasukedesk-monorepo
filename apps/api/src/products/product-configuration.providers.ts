@@ -1,4 +1,7 @@
 import type { Provider } from '@nestjs/common';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { Connection, Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -55,18 +58,18 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   { provide: TOPIC_TREE_MODEL, useFactory: (connection: Connection) => connection.model<TopicTreeDoc>('TopicTree', TopicTreeSchema), inject: [MONGO_CONNECTION] },
   {
     provide: STATUS_CATALOG_REPOSITORY,
-    useFactory: (model: Model<StatusCatalogDoc>, writer: AggregateWriter) => new MongoStatusCatalogRepository(model, writer),
-    inject: [STATUS_CATALOG_MODEL, AGGREGATE_WRITER],
+    useFactory: (model: Model<StatusCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoStatusCatalogRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [STATUS_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   {
     provide: WORKFLOW_REPOSITORY,
-    useFactory: (model: Model<WorkflowDoc>, writer: AggregateWriter) => new MongoWorkflowRepository(model, writer),
-    inject: [WORKFLOW_MODEL, AGGREGATE_WRITER],
+    useFactory: (model: Model<WorkflowDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoWorkflowRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [WORKFLOW_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   {
     provide: TOPIC_TREE_REPOSITORY,
-    useFactory: (model: Model<TopicTreeDoc>, writer: AggregateWriter) => new MongoTopicTreeRepository(model, writer),
-    inject: [TOPIC_TREE_MODEL, AGGREGATE_WRITER],
+    useFactory: (model: Model<TopicTreeDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTopicTreeRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [TOPIC_TREE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   { provide: ProductConfigurationPolicy, useFactory: () => new ProductConfigurationPolicy() },
   ...[AddStatus, RenameStatus, SetDefaultNewStatus].map((useCase) => ({

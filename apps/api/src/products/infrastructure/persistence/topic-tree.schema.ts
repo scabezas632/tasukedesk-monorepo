@@ -16,6 +16,8 @@ export interface TopicNodeDoc {
  * names among siblings) are the aggregate's, checked and saved together under one version: no unique index on names any more.
  */
 export interface TopicTreeDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the document belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   topics: TopicNodeDoc[];
 }
 
@@ -33,11 +35,13 @@ export const TopicTreeSchema = new Schema<TopicTreeDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     topics: { type: [TopicNodeSchema], required: true },
   },
   { collection: TOPIC_TREES_COLLECTION, versionKey: false, timestamps: false },
 );
 
 // A topic is renamed, moved, archived and restored by its own id (`/v1/topics/:topicId/...`): this finds the tree that holds it.
-export const TOPIC_ID_INDEX_KEY = { 'topics.id': 1 } as const;
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030).
+export const TOPIC_ID_INDEX_KEY = { tenantId: 1, 'topics.id': 1 } as const;
 TopicTreeSchema.index(TOPIC_ID_INDEX_KEY);

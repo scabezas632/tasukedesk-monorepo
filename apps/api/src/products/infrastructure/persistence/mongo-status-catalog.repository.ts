@@ -1,5 +1,5 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -21,12 +21,12 @@ const toAggregate = (doc: StatusCatalogDoc): StatusCatalog =>
 
 export class MongoStatusCatalogRepository implements StatusCatalogRepository {
   constructor(
-    private readonly model: Model<StatusCatalogDoc>,
+    private readonly catalogs: TenantScopedCollection<StatusCatalogDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
   async findByProduct(productId: string): Promise<Option<StatusCatalog>> {
-    const doc = await this.model.findById(toBinary(productId)).lean<StatusCatalogDoc>().exec();
+    const doc = await this.catalogs.findOne({ _id: toBinary(productId) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
@@ -37,6 +37,6 @@ export class MongoStatusCatalogRepository implements StatusCatalogRepository {
       defaultNewStatusId: toBinary(s.defaultNewStatusId),
       statuses: s.statuses.map((status) => ({ id: toBinary(status.id), name: status.name, category: status.category, archived: status.archived, syncRole: status.syncRole })),
     };
-    return this.writer.saveAggregate(this.model, catalog, { aggregateType: 'StatusCatalog', document });
+    return this.writer.saveAggregate(this.catalogs, catalog, { aggregateType: 'StatusCatalog', document });
   }
 }

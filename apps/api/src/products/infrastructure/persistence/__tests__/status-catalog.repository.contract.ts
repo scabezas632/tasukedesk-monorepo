@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { StatusCatalog } from '../../../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../../../domain/status-catalog.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface StatusCatalogRepositoryWorld {
   readonly repository: StatusCatalogRepository;
@@ -81,6 +81,17 @@ export function statusCatalogRepositoryContract(make: () => Promise<StatusCatalo
       expectErr(await world.repository.save(adminB), ConcurrencyError);
       expect((await stored()).toSnapshot().statuses.filter((s) => s.category === 'WAITING_CUSTOMER' && !s.archived)).toHaveLength(1);
     });
+
+  describe('StatusCatalogRepository isolation between tenants (ADR-0030)', () => {
+    it('never reads or updates the catalog of a product of another tenant', async () => {
+      expectOk(await world.repository.save(seeded()));
+      const catalog = await stored();
+      expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByProduct(PRODUCT))).isNone()).toBe(true);
+      expectOk(catalog.addStatus({ name: 'Robado', category: 'NEW' }, ctx));
+      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(catalog)), ConcurrencyError);
+      expect((await stored()).toSnapshot().version).toBe(1);
+    });
+  });
   });
 }
 

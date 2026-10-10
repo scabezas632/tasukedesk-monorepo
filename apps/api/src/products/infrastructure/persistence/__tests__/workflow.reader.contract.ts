@@ -8,7 +8,7 @@ import type { WorkflowReader } from '../../../application/ports/workflow.reader.
 import { StatusCatalog } from '../../../domain/status-catalog.js';
 import { Workflow } from '../../../domain/workflow.js';
 import type { WorkflowRepository } from '../../../domain/workflow.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface WorkflowReaderWorld {
   readonly reader: WorkflowReader;
@@ -124,6 +124,13 @@ export function workflowReaderContract(make: () => Promise<WorkflowReaderWorld>)
         expect((await world.reader.findVersion('ada@example.test', 1)).isNone()).toBe(true);
         expect((await world.reader.findVersion('', 1)).isNone()).toBe(true);
       });
+    });
+
+    it('lists and reads only the versions of the tenant of the context (ADR-0030)', async () => {
+      await seed(PRODUCT_A, 1);
+      expect(await inTenant(OTHER_TENANT_ID, () => numbersOf({ productId: PRODUCT_A, limit: 10 }))).toEqual([]);
+      expect((await inTenant(OTHER_TENANT_ID, () => world.reader.findVersion(PRODUCT_A, 1))).isNone()).toBe(true);
+      expect(await numbersOf({ productId: PRODUCT_A, limit: 10 })).toEqual([2, 1]);
     });
   });
 }

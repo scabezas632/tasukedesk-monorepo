@@ -15,6 +15,8 @@ export interface TransitionDoc {
 
 /** One document per published version (insert-only: a stored version is never rewritten). */
 export interface WorkflowDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the document belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   productId: Binary;
   number: number;
   transitions: TransitionDoc[];
@@ -45,6 +47,7 @@ export const WorkflowSchema = new Schema<WorkflowDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     productId: { type: Schema.Types.UUID, required: true },
     number: { type: Number, required: true },
     transitions: { type: [TransitionSchema], required: true },
@@ -53,8 +56,9 @@ export const WorkflowSchema = new Schema<WorkflowDoc>(
   { collection: WORKFLOWS_COLLECTION, versionKey: false, timestamps: false },
 );
 
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030).
 // A version number is published once per product (ADR-0002: tickets keep the version they were created with). The unique
 // index, not a read before the write, is what makes two concurrent "publish version N+1" impossible; it also serves
 // "the current version" (the highest number) as a backwards scan.
-export const WORKFLOW_VERSION_INDEX_KEY = { productId: 1, number: 1 } as const;
+export const WORKFLOW_VERSION_INDEX_KEY = { tenantId: 1, productId: 1, number: 1 } as const;
 WorkflowSchema.index(WORKFLOW_VERSION_INDEX_KEY, { unique: true });

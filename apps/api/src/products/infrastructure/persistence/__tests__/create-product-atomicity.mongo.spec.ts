@@ -53,9 +53,9 @@ describe('CreateProduct seeds statuses and workflow in the transaction of the pr
     for (const [type, schema] of Object.entries({ ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas })) schemas.register(type, schema);
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    workflowRepository = new MongoWorkflowRepository(workflows, writer);
+    workflowRepository = new MongoWorkflowRepository(scoped(workflows), writer);
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-    create = (workflowsPort) => new CreateProduct(new MongoProductRepository(scoped(products), writer), new MongoStatusCatalogRepository(catalogs, writer), workflowsPort, new ProductCreationPolicy(), unitOfWork, contexts);
+    create = (workflowsPort) => new CreateProduct(new MongoProductRepository(scoped(products), writer), new MongoStatusCatalogRepository(scoped(catalogs), writer), workflowsPort, new ProductCreationPolicy(), unitOfWork, contexts);
   });
   afterAll(async () => {
     await db.close();

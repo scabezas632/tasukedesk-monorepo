@@ -37,14 +37,14 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
   { provide: TEAM_READER, useFactory: (model: Model<TeamDoc>, tenants: TenantContext) => new MongoTeamReader(new TenantScopedCollection(model, tenants)), inject: [TEAM_MODEL, TENANT_CONTEXT] },
   { provide: ListTeams, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new ListTeams(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
   { provide: GetTeam, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new GetTeam(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
-  { provide: TOPIC_READER, useFactory: (model: Model<TopicTreeDoc>) => new MongoTopicReader(model), inject: [TOPIC_TREE_MODEL] },
+  { provide: TOPIC_READER, useFactory: (model: Model<TopicTreeDoc>, tenants: TenantContext) => new MongoTopicReader(new TenantScopedCollection(model, tenants)), inject: [TOPIC_TREE_MODEL, TENANT_CONTEXT] },
   { provide: ListCustomerTopics, useFactory: (reader: TopicReader) => new ListCustomerTopics(reader), inject: [TOPIC_READER] },
   {
     provide: ListTopics,
     useFactory: (reader: TopicReader, policy: ProductMemberReadPolicy) => new ListTopics(reader, policy),
     inject: [TOPIC_READER, ProductMemberReadPolicy],
   },
-  { provide: WORKFLOW_READER, useFactory: (model: Model<WorkflowDoc>) => new MongoWorkflowReader(model), inject: [WORKFLOW_MODEL] },
+  { provide: WORKFLOW_READER, useFactory: (model: Model<WorkflowDoc>, tenants: TenantContext) => new MongoWorkflowReader(new TenantScopedCollection(model, tenants)), inject: [WORKFLOW_MODEL, TENANT_CONTEXT] },
   {
     provide: ListWorkflowVersions,
     useFactory: (reader: WorkflowReader, policy: ProductMemberReadPolicy) => new ListWorkflowVersions(reader, policy),
