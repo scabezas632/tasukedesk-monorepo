@@ -1,6 +1,6 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
@@ -73,7 +73,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     excerpt: doc.pii?.excerpt ?? '',
   });
 
-function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
+function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
   const product = s.state.type === TicketStateType.PRODUCT ? s.state : undefined;
   return {
     _id: toBinary(s.id),
@@ -107,7 +107,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version'> {
   };
 }
 
-/** The filters repeat the one of the partial unique index that serves them: without it the planner cannot prove the index covers the query and scans. */
+/** The filters repeat the one of the partial unique index that serves them: without it the planner cannot prove the index covers the query and scans. The tenant, the first key of every index, is the chokepoint's. */
 export const followUpFilter = (ticketId: string) => ({ 'origin.kind': TicketOriginKind.FOLLOW_UP, 'origin.ticketId': toBinary(ticketId) });
 export const splitFilter = (ticketId: string, messageId: string) => ({ 'origin.kind': TicketOriginKind.SPLIT, 'origin.ticketId': toBinary(ticketId), 'origin.messageId': toBinary(messageId) });
 
@@ -120,47 +120,47 @@ export const externalIdFilter = (key: ExternalTicketKey) => ({
 
 export class MongoTicketRepository implements TicketRepository {
   constructor(
-    private readonly model: Model<TicketDoc>,
+    private readonly tickets: TenantScopedCollection<TicketDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
   async findById(id: string): Promise<Option<Ticket>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
-    const doc = await this.model.findById(toBinary(canonical)).lean<TicketDoc>().exec();
+    const doc = await this.tickets.findOne({ _id: toBinary(canonical) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findByExternalId(key: ExternalTicketKey): Promise<Option<Ticket>> {
     const productId = canonicalUuid(key.productId);
     if (productId === undefined) return None;
-    const doc = await this.model.findOne(externalIdFilter({ ...key, productId })).lean<TicketDoc>().exec();
+    const doc = await this.tickets.findOne(externalIdFilter({ ...key, productId }));
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findFollowUpOf(ticketId: string): Promise<Option<Ticket>> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return None;
-    const doc = await this.model.findOne(followUpFilter(id)).lean<TicketDoc>().exec();
+    const doc = await this.tickets.findOne(followUpFilter(id));
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findSplitOf(ticketId: string, messageId: string): Promise<Option<Ticket>> {
     const [ticket, message] = [canonicalUuid(ticketId), canonicalUuid(messageId)];
     if (ticket === undefined || message === undefined) return None;
-    const doc = await this.model.findOne(splitFilter(ticket, message)).lean<TicketDoc>().exec();
+    const doc = await this.tickets.findOne(splitFilter(ticket, message));
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     try {
-      return await this.writer.saveAggregate(this.model, ticket, { aggregateType: 'Ticket', document: toDocument(ticket.toSnapshot()) });
+      return await this.writer.saveAggregate(this.tickets, ticket, { aggregateType: 'Ticket', document: toDocument(ticket.toSnapshot()) });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the keys of intake, of a follow-up and of a split mean.
-      // A repeated number is not translated: the counter never repeats one, so it is a bug, and no caller could do better than fail.
-      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_EXTERNAL_ID_INDEX_KEY) as [string, string, string]))) return Err(new TicketAlreadyExistsError('EXTERNAL_ID'));
-      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_FOLLOW_UP_INDEX_KEY) as [string, string]))) return Err(new TicketAlreadyExistsError('FOLLOW_UP'));
-      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_SPLIT_INDEX_KEY) as [string, string, string]))) return Err(new TicketAlreadyExistsError('SPLIT'));
+      // A repeated number is not translated: the counter of the tenant never repeats one, so it is a bug, and no caller could do better than fail.
+      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_EXTERNAL_ID_INDEX_KEY) as [string, string, string, string]))) return Err(new TicketAlreadyExistsError('EXTERNAL_ID'));
+      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_FOLLOW_UP_INDEX_KEY) as [string, string, string]))) return Err(new TicketAlreadyExistsError('FOLLOW_UP'));
+      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_SPLIT_INDEX_KEY) as [string, string, string, string]))) return Err(new TicketAlreadyExistsError('SPLIT'));
       throw error;
     }
   }

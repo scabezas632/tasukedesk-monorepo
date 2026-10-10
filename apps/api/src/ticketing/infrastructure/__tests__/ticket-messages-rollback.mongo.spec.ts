@@ -35,7 +35,7 @@ import type { TicketDoc } from '../persistence/ticket.schema.js';
 import { AddCustomerMessage } from '../../application/add-customer-message.js';
 import { AddInternalNote } from '../../application/add-internal-note.js';
 import { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -108,8 +108,8 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    const ticketRepository = new MongoTicketRepository(tickets, writer);
-    messages = new FailingMessages(new MongoMessageRepository(messageDocs, writer));
+    const ticketRepository = new MongoTicketRepository(scoped(tickets), writer);
+    messages = new FailingMessages(new MongoMessageRepository(scoped(messageDocs), writer));
     statuses = new FakeStatusDirectory();
     logger = new FakeAppLogger();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);

@@ -29,7 +29,7 @@ import { MongoMessageRepository } from '../persistence/mongo-message.repository.
 import { MongoTicketRepository } from '../persistence/mongo-ticket.repository.js';
 import { TicketSchema } from '../persistence/ticket.schema.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -76,8 +76,8 @@ describe('a split that loses the race for the same message (real replica set)', 
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    repository = new MongoTicketRepository(tickets, writer);
-    const messages = new MongoMessageRepository(messageDocs, writer);
+    repository = new MongoTicketRepository(scoped(tickets), writer);
+    const messages = new MongoMessageRepository(scoped(messageDocs), writer);
     const intake = new FakeProductIntakeDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1 });
     const contacts = new FakeContactDirectory(ids);

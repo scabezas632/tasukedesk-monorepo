@@ -19,7 +19,7 @@ import { TicketSchema } from '../persistence/ticket.schema.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
 import { MongoTicketRepository } from '../persistence/mongo-ticket.repository.js';
 import { TicketTeamOwnershipReader } from '../ticket-team-ownership.reader.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
@@ -41,8 +41,8 @@ describe('TicketTeamOwnershipReader (what ChangeTeamLevel asks of ticketing)', (
     await Promise.all([tickets.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
-    repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new TicketTeamOwnershipReader(tickets);
+    repository = new MongoTicketRepository(scoped(tickets), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new TicketTeamOwnershipReader(scoped(tickets));
   });
   afterEach(() => {
     vi.restoreAllMocks(); // a failing assertion must not leave the spy installed for the next test
@@ -93,13 +93,19 @@ describe('TicketTeamOwnershipReader (what ChangeTeamLevel asks of ticketing)', (
   it('asks through the index by owner team, never a scan, however many tickets there are', async () => {
     await tickets.deleteMany({});
     await openFor(HELP_DESK, 1);
-    const asked = vi.spyOn(tickets, 'exists');
+    const asked = vi.spyOn(tickets, 'findOne');
     expect(await reader.ownsTickets(HELP_DESK)).toBe(true);
     expect(asked).toHaveBeenCalledTimes(1);
-    const filter = asked.mock.calls[0]?.[0] as unknown as Record<string, unknown>; // the first argument of `exists` is a filter, whatever the overload says
-    expect(filter).toMatchObject({ ownerTeamId: expect.anything() as unknown }); // it is a question about the owner team, and about nothing else
+    const filter = asked.mock.calls[0]?.[0] as unknown as Record<string, unknown>; // the filter the chokepoint sends, the tenant included
+    expect(Object.keys(filter).sort()).toEqual(['ownerTeamId', 'tenantId']); // it is a question about the owner team in the tenant, and about nothing else
     const plan = await tickets.find(filter).limit(1).explain('queryPlanner');
     expect(JSON.stringify(plan)).toContain('IXSCAN');
     expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
+  });
+
+  it('never answers for the tickets of another tenant (ADR-0030)', async () => {
+    await tickets.deleteMany({});
+    await openFor(HELP_DESK, 1);
+    expect(await inTenant(OTHER_TENANT_ID, () => reader.ownsTickets(HELP_DESK))).toBe(false);
   });
 });

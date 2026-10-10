@@ -11,6 +11,8 @@ export const MESSAGES_COLLECTION = 'messages';
  * layout is what it relies on (see its test).
  */
 export interface MessageDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the message (and its ticket) belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   ticketId: Binary;
   /** `PUBLIC` or `INTERNAL` (golden rule 2). */
   visibility: string;
@@ -33,6 +35,7 @@ export const MessageSchema = new Schema<MessageDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
     visibility: { type: String, required: true },
     author: { type: AuthorSchema, required: true },
@@ -42,5 +45,6 @@ export const MessageSchema = new Schema<MessageDoc>(
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// The thread of a ticket, in the order it was written: the index serves the filter and the sort (the id breaks a tie of instants).
-MessageSchema.index({ ticketId: 1, createdAt: 1, _id: 1 });
+// The thread of a ticket, in the order it was written: the index serves the filter and the sort (the id breaks a tie of instants). It starts with the
+// tenant, like every index of a tenant-scoped collection (ADR-0030).
+MessageSchema.index({ tenantId: 1, ticketId: 1, createdAt: 1, _id: 1 });

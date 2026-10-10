@@ -7,10 +7,11 @@ import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+import { TenantRows } from './tenant-rows.js';
 
-/** Same contract as the Mongo repository: written once, read in the order they were written, narrowed by visibility at the query. */
+/** Same contract as the Mongo repository: written once in the tenant of the context, read in the order they were written, narrowed by visibility at the query. */
 export class InMemoryMessageRepository implements MessageRepository {
-  private readonly rows = new Map<string, MessageSnapshot>();
+  private readonly rows = new TenantRows<MessageSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   save(message: Message): Promise<Result<void, ConcurrencyError>> {

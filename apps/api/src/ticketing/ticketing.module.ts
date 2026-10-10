@@ -85,8 +85,8 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
     { provide: MESSAGE_MODEL, useFactory: (connection: Connection) => connection.model<MessageDoc>('Message', MessageSchema), inject: [MONGO_CONNECTION] },
     {
       provide: MESSAGE_REPOSITORY,
-      useFactory: (model: Model<MessageDoc>, writer: AggregateWriter) => new MongoMessageRepository(model, writer),
-      inject: [MESSAGE_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<MessageDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoMessageRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [MESSAGE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     { provide: TICKET_COUNTER_MODEL, useFactory: (connection: Connection) => connection.model<TicketCounterDoc>('TicketCounter', TicketCounterSchema), inject: [MONGO_CONNECTION] },
     {

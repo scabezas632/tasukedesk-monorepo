@@ -7,6 +7,7 @@ import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
+import { TenantRows } from './tenant-rows.js';
 
 const sameKey = (row: TicketSnapshot, key: ExternalTicketKey): boolean => row.productId === key.productId && row.source === key.source && row.externalId === key.externalId;
 /** The unique index of intake: (product, source, external id) of the tickets that have an external id. A ticket in triage has no product, and `null` is a value of the key. */
@@ -16,9 +17,9 @@ const sameFollowUp = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin
 const sameSplit = (a: TicketSnapshot, b: TicketSnapshot): boolean =>
   a.origin?.kind === 'SPLIT' && b.origin?.kind === 'SPLIT' && a.origin.ticketId === b.origin.ticketId && a.origin.messageId === b.origin.messageId;
 
-/** Same contract as the Mongo repository, including the unique key of idempotent intake and the canonical spelling of ids. */
+/** Same contract as the Mongo repository, including the number and the key of idempotent intake unique per tenant (ADR-0030) and the canonical spelling of ids. */
 export class InMemoryTicketRepository implements TicketRepository {
-  private readonly rows = new Map<string, TicketSnapshot>();
+  private readonly rows = new TenantRows<TicketSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Ticket>> {
@@ -61,14 +62,14 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(Ok(undefined));
   }
 
-  /** Copies of every stored ticket, for the in-memory list reader. */
+  /** Copies of every ticket stored in the tenant of the context, for the in-memory list reader. */
   snapshots(): TicketSnapshot[] {
     return [...this.rows.values()].map((row) => Ticket.fromSnapshot(row).toSnapshot());
   }
 
-  /** How many tickets are stored: what a request that was refused must not change. */
+  /** How many tickets the tenant of the context has: what a request that was refused must not change. */
   get size(): number {
-    return this.rows.size;
+    return this.rows.values().length;
   }
 
   /** What the ticketing context answers products' "does this team own tickets?" (the in-memory twin of the Mongo reader). */

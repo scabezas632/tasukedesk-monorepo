@@ -13,7 +13,9 @@ export const TICKETS_COLLECTION = 'tickets';
  * document, and the anonymizer itself is not built yet; this layout is what it relies on (see its test).
  */
 export interface TicketDoc extends VersionedDoc {
-  /** `{PREFIX}-{sequence}`: unique (ADR-0018), and for people, so never a reference between aggregates. */
+  /** ADR-0030: the tenant the ticket belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  /** `{PREFIX}-{sequence}`: unique in its tenant (ADR-0018, ADR-0030 §5), and for people, so never a reference between aggregates. */
   number: string;
   /** Empty only while the ticket is in triage (ADR-0018). */
   productId: Binary | null;
@@ -118,6 +120,7 @@ export const TicketSchema = new Schema<TicketDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     number: { type: String, required: true },
     productId: { type: Schema.Types.UUID, required: false, default: null },
     ownerTeamId: { type: Schema.Types.UUID, required: false, default: null },
@@ -144,20 +147,22 @@ export const TicketSchema = new Schema<TicketDoc>(
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// A number is unique for good, under concurrency too (ADR-0018): it comes from a counter, so a clash would be a bug and is a fault.
-TicketSchema.index({ number: 1 }, { unique: true });
+// Every index starts with the tenant (ADR-0030): a ticket, its number and its keys belong to one tenant, and every query names it (the chokepoint adds it).
+// A number is unique in its tenant for good, under concurrency too (ADR-0018, ADR-0030 §5): it comes from the tenant's counter, so a clash would be a bug and is a fault.
+export const TICKET_NUMBER_INDEX_KEY = { tenantId: 1, number: 1 } as const;
+TicketSchema.index(TICKET_NUMBER_INDEX_KEY, { unique: true });
 // Idempotent intake: one ticket per product, source and external id (docs/04). PARTIAL, so tickets without an external id (the
 // widget does not always send one) do not collide as `null` would, and the key is scoped to the product because two products'
-// backends choose their ids independently. A ticket in triage has no product, and its key is (null, EMAIL, Message-ID).
-export const TICKET_EXTERNAL_ID_INDEX_KEY = { productId: 1, source: 1, externalId: 1 } as const;
+// backends choose their ids independently. A ticket in triage has no product, and its key is (tenant, null, EMAIL, Message-ID).
+export const TICKET_EXTERNAL_ID_INDEX_KEY = { tenantId: 1, productId: 1, source: 1, externalId: 1 } as const;
 TicketSchema.index(TICKET_EXTERNAL_ID_INDEX_KEY, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
 // ADR-0035: a ticket has at most one follow-up, and a message is split into at most one ticket. Two PARTIAL unique indexes, one per kind of origin, so
 // that tickets without an origin (the vast majority) are not in them and a split and a follow-up of the same ticket do not collide. They are the only
 // race-free check: two customer messages that open a follow-up of the same CLOSED ticket at once, or two agents that split the same message, cannot both
 // succeed, and the loser reads the winner. They also serve the lookups of the chain (`findFollowUpOf`) and of a split (`findSplitOf`).
-export const TICKET_FOLLOW_UP_INDEX_KEY = { 'origin.kind': 1, 'origin.ticketId': 1 } as const;
+export const TICKET_FOLLOW_UP_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1 } as const;
 TicketSchema.index(TICKET_FOLLOW_UP_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
-export const TICKET_SPLIT_INDEX_KEY = { 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 } as const;
+export const TICKET_SPLIT_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 } as const;
 TicketSchema.index(TICKET_SPLIT_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'SPLIT' } });
 // The list of tickets (docs/04 "Consultas"): the newest tickets of what an agent may see, in the order `(createdAt, _id)` descending, which no
 // write changes. Every index ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.

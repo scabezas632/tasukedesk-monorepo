@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Message } from '../../../domain/message.js';
 import type { MessageRepository } from '../../../domain/message.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface MessageRepositoryWorld {
   readonly repository: MessageRepository;
@@ -157,6 +157,20 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expectErr(await world.repository.save(Message.fromSnapshot({ ...message.toSnapshot(), version: 0 })), ConcurrencyError); // a second creation of the same id
       expect(await world.repository.findByTicket(TICKET)).toHaveLength(1);
       expect(await world.outboxRows()).toBe(rows);
+    });
+  });
+
+  describe('MessageRepository isolation between tenants (ADR-0030)', () => {
+    it('never reads a message of another tenant, by id or in the thread of its ticket', async () => {
+      // The shape `ReplyToCustomer` will store (see hasPublicAgentMessage above): a public message of an agent.
+      const message = Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now() });
+      expectOk(await world.repository.save(message));
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findById(message.id)).isNone()).toBe(true);
+        expect(await world.repository.findByTicket(TICKET)).toEqual([]);
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+      });
+      expect(await world.repository.findByTicket(TICKET)).toHaveLength(1);
     });
   });
 }

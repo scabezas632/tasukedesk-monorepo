@@ -1,5 +1,5 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -24,7 +24,7 @@ const toAggregate = (doc: MessageDoc): Message =>
 
 export class MongoMessageRepository implements MessageRepository {
   constructor(
-    private readonly model: Model<MessageDoc>,
+    private readonly messages: TenantScopedCollection<MessageDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
@@ -38,31 +38,27 @@ export class MongoMessageRepository implements MessageRepository {
       createdAt: s.createdAt,
       pii: { body: s.body },
     };
-    return this.writer.saveAggregate(this.model, message, { aggregateType: 'Message', document });
+    return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
   }
 
   async findById(messageId: string): Promise<Option<Message>> {
     const id = canonicalUuid(messageId);
     if (id === undefined) return None; // BSON UUIDs would throw on it
-    const doc = await this.model.findById(toBinary(id)).lean<MessageDoc>().exec();
+    const doc = await this.messages.findOne({ _id: toBinary(id) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async hasPublicAgentMessage(ticketId: string): Promise<boolean> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return false; // BSON UUIDs would throw on it
-    // The ticket is the prefix of the thread's index, so this reads the messages of one ticket only.
-    return (await this.model.exists({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': 'AGENT' })) !== null;
+    // The tenant and the ticket are the prefix of the thread's index, so this reads the messages of one ticket only.
+    return (await this.messages.findOne({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': 'AGENT' }, { projection: { _id: 1 } })) !== null;
   }
 
   async findByTicket(ticketId: string, options: { readonly visibility?: MessageVisibility } = {}): Promise<readonly Message[]> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return []; // BSON UUIDs would throw on it
-    const docs = await this.model
-      .find({ ticketId: toBinary(id), ...(options.visibility === undefined ? {} : { visibility: options.visibility }) })
-      .sort({ createdAt: 1, _id: 1 })
-      .lean<MessageDoc[]>()
-      .exec();
+    const docs = await this.messages.find({ ticketId: toBinary(id), ...(options.visibility === undefined ? {} : { visibility: options.visibility }) }, { sort: { createdAt: 1, _id: 1 } });
     return docs.map(toAggregate);
   }
 }

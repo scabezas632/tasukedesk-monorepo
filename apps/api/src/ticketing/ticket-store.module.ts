@@ -8,6 +8,9 @@ import type { AggregateWriter } from '../shared/infrastructure/persistence/aggre
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
@@ -41,13 +44,21 @@ class TicketingEventRegistration implements OnModuleInit {
     { provide: TICKET_MODEL, useFactory: (connection: Connection) => connection.model<TicketDoc>('Ticket', TicketSchema), inject: [MONGO_CONNECTION] },
     {
       provide: TICKET_REPOSITORY,
-      useFactory: (model: Model<TicketDoc>, writer: AggregateWriter) => new MongoTicketRepository(model, writer),
-      inject: [TICKET_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [TICKET_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     // Implements the products context's `TeamTicketOwnershipReader`: a help desk that owns tickets cannot change level.
-    { provide: TICKET_TEAM_OWNERSHIP_READER, useFactory: (model: Model<TicketDoc>) => new TicketTeamOwnershipReader(model), inject: [TICKET_MODEL] },
+    {
+      provide: TICKET_TEAM_OWNERSHIP_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketTeamOwnershipReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     // Implements the contacts context's `ContactTicketPresenceReader`: a product knows a contact that has a ticket in it (ADR-0032).
-    { provide: TICKET_CONTACT_PRESENCE_READER, useFactory: (model: Model<TicketDoc>) => new TicketContactPresenceReader(model), inject: [TICKET_MODEL] },
+    {
+      provide: TICKET_CONTACT_PRESENCE_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketContactPresenceReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     TicketingEventRegistration,
   ],
   exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_CONTACT_PRESENCE_READER],

@@ -11,7 +11,7 @@ import type { OpenTicketInput } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TicketRepositoryWorld {
   readonly repository: TicketRepository;
@@ -330,6 +330,39 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       const number = expectOk(TicketNumber.of('IBU', 4242));
       expectOk(await world.repository.save(aTicket({ number })));
       await expect(world.repository.save(aTicket({ number }))).rejects.toBeInstanceOf(Error);
+    });
+  });
+
+  describe('TicketRepository isolation between tenants (ADR-0030)', () => {
+    const FROM = '00000000-0000-7000-8000-0000000000a1';
+    const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+    const inOther = <T>(work: () => Promise<T>): Promise<T> => inTenant(OTHER_TENANT_ID, work);
+
+    it('never finds or updates a ticket of another tenant, by id, intake key or origin', async () => {
+      const ticket = aTicket({ externalId: 'ext-1' });
+      const [followUp, split] = [aTicket({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } }), aTicket({ origin: { kind: 'SPLIT', ticketId: FROM, messageId: MESSAGE } })];
+      for (const saved of [ticket, followUp, split]) expectOk(await world.repository.save(saved));
+      const loaded = await stored(ticket);
+      await inOther(async () => {
+        expect((await world.repository.findById(ticket.id)).isNone()).toBe(true);
+        expect((await world.repository.findByExternalId({ productId: PRODUCT, source: 'API', externalId: 'ext-1' })).isNone()).toBe(true);
+        expect((await world.repository.findFollowUpOf(FROM)).isNone()).toBe(true);
+        expect((await world.repository.findSplitOf(FROM, MESSAGE)).isNone()).toBe(true);
+        expectOk(loaded.assign(AGENT, StatusCategory.NEW, ctx));
+        expectErr(await world.repository.save(loaded), ConcurrencyError);
+      });
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ assigneeId: null, version: 1 });
+    });
+
+    // ADR-0030 §5: numbers are per tenant, so two tenants with the same prefix hand out the same numbers; the keys of intake and of an origin are per tenant too.
+    it('keeps the number and the keys of intake, follow-up and split unique per tenant only', async () => {
+      const number = expectOk(TicketNumber.of('IBU', 7));
+      const key = { externalId: 'ext-1', origin: { kind: 'SPLIT', ticketId: FROM, messageId: MESSAGE } } as const;
+      expectOk(await world.repository.save(aTicket({ number, ...key })));
+      expectOk(await world.repository.save(aTicket({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } })));
+      expectOk(await inOther(() => world.repository.save(aTicket({ number, ...key }))));
+      expectOk(await inOther(() => world.repository.save(aTicket({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } }))));
+      await expect(inOther(() => world.repository.save(aTicket({ number })))).rejects.toBeInstanceOf(Error); // still a fault within the tenant
     });
   });
 }

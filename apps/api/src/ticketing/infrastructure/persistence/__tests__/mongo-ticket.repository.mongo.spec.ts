@@ -24,7 +24,7 @@ import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
 import { externalIdFilter, followUpFilter, MongoTicketRepository, splitFilter } from '../mongo-ticket.repository.js';
 import { COMPANY, CONTACT, PRODUCT, STATUS, TEAM, ticketRepositoryContract } from './ticket.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const CANARY_EMAIL = 'canary-ticket@example.test';
 const CANARY_NAME = 'Canary Ticket Person';
@@ -42,7 +42,7 @@ describe('MongoTicketRepository', () => {
     await Promise.all([tickets.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoTicketRepository(scoped(tickets), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -208,14 +208,14 @@ describe('MongoTicketRepository', () => {
     }
   });
 
-  it('has a unique number and a unique key for idempotent intake, and an index by owner team', async () => {
+  it('has a number and a key for idempotent intake unique per tenant, and an index by owner team', async () => {
     const indexes = await tickets.collection.indexes();
     const unique = indexes.filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.find((i) => 'number' in (i.key as object))).toBeDefined();
-    expect(unique.find((i) => 'externalId' in (i.key as object))).toMatchObject({ key: { productId: 1, source: 1, externalId: 1 }, partialFilterExpression: { externalId: { $type: 'string' } } });
+    expect(unique.find((i) => 'number' in (i.key as object))).toMatchObject({ key: { tenantId: 1, number: 1 } }); // ADR-0030 §5
+    expect(unique.find((i) => 'externalId' in (i.key as object))).toMatchObject({ key: { tenantId: 1, productId: 1, source: 1, externalId: 1 }, partialFilterExpression: { externalId: { $type: 'string' } } });
     // ADR-0035: one follow-up per ticket and one split per message, each a PARTIAL unique index on its own kind of origin (a ticket without one is in neither).
-    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ 'origin.kind': 1, 'origin.ticketId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
-    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'SPLIT' } });
+    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
+    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'SPLIT' } });
     expect(unique).toHaveLength(4);
     expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ownerTeamId: 1, createdAt: -1, _id: -1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
   });
@@ -225,7 +225,7 @@ describe('MongoTicketRepository', () => {
     await reset();
     const [from, message] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000d1'];
     for (const filter of [followUpFilter(from), splitFilter(from, message)]) {
-      const plan = JSON.stringify(await tickets.find(filter).explain('queryPlanner'));
+      const plan = JSON.stringify(await tickets.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner')); // what the chokepoint sends
       expect(plan).toContain('IXSCAN');
       expect(plan).not.toContain('COLLSCAN');
     }
@@ -266,7 +266,7 @@ describe('MongoTicketRepository', () => {
   it('looks a ticket up by its key through the unique index, never a scan', async () => {
     await reset();
     expectOk(await repository.save(aTicket('ext-plan')));
-    const plan = await tickets.find(externalIdFilter({ productId: PRODUCT, source: 'API', externalId: 'ext-plan' })).explain('queryPlanner');
+    const plan = await tickets.find({ ...externalIdFilter({ productId: PRODUCT, source: 'API', externalId: 'ext-plan' }), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner'); // what the chokepoint sends
     expect(JSON.stringify(plan)).toContain('IXSCAN');
     expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
   });

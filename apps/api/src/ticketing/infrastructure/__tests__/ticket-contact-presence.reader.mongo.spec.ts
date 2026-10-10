@@ -19,7 +19,7 @@ import { TicketSchema } from '../persistence/ticket.schema.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
 import { MongoTicketRepository } from '../persistence/mongo-ticket.repository.js';
 import { TicketContactPresenceReader } from '../ticket-contact-presence.reader.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
@@ -42,8 +42,8 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
     await Promise.all([tickets.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
-    repository = new MongoTicketRepository(tickets, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new TicketContactPresenceReader(tickets);
+    repository = new MongoTicketRepository(scoped(tickets), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new TicketContactPresenceReader(scoped(tickets));
   });
   afterEach(() => {
     vi.restoreAllMocks(); // a failing assertion must not leave the spy installed for the next test
@@ -95,15 +95,21 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
   it('asks through the index of the contact and the product, never a scan, however many tickets there are', async () => {
     await tickets.deleteMany({});
     await openFor(CONTACT, PRODUCT, 1);
-    const asked = vi.spyOn(tickets, 'exists');
+    const asked = vi.spyOn(tickets, 'findOne');
     expect(await reader.hasTicketIn(CONTACT, PRODUCT)).toBe(true);
     expect(asked).toHaveBeenCalledTimes(1);
     const filter = asked.mock.calls[0]?.[0] as unknown as Record<string, unknown>;
-    expect(filter).toMatchObject({ contactId: expect.anything() as unknown, productId: expect.anything() as unknown });
+    expect(filter).toMatchObject({ tenantId: expect.anything() as unknown, contactId: expect.anything() as unknown, productId: expect.anything() as unknown }); // the chokepoint adds the tenant
     const plan = (await tickets.find(filter).limit(1).explain('queryPlanner')) as unknown as { queryPlanner: { winningPlan: unknown } };
     const winning = JSON.stringify(plan.queryPlanner.winningPlan); // the plan the planner chose, not the ones it turned down
     expect(winning).toContain('IXSCAN');
     expect(winning).not.toContain('COLLSCAN');
     expect(winning).toContain('"indexName":"contactId_1_productId_1_createdAt_-1__id_-1"'); // the index of the contact and the product, by name
+  });
+
+  it('never answers for the tickets of another tenant (ADR-0030)', async () => {
+    await tickets.deleteMany({});
+    await openFor(CONTACT, PRODUCT, 1);
+    expect(await inTenant(OTHER_TENANT_ID, () => reader.hasTicketIn(CONTACT, PRODUCT))).toBe(false);
   });
 });

@@ -32,7 +32,7 @@ import { MongoMessageRepository } from '../persistence/mongo-message.repository.
 import { MongoTicketRepository } from '../persistence/mongo-ticket.repository.js';
 import { TicketSchema } from '../persistence/ticket.schema.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -105,7 +105,7 @@ describe('a customer message that loses the race for the follow-up of a CLOSED t
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    repository = new MongoTicketRepository(tickets, writer);
+    repository = new MongoTicketRepository(scoped(tickets), writer);
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, NEW_STATUS, StatusCategory.NEW);
     statuses.set(PRODUCT, CLOSED_STATUS, StatusCategory.CLOSED);
@@ -116,7 +116,7 @@ describe('a customer message that loses the race for the follow-up of a CLOSED t
     contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
     addCustomerMessage = new AddCustomerMessage(
       repository,
-      new MongoMessageRepository(messageDocs, writer),
+      new MongoMessageRepository(scoped(messageDocs), writer),
       statuses,
       new TicketAccessPolicy(),
       unitOfWork,

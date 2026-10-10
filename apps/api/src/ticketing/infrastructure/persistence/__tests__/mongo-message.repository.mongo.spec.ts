@@ -19,7 +19,7 @@ import { MessageSchema } from '../message.schema.js';
 import type { MessageDoc } from '../message.schema.js';
 import { MongoMessageRepository } from '../mongo-message.repository.js';
 import { AGENT, CONTACT, messageRepositoryContract, PRODUCT, TICKET } from './message.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 const CANARY_BODY = 'canary body: call +56 9 0000 0000 or canary@example.test';
 
@@ -36,7 +36,7 @@ describe('MongoMessageRepository', () => {
     await Promise.all([messages.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoMessageRepository(messages, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoMessageRepository(scoped(messages), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -75,10 +75,10 @@ describe('MongoMessageRepository', () => {
 
   it('reads the thread of a ticket through an index, never a scan', async () => {
     const indexes = await messages.collection.indexes();
-    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ticketId: 1, createdAt: 1, _id: 1 }))).toBeDefined();
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, ticketId: 1, createdAt: 1, _id: 1 }))).toBeDefined();
     await reset();
     expectOk(await repository.save(expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'x' }, system()))));
-    const plan = await messages.find({ ticketId: new mongo.UUID(TICKET) }).sort({ createdAt: 1, _id: 1 }).explain('queryPlanner');
+    const plan = await messages.find({ tenantId: new mongo.UUID(TEST_TENANT_ID), ticketId: new mongo.UUID(TICKET) }).sort({ createdAt: 1, _id: 1 }).explain('queryPlanner');
     expect(JSON.stringify(plan)).toContain('IXSCAN');
     expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
     expect(JSON.stringify(plan)).not.toContain('"SORT"'); // the index already has them in order
