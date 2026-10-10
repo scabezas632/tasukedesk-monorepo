@@ -108,7 +108,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
 
   it('keeps the token burned when the write of the session failed without an answer (F71): it may have been written, so the same token must not open a second session', async () => {
     const jwt = await providerToken();
-    const failing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), findActiveByProvider: (p) => sessions.findActiveByProvider(p), save: () => Promise.reject(new Error('the primary went away')) };
+    const failing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), revokeOpenByProvider: (p, r, c) => sessions.revokeOpenByProvider(p, r, c), save: () => Promise.reject(new Error('the primary went away')) };
     await expect(open(failing).execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt })).rejects.toThrow('the primary went away');
     limiter.reset();
     expect(replayed(await open().execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt }))).toBe('TOKEN_REPLAYED');
@@ -117,7 +117,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
 
   it('gives the token back when the write of the session was refused for certain (a concurrent change wrote nothing)', async () => {
     const jwt = await providerToken();
-    const refusing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), findActiveByProvider: (p) => sessions.findActiveByProvider(p), save: () => Promise.resolve(Err(new ConcurrencyError('AgentSession', 's1'))) };
+    const refusing: AgentSessionRepository = { findByTokenHash: (h) => sessions.findByTokenHash(h), findActiveByAgent: (id) => sessions.findActiveByAgent(id), revokeOpenByProvider: (p, r, c) => sessions.revokeOpenByProvider(p, r, c), save: () => Promise.resolve(Err(new ConcurrencyError('AgentSession', 's1'))) };
     expect(expectErr(await open(refusing).execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt }), ConcurrencyError).code).toBe('CONCURRENT_MODIFICATION');
     limiter.reset();
     expectOk(await open().execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt }));

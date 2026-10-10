@@ -152,6 +152,14 @@ export class TenantScopedCollection<TDoc extends object> {
     return { matchedCount: result.matchedCount };
   }
 
+  /** Updates every document of the tenant of the context that matches, joining the ambient transaction. The tenant is part of the filter, so another tenant's never matches. */
+  async updateMany(filter: Clause, update: Clause): Promise<ScopedUpdateResult> {
+    const tenantId = await this.located();
+    refuseTenant('update', update);
+    const result = await this.model.updateMany(this.scoped(filter, tenantId) as never, update).exec();
+    return { matchedCount: result.matchedCount };
+  }
+
   /**
    * An atomic update that answers the document as it is after it (`$inc` on a counter), or null when nothing matched and nothing was upserted. The tenant is part of
    * the filter, so an upsert inserts it too and never matches another tenant's document.

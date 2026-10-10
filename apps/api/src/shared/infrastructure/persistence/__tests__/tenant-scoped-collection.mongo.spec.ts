@@ -75,6 +75,13 @@ describe('TenantScopedCollection', () => {
     expect(await inB(() => things.driver.countDocuments({}))).toBe(1);
   });
 
+  it('updates many documents of the tenant of the context only, and refuses an update that names the tenant', async () => {
+    expect(await inA(() => things.updateMany({ name: { $in: ['one', 'two'] } }, { $inc: { count: 10 } }))).toEqual({ matchedCount: 2 });
+    expect((await model.find().lean<ThingDoc[]>()).map((doc) => [fromBinary(doc._id), doc.count]).sort()).toEqual([[A1, 11], [A2, 12], [B1, 1]]);
+    await expect(inA(() => things.updateMany({}, { $set: { tenantId: toBinary(OTHER_TENANT_ID) } }))).rejects.toBeInstanceOf(TenantIsolationError);
+    await expect(things.updateMany({}, { $inc: { count: 1 } })).rejects.toBeInstanceOf(TenantContextError);
+  });
+
   it('increments atomically within the tenant only, and an upsert lands in the tenant of the context', async () => {
     expect(await inB(() => things.findOneAndUpdate({ _id: toBinary(A1) }, { $inc: { count: 1 } }))).toBeNull();
     expect((await model.findById(toBinary(A1)).lean<ThingDoc>())?.count).toBe(1);

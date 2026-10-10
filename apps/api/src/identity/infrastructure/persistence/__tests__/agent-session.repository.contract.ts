@@ -15,6 +15,8 @@ export interface AgentSessionRepositoryWorld {
   reset(): Promise<void>;
   /** The events written so far, by type (the outbox of the store under test). */
   eventTypes(): Promise<string[]>;
+  /** The type and payload of the events written so far. */
+  events(): Promise<Array<{ readonly type: string; readonly payload: Record<string, unknown> }>>;
 }
 
 const AGENT = '00000000-0000-7000-8000-00000000a001';
@@ -77,13 +79,30 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       expect((await world.repository.findActiveByAgent(AGENT)).map((s) => s.id).sort()).toEqual([a.id, c.id].sort());
     });
 
-    it('lists the sessions opened through a provider that were not revoked (ADR-0046 §12)', async () => {
+    // ADR-0046 §12 (F30): one bulk revocation per provider, of the sessions still open: neither revoked nor expired. Each revoked session is audited as today.
+    it('revokes in bulk the open sessions opened through a provider, each with its event, and nothing else', async () => {
       const [a, b, other] = [aSession(AGENT, 'acme-sso'), aSession(OTHER_AGENT, 'acme-sso'), aSession(AGENT, 'google')];
       const revoked = aSession(AGENT, 'acme-sso');
       expectOk(revoked.revoke('LOGOUT', ctx));
       for (const session of [a, b, other, revoked]) expectOk(await world.repository.save(session));
-      expect((await world.repository.findActiveByProvider('acme-sso')).map((s) => s.id).sort()).toEqual([a.id, b.id].sort());
-      expect(await world.repository.findActiveByProvider('nobody')).toEqual([]);
+      const before = (await world.events()).length;
+      expect(await world.repository.revokeOpenByProvider('acme-sso', 'PROVIDER_DISABLED', ctx)).toBe(2);
+      const reasons = await Promise.all([a, b, other, revoked].map(async (s) => (await stored(s)).toSnapshot().revokedReason));
+      expect(reasons).toEqual(['PROVIDER_DISABLED', 'PROVIDER_DISABLED', null, 'LOGOUT']);
+      expect((await stored(a)).toSnapshot()).toMatchObject({ revokedAt: ctx.now, version: 2 });
+      const written = (await world.events()).slice(before).map((event) => [event.type, event.payload]);
+      expect(written.map((row) => JSON.stringify(row)).sort()).toEqual(
+        [a, b].map((s) => JSON.stringify(['identity.agent-session-revoked', { sessionId: s.id, agentId: s.toSnapshot().agentId, reason: 'PROVIDER_DISABLED' }])).sort(),
+      );
+      expect(await world.repository.revokeOpenByProvider('nobody', 'PROVIDER_DISABLED', ctx)).toBe(0);
+    });
+
+    it('leaves expired sessions alone: they are over already, a state and not an event', async () => {
+      const session = aSession(AGENT, 'acme-sso');
+      expectOk(await world.repository.save(session));
+      const later = { ...ctx, now: new Date(session.toSnapshot().idleExpiresAt.getTime() + 1) };
+      expect(await world.repository.revokeOpenByProvider('acme-sso', 'PROVIDER_DISABLED', later)).toBe(0);
+      expect((await stored(session)).toSnapshot()).toMatchObject({ revokedAt: null, version: 1 });
     });
 
     it('returns Err(ConcurrencyError) on a stale write and keeps the stored state', async () => {
@@ -118,7 +137,7 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await world.repository.findByTokenHash(session.toSnapshot().tokenHash)).isNone()).toBe(true);
         expect(await world.repository.findActiveByAgent(AGENT)).toEqual([]);
-        expect(await world.repository.findActiveByProvider('google')).toEqual([]);
+        expect(await world.repository.revokeOpenByProvider('google', 'PROVIDER_DISABLED', ctx)).toBe(0);
         expectOk(loaded.revoke('LOGOUT', ctx));
         expectErr(await world.repository.save(loaded), ConcurrencyError);
       });

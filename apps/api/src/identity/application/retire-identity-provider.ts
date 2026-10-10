@@ -13,7 +13,7 @@ import type { IdentityProviderIssuerTakenError, IdentityProviderManagedByEnviron
 export interface RetirementStores {
   readonly providers: AgentIdentityProviderRepository;
   readonly agents: Pick<AgentRepository, 'lockTenantAdminSet' | 'signInProvidersOfActiveTenantAdmins'>;
-  readonly sessions: Pick<AgentSessionRepository, 'findActiveByProvider' | 'save'>;
+  readonly sessions: Pick<AgentSessionRepository, 'revokeOpenByProvider'>;
 }
 
 export type RetirementError =
@@ -27,7 +27,8 @@ export type RetirementError =
  *   environment's included). It first locks the tenant admin set, the sentinel every change of the admins writes too, so two retirements (or a retirement and a change of
  *   the admins that also checks) cannot both pass on what each read before the other wrote.
  * - `change` disables or deletes it (the aggregate refuses a provider of the environment or a deleted one).
- * - Every session opened through it that was not revoked is revoked, each with its own event: an access token already handed out lives out its 15 minutes, nothing refreshes it.
+ * - Every session opened through it that is still open is revoked at once, each with its own event: an access token already handed out lives out its 15 minutes, nothing
+ *   refreshes it.
  */
 export async function retireIdentityProvider(
   stores: RetirementStores,
@@ -48,10 +49,7 @@ export async function retireIdentityProvider(
   if (provider.peekEvents().length === 0) return Ok(undefined); // already so: nothing to write
   const saved = await stores.providers.save(provider);
   if (saved.isErr()) return saved;
-  for (const session of await stores.sessions.findActiveByProvider(provider.slug)) {
-    session.revoke(SessionRevocationReason.PROVIDER_DISABLED, ctx);
-    const revoked = await stores.sessions.save(session);
-    if (revoked.isErr()) return revoked; // inside a snapshot transaction a racing refresh is a write conflict the unit of work re-runs (as for the deactivation of an agent)
-  }
+  // At once, in the same unit of work: a racing refresh is a write conflict the unit of work re-runs (as for the deactivation of an agent).
+  await stores.sessions.revokeOpenByProvider(provider.slug, SessionRevocationReason.PROVIDER_DISABLED, ctx);
   return Ok(undefined);
 }

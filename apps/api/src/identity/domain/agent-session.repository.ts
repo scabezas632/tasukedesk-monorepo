@@ -1,14 +1,19 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
-import type { AgentSession } from './agent-session.js';
+import type { AgentSession, SessionRevocationReason } from './agent-session.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
 
 export interface AgentSessionRepository {
   /** The session whose current OR retired token has this hash. Hashes of 256-bit secrets do not repeat, so it is at most one. */
   findByTokenHash(hash: string): Promise<Option<AgentSession>>;
   /** The sessions of an agent that were not revoked (expired ones included: they are revoked or purged, not guessed). Read inside the unit of work that deactivates the agent. */
   findActiveByAgent(agentId: string): Promise<AgentSession[]>;
-  /** The sessions opened through a provider (its slug) that were not revoked: read inside the unit of work that disables or deletes the provider (ADR-0046 §12). */
-  findActiveByProvider(provider: string): Promise<AgentSession[]>;
+  /**
+   * Revokes at once every session opened through a provider (its slug) that is still open at `ctx.now` (not revoked, not expired: expiry is a state, not an event), and
+   * records the revocation event of each (`AgentSession.revocationEvent`), in the unit of work that disables or deletes the provider (ADR-0046 §12). Answers how many.
+   * A refresh that commits in between makes the store refuse the write (a write conflict) and the unit of work runs again.
+   */
+  revokeOpenByProvider(provider: string, reason: SessionRevocationReason, ctx: DomainContext): Promise<number>;
   /**
    * Aggregate + outbox rows, one transaction, on the version the session was loaded with: of two concurrent changes (two refreshes with one token, a refresh and a revocation)
    * exactly one wins and the other gets `Err(ConcurrencyError)` and must reload.

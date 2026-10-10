@@ -9,5 +9,6 @@ describe('InMemoryAgentSessionRepository', () =>
       get repository() { return current; },
       reset: () => { current = new InMemoryAgentSessionRepository(); return Promise.resolve(); },
       eventTypes: () => Promise.resolve(current.outbox.map((e) => e.type)),
+      events: () => Promise.resolve(current.outbox.map((e) => ({ type: e.type, payload: e.payload }))),
     });
   }));

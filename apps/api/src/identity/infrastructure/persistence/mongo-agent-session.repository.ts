@@ -2,10 +2,11 @@ import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggr
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { None, Some } from '../../../shared/kernel/result.js';
+import { None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { AgentSession } from '../../domain/agent-session.js';
 import type { SessionRevocationReason } from '../../domain/agent-session.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import type { AgentSessionRepository } from '../../domain/agent-session.repository.js';
 import { AGENT_SESSION_RETENTION_DAYS } from './agent-session.schema.js';
 import type { AgentSessionDoc } from './agent-session.schema.js';
@@ -43,9 +44,18 @@ export class MongoAgentSessionRepository implements AgentSessionRepository {
     return docs.map(toAggregate);
   }
 
-  async findActiveByProvider(provider: string): Promise<AgentSession[]> {
-    const docs = await this.sessions.find({ provider, revokedAt: null }); // joins the ambient transaction
-    return docs.map(toAggregate);
+  async revokeOpenByProvider(provider: string, reason: SessionRevocationReason, ctx: DomainContext): Promise<number> {
+    const now = ctx.now;
+    const open = { provider, revokedAt: null, absoluteExpiresAt: { $gt: now }, idleExpiresAt: { $gt: now } };
+    const revoked = await this.writer.atomically(async (): Promise<Result<number, never>> => {
+      // One read of the ids (for the events) and one write, both in the unit of work: a refresh that commits in between is a write conflict, and the work runs again.
+      const docs = await this.sessions.find(open, { projection: { _id: 1, agentId: 1 } });
+      if (docs.length === 0) return Ok(0);
+      await this.sessions.updateMany({ ...open, _id: { $in: docs.map((doc) => doc._id) } }, { $set: { revokedAt: now, revokedReason: reason }, $inc: { version: 1 } });
+      await this.writer.record(docs.map((doc) => AgentSession.revocationEvent({ sessionId: fromBinary(doc._id), agentId: fromBinary(doc.agentId) }, reason, ctx)));
+      return Ok(docs.length);
+    });
+    return revoked.unwrap();
   }
 
   save(session: AgentSession): Promise<Result<void, ConcurrencyError>> {

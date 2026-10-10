@@ -51,6 +51,7 @@ describe('MongoAgentSessionRepository', () => {
       repository,
       reset,
       eventTypes: async () => (await outbox.find().sort({ _id: 1 }).lean()).map((row) => row.type),
+      events: async () => (await outbox.find().sort({ _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload })),
     }),
   );
 

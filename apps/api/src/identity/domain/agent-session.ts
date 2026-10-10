@@ -1,6 +1,7 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
+import type { DomainEvent } from '../../shared/kernel/domain-event.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
@@ -141,8 +142,16 @@ export class AgentSession extends AggregateRoot<string> {
   revoke(reason: SessionRevocationReason, ctx: DomainContext): Result<void, never> {
     if (this.state.revokedAt !== null) return Ok(undefined);
     this.state = { ...this.state, revokedAt: ctx.now, revokedReason: reason };
-    this.record(eventOf(AGENT_SESSION_REVOKED, { type: 'AgentSession', id: this.id, productId: null }, { sessionId: this.id, agentId: this.state.agentId, reason }, ctx));
+    this.record(AgentSession.revocationEvent({ sessionId: this.id, agentId: this.state.agentId }, reason, ctx));
     return Ok(undefined);
+  }
+
+  /**
+   * The event of a session that ended before its time, the same whether one session was revoked (`revoke`) or a repository revoked many at once without loading them
+   * (a provider disabled, ADR-0046 §12): ids and the reason only.
+   */
+  static revocationEvent(session: { readonly sessionId: string; readonly agentId: string }, reason: SessionRevocationReason, ctx: DomainContext): DomainEvent {
+    return eventOf(AGENT_SESSION_REVOKED, { type: 'AgentSession', id: session.sessionId, productId: null }, { sessionId: session.sessionId, agentId: session.agentId, reason }, ctx);
   }
 
   get agentId(): string {

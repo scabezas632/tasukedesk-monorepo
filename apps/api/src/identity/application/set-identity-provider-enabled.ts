@@ -29,7 +29,7 @@ export class SetIdentityProviderEnabled {
   constructor(
     private readonly providers: AgentIdentityProviderRepository,
     private readonly agents: Pick<AgentRepository, 'lockTenantAdminSet' | 'signInProvidersOfActiveTenantAdmins'>,
-    private readonly sessions: Pick<AgentSessionRepository, 'findActiveByProvider' | 'save'>,
+    private readonly sessions: Pick<AgentSessionRepository, 'revokeOpenByProvider'>,
     private readonly policy: IdentityProviderAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
