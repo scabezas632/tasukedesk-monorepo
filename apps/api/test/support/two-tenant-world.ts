@@ -44,7 +44,11 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from './tenant.js';
 
 export type Headers = Record<string, string>;
 
-const START = new Date('2026-06-01T12:00:00.000Z');
+/**
+ * The fake time of the world: in the future of the real clock on purpose. The sessions and the used provider tokens have TTL indexes on dates derived from it, and
+ * MongoDB's TTL monitor runs on the real clock: a date in the past would let it delete B's session (or a used token) in the middle of a probe.
+ */
+const START = new Date('2036-06-01T12:00:00.000Z');
 const STAFF_ISSUER = 'https://accounts.example.test';
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
