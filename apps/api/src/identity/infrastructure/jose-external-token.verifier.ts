@@ -66,7 +66,8 @@ export interface ExternalTokenVerifierOptions {
  *
  * A8: a provider token is a bearer credential, so each provider also sets how long one may live (`maxTokenAgeSeconds`: `exp - iat` above it, or no `iat`, is refused) and whether
  * it is single use (`requireJti`: the `jti` is required and remembered until the token could no longer verify, and a second presentation is `TOKEN_REPLAYED`). The memory is keyed
- * by the token's issuer and `jti` in the whole installation (ADR-0046 §6), so a token used in one organization is refused in every other one that trusts the same issuer. The
+ * by the key set that verified the token, its issuer and its `jti` in the whole installation (ADR-0046 §6, F27), so a token used in one organization is refused in every other
+ * one that verifies it the same way, and an organization that copies another's issuer string with keys of its own cannot burn the other's tokens. The
  * token is remembered only after every other check passed, and a login that fails afterwards for another reason gives it back (`ExternalIdentity.release`).
  *
  * Key sets are shared per (fetch policy, URL) in a bounded LRU: organizations that trust the same provider share its keys, and an organization's URL is never fetched with the
@@ -117,11 +118,12 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       if (!hasJti && provider.requireJti) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       if (!hasJti) return Ok({ provider: provider.slug, subject });
       // Until the token could no longer verify (its `exp` plus the tolerance `jwtVerify` allows): a replay inside the tolerance is still a replay. A store that cannot answer throws.
-      const fresh = await this.usedTokens.claim(provider.issuer, jti, new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000));
+      const used = { keySet: provider.jwksUri, issuer: provider.issuer, jti }; // bound to the key set that verified it (F27)
+      const fresh = await this.usedTokens.claim(used, new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000));
       if (!fresh) return Err(new AuthenticationFailedError('TOKEN_REPLAYED', provider.slug));
       // F43: the claim is taken here, atomically with the verification (so of concurrent presentations exactly one wins), but the login still has steps that can fail for reasons that are
       // not the token's. The caller gives the claim back through `release` when one does, instead of this verifier claiming later and opening a window where two presentations both pass.
-      return Ok({ provider: provider.slug, subject, release: () => this.usedTokens.release(provider.issuer, jti) });
+      return Ok({ provider: provider.slug, subject, release: () => this.usedTokens.release(used) });
     } catch (error) {
       // Order matters: what is wrong with the credential (401), then what is wrong with the provider (503); an error
       // that is neither is a fault of ours and surfaces as a 500 instead of being blamed on the caller.

@@ -12,6 +12,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
 import type { TrustedProvider } from '../../application/ports/agent-tokens.js';
+import type { UsedToken } from '../../application/ports/used-token.store.js';
 import { EXTERNAL_TOKEN_ALGORITHMS, JoseExternalTokenVerifier } from '../jose-external-token.verifier.js';
 
 const ISSUER = 'https://accounts.example.test';
@@ -110,6 +111,19 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       const jwt = await token();
       expectOk(await verifier.verify(jwt, [provider('google', ISSUER)]));
       expect((expectErr(await verifier.verify(jwt, [provider('staff-sso', ISSUER)]), AuthenticationFailedError)).reason).toBe('TOKEN_REPLAYED');
+    });
+
+    // F27: any organization may configure any issuer string with keys of its own. The memory of used tokens is bound to the key set that verified them, so an
+    // organization that copies another's issuer cannot burn the other's jti with tokens it signs itself.
+    it('does not let a token signed by another organization\'s own keys, under the same issuer string, burn this organization\'s jti', async () => {
+      const store = new InMemoryUsedTokenStore(() => clock.now());
+      const keys: Record<string, JWTVerifyGetKey> = { [`${ISSUER}/jwks`]: createLocalJWKSet({ keys: [es256.jwk] }), 'https://keys.mallory.example.com/jwks': createLocalJWKSet({ keys: [stranger.jwk] }) };
+      const byKeySet = new JoseExternalTokenVerifier(clock, store, (p) => keys[p.jwksUri] as JWTVerifyGetKey);
+      const jti = randomUUID();
+      const mallory = [provider('copycat', ISSUER, { jwksUri: 'https://keys.mallory.example.com/jwks' })];
+      expectOk(await byKeySet.verify(await token({ key: stranger, claims: { jti } }), mallory));
+      expectOk(await byKeySet.verify(await token({ claims: { jti } }), [provider('google', ISSUER)])); // the genuine token of the issuer still works once
+      expect((expectErr(await byKeySet.verify(await token({ claims: { jti } }), [provider('google', ISSUER)]), AuthenticationFailedError)).reason).toBe('TOKEN_REPLAYED');
     });
 
     it('applies the audience the provider sets for its kind', async () => {
@@ -271,13 +285,13 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     });
 
     it('keeps the entry until the token could no longer verify, clock tolerance included', async () => {
-      const claimed: Array<{ issuer: string; expiresAt: Date }> = [];
-      const spy = { claim: (issuer: string, _jti: string, expiresAt: Date) => (claimed.push({ issuer, expiresAt }), Promise.resolve(true)), release: () => Promise.resolve() };
+      const claimed: Array<{ issuer: string; keySet: string; expiresAt: Date }> = [];
+      const spy = { claim: (token: UsedToken, expiresAt: Date) => (claimed.push({ issuer: token.issuer, keySet: token.keySet, expiresAt }), Promise.resolve(true)), release: () => Promise.resolve() };
       const keys = createLocalJWKSet({ keys: [es256.jwk] });
       const recording = new JoseExternalTokenVerifier(clock, spy, () => keys);
       expectOk(await recording.verify(await token(), PROVIDERS));
       expect(claimed).toHaveLength(1);
-      expect(claimed[0]?.issuer).toBe(ISSUER); // the issuer, not the slug of one organization's provider (ADR-0046 §6)
+      expect(claimed[0]).toMatchObject({ issuer: ISSUER, keySet: `${ISSUER}/jwks` }); // the issuer and the key set, not the slug of one organization's provider (ADR-0046 §6, F27)
       expect(claimed[0]?.expiresAt.getTime()).toBeGreaterThanOrEqual((nowSeconds + 60 + 5) * 1000);
     });
 

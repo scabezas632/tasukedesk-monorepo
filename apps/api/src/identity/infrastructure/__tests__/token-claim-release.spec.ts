@@ -79,7 +79,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
   it('says in the log when the claim could not be given back on the exchange too, with the same constant event and the provider only', async () => {
     const jwt = await providerToken();
     const logger = new FakeAppLogger();
-    const stuck: UsedTokenStore = { claim: (p, j, e) => used.claim(p, j, e), release: () => Promise.reject(new Error('the store cannot answer')) };
+    const stuck: UsedTokenStore = { claim: (t, e) => used.claim(t, e), release: () => Promise.reject(new Error('the store cannot answer')) };
     const stuckVerifier = new JoseExternalTokenVerifier(clock, stuck, () => keys);
     const useCase = new ExchangeAgentToken(admitting(stuckVerifier, logger), issuer, recorder, contexts);
     expectOk(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: await providerToken() })); // spends the budget
@@ -146,7 +146,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
   it('says in the log, by a constant event and the provider, when the claim could not be given back, and still reports the failure of the login (R4)', async () => {
     const jwt = await providerToken();
     const logger = new FakeAppLogger();
-    const stuck: UsedTokenStore = { claim: (p, j, e) => used.claim(p, j, e), release: () => Promise.reject(new Error('the store cannot answer')) };
+    const stuck: UsedTokenStore = { claim: (t, e) => used.claim(t, e), release: () => Promise.reject(new Error('the store cannot answer')) };
     const stuckVerifier = new JoseExternalTokenVerifier(clock, stuck, () => keys);
     const useCase = new OpenAgentSession(admitting(stuckVerifier, logger), issuer, sessions, tokens, contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
     expectOk(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: await providerToken() })); // spends the budget

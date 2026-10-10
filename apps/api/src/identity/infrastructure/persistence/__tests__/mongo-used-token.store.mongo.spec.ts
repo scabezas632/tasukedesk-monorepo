@@ -27,7 +27,7 @@ describe('MongoUsedTokenStore', () => {
   it('stores a digest of the token and when it may be forgotten, never the jti, and lets the database drop it by TTL', async () => {
     await model.deleteMany({});
     const expiresAt = new Date(Date.now() + 90_000);
-    await store.claim('https://accounts.google.com', 'a-jti-that-must-not-be-stored-as-is', expiresAt);
+    await store.claim({ keySet: 'https://www.googleapis.com/oauth2/v3/certs', issuer: 'https://accounts.google.com', jti: 'a-jti-that-must-not-be-stored-as-is' }, expiresAt);
     const rows = await model.find().lean();
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows)).not.toContain('a-jti-that-must-not-be-stored-as-is');
@@ -38,6 +38,6 @@ describe('MongoUsedTokenStore', () => {
 
   it('rethrows what is not a duplicate: a store that cannot answer must not accept the token', async () => {
     const broken = new MongoUsedTokenStore({ create: () => Promise.reject(new Error('the primary is down')) } as unknown as Model<UsedTokenDoc>);
-    await expect(broken.claim('google', 'x', new Date(Date.now() + 1000))).rejects.toThrow('the primary is down');
+    await expect(broken.claim({ keySet: 'https://x.example.com/jwks', issuer: 'https://x.example.com', jti: 'x' }, new Date(Date.now() + 1000))).rejects.toThrow('the primary is down');
   });
 });

@@ -70,6 +70,8 @@ configuración de la instalación a configuración por organización, sin decidi
   [02](../02-arquitectura.md)).
 - La clave de un token usado pasa a ser `[issuer, jti]` en toda la instalación: un token ya usado se rechaza en
   cualquier organización.
+- Aclaración (S8a): la clave incluye también el key set que verificó el token (`[jwksUri, issuer, jti]`), porque una
+  organización puede configurar cualquier emisor con claves propias y no debe poder gastar los tokens de otra.
 - La clave del límite de ingresos incluye la organización.
 
 ### 7. Verificación
