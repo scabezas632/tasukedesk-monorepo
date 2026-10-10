@@ -28,6 +28,7 @@ import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { createTestApp } from './app.js';
 import { helpDeskOf } from './help-desk.js';
 import type { TestApp, TestAppOptions } from './app.js';
+import { clearDirectory } from './directory.js';
 import { expectOk } from './result.js';
 import { TEST_TENANT_ID } from './tenant.js';
 
@@ -125,6 +126,7 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy'> = {}) {
         connection.collection(name).deleteMany({}),
       ),
     );
+    await clearDirectory(testApp); // the entries of what was just deleted (ADR-0030 §3)
     tokens.clear();
     const create = async (prefix: string, issuer: string, jwksUri: string) => {
       const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false })); // the admin is no stored agent

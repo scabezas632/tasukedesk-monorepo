@@ -7,6 +7,8 @@ import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.j
 import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.tokens.js';
+import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { AGENT_PRODUCT_ACCESS, PRODUCT_OWNER_GRANT } from '../products/products.tokens.js';
 import type { AgentRepository } from './domain/agent.repository.js';
@@ -30,13 +32,15 @@ import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.r
     {
       provide: AGENT_REPOSITORY,
       // Both collections through the tenant chokepoint (ADR-0030); the sentinel of the tenant admin set lives on the same connection.
-      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext) =>
+      // The agent and its identities in the global directory (ADR-0030 §3), written in one unit of work.
+      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory) =>
         new MongoAgentRepository(
           new TenantScopedCollection(model, tenants),
           new TenantScopedCollection(tenantAdminGuardModel(model.db), tenants),
           writer,
+          directory,
         ),
-      inject: [AGENT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+      inject: [AGENT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
     },
     // Implements the products context's `AgentProductAccessQuery` (ADR-0017: team members hold at least AGENT in the product).
     { provide: AGENT_PRODUCT_ACCESS, useFactory: (agents: AgentRepository) => new AgentProductAccess(agents), inject: [AGENT_REPOSITORY] },

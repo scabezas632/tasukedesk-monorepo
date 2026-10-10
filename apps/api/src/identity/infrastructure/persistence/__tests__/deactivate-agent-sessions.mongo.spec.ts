@@ -3,6 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -58,7 +59,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer);
+    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer, (await testDirectory(db)).directory);
     sessionRepository = new MongoAgentSessionRepository(scoped(sessionDocs), writer);
   });
   afterAll(async () => {

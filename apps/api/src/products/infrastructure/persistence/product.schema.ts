@@ -80,11 +80,8 @@ ProductSchema.index({ tenantId: 1, _id: -1 });
 // (ADR-0030 §5); the unique index, not a read before the write, is what makes two concurrent creations of one prefix impossible.
 export const PREFIX_INDEX_KEY = { tenantId: 1, prefix: 1 } as const;
 ProductSchema.index(PREFIX_INDEX_KEY, { unique: true });
-// ADR-0023: one customer token issuer belongs to one product IN THE WHOLE INSTALLATION (ADR-0030 §6: the global directory will hold it), so a
-// token of a product never opens tickets of another, of any tenant. Partial:
-// only products that configured one are indexed (the others hold `null`), and the loser of two concurrent writers fails with a duplicate key.
-export const CUSTOMER_ISSUER_INDEX_KEY = { 'customerIdentity.issuer': 1 } as const;
-ProductSchema.index(CUSTOMER_ISSUER_INDEX_KEY, { unique: true, partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });
+// ADR-0023, ADR-0030 §6: one customer token issuer belongs to one product IN THE WHOLE INSTALLATION: a question about every tenant, so the global
+// directory answers it (its `customer_issuers` collection), never an index of this collection.
 // ADR-0044: the preflight of a browser asks whether ANY active product allows an origin (it cannot name the product, nor the tenant: it comes
 // before any tenant is known, until the global directory answers it); a multikey index answers it.
 export const ALLOWED_ORIGIN_INDEX_KEY = { 'customerIdentity.allowedOrigins': 1, active: 1 } as const;

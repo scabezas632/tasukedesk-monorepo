@@ -2,6 +2,8 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { REQUEST_TENANT, TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { RequestTenant } from '../shared/infrastructure/tenancy/request-tenant.js';
+import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.tokens.js';
+import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
@@ -120,8 +122,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TEAM_MODEL, useFactory: (connection: Connection) => connection.model<TeamDoc>('Team', TeamSchema), inject: [MONGO_CONNECTION] },
     {
       provide: PRODUCT_REPOSITORY,
-      useFactory: (model: Model<ProductDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoProductRepository(new TenantScopedCollection(model, tenants), writer),
-      inject: [PRODUCT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+      // The product and its entry in the global directory (ADR-0030 §3), written in one unit of work.
+      useFactory: (model: Model<ProductDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory) => new MongoProductRepository(new TenantScopedCollection(model, tenants), writer, directory),
+      inject: [PRODUCT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
     },
     {
       provide: TEAM_REPOSITORY,

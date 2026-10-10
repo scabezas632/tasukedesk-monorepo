@@ -25,6 +25,8 @@ import { ApiKeySchema } from './infrastructure/persistence/api-key.schema.js';
 import type { ApiKeyDoc } from './infrastructure/persistence/api-key.schema.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.tokens.js';
+import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { MongoApiKeyReader } from './infrastructure/persistence/mongo-api-key.reader.js';
 import { MongoApiKeyRepository } from './infrastructure/persistence/mongo-api-key.repository.js';
@@ -34,8 +36,9 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
   { provide: API_KEY_MODEL, useFactory: (connection: Connection) => connection.model<ApiKeyDoc>('ApiKey', ApiKeySchema), inject: [MONGO_CONNECTION] },
   {
     provide: API_KEY_REPOSITORY,
-    useFactory: (model: Model<ApiKeyDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoApiKeyRepository(new TenantScopedCollection(model, tenants), writer),
-    inject: [API_KEY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    // The key and its entry in the global directory (ADR-0030 §3), written in one unit of work.
+    useFactory: (model: Model<ApiKeyDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory) => new MongoApiKeyRepository(new TenantScopedCollection(model, tenants), writer, directory),
+    inject: [API_KEY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
   },
   { provide: API_KEY_SECRETS, useFactory: () => new CryptoApiKeySecrets() },
   { provide: ApiKeyAdministrationPolicy, useFactory: () => new ApiKeyAdministrationPolicy() },
@@ -69,4 +72,4 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
 ];
 
 /** Exported for the modules whose controllers use `ApiKeyGuard`, and for the admin endpoints of a later slice. */
-export const API_KEY_EXPORTS = [CreateApiKey, RevokeApiKey, ListApiKeys, AuthenticateApiKey, API_KEY_REPOSITORY];
+export const API_KEY_EXPORTS = [CreateApiKey, RevokeApiKey, ListApiKeys, AuthenticateApiKey, API_KEY_REPOSITORY, API_KEY_SECRETS];

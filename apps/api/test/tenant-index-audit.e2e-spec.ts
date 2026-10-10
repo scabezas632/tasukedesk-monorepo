@@ -43,11 +43,6 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'agent_used_tokens', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a used jti once no token can carry it.' },
   {
     collection: 'products',
-    key: '{"customerIdentity.issuer":1}',
-    reason: 'The issuer of customer tokens is unique in the whole installation (ADR-0030 §6): a token of one tenant’s product never serves another’s.',
-  },
-  {
-    collection: 'products',
     key: '{"customerIdentity.allowedOrigins":1,"active":1}',
     reason: 'A browser preflight cannot name a product nor a tenant (ADR-0044): existsInAnyTenant answers yes/no until the S5 directory does.',
   },

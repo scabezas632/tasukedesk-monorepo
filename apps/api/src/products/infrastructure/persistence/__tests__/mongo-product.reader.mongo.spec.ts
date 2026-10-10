@@ -3,6 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -28,6 +29,7 @@ describe('MongoProductReader', () => {
   let outbox: Model<OutboxDoc>;
   let repository: MongoProductRepository;
   let reader: MongoProductReader;
+  let resetDirectory: () => Promise<void>;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -36,7 +38,9 @@ describe('MongoProductReader', () => {
     await Promise.all([products.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema);
-    repository = new MongoProductRepository(scoped(products), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    const built = await testDirectory(db);
+    resetDirectory = built.reset;
+    repository = new MongoProductRepository(scoped(products), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)), built.directory);
     reader = new MongoProductReader(scoped(products));
   });
   afterEach(() => {
@@ -46,7 +50,7 @@ describe('MongoProductReader', () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([products.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([products.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
   };
 
   productReaderContract(() => Promise.resolve({ reader, repository, reset }));

@@ -46,7 +46,7 @@ export function apiKeyReaderContract(make: () => Promise<ApiKeyReaderWorld>): vo
     counter += 1;
     const key = expectOk(
       ApiKey.issue(
-        { productId: options.productId ?? PRODUCT_A, label: options.label ?? 'Backoffice', scopes: options.scopes ?? ['tickets:read'], prefix: counter.toString(16).padStart(16, '0'), secretHash: SECRET_HASH, createdBy: ADMIN },
+        { productId: options.productId ?? PRODUCT_A, label: options.label ?? 'Backoffice', scopes: options.scopes ?? ['tickets:read'], prefix: counter.toString(16).padStart(16, '0'), secretHash: `${SECRET_HASH.slice(0, 48)}${counter.toString(16).padStart(16, '0')}`, createdBy: ADMIN }, // one hash per key, as the hash of a random secret is
         ctx,
       ),
     );
@@ -111,7 +111,7 @@ export function apiKeyReaderContract(make: () => Promise<ApiKeyReaderWorld>): vo
 
     it('never reads the hash of the secret (golden rule 10): it is nowhere in what comes back', async () => {
       await seed();
-      expect(JSON.stringify(await world.reader.page({ limit: 5 }))).not.toContain(SECRET_HASH);
+      expect(JSON.stringify(await world.reader.page({ limit: 5 }))).not.toContain(SECRET_HASH.slice(0, 48)); // no key's hash
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {

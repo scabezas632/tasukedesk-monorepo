@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeTeamTicketOwnership } from '../../../../../test/fakes/fake-products-ports.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { Rendezvous } from '../../../../../test/support/rendezvous.js';
@@ -69,7 +70,7 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     teamRepository = new MongoTeamRepository(scoped(teams), writer);
-    productRepository = new MongoProductRepository(scoped(products), writer);
+    productRepository = new MongoProductRepository(scoped(products), writer, (await testDirectory(db)).directory);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await productRepository.save(product));
     productId = product.id;

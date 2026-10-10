@@ -1,11 +1,12 @@
 import type { ActiveAgentAccess, AgentByIdentityQuery } from '../../application/ports/agent-by-identity.query.js';
+import type { DirectoryWriter } from '../../../shared/infrastructure/directory/global-directory.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKey } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ProductRole } from '../../../shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { Err, None, Some } from '../../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
 import type { AgentRepository } from '../../domain/agent.repository.js';
@@ -29,6 +30,8 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     private readonly agents: TenantScopedCollection<AgentDoc>,
     private readonly guard: TenantScopedCollection<TenantAdminGuardDoc>,
     private readonly writer: AggregateWriter,
+    /** The global directory (ADR-0030 §3): the identities each agent holds, per tenant (Q1). */
+    private readonly directory: Pick<DirectoryWriter, 'recordAgentIdentities'>,
   ) {}
 
   async lockTenantAdminSet(): Promise<void> {
@@ -64,8 +67,13 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
       memberships: s.memberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
     };
     try {
-      // The events stay on the aggregate until the (outermost) commit succeeded.
-      return await this.writer.saveAggregate(this.agents, agent, { aggregateType: 'Agent', document });
+      // The agent and its identities in the global directory in one unit of work. The events stay on the aggregate until the (outermost) commit succeeded.
+      return await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
+        const saved = await this.writer.saveAggregate(this.agents, agent, { aggregateType: 'Agent', document });
+        if (saved.isErr()) return saved;
+        await this.directory.recordAgentIdentities({ agentId: s.id, identities: document.identities });
+        return Ok(undefined);
+      });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what this one means.
       const conflict = identityConflict(error);

@@ -10,7 +10,7 @@ import { AggregateWriter } from '../../../../shared/infrastructure/persistence/a
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
-import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
@@ -20,28 +20,38 @@ import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
 import { productRepositoryContract } from './product.repository.contract.js';
-import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
+import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
+import { Err } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
 
 describe('MongoProductRepository', () => {
   let db: TestDatabase;
   let products: Model<ProductDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoProductRepository;
+  let unitOfWork: MongoTransactionRunner;
+  let directory: DirectoryModels;
+  let resetDirectory: () => Promise<void>;
 
   beforeAll(async () => {
     db = await openTestDatabase();
+    const built = await testDirectory(db);
+    [directory, resetDirectory] = [built.models, built.reset];
+    unitOfWork = new MongoTransactionRunner(db.connection);
     products = db.connection.model<ProductDoc>('Product', ProductSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([products.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoProductRepository(scoped(products), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoProductRepository(scoped(products), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)), built.directory);
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([products.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([products.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
   };
 
   productRepositoryContract(() => Promise.resolve({ repository, reset }));
@@ -69,10 +79,53 @@ describe('MongoProductRepository', () => {
     expect(raw?.['customerIdentity']).toBeNull();
   });
 
-  it('has exactly two unique indexes besides _id: the prefix per tenant and, partial and in the whole installation, the customer token issuer (ADR-0023, ADR-0030)', async () => {
+  it('has exactly one unique index besides _id, the prefix per tenant: the customer issuer is unique in the global directory instead (ADR-0030 §3, §6)', async () => {
     const unique = (await products.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, prefix: 1 }, { 'customerIdentity.issuer': 1 }]);
-    expect(unique.find((i) => 'customerIdentity.issuer' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });
+    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, prefix: 1 }]);
+  });
+
+  describe('its entry in the global directory (ADR-0030 §3)', () => {
+    const configured = (product: Product, issuer: string, allowedOrigins: string[] = []): Product => {
+      expectOk(product.configureCustomerIdentity({ issuer, jwksUri: 'https://auth.acme.example.com/jwks.json', allowedOrigins }, system()));
+      return product;
+    };
+    const entryOf = async (productId: string) => {
+      const doc = await directory.products.findById(productId).lean();
+      return doc === null ? null : { tenantId: fromBinary(doc.tenantId), active: doc.active, allowedOrigins: doc.allowedOrigins };
+    };
+
+    it('is written with the product: its tenant, whether it is active and the origins of its widget', async () => {
+      await reset();
+      const product = aProduct('IBU');
+      expectOk(await repository.save(product));
+      expect(await entryOf(product.id)).toEqual({ tenantId: TEST_TENANT_ID, active: true, allowedOrigins: [] });
+      const reloaded = configured((await repository.findById(product.id)).unwrap(), 'https://auth.acme.example.com', ['https://app.acme.example.com']);
+      expectOk(await repository.save(reloaded));
+      expect(await entryOf(product.id)).toEqual({ tenantId: TEST_TENANT_ID, active: true, allowedOrigins: ['https://app.acme.example.com'] });
+      expect((await directory.customerIssuers.find().lean()).map((doc) => [doc._id, fromBinary(doc.productId)])).toEqual([['https://auth.acme.example.com', product.id]]);
+    });
+
+    it('is not written when the unit of work of the product rolls back: no orphan entry', async () => {
+      await reset();
+      const product = configured(aProduct('IBU'), 'https://auth.acme.example.com');
+      await unitOfWork.run(async (): Promise<Result<void, string>> => {
+        expectOk(await repository.save(product));
+        return Err('rolled back');
+      });
+      expect([await products.countDocuments(), await directory.products.countDocuments(), await directory.customerIssuers.countDocuments()]).toEqual([0, 0, 0]);
+    });
+
+    it('refuses an issuer that a product of ANOTHER tenant holds, storing nothing of the rival (ADR-0030 §6)', async () => {
+      await reset();
+      expectOk(await repository.save(configured(aProduct('IBU'), 'https://auth.acme.example.com')));
+      const rival = await inTenant(OTHER_TENANT_ID, async () => {
+        const product = configured(aProduct('IBU'), 'https://auth.acme.example.com'); // the same prefix is fine in another tenant (ADR-0030 §5)
+        expectErr(await repository.save(product), CustomerIssuerTakenError);
+        return product;
+      });
+      expect(await products.countDocuments({ _id: toBinary(rival.id) })).toBe(0);
+      expect([await entryOf(rival.id), await outbox.countDocuments({ aggregateId: toBinary(rival.id) })]).toEqual([null, 0]);
+    });
   });
 
   // Two admins that both found the issuer free and both take it: only the unique index can stop that.

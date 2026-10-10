@@ -3,6 +3,7 @@ import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -84,7 +85,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
-    repository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)), (await testDirectory(db)).directory);
   });
   afterAll(async () => {
     await db.close();

@@ -3,6 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { identityEventSchemas } from '@tasuke/contracts';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
+import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
+import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { Err } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -18,22 +23,28 @@ import { AgentSchema, tenantAdminGuardModel } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { agentRepositoryContract } from './agent.repository.contract.js';
-import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 describe('MongoAgentRepository', () => {
   let db: TestDatabase;
   let agents: Model<AgentDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoAgentRepository;
+  let unitOfWork: MongoTransactionRunner;
+  let directory: DirectoryModels;
+  let resetDirectory: () => Promise<void>;
 
   beforeAll(async () => {
     db = await openTestDatabase();
+    const built = await testDirectory(db);
+    [directory, resetDirectory] = [built.models, built.reset];
+    unitOfWork = new MongoTransactionRunner(db.connection);
     agents = db.connection.model<AgentDoc>('Agent', AgentSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([agents.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)), built.directory);
   });
   afterAll(async () => {
     await db.close();
@@ -44,10 +55,56 @@ describe('MongoAgentRepository', () => {
       repository,
       query: repository,
       reset: async () => {
-        await Promise.all([agents.deleteMany({}), outbox.deleteMany({})]);
+        await Promise.all([agents.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
       },
     }),
   );
+
+  describe('its identities in the global directory (ADR-0030 §3; Q1: unique per tenant)', () => {
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    const entries = async () =>
+      (await directory.agentIdentities.find().lean()).map((doc) => ({ tenantId: fromBinary(doc.tenantId), agentId: fromBinary(doc.agentId), provider: doc.provider, subject: doc.subject })).sort((a, b) => a.tenantId.localeCompare(b.tenantId));
+    const linked = (subject: string): Agent => {
+      const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx()));
+      expectOk(agent.linkIdentity({ provider: 'google', subject }, ctx()));
+      return agent;
+    };
+
+    it('records the identities of the agent with it, in its tenant: the same account in another tenant is another entry', async () => {
+      await Promise.all([agents.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
+      const ada = linked('subject-1');
+      expectOk(await repository.save(ada));
+      const other = await inTenant(OTHER_TENANT_ID, async () => {
+        const agent = linked('subject-1');
+        expectOk(await repository.save(agent));
+        return agent;
+      });
+      expect(await entries()).toEqual([
+        { tenantId: TEST_TENANT_ID, agentId: ada.id, provider: 'google', subject: 'subject-1' },
+        { tenantId: OTHER_TENANT_ID, agentId: other.id, provider: 'google', subject: 'subject-1' },
+      ].sort((a, b) => a.tenantId.localeCompare(b.tenantId)));
+    });
+
+    it('forgets an identity the agent no longer holds', async () => {
+      await Promise.all([agents.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
+      expectOk(await repository.save(linked('subject-2')));
+      const [stored] = await agents.find().lean();
+      const agent = (await repository.findById(fromBinary(stored?._id as never))).unwrap();
+      expectOk(agent.unlinkIdentity({ provider: 'google', subject: 'subject-2' }, ctx()));
+      expectOk(await repository.save(agent));
+      expect(await entries()).toEqual([]);
+    });
+
+    it('records nothing when the unit of work of the agent rolls back: no orphan entry', async () => {
+      await Promise.all([agents.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
+      await unitOfWork.run(async (): Promise<Result<void, string>> => {
+        expectOk(await repository.save(linked('subject-3')));
+        return Err('rolled back');
+      });
+      expect([await agents.countDocuments(), await entries()]).toEqual([0, []]);
+    });
+  });
 
   it('writes the events with the aggregate, validated against the identity contracts, and no personal data', async () => {
     const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));

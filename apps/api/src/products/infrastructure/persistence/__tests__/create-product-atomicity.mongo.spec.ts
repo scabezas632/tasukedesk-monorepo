@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeProductOwnerGrant } from '../../../../../test/fakes/fake-products-ports.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
+import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
@@ -48,6 +50,7 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
   let outbox: Model<OutboxDoc>;
   let workflowRepository: MongoWorkflowRepository;
   let create: (workflowsPort: WorkflowRepository) => CreateProduct;
+  let directory: DirectoryModels;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -64,21 +67,24 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
     workflowRepository = new MongoWorkflowRepository(scoped(workflows), writer);
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const teamRepository = new MongoTeamRepository(scoped(teams), writer);
+    const built = await testDirectory(db);
+    directory = built.models;
     create = (workflowsPort) =>
-      new CreateProduct(new MongoProductRepository(scoped(products), writer), new MongoStatusCatalogRepository(scoped(catalogs), writer), workflowsPort, teamRepository, owners, new ProductCreationPolicy(), unitOfWork, contexts);
+      new CreateProduct(new MongoProductRepository(scoped(products), writer, built.directory), new MongoStatusCatalogRepository(scoped(catalogs), writer), workflowsPort, teamRepository, owners, new ProductCreationPolicy(), unitOfWork, contexts);
   });
   afterAll(async () => {
     await db.close();
   });
   beforeEach(async () => {
     owners = new FakeProductOwnerGrant();
-    await Promise.all([products.deleteMany({}), catalogs.deleteMany({}), workflows.deleteMany({}), teams.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([products.deleteMany({}), catalogs.deleteMany({}), workflows.deleteMany({}), teams.deleteMany({}), outbox.deleteMany({}), directory.products.deleteMany({})]);
   });
-  const counts = async () => [await products.countDocuments(), await catalogs.countDocuments(), await workflows.countDocuments(), await teams.countDocuments(), await outbox.countDocuments()];
+  /** The stored documents, the product's entry in the global directory last (ADR-0030 §3: written in the same transaction). */
+  const counts = async () => [await products.countDocuments(), await catalogs.countDocuments(), await workflows.countDocuments(), await teams.countDocuments(), await outbox.countDocuments(), await directory.products.countDocuments()];
 
   it('commits the product, its catalog, its workflow, its help desk with the creator and their five events together', async () => {
     expectOk(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
-    expect(await counts()).toEqual([1, 1, 1, 1, 5]);
+    expect(await counts()).toEqual([1, 1, 1, 1, 5, 1]);
     expect((await outbox.find().lean()).map((r) => r.type).sort()).toEqual([
       'products.product-created',
       'products.status-catalog-seeded',
@@ -91,7 +97,7 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
   it('leaves nothing behind when the creator cannot become the owner of the product', async () => {
     owners.unavailable = true;
     expectErr(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }), ProductOwnerUnavailableError);
-    expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+    expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   /** The real repository, except for its `save`: the last write of the transaction. */
@@ -101,17 +107,17 @@ describe('CreateProduct seeds statuses, workflow and help desk in the transactio
     save,
   });
 
-  it('leaves nothing behind when the last write refuses: no product, no catalog, no workflow, no team, no event', async () => {
+  it('leaves nothing behind when the last write refuses: no product, no catalog, no workflow, no team, no event, no directory entry', async () => {
     const refusing = withSave(() => Promise.resolve(Err(new ConcurrencyError('Workflow', 'x'))));
     expectErr(await create(refusing).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }), ConcurrencyError);
-    expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+    expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('leaves nothing behind when the last write throws, and the prefix can be used afterwards', async () => {
     const broken = withSave(() => Promise.reject(new Error('mongo went away')));
     await expect(create(broken).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).rejects.toThrow('mongo went away');
-    expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+    expect(await counts()).toEqual([0, 0, 0, 0, 0, 0]);
     expectOk(await create(workflowRepository).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' }));
-    expect(await counts()).toEqual([1, 1, 1, 1, 5]);
+    expect(await counts()).toEqual([1, 1, 1, 1, 5, 1]);
   });
 });

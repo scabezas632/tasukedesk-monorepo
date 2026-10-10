@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { identityEventSchemas } from '@tasuke/contracts';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -27,6 +28,7 @@ describe('MongoApiKeyReader', () => {
   let keys: Model<ApiKeyDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoApiKeyRepository;
+  let resetDirectory: () => Promise<void>;
   let reader: MongoApiKeyReader;
 
   beforeAll(async () => {
@@ -36,7 +38,9 @@ describe('MongoApiKeyReader', () => {
     await Promise.all([keys.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
-    repository = new MongoApiKeyRepository(scoped(keys), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    const built = await testDirectory(db);
+    resetDirectory = built.reset;
+    repository = new MongoApiKeyRepository(scoped(keys), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)), built.directory);
     reader = new MongoApiKeyReader(scoped(keys));
   });
   afterEach(() => {
@@ -46,7 +50,7 @@ describe('MongoApiKeyReader', () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([keys.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([keys.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
   };
 
   apiKeyReaderContract(() => Promise.resolve({ reader, repository, reset }));

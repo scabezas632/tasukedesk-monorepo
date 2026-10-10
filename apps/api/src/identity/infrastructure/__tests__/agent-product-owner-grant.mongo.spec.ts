@@ -3,6 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { testDirectory } from '../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -71,11 +72,12 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
     for (const [type, schema] of Object.entries(all)) schemas.register(type, schema);
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer);
+    const { directory } = await testDirectory(db);
+    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer, directory);
     teamRepository = new MongoTeamRepository(scoped(teams), writer);
     create = (teamsPort, agentsPort = agentRepository) =>
       new CreateProduct(
-        new MongoProductRepository(scoped(products), writer),
+        new MongoProductRepository(scoped(products), writer, directory),
         new MongoStatusCatalogRepository(scoped(catalogs), writer),
         new MongoWorkflowRepository(scoped(workflows), writer),
         teamsPort,

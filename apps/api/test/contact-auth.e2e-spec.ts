@@ -24,6 +24,7 @@ import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persi
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -122,6 +123,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
   });
   beforeEach(async () => {
     await Promise.all(['products', 'contacts', 'companies', 'agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await clearDirectory(testApp); // the entries of what was just deleted (ADR-0030 §3)
     const create = async (prefix: string): Promise<string> => expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false })).productId;
     [productA, productB, productUnconfigured, productDown] = [await create('AAA'), await create('BBB'), await create('CCC'), await create('DDD')];
     for (const [productId, issuer, jwksUri] of [[productA, ISSUER_A, JWKS_A], [productB, ISSUER_B, JWKS_B], [productDown, 'https://auth.down.example.net', JWKS_DOWN]] as const) {
