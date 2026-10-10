@@ -4,7 +4,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 export class InvalidTenantDataError extends DomainError {
   readonly code = 'INVALID_TENANT_DATA';
-  constructor(readonly field: 'id' | 'slug' | 'name') {
+  constructor(readonly field: 'id' | 'slug' | 'name' | 'database') {
     super(`Invalid tenant data: ${field}`);
   }
 }

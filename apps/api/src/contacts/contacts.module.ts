@@ -1,7 +1,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { contactsEventSchemas } from '@tasuke/contracts';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -9,7 +9,8 @@ import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
@@ -83,8 +84,8 @@ class ContactsEventRegistration implements OnModuleInit {
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule],
   providers: [
-    { provide: COMPANY_MODEL, useFactory: (connection: Connection) => connection.model<CompanyDoc>('Company', CompanySchema), inject: [MONGO_CONNECTION] },
-    { provide: CONTACT_MODEL, useFactory: (connection: Connection) => connection.model<ContactDoc>('Contact', ContactSchema), inject: [MONGO_CONNECTION] },
+    { provide: COMPANY_MODEL, useFactory: (models: TenantModels) => models.model<CompanyDoc>('Company', CompanySchema), inject: [TENANT_MODELS] },
+    { provide: CONTACT_MODEL, useFactory: (models: TenantModels) => models.model<ContactDoc>('Contact', ContactSchema), inject: [TENANT_MODELS] },
     {
       provide: COMPANY_REPOSITORY,
       useFactory: (model: Model<CompanyDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCompanyRepository(new TenantScopedCollection(model, tenants), writer),

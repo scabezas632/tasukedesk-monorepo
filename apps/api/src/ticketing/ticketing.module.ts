@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
@@ -14,7 +14,8 @@ import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
@@ -82,13 +83,13 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
   controllers: [TicketsController, MyTicketsController],
   providers: [
-    { provide: MESSAGE_MODEL, useFactory: (connection: Connection) => connection.model<MessageDoc>('Message', MessageSchema), inject: [MONGO_CONNECTION] },
+    { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
     {
       provide: MESSAGE_REPOSITORY,
       useFactory: (model: Model<MessageDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoMessageRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [MESSAGE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
-    { provide: TICKET_COUNTER_MODEL, useFactory: (connection: Connection) => connection.model<TicketCounterDoc>('TicketCounter', TicketCounterSchema), inject: [MONGO_CONNECTION] },
+    { provide: TICKET_COUNTER_MODEL, useFactory: (models: TenantModels) => models.model<TicketCounterDoc>('TicketCounter', TicketCounterSchema), inject: [TENANT_MODELS] },
     {
       provide: TICKET_NUMBER_SEQUENCE,
       useFactory: (model: Model<TicketCounterDoc>, tenants: TenantContext) => new MongoTicketNumberSequence(new TenantScopedCollection(model, tenants)),

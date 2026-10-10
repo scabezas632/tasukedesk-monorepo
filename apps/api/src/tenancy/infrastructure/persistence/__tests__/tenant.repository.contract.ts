@@ -30,6 +30,14 @@ export function tenantRepositoryContract(make: () => Promise<TenantRepositoryWor
       expect((await world.repository.findBySlug('acme')).unwrap().toSnapshot()).toEqual(expected);
     });
 
+    it('persists and reloads the database of its own a tenant lives in (ADR-0030 §2)', async () => {
+      const tenant = expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'globex', name: 'Globex', database: 'tenant_globex' }, ReservedTenantSlugs.of([])));
+      expectOk(await world.repository.save(tenant));
+      expect((await world.repository.findById(OTHER_TENANT_ID)).unwrap().location).toEqual({ kind: 'DATABASE', database: 'tenant_globex' });
+      expectOk(await world.repository.save(aTenant()));
+      expect((await world.repository.findById(TEST_TENANT_ID)).unwrap().location).toEqual({ kind: 'SHARED' });
+    });
+
     it('answers None for an unknown id or slug', async () => {
       expectOk(await world.repository.save(aTenant()));
       expect((await world.repository.findById(OTHER_TENANT_ID)).isNone()).toBe(true);

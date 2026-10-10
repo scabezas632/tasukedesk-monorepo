@@ -24,6 +24,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['InProcessEventDispatcher'],
     reason: 'The relay: claims outbox rows across tenants by design and runs each handler inside the tenant of its row.',
   },
+  {
+    file: 'shared/infrastructure/persistence/tenant-models.ts',
+    classes: ['TenantModels'],
+    reason: 'The registry of the models of each tenant location (ADR-0030 §2): registers them per database and hands each use the one of the tenant in context.',
+  },
   { file: 'shared/infrastructure/persistence/mongo-inbox.ts', classes: ['MongoInbox'], reason: 'Deduplicates (consumer, event id), unique across tenants; used by the dispatcher only.' },
   ...['mongo.module.ts', 'mongo.setup.ts', 'mongo-connection.lifecycle.ts', 'mongo-readiness-probe.ts', 'mongo-transaction-runner.ts'].map((name) => ({
     file: `shared/infrastructure/persistence/${name}`,
@@ -96,6 +101,13 @@ function flowsIntoAllowedClass(start: ts.Node): boolean {
     if (ts.isNewExpression(parent) && (parent.arguments ?? []).some((arg) => arg === node)) return allowedClasses.has(parent.expression.getText());
     return false;
   }
+}
+
+/** Is the value of `node` read for one of its members right away (through parentheses): `(await x).find`, `x().collection`? */
+function isQueriedOnTheSpot(node: ts.Node): boolean {
+  let outer: ts.Node = node;
+  while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent;
+  return (ts.isPropertyAccessExpression(outer.parent) || ts.isElementAccessExpression(outer.parent)) && outer.parent.expression === outer;
 }
 
 /** An identifier that names something (a declaration, a type, an import, a property key) rather than reading a value. */
@@ -185,6 +197,10 @@ function rawAccessesIn(program: ts.Program, files: readonly string[]): string[] 
         report(node, `opens a raw handle with .${node.name.text}`);
       }
       // A raw value read anywhere (a factory parameter, a local, a field): it may only be wrapped in the chokepoint, handed to an exception, or registered.
+      // A call or an await that answers a raw handle and is queried on the spot (`(await models.modelAt(location, 'Thing')).find({})`, a registration chained into a query).
+      if ((ts.isCallExpression(node) || ts.isAwaitExpression(node)) && isRawType(checker.getTypeAtLocation(node)) && isQueriedOnTheSpot(node)) {
+        report(node, 'uses a raw handle outside the chokepoint');
+      }
       if ((ts.isIdentifier(node) && !isNameOnly(node)) || (ts.isPropertyAccessExpression(node) && !RAW_PROPERTIES.has(node.name.text))) {
         const symbol = symbolOf(checker, node);
         const raw = (symbol !== undefined && rawParameters.has(symbol)) || isRawType(checker.getTypeAtLocation(node));
@@ -227,6 +243,8 @@ declare function sentinelModel(connection: Connection): Model<ThingDoc>;
 declare class TenantScopedCollection<T> { constructor(model: Model<T>, tenants: unknown); }
 declare class MongoThingRepository { constructor(...args: unknown[]); }
 declare class ThingReader { constructor(...args: unknown[]); }
+declare class TenantModels { model<T>(name: string, schema: Schema<T>): Model<T>; modelAt<T>(location: unknown, name: string): Promise<Model<T>>; }
+declare const tenantModels: TenantModels;
 const MONGO = Symbol('Mongo');
 const THING_MODEL = Symbol('ThingModel');
 const connectionProvider = { provide: MONGO, useFactory: (): Connection => createConnection() };
@@ -258,11 +276,17 @@ const CAUGHT: ReadonlyArray<[string, string]> = [
   ['a repository that keeps the model through a project-level type ALIAS', `type ThingModel = Model<ThingDoc>; export class ThingStore { constructor(private readonly things: ThingModel) {} }`],
   ['a reader that keeps the connection through a project-level type ALIAS', `type Handle = Connection; export class ThingStore { private readonly handle!: Handle; }`],
   ['a reader that keeps the model through a generic project-level type ALIAS', `type Raw<T> = Model<T>; export class ThingStore { constructor(private readonly things: Raw<ThingDoc>) {} }`],
+  // The models of the tenant locations (ADR-0030 §2): the registry hands raw models too.
+  ['a reader that queries the model of a location straight from the registry', `export const all = async () => (await tenantModels.modelAt<ThingDoc>({ kind: 'SHARED' }, 'Thing')).find({});`],
+  ['a reader that keeps the model of a location the registry handed it', `export const all = async () => { const things = await tenantModels.modelAt<ThingDoc>({ kind: 'SHARED' }, 'Thing'); return things.find({}); };`],
+  ['a module factory that queries a model it registers on the registry', `export const p = { useFactory: (models: TenantModels) => models.model<ThingDoc>('Thing', ThingSchema).find({}), inject: [] };`],
 ];
 
 const ACCEPTED = `export const providers = [
   { provide: 'repository', useFactory: (model: Model<ThingDoc>) => new MongoThingRepository(new TenantScopedCollection(model, tenants), new TenantScopedCollection(sentinelModel(model.db), tenants)), inject: [THING_MODEL] },
   { provide: 'reader', useFactory: (model) => new ThingReader(new TenantScopedCollection(model, tenants)), inject: [THING_MODEL] },
+  { provide: 'located', useFactory: (models: TenantModels) => models.model<ThingDoc>('Thing', ThingSchema), inject: [] },
+  { provide: 'located reader', useFactory: (models: TenantModels) => new ThingReader(new TenantScopedCollection(models.model<ThingDoc>('Thing', ThingSchema), tenants)), inject: [] },
 ];`;
 
 const fixturePath = (index: number): string => `${SRC}__chokepoint_fixtures__/fixture-${index}.ts`;
@@ -304,7 +328,7 @@ describe('architecture: repositories and readers reach MongoDB only through the 
     expect(lines.filter((line) => line < ownCodeFrom)).toEqual([]);
   });
 
-  it('accepts what the modules do today: register a model, wrap it in the chokepoint (typed or not), register a helper model on its connection', () => {
+  it('accepts what the modules do today: register a model (on a connection or on the registry of tenant locations), wrap it in the chokepoint (typed or not), register a helper model on its connection', () => {
     expect(rawAccessesIn(fixtureProgram, [fixturePath(CAUGHT.length)])).toEqual([]);
   });
 });

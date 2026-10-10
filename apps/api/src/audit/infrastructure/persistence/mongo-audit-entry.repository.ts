@@ -2,6 +2,7 @@ import type { Model } from 'mongoose';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { isPermanentWriteError } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import { safeErrorCode } from '../../../shared/infrastructure/safe-error-code.js';
+import { readyFor } from '../../../shared/infrastructure/persistence/tenant-models.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -47,6 +48,7 @@ export class MongoAuditEntryRepository implements AuditEntryAppender, AuditEntry
   }
 
   private async upsert(entry: AuditEntry): Promise<void> {
+    await readyFor(this.entries); // the location of the tenant in context (ADR-0030 §2)
     // Keyed by the event id: a replay of an event already stored changes nothing (belt and braces next to the inbox).
     await this.entries.updateOne(
       { _id: toBinary(entry.eventId) },
@@ -69,11 +71,13 @@ export class MongoAuditEntryRepository implements AuditEntryAppender, AuditEntry
   }
 
   async findByEventId(eventId: string): Promise<Option<AuditEntry>> {
+    await readyFor(this.entries);
     const doc = await this.entries.findById(toBinary(eventId)).lean<AuditEntryDoc>().exec();
     return doc === null ? None : Some(toDomain(doc)); // null becomes Option here and nowhere else
   }
 
   async listByAggregate(aggregateType: string, aggregateId: string): Promise<AuditEntry[]> {
+    await readyFor(this.entries);
     const docs = await this.entries
       .find({ aggregateType, aggregateId: toBinary(aggregateId) })
       .sort({ occurredAt: 1, _id: 1 })
@@ -83,6 +87,7 @@ export class MongoAuditEntryRepository implements AuditEntryAppender, AuditEntry
   }
 
   async listByActor(actorType: string, actorId: string): Promise<AuditEntry[]> {
+    await readyFor(this.entries);
     const docs = await this.entries
       .find({ 'actor.type': actorType, 'actor.id': actorId })
       .sort({ occurredAt: 1, _id: 1 })

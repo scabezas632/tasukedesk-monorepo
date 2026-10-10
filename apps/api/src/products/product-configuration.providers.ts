@@ -2,11 +2,12 @@ import type { Provider } from '@nestjs/common';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddStatus } from './application/add-status.js';
@@ -53,9 +54,9 @@ const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY
 
 /** What the products module provides for the product's configuration (ADR-0020: statuses, workflow, topics; ADR-0023: the customer identity), kept out of the module to keep it readable. */
 export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
-  { provide: STATUS_CATALOG_MODEL, useFactory: (connection: Connection) => connection.model<StatusCatalogDoc>('StatusCatalog', StatusCatalogSchema), inject: [MONGO_CONNECTION] },
-  { provide: WORKFLOW_MODEL, useFactory: (connection: Connection) => connection.model<WorkflowDoc>('Workflow', WorkflowSchema), inject: [MONGO_CONNECTION] },
-  { provide: TOPIC_TREE_MODEL, useFactory: (connection: Connection) => connection.model<TopicTreeDoc>('TopicTree', TopicTreeSchema), inject: [MONGO_CONNECTION] },
+  { provide: STATUS_CATALOG_MODEL, useFactory: (models: TenantModels) => models.model<StatusCatalogDoc>('StatusCatalog', StatusCatalogSchema), inject: [TENANT_MODELS] },
+  { provide: WORKFLOW_MODEL, useFactory: (models: TenantModels) => models.model<WorkflowDoc>('Workflow', WorkflowSchema), inject: [TENANT_MODELS] },
+  { provide: TOPIC_TREE_MODEL, useFactory: (models: TenantModels) => models.model<TopicTreeDoc>('TopicTree', TopicTreeSchema), inject: [TENANT_MODELS] },
   {
     provide: STATUS_CATALOG_REPOSITORY,
     useFactory: (model: Model<StatusCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoStatusCatalogRepository(new TenantScopedCollection(model, tenants), writer),

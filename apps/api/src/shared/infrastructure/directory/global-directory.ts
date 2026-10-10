@@ -1,5 +1,6 @@
 import type { Option } from '../../kernel/result.js';
 import type { TenantId } from '../../kernel/tenant-id.js';
+import type { TenantLocationDirectory } from '../persistence/tenant-models.js';
 
 /** What the directory keeps of a product: its tenant (the context's), whether it takes customers, the widget's origins (ADR-0044) and its customer issuer. */
 export interface DirectoryProductEntry {
@@ -65,4 +66,5 @@ export interface DirectoryWriter {
   recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording>;
 }
 
-export interface GlobalDirectory extends TenantDirectoryReader, OriginDirectory, DirectoryWriter {}
+/** `TenantLocationDirectory`: where each tenant's data lives (ADR-0030 §2), kept in its document of the `tenants` collection; `TenantModels` asks it. */
+export interface GlobalDirectory extends TenantDirectoryReader, OriginDirectory, DirectoryWriter, TenantLocationDirectory {}

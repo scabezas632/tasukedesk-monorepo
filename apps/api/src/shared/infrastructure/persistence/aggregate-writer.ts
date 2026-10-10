@@ -9,6 +9,7 @@ import type { Result } from '../../kernel/result.js';
 import { isDuplicateKeyOn } from './mongo-errors.js';
 import type { OutboxMapper } from './outbox.mapper.js';
 import type { OutboxDoc } from './outbox.schema.js';
+import { readyFor } from './tenant-models.js';
 import { TenantIsolationError, TenantScopedCollection } from './tenant-scoped-collection.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 import type { TenantId } from '../../kernel/tenant-id.js';
@@ -105,6 +106,7 @@ export class AggregateWriter implements EventRecorder {
     if (this.tenants !== undefined) assertEventsOf(this.tenants.current(), events);
     const outboxDocs = events.map((event) => this.mapper.toDocument(event, { aggregateVersion: 0 }));
     await this.tx.run(async (): Promise<Result<void, never>> => {
+      await readyFor(this.outbox); // the outbox of the location of the tenant in context (ADR-0030 §2)
       await this.outbox.insertMany(outboxDocs, { ordered: true });
       return Ok(undefined);
     });
@@ -157,7 +159,10 @@ export class AggregateWriter implements EventRecorder {
         const matched = await writes.update({ _id, version: spec.expectedVersion }, { $set: { ...fields, version: aggregateVersion } });
         if (matched === 0) return stale(); // nothing written yet (another tenant's document never matches)
       }
-      if (outboxDocs.length > 0) await this.outbox.insertMany(outboxDocs, { ordered: true });
+      if (outboxDocs.length > 0) {
+        await readyFor(this.outbox); // the outbox of the aggregate's location (ADR-0030 §2): the same unit of work cannot reach another
+        await this.outbox.insertMany(outboxDocs, { ordered: true });
+      }
       return Ok(undefined);
     });
   }

@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.tokens.js';
@@ -15,8 +16,8 @@ import type { AgentRepository } from './domain/agent.repository.js';
 import { AGENT_MODEL, AGENT_REPOSITORY } from './identity.tokens.js';
 import { AgentProductAccess } from './infrastructure/agent-product-access.query.js';
 import { AgentProductOwnerGrant } from './infrastructure/agent-product-owner-grant.js';
-import { AgentSchema, tenantAdminGuardModel } from './infrastructure/persistence/agent.schema.js';
-import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
+import { AgentSchema, TenantAdminGuardSchema } from './infrastructure/persistence/agent.schema.js';
+import type { AgentDoc, TenantAdminGuardDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.repository.js';
 
 /**
@@ -28,19 +29,19 @@ import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.r
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
-    { provide: AGENT_MODEL, useFactory: (connection: Connection) => connection.model<AgentDoc>('Agent', AgentSchema), inject: [MONGO_CONNECTION] },
+    { provide: AGENT_MODEL, useFactory: (models: TenantModels) => models.model<AgentDoc>('Agent', AgentSchema), inject: [TENANT_MODELS] },
     {
       provide: AGENT_REPOSITORY,
-      // Both collections through the tenant chokepoint (ADR-0030); the sentinel of the tenant admin set lives on the same connection.
+      // Both collections through the tenant chokepoint (ADR-0030); the sentinel of the tenant admin set lives in the same location (ADR-0030 §2).
       // The agent and its identities in the global directory (ADR-0030 §3), written in one unit of work.
-      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory) =>
+      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory, models: TenantModels) =>
         new MongoAgentRepository(
           new TenantScopedCollection(model, tenants),
-          new TenantScopedCollection(tenantAdminGuardModel(model.db), tenants),
+          new TenantScopedCollection(models.model<TenantAdminGuardDoc>('TenantAdminGuard', TenantAdminGuardSchema), tenants),
           writer,
           directory,
         ),
-      inject: [AGENT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
+      inject: [AGENT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY, TENANT_MODELS],
     },
     // Implements the products context's `AgentProductAccessQuery` (ADR-0017: team members hold at least AGENT in the product).
     { provide: AGENT_PRODUCT_ACCESS, useFactory: (agents: AgentRepository) => new AgentProductAccess(agents), inject: [AGENT_REPOSITORY] },

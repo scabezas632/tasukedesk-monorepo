@@ -1,11 +1,12 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { AuditProjectionHandler } from './application/audit-projection.handler.js';
 import type { AuditEntryAppender } from './application/ports/audit-entry-appender.js';
 import { AUDIT_ENTRY_APPENDER, AUDIT_ENTRY_MODEL, AUDIT_ENTRY_REPOSITORY } from './audit.tokens.js';
@@ -32,8 +33,8 @@ class AuditProjectionRegistration implements OnModuleInit {
   providers: [
     {
       provide: AUDIT_ENTRY_MODEL,
-      useFactory: (connection: Connection) => connection.model<AuditEntryDoc>('AuditEntry', AuditEntrySchema),
-      inject: [MONGO_CONNECTION],
+      useFactory: (models: TenantModels) => models.model<AuditEntryDoc>('AuditEntry', AuditEntrySchema),
+      inject: [TENANT_MODELS],
     },
     {
       provide: AUDIT_ENTRY_REPOSITORY,

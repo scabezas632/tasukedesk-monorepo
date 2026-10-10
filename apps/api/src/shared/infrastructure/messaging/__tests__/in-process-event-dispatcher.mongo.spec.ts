@@ -19,9 +19,10 @@ import { OutboxMapper } from '../../persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../persistence/outbox.schema.js';
 import { toBinary } from '../../persistence/uuid-binary.js';
+import { TenantLocationError } from '../../persistence/tenant-models.js';
 import { EventHandlerRegistry, RegistrySealedError } from '../event-handler-registry.js';
 import { InProcessEventDispatcher } from '../in-process-event-dispatcher.js';
-import type { DispatcherConfig } from '../in-process-event-dispatcher.js';
+import type { DispatcherConfig, OutboxLocations } from '../in-process-event-dispatcher.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../application/event-envelope.js';
@@ -112,6 +113,79 @@ describe('InProcessEventDispatcher', () => {
 
     expect(seen).toEqual([[first, TEST_TENANT_ID], [second, OTHER_TENANT_ID]]);
     expect(() => tenants.current()).toThrow(); // the dispatcher itself runs in no tenant
+  });
+
+  describe('tenant locations (ADR-0030 §2): one outbox per location, each row delivered from its tenant\'s', () => {
+    let own: Model<OutboxDoc>;
+    beforeAll(async () => {
+      own = db.connection.useDb(`${db.dbName}_own`, { useCache: true }).model<OutboxDoc>('Outbox', OutboxSchema);
+      await own.init();
+    });
+    afterAll(async () => {
+      await own.db.dropDatabase();
+    });
+    beforeEach(async () => {
+      await own.deleteMany({});
+    });
+
+    /** TEST_TENANT_ID lives in the shared outbox, OTHER_TENANT_ID in a database of its own. */
+    const locations: OutboxLocations = {
+      all: () => Promise.resolve([{ location: 'SHARED', outbox }, { location: 'DATABASE:own', outbox: own }]),
+      locationOf: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID ? 'DATABASE:own' : 'SHARED'),
+    };
+    const locatedDispatcher = (overrides: Partial<DispatcherConfig> = {}) =>
+      new InProcessEventDispatcher(locations, mapper, registry, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, { ...config, ...overrides }, { workerId: 'worker-1', jitter: () => 0 });
+    async function commitIn(target: Model<OutboxDoc>, tenantId: TenantId, n = 1): Promise<string> {
+      const event = eventOf('sample.created', { type: 'Sample', id: ids.next(), productId: null }, { n }, contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'test' } }));
+      await target.create([mapper.toDocument(event, { aggregateVersion: 1 })]);
+      return event.id;
+    }
+
+    it('claims the rows of every location, each inside its tenant, and marks each published where it is', async () => {
+      const seen: Array<[string, TenantId]> = [];
+      registry.register({ consumer: 'tenant-reader', eventTypes: '*', handle: (event: EventEnvelope) => Promise.resolve(void seen.push([event.id, tenants.current()])) });
+      const shared = await commitIn(outbox, TEST_TENANT_ID);
+      const mine = await commitIn(own, OTHER_TENANT_ID);
+
+      expect(await locatedDispatcher().drain()).toBe(2);
+
+      expect(seen).toEqual([[shared, TEST_TENANT_ID], [mine, OTHER_TENANT_ID]]);
+      expect((await outbox.findById(toBinary(shared)).lean())?.status).toBe('published');
+      expect((await own.findById(toBinary(mine)).lean())?.status).toBe('published');
+    });
+
+    it('fails for good, without any handler, a row found outside the location of its tenant', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const misplaced = await commitIn(own, TEST_TENANT_ID); // a shared tenant's event in another tenant's database
+
+      await locatedDispatcher().drain();
+
+      expect(handler.ids).toEqual([]);
+      expect(await own.findById(toBinary(misplaced)).lean()).toMatchObject({ status: 'failed', lastError: { name: 'TenantIsolationError' } });
+    });
+
+    it('fails for good a row of a tenant the directory does not know', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      const unknown: OutboxLocations = { ...locations, locationOf: () => Promise.reject(new TenantLocationError('unknown tenant')) };
+      const id = await commitIn(outbox, TEST_TENANT_ID);
+      await new InProcessEventDispatcher(unknown, mapper, registry, new MongoInbox(new MongoTransactionRunner(db.connection), inbox, clock), tenants, clock, config, { workerId: 'w', jitter: () => 0 }).drain();
+      expect(handler.ids).toEqual([]);
+      expect(await outbox.findById(toBinary(id)).lean()).toMatchObject({ status: 'failed', lastError: { name: 'TenantLocationError' } });
+    });
+
+    it('gives every location its own batch per drain, so a busy shared location never starves a database of its own', async () => {
+      const handler = new RecordingHandler('audit');
+      registry.register(handler);
+      for (let n = 0; n < 3; n += 1) await commitIn(outbox, TEST_TENANT_ID, n);
+      const mine = await commitIn(own, OTHER_TENANT_ID);
+
+      expect(await locatedDispatcher({ batchSize: 2 }).drain()).toBe(3);
+
+      expect(handler.ids).toContain(mine);
+      expect(await outbox.countDocuments({ status: 'pending' })).toBe(1);
+    });
   });
 
   it('only calls handlers that react to the event type, and marks an event nobody handles as published', async () => {

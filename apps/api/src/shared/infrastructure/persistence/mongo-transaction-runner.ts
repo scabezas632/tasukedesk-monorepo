@@ -6,6 +6,8 @@ import type { Result } from '../../kernel/result.js';
 import type { CommitNotifier } from './commit-notifier.js';
 import { describeError } from '../safe-error-code.js';
 import { configureMongoose, TX_OPTIONS } from './mongo.setup.js';
+import type { LocationBinding } from './tenant-models.js';
+import { TenantIsolationError } from './tenant-scoped-collection.js';
 
 /** Aborts the transaction while carrying the `Err` the work returned; `run` turns it back into a Result. */
 class RollbackSignal<R> extends Error {
@@ -27,10 +29,13 @@ class RollbackSignal<R> extends Error {
  * - Transient errors: `connection.transaction()` delegates to the driver's `withTransaction`, which re-runs
  *   the callback on `TransientTransactionError` (for example a write conflict) and retries a commit that fails
  *   with `UnknownTransactionCommitResult`, for up to 120 s. Hence `work` must be repeatable (see UnitOfWork).
+ * - Tenant locations (ADR-0030 §2): the transaction lives on the client, so it reaches every database of it, but one unit of work never spans two tenant
+ *   locations. The first model of the tenants' data it touches pins its location (`bindLocation`, called by `TenantModels`); another one throws. The
+ *   directory database is no tenant location: it joins as before.
  */
-export class MongoTransactionRunner implements UnitOfWork {
+export class MongoTransactionRunner implements UnitOfWork, LocationBinding {
   private readonly logger = new Logger(MongoTransactionRunner.name);
-  private readonly active = new AsyncLocalStorage<{ hooks: Array<() => void> }>();
+  private readonly active = new AsyncLocalStorage<{ hooks: Array<() => void>; location?: string }>();
 
   constructor(
     private readonly connection: Connection,
@@ -58,6 +63,14 @@ export class MongoTransactionRunner implements UnitOfWork {
     for (const hook of hooks) this.runHook(hook);
     this.notifier?.notify();
     return result;
+  }
+
+  /** Pins the tenant location of the unit of work in progress to `location` on its first call; a later call with another one throws. Outside one, nothing. */
+  bindLocation(location: string): void {
+    const store = this.active.getStore();
+    if (store === undefined) return;
+    store.location ??= location;
+    if (store.location !== location) throw new TenantIsolationError('A unit of work cannot span two tenant locations');
   }
 
   afterCommit(callback: () => void): void {

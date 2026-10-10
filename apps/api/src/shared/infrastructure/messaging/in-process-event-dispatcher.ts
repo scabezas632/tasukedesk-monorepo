@@ -9,12 +9,43 @@ import { OutboxStatus } from '../persistence/outbox.schema.js';
 import type { OutboxDoc, OutboxLastError } from '../persistence/outbox.schema.js';
 import type { OutboxMapper } from '../persistence/outbox.mapper.js';
 import { fromBinary } from '../persistence/uuid-binary.js';
+import { locationKey, TenantLocationError } from '../persistence/tenant-models.js';
+import type { TenantModels } from '../persistence/tenant-models.js';
+import { TenantIsolationError } from '../persistence/tenant-scoped-collection.js';
 import { classifyError, describeError } from '../safe-error-code.js';
 import type { EventHandlerRegistry } from './event-handler-registry.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
+import type { TenantId } from '../../kernel/tenant-id.js';
+
+/** The outbox of one tenant location (ADR-0030 §2), with the key that names the location. */
+export interface LocatedOutbox {
+  readonly location: string;
+  readonly outbox: Model<OutboxDoc>;
+}
+
+/** Where the dispatcher finds outbox rows: every tenant location, and the location each tenant lives in. */
+export interface OutboxLocations {
+  all(): Promise<readonly LocatedOutbox[]>;
+  /** The key of the location `tenantId` lives in; throws for a tenant the directory does not know. */
+  locationOf(tenantId: TenantId): Promise<string>;
+}
+
+/** The outbox of every location of the registry (`TenantModels`): the shared one first, then each database of its own. */
+export function outboxLocationsOf(models: TenantModels): OutboxLocations {
+  return {
+    all: async () => Promise.all((await models.locations()).map(async (location) => ({ location: locationKey(location), outbox: await models.modelAt<OutboxDoc>(location, 'Outbox') }))),
+    locationOf: async (tenantId) => locationKey(await models.locationOf(tenantId)),
+  };
+}
+
+/** One outbox only, where every tenant lives: a test of the outbox mechanics alone. */
+const singleOutbox = (outbox: Model<OutboxDoc>): OutboxLocations => ({
+  all: () => Promise.resolve([{ location: locationKey({ kind: 'SHARED' }), outbox }]),
+  locationOf: () => Promise.resolve(locationKey({ kind: 'SHARED' })),
+});
 
 export interface DispatcherConfig {
-  /** Events handled per `drain()` call. */
+  /** Events handled per `drain()` call, in each tenant location. */
   readonly batchSize: number;
   /** How long a claim is valid. A worker that dies mid-event loses it after this long. */
   readonly leaseMs: number;
@@ -63,7 +94,9 @@ export interface DispatcherOptions {
  * type, payload that breaks its contract, bad ids) and a handler that throws `PermanentHandlerError`.
  *
  * Every handler runs inside the tenant of the row it handles (`TenantContext.run`, ADR-0030): whatever it reads or writes belongs to that tenant. The
- * loop itself runs in no tenant: it claims the rows of every tenant.
+ * loop itself runs in no tenant: it claims the rows of every tenant, one tenant location at a time (ADR-0030 §2: the shared database, then each database
+ * of its own, each with up to `batchSize` events per drain so that none starves another). A row is delivered only from the location its tenant lives in, so
+ * the handlers' effects and the inbox land next to it; a row found anywhere else is failed for good.
  *
  * Guarantees: at-least-once; the inbox makes every handler effect happen once. Order is by event id
  * (UUIDv7, creation time) but NOT guaranteed across retries; handlers tolerate reordering with
@@ -85,8 +118,11 @@ export class InProcessEventDispatcher implements EventDispatcher {
   private loop: Promise<void> | undefined;
   private wake: (() => void) | undefined;
 
+  private readonly locations: OutboxLocations;
+
+  /** `outbox`: the outbox of every tenant location (`outboxLocationsOf`), or a single outbox model for a test of the mechanics alone. */
   constructor(
-    private readonly outbox: Model<OutboxDoc>,
+    outbox: Model<OutboxDoc> | OutboxLocations,
     private readonly mapper: OutboxMapper,
     private readonly handlers: EventHandlerRegistry,
     private readonly inbox: Inbox,
@@ -96,6 +132,7 @@ export class InProcessEventDispatcher implements EventDispatcher {
     private readonly options: DispatcherOptions,
   ) {
     this.jitter = options.jitter ?? (() => Math.random() * 500);
+    this.locations = typeof outbox === 'function' ? singleOutbox(outbox) : outbox;
   }
 
   /**
@@ -131,15 +168,17 @@ export class InProcessEventDispatcher implements EventDispatcher {
     this.wake?.();
   }
 
-  /** Handles up to `batchSize` due events. Returns how many it claimed. Also callable without `start()`. */
+  /** Handles up to `batchSize` due events of each tenant location. Returns how many it claimed. Also callable without `start()`. */
   async drain(): Promise<number> {
-    await this.failExhaustedLeases();
     let handled = 0;
-    while (handled < this.config.batchSize) {
-      const doc = await this.claimNext();
-      if (doc === null) break;
-      await this.dispatchOne(doc);
-      handled += 1;
+    for (const located of await this.locations.all()) {
+      await this.failExhaustedLeases(located.outbox);
+      for (let claimed = 0; claimed < this.config.batchSize; claimed += 1) {
+        const doc = await this.claimNext(located.outbox);
+        if (doc === null) break;
+        await this.dispatchOne(located, doc);
+        handled += 1;
+      }
     }
     return handled;
   }
@@ -172,9 +211,9 @@ export class InProcessEventDispatcher implements EventDispatcher {
   }
 
   /** Rows whose worker died on their last allowed attempt: reclaiming them would run the handler once more. */
-  private async failExhaustedLeases(): Promise<void> {
+  private async failExhaustedLeases(outbox: Model<OutboxDoc>): Promise<void> {
     for (let failed = 0; failed < this.config.batchSize; failed += 1) {
-      const doc = await this.outbox
+      const doc = await outbox
         .findOneAndUpdate(
           { status: OutboxStatus.CLAIMED, leaseExpiresAt: { $lte: this.clock.now() }, $expr: { $gte: ['$attempts', '$maxAttempts'] } },
           { $set: { status: OutboxStatus.FAILED, leaseExpiresAt: null, lastError: LEASE_EXHAUSTED } },
@@ -187,9 +226,9 @@ export class InProcessEventDispatcher implements EventDispatcher {
   }
 
   /** Atomic claim with a lease; it also reclaims rows whose previous worker died, while they have attempts left. */
-  private claimNext(): Promise<OutboxDoc | null> {
+  private claimNext(outbox: Model<OutboxDoc>): Promise<OutboxDoc | null> {
     const now = this.clock.now();
-    return this.outbox
+    return outbox
       .findOneAndUpdate(
         {
           $or: [
@@ -210,16 +249,18 @@ export class InProcessEventDispatcher implements EventDispatcher {
       .exec();
   }
 
-  private async dispatchOne(doc: OutboxDoc): Promise<void> {
+  private async dispatchOne({ location, outbox }: LocatedOutbox, doc: OutboxDoc): Promise<void> {
     let envelope: EventEnvelope;
     try {
       envelope = this.mapper.toEnvelope(doc);
     } catch (error) {
-      await this.failForGood(doc, error); // poison: no retry can repair the row
+      await this.failForGood(outbox, doc, error); // poison: no retry can repair the row
       return;
     }
     try {
       const delivered = envelope; // narrowed for the closure
+      // ADR-0030 §2: the effects and the inbox of an event land in the location of its tenant, which must be the row's own.
+      if ((await this.locations.locationOf(delivered.tenantId)) !== location) throw new TenantIsolationError('An outbox row outside the location of its tenant');
       await this.tenants.run(delivered.tenantId, async () => {
         for (const handler of this.handlers.handlersFor(delivered.type)) {
           await this.inbox.runOnce(handler.consumer, delivered, () => handler.handle(delivered));
@@ -228,7 +269,7 @@ export class InProcessEventDispatcher implements EventDispatcher {
       // A crash right here redelivers the event on the next claim: the inbox absorbs it.
       // Only this claim (worker AND attempt) may publish. A slow but live worker also wins over a sweeper that
       // failed the row for an expired last-attempt lease: its handler did finish, so `published` is the truth.
-      await this.outbox.updateOne(
+      await outbox.updateOne(
         {
           _id: doc._id,
           claimedBy: this.options.workerId,
@@ -238,24 +279,25 @@ export class InProcessEventDispatcher implements EventDispatcher {
         { $set: { status: OutboxStatus.PUBLISHED, publishedAt: this.clock.now(), leaseExpiresAt: null, lastError: null } },
       );
     } catch (error) {
-      if (error instanceof PermanentHandlerError) await this.failForGood(doc, error);
-      else await this.recordFailure(doc, error);
+      // A row in the wrong location, or of a tenant the directory does not know, cannot be repaired by a retry either.
+      if (error instanceof PermanentHandlerError || error instanceof TenantIsolationError || error instanceof TenantLocationError) await this.failForGood(outbox, doc, error);
+      else await this.recordFailure(outbox, doc, error);
     }
   }
 
   /** `failed` is terminal: alert on failed > 0. Only ids and the classification are logged and stored. */
-  private async failForGood(doc: OutboxDoc, error: unknown): Promise<void> {
-    await this.outbox.updateOne(this.mine(doc), { $set: { status: OutboxStatus.FAILED, lastError: classifyError(error), leaseExpiresAt: null } });
+  private async failForGood(outbox: Model<OutboxDoc>, doc: OutboxDoc, error: unknown): Promise<void> {
+    await outbox.updateOne(this.mine(doc), { $set: { status: OutboxStatus.FAILED, lastError: classifyError(error), leaseExpiresAt: null } });
     this.logger.error(`outbox_event_failed eventId=${eventIdOf(doc)} type=${typeOf(doc)} attempts=${doc.attempts} ${describeError(error)}`);
   }
 
-  private async recordFailure(doc: OutboxDoc, error: unknown): Promise<void> {
+  private async recordFailure(outbox: Model<OutboxDoc>, doc: OutboxDoc, error: unknown): Promise<void> {
     if (doc.attempts >= doc.maxAttempts) {
-      await this.failForGood(doc, error);
+      await this.failForGood(outbox, doc, error);
       return;
     }
     const delay = Math.min(this.config.backoffCapMs, this.config.backoffBaseMs * 2 ** (doc.attempts - 1)) + this.jitter();
-    await this.outbox.updateOne(this.mine(doc), {
+    await outbox.updateOne(this.mine(doc), {
       $set: {
         status: OutboxStatus.PENDING,
         nextAttemptAt: new Date(this.clock.now().getTime() + delay),

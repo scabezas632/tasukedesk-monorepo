@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AUDIT_ENTRY_REPOSITORY } from '../src/audit/audit.tokens.js';
 import type { AuditEntryRepository } from '../src/audit/domain/audit-entry.repository.js';
 import type { UnitOfWork } from '../src/shared/application/unit-of-work.js';
-import { EVENT_DISPATCHER, EVENT_HANDLER_REGISTRY, INBOX_MODEL, OUTBOX_MODEL } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { EVENT_DISPATCHER, EVENT_HANDLER_REGISTRY } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { RegistrySealedError } from '../src/shared/infrastructure/messaging/event-handler-registry.js';
 import type { EventHandlerRegistry } from '../src/shared/infrastructure/messaging/event-handler-registry.js';
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
@@ -60,8 +60,9 @@ describe('events end to end', () => {
     const get = testApp.get.bind(testApp);
     dispatcher = get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     await dispatcher.stop(); // driven by hand below
-    outbox = get<Model<OutboxDoc>>(OUTBOX_MODEL);
-    inbox = get<Model<InboxDoc>>(INBOX_MODEL);
+    // The outbox and the inbox of the shared location, where the default tenant lives: the app's own are resolved per tenant (ADR-0030 §2).
+    outbox = get<Connection>(MONGO_CONNECTION).model<OutboxDoc>('Outbox');
+    inbox = get<Connection>(MONGO_CONNECTION).model<InboxDoc>('Inbox');
     counters = get<Model<CounterDoc>>(COUNTER_MODEL);
     audit = get<AuditEntryRepository>(AUDIT_ENTRY_REPOSITORY);
     samples = get<SampleRepository>(SAMPLE_REPOSITORY);

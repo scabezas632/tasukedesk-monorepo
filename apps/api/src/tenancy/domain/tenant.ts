@@ -13,10 +13,22 @@ export const TenantStatus = {
 export type TenantStatus = (typeof TenantStatus)[keyof typeof TenantStatus];
 
 /**
- * Where the data of a tenant lives (ADR-0030 §2). Every tenant starts in the collections shared by small organizations; a database of its own is
- * another kind, added with the code that serves it (a cluster of its own needs an ADR first).
+ * Where the data of a tenant lives (ADR-0030 §2): the collections shared by small organizations, or a database of its own on the same cluster, with the
+ * same code and the same `tenantId` field. A cluster of its own needs an ADR first. Nothing moves a tenant from one to the other yet: moving one is moving
+ * its data and updating the directory (the operator's, S10).
  */
-export type TenantLocation = { readonly kind: 'SHARED' };
+export type TenantLocation = { readonly kind: 'SHARED' } | { readonly kind: 'DATABASE'; readonly database: string };
+
+/** The databases of the server itself: no tenant's data may live in them. */
+const SERVER_DATABASES: ReadonlySet<string> = new Set(['admin', 'local', 'config']);
+
+/**
+ * A database name every MongoDB deployment accepts: 1 to 63 of a-z, 0-9, `_` and `-`, starting with a letter or a digit. Lowercase only, because MongoDB
+ * refuses two databases whose names differ only in case. Which name a tenant gets is the operator's decision; this only refuses one that cannot work.
+ */
+const DATABASE_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+
+const isDatabaseName = (database: string): boolean => DATABASE_NAME.test(database) && !SERVER_DATABASES.has(database);
 
 export interface TenantSnapshot {
   id: TenantId;
@@ -33,6 +45,11 @@ export interface CreateTenantInput {
   readonly id: TenantId;
   readonly slug: string;
   readonly name: string;
+  /**
+   * The database of its own its data lives in (ADR-0030 §2); left out, the shared location. No route sets it yet: only whoever creates a tenant for the
+   * operator does (a seeder, a test), until the operator API (S10) decides who places a tenant and when.
+   */
+  readonly database?: string;
 }
 
 export const MAX_TENANT_NAME = 100;
@@ -101,17 +118,18 @@ export class Tenant extends AggregateRoot<TenantId> {
     if (!isWellFormedSlug(input.slug) || reserved.has(input.slug)) return Err(new InvalidTenantDataError('slug'));
     const name = parseName(input.name);
     if (name === undefined) return Err(new InvalidTenantDataError('name'));
-    return Ok(Tenant.active(input.id, input.slug, name));
+    if (input.database !== undefined && !isDatabaseName(input.database)) return Err(new InvalidTenantDataError('database'));
+    return Ok(Tenant.active(input.id, input.slug, name, input.database === undefined ? { kind: 'SHARED' } : { kind: 'DATABASE', database: input.database }));
   }
 
   /** The default tenant of single mode, with its fixed id and its reserved slug: the only way to it, used by its seeder. Its name follows the same rule. */
   static createDefault(name: string): Result<Tenant, InvalidTenantDataError> {
     const parsed = parseName(name);
-    return parsed === undefined ? Err(new InvalidTenantDataError('name')) : Ok(Tenant.active(DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG, parsed));
+    return parsed === undefined ? Err(new InvalidTenantDataError('name')) : Ok(Tenant.active(DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG, parsed, { kind: 'SHARED' }));
   }
 
-  private static active(id: TenantId, slug: string, name: string): Tenant {
-    return new Tenant({ id, version: 0, slug, name, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
+  private static active(id: TenantId, slug: string, name: string, location: TenantLocation): Tenant {
+    return new Tenant({ id, version: 0, slug, name, status: TenantStatus.ACTIVE, location });
   }
 
   static fromSnapshot(snapshot: TenantSnapshot): Tenant {
@@ -128,6 +146,10 @@ export class Tenant extends AggregateRoot<TenantId> {
 
   get status(): TenantStatus {
     return this.state.status;
+  }
+
+  get location(): TenantLocation {
+    return { ...this.state.location };
   }
 
   toSnapshot(): TenantSnapshot {

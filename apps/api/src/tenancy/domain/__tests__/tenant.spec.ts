@@ -77,6 +77,48 @@ describe('Tenant (ADR-0030: the organization, isolation boundary above the produ
     expect(expectErr(create('acme', TenantId('not-an-id')), InvalidTenantDataError).field).toBe('id');
   });
 
+  describe('its data location (ADR-0030 §2)', () => {
+    const inDatabase = (database: string) => Tenant.create({ id: OTHER_TENANT_ID, slug: 'acme', name: 'Acme Corp', database }, BUILT_IN);
+
+    it('lives in a database of its own, on the same cluster, when it is created with one', () => {
+      expect(expectOk(inDatabase('tenant_acme')).toSnapshot().location).toEqual({ kind: 'DATABASE', database: 'tenant_acme' });
+      expect(expectOk(inDatabase('tenant_acme')).location).toEqual({ kind: 'DATABASE', database: 'tenant_acme' });
+    });
+
+    it('stays in the shared location otherwise, the default tenant included', () => {
+      expect(expectOk(create('acme')).location).toEqual({ kind: 'SHARED' });
+      expect(expectOk(Tenant.createDefault(DEFAULT_TENANT_NAME)).location).toEqual({ kind: 'SHARED' });
+    });
+
+    it.each(['a', 'tenant_acme', 'acme-2', '9lives', 'x'.repeat(63)])('takes %s as a database name', (database) => {
+      expect(expectOk(inDatabase(database)).location).toEqual({ kind: 'DATABASE', database });
+    });
+
+    it.each([
+      ['empty', ''],
+      ['upper case (MongoDB refuses two names that differ only in case)', 'Tenant_acme'],
+      ['a dot', 'tenant.acme'],
+      ['a slash', 'tenant/acme'],
+      ['a space', 'tenant acme'],
+      ['a dollar sign', 'tenant$acme'],
+      ['a leading hyphen', '-acme'],
+      ['a leading underscore', '_acme'],
+      ['more than 63 characters', 'x'.repeat(64)],
+      ['a database of the server itself: admin', 'admin'],
+      ['a database of the server itself: local', 'local'],
+      ['a database of the server itself: config', 'config'],
+    ])('refuses a database name with %s', (_, database) => {
+      expect(expectErr(inDatabase(database), InvalidTenantDataError).field).toBe('database');
+    });
+
+    it('rebuilds a database location from a snapshot and hands out a copy', () => {
+      const snapshot = { id: OTHER_TENANT_ID, version: 1, slug: 'acme', name: 'Acme Corp', status: TenantStatus.ACTIVE, location: { kind: 'DATABASE' as const, database: 'tenant_acme' } };
+      const tenant = Tenant.fromSnapshot(snapshot);
+      expect(tenant.toSnapshot()).toEqual(snapshot);
+      expect(tenant.toSnapshot().location).not.toBe(tenant.toSnapshot().location);
+    });
+  });
+
   it('rebuilds from a snapshot without validating again, and hands out copies', () => {
     const snapshot = { id: OTHER_TENANT_ID, version: 3, slug: 'acme', name: 'Acme Corp', status: TenantStatus.SUSPENDED, location: { kind: 'SHARED' as const } };
     const tenant = Tenant.fromSnapshot(snapshot);

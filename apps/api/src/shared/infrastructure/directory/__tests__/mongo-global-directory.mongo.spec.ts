@@ -7,6 +7,8 @@ import { Err, Ok } from '../../../kernel/result.js';
 import type { Result } from '../../../kernel/result.js';
 import { MongoTransactionRunner } from '../../persistence/mongo-transaction-runner.js';
 import { TenantIsolationError } from '../../persistence/tenant-scoped-collection.js';
+import { TenantLocationError } from '../../persistence/tenant-models.js';
+import { TenantId } from '../../../kernel/tenant-id.js';
 import { fromBinary, toBinary } from '../../persistence/uuid-binary.js';
 import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
 import { DIRECTORY_COLLECTIONS, directoryModelsOf } from '../directory.schema.js';
@@ -273,6 +275,38 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       await collection.insertOne({ _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } });
       expect(await directory.isTenant(TEST_TENANT_ID)).toBe(true);
       expect(await directory.isTenant(OTHER_TENANT_ID)).toBe(false);
+    });
+
+    it('keeps where each tenant lives (ADR-0030 §2), and every database of its own one lives in', async () => {
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+      await collection.deleteMany({});
+      const THIRD = '00000000-0000-7000-a000-0000000000c3';
+      const FOURTH = '00000000-0000-7000-a000-0000000000c4';
+      await collection.insertMany([
+        { _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+        { _id: toBinary(OTHER_TENANT_ID) as never, slug: 'big', status: 'ACTIVE', version: 1, location: { kind: 'DATABASE', database: 'tenant_big' } },
+        { _id: toBinary(THIRD) as never, slug: 'bigger', status: 'ACTIVE', version: 1, location: { kind: 'DATABASE', database: 'tenant_bigger' } },
+        { _id: toBinary(FOURTH) as never, slug: 'also-big', status: 'ACTIVE', version: 1, location: { kind: 'DATABASE', database: 'tenant_big' } },
+      ]);
+      expect(await directory.locationOfTenant(TEST_TENANT_ID)).toEqual({ kind: 'SHARED' });
+      expect(await directory.locationOfTenant(OTHER_TENANT_ID)).toEqual({ kind: 'DATABASE', database: 'tenant_big' });
+      expect(await directory.locationOfTenant(TenantId('00000000-0000-7000-a000-0000000000c5'))).toBeUndefined();
+      expect(await directory.locationOfTenant(TenantId('not-an-id'))).toBeUndefined();
+      expect((await directory.databaseLocations()).sort((x, y) => (x.kind === 'DATABASE' && y.kind === 'DATABASE' ? x.database.localeCompare(y.database) : 0))).toEqual([
+        { kind: 'DATABASE', database: 'tenant_big' },
+        { kind: 'DATABASE', database: 'tenant_bigger' },
+      ]);
+    });
+
+    it('refuses a stored location it cannot serve instead of guessing one', async () => {
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+      await collection.deleteMany({});
+      await collection.insertMany([
+        { _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'CLUSTER' } },
+        { _id: toBinary(OTHER_TENANT_ID) as never, slug: 'big', status: 'ACTIVE', version: 1, location: { kind: 'DATABASE' } },
+      ]);
+      await expect(directory.locationOfTenant(TEST_TENANT_ID)).rejects.toThrow(TenantLocationError);
+      await expect(directory.locationOfTenant(OTHER_TENANT_ID)).rejects.toThrow(TenantLocationError);
     });
   });
 });

@@ -24,6 +24,10 @@ import type { TenantId } from '../src/shared/kernel/tenant-id.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { clearDirectory } from './support/directory.js';
+import { Tenant } from '../src/tenancy/domain/tenant.js';
+import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
+import type { TenantRepository } from '../src/tenancy/domain/tenant.repository.js';
+import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy.tokens.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp, TestAppOptions } from './support/app.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
@@ -62,6 +66,11 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
       ...(requestTenant !== undefined && { requestTenant }),
     });
     http = request(testApp.app.getHttpServer());
+    // A tenant other than the default one exists in the directory, as the operator would create it (S10): its data has a location (ADR-0030 §2).
+    if (tenantId !== DEFAULT_TENANT_ID) {
+      const other = expectOk(Tenant.create({ id: tenantId, slug: 'tenant-other', name: 'Other Organization' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)));
+      expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(other));
+    }
     dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     await dispatcher.stop(); // driven by hand: deterministic
   });

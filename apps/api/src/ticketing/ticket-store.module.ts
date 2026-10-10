@@ -1,13 +1,14 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ticketingEventSchemas } from '@tasuke/contracts';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
@@ -41,7 +42,7 @@ class TicketingEventRegistration implements OnModuleInit {
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
-    { provide: TICKET_MODEL, useFactory: (connection: Connection) => connection.model<TicketDoc>('Ticket', TicketSchema), inject: [MONGO_CONNECTION] },
+    { provide: TICKET_MODEL, useFactory: (models: TenantModels) => models.model<TicketDoc>('Ticket', TicketSchema), inject: [TENANT_MODELS] },
     {
       provide: TICKET_REPOSITORY,
       useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer),

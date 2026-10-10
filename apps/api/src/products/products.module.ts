@@ -7,7 +7,7 @@ import type { GlobalDirectory } from '../shared/infrastructure/directory/global-
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
@@ -18,7 +18,8 @@ import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from 
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
@@ -116,8 +117,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule],
   providers: [
-    { provide: PRODUCT_MODEL, useFactory: (connection: Connection) => connection.model<ProductDoc>('Product', ProductSchema), inject: [MONGO_CONNECTION] },
-    { provide: TEAM_MODEL, useFactory: (connection: Connection) => connection.model<TeamDoc>('Team', TeamSchema), inject: [MONGO_CONNECTION] },
+    { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
+    { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
     {
       provide: PRODUCT_REPOSITORY,
       // The product and its entry in the global directory (ADR-0030 §3), written in one unit of work.

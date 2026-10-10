@@ -1,6 +1,7 @@
 import type { Model } from 'mongoose';
 import type { TenantId } from '../../kernel/tenant-id.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
+import { readyFor } from './tenant-models.js';
 import { fromBinary, toBinary } from './uuid-binary.js';
 import type { Binary } from './uuid-binary.js';
 
@@ -72,6 +73,7 @@ function withTenant(projection: Clause | undefined): Clause | undefined {
  * - Every document read back is checked against it (a projection is widened to read the tenant).
  * - Without a tenant in context every operation throws before reaching the store: it fails closed, it never falls back to a default.
  * - A caller cannot name the tenant itself, in a filter, an update, a projection or a document.
+ * - The model may be one of `TenantModels`: the chokepoint gets its location ready first, so it reads and writes the database the tenant lives in.
  *
  * Use-case and port signatures do not change: the tenant is the context's, never an argument.
  */
@@ -89,7 +91,7 @@ export class TenantScopedCollection<TDoc extends object> {
   ) {
     this.driver = {
       find: async (filter, options = {}) => {
-        const tenantId = this.tenantId();
+        const tenantId = await this.located();
         const projection = withTenant(options.projection);
         const docs = await this.model.collection
           .find(this.scoped(filter, tenantId) as never, { ...(projection === undefined ? {} : { projection }), ...(options.sort === undefined ? {} : { sort: options.sort }), ...(options.limit === undefined ? {} : { limit: options.limit }) })
@@ -97,13 +99,13 @@ export class TenantScopedCollection<TDoc extends object> {
         return this.owned(docs as unknown as TDoc[], tenantId);
       },
       findOne: async (filter, options = {}) => {
-        const tenantId = this.tenantId();
+        const tenantId = await this.located();
         const projection = withTenant(options.projection);
         const doc = await this.model.collection.findOne(this.scoped(filter, tenantId) as never, projection === undefined ? {} : { projection });
         return doc === null ? null : (this.owned([doc as unknown as TDoc], tenantId)[0] ?? null);
       },
       countDocuments: async (filter) => {
-        const tenantId = this.tenantId();
+        const tenantId = await this.located();
         return this.model.collection.countDocuments(this.scoped(filter, tenantId));
       },
     };
@@ -114,8 +116,15 @@ export class TenantScopedCollection<TDoc extends object> {
     return this.tenants.current();
   }
 
-  async findOne(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'> = {}): Promise<TDoc | null> {
+  /** The tenant of the work in progress, once the location of its data is ready (ADR-0030 §2: a model of `TenantModels` resolves to it). */
+  private async located(): Promise<TenantId> {
     const tenantId = this.tenantId();
+    await readyFor(this.model);
+    return tenantId;
+  }
+
+  async findOne(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'> = {}): Promise<TDoc | null> {
+    const tenantId = await this.located();
     let query = this.model.findOne(this.scoped(filter, tenantId) as never, withTenant(options.projection) as never);
     if (options.sort !== undefined) query = query.sort(options.sort);
     const doc = await query.lean<TDoc>().exec();
@@ -123,7 +132,7 @@ export class TenantScopedCollection<TDoc extends object> {
   }
 
   async find(filter: Clause, options: ScopedFindOptions = {}): Promise<TDoc[]> {
-    const tenantId = this.tenantId();
+    const tenantId = await this.located();
     let query = this.model.find(this.scoped(filter, tenantId) as never, withTenant(options.projection) as never);
     if (options.sort !== undefined) query = query.sort(options.sort);
     if (options.limit !== undefined) query = query.limit(options.limit);
@@ -131,13 +140,13 @@ export class TenantScopedCollection<TDoc extends object> {
   }
 
   async countDocuments(filter: Clause): Promise<number> {
-    const tenantId = this.tenantId();
+    const tenantId = await this.located();
     return this.model.countDocuments(this.scoped(filter, tenantId) as never).exec();
   }
 
   /** A conditional update or an upsert. The tenant is part of the filter, so an upsert inserts it too and never matches another tenant's document. */
   async updateOne(filter: Clause, update: Clause, options: { readonly upsert?: boolean } = {}): Promise<ScopedUpdateResult> {
-    const tenantId = this.tenantId();
+    const tenantId = await this.located();
     refuseTenant('update', update);
     const result = await this.model.updateOne(this.scoped(filter, tenantId) as never, update, options.upsert === true ? { upsert: true } : {}).exec();
     return { matchedCount: result.matchedCount };
@@ -148,7 +157,7 @@ export class TenantScopedCollection<TDoc extends object> {
    * the filter, so an upsert inserts it too and never matches another tenant's document.
    */
   async findOneAndUpdate(filter: Clause, update: Clause, options: ScopedFindOneAndUpdateOptions = {}): Promise<TDoc | null> {
-    const tenantId = this.tenantId();
+    const tenantId = await this.located();
     refuseTenant('update', update);
     const doc = await this.model
       .findOneAndUpdate(this.scoped(filter, tenantId) as never, update, { upsert: options.upsert === true, returnDocument: 'after', ...(options.outsideTransaction === true ? { session: null } : {}) })
@@ -159,7 +168,7 @@ export class TenantScopedCollection<TDoc extends object> {
 
   /** Inserts documents of the tenant of the context, joining the ambient transaction. */
   async create(docs: ReadonlyArray<UnscopedDoc<TDoc>>): Promise<void> {
-    const tenantId = this.tenantId();
+    const tenantId = await this.located();
     refuseTenant('document', docs);
     await this.model.create(docs.map((doc) => ({ ...doc, [TENANT_FIELD]: toBinary(tenantId) })) as never);
   }

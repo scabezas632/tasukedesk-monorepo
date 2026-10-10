@@ -1,12 +1,12 @@
 import { hostname } from 'node:os';
 import { Module } from '@nestjs/common';
-import type { Connection, Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import type { Clock } from '../kernel/clock.js';
 import { CLOCK } from '../shared.tokens.js';
 import { SharedModule } from '../shared.module.js';
 import { EventDispatcherLifecycle } from './messaging/event-dispatcher.lifecycle.js';
 import { EventHandlerRegistry } from './messaging/event-handler-registry.js';
-import { DEFAULT_DISPATCHER_CONFIG, InProcessEventDispatcher } from './messaging/in-process-event-dispatcher.js';
+import { DEFAULT_DISPATCHER_CONFIG, InProcessEventDispatcher, outboxLocationsOf } from './messaging/in-process-event-dispatcher.js';
 import type { DispatcherConfig } from './messaging/in-process-event-dispatcher.js';
 import {
   AGGREGATE_WRITER,
@@ -29,7 +29,8 @@ import type { MongoTransactionRunner } from './persistence/mongo-transaction-run
 import { OutboxMapper } from './persistence/outbox.mapper.js';
 import { OutboxSchema } from './persistence/outbox.schema.js';
 import type { OutboxDoc } from './persistence/outbox.schema.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from './persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from './persistence/persistence.tokens.js';
+import type { TenantModels } from './persistence/tenant-models.js';
 import { TENANT_CONTEXT } from './tenancy/tenancy.tokens.js';
 import type { TenantContext } from './tenancy/tenant-context.js';
 
@@ -42,8 +43,8 @@ import type { TenantContext } from './tenancy/tenant-context.js';
 @Module({
   imports: [MongoModule, SharedModule],
   providers: [
-    { provide: OUTBOX_MODEL, useFactory: (connection: Connection) => connection.model<OutboxDoc>('Outbox', OutboxSchema), inject: [MONGO_CONNECTION] },
-    { provide: INBOX_MODEL, useFactory: (connection: Connection) => connection.model<InboxDoc>('Inbox', InboxSchema), inject: [MONGO_CONNECTION] },
+    { provide: OUTBOX_MODEL, useFactory: (models: TenantModels) => models.model<OutboxDoc>('Outbox', OutboxSchema), inject: [TENANT_MODELS] },
+    { provide: INBOX_MODEL, useFactory: (models: TenantModels) => models.model<InboxDoc>('Inbox', InboxSchema), inject: [TENANT_MODELS] },
     { provide: EVENT_SCHEMA_REGISTRY, useFactory: () => new EventSchemaRegistry() },
     { provide: EVENT_HANDLER_REGISTRY, useFactory: () => new EventHandlerRegistry() },
     {
@@ -62,8 +63,9 @@ import type { TenantContext } from './tenancy/tenant-context.js';
     { provide: DISPATCHER_CONFIG, useValue: DEFAULT_DISPATCHER_CONFIG },
     {
       provide: EVENT_DISPATCHER,
+      // The outbox of every tenant location (ADR-0030 §2): the loop claims from each one in turn.
       useFactory: (
-        outbox: Model<OutboxDoc>,
+        models: TenantModels,
         schemas: EventSchemaRegistry,
         handlers: EventHandlerRegistry,
         inbox: MongoInbox,
@@ -71,10 +73,10 @@ import type { TenantContext } from './tenancy/tenant-context.js';
         clock: Clock,
         config: DispatcherConfig,
       ) =>
-        new InProcessEventDispatcher(outbox, new OutboxMapper(schemas), handlers, inbox, tenants, clock, config, {
+        new InProcessEventDispatcher(outboxLocationsOf(models), new OutboxMapper(schemas), handlers, inbox, tenants, clock, config, {
           workerId: `${hostname()}:${process.pid}`,
         }),
-      inject: [OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, TENANT_CONTEXT, CLOCK, DISPATCHER_CONFIG],
+      inject: [TENANT_MODELS, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, INBOX, TENANT_CONTEXT, CLOCK, DISPATCHER_CONFIG],
     },
     EventDispatcherLifecycle,
   ],
