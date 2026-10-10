@@ -1,3 +1,4 @@
+import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -42,7 +43,7 @@ export class AgentAdministrationPolicy {
   check(actor: ActorRef, action: TargetlessAction): Check;
   check(actor: ActorRef, action: Exclude<AdministrationAction, TargetlessAction>, targetAgentId: string): Check;
   check(actor: ActorRef, action: AdministrationAction, targetAgentId?: string): Check {
-    if (actor.type !== 'AGENT' || !actor.platformAdmin) return Err(new InsufficientRoleError('PLATFORM_ADMIN'));
+    if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('PLATFORM_ADMIN'));
     if (NO_SELF_ACTIONS.has(action) && (targetAgentId === undefined || targetAgentId.trim() === '' || sameAgent(targetAgentId, actor.agentId))) {
       return Err(new SelfAdministrationNotAllowedError());
     }
@@ -52,7 +53,7 @@ export class AgentAdministrationPolicy {
   /** Which agents the caller may read (ADR-0036). Reading adds no privilege, so there is no self ban; the roles are the actor's, loaded from Tasuke at every request. */
   readScope(actor: ActorRef): Result<AgentReadScope, InsufficientRoleError> {
     if (actor.type === 'AGENT') {
-      if (actor.platformAdmin) return Ok(AgentReadScope.unrestricted());
+      if (isTenantAdmin(actor)) return Ok(AgentReadScope.unrestricted());
       const administered = actor.memberships.filter((m) => m.role === 'PRODUCT_ADMIN').map((m) => m.productId);
       if (administered.length > 0) return Ok(AgentReadScope.ofProducts(administered));
     }

@@ -1,3 +1,4 @@
+import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -9,6 +10,6 @@ import { InsufficientRoleError } from '../domain/identity.errors.js';
  */
 export class ApiKeyAdministrationPolicy {
   check(actor: ActorRef): Result<void, InsufficientRoleError> {
-    return actor.type === 'AGENT' && actor.platformAdmin ? Ok(undefined) : Err(new InsufficientRoleError('PLATFORM_ADMIN'));
+    return isTenantAdmin(actor) ? Ok(undefined) : Err(new InsufficientRoleError('PLATFORM_ADMIN'));
   }
 }

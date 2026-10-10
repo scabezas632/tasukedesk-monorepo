@@ -1,3 +1,4 @@
+import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -10,11 +11,11 @@ import { CompanyAdministrationNotAllowedError } from '../domain/company.errors.j
  */
 export class CompanyAdministrationPolicy {
   check(actor: ActorRef): Result<void, CompanyAdministrationNotAllowedError> {
-    return actor.type === 'AGENT' && actor.platformAdmin ? Ok(undefined) : Err(new CompanyAdministrationNotAllowedError('PLATFORM_ADMIN'));
+    return isTenantAdmin(actor) ? Ok(undefined) : Err(new CompanyAdministrationNotAllowedError('PLATFORM_ADMIN'));
   }
 
   checkRead(actor: ActorRef): Result<void, CompanyAdministrationNotAllowedError> {
-    const allowed = actor.type === 'AGENT' && (actor.platformAdmin || actor.memberships.length > 0);
+    const allowed = actor.type === 'AGENT' && (isTenantAdmin(actor) || actor.memberships.length > 0);
     return allowed ? Ok(undefined) : Err(new CompanyAdministrationNotAllowedError('ANY_PRODUCT_ROLE'));
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAtLeast, isScope, roleIn, SCOPES } from '../actor-ref.js';
+import { hasAtLeast, isScope, isTenantAdmin, roleIn, SCOPES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -9,7 +9,7 @@ const anAgent = (memberships: AgentActor['memberships']): AgentActor => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId: 'agent-1',
-  platformAdmin: false,
+  tenantAdmin: false,
   memberships,
   teamIds: ['team-1'],
 });
@@ -60,6 +60,23 @@ describe('roleIn', () => {
         .unwrapOr(false);
     expect(canAdmin('product-a')).toBe(false);
     expect(canAdmin('product-c')).toBe(false);
+  });
+});
+
+describe('isTenantAdmin (ADR-0030: the administrator of the organization)', () => {
+  it('is true for an agent with the mark and false for one without it', () => {
+    const agent = (tenantAdmin: boolean): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', tenantAdmin, memberships: [], teamIds: [] });
+    expect(isTenantAdmin(agent(true))).toBe(true);
+    expect(isTenantAdmin(agent(false))).toBe(false);
+  });
+
+  it('is false for every actor that is not an agent', () => {
+    const others: ActorRef[] = [
+      { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: 'p', companyScope: false },
+      { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p', apiKeyId: 'k', scopes: [] },
+      { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
+    ];
+    for (const actor of others) expect(isTenantAdmin(actor)).toBe(false);
   });
 });
 

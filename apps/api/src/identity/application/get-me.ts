@@ -1,3 +1,4 @@
+import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef, ProductMembership } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -48,7 +49,7 @@ export class GetMe {
           kind: 'AGENT',
           id: actor.agentId,
           displayName: row.unwrap().displayName,
-          platformAdmin: actor.platformAdmin,
+          platformAdmin: isTenantAdmin(actor),
           active: true,
           memberships: actor.memberships,
           teamIds: actor.teamIds,

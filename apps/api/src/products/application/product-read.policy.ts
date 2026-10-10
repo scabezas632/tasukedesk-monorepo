@@ -1,4 +1,4 @@
-import { hasAtLeast, roleIn } from '../../shared/kernel/actor-ref.js';
+import { hasAtLeast, isTenantAdmin, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -16,19 +16,19 @@ export class ProductReadPolicy {
   /** What the actor lists: every product for a platform admin, the products where it holds a role for any other agent (possibly none). */
   scopeOf(actor: ActorRef): Result<ProductScope, ProductAdministrationNotAllowedError> {
     if (actor.type !== 'AGENT') return Err(new ProductAdministrationNotAllowedError('PRODUCT_MEMBER'));
-    if (actor.platformAdmin) return Ok({ all: true });
+    if (isTenantAdmin(actor)) return Ok({ all: true });
     return Ok({ all: false, productIds: actor.memberships.map((m) => m.productId) });
   }
 
   check(actor: ActorRef, productId: string): Result<void, ProductAdministrationNotAllowedError> {
     if (actor.type !== 'AGENT') return Err(new ProductAdministrationNotAllowedError('PRODUCT_MEMBER'));
-    if (actor.platformAdmin) return Ok(undefined);
+    if (isTenantAdmin(actor)) return Ok(undefined);
     return roleIn(actor, productId).isSome() ? Ok(undefined) : Err(new ProductAdministrationNotAllowedError('PRODUCT_MEMBER'));
   }
 
   /** May the actor read how the product verifies its customers? The platform admin, as always, and the PRODUCT_ADMIN of the product (ADR-0038). */
   readsCustomerIdentity(actor: ActorRef, productId: string): boolean {
     if (actor.type !== 'AGENT') return false;
-    return actor.platformAdmin || roleIn(actor, productId).map((role) => hasAtLeast(role, 'PRODUCT_ADMIN')).unwrapOr(false);
+    return isTenantAdmin(actor) || roleIn(actor, productId).map((role) => hasAtLeast(role, 'PRODUCT_ADMIN')).unwrapOr(false);
   }
 }

@@ -48,8 +48,8 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     expectOk(await repository.save(agent));
     return agent.id;
   };
-  const asAgent = (agentId: string, overrides: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({
-    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM], ...overrides,
+  const asAgent = (agentId: string, options: { tenantAdmin?: boolean } = {}): ActorRef => ({
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: options.tenantAdmin ?? false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM],
   });
 
   describe('an agent', () => {
@@ -57,7 +57,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     // it cannot come from anything else.
     it('says who they are (the name and that they are active) and what Tasuke holds for this request: the platform mark, the roles and the teams of the actor', async () => {
       const id = await stored();
-      expect(expectOk(await me.execute({ actor: asAgent(id, { platformAdmin: true }) }))).toEqual({
+      expect(expectOk(await me.execute({ actor: asAgent(id, { tenantAdmin: true }) }))).toEqual({
         kind: 'AGENT',
         id,
         displayName: 'Ada Lovelace',
