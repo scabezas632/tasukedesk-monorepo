@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createOpenApiDocument } from '../src/shared/infrastructure/http/openapi/create-openapi-document.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { twoTenantWorld } from './support/two-tenant-world.js';
+import type { WorldLocation } from './support/two-tenant-world.js';
 import type { Headers, Tenant } from './support/two-tenant-world.js';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -163,16 +164,20 @@ const UNKNOWN_REFRESH_TOKEN = `tsr_${'A'.repeat(43)}`;
  * The attacker is the strongest agent A can have, plus a forgery: A's platform admin, PRODUCT_ADMIN of A's product and member of A's help desk, whose stored memberships ALSO
  * name B's product (PRODUCT_ADMIN) and whom B's help desk lists as a member. So a policy that only compares product and team ids would let it through: only the tenancy stops it.
  */
-describe('cross-tenant isolation of every /v1 route (ADR-0030)', () => {
-  const world = twoTenantWorld();
+// ADR-0030 §2: B in the collections A uses, and B in a database of its own on the same cluster. The same table holds in both.
+describe.each<[string, WorldLocation]>([
+  ['B shares the collections of A', 'SHARED'],
+  ['B lives in a database of its own', 'DATABASE'],
+])('cross-tenant isolation of every /v1 route (ADR-0030): %s', (_, location) => {
+  const world = twoTenantWorld({ b: location });
   let attacker: Headers;
 
   beforeAll(async () => {
     const { a, b } = world;
-    const agents = world.connection().collection('agents');
+    const agents = world.dataOf('a').collection('agents');
     // The forgery, straight into storage: what a bug in a write path (or a hand-edited row) would leave behind.
     await agents.updateOne({ _id: toBinary(a.bossId) }, { $push: { memberships: { productId: toBinary(b.productId), role: 'PRODUCT_ADMIN' } } } as never);
-    await world.connection().collection('teams').updateOne({ _id: toBinary(b.helpDeskId) }, { $push: { members: toBinary(a.bossId) } } as never);
+    expect((await world.dataOf('b').collection('teams').updateOne({ _id: toBinary(b.helpDeskId) }, { $push: { members: toBinary(a.bossId) } } as never)).matchedCount).toBe(1);
     attacker = await world.tokenOf('a', a.bossId);
     ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];
     ROUTES['POST /v1/auth/sessions'] = () => [probe('anonymous', 'POST', '/v1/auth/sessions', 401, { subjectToken: subjectTokens.session })];

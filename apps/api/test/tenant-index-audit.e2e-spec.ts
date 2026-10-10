@@ -1,9 +1,18 @@
 import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { MONGO_CONNECTION, TENANT_MODELS } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../src/shared/infrastructure/persistence/tenant-models.js';
 import { TENANT_FIELD } from '../src/shared/infrastructure/persistence/tenant-scoped-collection.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import { Tenant } from '../src/tenancy/domain/tenant.js';
+import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
+import type { TenantRepository } from '../src/tenancy/domain/tenant.repository.js';
+import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy.tokens.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+import { OTHER_TENANT_ID } from './support/tenant.js';
 
 /** One index as the store reports it: its collection and its key, in order (`{"tenantId":1,"_id":-1}`). */
 interface StoredIndex {
@@ -51,24 +60,51 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'audit_entries', key: '{"actor.type":1,"actor.id":1,"occurredAt":1}', reason: 'Audit by actor: no route reads the audit trail yet; the first read for a tenant must be scoped.' },
 ];
 
-describe('index audit: every index leads with the tenant (ADR-0030 §2)', () => {
+/** Every index of every collection `connection` registered a model for AND of every collection that exists there, so an index created outside a schema is audited too. */
+async function indexesOf(connection: Connection): Promise<StoredIndex[]> {
+  const db = connection.db;
+  if (db === undefined) throw new Error('The test app is not connected');
+  const names = new Set([...Object.values(connection.models).map((model) => model.collection.collectionName), ...(await db.listCollections().toArray()).map((c) => c.name)]);
+  const stored: StoredIndex[] = [];
+  for (const collection of [...names].sort()) {
+    for (const index of await db.collection(collection).indexes()) stored.push({ collection, key: JSON.stringify(index.key) });
+  }
+  return stored;
+}
+
+/**
+ * The audit runs on every tenant location (ADR-0030 §2): the shared database, which the boot fills, and a database of its own, which gets its collections and
+ * indexes when a tenant of it is first used. The same allowlist holds in both, so a location never gets an index the shared one would not be allowed.
+ */
+describe.each<[string, 'SHARED' | 'DATABASE']>([
+  ['the shared database', 'SHARED'],
+  ['a database of its own', 'DATABASE'],
+])('index audit: every index leads with the tenant (ADR-0030 §2), in %s', (_, location) => {
   let testApp: TestApp;
   let stored: StoredIndex[];
+  let sharedCollections: string[];
 
   beforeAll(async () => {
     testApp = await createTestApp(); // the boot creates every registered model's collection and indexes (MongoConnectionLifecycle)
     const connection = testApp.get<Connection>(MONGO_CONNECTION);
-    const db = connection.db;
-    if (db === undefined) throw new Error('The test app is not connected');
-    // Every collection the app registered a model for AND every collection that exists, so an index created outside a schema is audited too.
-    const names = new Set([...Object.values(connection.models).map((model) => model.collection.collectionName), ...(await db.listCollections().toArray()).map((c) => c.name)]);
-    stored = [];
-    for (const collection of [...names].sort()) {
-      for (const index of await db.collection(collection).indexes()) stored.push({ collection, key: JSON.stringify(index.key) });
+    sharedCollections = Object.values(connection.models).map((model) => model.collection.collectionName);
+    if (location === 'SHARED') {
+      stored = await indexesOf(connection);
+      return;
     }
+    // A tenant in a database of its own, as the operator would create it (S10); its first use prepares that database.
+    const database = `${testApp.dbName}_own`;
+    expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'own', name: 'Own Database', database }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
+    await testApp.app.get<TenantContext>(TENANT_CONTEXT, { strict: false }).run(OTHER_TENANT_ID, () => testApp.app.get<TenantModels>(TENANT_MODELS, { strict: false }).ready());
+    stored = await indexesOf(connection.useDb(database, { useCache: true }));
   });
   afterAll(async () => {
+    if (location === 'DATABASE') await testApp.app.get<Connection>(MONGO_CONNECTION, { strict: false }).useDb(`${testApp.dbName}_own`, { useCache: true }).dropDatabase();
     await testApp.close();
+  });
+
+  it('holds every collection of the tenants\' data, with the indexes of the shared database', () => {
+    expect(sharedCollections.filter((collection) => !stored.some((index) => index.collection === collection))).toEqual([]);
   });
 
   const leadsWithTenant = (index: StoredIndex): boolean => Object.keys(JSON.parse(index.key) as Record<string, unknown>)[0] === TENANT_FIELD;

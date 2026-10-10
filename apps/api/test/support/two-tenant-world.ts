@@ -94,17 +94,27 @@ export interface Tenant {
   readonly secrets: readonly string[];
 }
 
+/** Where tenant B's data lives (ADR-0030 §2): the collections it shares with A, or a database of its own on the same cluster. A is always in the shared one. */
+export type WorldLocation = 'SHARED' | 'DATABASE';
+
 /**
- * Two tenants in ONE database and one global directory (ADR-0030 §3), each with its own app. The guards of both apps resolve a credential to its tenant through the
+ * Two tenants in ONE cluster and one global directory (ADR-0030 §3), each with its own app; B shares A's database or lives in one of its own (`b`). The guards of both apps resolve a credential to its tenant through the
  * directory, so a credential is its tenant's whichever app serves it; only the guardless sign-in routes take the tenant of the app (its `RequestTenant`), which is how
  * a session is opened in B without a production multi-tenant mode. A runs in the default tenant, B in another. Both apps share the signing key of agent tokens, the
  * staff identity provider and the key sets of the customers' products, so a credential of one tenant is VALID everywhere and only the tenancy can refuse it. The dispatchers are stopped (nothing changes behind a test's back).
  * Built once per file (`beforeAll`); call it inside a `describe`.
  */
-export function twoTenantWorld() {
+export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
   const world: { a?: Tenant; b?: Tenant } = {};
   let clock: FakeClock;
   const apps: TestApp[] = [];
+  /** The database of its own B lives in, when it has one. */
+  let bDatabase: string | undefined;
+  /** The data of `tenantId`, wherever it lives: what only tests read raw (B's own database, or the shared one). */
+  const dataOf = (app: TestApp, tenantId: TenantId): Connection => {
+    const shared = app.app.get<Connection>(MONGO_CONNECTION, { strict: false });
+    return bDatabase !== undefined && tenantId === OTHER_TENANT_ID ? shared.useDb(bDatabase, { useCache: true }) : shared;
+  };
 
   beforeAll(async () => {
     clock = new FakeClock(START);
@@ -176,7 +186,7 @@ export function twoTenantWorld() {
       const statusId = await created(http.post(`/v1/products/${ids.productId}/statuses`).set(boss).send({ name: `Canary Status ${label}`, category: 'OPEN' }));
       const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
-      const connection = app.get<Connection>(MONGO_CONNECTION);
+      const connection = dataOf(app, tenantId);
       const contact = await connection.collection('contacts').findOne({ tenantId: toBinary(tenantId) });
       const message = await connection.collection('messages').findOne({ ticketId: toBinary(ticketId) });
       if (contact === null || message === null) throw new Error(`the world of tenant ${label} has no contact or message`);
@@ -210,13 +220,18 @@ export function twoTenantWorld() {
 
     const appA = await boot(TEST_TENANT_ID);
     const appB = await boot(OTHER_TENANT_ID, uriFor(appA.dbName)); // the same database as A, and so the same global directory
-    // A is the default tenant, which the boot seeds; B is created as the operator would (S10), so the directory holds both (ADR-0030 §3).
-    const tenantB = expectOk(TenantAggregate.create({ id: OTHER_TENANT_ID, slug: 'tenant-b', name: 'Canary Organization B' }, appB.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)));
+    // A is the default tenant, which the boot seeds; B is created as the operator would (S10), so the directory holds both (ADR-0030 §3), with where B lives (§2).
+    bDatabase = options.b === 'DATABASE' ? `${appA.dbName}_b` : undefined;
+    const tenantB = expectOk(
+      TenantAggregate.create({ id: OTHER_TENANT_ID, slug: 'tenant-b', name: 'Canary Organization B', ...(bDatabase !== undefined && { database: bDatabase }) }, appB.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)),
+    );
     expectOk(await appB.get<TenantRepository>(TENANT_REPOSITORY).save(tenantB));
     world.a = await seed('A', TEST_TENANT_ID, appA, keyA);
     world.b = await seed('B', OTHER_TENANT_ID, appB, keyB);
   });
   afterAll(async () => {
+    const [first] = apps;
+    if (bDatabase !== undefined && first !== undefined) await dataOf(first, OTHER_TENANT_ID).dropDatabase(); // B's own database: no app drops it
     for (const app of apps.reverse()) await app.close(); // B first: A drops the shared database
   });
 
@@ -236,11 +251,18 @@ export function twoTenantWorld() {
     get clock(): FakeClock {
       return clock;
     },
-    /** Every document of `tenantId`, collection by collection: equal before and after a request means the request changed nothing of that tenant. */
+    /**
+     * Every document of `tenantId`, collection by collection, in the shared database AND in B's own (a document misplaced in either counts): equal before and
+     * after a request means the request changed nothing of that tenant.
+     */
     async snapshotOf(tenantId: TenantId): Promise<Record<string, unknown[]>> {
-      const connection = tenant('a').app.get<Connection>(MONGO_CONNECTION);
+      const app = tenant('a').app;
+      const databases = [...new Set([dataOf(app, TEST_TENANT_ID), dataOf(app, OTHER_TENANT_ID)])];
       const entries = await Promise.all(
-        TENANT_COLLECTIONS.map(async (name) => [name, await connection.collection(name).find({ tenantId: toBinary(tenantId) }).sort({ _id: 1 }).toArray()] as const),
+        TENANT_COLLECTIONS.map(async (name) => {
+          const found = await Promise.all(databases.map((db) => db.collection(name).find({ tenantId: toBinary(tenantId) }).sort({ _id: 1 }).toArray()));
+          return [name, found.flatMap((docs, index) => docs.map((doc) => ({ database: index, ...doc })))] as const;
+        }),
       );
       // The tenant's panel sessions live in the directory database (ADR-0030 §3).
       const sessions = await tenant('a').app.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sessions').find({ tenantId: toBinary(tenantId) }).sort({ _id: 1 }).toArray();
@@ -248,6 +270,8 @@ export function twoTenantWorld() {
     },
     /** The raw connection of the shared database: only tests forge documents with it. */
     connection: (): Connection => tenant('a').app.get<Connection>(MONGO_CONNECTION),
+    /** The raw connection of the database the data of a tenant lives in (B's own one, when it has one): only tests read or forge documents with it. */
+    dataOf: (which: 'a' | 'b'): Connection => dataOf(tenant('a').app, tenant(which).tenantId),
     /** The shared global directory (ADR-0030 §3): the tenants, the keys of each and the panel sessions. */
     directory: (): Connection => tenant('a').app.get<Connection>(DIRECTORY_CONNECTION),
     tokenOf: async (which: 'a' | 'b', agentId: string): Promise<Headers> => ({

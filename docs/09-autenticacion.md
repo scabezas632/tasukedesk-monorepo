@@ -115,7 +115,9 @@ borrarla. Desde el directorio global (ADR-0030 §3) hay además una segunda base
 `tasuke_directory`): guarda las organizaciones, a qué organización pertenece cada producto, emisor, clave de API e identidad de agente, las sesiones del
 panel y los tokens de proveedor ya usados. Los datos creados antes de ella no tienen entrada en el directorio y los guards los rechazan (401), y los
 tokens de acceso emitidos antes no llevan `tid`: hay que borrar las dos bases (`docker compose down -v` borra ambas) y volver a sembrar. No hay entornos
-desplegados, así que no hace falta migrar datos.
+desplegados, así que no hace falta migrar datos. Una organización con base propia (ADR-0030 §2) guarda sus datos en otra base del mismo servidor, con el
+nombre que se le dio al crearla; la organización por defecto de la instalación propia siempre usa la base principal, así que la configuración local no
+cambia. `docker compose down -v` también borra las bases propias.
 
 Prueba de navegador (Playwright, un flujo completo: proveedor de desarrollo, panel, nombre del agente, cierre de sesión): una vez por máquina,
 `corepack pnpm --filter admin exec playwright install chromium`; después `corepack pnpm turbo run test:e2e --filter=admin`. La prueba levanta su propio MongoDB efímero, la API, el

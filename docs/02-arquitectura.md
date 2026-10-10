@@ -190,6 +190,31 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   misma unidad de trabajo que su agregado (una transacción que abarca las dos bases), con la organización del
   `TenantContext`, nunca la de un argumento: si el agregado se revierte, la entrada también, y una entrada de otra
   organización nunca se toma.
+- **Ubicación de los datos de cada organización (ADR-0030 §2).** Una organización vive en las colecciones compartidas
+  (`SHARED`, la de toda organización por defecto) o en una base de datos propia del mismo cluster (`DATABASE`, con el
+  nombre de esa base), con el mismo código y el mismo campo `tenantId`. Su documento en `tenants` guarda la ubicación. El
+  nombre de la base es válido para cualquier despliegue de MongoDB (de 1 a 63 caracteres entre minúsculas, dígitos, `_` y
+  `-`, sin `admin`, `local` ni `config`) y nunca es la base compartida ni la del directorio. Todavía ninguna ruta la fija:
+  solo quien crea una organización por encargo del operador (un seeder, una prueba) puede darle una base propia, hasta que
+  la API del operador (S10) decida quién ubica una organización y cuándo; mover una organización entre ubicaciones (mover
+  sus datos y actualizar el directorio) tampoco existe aún. Un cluster propio necesita su propio ADR.
+  - *`TenantModels`.* Los módulos registran los modelos de los datos de las organizaciones en este registro y no en la
+    conexión. Cada modelo que entrega se resuelve, en cada uso, al de la ubicación de la organización del
+    `TenantContext`: la base compartida es la conexión misma, y una base propia es `useDb` sobre el mismo cliente. Así
+    `TenantScopedCollection`, los repositorios y los lectores no cambian. El punto de paso, el escritor del outbox, el
+    inbox y la auditoría preparan la ubicación antes de usar el modelo: la primera vez que aparece una organización se lee
+    su ubicación en el directorio (una sola vez por proceso) y, si es una base propia que el proceso aún no usó, se crean
+    sus colecciones e índices. Falla cerrado sin organización, con una organización que el directorio no conoce, con una
+    ubicación no preparada y con una base que sea la compartida o la del directorio.
+  - *Unidad de trabajo.* La transacción vive en el cliente y alcanza cualquier base, pero una unidad de trabajo nunca
+    abarca dos ubicaciones: la primera que toca la fija y otra lanza `TenantIsolationError`. La base del directorio no es
+    una ubicación de organización y se une como antes.
+  - *Despachador.* Reclama el outbox de cada ubicación por turno (la compartida primero, luego cada base propia), con su
+    propio lote por pasada para que ninguna deje sin servicio a otra. Entrega una fila solo desde la ubicación de su
+    organización, así que el inbox y los efectos de los manejadores quedan junto a ella; una fila fuera de esa ubicación, o
+    de una organización que el directorio no conoce, falla sin reintentos. No hay programador de tareas (`scheduled_tasks`)
+    todavía: cuando exista, seguirá la misma regla.
+  - Una organización de la ubicación compartida, y el modo `single`, se comportan exactamente como antes.
 - **Resolución de la organización de cada petición.** Los guards la obtienen del directorio a partir de lo que trae la
   petición y la estampan antes de leer cualquier dato de una organización: el `product-key` del cliente (el middleware de
   CORS y el guard comparten esa lectura), el hash del secreto de la clave de API y, para el agente, el tenant que nombra su
@@ -205,15 +230,18 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   - *Auditoría de índices* (`test/tenant-index-audit.e2e-spec.ts`): arranca la aplicación, lee los índices reales de cada
     colección y falla si alguno no empieza por `tenantId` y no está en la lista de excepciones. Cada excepción nombra su
     colección, su clave y su motivo (los `_id`, los TTL, `counters`, el centinela de administradores, el outbox, el inbox y
-    la auditoría, que aún no tiene lectura por HTTP). La base del directorio no se audita: es global por diseño. Una
-    excepción cuyo índice ya no existe también falla: la lista nunca sobrevive a sus motivos.
+    la auditoría, que aún no tiene lectura por HTTP). La misma auditoría corre sobre una base propia de una organización,
+    que además debe tener todas las colecciones de la base compartida. La base del directorio no se audita: es global por
+    diseño. Una excepción cuyo índice ya no existe también falla: la lista nunca sobrevive a sus motivos.
   - *Prueba de arquitectura* (`tenant-chokepoint.architecture.spec.ts`): recorre el código de `apps/api/src` y falla si un
     repositorio, lector o módulo guarda un modelo de Mongoose, una conexión o una colección del driver, abre una colección
     (`.collection`, `.models`, `useDb`) o entrega un modelo a algo que no sea `TenantScopedCollection`. Las excepciones son
-    archivos con motivo: el propio punto de paso, el despachador y el escritor del outbox, el inbox, la conexión, el
-    directorio global, el repositorio de `tenants`, los tokens usados y la auditoría.
-  - *Rutas entre organizaciones* (`test/cross-tenant-routes.e2e-spec.ts`): dos organizaciones en la misma base y con el
-    mismo directorio, cada una con su propia aplicación; los guards de ambas resuelven cada credencial con el directorio y
+    archivos con motivo: el propio punto de paso, el registro `TenantModels`, el despachador y el escritor del outbox, el
+    inbox, la conexión, el directorio global, el repositorio de `tenants`, los tokens usados y la auditoría. También detecta
+    un modelo que una llamada entrega (por ejemplo el de una ubicación) y que se consulta en el mismo lugar.
+  - *Rutas entre organizaciones* (`test/cross-tenant-routes.e2e-spec.ts`): dos organizaciones en el mismo cluster y con el
+    mismo directorio, cada una con su propia aplicación, primero con B en las colecciones compartidas con A y después con B
+    en una base propia (la misma tabla debe cumplirse en ambos casos); los guards de ambas resuelven cada credencial con el directorio y
     solo las rutas de ingreso sin guard toman la organización de la aplicación (su `RequestTenant`). Una tabla con una fila por cada operación de `/v1`, tomada del documento OpenAPI de la aplicación (una ruta
     nueva sin fila hace fallar la prueba), intenta cada ruta desde A con los ids de B. El atacante es el administrador de A
     con el producto y el equipo de B falsificados en su membresía guardada. Cada intento debe recibir la respuesta
@@ -222,6 +250,9 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
     refresh token) son de B en cualquier aplicación: no leen ni escriben nada de A, y lo que escriben es de B. Un cliente de
     B desde un origen que solo A permite recibe 403 antes de que corra nada (`test/customer-cors-tenant.e2e-spec.ts`): el
     producto que lee el middleware de CORS y reutiliza el guard es siempre de la organización de la petición.
+  - *Base propia* (`test/tenant-database-location.e2e-spec.ts`): con B en una base propia, cada documento de B (también
+    su outbox, su auditoría y su inbox, después de que el despachador entrega sus eventos) está en esa base y en ninguna
+    otra, y ningún documento de A llega a ella.
   - *Membresías falsificadas* (`test/forged-membership.e2e-spec.ts`): un actor de A con el rol y los equipos de B
     falsificados en su `ActorRef` recibe «no existe» en cada caso de uso sobre recursos de B.
 - **El tenant antes que el producto.** Las políticas comparan solo productos y equipos: los agregados no guardan su
