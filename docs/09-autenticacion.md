@@ -74,9 +74,10 @@ tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, lle
 - **Deshabilitar o borrar** revoca las sesiones del panel abiertas por ese proveedor (motivo `PROVIDER_DISABLED`) y cada refresco comprueba que el
   proveedor de la sesión siga habilitado. Un token de acceso ya emitido vive sus 15 minutos.
 - **Verificación:** la API resuelve primero la organización del ingreso y lee sus proveedores habilitados; el `iss` del token debe ser el de uno de ellos.
-  La organización nunca se deduce del `iss`. Una organización sin proveedores habilitados recibe el 401 genérico. Un token usado se recuerda por key set, emisor y
-  `jti` en toda la instalación: no sirve en ninguna otra organización que lo verifique igual, y una organización que copia el emisor de otra con claves
-  propias no puede gastar los tokens de la otra. El límite de ingresos por identidad cuenta por
+  La organización nunca se deduce del `iss`. Una organización sin proveedores habilitados recibe el 401 genérico. Un token usado se recuerda por la huella RFC 7638 de
+  la clave pública que verificó su firma, el emisor y el `jti` en toda la instalación: no sirve en ninguna otra organización que confíe en las mismas
+  claves, aunque escriba de otra forma la URL del key set, y una organización que copia el emisor de otra con claves propias no puede gastar los tokens
+  de la otra. El límite de ingresos por identidad cuenta por
   organización, proveedor y sujeto.
 - **Descarga del key set (SSRF):** siempre sin redirecciones y con un tope de 64 KiB. Para los proveedores de una organización, solo direcciones públicas
   al conectar; para los de la instalación, también loopback (el proveedor de desarrollo). Una instalación cuyo proveedor está en una red privada ya no
@@ -96,7 +97,7 @@ deshabilitado el anterior (las identidades vinculadas al nombre anterior hay que
 
 | Campo | Por defecto | Efecto |
 |---|---|---|
-| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por key set y emisor en toda la instalación hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions`. Si el inicio de sesión falla después de verificar el token por una razón que no es del token (el límite de la identidad, un error al escribir la sesión), el `jti` se libera y el mismo token puede presentarse de nuevo; si el inicio de sesión se completa, queda gastado |
+| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por la clave que verificó la firma (su huella RFC 7638) y el emisor en toda la instalación hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions`. Si el inicio de sesión falla después de verificar el token por una razón que no es del token (el límite de la identidad, un error al escribir la sesión), el `jti` se libera y el mismo token puede presentarse de nuevo; si el inicio de sesión se completa, queda gastado |
 | `maxTokenAgeSeconds` | `60` | Se rechaza el token cuando `exp - iat` lo supera, cuando no lleva `iat` o cuando su `iat` está en el futuro más allá de la tolerancia de reloj de 5 s: así la vida que queda nunca pasa de `maxTokenAgeSeconds` más la tolerancia (razones en el log: `TOKEN_TOO_LONG_LIVED`, `INVALID_CLAIMS`). Entre 1 y 86400 |
 
 Un proveedor OIDC cuyos tokens no llevan `jti` (los ID tokens de Google) se configura con `"requireJti": false` y, por ejemplo, `"maxTokenAgeSeconds": 3600`: sin `jti` no hay nada que recordar, y

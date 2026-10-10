@@ -70,8 +70,11 @@ configuración de la instalación a configuración por organización, sin decidi
   [02](../02-arquitectura.md)).
 - La clave de un token usado pasa a ser `[issuer, jti]` en toda la instalación: un token ya usado se rechaza en
   cualquier organización.
-- Aclaración (S8a): la clave incluye también el key set que verificó el token (`[jwksUri, issuer, jti]`), porque una
-  organización puede configurar cualquier emisor con claves propias y no debe poder gastar los tokens de otra.
+- Aclaración (S8a): la clave incluye también la clave pública que verificó la firma del token, por su huella RFC 7638
+  (SHA-256): `[huella, issuer, jti]`. Una organización puede configurar cualquier emisor con claves propias y no debe
+  poder gastar los tokens de otra. Se usa la huella y no el texto de `jwksUri` porque dos URL distintas pueden servir las
+  mismas claves (una barra final, mayúsculas en el host, una query): las organizaciones que confían en las mismas claves
+  comparten el registro de tokens usados, escriban la URL como la escriban.
 - La clave del límite de ingresos incluye la organización.
 
 ### 7. Verificación

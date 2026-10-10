@@ -4,8 +4,8 @@ import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mon
 import type { UsedToken, UsedTokenStore } from '../../application/ports/used-token.store.js';
 import type { UsedTokenDoc } from './used-token.schema.js';
 
-/** The key of a used token in the whole installation (ADR-0046 §6, F27): its key set, its issuer and its jti, as JSON so that no triple can be read as another. */
-const idOf = ({ keySet, issuer, jti }: UsedToken): string => createHash('sha256').update(JSON.stringify([keySet, issuer, jti])).digest('hex');
+/** The key of a used token in the whole installation (ADR-0046 §6, F27, F33): the thumbprint of its verifying key, its issuer and its jti, as JSON so that no triple can be read as another. */
+const idOf = ({ verifyingKey, issuer, jti }: UsedToken): string => createHash('sha256').update(JSON.stringify([verifyingKey, issuer, jti])).digest('hex');
 
 /** `UsedTokenStore` over Mongo: an insert that the unique `_id` refuses is the answer "already used". Shared by every replica and every tenant, so a replay anywhere loses. */
 export class MongoUsedTokenStore implements UsedTokenStore {

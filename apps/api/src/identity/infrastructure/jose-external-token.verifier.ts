@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { createRemoteJWKSet, customFetch, decodeJwt, errors, jwtVerify } from 'jose';
+import { calculateJwkThumbprint, createRemoteJWKSet, customFetch, decodeJwt, errors, jwtVerify } from 'jose';
 import type { FetchImplementation, JWTVerifyGetKey } from 'jose';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -66,8 +66,9 @@ export interface ExternalTokenVerifierOptions {
  *
  * A8: a provider token is a bearer credential, so each provider also sets how long one may live (`maxTokenAgeSeconds`: `exp - iat` above it, or no `iat`, is refused) and whether
  * it is single use (`requireJti`: the `jti` is required and remembered until the token could no longer verify, and a second presentation is `TOKEN_REPLAYED`). The memory is keyed
- * by the key set that verified the token, its issuer and its `jti` in the whole installation (ADR-0046 §6, F27), so a token used in one organization is refused in every other
- * one that verifies it the same way, and an organization that copies another's issuer string with keys of its own cannot burn the other's tokens. The
+ * by the key that verified the signature (its RFC 7638 thumbprint, never the text of the key set URL), the token's issuer and its `jti`, in the whole installation (ADR-0046 §6,
+ * F27, F33): a token used in one organization is refused in every other one that trusts the same keys, whatever spelling of the URL each wrote, and an organization that copies
+ * another's issuer string with keys of its own cannot burn the other's tokens. The
  * token is remembered only after every other check passed, and a login that fails afterwards for another reason gives it back (`ExternalIdentity.release`).
  *
  * Key sets are shared per (fetch policy, URL) in a bounded LRU: organizations that trust the same provider share its keys, and an organization's URL is never fetched with the
@@ -95,7 +96,7 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
     const provider = typeof issuer === 'string' ? providers.find((candidate) => candidate.issuer === issuer) : undefined;
     if (provider === undefined) return Err(new AuthenticationFailedError('UNKNOWN_ISSUER'));
     try {
-      const { payload } = await jwtVerify(token, this.keysOf(provider), {
+      const { payload, key } = await jwtVerify(token, this.keysOf(provider), {
         issuer: provider.issuer,
         audience: provider.audience,
         algorithms: [...EXTERNAL_TOKEN_ALGORITHMS],
@@ -118,7 +119,9 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       if (!hasJti && provider.requireJti) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       if (!hasJti) return Ok({ provider: provider.slug, subject });
       // Until the token could no longer verify (its `exp` plus the tolerance `jwtVerify` allows): a replay inside the tolerance is still a replay. A store that cannot answer throws.
-      const used = { keySet: provider.jwksUri, issuer: provider.issuer, jti }; // bound to the key set that verified it (F27)
+      // Bound to the key that verified the signature (F27, F33): the same keys under two spellings of a URL are one namespace, keys of one's own another.
+      if (key instanceof Uint8Array) throw new Error('A provider token was verified with a symmetric key'); // unreachable: the algorithm allowlist is asymmetric only
+      const used = { verifyingKey: await calculateJwkThumbprint(key, 'sha256'), issuer: provider.issuer, jti };
       const fresh = await this.usedTokens.claim(used, new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000));
       if (!fresh) return Err(new AuthenticationFailedError('TOKEN_REPLAYED', provider.slug));
       // F43: the claim is taken here, atomically with the verification (so of concurrent presentations exactly one wins), but the login still has steps that can fail for reasons that are

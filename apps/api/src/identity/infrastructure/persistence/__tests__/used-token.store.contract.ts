@@ -4,8 +4,8 @@ import type { UsedToken, UsedTokenStore } from '../../../application/ports/used-
 /** Issuers of agent tokens: the key of a used token is the issuer and the jti, in the whole installation (ADR-0046 §6). */
 const GOOGLE = 'https://accounts.google.com';
 const BRIDGE = 'https://login.acme.example.com';
-/** A token of `issuer`, verified with its own key set. */
-const t = (issuer: string, jti: string, keySet = `${issuer}/jwks`): UsedToken => ({ keySet, issuer, jti });
+/** A token of `issuer`, verified with its own key (the thumbprint stands for it). */
+const t = (issuer: string, jti: string, verifyingKey = `thumbprint-of-${issuer}`): UsedToken => ({ verifyingKey, issuer, jti });
 const IN_AN_HOUR = new Date(Date.now() + 3_600_000);
 
 /** What every `UsedTokenStore` adapter does (the in-memory fake of the tests and the Mongo store). */
@@ -41,10 +41,10 @@ export function usedTokenStoreContract(create: () => Promise<{ store: UsedTokenS
       expect(await store.claim(t('ab:c', 'd'), IN_AN_HOUR)).toBe(true);
     });
 
-    it('scopes a token to the key set that verified it (F27): the same issuer and jti under another key set is another token', async () => {
+    it('scopes a token to the key that verified it (F27, F33): the same issuer and jti under another key is another token', async () => {
       const { store, reset } = await create();
       await reset?.();
-      expect(await store.claim(t(GOOGLE, 'shared', 'https://keys.mallory.example.com/jwks'), IN_AN_HOUR)).toBe(true);
+      expect(await store.claim(t(GOOGLE, 'shared', 'thumbprint-of-mallory'), IN_AN_HOUR)).toBe(true);
       expect(await store.claim(t(GOOGLE, 'shared'), IN_AN_HOUR)).toBe(true);
       expect(await store.claim(t(GOOGLE, 'shared'), IN_AN_HOUR)).toBe(false);
     });

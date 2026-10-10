@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { Server, ServerResponse } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { calculateJwkThumbprint, createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
@@ -113,7 +113,7 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expect((expectErr(await verifier.verify(jwt, [provider('staff-sso', ISSUER)]), AuthenticationFailedError)).reason).toBe('TOKEN_REPLAYED');
     });
 
-    // F27: any organization may configure any issuer string with keys of its own. The memory of used tokens is bound to the key set that verified them, so an
+    // F27: any organization may configure any issuer string with keys of its own. The memory of used tokens is bound to the key that verified them, so an
     // organization that copies another's issuer cannot burn the other's jti with tokens it signs itself.
     it('does not let a token signed by another organization\'s own keys, under the same issuer string, burn this organization\'s jti', async () => {
       const store = new InMemoryUsedTokenStore(() => clock.now());
@@ -124,6 +124,21 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expectOk(await byKeySet.verify(await token({ key: stranger, claims: { jti } }), mallory));
       expectOk(await byKeySet.verify(await token({ claims: { jti } }), [provider('google', ISSUER)])); // the genuine token of the issuer still works once
       expect((expectErr(await byKeySet.verify(await token({ claims: { jti } }), [provider('google', ISSUER)]), AuthenticationFailedError)).reason).toBe('TOKEN_REPLAYED');
+    });
+
+    // F33: the memory is bound to the key that verified the token (its RFC 7638 thumbprint), not to the text of a URL: organizations that trust the same keys share it whatever
+    // spelling of the key set URL they wrote (a trailing slash, the case of the host, a query string).
+    it.each([
+      ['a trailing slash', `${ISSUER}/jwks/`],
+      ['the case of the host', 'https://ACCOUNTS.example.test/jwks'],
+      ['a query string', `${ISSUER}/jwks?v=1`],
+    ])('refuses a token used in one organization when another names the same keys with %s in the key set URL', async (_, spelling) => {
+      const store = new InMemoryUsedTokenStore(() => clock.now());
+      const sameKeys = (): JWTVerifyGetKey => createLocalJWKSet({ keys: [es256.jwk] }); // a resolver per URL, as in production
+      const byKey = new JoseExternalTokenVerifier(clock, store, sameKeys);
+      const jwt = await token();
+      expectOk(await byKey.verify(jwt, [provider('google', ISSUER)]));
+      expect((expectErr(await byKey.verify(jwt, [provider('staff-sso', ISSUER, { jwksUri: spelling })]), AuthenticationFailedError)).reason).toBe('TOKEN_REPLAYED');
     });
 
     it('applies the audience the provider sets for its kind', async () => {
@@ -285,13 +300,14 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
     });
 
     it('keeps the entry until the token could no longer verify, clock tolerance included', async () => {
-      const claimed: Array<{ issuer: string; keySet: string; expiresAt: Date }> = [];
-      const spy = { claim: (token: UsedToken, expiresAt: Date) => (claimed.push({ issuer: token.issuer, keySet: token.keySet, expiresAt }), Promise.resolve(true)), release: () => Promise.resolve() };
+      const claimed: Array<{ issuer: string; verifyingKey: string; expiresAt: Date }> = [];
+      const spy = { claim: (token: UsedToken, expiresAt: Date) => (claimed.push({ issuer: token.issuer, verifyingKey: token.verifyingKey, expiresAt }), Promise.resolve(true)), release: () => Promise.resolve() };
       const keys = createLocalJWKSet({ keys: [es256.jwk] });
       const recording = new JoseExternalTokenVerifier(clock, spy, () => keys);
       expectOk(await recording.verify(await token(), PROVIDERS));
       expect(claimed).toHaveLength(1);
-      expect(claimed[0]).toMatchObject({ issuer: ISSUER, keySet: `${ISSUER}/jwks` }); // the issuer and the key set, not the slug of one organization's provider (ADR-0046 §6, F27)
+      // the issuer and the thumbprint of the verifying key, not the slug of one organization's provider nor the text of its URL (ADR-0046 §6, F27, F33)
+      expect(claimed[0]).toMatchObject({ issuer: ISSUER, verifyingKey: await calculateJwkThumbprint(es256.jwk, 'sha256') });
       expect(claimed[0]?.expiresAt.getTime()).toBeGreaterThanOrEqual((nowSeconds + 60 + 5) * 1000);
     });
 

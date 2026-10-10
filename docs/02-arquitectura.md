@@ -234,7 +234,7 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   (`agent_identity_providers`, a través del punto de paso; índices únicos por organización: el slug para siempre, el emisor
   entre los no borrados). El verificador recibe los proveedores habilitados de la organización ya resuelta y compara el
   `iss` con ellos: la organización nunca sale del `iss`, y el directorio ya no indexa identidades por proveedor y sujeto.
-  El token usado se recuerda por key set, emisor y `jti` en toda la instalación (`agent_used_tokens`). En modo `single`, las
+  El token usado se recuerda por la huella (RFC 7638) de la clave que verificó la firma, el emisor y el `jti` en toda la instalación (`agent_used_tokens`). En modo `single`, las
   entradas de `AGENT_IDENTITY_PROVIDERS` se copian al arrancar a la organización por defecto como proveedores gestionados
   por el entorno. Detalle en [09](09-autenticacion.md).
 - **Compuertas de aislamiento en CI.** Cuatro pruebas impiden que el aislamiento se rompa sin que nadie lo note:
