@@ -49,7 +49,9 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
   const configurer = await agentClient(person.subject, person.email);
 
   // A platform admin creates the product and its people; the product is configured by its own administrator.
-  const { id: teamId } = await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 });
+  // ADR-0030: the product may already have its level-1 help desk (CreateProduct seeds one); create it only when it is missing.
+  const seeded = (await configurer.teamsList(productId)).items.find((team) => team.level === 1);
+  const teamId = seeded?.id ?? (await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 })).id;
   await configurer.teamsAddMember(teamId, { agentId });
   const access = (await configurer.topicsAdd(productId, { name: 'Acceso' })).id;
   const billing = (await configurer.topicsAdd(productId, { name: 'Facturación' })).id;

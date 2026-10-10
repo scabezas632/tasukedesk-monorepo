@@ -127,7 +127,9 @@ export async function startRealStack(signingKeyPem: string, ports: StackPorts): 
     await admin.agentsGrantRole(agentId, productId, { role: 'PRODUCT_ADMIN' });
     await admin.agentsGrantRole(agentId, closedProductId, { role: 'PRODUCT_ADMIN' });
     const configurer = asAgent(ports, await agentToken(ports, person.subject, person.email));
-    const { id: teamId } = await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 });
+    // ADR-0030: the product may already have its level-1 help desk (CreateProduct seeds one); create it only when it is missing.
+    const seeded = (await configurer.teamsList(productId)).items.find((team) => team.level === 1);
+    const teamId = seeded?.id ?? (await configurer.teamsCreate(productId, { name: 'Mesa de ayuda', level: 1 })).id;
     await configurer.teamsAddMember(teamId, { agentId });
     await configurer.productsConfigureIdentity(productId, { issuer: `${widgetUrl}/demo`, publicKeys: [hostPublicJwk(signingKeyPem)], algorithms: ['EdDSA'], allowedOrigins: [widgetUrl] });
     // The closed product verifies its customers too (the host's key; an issuer of its own, one per product) but allows only ANOTHER origin, so the host page is

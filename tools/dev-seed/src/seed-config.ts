@@ -115,7 +115,9 @@ export async function seedProduct(context: ConfigContext, blueprint: ProductBlue
 
   // The product is configured by its own administrator, with the token they have now that the role is theirs.
   const configurer = await context.sessions.signIn(productAdmin);
-  const { id: helpDeskId } = await configurer.teamsCreate(productId, { name: HELP_DESK, level: 1 });
+  // ADR-0030: a product may already have its level-1 help desk (CreateProduct seeds one); create it only when it is missing.
+  const seeded = (await configurer.teamsList(productId)).items.find((team) => team.level === 1);
+  const helpDeskId = seeded?.id ?? (await configurer.teamsCreate(productId, { name: HELP_DESK, level: 1 })).id;
   tally.add('teams');
   for (const member of [agentOne, agentTwo, supervisor]) {
     await configurer.teamsAddMember(helpDeskId, { agentId: member.id });
