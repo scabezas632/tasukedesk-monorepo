@@ -164,6 +164,13 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
       expectOk(await administration.create(bridge({ slug: 'acme-new' }))); // the issuer of the deleted one is free again
     });
 
+    // F29: only BRIDGE exists until the authorization code flow (S8b); any other kind is refused, never created as a BRIDGE.
+    it.each(['OIDC', 'GOOGLE_WORKSPACE', 'SAML', ''])('refuses the kind %j with INVALID_IDENTITY_PROVIDER_DATA (kind), creating nothing', async (kind) => {
+      const error = expectErr(await administration.create(bridge({ kind: kind as CreateIdentityProviderCommand['kind'] })), InvalidIdentityProviderDataError);
+      expect(error.field).toBe('kind');
+      expect(await providers.list()).toEqual([]);
+    });
+
     it(`keeps at most ${MAX_PROVIDERS_PER_TENANT} providers that are not deleted`, async () => {
       for (let n = 0; n < MAX_PROVIDERS_PER_TENANT; n += 1) await created({ slug: `sso-${n}`, issuer: `https://sso-${n}.example.com` });
       expect(expectErr(await administration.create(bridge({ slug: 'one-more', issuer: 'https://one-more.example.com' })), IdentityProviderLimitReachedError).limit).toBe(MAX_PROVIDERS_PER_TENANT);

@@ -4,12 +4,11 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { AgentIdentityProvider } from '../domain/agent-identity-provider.js';
-import type { ProviderKind } from '../domain/agent-identity-provider.js';
+import { AgentIdentityProvider, ProviderKind } from '../domain/agent-identity-provider.js';
 import { MAX_PROVIDERS_PER_TENANT } from '../domain/agent-identity-provider.repository.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
-import { IdentityProviderLimitReachedError } from '../domain/identity-provider.errors.js';
-import type { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
+import { IdentityProviderLimitReachedError, InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
+import type { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../domain/identity-provider.errors.js';
 import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { IdentityProviderAdministrationPolicy } from './identity-provider-administration.policy.js';
@@ -47,6 +46,8 @@ export class CreateIdentityProvider {
   async execute(command: CreateIdentityProviderCommand): Promise<Result<{ readonly providerId: string }, CreateIdentityProviderError>> {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
+    // Only BRIDGE exists until the authorization code flow (S8b): another kind is refused, never created as something else (F29).
+    if (command.kind !== ProviderKind.BRIDGE) return Err(new InvalidIdentityProviderDataError('kind'));
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<{ readonly providerId: string }, CreateIdentityProviderError>> => {
       // Under the per-tenant lock: of two concurrent creations, the second reads the first one's provider (a write conflict re-runs it), so the cap is never passed.
