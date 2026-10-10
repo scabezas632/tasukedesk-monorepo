@@ -29,10 +29,12 @@ import { OutboxMapper } from '../../../shared/infrastructure/persistence/outbox.
 import { OutboxSchema } from '../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { fromBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
+import type { AgentRepository } from '../../domain/agent.repository.js';
 import { AgentProductOwnerGrant } from '../agent-product-owner-grant.js';
 import { AgentSchema, tenantAdminGuardModel } from '../persistence/agent.schema.js';
 import type { AgentDoc } from '../persistence/agent.schema.js';
@@ -52,7 +54,7 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
   let outbox: Model<OutboxDoc>;
   let agentRepository: MongoAgentRepository;
   let teamRepository: MongoTeamRepository;
-  let create: (teamsPort: TeamRepository) => CreateProduct;
+  let create: (teamsPort: TeamRepository, agentsPort?: AgentRepository) => CreateProduct;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 
   beforeAll(async () => {
@@ -71,14 +73,13 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer);
     teamRepository = new MongoTeamRepository(scoped(teams), writer);
-    const owners = new AgentProductOwnerGrant(agentRepository);
-    create = (teamsPort) =>
+    create = (teamsPort, agentsPort = agentRepository) =>
       new CreateProduct(
         new MongoProductRepository(scoped(products), writer),
         new MongoStatusCatalogRepository(scoped(catalogs), writer),
         new MongoWorkflowRepository(scoped(workflows), writer),
         teamsPort,
-        owners,
+        new AgentProductOwnerGrant(agentsPort),
         new ProductCreationPolicy(),
         unitOfWork,
         contexts,
@@ -128,5 +129,45 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
     await expect(create(broken).execute({ actor: creator, name: 'iBuilder', prefix: 'IBU' })).rejects.toThrow('mongo went away');
     expect(await creatorDoc()).toEqual(before);
     expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  /** The real repository, except that the first two callers meet after `findById`: both transactions read the creator before either writes it. */
+  const meetingAfterRead = (): AgentRepository & { reads: () => number } => {
+    let arrived = 0;
+    let release: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return {
+      findById: async (id) => {
+        const found = await agentRepository.findById(id);
+        arrived += 1;
+        if (arrived >= 2) release();
+        await open; // a retry finds it open and passes straight through
+        return found;
+      },
+      countActiveTenantAdmins: () => agentRepository.countActiveTenantAdmins(),
+      lockTenantAdminSet: () => agentRepository.lockTenantAdminSet(),
+      save: (agent) => agentRepository.save(agent),
+      reads: () => arrived,
+    };
+  };
+
+  // Two products created at once by the same admin both grant on the same agent document. The second write is a write conflict, a
+  // TransientTransactionError: the driver re-runs that whole unit of work (a third read of the creator), so no ConcurrencyError reaches the caller.
+  it('creates two products at once by the same admin, who owns both', async () => {
+    const agentsPort = meetingAfterRead();
+    const createProduct = create(teamRepository, agentsPort);
+    const results = await Promise.all([
+      createProduct.execute({ actor: creator, name: 'iBuilder', prefix: 'IBU' }),
+      createProduct.execute({ actor: creator, name: 'Tasker', prefix: 'TSK' }),
+    ]);
+    const ids = results.map((r) => expectOk(r).productId);
+    expect(agentsPort.reads()).toBeGreaterThan(2); // the two transactions overlapped, and one was re-run
+    expect(await products.countDocuments()).toBe(2);
+    expect(await teams.countDocuments()).toBe(2);
+    const doc = await agents.findOne().lean();
+    expect((doc?.memberships ?? []).map((m) => m.role)).toEqual(['PRODUCT_ADMIN', 'PRODUCT_ADMIN']);
+    expect((doc?.memberships ?? []).map((m) => fromBinary(m.productId)).sort()).toEqual([...ids].sort());
   });
 });
