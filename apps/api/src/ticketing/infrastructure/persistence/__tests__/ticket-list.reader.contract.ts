@@ -11,7 +11,7 @@ import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { PRIORITY_RANK } from '../../../domain/ticket-vocabulary.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TicketListReaderWorld {
   readonly reader: TicketListReader;
@@ -685,6 +685,23 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await page({ limit: 3 })).toHaveLength(3);
         expect(await page({ limit: 50 })).toHaveLength(4);
         expect(await page({ limit: 1 })).toHaveLength(1);
+      });
+    });
+
+    // ADR-0030: the same product, team and customer ids in another tenant are another tenant's tickets. Every query of the reader stays in the tenant of the context.
+    describe('isolation between tenants (ADR-0030)', () => {
+      const supervisor = agent([role(PRODUCT_A, 'SUPERVISOR')], [TEAM_1]);
+      const open = (over: Partial<Parameters<TicketListReader['countOpenOfContact']>[0]> = {}) => ({ scope: scopeOf(supervisor), contactId: CONTACT, productId: PRODUCT_A, excludeTicketId: '00000000-0000-7000-8000-0000000000ff', ...over });
+
+      it('lists, pages, counts and walks only the tickets of the tenant of the context', async () => {
+        const here = await seed();
+        const there = await inTenant(OTHER_TENANT_ID, () => seed());
+        expect(await page({ actor: supervisor })).toEqual([here]);
+        expect(await inTenant(OTHER_TENANT_ID, () => page({ actor: supervisor }))).toEqual([there]);
+        expect((await world.reader.pageOfContact({ contactId: CONTACT, productId: PRODUCT_A, limit: 50 })).map((row) => row.id)).toEqual([here]);
+        expect(await world.reader.countOpenOfContact(open())).toBe(1);
+        expect(await world.reader.openIdsOfContact({ ...open(), limit: 10 })).toEqual([here]);
+        expect(await inTenant(OTHER_TENANT_ID, () => world.reader.openIdsOfContact({ ...open(), limit: 10 }))).toEqual([there]);
       });
     });
   });

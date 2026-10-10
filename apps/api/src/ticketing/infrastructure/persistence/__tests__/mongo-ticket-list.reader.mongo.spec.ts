@@ -41,7 +41,7 @@ describe('MongoTicketListReader', () => {
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     repository = new MongoTicketRepository(scoped(tickets), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoTicketListReader(tickets);
+    reader = new MongoTicketListReader(scoped(tickets));
   });
   afterEach(() => {
     vi.restoreAllMocks(); // a failing assertion must not leave the spy installed for the next test
@@ -205,7 +205,8 @@ describe('MongoTicketListReader', () => {
     const plan = async (criteria: Omit<TicketListCriteria, 'limit'>): Promise<string> => {
       const filter = ticketListFilter({ ...criteria, limit: 25 });
       expect(filter).toBeDefined();
-      const explained = (await tickets.collection.find(filter as object, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+      // What the chokepoint sends: the filter of the page within the tenant (ADR-0030).
+      const explained = (await tickets.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: 26 }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
       return JSON.stringify(explained.queryPlanner.winningPlan); // the plan the planner chose, not the ones it turned down
     };
 
@@ -253,9 +254,9 @@ describe('MongoTicketListReader', () => {
 
     // The triage sort reads in order through the index of its scope, with no sort stage and, for one product, the one that leads with the product.
     it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
-      ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'productId_1_priorityRank_1_lastMessageAt_1__id_1'],
-      ['the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }, 'assigneeId_1_priorityRank_1_lastMessageAt_1__id_1'],
-      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamId: TEAM_1 }, 'ownerTeamId_1_priorityRank_1_lastMessageAt_1__id_1'],
+      ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'tenantId_1_productId_1_priorityRank_1_lastMessageAt_1__id_1'],
+      ['the personal inbox', { scope: asAgent, sort: 'triage', assignee: { agentId: ADA } }, 'tenantId_1_assigneeId_1_priorityRank_1_lastMessageAt_1__id_1'],
+      ['a team\'s queue', { scope: asAgent, sort: 'triage', ownerTeamId: TEAM_1 }, 'tenantId_1_ownerTeamId_1_priorityRank_1_lastMessageAt_1__id_1'],
     ])('by triage, %s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
       await seedForPlans();
       const text = await plan(criteria);
@@ -268,13 +269,13 @@ describe('MongoTicketListReader', () => {
     // ADR-0032 (updated): the history of a company and of a customer. The company has an index of its own that ends in the order of the list, whatever the product; the customer's
     // is the one of "my tickets" (contact and product first).
     it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
-      ['the history of a company, as a supervisor', { scope: everything, companyId: PLAN_COMPANY }, 'contact.companyId_1_createdAt_-1__id_-1'],
-      ['the history of a company, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY }, 'contact.companyId_1_createdAt_-1__id_-1'],
-      ['the second page of the history of a company', { scope: everything, companyId: PLAN_COMPANY, after }, 'contact.companyId_1_createdAt_-1__id_-1'],
-      ['the history of a company, oldest first (the same index read backwards)', { scope: everything, companyId: PLAN_COMPANY, sort: 'oldest' }, 'contact.companyId_1_createdAt_-1__id_-1'],
-      ['the history of a company, oldest first, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY, sort: 'oldest' }, 'contact.companyId_1_createdAt_-1__id_-1'],
-      ['the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A }, 'contactId_1_productId_1_createdAt_-1__id_-1'],
-      ['the second page of the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A, after }, 'contactId_1_productId_1_createdAt_-1__id_-1'],
+      ['the history of a company, as a supervisor', { scope: everything, companyId: PLAN_COMPANY }, 'tenantId_1_contact.companyId_1_createdAt_-1__id_-1'],
+      ['the history of a company, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY }, 'tenantId_1_contact.companyId_1_createdAt_-1__id_-1'],
+      ['the second page of the history of a company', { scope: everything, companyId: PLAN_COMPANY, after }, 'tenantId_1_contact.companyId_1_createdAt_-1__id_-1'],
+      ['the history of a company, oldest first (the same index read backwards)', { scope: everything, companyId: PLAN_COMPANY, sort: 'oldest' }, 'tenantId_1_contact.companyId_1_createdAt_-1__id_-1'],
+      ['the history of a company, oldest first, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY, sort: 'oldest' }, 'tenantId_1_contact.companyId_1_createdAt_-1__id_-1'],
+      ['the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A }, 'tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1'],
+      ['the second page of the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A, after }, 'tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1'],
     ])('%s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
       await seedForPlans();
       const text = await plan(criteria);
@@ -306,22 +307,22 @@ describe('MongoTicketListReader', () => {
       expect(text).not.toContain('COLLSCAN');
     });
 
-    it('has the indexes that serve them, each ending in the order of the list, and no index by owner team alone (the compound one serves it)', async () => {
+    it('has the indexes that serve them, each starting with the tenant and ending in the order of the list, and no index by owner team alone (the compound one serves it)', async () => {
       const keys = (await tickets.collection.indexes()).map((i) => JSON.stringify(i.key));
       for (const key of [
-        { productId: 1, createdAt: -1, _id: -1 },
-        { ownerTeamId: 1, createdAt: -1, _id: -1 },
-        { assigneeId: 1, createdAt: -1, _id: -1 },
-        { productId: 1, statusCategory: 1, createdAt: -1, _id: -1 },
-        { productId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // A5: the sort by priority, and the filter by priority
-        { ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
-        { assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
-        { productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, // the inbox of the panel: priority, then the longest wait
-        { ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
-        { assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
-        { productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
-        { contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
-        { 'contact.companyId': 1, createdAt: -1, _id: -1 }, // ADR-0032 (updated): the history of a company
+        { tenantId: 1, productId: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, ownerTeamId: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, assigneeId: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, productId: 1, statusCategory: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, productId: 1, priorityRank: 1, createdAt: -1, _id: -1 }, // A5: the sort by priority, and the filter by priority
+        { tenantId: 1, ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 },
+        { tenantId: 1, productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, // the inbox of the panel: priority, then the longest wait
+        { tenantId: 1, ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
+        { tenantId: 1, assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 },
+        { tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
+        { tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
+        { tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 }, // ADR-0032 (updated): the history of a company
       ]) expect(keys).toContain(JSON.stringify(key));
       expect(keys).not.toContain(JSON.stringify({ ownerTeamId: 1 }));
     });
@@ -334,7 +335,7 @@ describe('MongoTicketListReader', () => {
     const plan = async (criteria: Omit<ContactTicketListCriteria, 'limit'>): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = contactTicketListFilter({ ...criteria, limit: 25 });
       expect(filter).toBeDefined();
-      const explained = (await tickets.collection.find(filter as object, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('executionStats')) as {
+      const explained = (await tickets.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('executionStats')) as {
         queryPlanner: { winningPlan: unknown };
         executionStats: { totalDocsExamined: number; nReturned: number };
       };
@@ -350,7 +351,7 @@ describe('MongoTicketListReader', () => {
       expect(text).toContain('IXSCAN');
       expect(text).not.toContain('COLLSCAN');
       expect(text).not.toContain('"stage":"SORT"');
-      expect(text).toContain('contactId_1_productId_1_createdAt_-1__id_-1');
+      expect(text).toContain('tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1');
       // The plan is not just shaped like an index scan: it is the one that reads little. Only the customer's tickets of this product are read, all of them returned.
       expect([examined, returned]).toEqual([PLAN_CONTACT_TICKETS, PLAN_CONTACT_TICKETS]);
     });

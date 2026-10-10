@@ -165,30 +165,30 @@ TicketSchema.index(TICKET_FOLLOW_UP_INDEX_KEY, { unique: true, partialFilterExpr
 export const TICKET_SPLIT_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 } as const;
 TicketSchema.index(TICKET_SPLIT_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'SPLIT' } });
 // The list of tickets (docs/04 "Consultas"): the newest tickets of what an agent may see, in the order `(createdAt, _id)` descending, which no
-// write changes. Every index ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.
+// write changes. Every index starts with the tenant (the chokepoint adds it to every query, ADR-0030) and ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.
 // By product (a supervisor's scope and the filter of a product), by owner team (an agent's scope, the queue of a team; ADR-0025: "los índices de
 // tickets por equipo usan ownerTeamId", which also answers "does this team own tickets?" for ChangeTeamLevel), by assignee (the personal inbox and
 // the queue nobody has taken) and by product and status category (the queues by category).
-TicketSchema.index({ productId: 1, createdAt: -1, _id: -1 });
-TicketSchema.index({ ownerTeamId: 1, createdAt: -1, _id: -1 });
-TicketSchema.index({ assigneeId: 1, createdAt: -1, _id: -1 });
-TicketSchema.index({ productId: 1, statusCategory: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, productId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, ownerTeamId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, assigneeId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, productId: 1, statusCategory: 1, createdAt: -1, _id: -1 });
 // The sort by priority (A5): URGENT first and the newest first within each, so the rank leads the order after the equality of the scope. The same three scopes as above (a
 // supervisor's product, an agent's owner team, the personal inbox), and the rank also serves the filter by priority. A filter by topic gets its own, by product.
-TicketSchema.index({ productId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
-TicketSchema.index({ ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
-TicketSchema.index({ assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
-TicketSchema.index({ productId: 1, topicId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 });
 // The sort by triage (the inbox of the panel): URGENT first and, within each priority, the ticket that has waited longest, which is the oldest last activity. The same three scopes
 // as the sort by priority, with the rank and then the last activity ascending (and the id, which makes the order total). Unlike the creation, the last activity changes with every
 // message, so each message also moves the ticket in these three indexes: the price of an inbox that is in the order people work it. SLA ordering (Phase 4) will replace the wait.
-TicketSchema.index({ productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
-TicketSchema.index({ ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
-TicketSchema.index({ assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
-TicketSchema.index({ contactId: 1, productId: 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 });
 // The history of a company (ADR-0032, updated): the tickets whose snapshot has the company, in every product the agent reaches, in the order of the list. The company leads, then the order,
 // so the planner reads the company's tickets newest first (or oldest first, backwards) and stops at the limit; the visibility scope is checked on each document it reads, and a company is
 // a few hundred tickets at most. The sorts by priority read the company's tickets and sort them (a selective set). The history of a customer uses the index above.
-TicketSchema.index({ 'contact.companyId': 1, createdAt: -1, _id: -1 });
+TicketSchema.index({ tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 });

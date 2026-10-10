@@ -217,7 +217,7 @@ describe('MongoTicketRepository', () => {
     expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
     expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'SPLIT' } });
     expect(unique).toHaveLength(4);
-    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ ownerTeamId: 1, createdAt: -1, _id: -1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
+    expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, ownerTeamId: 1, createdAt: -1, _id: -1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
   });
 
   // The lookups of the chain of follow-ups and of a split go through the unique index that serves them, never a scan of the collection.

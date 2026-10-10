@@ -1,4 +1,4 @@
-import type { Model } from 'mongoose';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ContactTicketListCriteria, CustomerTicketRow, OpenTicketsOfContactCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
@@ -197,20 +197,21 @@ export function openTicketsOfContactFilter(criteria: OpenTicketsOfContactCriteri
   };
 }
 
+/** Every query is the tenant's: the TenantScopedCollection adds the tenant of the context to each filter (ADR-0030), and every list index starts with it. */
 export class MongoTicketListReader implements TicketListReader {
-  constructor(private readonly tickets: Model<TicketDoc>) {}
+  constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
 
   async pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketRow[]> {
     const filter = contactTicketListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, like `page`: Mongoose cannot compare a BSON UUID with `$lt`, and the keyset needs it on `_id`.
-    const docs = await this.tickets.collection.find(filter, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: criteria.limit }).toArray();
-    return (docs as unknown as TicketDoc[]).map(customerRowOf);
+    const docs = await this.tickets.driver.find(filter, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: criteria.limit });
+    return docs.map(customerRowOf);
   }
 
   async countOpenOfContact(criteria: OpenTicketsOfContactCriteria): Promise<number> {
     const filter = openTicketsOfContactFilter(criteria);
-    return filter === undefined ? 0 : this.tickets.collection.countDocuments(filter);
+    return filter === undefined ? 0 : this.tickets.driver.countDocuments(filter);
   }
 
   async openIdsOfContact(criteria: OpenTicketsOfContactCriteria & { readonly afterId?: string; readonly limit: number }): Promise<readonly string[]> {
@@ -219,15 +220,15 @@ export class MongoTicketListReader implements TicketListReader {
     const after = criteria.afterId === undefined ? undefined : canonicalUuid(criteria.afterId);
     if (criteria.afterId !== undefined && after === undefined) return [];
     const walk = after === undefined ? filter : { $and: [filter, { _id: { $gt: toBinary(after) } }] };
-    const docs = await this.tickets.collection.find(walk, { projection: { _id: 1 }, sort: { _id: 1 }, limit: criteria.limit }).toArray();
-    return (docs as unknown as Array<Pick<TicketDoc, '_id'>>).map((doc) => fromBinary(doc._id));
+    const docs = await this.tickets.driver.find(walk, { projection: { _id: 1 }, sort: { _id: 1 }, limit: criteria.limit });
+    return docs.map((doc) => fromBinary(doc._id));
   }
 
   async page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
     const filter = ticketListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.tickets.collection.find(filter, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: criteria.limit }).toArray();
-    return (docs as unknown as TicketDoc[]).map(rowOf);
+    const docs = await this.tickets.driver.find(filter, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: criteria.limit });
+    return docs.map(rowOf);
   }
 }

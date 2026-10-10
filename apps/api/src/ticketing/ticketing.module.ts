@@ -191,7 +191,11 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       useFactory: (tickets: TicketRepository, reader: TicketListReader, policy: TicketAccessPolicy) => new CountCustomerOpenTickets(tickets, reader, policy),
       inject: [TICKET_REPOSITORY, TICKET_LIST_READER, TicketAccessPolicy],
     },
-    { provide: TICKET_LIST_READER, useFactory: (model: Model<TicketDoc>) => new MongoTicketListReader(model), inject: [TICKET_MODEL] },
+    {
+      provide: TICKET_LIST_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoTicketListReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     {
       provide: ListTickets,
       useFactory: (reader: TicketListReader, topics: TopicDirectory, policy: TicketAccessPolicy) => new ListTickets(reader, topics, policy),

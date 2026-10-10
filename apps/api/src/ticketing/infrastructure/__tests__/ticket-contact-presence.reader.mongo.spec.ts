@@ -104,7 +104,7 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
     const winning = JSON.stringify(plan.queryPlanner.winningPlan); // the plan the planner chose, not the ones it turned down
     expect(winning).toContain('IXSCAN');
     expect(winning).not.toContain('COLLSCAN');
-    expect(winning).toContain('"indexName":"contactId_1_productId_1_createdAt_-1__id_-1"'); // the index of the contact and the product, by name
+    expect(winning).toContain('"indexName":"tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1"'); // the index of the tenant, the contact and the product, by name
   });
 
   it('never answers for the tickets of another tenant (ADR-0030)', async () => {
