@@ -102,8 +102,10 @@ instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-
 - Exportación completa de tickets, mensajes y eventos.
 - Definición pública y documentada de cada métrica.
 - Pendientes de decisión, no incorporados: paso "pendiente de cierre" y regla de agradecimientos
-  (ver conflicto C13 en [11 §5](11-oportunidades-y-paridad.md)) y etiquetas de estado visibles para
-  el cliente (ver conflicto C14).
+  (ver conflicto C13 en [11 §5](11-oportunidades-y-paridad.md)). Las etiquetas de estado visibles para
+  el cliente (conflicto C14) quedaron resueltas por
+  [ADR-0043](adr/0043-lo-que-ve-el-cliente-estado-y-asunto.md): una etiqueta fija por categoría de estado
+  y el asunto original del ticket, en el widget (slice 8d).
 
 ## Fase 5 — Consolidación
 - SSO de Google Workspace para agentes y retiro del proveedor del producto.
@@ -112,10 +114,14 @@ instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-
 ## Fase 6 — Producto abierto
 Origen: [11 §4](11-oportunidades-y-paridad.md); modelo en [12](12-modelo-de-producto.md). Los puntos
 que dependen de un ADR en estado Propuesta no son una decisión tomada.
-- Perfiles de instalación liviano y estándar: sujeto a [ADR-0031](adr/0031-perfiles-de-instalacion.md)
-  (Propuesta); ver conflictos C4 y C5.
-- Multi-tenancy del servicio gestionado: sujeto a [ADR-0030](adr/0030-workspace-multi-tenant.md)
-  (Propuesta); ver conflictos C2 y C3.
+- Empaquetado de los perfiles liviano y estándar ([ADR-0031](adr/0031-perfiles-de-instalacion.md)): una
+  sola imagen de la API con roles (`api`, `worker`, `scheduler`), un Compose de producción con un perfil por
+  modo y el CI que verifica los dos perfiles.
+- Operación del servicio gestionado sobre las organizaciones de la Fase 2
+  ([ADR-0030](adr/0030-workspace-multi-tenant.md)): una API mínima del operador del servicio (crear y
+  suspender organizaciones, designar un administrador cuando el único pierde el acceso), cuotas por
+  organización y una base o un cluster propio para cada organización grande. Las cuotas, las herramientas
+  del operador y el traslado a un cluster propio requieren ADRs propios.
 - Hito de publicación: licencia, SDK, widget y contratos públicos y documentación en inglés: sujeto a
   [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6.
 - Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un ADR: el historial importado no
