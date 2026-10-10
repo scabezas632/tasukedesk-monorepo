@@ -20,7 +20,7 @@ import { MongoTeamRepository } from '../mongo-team.repository.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
 import { PRODUCT_A, PRODUCT_B, teamReaderContract } from './team.reader.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoTeamReader', () => {
   let db: TestDatabase;
@@ -36,8 +36,8 @@ describe('MongoTeamReader', () => {
     await Promise.all([teams.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema);
-    repository = new MongoTeamRepository(teams, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoTeamReader(teams);
+    repository = new MongoTeamRepository(scoped(teams), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoTeamReader(scoped(teams));
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -87,7 +87,8 @@ describe('MongoTeamReader', () => {
     const plan = async (criteria: { productId: string; after?: string; limit: number }): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = teamListFilter(criteria);
       expect(filter).toBeDefined();
-      const explained = (await teams.collection.find(filter as object, { projection: TEAM_LIST_PROJECTION, sort: TEAM_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
+      // What the chokepoint sends: the filter of the page within the tenant.
+      const explained = (await teams.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: TEAM_LIST_PROJECTION, sort: TEAM_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
         queryPlanner: { winningPlan: unknown };
         executionStats: { totalDocsExamined: number; nReturned: number };
       };
@@ -108,13 +109,13 @@ describe('MongoTeamReader', () => {
     it('reads only the teams of the product for a page: the index starts at the product and ends in the order of the list', async () => {
       await seedMany();
       const { text, examined, returned } = await plan({ productId: PRODUCT_A, limit: 6 });
-      expect(text).toContain('productId_1__id_-1');
+      expect(text).toContain('tenantId_1_productId_1__id_-1');
       expect([examined, returned]).toEqual([6, 6]);
     });
 
     it('has the index that serves the list, ending in the order of the page', async () => {
       const keys = (await teams.collection.indexes()).map((i) => JSON.stringify(i.key));
-      expect(keys).toContain(JSON.stringify({ productId: 1, _id: -1 }));
+      expect(keys).toContain(JSON.stringify({ tenantId: 1, productId: 1, _id: -1 }));
     });
   });
 });

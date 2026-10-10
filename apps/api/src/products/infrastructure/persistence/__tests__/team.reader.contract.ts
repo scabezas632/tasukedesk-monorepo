@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { TeamReader } from '../../../application/ports/team.reader.js';
 import { Team } from '../../../domain/team.js';
 import type { TeamRepository } from '../../../domain/team.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TeamReaderWorld {
   readonly reader: TeamReader;
@@ -94,6 +94,14 @@ export function teamReaderContract(make: () => Promise<TeamReaderWorld>): void {
         expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
         expect((await world.reader.findById('')).isNone()).toBe(true);
       });
+    });
+
+    it('lists and finds only the teams of the tenant of the context (ADR-0030)', async () => {
+      const here = await seed(PRODUCT_A, 'Here', 1);
+      const there = await inTenant(OTHER_TENANT_ID, () => seed(PRODUCT_A, 'There', 1));
+      expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toEqual([here]);
+      expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ productId: PRODUCT_A, limit: 10 }))).toEqual([there]);
+      expect((await world.reader.findById(there)).isNone()).toBe(true);
     });
   });
 }

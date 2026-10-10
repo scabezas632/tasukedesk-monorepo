@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { HelpDeskAlreadyExistsError } from '../../../domain/team.errors.js';
 import { Team } from '../../../domain/team.js';
 import type { TeamRepository } from '../../../domain/team.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface TeamRepositoryWorld {
   readonly repository: TeamRepository;
@@ -133,6 +133,28 @@ export function teamRepositoryContract(make: () => Promise<TeamRepositoryWorld>)
       expectOk(await world.repository.save(loaded));
       expect(await world.repository.findIdsByMember(ADA)).toEqual([]);
     });
+
+  describe('TeamRepository isolation between tenants (ADR-0030)', () => {
+    it('never reads, lists or updates a team of another tenant', async () => {
+      const team = aTeam(1);
+      expectOk(team.addMember(ADA, ctx));
+      expectOk(await world.repository.save(team));
+      const loaded = await stored(team);
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findById(team.id)).isNone()).toBe(true);
+        expect((await world.repository.findHelpDesk(PRODUCT)).isNone()).toBe(true);
+        expect(await world.repository.findIdsByMember(ADA)).toEqual([]);
+        expectOk(loaded.removeMember(ADA, ctx));
+        expectErr(await world.repository.save(loaded), ConcurrencyError);
+      });
+      expect((await stored(team)).toSnapshot()).toMatchObject({ members: [ADA], version: 1 });
+    });
+
+    it('keeps one help desk per product within a tenant only: the slot of another tenant never clashes', async () => {
+      expectOk(await world.repository.save(aTeam(1)));
+      expectOk(await inTenant(OTHER_TENANT_ID, () => world.repository.save(aTeam(1))));
+    });
+  });
   });
 }
 

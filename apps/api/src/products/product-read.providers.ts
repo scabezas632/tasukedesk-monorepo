@@ -1,4 +1,7 @@
 import type { Provider } from '@nestjs/common';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { Model } from 'mongoose';
 import { GetProduct } from './application/get-product.js';
 import { GetTeam } from './application/get-team.js';
@@ -28,10 +31,10 @@ import { PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TOPIC_TREE_MODE
 export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
   { provide: ProductReadPolicy, useFactory: () => new ProductReadPolicy() },
   { provide: ProductMemberReadPolicy, useFactory: () => new ProductMemberReadPolicy() },
-  { provide: PRODUCT_READER, useFactory: (model: Model<ProductDoc>) => new MongoProductReader(model), inject: [PRODUCT_MODEL] },
+  { provide: PRODUCT_READER, useFactory: (model: Model<ProductDoc>, tenants: TenantContext) => new MongoProductReader(new TenantScopedCollection(model, tenants)), inject: [PRODUCT_MODEL, TENANT_CONTEXT] },
   { provide: ListProducts, useFactory: (reader: ProductReader, policy: ProductReadPolicy) => new ListProducts(reader, policy), inject: [PRODUCT_READER, ProductReadPolicy] },
   { provide: GetProduct, useFactory: (reader: ProductReader, policy: ProductReadPolicy) => new GetProduct(reader, policy), inject: [PRODUCT_READER, ProductReadPolicy] },
-  { provide: TEAM_READER, useFactory: (model: Model<TeamDoc>) => new MongoTeamReader(model), inject: [TEAM_MODEL] },
+  { provide: TEAM_READER, useFactory: (model: Model<TeamDoc>, tenants: TenantContext) => new MongoTeamReader(new TenantScopedCollection(model, tenants)), inject: [TEAM_MODEL, TENANT_CONTEXT] },
   { provide: ListTeams, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new ListTeams(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
   { provide: GetTeam, useFactory: (reader: TeamReader, policy: ProductMemberReadPolicy) => new GetTeam(reader, policy), inject: [TEAM_READER, ProductMemberReadPolicy] },
   { provide: TOPIC_READER, useFactory: (model: Model<TopicTreeDoc>) => new MongoTopicReader(model), inject: [TOPIC_TREE_MODEL] },

@@ -1,4 +1,4 @@
-import type { Model } from 'mongoose';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -41,20 +41,20 @@ const rowOf = (doc: TeamDoc): TeamRow => ({
 });
 
 export class MongoTeamReader implements TeamReader {
-  constructor(private readonly teams: Model<TeamDoc>) {}
+  constructor(private readonly teams: TenantScopedCollection<TeamDoc>) {}
 
   async page(criteria: TeamListCriteria): Promise<readonly TeamRow[]> {
     const filter = teamListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.teams.collection.find(filter, { projection: TEAM_LIST_PROJECTION, sort: TEAM_LIST_SORT, limit: criteria.limit }).toArray();
-    return (docs as unknown as TeamDoc[]).map(rowOf);
+    const docs = await this.teams.driver.find(filter, { projection: TEAM_LIST_PROJECTION, sort: TEAM_LIST_SORT, limit: criteria.limit });
+    return docs.map(rowOf);
   }
 
   async findById(id: string): Promise<Option<TeamRow>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
-    const doc = (await this.teams.collection.findOne({ _id: toBinary(canonical) } as never, { projection: TEAM_LIST_PROJECTION })) as unknown as TeamDoc | null;
+    const doc = await this.teams.driver.findOne({ _id: toBinary(canonical) }, { projection: TEAM_LIST_PROJECTION });
     return doc === null ? None : Some(rowOf(doc));
   }
 }

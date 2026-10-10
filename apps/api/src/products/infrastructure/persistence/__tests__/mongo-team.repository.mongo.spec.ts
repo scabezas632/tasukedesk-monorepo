@@ -20,7 +20,7 @@ import { MongoTeamRepository } from '../mongo-team.repository.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
 import { ADA, teamRepositoryContract } from './team.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -37,7 +37,7 @@ describe('MongoTeamRepository', () => {
     await Promise.all([teams.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoTeamRepository(teams, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoTeamRepository(scoped(teams), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -81,7 +81,7 @@ describe('MongoTeamRepository', () => {
   });
 
   it('indexes the members, so "which teams is this agent in" (asked on every authenticated request) is not a scan', async () => {
-    const plan = await teams.find({ members: toBinary(ADA) }).explain('queryPlanner');
+    const plan = await teams.find({ tenantId: toBinary(TEST_TENANT_ID), members: toBinary(ADA) }).explain('queryPlanner'); // what the chokepoint sends
     expect(JSON.stringify(plan)).toContain('IXSCAN');
   });
 

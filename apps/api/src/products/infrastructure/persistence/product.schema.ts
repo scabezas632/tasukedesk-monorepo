@@ -1,5 +1,6 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 
 export const PRODUCTS_COLLECTION = 'products';
 
@@ -40,6 +41,8 @@ const CustomerPublicKeySchema = new Schema<CustomerPublicKeyDoc>(
 );
 
 export interface ProductDoc extends VersionedDoc {
+  /** ADR-0030: the tenant the product belongs to, stamped by the TenantScopedCollection. */
+  tenantId: Binary;
   name: string;
   prefix: string;
   active: boolean;
@@ -61,6 +64,7 @@ export const ProductSchema = new Schema<ProductDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     name: { type: String, required: true },
     prefix: { type: String, required: true },
     active: { type: Boolean, required: true },
@@ -69,13 +73,19 @@ export const ProductSchema = new Schema<ProductDoc>(
   { collection: PRODUCTS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// Ticket numbers are `{prefix}-{sequence}` (ADR-0018): two products with one prefix would mint the same numbers. The unique
-// index, not a read before the write, is what makes two concurrent creations of one prefix impossible.
-ProductSchema.index({ prefix: 1 }, { unique: true });
-// ADR-0023: one customer token issuer belongs to one product, so a token of a product never opens tickets of another. Partial:
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030), but the two that answer questions asked before any tenant is known.
+// The list of products of a tenant, newest first.
+ProductSchema.index({ tenantId: 1, _id: -1 });
+// Ticket numbers are `{prefix}-{sequence}` (ADR-0018): two products of a tenant with one prefix would mint the same numbers. Unique per tenant
+// (ADR-0030 §5); the unique index, not a read before the write, is what makes two concurrent creations of one prefix impossible.
+export const PREFIX_INDEX_KEY = { tenantId: 1, prefix: 1 } as const;
+ProductSchema.index(PREFIX_INDEX_KEY, { unique: true });
+// ADR-0023: one customer token issuer belongs to one product IN THE WHOLE INSTALLATION (ADR-0030 §6: the global directory will hold it), so a
+// token of a product never opens tickets of another, of any tenant. Partial:
 // only products that configured one are indexed (the others hold `null`), and the loser of two concurrent writers fails with a duplicate key.
 export const CUSTOMER_ISSUER_INDEX_KEY = { 'customerIdentity.issuer': 1 } as const;
 ProductSchema.index(CUSTOMER_ISSUER_INDEX_KEY, { unique: true, partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });
-// ADR-0044: the preflight of a browser asks whether ANY active product allows an origin (it cannot name the product); a multikey index answers it.
+// ADR-0044: the preflight of a browser asks whether ANY active product allows an origin (it cannot name the product, nor the tenant: it comes
+// before any tenant is known, until the global directory answers it); a multikey index answers it.
 export const ALLOWED_ORIGIN_INDEX_KEY = { 'customerIdentity.allowedOrigins': 1, active: 1 } as const;
 ProductSchema.index(ALLOWED_ORIGIN_INDEX_KEY);

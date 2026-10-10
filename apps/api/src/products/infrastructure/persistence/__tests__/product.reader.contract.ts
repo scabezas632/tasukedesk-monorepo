@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { ProductReader } from '../../../application/ports/product.reader.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ProductReaderWorld {
   readonly reader: ProductReader;
@@ -124,6 +124,22 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
         expect((await world.reader.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
         expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
         expect((await world.reader.findById('')).isNone()).toBe(true);
+      });
+    });
+
+    describe('isolation between tenants (ADR-0030)', () => {
+      it('lists and finds only the products of the tenant of the context: "all" means all in the tenant', async () => {
+        const here = await seed('Here', 'HER');
+        const there = await inTenant(OTHER_TENANT_ID, () => seed('There', 'THE'));
+        expect(await idsOf({ limit: 10 })).toEqual([here]);
+        expect(await idsOf({ productIds: [here, there], limit: 10 })).toEqual([here]);
+        expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ limit: 10 }))).toEqual([there]);
+        expect((await world.reader.findById(there)).isNone()).toBe(true);
+      });
+
+      it('answers the preflight of a browser across tenants, before any tenant is known (until the global directory exists)', async () => {
+        await inTenant(OTHER_TENANT_ID, () => seed('There', 'THE', { issuer: 'https://login.there.example', jwksUri: 'https://keys.there.example/jwks.json', allowedOrigins: ['https://app.there.example'] }));
+        expect(await world.reader.anyActiveProductAllows('https://app.there.example')).toBe(true);
       });
     });
   });

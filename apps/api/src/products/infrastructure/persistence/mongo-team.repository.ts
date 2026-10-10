@@ -1,6 +1,6 @@
-import type { Model } from 'mongoose';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKey } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
@@ -24,22 +24,22 @@ function isHelpDeskConflict(error: unknown): boolean {
 
 export class MongoTeamRepository implements TeamRepository {
   constructor(
-    private readonly model: Model<TeamDoc>,
+    private readonly teams: TenantScopedCollection<TeamDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
   async findById(id: string): Promise<Option<Team>> {
-    const doc = await this.model.findById(toBinary(id)).lean<TeamDoc>().exec();
+    const doc = await this.teams.findOne({ _id: toBinary(id) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findHelpDesk(productId: string): Promise<Option<Team>> {
-    const doc = await this.model.findOne({ productId: toBinary(productId), level: HELP_DESK_LEVEL }).lean<TeamDoc>().exec();
+    const doc = await this.teams.findOne({ productId: toBinary(productId), level: HELP_DESK_LEVEL });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
   async findIdsByMember(agentId: string): Promise<readonly string[]> {
-    const docs = await this.model.find({ members: toBinary(agentId) }, { _id: 1 }).lean<Array<Pick<TeamDoc, '_id'>>>().exec();
+    const docs = await this.teams.find({ members: toBinary(agentId) }, { projection: { _id: 1 } });
     return docs.map((doc) => fromBinary(doc._id));
   }
 
@@ -47,7 +47,7 @@ export class MongoTeamRepository implements TeamRepository {
     const s = team.toSnapshot();
     const document = { _id: toBinary(s.id), productId: toBinary(s.productId), name: s.name, level: s.level, members: s.members.map((m) => toBinary(m)) };
     try {
-      return await this.writer.saveAggregate(this.model, team, { aggregateType: 'Team', document });
+      return await this.writer.saveAggregate(this.teams, team, { aggregateType: 'Team', document });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the help desk index means.
       if (isHelpDeskConflict(error)) return Err(new HelpDeskAlreadyExistsError(s.productId));

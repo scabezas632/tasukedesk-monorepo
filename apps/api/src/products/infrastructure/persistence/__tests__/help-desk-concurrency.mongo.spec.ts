@@ -28,7 +28,7 @@ import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 /** The real repository, except that the first `parties` callers of `findHelpDesk` all see the product WITHOUT a help desk, then meet. */
 function blindUntilBoth(repository: MongoTeamRepository, parties: number): TeamRepository {
@@ -68,8 +68,8 @@ describe('one help desk per product under concurrency (ADR-0025)', () => {
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    teamRepository = new MongoTeamRepository(teams, writer);
-    productRepository = new MongoProductRepository(products, writer);
+    teamRepository = new MongoTeamRepository(scoped(teams), writer);
+    productRepository = new MongoProductRepository(scoped(products), writer);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await productRepository.save(product));
     productId = product.id;

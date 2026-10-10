@@ -1,4 +1,8 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { REQUEST_TENANT, TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { RequestTenant } from '../shared/infrastructure/tenancy/request-tenant.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { Connection, Model } from 'mongoose';
@@ -114,13 +118,13 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TEAM_MODEL, useFactory: (connection: Connection) => connection.model<TeamDoc>('Team', TeamSchema), inject: [MONGO_CONNECTION] },
     {
       provide: PRODUCT_REPOSITORY,
-      useFactory: (model: Model<ProductDoc>, writer: AggregateWriter) => new MongoProductRepository(model, writer),
-      inject: [PRODUCT_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<ProductDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoProductRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [PRODUCT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     {
       provide: TEAM_REPOSITORY,
-      useFactory: (model: Model<TeamDoc>, writer: AggregateWriter) => new MongoTeamRepository(model, writer),
-      inject: [TEAM_MODEL, AGGREGATE_WRITER],
+      useFactory: (model: Model<TeamDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTeamRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [TEAM_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a help desk that owns tickets cannot change level (ADR-0025).
     { provide: TEAM_TICKET_OWNERSHIP_READER, useExisting: TICKET_TEAM_OWNERSHIP_READER },
@@ -128,8 +132,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: CUSTOMER_IDENTITY_DIRECTORY,
-      useFactory: (products: ProductRepository, reader: ProductReader) => new CustomerIdentityDirectory(products, reader),
-      inject: [PRODUCT_REPOSITORY, PRODUCT_READER],
+      useFactory: (products: ProductRepository, reader: ProductReader, tenant: RequestTenant) => new CustomerIdentityDirectory(products, reader, tenant),
+      inject: [PRODUCT_REPOSITORY, PRODUCT_READER, REQUEST_TENANT],
     },
     { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },

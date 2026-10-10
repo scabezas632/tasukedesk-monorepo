@@ -48,7 +48,9 @@ function refuseTenant(what: string, value: unknown): void {
 function withTenant(projection: Clause | undefined): Clause | undefined {
   if (projection === undefined) return undefined;
   refuseTenant('projection', projection);
-  const inclusion = Object.entries(projection).some(([key, value]) => key !== '_id' && value !== 0 && value !== false);
+  const included = (value: unknown): boolean => value !== 0 && value !== false;
+  const others = Object.entries(projection).filter(([key]) => key !== '_id');
+  const inclusion = others.length === 0 ? included(projection['_id']) : others.some(([, value]) => included(value)); // `{ _id: 1 }` alone includes
   return inclusion ? { ...projection, [TENANT_FIELD]: 1 } : projection;
 }
 

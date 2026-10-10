@@ -28,7 +28,7 @@ import { StatusCatalogSchema } from '../status-catalog.schema.js';
 import type { StatusCatalogDoc } from '../status-catalog.schema.js';
 import { WorkflowSchema } from '../workflow.schema.js';
 import type { WorkflowDoc } from '../workflow.schema.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
@@ -55,7 +55,7 @@ describe('CreateProduct seeds statuses and workflow in the transaction of the pr
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     workflowRepository = new MongoWorkflowRepository(workflows, writer);
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-    create = (workflowsPort) => new CreateProduct(new MongoProductRepository(products, writer), new MongoStatusCatalogRepository(catalogs, writer), workflowsPort, new ProductCreationPolicy(), unitOfWork, contexts);
+    create = (workflowsPort) => new CreateProduct(new MongoProductRepository(scoped(products), writer), new MongoStatusCatalogRepository(catalogs, writer), workflowsPort, new ProductCreationPolicy(), unitOfWork, contexts);
   });
   afterAll(async () => {
     await db.close();

@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface ProductRepositoryWorld {
   readonly repository: ProductRepository;
@@ -143,6 +143,33 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expectOk(await world.repository.save(aProduct('IBU')));
       expectOk(await world.repository.save(aProduct('FIN')));
     });
+
+  describe('ProductRepository isolation between tenants (ADR-0030)', () => {
+    it('never reads or updates a product of another tenant', async () => {
+      const product = aProduct();
+      expectOk(await world.repository.save(product));
+      const loaded = await stored(product);
+      expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findById(product.id))).isNone()).toBe(true);
+      expectOk(loaded.configureCustomerIdentity({ issuer: 'https://auth.stolen.example.com', jwksUri: 'https://auth.stolen.example.com/jwks.json' }, ctx));
+      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(loaded)), ConcurrencyError);
+      expect((await stored(product)).toSnapshot()).toMatchObject({ customerIdentity: null, version: 1 });
+    });
+
+    it('keeps the prefix unique per tenant: another tenant may use it, the same tenant still may not', async () => {
+      expectOk(await world.repository.save(aProduct('IBU')));
+      expectOk(await inTenant(OTHER_TENANT_ID, () => world.repository.save(aProduct('IBU'))));
+      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(aProduct('IBU'))), ProductPrefixTakenError);
+    });
+
+    it('keeps a customer token issuer unique in the whole installation (ADR-0030 §6): a token of one tenant never serves another', async () => {
+      const here = aProduct('IBU');
+      expectOk(here.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
+      expectOk(await world.repository.save(here));
+      const there = aProduct('FIN');
+      expectOk(there.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
+      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(there)), CustomerIssuerTakenError);
+    });
+  });
   });
 }
 

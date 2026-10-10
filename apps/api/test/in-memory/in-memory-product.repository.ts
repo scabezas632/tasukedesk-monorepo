@@ -6,10 +6,11 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
 
-/** Same contract as the Mongo repository, including the unique prefix. */
+/** Same contract as the Mongo repository, including the prefix unique per tenant and the issuer unique in the installation. */
 export class InMemoryProductRepository implements ProductRepository {
-  private readonly rows = new Map<string, ProductSnapshot>();
+  private readonly rows = new TenantRows<ProductSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Product>> {
@@ -22,7 +23,7 @@ export class InMemoryProductRepository implements ProductRepository {
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Product', snapshot.id)));
     const others = [...this.rows.values()].filter((row) => row.id !== snapshot.id);
     if (others.some((row) => row.prefix === snapshot.prefix)) return Promise.resolve(Err(new ProductPrefixTakenError(snapshot.prefix)));
-    if (snapshot.customerIdentity !== null && others.some((row) => row.customerIdentity?.issuer === snapshot.customerIdentity?.issuer)) return Promise.resolve(Err(new CustomerIssuerTakenError()));
+    if (snapshot.customerIdentity !== null && this.rows.inAnyTenant().some((row) => row.id !== snapshot.id && row.customerIdentity?.issuer === snapshot.customerIdentity?.issuer)) return Promise.resolve(Err(new CustomerIssuerTakenError())); // the issuer is unique in the installation (ADR-0030 §6)
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...product.pullEvents());
     return Promise.resolve(Ok(undefined));
@@ -31,6 +32,11 @@ export class InMemoryProductRepository implements ProductRepository {
   /** Everything stored, for the in-memory read model (the reader of the products is built over it). */
   snapshots(): ProductSnapshot[] {
     return [...this.rows.values()].map((row) => Product.fromSnapshot(row).toSnapshot());
+  }
+
+  /** Every tenant's products: only for the preflight of a browser, asked before any tenant is known. */
+  snapshotsInAnyTenant(): ProductSnapshot[] {
+    return this.rows.inAnyTenant().map((row) => Product.fromSnapshot(row).toSnapshot());
   }
 
   clear(): void {

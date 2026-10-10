@@ -1,4 +1,4 @@
-import type { Model } from 'mongoose';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -77,24 +77,25 @@ const rowOf = (doc: ProductDoc): ProductRow => ({
 });
 
 export class MongoProductReader implements ProductReader {
-  constructor(private readonly products: Model<ProductDoc>) {}
+  constructor(private readonly products: TenantScopedCollection<ProductDoc>) {}
 
   async page(criteria: ProductListCriteria): Promise<readonly ProductRow[]> {
     const filter = productListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.products.collection.find(filter, { projection: PRODUCT_LIST_PROJECTION, sort: PRODUCT_LIST_SORT, limit: criteria.limit }).toArray();
-    return (docs as unknown as ProductDoc[]).map(rowOf);
+    const docs = await this.products.driver.find(filter, { projection: PRODUCT_LIST_PROJECTION, sort: PRODUCT_LIST_SORT, limit: criteria.limit });
+    return docs.map(rowOf);
   }
 
+  /** Asked by the preflight of a browser, before any tenant is known: across tenants, a yes or a no (ADR-0044; the global directory will answer it). */
   async anyActiveProductAllows(origin: string): Promise<boolean> {
-    return (await this.products.exists({ 'customerIdentity.allowedOrigins': origin, active: true }).exec()) !== null;
+    return this.products.existsInAnyTenant({ 'customerIdentity.allowedOrigins': origin, active: true });
   }
 
   async findById(id: string): Promise<Option<ProductRow>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
-    const doc = (await this.products.collection.findOne({ _id: toBinary(canonical) } as never, { projection: PRODUCT_LIST_PROJECTION })) as unknown as ProductDoc | null;
+    const doc = await this.products.driver.findOne({ _id: toBinary(canonical) }, { projection: PRODUCT_LIST_PROJECTION });
     return doc === null ? None : Some(rowOf(doc));
   }
 }

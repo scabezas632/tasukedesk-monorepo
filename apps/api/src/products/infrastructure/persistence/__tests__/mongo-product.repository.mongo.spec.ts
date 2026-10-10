@@ -20,7 +20,7 @@ import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
 import { productRepositoryContract } from './product.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoProductRepository', () => {
   let db: TestDatabase;
@@ -35,7 +35,7 @@ describe('MongoProductRepository', () => {
     await Promise.all([products.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoProductRepository(products, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoProductRepository(scoped(products), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -65,13 +65,13 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'active', 'customerIdentity', 'name', 'prefix', 'version']); // the configuration of the customer token verification is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'active', 'customerIdentity', 'name', 'prefix', 'tenantId', 'version']); // the configuration of the customer token verification is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
   });
 
-  it('has exactly two unique indexes besides _id: the prefix and, partial, the customer token issuer (ADR-0023)', async () => {
+  it('has exactly two unique indexes besides _id: the prefix per tenant and, partial and in the whole installation, the customer token issuer (ADR-0023, ADR-0030)', async () => {
     const unique = (await products.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ prefix: 1 }, { 'customerIdentity.issuer': 1 }]);
+    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, prefix: 1 }, { 'customerIdentity.issuer': 1 }]);
     expect(unique.find((i) => 'customerIdentity.issuer' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'customerIdentity.issuer': { $type: 'string' } } });
   });
 

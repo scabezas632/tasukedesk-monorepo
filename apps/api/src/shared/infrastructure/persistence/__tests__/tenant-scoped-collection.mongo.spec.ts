@@ -77,6 +77,7 @@ describe('TenantScopedCollection', () => {
     const found = await inA(() => things.findOne({ _id: toBinary(A1) }, { projection: { name: 1 } }));
     expect(found?.name).toBe('one');
     expect(found?.count).toBeUndefined();
+    expect(ids(await inA(() => things.find({}, { projection: { _id: 1 } })))).toEqual([A1, A2]); // the ids alone are an inclusion too
     const page = await inA(() => things.driver.find({}, { projection: { count: 1 } }));
     expect(page.map((doc) => doc.count).sort()).toEqual([1, 2]);
   });

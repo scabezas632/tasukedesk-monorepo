@@ -20,7 +20,7 @@ import { MongoProductRepository } from '../mongo-product.repository.js';
 import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { productReaderContract } from './product.reader.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoProductReader', () => {
   let db: TestDatabase;
@@ -36,8 +36,8 @@ describe('MongoProductReader', () => {
     await Promise.all([products.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema);
-    repository = new MongoProductRepository(products, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoProductReader(products);
+    repository = new MongoProductRepository(scoped(products), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoProductReader(scoped(products));
   });
   afterEach(() => {
     vi.restoreAllMocks();
