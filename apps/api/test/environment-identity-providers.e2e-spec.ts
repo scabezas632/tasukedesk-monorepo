@@ -36,6 +36,14 @@ describe('the providers of the environment (single mode)', () => {
     expect(await stateOf(again)).toEqual([['dev-idp', 'ENVIRONMENT', false]]);
   });
 
+  it('survive a rename of an entry that keeps its issuer: the next boot retires the old provider and creates the new one (F26)', async () => {
+    const first = await boot(auth(DEV));
+    const renamed = await boot(auth({ ...DEV, name: 'local-idp' }), uriFor(first.dbName));
+    expect(await stateOf(renamed)).toEqual([['dev-idp', 'ENVIRONMENT', false], ['local-idp', 'ENVIRONMENT', true]]);
+    const back = await boot(auth(DEV), uriFor(first.dbName));
+    expect(await stateOf(back)).toEqual([['dev-idp', 'ENVIRONMENT', true], ['local-idp', 'ENVIRONMENT', false]]);
+  });
+
   it('fail the boot, naming the variable only, when an entry takes the slug of a provider the organization manages', async () => {
     const first = await boot(auth());
     const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });

@@ -57,6 +57,13 @@ export class SyncEnvironmentIdentityProviders {
     const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'environment-identity-providers' } });
     const counts = { created: 0, updated: 0, disabled: 0 };
     const named = new Set(command.entries.map((entry) => entry.slug));
+    // Retire first: a provider the environment no longer names frees its issuer, so an entry renamed with the same issuer can take it below (F26).
+    for (const provider of await this.providers.list()) {
+      if (named.has(provider.slug) || !provider.retireFromEnvironment(ctx)) continue;
+      const saved = await this.providers.save(provider);
+      if (saved.isErr()) return saved;
+      counts.disabled += 1;
+    }
     for (const entry of command.entries) {
       const found = await this.providers.findBySlug(entry.slug);
       let provider: AgentIdentityProvider;
@@ -74,12 +81,6 @@ export class SyncEnvironmentIdentityProviders {
       }
       const saved = await this.providers.save(provider);
       if (saved.isErr()) return saved;
-    }
-    for (const provider of await this.providers.list()) {
-      if (named.has(provider.slug) || !provider.retireFromEnvironment(ctx)) continue;
-      const saved = await this.providers.save(provider);
-      if (saved.isErr()) return saved;
-      counts.disabled += 1;
     }
     return Ok(counts);
   }

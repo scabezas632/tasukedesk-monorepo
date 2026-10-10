@@ -93,6 +93,18 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
       expectOk(await world.repository.save(aProvider({ slug: 'second' })));
     });
 
+    it('lets a provider the environment retired (disabled) free its issuer, but not one the organization disabled (F26)', async () => {
+      const env = anEnvironmentProvider();
+      expect(env.retireFromEnvironment(ctx)).toBe(true);
+      expectOk(await world.repository.save(env));
+      const successor = expectOk(AgentIdentityProvider.fromEnvironment({ slug: 'local-idp', issuer: 'http://localhost:4010', jwksUri: 'http://localhost:4010/jwks', requireJti: true, maxTokenAgeSeconds: 60 }, ctx));
+      expectOk(await world.repository.save(successor));
+      const own = aProvider();
+      expectOk(own.disable(ctx));
+      expectOk(await world.repository.save(own));
+      expectErr(await world.repository.save(aProvider({ slug: 'second' })), IdentityProviderIssuerTakenError);
+    });
+
     it('refuses a change of the environment that takes another provider\'s issuer', async () => {
       expectOk(await world.repository.save(aProvider()));
       const env = anEnvironmentProvider();

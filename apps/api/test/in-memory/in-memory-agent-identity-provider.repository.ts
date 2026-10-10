@@ -8,7 +8,7 @@ import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { TenantRows } from './tenant-rows.js';
 
-/** Same contract as the Mongo repository: the slug unique in the tenant for ever, the issuer unique among the providers that are not deleted. */
+/** Same contract as the Mongo repository: the slug unique in the tenant for ever, the issuer unique among the providers that hold one (`holdsIssuer`). */
 export class InMemoryAgentIdentityProviderRepository implements AgentIdentityProviderRepository {
   private readonly rows = new TenantRows<AgentIdentityProviderSnapshot>();
   readonly outbox: DomainEvent[] = [];
@@ -36,7 +36,8 @@ export class InMemoryAgentIdentityProviderRepository implements AgentIdentityPro
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('AgentIdentityProvider', snapshot.id)));
     const others = this.rows.values().filter((r) => r.id !== snapshot.id);
     if (others.some((r) => r.slug === snapshot.slug)) return Promise.resolve(Err(new IdentityProviderSlugTakenError(snapshot.slug)));
-    if (snapshot.deletedAt === null && others.some((r) => r.deletedAt === null && r.settings.issuer === snapshot.settings.issuer)) return Promise.resolve(Err(new IdentityProviderIssuerTakenError()));
+    const holds = (row: AgentIdentityProviderSnapshot): boolean => AgentIdentityProvider.fromSnapshot(row).holdsIssuer();
+    if (holds(snapshot) && others.some((r) => holds(r) && r.settings.issuer === snapshot.settings.issuer)) return Promise.resolve(Err(new IdentityProviderIssuerTakenError()));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...provider.pullEvents());
     return Promise.resolve(Ok(undefined));

@@ -194,6 +194,16 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return this.state.deletedAt !== null;
   }
 
+  /**
+   * Whether it holds its issuer in the organization (unique among the providers that hold one): every provider but a deleted one and one the environment retired
+   * (single mode, §10: an entry renamed in `AGENT_IDENTITY_PROVIDERS` keeps its issuer, so the old provider must let the new one take it). A provider the organization
+   * disabled keeps its issuer: it can be enabled again at any time.
+   */
+  holdsIssuer(): boolean {
+    if (this.isDeleted()) return false;
+    return this.state.managedBy === ProviderManagement.TENANT || this.state.enabled;
+  }
+
   /** Whether its tokens may sign anybody in: enabled and not deleted. */
   isUsable(): boolean {
     return this.state.enabled && this.state.deletedAt === null;

@@ -55,6 +55,17 @@ describe('SyncEnvironmentIdentityProviders (ADR-0046 §10, single mode)', () => 
     expect(await state()).toEqual([['dev-idp', 'ENVIRONMENT', true], ['google', 'ENVIRONMENT', true]]);
   });
 
+  // F26: a renamed entry is a new provider with the issuer of the old one. The old one is retired first and, retired by the environment, holds no issuer.
+  it('survives a rename of an entry that keeps its issuer, both ways, boot after boot', async () => {
+    await run([DEV]);
+    const renamed = { ...DEV, slug: 'local-idp' };
+    expect(expectOk(await run([renamed]))).toEqual({ created: 1, updated: 0, disabled: 1 });
+    expect(await state()).toEqual([['dev-idp', 'ENVIRONMENT', false], ['local-idp', 'ENVIRONMENT', true]]);
+    expectOk(await run([renamed]));
+    expect(expectOk(await run([DEV]))).toEqual({ created: 0, updated: 1, disabled: 1 });
+    expect(await state()).toEqual([['dev-idp', 'ENVIRONMENT', true], ['local-idp', 'ENVIRONMENT', false]]);
+  });
+
   it('never touches a provider the organization manages, and refuses an entry with its slug or its issuer', async () => {
     const own = expectOk(AgentIdentityProvider.create({ slug: 'dev-idp', displayName: 'Ours', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
     expectOk(await providers.save(own));

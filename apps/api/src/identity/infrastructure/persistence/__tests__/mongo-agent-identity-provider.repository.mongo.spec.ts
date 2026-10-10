@@ -54,11 +54,11 @@ describe('MongoAgentIdentityProviderRepository', () => {
     expect(JSON.stringify(rows)).not.toMatch(/example\.com/);
   });
 
-  it('has its unique indexes lead with the tenant: the slug for ever, the issuer while the provider is not deleted', async () => {
+  it('has its unique indexes lead with the tenant: the slug for ever, the issuer while the provider holds it (not deleted, not retired by the environment)', async () => {
     const unique = (await providers.collection.indexes()).filter((index) => index.unique === true);
     expect(unique.map((index) => [index.key, index.partialFilterExpression ?? null])).toEqual([
       [{ tenantId: 1, slug: 1 }, null],
-      [{ tenantId: 1, issuer: 1 }, { deleted: false }],
+      [{ tenantId: 1, issuer: 1 }, { holdsIssuer: true }],
     ]);
   });
 });

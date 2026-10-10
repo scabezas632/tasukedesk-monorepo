@@ -66,7 +66,7 @@ tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, lle
   creado por la organización siempre exige `jti` y dura 60 segundos como máximo. Hasta 25 proveedores por organización.
   El emisor no cambia después de crear el proveedor (409 `IDENTITY_PROVIDER_ISSUER_IMMUTABLE`); para pasar a otro emisor se crea otro proveedor.
 - **Unicidad:** el slug es único en la organización para siempre: un proveedor borrado lo conserva, así que ninguna identidad vinculada a él puede revivir.
-  El emisor es único entre los proveedores no borrados. Ambos conflictos son 409. Otras organizaciones pueden usar el mismo slug y el mismo emisor.
+  El emisor es único entre los proveedores que no están borrados ni retirados por el entorno. Ambos conflictos son 409. Otras organizaciones pueden usar el mismo slug y el mismo emisor.
 - **Bloqueo:** no se puede deshabilitar ni borrar el último proveedor habilitado por el que puede entrar un administrador activo de la organización (409
   `LAST_ADMIN_SIGN_IN_PROVIDER`). Del lado de los agentes rige lo mismo: desactivar a un agente o quitarle la marca de administrador se rechaza (409
   `LAST_SIGNING_IN_TENANT_ADMIN`) si después ningún administrador activo podría entrar por un proveedor habilitado; un cambio que no quita ninguna vía de
@@ -87,7 +87,8 @@ tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, lle
 **Instalación propia (modo `single`):** las entradas de `AGENT_IDENTITY_PROVIDERS` se insertan o actualizan al arrancar como proveedores de la organización
 por defecto, gestionados por el entorno: se listan, pero cambiarlos por la API es 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`. Conservan la regla de URL
 de hoy (`http` solo en loopback) y sus `requireJti` y `maxTokenAgeSeconds`. Una entrada que se quita de la variable queda deshabilitada (no borrada) y vuelve
-si la entrada vuelve. Si el slug o el emisor de una entrada ya son de un proveedor que gestiona la organización, la API no arranca y el error nombra solo
+si la entrada vuelve. Un proveedor retirado así libera su emisor: renombrar una entrada sin cambiar su emisor crea el proveedor nuevo y deja
+deshabilitado el anterior (las identidades vinculadas al nombre anterior hay que volver a vincularlas). Si el slug o el emisor de una entrada ya son de un proveedor que gestiona la organización, la API no arranca y el error nombra solo
 `AGENT_IDENTITY_PROVIDERS`. Las sesiones y el intercambio existen donde hay clave de firma (`AGENT_TOKEN_SIGNING_KEY`), aunque la variable esté vacía.
 
 **Reglas del token por proveedor** (la API las hace cumplir; entrada de `AGENT_IDENTITY_PROVIDERS`):

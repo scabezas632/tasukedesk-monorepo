@@ -16,7 +16,7 @@ export interface AgentIdentityProviderRepository {
   findEnabled(): Promise<AgentIdentityProvider[]>;
   /**
    * Aggregate + outbox rows, one transaction, on the version it was loaded with. The slug is unique in the organization for ever (deleted providers keep it) and the
-   * issuer among the providers that are not deleted: the unique indexes decide, so two concurrent writers cannot both win.
+   * issuer among the providers that hold one (`holdsIssuer`: not deleted, not retired by the environment): the unique indexes decide, so two concurrent writers cannot both win.
    */
   save(provider: AgentIdentityProvider): Promise<Result<void, ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError>>;
 }

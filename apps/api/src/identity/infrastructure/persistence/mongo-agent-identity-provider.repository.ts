@@ -65,6 +65,7 @@ export class MongoAgentIdentityProviderRepository implements AgentIdentityProvid
       maxTokenAgeSeconds: s.settings.maxTokenAgeSeconds,
       enabled: s.enabled,
       deleted: s.deletedAt !== null,
+      holdsIssuer: provider.holdsIssuer(),
       deletedAt: s.deletedAt,
       createdAt: s.createdAt,
     };
