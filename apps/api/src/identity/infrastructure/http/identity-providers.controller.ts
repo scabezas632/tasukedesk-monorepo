@@ -55,9 +55,12 @@ export class IdentityProvidersController {
     return { id: providerId };
   }
 
-  /** Replaces the editable settings of a provider of the organization (the slug and the kind never change). Idempotent. */
+  /**
+   * Replaces the editable settings of a provider of the organization: display name, key set URL and sign-in URL. The slug, the kind and the issuer never change: an issuer
+   * that is not the provider's is 409 `IDENTITY_PROVIDER_ISSUER_IMMUTABLE` (another issuer is another provider). Idempotent.
+   */
   @Put(':id')
-  @ApiNoContent({ description: 'The settings are the ones sent' })
+  @ApiNoContent({ description: 'The settings are the ones sent. The issuer must be the provider\'s own: it never changes (409 IDENTITY_PROVIDER_ISSUER_IMMUTABLE)' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async update(@Param({ schema: providerPath }) path: ProviderPath, @Body({ schema: updateIdentityProviderRequestSchema }) body: UpdateIdentityProviderRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.updateProvider.execute({ actor, providerId: path.id, ...body }));

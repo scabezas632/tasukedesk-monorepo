@@ -27,6 +27,14 @@ export class IdentityProviderIssuerTakenError extends DomainError {
   }
 }
 
+/** ADR-0046 §11: the identities linked through a provider were vouched for by its issuer, so the issuer never changes. Another issuer is another provider. */
+export class IdentityProviderIssuerImmutableError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_ISSUER_IMMUTABLE';
+  constructor() {
+    super('The issuer of an identity provider cannot change: create another provider');
+  }
+}
+
 export class IdentityProviderNotFoundError extends DomainError {
   readonly code = 'IDENTITY_PROVIDER_NOT_FOUND';
   constructor() {

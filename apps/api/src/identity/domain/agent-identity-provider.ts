@@ -4,7 +4,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { parsePublicHttpsUrl } from '../../shared/domain/public-https-url.js';
-import { IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from './identity-provider.errors.js';
+import { IdentityProviderIssuerImmutableError, IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from './identity-provider.errors.js';
 import type { IdentityProviderField } from './identity-provider.errors.js';
 
 /** The staff-only audience of a bridge token (ADR-0016, ADR-0046 §2, golden rule 10): never `tasuke-contact`. */
@@ -199,26 +199,33 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return this.state.enabled && this.state.deletedAt === null;
   }
 
-  /** The organization edits its provider. Only the fields given change; nothing changes, nothing is recorded. */
-  update(input: UpdateBridgeProviderInput, ctx: DomainContext): Result<void, InvalidIdentityProviderDataError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
+  /**
+   * The organization edits its provider. Only the fields given change; nothing changes, nothing is recorded. The issuer is immutable (ADR-0046 §11): the identities linked through
+   * the provider were vouched for by it, so an issuer given must be the same one (trimmed), or nothing changes at all.
+   */
+  update(
+    input: UpdateBridgeProviderInput,
+    ctx: DomainContext,
+  ): Result<void, InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
     const editable = this.editable();
     if (editable.isErr()) return editable;
+    if (input.issuer !== undefined && (typeof input.issuer !== 'string' || input.issuer.trim() !== this.state.settings.issuer)) return Err(new IdentityProviderIssuerImmutableError());
     const next = { displayName: this.state.displayName, settings: this.state.settings };
     if (input.displayName !== undefined) {
       const displayName = displayNameOf(input.displayName);
       if (displayName.isErr()) return displayName;
       next.displayName = displayName.unwrap();
     }
-    for (const field of ['issuer', 'jwksUri', 'ssoUrl'] as const) {
+    for (const field of ['jwksUri', 'ssoUrl'] as const) {
       const raw = input[field];
       if (raw === undefined) continue;
-      const value = field === 'issuer' ? tenantIssuerOf(raw) : strictUrlOf(raw, field);
+      const value = strictUrlOf(raw, field);
       if (value.isErr()) return value;
       next.settings = { ...next.settings, [field]: value.unwrap() };
     }
     const fields = [
       ...(next.displayName === this.state.displayName ? [] : ['displayName']),
-      ...(['issuer', 'jwksUri', 'ssoUrl'] as const).filter((field) => next.settings[field] !== this.state.settings[field]),
+      ...(['jwksUri', 'ssoUrl'] as const).filter((field) => next.settings[field] !== this.state.settings[field]),
     ];
     if (fields.length === 0) return Ok(undefined);
     this.state = { ...this.state, displayName: next.displayName, settings: next.settings };

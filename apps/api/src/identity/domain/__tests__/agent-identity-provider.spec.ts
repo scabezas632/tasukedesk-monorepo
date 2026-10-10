@@ -6,7 +6,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { AgentIdentityProvider, BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS } from '../agent-identity-provider.js';
 import type { CreateBridgeProviderInput, EnvironmentProviderInput } from '../agent-identity-provider.js';
-import { IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from '../identity-provider.errors.js';
+import { IdentityProviderIssuerImmutableError, IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from '../identity-provider.errors.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
@@ -99,6 +99,16 @@ describe('AgentIdentityProvider (ADR-0046)', () => {
       const provider = expectOk(AgentIdentityProvider.create(bridge(), ctx));
       expect(expectErr(provider.update({ displayName: 'Acme', ssoUrl: 'javascript:alert(1)' }, ctx), InvalidIdentityProviderDataError).field).toBe('ssoUrl');
       expect(provider.toSnapshot().displayName).toBe('Acme staff');
+    });
+
+    // ADR-0046 §11: the identities linked through a provider were vouched for by ITS issuer; another issuer is another provider.
+    it('keeps its issuer for ever: an edit that changes it is refused and changes nothing, the same issuer passes', () => {
+      const provider = expectOk(AgentIdentityProvider.create(bridge(), ctx));
+      provider.pullEvents();
+      expectErr(provider.update({ displayName: 'Acme', issuer: 'https://other.example.com' }, ctx), IdentityProviderIssuerImmutableError);
+      expect(provider.toSnapshot()).toMatchObject({ displayName: 'Acme staff', settings: { issuer: 'https://login.acme.example.com' } });
+      expectOk(provider.update({ displayName: 'Acme', issuer: ' https://login.acme.example.com ' }, ctx));
+      expect(provider.pullEvents().map((event) => event.payload['fields'])).toEqual([['displayName']]);
     });
 
     it('cannot be changed once deleted: it is gone for everybody', () => {

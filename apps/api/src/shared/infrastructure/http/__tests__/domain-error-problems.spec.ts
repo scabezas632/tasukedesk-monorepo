@@ -52,6 +52,7 @@ import {
   TransitionValidationFailedError,
 } from '../../../../ticketing/domain/ticketing.errors.js';
 import {
+  IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
   IdentityProviderLimitReachedError,
   IdentityProviderManagedByEnvironmentError,
@@ -149,6 +150,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new IdentityProviderNotFoundError(), 404, 'Identity provider not found', 'IDENTITY_PROVIDER_NOT_FOUND'],
     [new IdentityProviderSlugTakenError('acme-sso'), 409, 'Identity provider slug taken', 'IDENTITY_PROVIDER_SLUG_TAKEN'],
     [new IdentityProviderIssuerTakenError(), 409, 'Identity provider issuer taken', 'IDENTITY_PROVIDER_ISSUER_TAKEN'],
+    [new IdentityProviderIssuerImmutableError(), 409, 'Identity provider issuer immutable', 'IDENTITY_PROVIDER_ISSUER_IMMUTABLE'],
     [new IdentityProviderManagedByEnvironmentError(), 409, 'Identity provider managed by environment', 'IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT'],
     [new IdentityProviderLimitReachedError(25), 409, 'Identity provider limit reached', 'IDENTITY_PROVIDER_LIMIT_REACHED'],
     [new LastAdminSignInProviderError(), 409, 'Last admin sign in provider', 'LAST_ADMIN_SIGN_IN_PROVIDER'],

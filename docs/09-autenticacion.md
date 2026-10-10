@@ -64,6 +64,7 @@ tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, lle
   tal cual con el `iss` de cada token), `jwksUri` y `ssoUrl` (adonde el panel lleva al navegador). Las tres URL deben ser `https` con un nombre DNS público
   (sin direcciones IP, sin `localhost` ni sufijos internos); si no, 422 `INVALID_IDENTITY_PROVIDER_DATA` con el nombre del campo. El token de un `BRIDGE`
   creado por la organización siempre exige `jti` y dura 60 segundos como máximo. Hasta 25 proveedores por organización.
+  El emisor no cambia después de crear el proveedor (409 `IDENTITY_PROVIDER_ISSUER_IMMUTABLE`); para pasar a otro emisor se crea otro proveedor.
 - **Unicidad:** el slug es único en la organización para siempre: un proveedor borrado lo conserva, así que ninguna identidad vinculada a él puede revivir.
   El emisor es único entre los proveedores no borrados. Ambos conflictos son 409. Otras organizaciones pueden usar el mismo slug y el mismo emisor.
 - **Bloqueo:** no se puede deshabilitar ni borrar el último proveedor habilitado por el que puede entrar un administrador activo de la organización (409

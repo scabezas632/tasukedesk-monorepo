@@ -107,6 +107,7 @@ configuración de la instalación a configuración por organización, sin decidi
   administrador activo de la organización. La designación excepcional del operador
   ([ADR-0030](0030-workspace-multi-tenant.md) §4) sigue siendo el último recurso.
 - Por ahora no hay una lista de emisores permitidos por el operador.
+- El emisor de un proveedor no cambia después de crearlo (409 al intentarlo); para pasar a otro emisor se crea otro proveedor.
 
 ### 12. Deshabilitar un proveedor
 - Revoca las sesiones abiertas a través de él.

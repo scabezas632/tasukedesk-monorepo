@@ -28,7 +28,7 @@ export const createIdentityProviderRequestSchema = z
   .meta({ id: 'CreateIdentityProviderRequest' });
 export type CreateIdentityProviderRequest = z.infer<typeof createIdentityProviderRequestSchema>;
 
-/** `PUT /v1/identity-providers/{id}`: the editable settings, all of them (the slug and the kind never change). STRICT, like the creation. */
+/** `PUT /v1/identity-providers/{id}`: the settings, all of them. The slug and the kind never change, nor the issuer: it must be the provider's own (409 otherwise). STRICT. */
 export const updateIdentityProviderRequestSchema = z
   .strictObject({ displayName, issuer: url, jwksUri: url, ssoUrl: url })
   .meta({ id: 'UpdateIdentityProviderRequest' });

@@ -129,6 +129,12 @@ describe('identity provider administration through the app: /v1/identity-provide
     ]);
   });
 
+  it('keeps the issuer of a provider for ever: an edit that changes it is 409 IDENTITY_PROVIDER_ISSUER_IMMUTABLE', async () => {
+    const id = await created();
+    problem(await http.put(`/v1/identity-providers/${id}`).set(admin).send({ displayName: 'Acme', issuer: 'https://other.example.com', jwksUri: BRIDGE.jwksUri, ssoUrl: BRIDGE.ssoUrl }), 409, 'IDENTITY_PROVIDER_ISSUER_IMMUTABLE');
+    expect((await list()).find((p) => p.id === id)).toMatchObject({ issuer: ACME_ISSUER, displayName: 'Acme staff' });
+  });
+
   it('keeps the environment\'s provider read-only: 409 IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT', async () => {
     const env = (await list()).find((p) => p.slug === 'dev-idp')?.id ?? '';
     problem(await http.put(`/v1/identity-providers/${env}`).set(admin).send({ displayName: 'Mine', issuer: ACME_ISSUER, jwksUri: BRIDGE.jwksUri, ssoUrl: BRIDGE.ssoUrl }), 409, 'IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT');

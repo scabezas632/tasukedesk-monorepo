@@ -6,6 +6,7 @@ import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type {
+  IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
   IdentityProviderManagedByEnvironmentError,
   IdentityProviderNotFoundError,
@@ -28,11 +29,13 @@ export interface UpdateIdentityProviderCommand {
 }
 
 export type UpdateIdentityProviderError =
-  | InsufficientRoleError | IdentityProviderNotFoundError | IdentityProviderManagedByEnvironmentError | InvalidIdentityProviderDataError | IdentityProviderIssuerTakenError
+  | InsufficientRoleError | IdentityProviderNotFoundError | IdentityProviderManagedByEnvironmentError | InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError
+  | IdentityProviderIssuerTakenError
   | IdentityProviderSlugTakenError | ConcurrencyError;
 
 /**
- * ADR-0046 §11: a TENANT_ADMIN replaces the editable settings of one of the organization's providers (the slug and the kind never change). Idempotent: what did not change is not
+ * ADR-0046 §11: a TENANT_ADMIN replaces the editable settings of one of the organization's providers (the slug, the kind and the issuer never change: an issuer that is not
+ * the provider's is a 409, and moving to another issuer is creating another provider). Idempotent: what did not change is not
  * recorded. A provider of the environment is read-only (§10) and a deleted one is gone.
  */
 export class UpdateIdentityProvider {

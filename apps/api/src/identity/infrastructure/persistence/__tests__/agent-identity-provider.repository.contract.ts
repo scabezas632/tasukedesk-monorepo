@@ -93,14 +93,14 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
       expectOk(await world.repository.save(aProvider({ slug: 'second' })));
     });
 
-    it('refuses an edit that takes another provider\'s issuer', async () => {
+    it('refuses a change of the environment that takes another provider\'s issuer', async () => {
       expectOk(await world.repository.save(aProvider()));
-      const second = aProvider({ slug: 'second', issuer: 'https://second.example.com' });
-      expectOk(await world.repository.save(second));
-      const loaded = await stored(second);
-      expectOk(loaded.update({ issuer: 'https://login.acme.example.com' }, ctx));
+      const env = anEnvironmentProvider();
+      expectOk(await world.repository.save(env));
+      const loaded = await stored(env);
+      expectOk(loaded.syncFromEnvironment({ slug: 'dev-idp', issuer: 'https://login.acme.example.com', jwksUri: 'http://localhost:4010/jwks', requireJti: false, maxTokenAgeSeconds: 3600 }, ctx));
       expectErr(await world.repository.save(loaded), IdentityProviderIssuerTakenError);
-      expect((await stored(second)).settings.issuer).toBe('https://second.example.com');
+      expect((await stored(env)).settings.issuer).toBe('http://localhost:4010');
     });
 
     describe('AgentIdentityProviderRepository isolation between tenants (ADR-0030)', () => {

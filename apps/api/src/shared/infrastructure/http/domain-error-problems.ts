@@ -3,6 +3,7 @@ import { InvalidTenantDataError, TenantSlugTakenError } from '../../../tenancy/d
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
 import {
+  IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
   IdentityProviderLimitReachedError,
   IdentityProviderManagedByEnvironmentError,
@@ -147,6 +148,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [IdentityProviderNotFoundError, 404, 'Identity provider not found'],
   [IdentityProviderSlugTakenError, 409, 'Identity provider slug taken'],
   [IdentityProviderIssuerTakenError, 409, 'Identity provider issuer taken'],
+  [IdentityProviderIssuerImmutableError, 409, 'Identity provider issuer immutable'],
   // Read-only through the API (§10): a state of the resource the request conflicts with, like an archived status, not a missing role.
   [IdentityProviderManagedByEnvironmentError, 409, 'Identity provider managed by environment'],
   [IdentityProviderLimitReachedError, 409, 'Identity provider limit reached'],

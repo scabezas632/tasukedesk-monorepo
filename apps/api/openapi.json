@@ -5062,7 +5062,7 @@
         },
         "responses": {
           "204": {
-            "description": "The settings are the ones sent"
+            "description": "The settings are the ones sent. The issuer must be the provider's own: it never changes (409 IDENTITY_PROVIDER_ISSUER_IMMUTABLE)"
           },
           "401": {
             "content": {

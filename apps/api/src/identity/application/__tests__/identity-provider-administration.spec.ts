@@ -16,6 +16,7 @@ import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import { MAX_PROVIDERS_PER_TENANT } from '../../domain/agent-identity-provider.repository.js';
 import { AgentSession } from '../../domain/agent-session.js';
 import {
+  IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
   IdentityProviderLimitReachedError,
   IdentityProviderManagedByEnvironmentError,
@@ -194,11 +195,11 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
       expectErr(await edit(await fromEnvironment()), IdentityProviderManagedByEnvironmentError);
     });
 
-    it('refuses invalid settings and the issuer of another provider', async () => {
+    it('refuses invalid settings, and any change of the issuer (immutable: another issuer is another provider)', async () => {
       const id = await created();
-      await created({ slug: 'second', issuer: 'https://second.example.com' });
       expectErr(await edit(id, { ssoUrl: 'http://login.acme.example.com/sso' }), InvalidIdentityProviderDataError);
-      expectErr(await edit(id, { issuer: 'https://second.example.com' }), IdentityProviderIssuerTakenError);
+      expectErr(await edit(id, { issuer: 'https://second.example.com' }), IdentityProviderIssuerImmutableError);
+      expect(await stateOf(id)).toMatchObject({ settings: { issuer: 'https://login.acme.example.com' }, displayName: 'Acme staff' });
     });
   });
 
