@@ -12,7 +12,7 @@ import { AGENT_PRODUCT_ACCESS } from '../products/products.tokens.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import { AGENT_MODEL, AGENT_REPOSITORY } from './identity.tokens.js';
 import { AgentProductAccess } from './infrastructure/agent-product-access.query.js';
-import { AgentSchema, platformAdminGuardModel } from './infrastructure/persistence/agent.schema.js';
+import { AgentSchema, tenantAdminGuardModel } from './infrastructure/persistence/agent.schema.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.repository.js';
 
@@ -32,7 +32,7 @@ import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.r
       useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext) =>
         new MongoAgentRepository(
           new TenantScopedCollection(model, tenants),
-          new TenantScopedCollection(platformAdminGuardModel(model.db), tenants),
+          new TenantScopedCollection(tenantAdminGuardModel(model.db), tenants),
           writer,
         ),
       inject: [AGENT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],

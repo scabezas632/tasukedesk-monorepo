@@ -10,8 +10,8 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
 import type { AgentRepository } from '../../domain/agent.repository.js';
 import { IdentityAlreadyLinkedError } from '../../domain/identity.errors.js';
-import { PLATFORM_ADMIN_GUARD_ID } from './agent.schema.js';
-import type { AgentDoc, PlatformAdminGuardDoc } from './agent.schema.js';
+import { TENANT_ADMIN_GUARD_ID } from './agent.schema.js';
+import type { AgentDoc, TenantAdminGuardDoc } from './agent.schema.js';
 
 const memberships = (doc: AgentDoc) => doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole }));
 
@@ -27,14 +27,14 @@ function identityConflict(error: unknown): IdentityAlreadyLinkedError | undefine
 export class MongoAgentRepository implements AgentRepository, AgentByIdentityQuery {
   constructor(
     private readonly agents: TenantScopedCollection<AgentDoc>,
-    private readonly guard: TenantScopedCollection<PlatformAdminGuardDoc>,
+    private readonly guard: TenantScopedCollection<TenantAdminGuardDoc>,
     private readonly writer: AggregateWriter,
   ) {}
 
-  async lockPlatformAdminSet(): Promise<void> {
+  async lockTenantAdminSet(): Promise<void> {
     // Joins the ambient transaction. Upsert: the first call creates the sentinel of the tenant; a concurrent first call
     // is a write conflict like any other, which the driver retries. The `_id` embeds the tenant: one sentinel per tenant.
-    await this.guard.updateOne({ _id: `${PLATFORM_ADMIN_GUARD_ID}:${this.guard.tenantId()}` }, { $inc: { revision: 1 } }, { upsert: true });
+    await this.guard.updateOne({ _id: `${TENANT_ADMIN_GUARD_ID}:${this.guard.tenantId()}` }, { $inc: { revision: 1 } }, { upsert: true });
   }
 
   async findById(id: string): Promise<Option<Agent>> {
@@ -43,7 +43,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     return Some(Agent.fromSnapshot({ id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, platformAdmin: doc.platformAdmin, identities: doc.identities, memberships: memberships(doc) }));
   }
 
-  countActivePlatformAdmins(): Promise<number> {
+  countActiveTenantAdmins(): Promise<number> {
     return this.agents.countDocuments({ platformAdmin: true, active: true }); // joins the ambient transaction; the admins of the tenant only
   }
 

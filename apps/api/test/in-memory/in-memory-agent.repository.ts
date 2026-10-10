@@ -19,12 +19,12 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
     return Promise.resolve(row === undefined ? None : Some(Agent.fromSnapshot(row)));
   }
 
-  countActivePlatformAdmins(): Promise<number> {
+  countActiveTenantAdmins(): Promise<number> {
     return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.platformAdmin).length);
   }
 
   /** No concurrent transactions here: nothing to serialize. */
-  lockPlatformAdminSet(): Promise<void> {
+  lockTenantAdminSet(): Promise<void> {
     return Promise.resolve();
   }
 

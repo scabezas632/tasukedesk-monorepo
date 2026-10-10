@@ -12,7 +12,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 /** The `SYSTEM` actor of the events the bootstrap records. */
 export const BOOTSTRAP_ACTOR_REASON = 'bootstrap-admin';
 
-export interface BootstrapPlatformAdminCommand {
+export interface BootstrapTenantAdminCommand {
   /**
    * The tenant the admin is created in (ADR-0030). The bootstrap never runs from a request: the boot seeder passes
    * the tenant it runs inside (`tenants.run`), the default one in single mode.
@@ -32,7 +32,7 @@ export type BootstrapOutcome =
   /** The configured identity belongs to another agent: it is never taken over; an operator has to decide. */
   | { readonly kind: 'IDENTITY_TAKEN' };
 
-export type BootstrapPlatformAdminError = InvalidAgentDataError | ConcurrencyError;
+export type BootstrapTenantAdminError = InvalidAgentDataError | ConcurrencyError;
 
 /**
  * ADR-0017: the first PLATFORM_ADMIN comes from deployment configuration, not from the API. It runs on every
@@ -41,17 +41,17 @@ export type BootstrapPlatformAdminError = InvalidAgentDataError | ConcurrencyErr
  * `ALREADY_PRESENT` (the unique identity index additionally covers two instances configured with the same identity).
  * It bypasses `AgentAdministrationPolicy` on purpose (there is no admin yet to authorize it): the actor is SYSTEM.
  */
-export class BootstrapPlatformAdmin {
+export class BootstrapTenantAdmin {
   constructor(
     private readonly agents: AgentRepository,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
   ) {}
 
-  execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> {
-    return this.unitOfWork.run(async (): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>> => {
-      await this.agents.lockPlatformAdminSet(); // two instances booting at once: the loser re-runs and sees the winner
-      if ((await this.agents.countActivePlatformAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
+  execute(command: BootstrapTenantAdminCommand): Promise<Result<BootstrapOutcome, BootstrapTenantAdminError>> {
+    return this.unitOfWork.run(async (): Promise<Result<BootstrapOutcome, BootstrapTenantAdminError>> => {
+      await this.agents.lockTenantAdminSet(); // two instances booting at once: the loser re-runs and sees the winner
+      if ((await this.agents.countActiveTenantAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
       const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: BOOTSTRAP_ACTOR_REASON } });
       const created = Agent.register({ displayName: command.displayName, email: command.email, platformAdmin: true }, ctx);
       if (created.isErr()) return created;

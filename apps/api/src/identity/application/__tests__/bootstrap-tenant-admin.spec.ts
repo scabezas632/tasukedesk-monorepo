@@ -7,19 +7,19 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Agent } from '../../domain/agent.js';
 import { InvalidAgentDataError } from '../../domain/identity.errors.js';
-import { BootstrapPlatformAdmin, BOOTSTRAP_ACTOR_REASON } from '../bootstrap-platform-admin.js';
+import { BootstrapTenantAdmin, BOOTSTRAP_ACTOR_REASON } from '../bootstrap-tenant-admin.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const COMMAND = { tenantId: TEST_TENANT_ID, provider: 'google', subject: 'seed-subject-1', displayName: 'Root Admin', email: 'root@example.test' } as const;
 
-describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from deployment config)', () => {
+describe('BootstrapTenantAdmin (ADR-0017: the first PLATFORM_ADMIN comes from deployment config)', () => {
   let agents: InMemoryAgentRepository;
-  let bootstrap: BootstrapPlatformAdmin;
+  let bootstrap: BootstrapTenantAdmin;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
-    bootstrap = new BootstrapPlatformAdmin(agents, new InMemoryUnitOfWork(), contexts);
+    bootstrap = new BootstrapTenantAdmin(agents, new InMemoryUnitOfWork(), contexts);
   });
 
   it('creates an active platform admin with its identity, acting as SYSTEM in the tenant of the command', async () => {
@@ -35,7 +35,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
 
   it('works without an e-mail', async () => {
     expectOk(await bootstrap.execute({ tenantId: TEST_TENANT_ID, provider: 'google', subject: 's', displayName: 'Root' }));
-    expect(await agents.countActivePlatformAdmins()).toBe(1);
+    expect(await agents.countActiveTenantAdmins()).toBe(1);
   });
 
   it('is idempotent: with an active platform admin it writes nothing', async () => {
@@ -44,7 +44,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
     expect(expectOk(await bootstrap.execute(COMMAND)).kind).toBe('ALREADY_PRESENT');
     expect(expectOk(await bootstrap.execute({ ...COMMAND, subject: 'another' })).kind).toBe('ALREADY_PRESENT');
     expect(agents.outbox).toHaveLength(events);
-    expect(await agents.countActivePlatformAdmins()).toBe(1);
+    expect(await agents.countActiveTenantAdmins()).toBe(1);
   });
 
   it('seeds again when the only platform admin is inactive (nobody could administer otherwise)', async () => {
@@ -54,7 +54,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
     expectOk(root.deactivate(ctx));
     expectOk(await agents.save(root));
     expect(expectOk(await bootstrap.execute({ ...COMMAND, subject: 'second-subject' })).kind).toBe('CREATED');
-    expect(await agents.countActivePlatformAdmins()).toBe(1);
+    expect(await agents.countActiveTenantAdmins()).toBe(1);
   });
 
   it('does not take over an identity that already belongs to another agent: reports it and writes nothing', async () => {
@@ -65,7 +65,7 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
     const events = agents.outbox.length;
     expect(expectOk(await bootstrap.execute(COMMAND)).kind).toBe('IDENTITY_TAKEN');
     expect(agents.outbox).toHaveLength(events);
-    expect(await agents.countActivePlatformAdmins()).toBe(0);
+    expect(await agents.countActiveTenantAdmins()).toBe(0);
   });
 
   it('rejects invalid data with a typed error', async () => {

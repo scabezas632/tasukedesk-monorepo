@@ -155,9 +155,9 @@ describe('identity use cases', () => {
   it('SetTenantAdmin grants and revokes the mark', async () => {
     const id = await registerAgent();
     expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, platformAdmin: true }));
-    expect(await agents.countActivePlatformAdmins()).toBe(1);
+    expect(await agents.countActiveTenantAdmins()).toBe(1);
     expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, platformAdmin: true })); // idempotent
-    expect(await agents.countActivePlatformAdmins()).toBe(1);
+    expect(await agents.countActiveTenantAdmins()).toBe(1);
   });
 
   describe('the last platform admin is protected (ADR-0026)', () => {
@@ -172,7 +172,7 @@ describe('identity use cases', () => {
       const before = agents.outbox.length;
       expectErr(await uses.setAdmin.execute({ actor: admin, agentId: only, platformAdmin: false }), LastTenantAdminError);
       expect(agents.outbox).toHaveLength(before);
-      expect(await agents.countActivePlatformAdmins()).toBe(1);
+      expect(await agents.countActiveTenantAdmins()).toBe(1);
     });
 
     it('rejects deactivating the last active platform admin, writing nothing', async () => {
@@ -187,7 +187,7 @@ describe('identity use cases', () => {
       const [first, second, third] = [await adminAgent('One'), await adminAgent('Two'), await adminAgent('Three')];
       expectOk(await uses.setAdmin.execute({ actor: admin, agentId: first, platformAdmin: false }));
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: second }));
-      expect(await agents.countActivePlatformAdmins()).toBe(1);
+      expect(await agents.countActiveTenantAdmins()).toBe(1);
       expectErr(await uses.deactivate.execute({ actor: admin, agentId: third }), LastTenantAdminError);
     });
 

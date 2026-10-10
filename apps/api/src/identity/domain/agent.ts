@@ -43,8 +43,8 @@ export const IDENTITY_UNLINKED = 'identity.identity-unlinked';
 export const PRODUCT_ROLE_GRANTED = 'identity.product-role-granted';
 export const PRODUCT_ROLE_CHANGED = 'identity.product-role-changed';
 export const PRODUCT_ROLE_REVOKED = 'identity.product-role-revoked';
-export const PLATFORM_ADMIN_GRANTED = 'identity.platform-admin-granted';
-export const PLATFORM_ADMIN_REVOKED = 'identity.platform-admin-revoked';
+export const TENANT_ADMIN_GRANTED = 'identity.platform-admin-granted';
+export const TENANT_ADMIN_REVOKED = 'identity.platform-admin-revoked';
 export const AGENT_DEACTIVATED = 'identity.agent-deactivated';
 export const AGENT_REACTIVATED = 'identity.agent-reactivated';
 
@@ -117,12 +117,12 @@ export class Agent extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  grantPlatformAdmin(ctx: DomainContext): Result<void, never> {
-    return this.setFlag('platformAdmin', true, PLATFORM_ADMIN_GRANTED, ctx);
+  grantTenantAdmin(ctx: DomainContext): Result<void, never> {
+    return this.setFlag('platformAdmin', true, TENANT_ADMIN_GRANTED, ctx);
   }
 
-  revokePlatformAdmin(ctx: DomainContext): Result<void, never> {
-    return this.setFlag('platformAdmin', false, PLATFORM_ADMIN_REVOKED, ctx);
+  revokeTenantAdmin(ctx: DomainContext): Result<void, never> {
+    return this.setFlag('platformAdmin', false, TENANT_ADMIN_REVOKED, ctx);
   }
 
   deactivate(ctx: DomainContext): Result<void, never> {

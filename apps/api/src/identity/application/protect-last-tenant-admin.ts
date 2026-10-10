@@ -12,6 +12,6 @@ import { LastTenantAdminError } from '../domain/identity.errors.js';
 export async function ensureNotLastTenantAdmin(agents: AgentRepository, agent: Agent): Promise<Result<void, LastTenantAdminError>> {
   const { active, platformAdmin } = agent.toSnapshot();
   if (!active || !platformAdmin) return Ok(undefined);
-  await agents.lockPlatformAdminSet();
-  return (await agents.countActivePlatformAdmins()) > 1 ? Ok(undefined) : Err(new LastTenantAdminError());
+  await agents.lockTenantAdminSet();
+  return (await agents.countActiveTenantAdmins()) > 1 ? Ok(undefined) : Err(new LastTenantAdminError());
 }

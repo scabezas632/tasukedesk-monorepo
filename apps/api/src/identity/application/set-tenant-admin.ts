@@ -40,7 +40,7 @@ export class SetTenantAdmin {
         const protectedAdmin = await ensureNotLastTenantAdmin(this.agents, agent);
         if (protectedAdmin.isErr()) return protectedAdmin;
       }
-      const changed = command.platformAdmin ? agent.grantPlatformAdmin(ctx) : agent.revokePlatformAdmin(ctx);
+      const changed = command.platformAdmin ? agent.grantTenantAdmin(ctx) : agent.revokeTenantAdmin(ctx);
       if (changed.isErr()) return changed;
       return this.agents.save(agent);
     });

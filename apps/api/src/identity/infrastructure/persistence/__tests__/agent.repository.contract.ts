@@ -49,7 +49,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       await world.repository.save(agent);
       const [a, b] = [await stored(agent), await stored(agent)];
       expectOk(a.deactivate(ctx));
-      expectOk(b.grantPlatformAdmin(ctx));
+      expectOk(b.grantTenantAdmin(ctx));
       expectOk(await world.repository.save(a));
       expectErr(await world.repository.save(b), ConcurrencyError);
       expect((await stored(agent)).toSnapshot()).toMatchObject({ active: false, platformAdmin: false });
@@ -109,23 +109,23 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
     });
 
     it('counts the ACTIVE platform admins only', async () => {
-      expect(await world.repository.countActivePlatformAdmins()).toBe(0);
+      expect(await world.repository.countActiveTenantAdmins()).toBe(0);
       await world.repository.save(anAgent('Ada'));
-      expect(await world.repository.countActivePlatformAdmins()).toBe(0);
+      expect(await world.repository.countActiveTenantAdmins()).toBe(0);
       const root = anAgent('Root', true);
       await world.repository.save(root);
       await world.repository.save(anAgent('Boss', true));
-      expect(await world.repository.countActivePlatformAdmins()).toBe(2);
+      expect(await world.repository.countActiveTenantAdmins()).toBe(2);
 
       const loaded = await stored(root);
       expectOk(loaded.deactivate(ctx));
       await world.repository.save(loaded);
-      expect(await world.repository.countActivePlatformAdmins()).toBe(1);
+      expect(await world.repository.countActiveTenantAdmins()).toBe(1);
 
       const inactive = await stored(root);
-      expectOk(inactive.revokePlatformAdmin(ctx));
+      expectOk(inactive.revokeTenantAdmin(ctx));
       await world.repository.save(inactive);
-      expect(await world.repository.countActivePlatformAdmins()).toBe(1); // already inactive: no change
+      expect(await world.repository.countActiveTenantAdmins()).toBe(1); // already inactive: no change
     });
   });
 
@@ -140,7 +140,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
 
       expect((await inOther(() => world.repository.findById(agent.id))).isNone()).toBe(true);
       expect((await inOther(() => world.query.findActive('google', 'root'))).isNone()).toBe(true);
-      expect(await inOther(() => world.repository.countActivePlatformAdmins())).toBe(0);
+      expect(await inOther(() => world.repository.countActiveTenantAdmins())).toBe(0);
       expectErr(await inOther(() => { expectOk(loaded.deactivate(ctx)); return world.repository.save(loaded); }), ConcurrencyError); // changed by an actor of that tenant
       expect((await stored(agent)).toSnapshot()).toMatchObject({ active: true, version: 1 });
     });

@@ -50,28 +50,29 @@ AgentSchema.index({ tenantId: 1, _id: -1 });
 AgentSchema.index({ tenantId: 1, 'memberships.productId': 1, _id: -1 });
 
 /**
- * One sentinel document PER TENANT serializes every change of the platform admin set of that tenant (`lockPlatformAdminSet`):
+ * One sentinel document PER TENANT serializes every change of the platform admin set of that tenant (`lockTenantAdminSet`):
  * its `_id` embeds the tenant, so two tenants never wait for each other. Its content is meaningless: only the write matters,
  * because two transactions writing it conflict.
  */
-export const PLATFORM_ADMIN_GUARD_COLLECTION = 'platform_admin_guard';
-export const PLATFORM_ADMIN_GUARD_ID = 'platform-admins';
+// The stored names predate ADR-0030's rename of the role; they are internal, so they stay.
+export const TENANT_ADMIN_GUARD_COLLECTION = 'platform_admin_guard';
+export const TENANT_ADMIN_GUARD_ID = 'platform-admins';
 
-export interface PlatformAdminGuardDoc {
+export interface TenantAdminGuardDoc {
   _id: string;
   tenantId: Binary;
   revision: number;
 }
 
-export const PlatformAdminGuardSchema = new Schema<PlatformAdminGuardDoc>(
+export const TenantAdminGuardSchema = new Schema<TenantAdminGuardDoc>(
   { _id: { type: String, required: true }, tenantId: { type: Schema.Types.UUID, required: true }, revision: { type: Number, required: true } },
-  { collection: PLATFORM_ADMIN_GUARD_COLLECTION, versionKey: false, timestamps: false },
+  { collection: TENANT_ADMIN_GUARD_COLLECTION, versionKey: false, timestamps: false },
 );
 
 /**
  * The model of the sentinel on `connection`, registered once per connection: several repositories (and test files) share a connection, and
  * Mongoose only accepts a repeated registration of a name when it carries the same schema instance, so an existing registration is reused.
  */
-export function platformAdminGuardModel(connection: Connection): Model<PlatformAdminGuardDoc> {
-  return (connection.models['PlatformAdminGuard'] as Model<PlatformAdminGuardDoc> | undefined) ?? connection.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema);
+export function tenantAdminGuardModel(connection: Connection): Model<TenantAdminGuardDoc> {
+  return (connection.models['TenantAdminGuard'] as Model<TenantAdminGuardDoc> | undefined) ?? connection.model<TenantAdminGuardDoc>('TenantAdminGuard', TenantAdminGuardSchema);
 }

@@ -6,7 +6,7 @@ import { AUDIT_ENTRY_REPOSITORY } from '../src/audit/audit.tokens.js';
 import type { AuditEntryRepository } from '../src/audit/domain/audit-entry.repository.js';
 import { InvalidEnvironmentError } from '../src/config/env.js';
 import { ActorRefAssembler } from '../src/identity/application/actor-ref.assembler.js';
-import { BootstrapPlatformAdmin } from '../src/identity/application/bootstrap-platform-admin.js';
+import { BootstrapTenantAdmin } from '../src/identity/application/bootstrap-tenant-admin.js';
 import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentByIdentityQuery } from '../src/identity/application/ports/agent-by-identity.query.js';
@@ -120,7 +120,7 @@ describe('first platform admin bootstrap', () => {
 
   it('is idempotent: another boot, or another run of the use case, creates nothing', async () => {
     await testApp.get(BootstrapAdminSeeder).onApplicationBootstrap();
-    expect(expectOk(await testApp.get(BootstrapPlatformAdmin).execute({ ...SEED, tenantId: TEST_TENANT_ID })).kind).toBe('ALREADY_PRESENT');
+    expect(expectOk(await testApp.get(BootstrapTenantAdmin).execute({ ...SEED, tenantId: TEST_TENANT_ID })).kind).toBe('ALREADY_PRESENT');
     expect(await connection.collection('agents').countDocuments()).toBe(1);
   });
 

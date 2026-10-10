@@ -25,7 +25,7 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { ActorRefAssembler } from './application/actor-ref.assembler.js';
 import { AgentAdministrationPolicy } from './application/agent-administration.policy.js';
-import { BootstrapPlatformAdmin } from './application/bootstrap-platform-admin.js';
+import { BootstrapTenantAdmin } from './application/bootstrap-tenant-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import { OpenAgentSession } from './application/open-agent-session.js';
@@ -181,16 +181,16 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       inject: [TEAM_MEMBERSHIP_READER],
     },
     {
-      provide: BootstrapPlatformAdmin,
-      useFactory: (agents: AgentRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new BootstrapPlatformAdmin(agents, uow, contexts),
+      provide: BootstrapTenantAdmin,
+      useFactory: (agents: AgentRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new BootstrapTenantAdmin(agents, uow, contexts),
       inject: [AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: BootstrapAdminSeeder,
       // The first admin belongs to the default tenant (ADR-0030): the seeder awaits the tenant's seeding first.
-      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapPlatformAdmin, tenants: TenantContext, defaultTenant: DefaultTenantSeeder) =>
+      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapTenantAdmin, tenants: TenantContext, defaultTenant: DefaultTenantSeeder) =>
         new BootstrapAdminSeeder(config.admin, bootstrap, tenants, DEFAULT_TENANT_ID, defaultTenant),
-      inject: [bootstrapAdminConfig.KEY, BootstrapPlatformAdmin, TENANT_CONTEXT, DefaultTenantSeeder],
+      inject: [bootstrapAdminConfig.KEY, BootstrapTenantAdmin, TENANT_CONTEXT, DefaultTenantSeeder],
     },
     {
       provide: AGENT_TOKENS,
@@ -290,7 +290,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     GetAgent,
     ActorRefAssembler,
     AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
-    BootstrapPlatformAdmin,
+    BootstrapTenantAdmin,
     AGENT_BY_IDENTITY_QUERY,
     AgentStoreModule, // re-exports AGENT_REPOSITORY (the guards inject it) and the agents model
     AgentAdministrationPolicy,

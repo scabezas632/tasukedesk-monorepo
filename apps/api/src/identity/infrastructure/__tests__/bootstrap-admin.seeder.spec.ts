@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { InvalidAgentDataError } from '../../domain/identity.errors.js';
-import type { BootstrapOutcome, BootstrapPlatformAdminCommand } from '../../application/bootstrap-platform-admin.js';
+import type { BootstrapOutcome, BootstrapTenantAdminCommand } from '../../application/bootstrap-tenant-admin.js';
 import { BootstrapAdminSeeder } from '../bootstrap-admin.seeder.js';
 import type { BootstrapRunner } from '../bootstrap-admin.seeder.js';
 import { TenantContext } from '../../../shared/infrastructure/tenancy/tenant-context.js';
@@ -18,10 +18,10 @@ const defaultTenant = { seed: (): Promise<void> => Promise.resolve(void trace.pu
 const seeder = (config: typeof CONFIG | undefined, bootstrap: BootstrapRunner, tenant = defaultTenant): BootstrapAdminSeeder => new BootstrapAdminSeeder(config, bootstrap, tenants, TEST_TENANT_ID, tenant);
 
 class FakeBootstrap {
-  readonly calls: BootstrapPlatformAdminCommand[] = [];
+  readonly calls: BootstrapTenantAdminCommand[] = [];
   readonly tenantsInContext: string[] = [];
   constructor(private readonly result: Result<BootstrapOutcome, InvalidAgentDataError>) {}
-  execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, InvalidAgentDataError>> {
+  execute(command: BootstrapTenantAdminCommand): Promise<Result<BootstrapOutcome, InvalidAgentDataError>> {
     this.calls.push(command);
     trace.push('bootstrap');
     this.tenantsInContext.push(tenants.current());

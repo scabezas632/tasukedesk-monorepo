@@ -118,9 +118,9 @@ describe('Agent', () => {
   describe('platform admin and activity (idempotent: no change, no event)', () => {
     it('toggles the platform admin flag', () => {
       const agent = registered();
-      expectOk(agent.grantPlatformAdmin(ctx));
-      expectOk(agent.grantPlatformAdmin(ctx));
-      expectOk(agent.revokePlatformAdmin(ctx));
+      expectOk(agent.grantTenantAdmin(ctx));
+      expectOk(agent.grantTenantAdmin(ctx));
+      expectOk(agent.revokeTenantAdmin(ctx));
       expect(events(agent)).toEqual([
         ['identity.platform-admin-granted', { agentId: agent.id }],
         ['identity.platform-admin-revoked', { agentId: agent.id }],

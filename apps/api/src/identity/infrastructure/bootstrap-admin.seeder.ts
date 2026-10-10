@@ -1,12 +1,12 @@
 import { Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
-import type { BootstrapOutcome, BootstrapPlatformAdminCommand, BootstrapPlatformAdminError } from '../application/bootstrap-platform-admin.js';
+import type { BootstrapOutcome, BootstrapTenantAdminCommand, BootstrapTenantAdminError } from '../application/bootstrap-tenant-admin.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { TenantContext } from '../../shared/infrastructure/tenancy/tenant-context.js';
 
 /** What the operator configures (`BOOTSTRAP_ADMIN_*`): the command without its tenant, which the seeder adds. */
-export type BootstrapAdminConfig = Omit<BootstrapPlatformAdminCommand, 'tenantId'>;
+export type BootstrapAdminConfig = Omit<BootstrapTenantAdminCommand, 'tenantId'>;
 
 /** The seeding of the tenant the admin belongs to (the tenancy context's seeder), awaited before anything else. */
 export interface TenantSeeding {
@@ -14,7 +14,7 @@ export interface TenantSeeding {
 }
 
 export interface BootstrapRunner {
-  execute(command: BootstrapPlatformAdminCommand): Promise<Result<BootstrapOutcome, BootstrapPlatformAdminError>>;
+  execute(command: BootstrapTenantAdminCommand): Promise<Result<BootstrapOutcome, BootstrapTenantAdminError>>;
 }
 
 /**

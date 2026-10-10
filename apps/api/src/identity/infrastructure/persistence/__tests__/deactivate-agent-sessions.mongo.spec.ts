@@ -22,7 +22,7 @@ import { AgentSession } from '../../../domain/agent-session.js';
 import type { AgentSessionRepository } from '../../../domain/agent-session.repository.js';
 import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
-import { AgentSchema, platformAdminGuardModel } from '../agent.schema.js';
+import { AgentSchema, tenantAdminGuardModel } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { AGENT_SESSIONS_COLLECTION, AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
@@ -58,7 +58,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    agentRepository = new MongoAgentRepository(scoped(agents), scoped(platformAdminGuardModel(agents.db)), writer);
+    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer);
     sessionRepository = new MongoAgentSessionRepository(scoped(sessionDocs), writer);
   });
   afterAll(async () => {
