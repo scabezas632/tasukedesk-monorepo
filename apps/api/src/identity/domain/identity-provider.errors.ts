@@ -81,3 +81,27 @@ export class IdentityProviderDiscoveryFailedError extends DomainError {
     super(`The discovery document of the identity provider cannot be used: ${reason}`);
   }
 }
+
+/** ADR-0046 §3: a provider keeps at most a few client keys published (the signing one and those being retired): remove an old one first. */
+export class ClientKeyLimitReachedError extends DomainError {
+  readonly code = 'CLIENT_KEY_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`An identity provider can publish at most ${limit} client keys`);
+  }
+}
+
+/** The provider has no client key with that id (a provider that does not use `private_key_jwt` has none). */
+export class ClientKeyNotFoundError extends DomainError {
+  readonly code = 'CLIENT_KEY_NOT_FOUND';
+  constructor() {
+    super('The client key does not exist');
+  }
+}
+
+/** The key Tasuke signs its client assertions with cannot be removed: rotate first, then remove the old one once the provider uses the new one. */
+export class ClientKeyInUseError extends DomainError {
+  readonly code = 'CLIENT_KEY_IN_USE';
+  constructor() {
+    super('The signing client key cannot be removed: rotate it first');
+  }
+}

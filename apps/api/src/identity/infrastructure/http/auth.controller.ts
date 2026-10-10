@@ -1,7 +1,8 @@
-import { Body, Controller, Header, HttpCode, Inject, Logger, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Logger, Param, Post, Req, UseGuards } from '@nestjs/common';
 import {
   accessTokenSchema,
   agentSessionSchema,
+  clientJwksSchema,
   completeOidcSignInRequestSchema,
   exchangeTokenRequestSchema,
   oidcAuthorizationSchema,
@@ -13,6 +14,7 @@ import {
 import type {
   AccessToken,
   AgentSession,
+  ClientJwks,
   CompleteOidcSignInRequest,
   ExchangeTokenRequest,
   OidcAuthorization,
@@ -23,6 +25,9 @@ import type {
 } from '@tasuke/contracts';
 import { CompleteOidcSignIn } from '../../application/complete-oidc-sign-in.js';
 import { StartOidcSignIn } from '../../application/start-oidc-sign-in.js';
+import { GetIdentityProviderClientJwks } from '../../application/client-key-administration.js';
+import { IdentityProviderNotFoundError } from '../../domain/identity-provider.errors.js';
+import { z } from 'zod';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
@@ -49,6 +54,10 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { SessionTokens } from '../../application/ports/session-tokens.js';
 import { SESSION_TOKENS } from '../../identity.tokens.js';
 
+/** The organization and the provider of a client key set, by their slugs. */
+const clientJwksPath = z.object({ tenant: z.string().min(1).max(63), provider: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/) });
+type ClientJwksPath = z.infer<typeof clientJwksPath>;
+
 /**
  * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Two limits (docs/07), both a 429 with `Retry-After`: the budget of each
  * VERIFIED identity (in `ExchangeAgentToken`, so every agent has its own whatever the address of the server) and a coarse brake per client address that spends a unit
@@ -73,6 +82,7 @@ export class AuthController {
     @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
     private readonly startOidcSignIn: StartOidcSignIn,
     private readonly completeOidcSignIn: CompleteOidcSignIn,
+    private readonly clientJwks: GetIdentityProviderClientJwks,
   ) {}
 
   /**
@@ -210,6 +220,22 @@ export class AuthController {
     const opened = orProblem(result);
     await this.refundQuietly(request.ip);
     return sessionOf(opened);
+  }
+
+  /**
+   * ADR-0046 §3, `private_key_jwt`: the public keys of Tasuke's client assertions for one provider of an organization, for that provider to fetch (the URL its administrator
+   * registers there). Public, unauthenticated and cacheable; public keys only. An organization or a provider that does not exist, or one that does not use `private_key_jwt`,
+   * is 404.
+   */
+  @Get('oidc/:tenant/:provider/jwks')
+  @Header('Cache-Control', 'public, max-age=300')
+  @ApiOk(clientJwksSchema, { description: 'The JSON Web Key Set of the client keys (RFC 7517)' })
+  @ApiProblems(404, 422, 500)
+  async clientKeys(@Param({ schema: clientJwksPath }) path: ClientJwksPath): Promise<ClientJwks> {
+    const tenant = await this.tenants.stampFromTenantSlug(path.tenant);
+    if (tenant.isNone()) return orProblem(Err(new IdentityProviderNotFoundError()));
+    const { keys } = orProblem(await this.clientJwks.execute({ provider: path.provider }));
+    return clientJwksSchema.parse({ keys });
   }
 
   /**

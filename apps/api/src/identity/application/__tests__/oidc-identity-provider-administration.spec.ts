@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeClientKeyFactory } from '../../../../test/fakes/fake-client-key-factory.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { endpointsOf, FakeProviderDiscovery } from '../../../../test/fakes/fake-provider-discovery.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
@@ -39,8 +40,8 @@ describe('the administration of OIDC and Google Workspace providers (ADR-0046 §
     discovery = new FakeProviderDiscovery();
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator());
     const [policy, uow] = [new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork()];
-    create = new CreateIdentityProvider(providers, new InMemoryAgentRepository(), policy, uow, contexts, { sealer, discovery });
-    update = new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery });
+    create = new CreateIdentityProvider(providers, new InMemoryAgentRepository(), policy, uow, contexts, { sealer, discovery, clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) });
+    update = new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery, clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) });
     list = new ListIdentityProviders(providers, policy);
   };
   beforeEach(() => build());
@@ -151,7 +152,7 @@ describe('the administration of OIDC and Google Workspace providers (ADR-0046 §
     it('refuses to replace an OIDC provider\'s settings once the master key is gone', async () => {
       const { providerId } = expectOk(await create.execute(oidc()));
       const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator());
-      const withoutKey = new UpdateIdentityProvider(providers, new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork(), contexts, { sealer: new FakeSecretSealer(false), discovery });
+      const withoutKey = new UpdateIdentityProvider(providers, new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork(), contexts, { sealer: new FakeSecretSealer(false), discovery, clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) });
       expectErr(await withoutKey.execute(replace(providerId)), SecretSealingNotConfiguredError);
     });
 

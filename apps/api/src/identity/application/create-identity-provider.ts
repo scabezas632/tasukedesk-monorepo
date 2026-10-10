@@ -1,4 +1,3 @@
-import type { SecretSealer } from '../../shared/application/secret-sealer.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { SecretSealingNotConfiguredError } from '../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
@@ -16,8 +15,7 @@ import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { IdentityProviderAdministrationPolicy } from './identity-provider-administration.policy.js';
 import { foreignField, oidcInputOf } from './oidc-provider-input.js';
-import type { OidcProviderRequest } from './oidc-provider-input.js';
-import type { ProviderDiscovery } from './ports/provider-discovery.js';
+import type { OidcInputParts, OidcProviderRequest } from './oidc-provider-input.js';
 
 export interface CreateIdentityProviderCommand extends OidcProviderRequest {
   readonly actor: ActorRef;
@@ -41,11 +39,8 @@ export type CreateIdentityProviderError =
   | SecretSealingNotConfiguredError
   | ConcurrencyError;
 
-/** The ports the OIDC kinds need on top of a bridge's: the sealer of their secrets and the discovery of their issuer. */
-export interface OidcProviderPorts {
-  readonly sealer: SecretSealer;
-  readonly discovery: ProviderDiscovery;
-}
+/** The ports the OIDC kinds need on top of a bridge's: the sealer of their secrets, the discovery of their issuer and the generator of their client keys. */
+export type OidcProviderPorts = Omit<OidcInputParts, 'tenantId' | 'slug' | 'current'>;
 
 /**
  * ADR-0046 §11: a TENANT_ADMIN adds an identity provider to the organization, enabled at once and audited. Its URLs follow the strict rules (https, public DNS names, §9) and

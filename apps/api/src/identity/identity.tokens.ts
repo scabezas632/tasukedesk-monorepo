@@ -48,3 +48,5 @@ export const SIGN_IN_TENANT = Symbol('SignInTenant');
 export const OIDC_TOKEN_CLIENT = Symbol('OidcTokenClient');
 /** `JoseIdTokenVerifier`: verifies the ID token of an OIDC provider. */
 export const ID_TOKEN_VERIFIER = Symbol('IdTokenVerifier');
+/** `RsaClientKeyFactory`: the key pairs of `private_key_jwt` (ADR-0046 §3), their private half sealed. */
+export const CLIENT_KEY_FACTORY = Symbol('ClientKeyFactory');

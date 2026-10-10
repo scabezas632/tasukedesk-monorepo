@@ -28,6 +28,7 @@ import { AgentSchema, tenantAdminGuardModel } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentIdentityProviderRepository } from '../mongo-agent-identity-provider.repository.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
+import { FakeClientKeyFactory } from '../../../../../test/fakes/fake-client-key-factory.js';
 import { FakeProviderDiscovery } from '../../../../../test/fakes/fake-provider-discovery.js';
 import { FakeSecretSealer } from '../../../../../test/fakes/fake-secret-sealer.js';
 
@@ -100,7 +101,7 @@ describe('the provider cap of an organization under concurrency', () => {
           return listed;
         },
       };
-      const create = new CreateIdentityProvider(counting, agentRepository, new IdentityProviderAdministrationPolicy(), unitOfWork, contexts, { sealer: new FakeSecretSealer(), discovery: new FakeProviderDiscovery() });
+      const create = new CreateIdentityProvider(counting, agentRepository, new IdentityProviderAdministrationPolicy(), unitOfWork, contexts, { sealer: new FakeSecretSealer(), discovery: new FakeProviderDiscovery(), clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) });
       const results = await Promise.all([create.execute(body(`${round}-a`)), create.execute(body(`${round}-b`))]);
       expect(results.filter((result) => result.isOk())).toHaveLength(1);
       expect(results.find((result) => result.isErr())?.unwrapErr()).toBeInstanceOf(IdentityProviderLimitReachedError);

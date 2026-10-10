@@ -4,6 +4,9 @@ import { InvalidTenantDataError, TenantSlugTakenError } from '../../../tenancy/d
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
 import {
+  ClientKeyInUseError,
+  ClientKeyLimitReachedError,
+  ClientKeyNotFoundError,
   IdentityProviderDiscoveryFailedError,
   IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
@@ -160,6 +163,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LastAdminSignInProviderError, 409, 'Last admin sign in provider'],
   // The issuer's own discovery document is unusable: the configuration sent cannot work, so it is refused like invalid data.
   [IdentityProviderDiscoveryFailedError, 422, 'Identity provider discovery failed'],
+  // private_key_jwt (ADR-0046 §3): the keys Tasuke publishes for a provider.
+  [ClientKeyNotFoundError, 404, 'Client key not found'],
+  [ClientKeyInUseError, 409, 'Client key in use'],
+  [ClientKeyLimitReachedError, 409, 'Client key limit reached'],
   // ADR-0046 §4: the installation has no master key, so it keeps no recoverable secret. A state of the installation the request conflicts with, never a fault of the input.
   [SecretSealingNotConfiguredError, 409, 'Secret sealing not configured'],
   [InsufficientScopeError, 403, 'Insufficient scope'],

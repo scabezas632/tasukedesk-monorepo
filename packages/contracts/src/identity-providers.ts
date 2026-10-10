@@ -99,6 +99,11 @@ export const identityProviderSchema = z
     /** From the issuer's discovery document. */
     authorizationEndpoint: z.string().optional(),
     tokenEndpoint: z.string().optional(),
+    /**
+     * `private_key_jwt`: the keys Tasuke publishes for the provider at `GET /v1/auth/oidc/{tenant}/{provider}/jwks`, the signing one first. Their ids and ages only: never a
+     * private key.
+     */
+    clientKeys: z.array(z.object({ kid: z.string(), createdAt: instant })).optional(),
   })
   .meta({ id: 'IdentityProvider' });
 export type IdentityProvider = z.infer<typeof identityProviderSchema>;
@@ -109,3 +114,16 @@ export type IdentityProviderList = z.infer<typeof identityProviderListSchema>;
 
 export const identityProviderCreatedSchema = z.object({ id }).meta({ id: 'IdentityProviderCreated' });
 export type IdentityProviderCreated = z.infer<typeof identityProviderCreatedSchema>;
+
+/** `POST /v1/identity-providers/{id}/client-keys`: the id of the new signing key. */
+export const clientKeyCreatedSchema = z.object({ kid: z.string() }).meta({ id: 'ClientKeyCreated' });
+export type ClientKeyCreated = z.infer<typeof clientKeyCreatedSchema>;
+
+/**
+ * `GET /v1/auth/oidc/{tenant}/{provider}/jwks` (RFC 7517): the public keys of Tasuke's client assertions for one provider (`private_key_jwt`, RFC 7523), for the provider to
+ * fetch. Public, unauthenticated and cacheable; public RSA keys only.
+ */
+export const clientJwksSchema = z
+  .object({ keys: z.array(z.object({ kty: z.string(), n: z.string(), e: z.string(), kid: z.string(), alg: z.string(), use: z.string() })) })
+  .meta({ id: 'ClientJwks' });
+export type ClientJwks = z.infer<typeof clientJwksSchema>;

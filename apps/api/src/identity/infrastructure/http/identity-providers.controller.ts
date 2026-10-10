@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
-import { createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderListSchema, updateIdentityProviderRequestSchema } from '@tasuke/contracts';
-import type { CreateIdentityProviderRequest, IdentityProviderCreated, IdentityProviderList, UpdateIdentityProviderRequest } from '@tasuke/contracts';
+import { clientKeyCreatedSchema, createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderListSchema, updateIdentityProviderRequestSchema } from '@tasuke/contracts';
+import type { ClientKeyCreated, CreateIdentityProviderRequest, IdentityProviderCreated, IdentityProviderList, UpdateIdentityProviderRequest } from '@tasuke/contracts';
+import { RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from '../../application/client-key-administration.js';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -17,6 +18,9 @@ import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 /** The id of a provider in a path. Any text up to a bound: what is not a provider's id is "not found" (404), the same as an id that does not exist. */
 const providerPath = z.object({ id: z.string().min(1).max(100) });
 type ProviderPath = z.infer<typeof providerPath>;
+/** A client key of a provider in a path: its `kid`. */
+const clientKeyPath = z.object({ id: z.string().min(1).max(100), kid: z.string().min(1).max(64) });
+type ClientKeyPath = z.infer<typeof clientKeyPath>;
 
 /**
  * The agent identity providers of the organization over HTTP (ADR-0046 §11): tenant administration, so every route is an agent's (a Tasuke access token) and the use case
@@ -32,6 +36,8 @@ export class IdentityProvidersController {
     private readonly updateProvider: UpdateIdentityProvider,
     private readonly setProviderEnabled: SetIdentityProviderEnabled,
     private readonly deleteProvider: DeleteIdentityProvider,
+    private readonly rotateClientKey: RotateIdentityProviderClientKey,
+    private readonly removeClientKey: RemoveIdentityProviderClientKey,
   ) {}
 
   /** The providers of the organization that are not deleted, oldest first, the environment's included: their configuration, never a secret. */
@@ -44,7 +50,18 @@ export class IdentityProvidersController {
       items: rows.map(({ oidc, ...row }) => ({
         ...row,
         createdAt: row.createdAt.toISOString(),
-        ...(oidc === undefined ? {} : { ...oidc, redirectUris: [...oidc.redirectUris], allowedDomains: [...oidc.allowedDomains], jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] } }),
+        ...(oidc === undefined
+          ? {}
+          : {
+              clientId: oidc.clientId,
+              clientAuthMethod: oidc.clientAuthMethod,
+              authorizationEndpoint: oidc.authorizationEndpoint,
+              tokenEndpoint: oidc.tokenEndpoint,
+              redirectUris: [...oidc.redirectUris],
+              allowedDomains: [...oidc.allowedDomains],
+              jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
+              ...(oidc.clientKeys === undefined ? {} : { clientKeys: oidc.clientKeys.map((key) => ({ kid: key.kid, createdAt: key.createdAt.toISOString() })) }),
+            }),
       })),
     };
   }
@@ -100,5 +117,24 @@ export class IdentityProvidersController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async remove(@Param({ schema: providerPath }) path: ProviderPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.deleteProvider.execute({ actor, providerId: path.id }));
+  }
+
+  /**
+   * `private_key_jwt` (ADR-0046 §3): a new key Tasuke generates signs the provider's client assertions from now on; the previous ones stay published at
+   * `GET /v1/auth/oidc/{tenant}/{provider}/jwks` until removed. 422 for a provider that does not use `private_key_jwt`, 409 when 3 keys are published already.
+   */
+  @Post(':id/client-keys')
+  @ApiOk(clientKeyCreatedSchema, { status: 201, description: 'The id of the new signing key' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async rotateKey(@Param({ schema: providerPath }) path: ProviderPath, @CurrentActor() actor: AgentActorRef): Promise<ClientKeyCreated> {
+    return { kid: orProblem(await this.rotateClientKey.execute({ actor, providerId: path.id })).kid };
+  }
+
+  /** Stops publishing a client key that no longer signs. The signing key cannot be removed (409 `CLIENT_KEY_IN_USE`): rotate first. */
+  @Delete(':id/client-keys/:kid')
+  @ApiNoContent({ description: 'The key is no longer published' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async removeKey(@Param({ schema: clientKeyPath }) path: ClientKeyPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.removeClientKey.execute({ actor, providerId: path.id, kid: path.kid }));
   }
 }

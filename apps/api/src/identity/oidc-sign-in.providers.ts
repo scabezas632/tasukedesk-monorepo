@@ -38,6 +38,7 @@ import {
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
 import { CryptoSignInSecrets } from './infrastructure/crypto-sign-in-secrets.js';
 import { GuardedOidcTokenClient } from './infrastructure/oidc/guarded-oidc-token-client.js';
+import { joseClientAssertionSigner } from './infrastructure/oidc/jose-client-assertion.js';
 import { JoseIdTokenVerifier } from './infrastructure/oidc/jose-id-token-verifier.js';
 import { MongoSignInAttemptStore } from './infrastructure/persistence/mongo-sign-in-attempt.store.js';
 import { SignInAttemptSchema } from './infrastructure/persistence/sign-in-attempt.schema.js';
@@ -54,7 +55,11 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
     useFactory: (resolver: TenantResolver): SignInTenant => ({ enter: async (tenantId) => (await resolver.stampFromSignInAttempt(tenantId)).isSome() }),
     inject: [TENANT_RESOLVER],
   },
-  { provide: OIDC_TOKEN_CLIENT, useFactory: (fetch: GuardedFetch, sealer: SecretSealer) => new GuardedOidcTokenClient(fetch, sealer), inject: [OIDC_FETCH, SECRET_SEALER] },
+  {
+    provide: OIDC_TOKEN_CLIENT,
+    useFactory: (fetch: GuardedFetch, sealer: SecretSealer, clock: Clock) => new GuardedOidcTokenClient(fetch, sealer, joseClientAssertionSigner(sealer, clock)),
+    inject: [OIDC_FETCH, SECRET_SEALER, CLOCK],
+  },
   { provide: ID_TOKEN_VERIFIER, useFactory: (clock: Clock, fetch: GuardedFetch) => new JoseIdTokenVerifier(clock, fetch), inject: [CLOCK, OIDC_FETCH] },
   {
     provide: AgentSessionOpener,

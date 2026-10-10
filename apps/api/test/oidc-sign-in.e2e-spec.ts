@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { agentSessionSchema, identityProviderCreatedSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import { agentSessionSchema, clientJwksSchema, clientKeyCreatedSchema, identityProviderCreatedSchema, identityProviderListSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import type { JSONWebKeySet } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -95,6 +96,49 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(me.body).toMatchObject({ kind: 'AGENT', id: adaId });
     await http.post('/v1/auth/sessions/refresh').send({ refreshToken: session.refreshToken }).expect(200);
     expect(idp.requests).toContain('POST https://login.acme.example.com/token');
+  });
+
+  describe('private_key_jwt (RFC 7523)', () => {
+    /** What the provider fetches: Tasuke's public client keys, at the public URL of the organization (single mode: `default`) and the provider. */
+    const published = async (): Promise<JSONWebKeySet> => clientJwksSchema.parse((await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200)).body);
+
+    beforeEach(() => {
+      idp.register({ clientId: 'tasuke-okta', method: 'private_key_jwt', jwks: published });
+    });
+    const configurePkj = async (): Promise<string> =>
+      identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send({ kind: 'OIDC', slug: 'acme-okta', displayName: 'Acme', issuer: ISSUER, clientId: 'tasuke-okta', clientAuthMethod: 'private_key_jwt', redirectUris: [CALLBACK] }).expect(201)).body).id;
+
+    it('signs in with an assertion signed by the key Tasuke generated and publishes, publicly and cacheable', async () => {
+      await configurePkj();
+      await link('acme-okta', 'subject-of-ada');
+      const jwks = await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200);
+      expect(jwks.headers['cache-control']).toBe('public, max-age=300');
+      expect(clientJwksSchema.parse(jwks.body).keys).toEqual([expect.objectContaining({ kty: 'RSA', alg: 'RS256', use: 'sig' })]);
+      expect(JSON.stringify(jwks.body)).not.toMatch(/"d"|"p"|"q"/);
+      expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201);
+    });
+
+    it('rotates: the new key signs at once, the old one stays published until removed', async () => {
+      const id = await configurePkj();
+      await link('acme-okta', 'subject-of-ada');
+      const [first] = (await published()).keys;
+      const { kid } = clientKeyCreatedSchema.parse((await http.post(`/v1/identity-providers/${id}/client-keys`).set(admin).expect(201)).body);
+      expect((await published()).keys.map((key) => key.kid)).toEqual([kid, first?.kid]);
+      expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201);
+      expect(identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys?.map((key) => key.kid)).toEqual([kid, first?.kid]);
+      const inUse = await http.delete(`/v1/identity-providers/${id}/client-keys/${kid}`).set(admin);
+      expect([inUse.status, problemDetailsSchema.parse(inUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);
+      await http.delete(`/v1/identity-providers/${id}/client-keys/${first?.kid ?? ''}`).set(admin).expect(204);
+      expect((await published()).keys.map((key) => key.kid)).toEqual([kid]);
+    });
+
+    it('publishes nothing for an organization, a provider or a method that has no client keys: 404', async () => {
+      await configure('client_secret_basic');
+      for (const path of ['/v1/auth/oidc/globex/acme-okta/jwks', '/v1/auth/oidc/default/acme-okta/jwks', '/v1/auth/oidc/default/acme-entra/jwks']) {
+        const res = await http.get(path);
+        expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([404, 'IDENTITY_PROVIDER_NOT_FOUND']);
+      }
+    });
   });
 
   it('sends the browser to the provider with PKCE S256, a state and a nonce, and keeps nothing secret in the attempt', async () => {

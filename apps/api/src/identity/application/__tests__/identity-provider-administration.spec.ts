@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeClientKeyFactory } from '../../../../test/fakes/fake-client-key-factory.js';
 import { FakeProviderDiscovery } from '../../../../test/fakes/fake-provider-discovery.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
@@ -64,7 +65,7 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const [policy, uow] = [new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork()];
     const list = new ListIdentityProviders(providers, policy);
-    const oidcPorts = { sealer: new FakeSecretSealer(), discovery: new FakeProviderDiscovery() };
+    const oidcPorts = { sealer: new FakeSecretSealer(), discovery: new FakeProviderDiscovery(), clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) };
     const create = new CreateIdentityProvider(providers, agents, policy, uow, contexts, oidcPorts);
     const update = new UpdateIdentityProvider(providers, policy, uow, contexts, oidcPorts);
     const setEnabled = new SetIdentityProviderEnabled(providers, agents, sessions, policy, uow, contexts);

@@ -54,4 +54,7 @@ export const identityEventSchemas = {
   'identity.identity-provider-disabled': z.strictObject({ providerId, slug: provider }),
   /** Final: the slug stays reserved in the organization, the issuer is free again. */
   'identity.identity-provider-deleted': z.strictObject({ providerId, slug: provider }),
+  /** `private_key_jwt` (ADR-0046 §3): Tasuke generated a new signing key for the provider, or stopped publishing an old one. The public `kid` only: never a key. */
+  'identity.identity-provider-client-key-added': z.strictObject({ providerId, slug: provider, kid: z.string().min(1).max(64) }),
+  'identity.identity-provider-client-key-removed': z.strictObject({ providerId, slug: provider, kid: z.string().min(1).max(64) }),
 } as const;

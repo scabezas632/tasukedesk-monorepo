@@ -4,9 +4,18 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { parsePublicHttpsUrl } from '../../shared/domain/public-https-url.js';
-import { IdentityProviderIssuerImmutableError, IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from './identity-provider.errors.js';
-import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, redirectUrisOf } from './oidc-settings.js';
-import type { ClientCredentials, JitSettings, ProviderEndpoints } from './oidc-settings.js';
+import {
+  ClientKeyInUseError,
+  ClientKeyLimitReachedError,
+  ClientKeyNotFoundError,
+  IdentityProviderIssuerImmutableError,
+  IdentityProviderManagedByEnvironmentError,
+  IdentityProviderNotFoundError,
+  IdentityProviderSlugTakenError,
+  InvalidIdentityProviderDataError,
+} from './identity-provider.errors.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, MAX_CLIENT_KEYS, redirectUrisOf } from './oidc-settings.js';
+import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints } from './oidc-settings.js';
 import type { IdentityProviderField } from './identity-provider.errors.js';
 
 /** The staff-only audience of a bridge token (ADR-0016, ADR-0046 §2, golden rule 10): never `tasuke-contact`. */
@@ -125,6 +134,8 @@ export const IDENTITY_PROVIDER_UPDATED = 'identity.identity-provider-updated';
 export const IDENTITY_PROVIDER_ENABLED = 'identity.identity-provider-enabled';
 export const IDENTITY_PROVIDER_DISABLED = 'identity.identity-provider-disabled';
 export const IDENTITY_PROVIDER_DELETED = 'identity.identity-provider-deleted';
+export const IDENTITY_PROVIDER_CLIENT_KEY_ADDED = 'identity.identity-provider-client-key-added';
+export const IDENTITY_PROVIDER_CLIENT_KEY_REMOVED = 'identity.identity-provider-client-key-removed';
 
 /** A slug, like the provider of an agent identity: keeps it free of personal data. */
 export const PROVIDER_SLUG = /^[a-z][a-z0-9-]{1,31}$/;
@@ -398,6 +409,42 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     const issuer = settings.kind === ProviderKind.GOOGLE_WORKSPACE ? (typeof raw === 'string' ? Ok(raw.trim()) : invalid('issuer')) : tenantIssuerOf(raw);
     if (issuer.isErr()) return issuer;
     return issuer.unwrap() === settings.issuer ? Ok(undefined) : Err(new IdentityProviderIssuerImmutableError());
+  }
+
+  /**
+   * ADR-0046 §3, `private_key_jwt`: a new key Tasuke generated becomes the signing one; the previous ones stay published, so the provider can still verify while it picks up the
+   * new one, until the organization removes them. At most `MAX_CLIENT_KEYS` at once. Audited by its `kid` (public): never a key.
+   */
+  addClientKey(key: ClientKey, ctx: DomainContext): Result<void, InvalidIdentityProviderDataError | ClientKeyLimitReachedError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
+    const editable = this.editable();
+    if (editable.isErr()) return editable;
+    const { settings } = this.state;
+    if (settings.kind === ProviderKind.BRIDGE || settings.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
+    if (settings.credentials.keys.length >= MAX_CLIENT_KEYS) return Err(new ClientKeyLimitReachedError(MAX_CLIENT_KEYS));
+    this.state = { ...this.state, settings: { ...settings, credentials: { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: [key, ...settings.credentials.keys] } } };
+    this.emit(IDENTITY_PROVIDER_CLIENT_KEY_ADDED, { kid: key.kid }, ctx);
+    return Ok(undefined);
+  }
+
+  /** Stops publishing a key that no longer signs. The signing key (the first) cannot be removed: rotate first. */
+  removeClientKey(kid: string, ctx: DomainContext): Result<void, ClientKeyNotFoundError | ClientKeyInUseError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
+    const editable = this.editable();
+    if (editable.isErr()) return editable;
+    const { settings } = this.state;
+    const keys = settings.kind !== ProviderKind.BRIDGE && settings.credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? settings.credentials.keys : [];
+    const index = keys.findIndex((key) => key.kid === kid);
+    if (index < 0 || settings.kind === ProviderKind.BRIDGE) return Err(new ClientKeyNotFoundError());
+    if (index === 0) return Err(new ClientKeyInUseError());
+    this.state = { ...this.state, settings: { ...settings, credentials: { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: keys.filter((key) => key.kid !== kid) } } };
+    this.emit(IDENTITY_PROVIDER_CLIENT_KEY_REMOVED, { kid }, ctx);
+    return Ok(undefined);
+  }
+
+  /** The public keys Tasuke signs this provider's client assertions with (the signing one first): what the provider fetches. Empty unless it uses `private_key_jwt`. */
+  publishedClientKeys(): ReadonlyArray<Readonly<Record<string, string>>> {
+    const { settings } = this.state;
+    if (settings.kind === ProviderKind.BRIDGE || settings.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT || this.isDeleted()) return [];
+    return settings.credentials.keys.map((key) => key.publicJwk);
   }
 
   /** Idempotent. Its tokens stop signing anybody in; the sessions opened through it are revoked by the use case (§12). */

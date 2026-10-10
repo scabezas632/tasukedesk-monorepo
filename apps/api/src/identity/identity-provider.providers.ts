@@ -11,7 +11,6 @@ import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tena
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
 import { SyncEnvironmentIdentityProviders } from './application/sync-environment-identity-providers.js';
 import { CreateIdentityProvider } from './application/create-identity-provider.js';
@@ -23,7 +22,12 @@ import { UpdateIdentityProvider } from './application/update-identity-provider.j
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
-import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY, OIDC_FETCH, PROVIDER_DISCOVERY } from './identity.tokens.js';
+import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY, CLIENT_KEY_FACTORY, OIDC_FETCH, PROVIDER_DISCOVERY } from './identity.tokens.js';
+import type { ClientKeyFactory } from './application/ports/client-keys.js';
+import { GetIdentityProviderClientJwks, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from './application/client-key-administration.js';
+import { RsaClientKeyFactory } from './infrastructure/oidc/rsa-client-key-factory.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { ProviderDiscovery } from './application/ports/provider-discovery.js';
 import { GuardedProviderDiscovery } from './infrastructure/oidc/guarded-provider-discovery.js';
 import { createGuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-fetch.js';
@@ -66,6 +70,7 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
   // What an organization's OIDC provider serves is fetched with the strict rules of ADR-0046 §9 (https, public addresses, no redirect, a capped answer).
   { provide: OIDC_FETCH, useFactory: (): GuardedFetch => createGuardedFetch() },
   { provide: PROVIDER_DISCOVERY, useFactory: (fetch: GuardedFetch) => new GuardedProviderDiscovery(fetch), inject: [OIDC_FETCH] },
+  { provide: CLIENT_KEY_FACTORY, useFactory: (sealer: SecretSealer) => new RsaClientKeyFactory(sealer), inject: [SECRET_SEALER] },
   {
     provide: CreateIdentityProvider,
     useFactory: (
@@ -76,15 +81,38 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
       contexts: DomainContextFactory,
       sealer: SecretSealer,
       discovery: ProviderDiscovery,
-    ) => new CreateIdentityProvider(providers, agents, policy, uow, contexts, { sealer, discovery }),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY],
+      clientKeys: ClientKeyFactory,
+      clock: Clock,
+    ) => new CreateIdentityProvider(providers, agents, policy, uow, contexts, { sealer, discovery, clientKeys, clock }),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY, CLIENT_KEY_FACTORY, CLOCK],
   },
   {
     provide: UpdateIdentityProvider,
-    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sealer: SecretSealer, discovery: ProviderDiscovery) =>
-      new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery }),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY],
+    useFactory: (
+      providers: AgentIdentityProviderRepository,
+      policy: IdentityProviderAdministrationPolicy,
+      uow: UnitOfWork,
+      contexts: DomainContextFactory,
+      sealer: SecretSealer,
+      discovery: ProviderDiscovery,
+      clientKeys: ClientKeyFactory,
+      clock: Clock,
+    ) => new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery, clientKeys, clock }),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY, CLIENT_KEY_FACTORY, CLOCK],
   },
+  // The client keys of private_key_jwt (ADR-0046 §3): rotation and removal by the TENANT_ADMIN, and the public key set the provider fetches.
+  {
+    provide: RotateIdentityProviderClientKey,
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, clientKeys: ClientKeyFactory, clock: Clock) =>
+      new RotateIdentityProviderClientKey(providers, policy, uow, contexts, clientKeys, clock),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLIENT_KEY_FACTORY, CLOCK],
+  },
+  {
+    provide: RemoveIdentityProviderClientKey,
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RemoveIdentityProviderClientKey(providers, policy, uow, contexts),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  { provide: GetIdentityProviderClientJwks, useFactory: (providers: AgentIdentityProviderRepository) => new GetIdentityProviderClientJwks(providers), inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY] },
   ...[SetIdentityProviderEnabled, DeleteIdentityProvider].map((useCase) => ({
     provide: useCase,
     useFactory: (providers: AgentIdentityProviderRepository, agents: AgentRepository, sessions: AgentSessionRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>

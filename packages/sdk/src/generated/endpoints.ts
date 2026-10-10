@@ -23,6 +23,8 @@ import type {
   ChangeTicketPriorityRequest,
   ChangeTicketSubjectRequest,
   ChangeTicketTopicRequest,
+  ClientJwks,
+  ClientKeyCreated,
   CompaniesListParams,
   Company,
   CompanyCreated,
@@ -529,6 +531,29 @@ return tasukeFetch<AgentSession>(getAuthCompleteOidcUrl(),
 
 
 
+export const getAuthClientKeysUrl = (tenant: string,
+    provider: string,) => {
+
+
+
+
+  return `/v1/auth/oidc/${encodeURIComponent(String(tenant))}/${encodeURIComponent(String(provider))}/jwks`
+}
+
+export const authClientKeys = async (tenant: string,
+    provider: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ClientJwks> => {
+
+  return tasukeFetch<ClientJwks>(getAuthClientKeysUrl(tenant,provider),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getAuthOpenSessionUrl = () => {
 
 
@@ -963,6 +988,50 @@ return tasukeFetch<void>(getIdentityProvidersUpdateUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(updateIdentityProviderRequest)
+  }
+);}
+
+
+
+export const getIdentityProvidersRotateKeyUrl = (id: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}/client-keys`
+}
+
+export const identityProvidersRotateKey = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ClientKeyCreated> => {
+
+  return tasukeFetch<ClientKeyCreated>(getIdentityProvidersRotateKeyUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getIdentityProvidersRemoveKeyUrl = (id: string,
+    kid: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}/client-keys/${encodeURIComponent(String(kid))}`
+}
+
+export const identityProvidersRemoveKey = async (id: string,
+    kid: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getIdentityProvidersRemoveKeyUrl(id,kid),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 

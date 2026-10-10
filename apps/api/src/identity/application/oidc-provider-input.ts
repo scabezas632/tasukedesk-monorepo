@@ -11,6 +11,8 @@ import type { IdentityProviderField } from '../domain/identity-provider.errors.j
 import { ClientAuthMethod, GOOGLE_ISSUER, isClientAuthMethod, NO_JIT } from '../domain/oidc-settings.js';
 import type { ClientCredentials, JitSettings } from '../domain/oidc-settings.js';
 import type { ProviderDiscovery } from './ports/provider-discovery.js';
+import type { ClientKeyFactory } from './ports/client-keys.js';
+import type { Clock } from '../../shared/kernel/clock.js';
 
 /** The fields of a provider request that belong to one family of kinds only: a request that mixes them is refused naming the first foreign one. */
 export const BRIDGE_ONLY_FIELDS = ['jwksUri', 'ssoUrl'] as const;
@@ -26,6 +28,17 @@ export interface OidcProviderRequest {
   readonly redirectUris?: readonly string[] | undefined;
   readonly allowedDomains?: readonly string[] | undefined;
   readonly jit?: JitSettings | undefined;
+}
+
+/** What turning a request into provider settings needs: the owner, the sealer, the discovery, the generator of client keys, the clock and the provider being replaced. */
+export interface OidcInputParts {
+  readonly tenantId: TenantId;
+  readonly slug: string;
+  readonly sealer: SecretSealer;
+  readonly discovery: ProviderDiscovery;
+  readonly clientKeys: ClientKeyFactory;
+  readonly clock: Clock;
+  readonly current?: OidcSettings | undefined;
 }
 
 export type OidcInputError = InvalidIdentityProviderDataError | SecretSealingNotConfiguredError | IdentityProviderDiscoveryFailedError;
@@ -49,7 +62,7 @@ export const providerSecretContext = (tenantId: TenantId, slug: string, purpose:
 export async function oidcInputOf(
   kind: OidcKind,
   request: OidcProviderRequest,
-  parts: { readonly tenantId: TenantId; readonly slug: string; readonly sealer: SecretSealer; readonly discovery: ProviderDiscovery; readonly current?: OidcSettings | undefined },
+  parts: OidcInputParts,
 ): Promise<Result<OidcProviderInput, OidcInputError>> {
   // No master key, no OIDC provider (ADR-0046 §4): refused before anything is checked or asked, so the answer does not depend on the network.
   if (!parts.sealer.available) return Err(new SecretSealingNotConfiguredError());
@@ -66,13 +79,16 @@ export async function oidcInputOf(
   return Ok({ issuer, clientId: request.clientId, credentials: credentials.unwrap(), redirectUris: request.redirectUris, allowedDomains: request.allowedDomains ?? [], jit: request.jit ?? NO_JIT, endpoints: endpoints.unwrap() });
 }
 
-async function credentialsOf(
-  method: ClientAuthMethod,
-  secret: string | undefined,
-  parts: { readonly tenantId: TenantId; readonly slug: string; readonly sealer: SecretSealer; readonly current?: OidcSettings | undefined },
-): Promise<Result<ClientCredentials, InvalidIdentityProviderDataError | SecretSealingNotConfiguredError>> {
-  // private_key_jwt arrives with the client keys Tasuke generates (S8b, next step): until then it is refused, never stored without a key.
-  if (method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
+async function credentialsOf(method: ClientAuthMethod, secret: string | undefined, parts: OidcInputParts): Promise<Result<ClientCredentials, InvalidIdentityProviderDataError | SecretSealingNotConfiguredError>> {
+  if (method === ClientAuthMethod.PRIVATE_KEY_JWT) {
+    // Tasuke's own key pair signs the assertions (ADR-0046 §3): a secret has no place here. A provider that already signs keeps its keys; one that moves to it gets its first.
+    if (secret !== undefined) return invalid('clientSecret');
+    const kept = parts.current?.credentials;
+    if (kept?.method === ClientAuthMethod.PRIVATE_KEY_JWT) return Ok(kept);
+    const key = await parts.clientKeys.create({ tenantId: parts.tenantId, slug: parts.slug }, parts.clock.now());
+    if (key.isErr()) return key;
+    return Ok({ method, keys: [key.unwrap()] });
+  }
   if (secret === undefined) {
     const kept = parts.current?.credentials;
     if (kept === undefined || kept.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientSecret');
