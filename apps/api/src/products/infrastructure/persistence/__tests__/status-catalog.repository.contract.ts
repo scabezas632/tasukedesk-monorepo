@@ -7,7 +7,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { StatusCatalog } from '../../../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../../../domain/status-catalog.repository.js';
-import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface StatusCatalogRepositoryWorld {
   readonly repository: StatusCatalogRepository;
@@ -23,7 +23,7 @@ export function statusCatalogRepositoryContract(make: () => Promise<StatusCatalo
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const seeded = (productId = PRODUCT): StatusCatalog => StatusCatalog.seed(productId, ctx).catalog;
   const stored = async (productId = PRODUCT): Promise<StatusCatalog> => (await world.repository.findByProduct(productId)).unwrap();
@@ -87,8 +87,7 @@ export function statusCatalogRepositoryContract(make: () => Promise<StatusCatalo
       expectOk(await world.repository.save(seeded()));
       const catalog = await stored();
       expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByProduct(PRODUCT))).isNone()).toBe(true);
-      expectOk(catalog.addStatus({ name: 'Robado', category: 'NEW' }, ctx));
-      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(catalog)), ConcurrencyError);
+      expectErr(await inTenant(OTHER_TENANT_ID, () => { expectOk(catalog.addStatus({ name: 'Robado', category: 'NEW' }, ctx)); return world.repository.save(catalog); }), ConcurrencyError); // changed by an actor of that tenant
       expect((await stored()).toSnapshot().version).toBe(1);
     });
   });

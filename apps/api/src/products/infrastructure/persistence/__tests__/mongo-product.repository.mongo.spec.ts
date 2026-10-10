@@ -20,7 +20,7 @@ import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
 import { productRepositoryContract } from './product.repository.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 describe('MongoProductRepository', () => {
   let db: TestDatabase;
@@ -47,7 +47,7 @@ describe('MongoProductRepository', () => {
   productRepositoryContract(() => Promise.resolve({ repository, reset }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two products never share an id
-  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const system = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, system()));
 
   it('writes the event with the aggregate, validated against the products contracts, without the name', async () => {

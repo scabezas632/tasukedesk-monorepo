@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { StatusCatalog } from '../../../domain/status-catalog.js';
 import { Workflow } from '../../../domain/workflow.js';
 import type { WorkflowRepository } from '../../../domain/workflow.repository.js';
-import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface WorkflowRepositoryWorld {
   readonly repository: WorkflowRepository;
@@ -28,7 +28,7 @@ export function workflowRepositoryContract(make: () => Promise<WorkflowRepositor
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
     ({ catalog, ids } = StatusCatalog.seed(PRODUCT, ctx));
   });
   const version = (number: number, productId = PRODUCT, conditions = {}): Workflow =>

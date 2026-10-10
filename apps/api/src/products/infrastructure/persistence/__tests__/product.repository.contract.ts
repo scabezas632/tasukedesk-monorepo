@@ -8,7 +8,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface ProductRepositoryWorld {
   readonly repository: ProductRepository;
@@ -22,7 +22,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
   beforeEach(async () => {
     world = await make();
     await world.reset();
-    ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
   const aProduct = (prefix = 'IBU', name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix }, ctx));
   const stored = async (product: Product): Promise<Product> => (await world.repository.findById(product.id)).unwrap();
@@ -150,8 +150,13 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expectOk(await world.repository.save(product));
       const loaded = await stored(product);
       expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findById(product.id))).isNone()).toBe(true);
-      expectOk(loaded.configureCustomerIdentity({ issuer: 'https://auth.stolen.example.com', jwksUri: 'https://auth.stolen.example.com/jwks.json' }, ctx));
-      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(loaded)), ConcurrencyError);
+      expectErr(
+        await inTenant(OTHER_TENANT_ID, () => {
+          expectOk(loaded.configureCustomerIdentity({ issuer: 'https://auth.stolen.example.com', jwksUri: 'https://auth.stolen.example.com/jwks.json' }, ctx)); // changed by an actor of that tenant
+          return world.repository.save(loaded);
+        }),
+        ConcurrencyError,
+      );
       expect((await stored(product)).toSnapshot()).toMatchObject({ customerIdentity: null, version: 1 });
     });
 
@@ -165,9 +170,14 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       const here = aProduct('IBU');
       expectOk(here.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
       expectOk(await world.repository.save(here));
-      const there = aProduct('FIN');
-      expectOk(there.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
-      expectErr(await inTenant(OTHER_TENANT_ID, () => world.repository.save(there)), CustomerIssuerTakenError);
+      expectErr(
+        await inTenant(OTHER_TENANT_ID, () => {
+          const there = aProduct('FIN'); // built by an actor of that tenant
+          expectOk(there.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json' }, ctx));
+          return world.repository.save(there);
+        }),
+        CustomerIssuerTakenError,
+      );
     });
   });
   });

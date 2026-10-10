@@ -20,7 +20,7 @@ import { MongoProductRepository } from '../mongo-product.repository.js';
 import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { productReaderContract } from './product.reader.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 describe('MongoProductReader', () => {
   let db: TestDatabase;
@@ -54,7 +54,7 @@ describe('MongoProductReader', () => {
   describe('what it asks the store', () => {
     it('asks for the fields of a row and nothing else: the version and the outbox bookkeeping stay out', async () => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       expectOk(await repository.save(expectOk(Product.create({ name: 'Billing', prefix: 'BIL' }, ctx))));
       const asked = vi.spyOn(products.collection, 'find');
       await reader.page({ limit: 5 });
@@ -77,7 +77,7 @@ describe('MongoProductReader', () => {
   describe('indexes: the queries of the list are answered by an index, in order', () => {
     const seedMany = async (): Promise<string[]> => {
       await reset();
-      const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
       const ids: string[] = [];
       for (let i = 0; i < 60; i += 1) {
         const product = expectOk(Product.create({ name: `Product ${i}`, prefix: `P${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}` }, ctx));

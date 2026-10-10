@@ -20,7 +20,7 @@ import { MongoTeamRepository } from '../mongo-team.repository.js';
 import { TeamSchema } from '../team.schema.js';
 import type { TeamDoc } from '../team.schema.js';
 import { ADA, teamRepositoryContract } from './team.repository.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -49,7 +49,7 @@ describe('MongoTeamRepository', () => {
   teamRepositoryContract(() => Promise.resolve({ repository, reset }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two teams never share an id
-  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const system = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   const aTeam = (level: number, name = `Team ${level}`, productId = PRODUCT): Team => expectOk(Team.create({ productId, name, level }, system()));
 
   it('writes the events with the aggregate, validated against the products contracts, without the name', async () => {

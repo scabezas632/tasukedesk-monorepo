@@ -21,7 +21,7 @@ import { MongoWorkflowRepository } from '../mongo-workflow.repository.js';
 import { WorkflowSchema } from '../workflow.schema.js';
 import type { WorkflowDoc } from '../workflow.schema.js';
 import { workflowRepositoryContract } from './workflow.repository.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000dd';
@@ -50,7 +50,7 @@ describe('MongoWorkflowRepository', () => {
 
   workflowRepositoryContract(() => Promise.resolve({ repository, reset }));
 
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   const seeded = StatusCatalog.seed(PRODUCT, ctx);
   const aVersion = (number: number): Workflow =>
     expectOk(Workflow.publish({ productId: PRODUCT, basedOn: number === 1 ? null : number - 1, transitions: [{ fromStatusId: seeded.ids.NEW, toStatusId: seeded.ids.IN_PROGRESS, conditions: { teamIds: [TEAM] } }] }, seeded.catalog, ctx));

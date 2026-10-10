@@ -20,7 +20,7 @@ import { MongoTopicTreeRepository } from '../mongo-topic-tree.repository.js';
 import { TopicTreeSchema } from '../topic-tree.schema.js';
 import type { TopicTreeDoc } from '../topic-tree.schema.js';
 import { topicTreeRepositoryContract } from './topic-tree.repository.contract.js';
-import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
@@ -49,7 +49,7 @@ describe('MongoTopicTreeRepository', () => {
   topicTreeRepositoryContract(() => Promise.resolve({ repository, reset }));
 
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two topics never share an id
-  const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
 
   it('writes the events with the aggregate, validated against the topic contracts, without the names', async () => {
     await reset();
