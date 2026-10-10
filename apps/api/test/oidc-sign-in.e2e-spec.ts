@@ -141,6 +141,42 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     });
   });
 
+  describe('JIT provisioning (ADR-0046 §13)', () => {
+    const withJit = async (enabled: boolean): Promise<void> => {
+      idp.register({ clientId: 'tasuke-jit', method: 'client_secret_post', secret: SECRET });
+      await http.post('/v1/identity-providers').set(admin).send({
+        kind: 'OIDC', slug: 'acme-jit', displayName: 'Acme', issuer: ISSUER, clientId: 'tasuke-jit', clientAuthMethod: 'client_secret_post', clientSecret: SECRET, redirectUris: [CALLBACK],
+        jit: { enabled, allowedDomains: ['acme.example.com'] },
+      }).expect(201);
+    };
+    const grace = { subject: 'subject-of-grace', claims: { email: 'grace@acme.example.com', email_verified: true, name: 'Grace Hopper' } };
+
+    it('creates the agent of a first sign-in with an allowed, verified domain: no roles, no teams, no admin mark; the next sign-in finds it', async () => {
+      await withJit(true);
+      const session = agentSessionSchema.parse((await signIn(grace, 'acme-jit')).body);
+      const me = await http.get('/v1/me').set({ Authorization: `Bearer ${session.accessToken}` }).expect(200);
+      expect(me.body).toMatchObject({ kind: 'AGENT', displayName: 'Grace Hopper', platformAdmin: false, memberships: [] });
+      await signIn(grace, 'acme-jit').then((res) => expect(res.status).toBe(201));
+      expect(await connection().collection('agents').countDocuments({ displayName: 'Grace Hopper' })).toBe(1);
+      const events = await connection().collection('outbox').find({ type: 'identity.agent-provisioned' }).toArray();
+      expect(events).toHaveLength(1);
+      expect(JSON.stringify(await connection().collection('outbox').find({}).toArray())).not.toContain('grace@');
+    });
+
+    it('creates nobody when JIT is off (the default)', async () => {
+      await withJit(false);
+      generic401(await signIn(grace, 'acme-jit'));
+      expect(await connection().collection('agents').countDocuments()).toBe(2); // the tenant admin and Ada of every test
+    });
+
+    it('creates nobody for another domain, or for an e-mail the provider did not verify', async () => {
+      await withJit(true);
+      generic401(await signIn({ subject: 's-1', claims: { email: 'mallory@other.example.com', email_verified: true } }, 'acme-jit'));
+      generic401(await signIn({ subject: 's-2', claims: { email: 'mallory@acme.example.com', email_verified: false } }, 'acme-jit'));
+      expect(await connection().collection('agents').countDocuments()).toBe(2);
+    });
+  });
+
   it('sends the browser to the provider with PKCE S256, a state and a nonce, and keeps nothing secret in the attempt', async () => {
     await configure('client_secret_basic');
     const res = await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201);

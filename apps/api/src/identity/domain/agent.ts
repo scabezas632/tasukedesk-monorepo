@@ -47,6 +47,7 @@ export const TENANT_ADMIN_GRANTED = 'identity.platform-admin-granted';
 export const TENANT_ADMIN_REVOKED = 'identity.platform-admin-revoked';
 export const AGENT_DEACTIVATED = 'identity.agent-deactivated';
 export const AGENT_REACTIVATED = 'identity.agent-reactivated';
+export const AGENT_PROVISIONED = 'identity.agent-provisioned';
 
 const PROVIDER = /^[a-z][a-z0-9-]{1,31}$/; // a slug: also keeps the provider free of personal data
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -69,6 +70,24 @@ export class Agent extends AggregateRoot<string> {
     const tenantAdmin = input.tenantAdmin === true;
     const agent = new Agent({ id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [] });
     agent.emit(AGENT_REGISTERED, { platformAdmin: tenantAdmin }, ctx); // the published payload key keeps its name (ADR-0030)
+    return Ok(agent);
+  }
+
+  /**
+   * ADR-0046 §13, JIT: a sign-in the organization's provider verified, with an allowed domain, and no agent that holds the identity, creates the agent. With NO roles and NO
+   * teams and never a tenant admin (ADR-0026: nobody grants themselves anything): somebody of the organization gives them what they need. Recorded as a registration, the
+   * link of the identity and the provisioning itself (ids and the provider only: never the e-mail, the name or the subject).
+   */
+  static provision(input: { readonly displayName: string; readonly email?: string | undefined; readonly identity: LinkedIdentity }, ctx: DomainContext): Result<Agent, InvalidAgentDataError> {
+    const registered = Agent.register({ displayName: input.displayName.trim().slice(0, MAX_TEXT), email: input.email }, ctx);
+    if (registered.isErr()) return registered;
+    const agent = registered.unwrap();
+    const linked = agent.linkIdentity(input.identity, ctx);
+    if (linked.isErr()) {
+      const error = linked.unwrapErr();
+      return Err(error instanceof InvalidAgentDataError ? error : new InvalidAgentDataError('provider')); // a new agent holds no identity: only invalid data can fail
+    }
+    agent.emit(AGENT_PROVISIONED, { provider: input.identity.provider }, ctx);
     return Ok(agent);
   }
 

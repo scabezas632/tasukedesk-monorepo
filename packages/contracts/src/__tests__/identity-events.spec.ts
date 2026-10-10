@@ -103,6 +103,10 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
     ['identity.identity-provider-enabled', { providerId: PROVIDER_ID, slug: 'acme-sso' }],
     ['identity.identity-provider-disabled', { providerId: PROVIDER_ID, slug: 'acme-sso' }],
     ['identity.identity-provider-deleted', { providerId: PROVIDER_ID, slug: 'acme-sso' }],
+    ['identity.identity-provider-client-key-added', { providerId: PROVIDER_ID, slug: 'acme-okta', kid: 'Xf3k9_2' }],
+    ['identity.identity-provider-client-key-removed', { providerId: PROVIDER_ID, slug: 'acme-okta', kid: 'Xf3k9_2' }],
+    ['identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'google', kind: 'GOOGLE_WORKSPACE', managedBy: 'TENANT' }],
+    ['identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-okta', fields: ['clientSecret', 'redirectUris', 'jit'] }],
   ] as const)('%s takes %j', (type, payload) => {
     expect(identityEventSchemas[type].parse(payload)).toEqual(payload);
   });
@@ -114,6 +118,7 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
     ['the value of a new client secret', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['clientSecret'], clientSecret: 's3cr3t' }],
     ['a kind that does not exist', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'SAML', managedBy: 'TENANT' }],
     ['a slug that is not one', 'identity.identity-provider-deleted', { providerId: PROVIDER_ID, slug: 'Acme SSO' }],
+    ['a key of a client key event', 'identity.identity-provider-client-key-added', { providerId: PROVIDER_ID, slug: 'acme-okta', kid: 'k', publicJwk: { n: 'x' } }],
   ] as const)('refuses %s', (_, type, payload) => {
     expect(identityEventSchemas[type].safeParse(payload).success).toBe(false);
   });
@@ -121,5 +126,22 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
   it('records why a session ended when its provider was disabled (ADR-0046 §12)', () => {
     const payload = { sessionId: SESSION, agentId: AGENT, reason: 'PROVIDER_DISABLED' };
     expect(identityEventSchemas['identity.agent-session-revoked'].parse(payload)).toEqual(payload);
+  });
+});
+
+describe('identity.agent-provisioned (JIT, ADR-0046 §13)', () => {
+  const schema = identityEventSchemas['identity.agent-provisioned'];
+
+  it('is the agent and the provider it was provisioned through', () => {
+    expect(schema.parse({ agentId: AGENT, provider: 'acme-entra' })).toEqual({ agentId: AGENT, provider: 'acme-entra' });
+  });
+
+  it.each([
+    ['the e-mail', { email: 'grace@acme.example.com' }],
+    ['the name', { name: 'Grace Hopper' }],
+    ['the subject at the provider', { subject: 'user-17' }],
+    ['the verified domain', { domain: 'acme.example.com' }],
+  ])('refuses %s: nothing of the person', (_, extra) => {
+    expect(schema.safeParse({ agentId: AGENT, provider: 'acme-entra', ...extra }).success).toBe(false);
   });
 });

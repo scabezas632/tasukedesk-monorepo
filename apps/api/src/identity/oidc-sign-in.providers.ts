@@ -12,7 +12,11 @@ import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AgentSessionOpener } from './application/agent-session-opener.js';
-import { CompleteOidcSignIn, linkedAgentOf } from './application/complete-oidc-sign-in.js';
+import { CompleteOidcSignIn } from './application/complete-oidc-sign-in.js';
+import { jitAgentOf } from './application/provision-agent-just-in-time.js';
+import type { AgentRepository } from './domain/agent.repository.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
 import type { AgentTokenIssuer } from './application/ports/agent-tokens.js';
 import type { IdTokenVerifier, OidcTokenClient, SignInAttemptStore, SignInSecrets, SignInTenant } from './application/ports/oidc-sign-in.js';
@@ -23,6 +27,7 @@ import type { AgentSessionRepository } from './domain/agent-session.repository.j
 import {
   AGENT_BY_IDENTITY_QUERY,
   AGENT_IDENTITY_PROVIDER_REPOSITORY,
+  AGENT_REPOSITORY,
   AGENT_SESSION_REPOSITORY,
   AGENT_TOKENS,
   EXCHANGE_IDENTITY_RATE_LIMITER,
@@ -87,10 +92,13 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       agents: AgentByIdentityQuery,
       opener: AgentSessionOpener,
       clock: Clock,
-    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, linkedAgentOf(agents), opener, clock),
+      store: AgentRepository,
+      unitOfWork: UnitOfWork,
+      contexts: DomainContextFactory,
+    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, jitAgentOf(agents, store, unitOfWork, contexts), opener, clock),
     inject: [
       SIGN_IN_ATTEMPT_STORE, SIGN_IN_TENANT, AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_SECRETS, SECRET_SEALER, OIDC_TOKEN_CLIENT, ID_TOKEN_VERIFIER, EXCHANGE_IDENTITY_RATE_LIMITER,
-      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK,
+      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
     ],
   },
 ];

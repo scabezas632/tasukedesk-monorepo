@@ -28,6 +28,11 @@ export const identityEventSchemas = {
   'identity.agent-deactivated': z.strictObject({ agentId }),
   'identity.agent-reactivated': z.strictObject({ agentId }),
   /**
+   * ADR-0046 §13, JIT: a sign-in through the organization's provider with an allowed, verified domain created the agent (with no roles and no teams), recorded by the system
+   * next to its registration and the link of its identity. The agent and the provider's name only: never the e-mail, the name or the subject.
+   */
+  'identity.agent-provisioned': z.strictObject({ agentId, provider }),
+  /**
    * The token exchange (ADR-0016) let an active agent in. It changed no aggregate, so the use case records it on its own (`EventRecorder`). The token, the subject at the
    * provider and the claims are never in it: the agent and the provider's name are the whole fact.
    */
