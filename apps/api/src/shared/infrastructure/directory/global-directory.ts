@@ -10,7 +10,11 @@ export interface DirectoryProductEntry {
   readonly issuer: string | null;
 }
 
-/** `ISSUER_TAKEN`: another product, of any tenant, already holds the customer issuer (ADR-0030 §6). Nothing usable was written; the unit of work must roll back. */
+/**
+ * `ISSUER_TAKEN`: another product, of any tenant, already holds the customer issuer (ADR-0030 §6). The issuer's owner is checked before any write, so nothing
+ * was written; only an issuer taken by a concurrent writer between that check and its own write is refused after the product entry was written, which the
+ * caller's unit of work rolls back (it must roll back on this answer).
+ */
 export type ProductRecording = 'RECORDED' | 'ISSUER_TAKEN';
 
 export interface DirectoryApiKeyEntry {

@@ -84,6 +84,17 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       expect(await inB(() => directory.recordProduct(product(PRODUCT_B, ISSUER)))).toBe('ISSUER_TAKEN'); // a product of another tenant
     });
 
+    it('writes nothing at all when the issuer is taken, even outside a unit of work', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
+      expect(await inB(() => directory.recordProduct(product(PRODUCT_B, ISSUER)))).toBe('ISSUER_TAKEN');
+      expect((await directory.tenantOfProduct(PRODUCT_B)).isNone()).toBe(true);
+      await inA(() => directory.recordProduct(product(PRODUCT_A2, 'https://other.a.example.com')));
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A2, ISSUER, false)))).toBe('ISSUER_TAKEN');
+      expect(await directory.anyActiveProductAllows('https://app.a.example.com')).toBe(true);
+      expect(await models.customerIssuers.findById('https://other.a.example.com').lean().exec()).not.toBeNull(); // its own issuer is still its own
+      expect((await models.products.findById(toBinary(PRODUCT_A2)).lean<{ active: boolean }>().exec())?.active).toBe(true);
+    });
+
     it('frees the issuer a product stops using', async () => {
       await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
       await inA(() => directory.recordProduct(product(PRODUCT_A, 'https://other.a.example.com')));

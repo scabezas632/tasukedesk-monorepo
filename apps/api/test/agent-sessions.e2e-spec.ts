@@ -15,6 +15,7 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { IdentityModule } from '../src/identity/identity.module.js';
 import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
+import { DIRECTORY_COLLECTIONS } from '../src/shared/infrastructure/directory/directory.schema.js';
 import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
@@ -122,7 +123,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
   beforeEach(async () => {
     await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
     await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
-    await Promise.all(['agent_sessions', 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({})));
+    await Promise.all([DIRECTORY_COLLECTIONS.agentSessions, 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({})));
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
     lines.length = 0;
@@ -152,7 +153,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
 
     it('stores only the hash of the refresh token', async () => {
       const session = await opened();
-      const raw = JSON.stringify(await directory().collection('agent_sessions').find().toArray());
+      const raw = JSON.stringify(await directory().collection(DIRECTORY_COLLECTIONS.agentSessions).find().toArray());
       expect(raw).not.toContain(session.refreshToken);
       expect(raw).not.toContain(session.refreshToken.slice('tsr_'.length));
     });
@@ -218,7 +219,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect(replay.status).toBe(401);
       expect(problemDetailsSchema.parse(replay.body)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
       expect(lines).toContain('session_open_failed reason=TOKEN_REPLAYED provider=google');
-      expect(await directory().collection('agent_sessions').countDocuments()).toBe(1);
+      expect(await directory().collection(DIRECTORY_COLLECTIONS.agentSessions).countDocuments()).toBe(1);
       expect([...lines, await stored(), JSON.stringify(replay.body)].join('\n')).not.toContain(jti);
     });
 
@@ -242,7 +243,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       const token = await externalToken();
       const results = await Promise.all([open(token), open(token), open(token)]);
       expect(results.map((r) => r.status).sort()).toEqual([201, 401, 401]);
-      expect(await directory().collection('agent_sessions').countDocuments()).toBe(1);
+      expect(await directory().collection(DIRECTORY_COLLECTIONS.agentSessions).countDocuments()).toBe(1);
     });
 
     it('refuses a token that lives longer than a minute, on both doors, and one without iat or jti', async () => {
@@ -255,7 +256,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect((await open(await externalToken({ iat: undefined }))).status).toBe(401);
       expect((await open(await externalToken({ jti: undefined }))).status).toBe(401);
       expect(lines).toContain('session_open_failed reason=INVALID_CLAIMS');
-      expect(await directory().collection('agent_sessions').countDocuments()).toBe(0);
+      expect(await directory().collection(DIRECTORY_COLLECTIONS.agentSessions).countDocuments()).toBe(0);
     });
 
     it('accepts, from a provider configured with requireJti false and an hour of life, a token without jti', async () => {
@@ -316,7 +317,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect((await whoAmI(retry.accessToken).expect(200)).body).toMatchObject({ agentId });
       await refresh(retry.refreshToken).expect(200);
       expect(lines.filter((line) => line.startsWith('session_refresh_failed'))).toEqual([]);
-      const stored = (await directory().collection('agent_sessions').find().toArray())[0];
+      const stored = (await directory().collection(DIRECTORY_COLLECTIONS.agentSessions).find().toArray())[0];
       expect(stored?.['retiredHashes']).toEqual([hashOf(first.refreshToken), hashOf(retry.refreshToken)]); // two rotations in all (the retry changed nothing), not three
     });
 
@@ -326,7 +327,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect([original.status, retry.status]).toEqual([200, 200]);
       const [a, b] = [agentSessionSchema.parse(original.body), agentSessionSchema.parse(retry.body)];
       expect(a.refreshToken).toBe(b.refreshToken);
-      const stored = (await directory().collection('agent_sessions').find().toArray())[0];
+      const stored = (await directory().collection(DIRECTORY_COLLECTIONS.agentSessions).find().toArray())[0];
       expect(stored?.['revokedAt']).toBeNull();
       expect(stored?.['tokenHash']).toBe(hashOf(a.refreshToken));
       expect(stored?.['retiredHashes']).toEqual([hashOf(first.refreshToken)]);

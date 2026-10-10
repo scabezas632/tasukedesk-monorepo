@@ -59,6 +59,11 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   async recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording> {
     const tenantId = toBinary(this.tenants.current());
     const productId = toBinary(entry.productId);
+    // The issuer's owner is checked before any write (F20), so a refusal leaves the directory as it was even without a unit of work.
+    if (entry.issuer !== null) {
+      const holder = await this.models.customerIssuers.findById(entry.issuer, { productId: 1 }).lean<{ productId: Binary }>().exec();
+      if (holder !== null && fromBinary(holder.productId) !== entry.productId) return 'ISSUER_TAKEN';
+    }
     const product = await this.upsertKey(
       () => this.models.products.updateOne({ _id: productId, tenantId }, { $set: { active: entry.active, allowedOrigins: [...entry.allowedOrigins] } }, { upsert: true }).exec(),
       async () => (await this.models.products.findById(productId, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId,
@@ -73,7 +78,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
         async () => (await this.models.customerIssuers.findById(issuer, { productId: 1 }).session(null).lean<{ productId: Binary }>().exec())?.productId,
         productId,
       );
-      if (recorded === 'OTHER_OWNER') return 'ISSUER_TAKEN';
+      if (recorded === 'OTHER_OWNER') return 'ISSUER_TAKEN'; // taken by a concurrent writer after the check: only the unit of work undoes the product entry
     }
     await this.models.customerIssuers.deleteMany({ productId, ...(entry.issuer === null ? {} : { _id: { $ne: entry.issuer } }) }).exec(); // the issuer it stopped using is free again
     return 'RECORDED';

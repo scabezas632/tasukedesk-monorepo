@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
+import { DIRECTORY_COLLECTIONS } from '../src/shared/infrastructure/directory/directory.schema.js';
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
@@ -70,7 +71,7 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
   beforeEach(async () => {
     await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
     await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
-    await Promise.all(['agent_sessions', 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({}))); // the directory database (ADR-0030 §3)
+    await Promise.all([DIRECTORY_COLLECTIONS.agentSessions, 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({}))); // the directory database (ADR-0030 §3)
     // The agent lives in the tenant the requests are stamped with (ADR-0030: agents are tenant-scoped), so it is registered inside it.
     await testApp.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => {
       const actor = { ...admin, tenantId };
@@ -174,7 +175,7 @@ describe('the tenant of the guardless auth routes: /v1/auth (ADR-0030)', () => {
       expect(problemDetailsSchema.parse(res.body)).toMatchObject({ type: 'about:blank', title: 'Internal Server Error', status: 500, instance: path });
       expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`tenant|${Object.values(sent).join('|')}`, 'i'));
       expect(w.lines.some((line) => line.startsWith('request_failed status=500') && line.includes('error=TenantContextError'))).toBe(true);
-      expect(await w.directory().collection('agent_sessions').countDocuments()).toBe(0);
+      expect(await w.directory().collection(DIRECTORY_COLLECTIONS.agentSessions).countDocuments()).toBe(0);
       expect(await w.connection().collection('outbox').countDocuments({ type: /^identity\.(token-exchanged|agent-session)/ })).toBe(0);
     });
   });
