@@ -59,7 +59,7 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
       expect(agentCreatedSchema.parse(res.body)).toEqual(res.body);
       const { id } = res.body as { id: string };
       expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_NAME}`)); // the answer is the id, nothing else
-      expect(await storedAgent(id)).toMatchObject({ displayName: SECRET_NAME, email: SECRET_EMAIL, active: true, platformAdmin: false, memberships: [], identities: [] });
+      expect(await storedAgent(id)).toMatchObject({ displayName: SECRET_NAME, email: SECRET_EMAIL, active: true, tenantAdmin: false, memberships: [], identities: [] });
       expect((await w.as(w.http.get(`/v1/agents/${id}`), owner).expect(200)).body).toMatchObject({ id, displayName: SECRET_NAME, platformAdmin: false });
     });
 
@@ -489,7 +489,7 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
   // ADR-0026: nobody administers themselves, and another spelling of one's own id is still one's own. The admin is stored under an id with letters in it, so that its upper
   // case really is another text (the ids of the world are counters, which have a letter only sometimes).
   it('bans every self administration whatever the spelling of the admin\'s own id: roles, mark and deactivation, writing nothing', async () => {
-    const self = await storeAgent(w.app, LETTERED_ADMIN, { platformAdmin: true });
+    const self = await storeAgent(w.app, LETTERED_ADMIN, { tenantAdmin: true });
     const as = LETTERED_ADMIN.toUpperCase();
     await w.dispatcher.drain();
     const events = await w.count('outbox');

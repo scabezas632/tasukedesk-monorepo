@@ -34,7 +34,7 @@ describe('AgentProductAccess (answers the products context: which role does this
   it('finds the agent and the product whatever the letter case of their ids', async () => {
     const product = '00000000-0000-7000-8000-0000000000ab'; // letters, so that the upper case spelling differs
     const id = '00000000-0000-7000-8000-00000000a0cd';
-    const agent = Agent.fromSnapshot({ id, version: 0, displayName: 'Ada', email: null, active: true, platformAdmin: false, identities: [], memberships: [{ productId: product, role: 'SUPERVISOR' }] });
+    const agent = Agent.fromSnapshot({ id, version: 0, displayName: 'Ada', email: null, active: true, tenantAdmin: false, identities: [], memberships: [{ productId: product, role: 'SUPERVISOR' }] });
     expectOk(await agents.save(agent));
     expect((await access.roleIn(id.toUpperCase(), product.toUpperCase())).unwrap()).toBe('SUPERVISOR');
   });
@@ -60,7 +60,7 @@ describe('AgentProductAccess (answers the products context: which role does this
   });
 
   it('is a platform admin mark, not a role: a platform admin without a membership holds nothing in the product', async () => {
-    const root = expectOk(Agent.register({ displayName: 'Root', platformAdmin: true }, ctx));
+    const root = expectOk(Agent.register({ displayName: 'Root', tenantAdmin: true }, ctx));
     expectOk(await agents.save(root));
     expect((await access.roleIn(root.id, PRODUCT)).isNone()).toBe(true);
   });

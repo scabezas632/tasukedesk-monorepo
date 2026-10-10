@@ -40,16 +40,16 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
   async findById(id: string): Promise<Option<Agent>> {
     const doc = await this.agents.findOne({ _id: toBinary(id) });
     if (doc === null) return None;
-    return Some(Agent.fromSnapshot({ id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, platformAdmin: doc.platformAdmin, identities: doc.identities, memberships: memberships(doc) }));
+    return Some(Agent.fromSnapshot({ id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc) }));
   }
 
   countActiveTenantAdmins(): Promise<number> {
-    return this.agents.countDocuments({ platformAdmin: true, active: true }); // joins the ambient transaction; the admins of the tenant only
+    return this.agents.countDocuments({ tenantAdmin: true, active: true }); // joins the ambient transaction; the admins of the tenant only
   }
 
   async findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const doc = await this.agents.findOne({ active: true, identities: { $elemMatch: { provider, subject } } });
-    return doc === null ? None : Some({ agentId: fromBinary(doc._id), platformAdmin: doc.platformAdmin, memberships: memberships(doc) });
+    return doc === null ? None : Some({ agentId: fromBinary(doc._id), platformAdmin: doc.tenantAdmin, memberships: memberships(doc) });
   }
 
   async save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {
@@ -59,7 +59,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
       displayName: s.displayName,
       email: s.email,
       active: s.active,
-      platformAdmin: s.platformAdmin,
+      tenantAdmin: s.tenantAdmin,
       identities: s.identities.map((i) => ({ provider: i.provider, subject: i.subject })),
       memberships: s.memberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
     };

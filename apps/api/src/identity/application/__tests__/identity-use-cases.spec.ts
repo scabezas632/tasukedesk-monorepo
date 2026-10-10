@@ -248,9 +248,9 @@ describe('identity use cases', () => {
   // ids are BSON UUIDs (it would throw: a 500 for a typing mistake). Like `loadCompany` and `loadContact`, the load helper is where that is decided.
   describe('the id of the agent is the caller\'s text', () => {
     const store = async (): Promise<void> => {
-      expectOk(await agents.save(Agent.fromSnapshot({ id: LETTERS, version: 0, displayName: 'Ada', email: null, active: true, platformAdmin: false, identities: [], memberships: [] })));
+      expectOk(await agents.save(Agent.fromSnapshot({ id: LETTERS, version: 0, displayName: 'Ada', email: null, active: true, tenantAdmin: false, identities: [], memberships: [] })));
       // Another active platform admin, so that the mark and the activity of the agent above can change (the last one is protected, ADR-0026).
-      expectOk(await agents.save(Agent.fromSnapshot({ id: '00000000-0000-7000-8000-00000000abce', version: 0, displayName: 'Root', email: null, active: true, platformAdmin: true, identities: [], memberships: [] })));
+      expectOk(await agents.save(Agent.fromSnapshot({ id: '00000000-0000-7000-8000-00000000abce', version: 0, displayName: 'Root', email: null, active: true, tenantAdmin: true, identities: [], memberships: [] })));
       agents.outbox.length = 0;
     };
 
@@ -263,7 +263,7 @@ describe('identity use cases', () => {
       expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, tenantAdmin: true }));
       expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, tenantAdmin: false }));
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: upper }));
-      expect((await agents.findById(LETTERS)).unwrap().toSnapshot()).toMatchObject({ active: false, platformAdmin: false, identities: [{ provider: 'google', subject: 's-1' }] });
+      expect((await agents.findById(LETTERS)).unwrap().toSnapshot()).toMatchObject({ active: false, tenantAdmin: false, identities: [{ provider: 'google', subject: 's-1' }] });
     });
 
     it.each([['an e-mail address', 'ada@example.test'], ['a name', 'Ada Lovelace'], ['an empty id', ''], ['a number', '42']])('answers "not found" for %s without asking the store, and does not repeat it', async (_, typed) => {

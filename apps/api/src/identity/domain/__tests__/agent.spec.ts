@@ -32,15 +32,15 @@ describe('Agent', () => {
     it('starts active, without identities, memberships or platform admin, and records one event without personal data', () => {
       const agent = expectOk(Agent.register({ displayName: ' Ada ', email: 'Ada@Example.test' }, ctx));
       expect(agent.toSnapshot()).toEqual({
-        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, platformAdmin: false, identities: [], memberships: [],
+        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [],
       });
       expect(events(agent)).toEqual([['identity.agent-registered', { agentId: agent.id, platformAdmin: false }]]);
       expect(JSON.stringify(agent.peekEvents())).not.toMatch(/ada|example/i);
     });
 
     it('accepts no e-mail, and can create the bootstrap platform admin', () => {
-      const agent = expectOk(Agent.register({ displayName: 'Root', platformAdmin: true }, ctx));
-      expect(agent.toSnapshot()).toMatchObject({ email: null, platformAdmin: true });
+      const agent = expectOk(Agent.register({ displayName: 'Root', tenantAdmin: true }, ctx));
+      expect(agent.toSnapshot()).toMatchObject({ email: null, tenantAdmin: true });
       expect(events(agent)[0]![1]).toMatchObject({ platformAdmin: true });
     });
 

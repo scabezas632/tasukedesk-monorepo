@@ -53,7 +53,7 @@ export class BootstrapTenantAdmin {
       await this.agents.lockTenantAdminSet(); // two instances booting at once: the loser re-runs and sees the winner
       if ((await this.agents.countActiveTenantAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
       const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: BOOTSTRAP_ACTOR_REASON } });
-      const created = Agent.register({ displayName: command.displayName, email: command.email, platformAdmin: true }, ctx);
+      const created = Agent.register({ displayName: command.displayName, email: command.email, tenantAdmin: true }, ctx);
       if (created.isErr()) return created;
       const agent = created.unwrap();
       const linked = agent.linkIdentity({ provider: command.provider, subject: command.subject }, ctx);

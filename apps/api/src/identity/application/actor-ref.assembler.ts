@@ -20,8 +20,8 @@ export class ActorRefAssembler {
   constructor(private readonly teams: TeamMembershipReader) {}
 
   forAgent(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
-    const { id, active, platformAdmin, memberships } = agent.toSnapshot();
-    return active ? this.assemble({ agentId: id, platformAdmin, memberships }, tenantId) : Promise.resolve(None);
+    const { id, active, tenantAdmin, memberships } = agent.toSnapshot();
+    return active ? this.assemble({ agentId: id, platformAdmin: tenantAdmin, memberships }, tenantId) : Promise.resolve(None);
   }
 
   /** For the guards: the identity query already returns only ACTIVE agents. */

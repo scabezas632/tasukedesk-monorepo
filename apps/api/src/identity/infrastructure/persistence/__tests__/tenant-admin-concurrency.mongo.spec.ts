@@ -94,13 +94,13 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
   });
 
   const seedAdmin = async (name: string): Promise<string> => {
-    const agent = expectOk(Agent.register({ displayName: name, platformAdmin: true }, system()));
+    const agent = expectOk(Agent.register({ displayName: name, tenantAdmin: true }, system()));
     expectOk(await repository.save(agent));
     return agent.id;
   };
   // Also drops the sentinel, so every round races on its very first (upsert) write too.
   const reset = (): Promise<unknown> => Promise.all([agents.deleteMany({}), db.connection.collection('platform_admin_guard').deleteMany({})]);
-  const activeAdmins = (): Promise<number> => agents.countDocuments({ active: true, platformAdmin: true }).exec();
+  const activeAdmins = (): Promise<number> => agents.countDocuments({ active: true, tenantAdmin: true }).exec();
 
   it('two concurrent deactivations of two different admins never leave zero admins', async () => {
     for (let round = 0; round < 5; round += 1) {

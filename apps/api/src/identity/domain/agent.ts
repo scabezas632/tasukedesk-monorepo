@@ -25,7 +25,7 @@ export interface AgentSnapshot {
   /** Personal data, used only to map Slack users: never in events, audit or logs. */
   email: string | null;
   active: boolean;
-  platformAdmin: boolean;
+  tenantAdmin: boolean;
   identities: LinkedIdentity[];
   memberships: ProductMembership[];
 }
@@ -34,7 +34,7 @@ export interface RegisterAgentInput {
   readonly displayName: string;
   readonly email?: string | undefined;
   /** Only the deployment bootstrap creates a platform admin directly (ADR-0017). */
-  readonly platformAdmin?: boolean;
+  readonly tenantAdmin?: boolean;
 }
 
 export const AGENT_REGISTERED = 'identity.agent-registered';
@@ -66,9 +66,9 @@ export class Agent extends AggregateRoot<string> {
     if (displayName === '' || displayName.length > MAX_TEXT) return Err(new InvalidAgentDataError('displayName'));
     const email = input.email?.trim().toLowerCase() ?? null;
     if (email !== null && (!EMAIL.test(email) || email.length > MAX_TEXT)) return Err(new InvalidAgentDataError('email'));
-    const platformAdmin = input.platformAdmin === true;
-    const agent = new Agent({ id: ctx.nextId(), version: 0, displayName, email, active: true, platformAdmin, identities: [], memberships: [] });
-    agent.emit(AGENT_REGISTERED, { platformAdmin }, ctx);
+    const tenantAdmin = input.tenantAdmin === true;
+    const agent = new Agent({ id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [] });
+    agent.emit(AGENT_REGISTERED, { platformAdmin: tenantAdmin }, ctx); // the published payload key keeps its name (ADR-0030)
     return Ok(agent);
   }
 
@@ -118,11 +118,11 @@ export class Agent extends AggregateRoot<string> {
   }
 
   grantTenantAdmin(ctx: DomainContext): Result<void, never> {
-    return this.setFlag('platformAdmin', true, TENANT_ADMIN_GRANTED, ctx);
+    return this.setFlag('tenantAdmin', true, TENANT_ADMIN_GRANTED, ctx);
   }
 
   revokeTenantAdmin(ctx: DomainContext): Result<void, never> {
-    return this.setFlag('platformAdmin', false, TENANT_ADMIN_REVOKED, ctx);
+    return this.setFlag('tenantAdmin', false, TENANT_ADMIN_REVOKED, ctx);
   }
 
   deactivate(ctx: DomainContext): Result<void, never> {
@@ -138,7 +138,7 @@ export class Agent extends AggregateRoot<string> {
   }
 
   /** Idempotent: setting a flag to its current value changes nothing and records nothing. */
-  private setFlag(flag: 'platformAdmin' | 'active', value: boolean, type: string, ctx: DomainContext): Result<void, never> {
+  private setFlag(flag: 'tenantAdmin' | 'active', value: boolean, type: string, ctx: DomainContext): Result<void, never> {
     if (this.state[flag] === value) return Ok(undefined);
     this.state = { ...this.state, [flag]: value };
     this.emit(type, {}, ctx);

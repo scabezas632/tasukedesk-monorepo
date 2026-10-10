@@ -28,7 +28,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
     await world.reset();
     ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
-  const anAgent = (name = 'Ada', platformAdmin = false): Agent => expectOk(Agent.register({ displayName: name, email: `${name}@example.test`, platformAdmin }, ctx));
+  const anAgent = (name = 'Ada', tenantAdmin = false): Agent => expectOk(Agent.register({ displayName: name, email: `${name}@example.test`, tenantAdmin }, ctx));
   const stored = async (agent: Agent): Promise<Agent> => (await world.repository.findById(agent.id)).unwrap();
 
   describe('AgentRepository contract', () => {
@@ -52,7 +52,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(b.grantTenantAdmin(ctx));
       expectOk(await world.repository.save(a));
       expectErr(await world.repository.save(b), ConcurrencyError);
-      expect((await stored(agent)).toSnapshot()).toMatchObject({ active: false, platformAdmin: false });
+      expect((await stored(agent)).toSnapshot()).toMatchObject({ active: false, tenantAdmin: false });
     });
 
     it('lets agents without identities coexist', async () => {

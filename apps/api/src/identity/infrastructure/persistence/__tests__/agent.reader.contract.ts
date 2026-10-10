@@ -22,7 +22,7 @@ const SECRET_EMAIL = 'ada.canary@example.test';
 const SECRET_SUBJECT = 'subject-canary-123';
 
 interface Seed {
-  readonly platformAdmin?: boolean;
+  readonly tenantAdmin?: boolean;
   readonly active?: boolean;
   readonly roles?: ReadonlyArray<readonly [string, ProductRole]>;
   readonly identities?: ReadonlyArray<readonly [string, string]>;
@@ -40,7 +40,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
 
   /** Stores an agent; the ids the generator hands out grow, so each one is newer than the one before. Answers its id. */
   const seed = async (name: string, options: Seed = {}): Promise<string> => {
-    const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL, ...(options.platformAdmin === true ? { platformAdmin: true } : {}) }, ctx));
+    const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL, ...(options.tenantAdmin === true ? { tenantAdmin: true } : {}) }, ctx));
     for (const [provider, subject] of options.identities ?? []) expectOk(agent.linkIdentity({ provider, subject }, ctx));
     for (const [productId, role] of options.roles ?? []) expectOk(agent.grantProductRole(productId, role, ctx));
     if (options.active === false) expectOk(agent.deactivate(ctx));
@@ -85,7 +85,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     });
 
     it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
-      const id = await seed('Ada Lovelace', { platformAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
+      const id = await seed('Ada Lovelace', { tenantAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
       const [row] = await world.reader.page({ limit: 1 });
       expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, platformAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }] });
       expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
@@ -114,7 +114,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     });
 
     it('lists and finds only the agents of the tenant of the context: "all" means all in the tenant (ADR-0030)', async () => {
-      const here = await seed('Here', { platformAdmin: true, roles: [[PRODUCT_A, 'AGENT']] });
+      const here = await seed('Here', { tenantAdmin: true, roles: [[PRODUCT_A, 'AGENT']] });
       const there = await inTenant(OTHER_TENANT_ID, () => seed('There', { roles: [[PRODUCT_A, 'AGENT']] }));
       expect(await idsOf({ limit: 10 })).toEqual([here]);
       expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toEqual([here]);

@@ -8,7 +8,7 @@ const rowOf = (s: AgentSnapshot): AgentRow => ({
   id: s.id,
   displayName: s.displayName,
   active: s.active,
-  platformAdmin: s.platformAdmin,
+  platformAdmin: s.tenantAdmin,
   memberships: s.memberships.map((m) => ({ productId: m.productId, role: m.role })),
   identities: s.identities.map((i) => ({ provider: i.provider })), // the subject and the e-mail are not part of what is read
 });

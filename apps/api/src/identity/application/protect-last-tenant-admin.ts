@@ -10,8 +10,8 @@ import { LastTenantAdminError } from '../domain/identity.errors.js';
  * active platform admin never reduces the count, so it is never restricted.
  */
 export async function ensureNotLastTenantAdmin(agents: AgentRepository, agent: Agent): Promise<Result<void, LastTenantAdminError>> {
-  const { active, platformAdmin } = agent.toSnapshot();
-  if (!active || !platformAdmin) return Ok(undefined);
+  const { active, tenantAdmin } = agent.toSnapshot();
+  if (!active || !tenantAdmin) return Ok(undefined);
   await agents.lockTenantAdminSet();
   return (await agents.countActiveTenantAdmins()) > 1 ? Ok(undefined) : Err(new LastTenantAdminError());
 }

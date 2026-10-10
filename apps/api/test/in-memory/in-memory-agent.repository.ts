@@ -20,7 +20,7 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
   }
 
   countActiveTenantAdmins(): Promise<number> {
-    return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.platformAdmin).length);
+    return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.tenantAdmin).length);
   }
 
   /** No concurrent transactions here: nothing to serialize. */
@@ -47,6 +47,6 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
 
   findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const row = [...this.rows.values()].find((r) => r.active && r.identities.some((i) => i.provider === provider && i.subject === subject));
-    return Promise.resolve(row === undefined ? None : Some({ agentId: row.id, platformAdmin: row.platformAdmin, memberships: row.memberships }));
+    return Promise.resolve(row === undefined ? None : Some({ agentId: row.id, platformAdmin: row.tenantAdmin, memberships: row.memberships }));
   }
 }

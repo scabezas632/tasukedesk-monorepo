@@ -11,7 +11,7 @@ export interface AgentDoc extends VersionedDoc {
   displayName: string;
   email: string | null;
   active: boolean;
-  platformAdmin: boolean;
+  tenantAdmin: boolean;
   identities: Array<{ provider: string; subject: string }>;
   memberships: Array<{ productId: Binary; role: string }>;
 }
@@ -30,7 +30,7 @@ export const AgentSchema = new Schema<AgentDoc>(
     displayName: { type: String, required: true },
     email: { type: String, default: null },
     active: { type: Boolean, required: true },
-    platformAdmin: { type: Boolean, required: true },
+    tenantAdmin: { type: Boolean, required: true },
     identities: { type: [IdentitySchema], default: [] },
     memberships: { type: [MembershipSchema], default: [] },
   },
@@ -43,7 +43,7 @@ export const AgentSchema = new Schema<AgentDoc>(
 // Every index of a tenant-scoped collection starts with the tenant.
 export const IDENTITY_INDEX_KEY = { tenantId: 1, 'identities.provider': 1, 'identities.subject': 1 } as const;
 AgentSchema.index(IDENTITY_INDEX_KEY, { unique: true, partialFilterExpression: { 'identities.provider': { $exists: true } } });
-AgentSchema.index({ tenantId: 1, platformAdmin: 1 }, { partialFilterExpression: { platformAdmin: true } });
+AgentSchema.index({ tenantId: 1, tenantAdmin: 1 }, { partialFilterExpression: { tenantAdmin: true } });
 // The list of agents (docs/04 "Administración"): newest first by id, within the tenant. The whole list reads its tenant by `_id` backwards; the agents of one
 // product start from their role and end in the same order, so the planner reads in order and stops at the limit instead of sorting what it found.
 AgentSchema.index({ tenantId: 1, _id: -1 });

@@ -11,8 +11,8 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
-function anAgent(platformAdmin = false): Agent {
-  const agent = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: 'ada@example.test', platformAdmin }, ctx));
+function anAgent(tenantAdmin = false): Agent {
+  const agent = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: 'ada@example.test', tenantAdmin }, ctx));
   expectOk(agent.linkIdentity({ provider: 'google', subject: 'subject-123' }, ctx));
   expectOk(agent.grantProductRole(PRODUCT, 'SUPERVISOR', ctx));
   return agent;

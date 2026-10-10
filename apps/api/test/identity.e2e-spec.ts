@@ -81,7 +81,7 @@ describe('identity through the app', () => {
     expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, tenantAdmin: true }));
     expectErr(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }), LastTenantAdminError);
     expectErr(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, tenantAdmin: false }), LastTenantAdminError);
-    expect(await connection.collection('agents').countDocuments({ active: true, platformAdmin: true })).toBe(1);
+    expect(await connection.collection('agents').countDocuments({ active: true, tenantAdmin: true })).toBe(1);
   });
 
   it('seeds no admin when the bootstrap is not configured', async () => {

@@ -14,7 +14,7 @@ export const AGENT_LIST_SORT = { _id: -1 } as const;
  * What the store reads of an agent: everything a platform admin sees and nothing personal. The e-mail and the subject at a provider are not even read (golden
  * rule 7: they exist only to map Slack users and to authenticate); of an identity only the provider is.
  */
-export const AGENT_LIST_PROJECTION = { displayName: 1, active: 1, platformAdmin: 1, memberships: 1, 'identities.provider': 1 } as const;
+export const AGENT_LIST_PROJECTION = { displayName: 1, active: 1, tenantAdmin: 1, memberships: 1, 'identities.provider': 1 } as const;
 
 type Clause = Record<string, unknown>;
 
@@ -41,7 +41,7 @@ const rowOf = (doc: AgentDoc): AgentRow => ({
   id: fromBinary(doc._id),
   displayName: doc.displayName,
   active: doc.active,
-  platformAdmin: doc.platformAdmin,
+  platformAdmin: doc.tenantAdmin,
   memberships: doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole })),
   identities: (doc.identities ?? []).map((i) => ({ provider: i.provider })),
 });
