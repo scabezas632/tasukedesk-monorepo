@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
+import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
+import type { LinkedIdentity } from '../../domain/agent.js';
+import { ensureAdminsCanStillSignIn } from '../protect-last-tenant-admin.js';
 import { FakeProductExistence } from '../../../../test/fakes/fake-product-existence.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
@@ -16,6 +20,7 @@ import {
   InsufficientRoleError,
   InvalidAgentDataError,
   LastTenantAdminError,
+  LastSigningInTenantAdminError,
   MembershipNotFoundError,
   SelfAdministrationNotAllowedError,
 } from '../../domain/identity.errors.js';
@@ -38,6 +43,7 @@ describe('identity use cases', () => {
   let uses: ReturnType<typeof build>;
   let products: FakeProductExistence;
   let sessions: InMemoryAgentSessionRepository;
+  let providers: InMemoryAgentIdentityProviderRepository;
 
   function build(repo: InMemoryAgentRepository) {
     const args = [repo, new AgentAdministrationPolicy(), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator())] as const;
@@ -46,8 +52,8 @@ describe('identity use cases', () => {
       link: new LinkAgentIdentity(...args),
       grant: new GrantProductRole(repo, products, args[1], args[2], args[3]),
       revoke: new RevokeProductRole(...args),
-      setAdmin: new SetTenantAdmin(...args),
-      deactivate: new DeactivateAgent(...args, sessions),
+      setAdmin: new SetTenantAdmin(...args, providers),
+      deactivate: new DeactivateAgent(...args, sessions, providers),
     };
   }
   const eventTypes = () => agents.outbox.map((e) => e.type);
@@ -55,6 +61,7 @@ describe('identity use cases', () => {
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
     sessions = new InMemoryAgentSessionRepository();
+    providers = new InMemoryAgentIdentityProviderRepository();
     products = new FakeProductExistence([PRODUCT]);
     uses = build(agents);
     admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'admin-1', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -173,6 +180,67 @@ describe('identity use cases', () => {
       expectErr(await uses.setAdmin.execute({ actor: admin, agentId: only, tenantAdmin: false }), LastTenantAdminError);
       expect(agents.outbox).toHaveLength(before);
       expect(await agents.countActiveTenantAdmins()).toBe(1);
+    });
+
+    // ADR-0046 §11, agent side (F23): nobody can lock the organization out by changing its admins either.
+    describe('the sign-in of the remaining admins', () => {
+      const systemContexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one sequence: two providers never share an id
+      const system = () => systemContexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const provider = async (slug: string, enabled = true): Promise<void> => {
+        const created = expectOk(AgentIdentityProvider.create({ slug, displayName: slug, issuer: `https://${slug}.example.com`, jwksUri: `https://${slug}.example.com/jwks`, ssoUrl: `https://${slug}.example.com/sso` }, system()));
+        if (!enabled) expectOk(created.disable(system()));
+        expectOk(await providers.save(created));
+      };
+      const signingInAdmin = async (name: string, slugs: readonly string[]): Promise<string> => {
+        const id = await adminAgent(name);
+        for (const slug of slugs) expectOk(await uses.link.execute({ actor: admin, agentId: id, provider: slug, subject: `${name}@${slug}` }));
+        return id;
+      };
+
+      it.each([
+        ['deactivating', (id: string) => uses.deactivate.execute({ actor: admin, agentId: id })],
+        ['taking the mark from', (id: string) => uses.setAdmin.execute({ actor: admin, agentId: id, tenantAdmin: false })],
+      ])('refuses %s the only active admin who can sign in through an enabled provider, writing nothing', async (_, change) => {
+        await provider('acme-sso');
+        await provider('old-sso', false);
+        const way = await signingInAdmin('Root', ['acme-sso']);
+        await signingInAdmin('Stranded', ['old-sso']); // another admin, but only through a disabled provider
+        await adminAgent('Nowhere'); // another admin with no identity at all
+        const before = agents.outbox.length;
+        expectErr(await change(way), LastSigningInTenantAdminError);
+        expect(agents.outbox).toHaveLength(before);
+        expect((await agents.findById(way)).unwrap().toSnapshot()).toMatchObject({ active: true, tenantAdmin: true });
+      });
+
+      // No route unlinks an identity yet; the guard is ready for it: what the admin keeps is what counts.
+      it('refuses unlinking the last enabled way in of the only admin who can sign in, and lets an identity go while another enabled one remains', async () => {
+        await provider('acme-sso');
+        await provider('google');
+        const root = await signingInAdmin('Root', ['acme-sso', 'google']);
+        const agent = (await agents.findById(root)).unwrap();
+        const [acme, google] = agent.toSnapshot().identities;
+        expectOk(await ensureAdminsCanStillSignIn(agents, providers, agent, [google as LinkedIdentity]));
+        expectErr(await ensureAdminsCanStillSignIn(agents, providers, agent, []), LastSigningInTenantAdminError);
+        expect(acme?.provider).toBe('acme-sso');
+      });
+
+      it('lets it go when another active admin can still sign in through an enabled provider', async () => {
+        await provider('acme-sso');
+        await provider('google');
+        const first = await signingInAdmin('One', ['acme-sso']);
+        await signingInAdmin('Two', ['google']);
+        expectOk(await uses.deactivate.execute({ actor: admin, agentId: first }));
+      });
+
+      it('never blocks a change that takes no way in away: an admin who cannot sign in through an enabled provider', async () => {
+        await provider('acme-sso');
+        await provider('old-sso', false);
+        await signingInAdmin('Root', ['acme-sso']);
+        const stranded = await signingInAdmin('Stranded', ['old-sso']);
+        const nowhere = await adminAgent('Nowhere');
+        expectOk(await uses.setAdmin.execute({ actor: admin, agentId: stranded, tenantAdmin: false }));
+        expectOk(await uses.deactivate.execute({ actor: admin, agentId: nowhere }));
+      });
     });
 
     it('rejects deactivating the last active platform admin, writing nothing', async () => {

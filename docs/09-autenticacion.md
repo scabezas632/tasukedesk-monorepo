@@ -68,8 +68,9 @@ tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, lle
 - **Unicidad:** el slug es único en la organización para siempre: un proveedor borrado lo conserva, así que ninguna identidad vinculada a él puede revivir.
   El emisor es único entre los proveedores no borrados. Ambos conflictos son 409. Otras organizaciones pueden usar el mismo slug y el mismo emisor.
 - **Bloqueo:** no se puede deshabilitar ni borrar el último proveedor habilitado por el que puede entrar un administrador activo de la organización (409
-  `LAST_ADMIN_SIGN_IN_PROVIDER`). La comprobación se serializa con los cambios de los administradores. Limitación conocida: desactivar a un administrador
-  no comprueba los proveedores.
+  `LAST_ADMIN_SIGN_IN_PROVIDER`). Del lado de los agentes rige lo mismo: desactivar a un agente o quitarle la marca de administrador se rechaza (409
+  `LAST_SIGNING_IN_TENANT_ADMIN`) si después ningún administrador activo podría entrar por un proveedor habilitado; un cambio que no quita ninguna vía de
+  entrada nunca se rechaza. Todas estas comprobaciones, y el tope de proveedores, se serializan con el mismo cerrojo por organización.
 - **Deshabilitar o borrar** revoca las sesiones del panel abiertas por ese proveedor (motivo `PROVIDER_DISABLED`) y cada refresco comprueba que el
   proveedor de la sesión siga habilitado. Un token de acceso ya emitido vive sus 15 minutos.
 - **Verificación:** la API resuelve primero la organización del ingreso y lee sus proveedores habilitados; el `iss` del token debe ser el de uno de ellos.

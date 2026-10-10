@@ -108,9 +108,9 @@ class IdentityEventRegistration implements OnModuleInit {
 }
 
 /** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof SetTenantAdmin;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, SetTenantAdmin];
-const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, DeactivateAgent] as const;
+type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole];
+const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, GrantProductRole, DeactivateAgent] as const;
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the tenant admin mark, plus agent
@@ -151,11 +151,18 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       useFactory: (model: Model<AgentSessionDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAgentSessionRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [AGENT_SESSION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // Changes of an admin keep somebody able to sign in through an enabled provider (ADR-0046 §11), so they read the providers of the organization.
+    {
+      provide: SetTenantAdmin,
+      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, providers: AgentIdentityProviderRepository) =>
+        new SetTenantAdmin(agents, policy, uow, contexts, providers),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+    },
     {
       provide: DeactivateAgent,
-      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sessions: AgentSessionRepository) =>
-        new DeactivateAgent(agents, policy, uow, contexts, sessions),
-      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY],
+      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sessions: AgentSessionRepository, providers: AgentIdentityProviderRepository) =>
+        new DeactivateAgent(agents, policy, uow, contexts, sessions, providers),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
     },
     // The read side of the agents: the list and the detail for the tenant admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
     // (ADR-0038). The reader only reads; the policy of each use case decides who may.

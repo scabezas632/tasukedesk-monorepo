@@ -72,6 +72,17 @@ export class LastTenantAdminError extends DomainError {
   }
 }
 
+/**
+ * ADR-0046 §11, agent side: deactivating an agent, taking its tenant admin mark or unlinking one of its identities would leave the organization with no active tenant
+ * admin able to sign in through an enabled provider. The sibling of `LastAdminSignInProviderError` (the provider side).
+ */
+export class LastSigningInTenantAdminError extends DomainError {
+  readonly code = 'LAST_SIGNING_IN_TENANT_ADMIN';
+  constructor() {
+    super('No active tenant admin could sign in after this change');
+  }
+}
+
 export class InvalidAgentSessionDataError extends DomainError {
   readonly code = 'INVALID_AGENT_SESSION_DATA';
   constructor(readonly field: 'agentId' | 'provider' | 'subject' | 'tokenHash') {

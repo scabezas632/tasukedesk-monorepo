@@ -7,10 +7,11 @@ import type { Result } from '../../shared/kernel/result.js';
 import { SessionRevocationReason } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
-import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError, LastTenantAdminError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
+import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
+import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError, LastSigningInTenantAdminError, LastTenantAdminError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
 import { loadAgent } from './load-agent.js';
-import { ensureNotLastTenantAdmin } from './protect-last-tenant-admin.js';
+import { ensureAdminsCanStillSignIn, ensureNotLastTenantAdmin } from './protect-last-tenant-admin.js';
 
 export interface DeactivateAgentCommand {
   readonly actor: ActorRef;
@@ -19,7 +20,7 @@ export interface DeactivateAgentCommand {
 }
 
 export type DeactivateAgentError =
-  | InsufficientRoleError | SelfAdministrationNotAllowedError | AgentNotFoundError | LastTenantAdminError | IdentityAlreadyLinkedError | ConcurrencyError;
+  | InsufficientRoleError | SelfAdministrationNotAllowedError | AgentNotFoundError | LastTenantAdminError | LastSigningInTenantAdminError | IdentityAlreadyLinkedError | ConcurrencyError;
 
 /**
  * Offboarding (ADR-0017): cuts Slack and token access at once. It also revokes every open panel session of the agent in the same unit of work, each with its own event
@@ -32,6 +33,8 @@ export class DeactivateAgent {
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly sessions: AgentSessionRepository,
+    /** The enabled providers of the organization: the remaining admins must still be able to sign in through one (ADR-0046 §11). */
+    private readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabled'>,
   ) {}
 
   async execute(command: DeactivateAgentCommand): Promise<Result<void, DeactivateAgentError>> {
@@ -44,6 +47,8 @@ export class DeactivateAgent {
       const agent = loaded.unwrap();
       const protectedAdmin = await ensureNotLastTenantAdmin(this.agents, agent);
       if (protectedAdmin.isErr()) return protectedAdmin;
+      const signIn = await ensureAdminsCanStillSignIn(this.agents, this.providers, agent, []); // deactivated: it is no way in any more (ADR-0046 §11)
+      if (signIn.isErr()) return signIn;
       const done = agent.deactivate(ctx);
       if (done.isErr()) return done;
       const saved = await this.agents.save(agent);

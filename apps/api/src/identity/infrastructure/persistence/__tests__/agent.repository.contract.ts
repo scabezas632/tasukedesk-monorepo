@@ -143,6 +143,8 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       for (const agent of [root, boss, gone, ada]) expectOk(await world.repository.save(agent));
       expect((await world.repository.signInProvidersOfActiveTenantAdmins()).sort()).toEqual(['acme-sso', 'google']);
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.signInProvidersOfActiveTenantAdmins())).toEqual([]);
+      expect(await world.repository.signInProvidersOfActiveTenantAdmins(root.id)).toEqual(['acme-sso']); // everybody but that agent (F23)
+      expect(await world.repository.signInProvidersOfActiveTenantAdmins(boss.id)).toEqual(expect.arrayContaining(['acme-sso', 'google']));
     });
   });
 

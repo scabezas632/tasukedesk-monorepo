@@ -23,8 +23,8 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
     return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.tenantAdmin).length);
   }
 
-  signInProvidersOfActiveTenantAdmins(): Promise<string[]> {
-    const admins = [...this.rows.values()].filter((row) => row.active && row.tenantAdmin);
+  signInProvidersOfActiveTenantAdmins(exceptAgentId?: string): Promise<string[]> {
+    const admins = [...this.rows.values()].filter((row) => row.active && row.tenantAdmin && row.id !== exceptAgentId);
     return Promise.resolve([...new Set(admins.flatMap((row) => row.identities.map((identity) => identity.provider)))]);
   }
 

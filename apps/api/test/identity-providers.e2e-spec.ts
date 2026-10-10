@@ -150,6 +150,15 @@ describe('identity provider administration through the app: /v1/identity-provide
     expect((await list()).find((p) => p.id === id)?.enabled).toBe(true);
   });
 
+  // The agent side of the guard (ADR-0046 §11): changing the admins cannot lock the organization out either.
+  it('refuses deactivating, or taking the mark from, the only admin who can sign in through an enabled provider: 409 LAST_SIGNING_IN_TENANT_ADMIN', async () => {
+    const secondId = await anAgent('Second Admin', [], true); // an admin with no identity: no way in
+    const second = await tokenOf(secondId);
+    problem(await http.post(`/v1/agents/${adminId}/deactivation`).set(second), 409, 'LAST_SIGNING_IN_TENANT_ADMIN');
+    problem(await http.delete(`/v1/agents/${adminId}/platform-admin`).set(second), 409, 'LAST_SIGNING_IN_TENANT_ADMIN');
+    await http.delete(`/v1/agents/${secondId}/platform-admin`).set(admin).expect(204); // the one who signs in through nothing may go
+  });
+
   it('is the tenant admin\'s only: a PRODUCT_ADMIN gets 403 INSUFFICIENT_ROLE, an API key or nobody 401', async () => {
     const id = await created();
     problem(await http.get('/v1/identity-providers').set(productAdmin), 403, 'INSUFFICIENT_ROLE');
