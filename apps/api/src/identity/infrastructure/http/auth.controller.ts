@@ -1,6 +1,28 @@
 import { Body, Controller, Header, HttpCode, Inject, Logger, Post, Req, UseGuards } from '@nestjs/common';
-import { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from '@tasuke/contracts';
-import type { AccessToken, AgentSession, ExchangeTokenRequest, OpenSessionRequest, RefreshSessionRequest, RevokeSessionRequest } from '@tasuke/contracts';
+import {
+  accessTokenSchema,
+  agentSessionSchema,
+  completeOidcSignInRequestSchema,
+  exchangeTokenRequestSchema,
+  oidcAuthorizationSchema,
+  openSessionRequestSchema,
+  refreshSessionRequestSchema,
+  revokeSessionRequestSchema,
+  startOidcSignInRequestSchema,
+} from '@tasuke/contracts';
+import type {
+  AccessToken,
+  AgentSession,
+  CompleteOidcSignInRequest,
+  ExchangeTokenRequest,
+  OidcAuthorization,
+  OpenSessionRequest,
+  RefreshSessionRequest,
+  RevokeSessionRequest,
+  StartOidcSignInRequest,
+} from '@tasuke/contracts';
+import { CompleteOidcSignIn } from '../../application/complete-oidc-sign-in.js';
+import { StartOidcSignIn } from '../../application/start-oidc-sign-in.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
@@ -49,6 +71,8 @@ export class AuthController {
     /** A refresh token names its session, and the global directory knows the tenant of the session (ADR-0030 §3). */
     @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromSessionToken' | 'stampFromTenantSlug'>,
     @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
+    private readonly startOidcSignIn: StartOidcSignIn,
+    private readonly completeOidcSignIn: CompleteOidcSignIn,
   ) {}
 
   /**
@@ -147,6 +171,45 @@ export class AuthController {
   @ApiRateLimited()
   async revokeSession(@Body({ schema: revokeSessionRequestSchema }) body: RevokeSessionRequest): Promise<void> {
     orProblem(await this.revokeAgentSession.execute({ tenantId: await this.sessionTenantOf(body.refreshToken), refreshToken: body.refreshToken }));
+  }
+
+  /**
+   * ADR-0046 §3: starts a sign-in through an OIDC or Google Workspace provider of the organization (the body names it by its slug, as the exchange does): the API is the OIDC client,
+   * the BFF sends the browser to the URL this answers. The redirect URI must be one the provider registered, exactly. An unknown organization or provider, a bridge, a disabled
+   * provider or another redirect URI are the generic 401. Spends a unit of the address brake and gives none back: starting proves nothing, and each start keeps an attempt for ten
+   * minutes. 404 without a signing key (no session could be opened at the end).
+   */
+  @Post('oidc/authorizations')
+  @UseGuards(ExchangeAddressGuard)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(oidcAuthorizationSchema, { status: 201, description: 'Where to send the browser: the provider\'s authorization endpoint with the state, the nonce and the PKCE challenge of a new attempt' })
+  @ApiProblems(401, 404, 409, 422, 500)
+  @ApiRateLimited()
+  async startOidc(@Body({ schema: startOidcSignInRequestSchema }) body: StartOidcSignInRequest): Promise<OidcAuthorization> {
+    const tenantId = await this.signInTenantOf(body.tenant, 'oidc_sign_in_start');
+    const result = await this.startOidcSignIn.execute({ tenantId, provider: body.provider, redirectUri: body.redirectUri });
+    this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
+    const started = orProblem(result);
+    return { authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt.toISOString() };
+  }
+
+  /**
+   * ADR-0046 §3, ADR-0040: finishes the sign-in with what the provider sent the browser back with, and opens the usual panel session (the same answer as `POST /v1/auth/sessions`).
+   * The attempt is used once and names the organization. Every refusal is the generic 401 (an unknown, used or expired state; a code the provider refused; an ID token that does
+   * not verify or lacks the attempt's nonce; an identity no active agent holds); 503 when the provider cannot answer. The address brake gives its unit back on a success.
+   */
+  @Post('oidc/sessions')
+  @UseGuards(ExchangeAddressGuard)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(agentSessionSchema, { status: 201, description: 'A session, as POST /v1/auth/sessions answers it' })
+  @ApiProblems(401, 404, 409, 422, 500, 503)
+  @ApiRateLimited()
+  async completeOidc(@Body({ schema: completeOidcSignInRequestSchema }) body: CompleteOidcSignInRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
+    const result = await this.completeOidcSignIn.execute({ state: body.state, code: body.code });
+    this.logOrThrowRefusal(result, 'oidc_sign_in', 'identity');
+    const opened = orProblem(result);
+    await this.refundQuietly(request.ip);
+    return sessionOf(opened);
   }
 
   /**

@@ -1,0 +1,109 @@
+import type { RateLimiter } from '../../shared/application/rate-limiter.js';
+import type { SecretSealer } from '../../shared/application/secret-sealer.js';
+import type { Clock } from '../../shared/kernel/clock.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { ProviderKind } from '../domain/agent-identity-provider.js';
+import type { AgentIdentityProvider, OidcSettings } from '../domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
+import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
+import type { IdentityProviderUnavailableError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
+import type { AdmittedAgent } from './admit-agent-identity.js';
+import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
+import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
+import type { IdTokenClaims, IdTokenVerifier, OidcTokenClient, SignInAttempt, SignInAttemptStore, SignInSecrets, SignInTenant } from './ports/oidc-sign-in.js';
+import { verifierContextOf } from './start-oidc-sign-in.js';
+
+export interface CompleteOidcSignInCommand {
+  /** As the provider sent it back. Never logged. */
+  readonly state: string;
+  /** The authorization code. Never logged: it is single use, and the provider checks it was issued for this client, redirect URI and PKCE challenge. */
+  readonly code: string;
+}
+
+export type CompleteOidcSignInError = AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
+
+const refused = (reason: ConstructorParameters<typeof AuthenticationFailedError>[0], provider?: string): Result<never, AuthenticationFailedError> => Err(new AuthenticationFailedError(reason, provider));
+
+/**
+ * The identity of the person, once verified, and the agent that holds it, if any: what JIT provisioning (ADR-0046 §13) decides on when no agent does. `null` means no agent
+ * holds the identity and none was created; the sign-in is refused like any unknown identity.
+ */
+export type AgentOfIdentity = (identity: { readonly provider: AgentIdentityProvider; readonly settings: OidcSettings; readonly claims: IdTokenClaims }) => Promise<AdmittedAgent | null>;
+
+/** No JIT: the ACTIVE agent of the organization that holds the identity, or nobody. A deactivated agent is nobody: it is never revived by a sign-in. */
+export function linkedAgentOf(agents: AgentByIdentityQuery): AgentOfIdentity {
+  return async ({ provider, claims }) => {
+    const access = await agents.findActive(provider.slug, claims.subject);
+    if (access.isNone()) return null;
+    return { ...access.unwrap(), provider: provider.slug, subject: claims.subject, release: async () => Promise.resolve() }; // nothing to give back: the code is spent at the provider
+  };
+}
+
+/**
+ * Finishes a sign-in through an OIDC provider (ADR-0046 §3) and opens the usual panel session (ADR-0040). The browser came back with `state` and `code`:
+ * 1. The attempt of `state` is consumed (once, atomically; an unknown, used or expired state is the generic 401) and its organization entered: the return names none.
+ * 2. The provider must still be usable, and the redirect URI still registered.
+ * 3. The code is redeemed at the token endpoint with the PKCE verifier and the provider's client authentication.
+ * 4. The ID token is verified (signature with the provider's keys, issuer, audience = client id, `azp`, expiry, issued after the attempt started) and must carry the attempt's nonce.
+ * 5. Google Workspace: its `hd` must be one of the provider's domains.
+ * 6. The verified identity spends its budget (organization, provider, subject: the exchange's), and an ACTIVE agent of the organization must hold it (or JIT creates one).
+ * Every refusal is the generic 401 with a reason for the log; a provider that cannot answer is a 503. The code is single use at the provider and the attempt here, so the ID token
+ * needs no `jti` (§5).
+ */
+export class CompleteOidcSignIn {
+  constructor(
+    private readonly attempts: SignInAttemptStore,
+    private readonly tenant: SignInTenant,
+    private readonly providers: Pick<AgentIdentityProviderRepository, 'findById'>,
+    private readonly secrets: SignInSecrets,
+    private readonly sealer: SecretSealer,
+    private readonly tokenClient: OidcTokenClient,
+    private readonly idTokens: IdTokenVerifier,
+    private readonly identityLimiter: RateLimiter,
+    private readonly agentOf: AgentOfIdentity,
+    private readonly opener: AgentSessionOpener,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(command: CompleteOidcSignInCommand): Promise<Result<OpenedAgentSession, CompleteOidcSignInError>> {
+    const consumed = await this.attempts.consume(this.secrets.digestOf(command.state), this.clock.now());
+    if (consumed.isNone()) return refused('UNKNOWN_SIGN_IN_ATTEMPT');
+    const attempt = consumed.unwrap();
+    if (!(await this.tenant.enter(attempt.tenantId))) return refused('UNKNOWN_TENANT');
+    const found = await this.providers.findById(attempt.providerId);
+    const provider = found.isSome() && found.unwrap().isUsable() ? found.unwrap() : undefined;
+    const settings = provider?.oidc();
+    if (provider === undefined || settings === undefined) return refused('PROVIDER_DISABLED');
+    if (!settings.redirectUris.includes(attempt.redirectUri)) return refused('REDIRECT_URI_NOT_ALLOWED', provider.slug);
+    const verified = await this.verifiedIdentity(attempt, provider, settings, command.code);
+    if (verified.isErr()) return verified;
+    const claims = verified.unwrap();
+    const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
+    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
+    const admitted = await this.agentOf({ provider, settings, claims });
+    if (admitted === null) return refused('AGENT_UNAVAILABLE', provider.slug);
+    return this.opener.open(admitted, attempt.tenantId);
+  }
+
+  private async verifiedIdentity(attempt: SignInAttempt, provider: AgentIdentityProvider, settings: OidcSettings, code: string): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
+    const codeVerifier = await this.sealer.unseal(attempt.codeVerifier, verifierContextOf(attempt.stateHash));
+    const redeemed = await this.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier });
+    if (redeemed.isErr()) return redeemed;
+    const google = settings.kind === ProviderKind.GOOGLE_WORKSPACE;
+    const verified = await this.idTokens.verify(redeemed.unwrap().idToken, {
+      slug: provider.slug,
+      issuers: google ? GOOGLE_ISSUER_ALIASES : [settings.issuer],
+      clientId: settings.clientId,
+      jwksUri: settings.jwksUri,
+      issuedNotBefore: attempt.createdAt,
+    });
+    if (verified.isErr()) return verified;
+    const claims = verified.unwrap();
+    if (claims.nonce === undefined || this.secrets.digestOf(claims.nonce) !== attempt.nonceHash) return refused('NONCE_MISMATCH', provider.slug);
+    if (google && (claims.hostedDomain === undefined || !settings.allowedDomains.includes(claims.hostedDomain.toLowerCase()))) return refused('DOMAIN_NOT_ALLOWED', provider.slug);
+    return verified;
+  }
+}

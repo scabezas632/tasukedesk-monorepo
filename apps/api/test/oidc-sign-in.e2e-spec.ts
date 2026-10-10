@@ -1,0 +1,160 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { agentSessionSchema, identityProviderCreatedSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { clearDirectory } from './support/directory.js';
+import { OidcTestProvider } from './support/oidc-test-provider.js';
+import type { TestSignIn } from './support/oidc-test-provider.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+
+type Headers = Record<string, string>;
+
+const ISSUER = 'https://login.acme.example.com';
+const CALLBACK = 'https://acme.desk.example.com/auth/callback';
+const SECRET = 'CANARY-CLIENT-SECRET';
+const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+
+/**
+ * The authorization code sign-in through an organization's OIDC provider, end to end through the real app (ADR-0046 §3, ADR-0040): the BFF asks where to send the browser,
+ * the person signs in at the provider (a provider of the tests, reached through the app's guarded fetch), and the BFF hands back the state and the code to get the usual panel
+ * session. PKCE S256, a single-use attempt, the client authentication of the provider and an ID token bound to the attempt by its nonce.
+ */
+describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+  let clock: FakeClock;
+  let idp: OidcTestProvider;
+  let admin: Headers;
+  let adaId: string;
+
+  beforeAll(async () => {
+    clock = new FakeClock(TTL_SAFE_EPOCH);
+    idp = await OidcTestProvider.start(ISSUER, clock);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+      oidcFetch: idp.fetch,
+    });
+    http = request(testApp.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  const connection = (): Connection => testApp.get<Connection>(MONGO_CONNECTION);
+  beforeEach(async () => {
+    clock.advance({ seconds: 3_600 });
+    await Promise.all(['agents', 'agent_identity_providers', 'platform_admin_guard', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
+    await clearDirectory(testApp);
+    await Promise.all(['agent_sessions', 'agent_sign_in_attempts'].map((name) => testApp.get<Connection>(DIRECTORY_CONNECTION).collection(name).deleteMany({})));
+    const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Tenant Admin' }));
+    await connection().collection('agents').updateOne({ displayName: 'Tenant Admin' }, { $set: { tenantAdmin: true } });
+    admin = { Authorization: `Bearer ${(await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+    adaId = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Ada' })).agentId;
+  });
+
+  const configure = async (method: 'client_secret_basic' | 'client_secret_post', slug = 'acme-entra'): Promise<string> => {
+    idp.register({ clientId: `tasuke-${slug}`, method, secret: SECRET });
+    const body = { kind: 'OIDC', slug, displayName: 'Acme staff', issuer: ISSUER, clientId: `tasuke-${slug}`, clientAuthMethod: method, clientSecret: SECRET, redirectUris: [CALLBACK] };
+    return identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send(body).expect(201)).body).id;
+  };
+  const link = async (slug: string, subject: string): Promise<void> => {
+    expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: root, agentId: adaId, provider: slug, subject }));
+  };
+  const startSignIn = (body: object) => http.post('/v1/auth/oidc/authorizations').send(body);
+  /** The whole dance: start, sign in at the provider, come back. Answers the return's response. */
+  const signIn = async (signInAs: TestSignIn, provider = 'acme-entra'): Promise<request.Response> => {
+    const { authorizationUrl } = oidcAuthorizationSchema.parse((await startSignIn({ provider, redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(authorizationUrl, signInAs);
+    return http.post('/v1/auth/oidc/sessions').send({ state, code });
+  };
+  const generic401 = (res: request.Response): void => {
+    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'AUTHENTICATION_FAILED']);
+  };
+
+  it.each(['client_secret_basic', 'client_secret_post'] as const)('signs an agent in with %s and opens the usual panel session, which refreshes', async (method) => {
+    await configure(method);
+    await link('acme-entra', 'subject-of-ada');
+    const res = await signIn({ subject: 'subject-of-ada' });
+    expect([res.status, res.headers['cache-control']]).toEqual([201, 'no-store']);
+    const session = agentSessionSchema.parse(res.body);
+    const me = await http.get('/v1/me').set({ Authorization: `Bearer ${session.accessToken}` }).expect(200);
+    expect(me.body).toMatchObject({ kind: 'AGENT', id: adaId });
+    await http.post('/v1/auth/sessions/refresh').send({ refreshToken: session.refreshToken }).expect(200);
+    expect(idp.requests).toContain('POST https://login.acme.example.com/token');
+  });
+
+  it('sends the browser to the provider with PKCE S256, a state and a nonce, and keeps nothing secret in the attempt', async () => {
+    await configure('client_secret_basic');
+    const res = await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201);
+    const url = new URL(oidcAuthorizationSchema.parse(res.body).authorizationUrl);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ response_type: 'code', client_id: 'tasuke-acme-entra', redirect_uri: CALLBACK, code_challenge_method: 'S256', scope: 'openid email profile' });
+    const [stored] = await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sign_in_attempts').find({}).toArray();
+    const text = JSON.stringify(stored);
+    for (const name of ['state', 'nonce']) expect(text).not.toContain(url.searchParams.get(name) ?? '?');
+    expect(text).not.toContain(SECRET);
+  });
+
+  it('uses the state once: the same return again is the generic 401', async () => {
+    await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    const { authorizationUrl } = oidcAuthorizationSchema.parse((await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(authorizationUrl, { subject: 'subject-of-ada' });
+    await http.post('/v1/auth/oidc/sessions').send({ state, code }).expect(201);
+    generic401(await http.post('/v1/auth/oidc/sessions').send({ state, code }));
+  });
+
+  it('refuses a return after the attempt expired (ten minutes)', async () => {
+    await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    const { authorizationUrl } = oidcAuthorizationSchema.parse((await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(authorizationUrl, { subject: 'subject-of-ada' });
+    clock.advance({ seconds: 601 });
+    generic401(await http.post('/v1/auth/oidc/sessions').send({ state, code }));
+  });
+
+  it('refuses an ID token without the nonce of the attempt, and an identity no agent holds', async () => {
+    await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    generic401(await signIn({ subject: 'subject-of-ada', nonce: 'a-nonce-of-another-attempt' }));
+    generic401(await signIn({ subject: 'nobody-here' }));
+  });
+
+  it('refuses to start for an unknown provider, an unknown organization or a redirect URI the provider did not register, with the same generic 401', async () => {
+    await configure('client_secret_basic');
+    generic401(await startSignIn({ provider: 'unknown', redirectUri: CALLBACK }));
+    generic401(await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK, tenant: 'globex' }));
+    generic401(await startSignIn({ provider: 'acme-entra', redirectUri: 'https://evil.example.com/auth/callback' }));
+    expect(await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sign_in_attempts').countDocuments()).toBe(0);
+  });
+
+  it('never takes an ID token of an OIDC provider at the token exchange or the session opening: it is bound to an attempt', async () => {
+    await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    const idToken = await idp.idTokenFor('tasuke-acme-entra', 'subject-of-ada'); // signed by the provider, for this client, for an agent who exists
+    generic401(await http.post('/v1/auth/exchange').send({ subjectToken: idToken }));
+    generic401(await http.post('/v1/auth/sessions').send({ subjectToken: idToken }));
+  });
+
+  it('ends the sessions opened through the provider when it is disabled (ADR-0046 §12)', async () => {
+    const id = await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    const session = agentSessionSchema.parse((await signIn({ subject: 'subject-of-ada' })).body);
+    await http.delete(`/v1/identity-providers/${id}/enabled`).set(admin).expect(204);
+    generic401(await http.post('/v1/auth/sessions/refresh').send({ refreshToken: session.refreshToken }));
+    generic401(await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }));
+  });
+});

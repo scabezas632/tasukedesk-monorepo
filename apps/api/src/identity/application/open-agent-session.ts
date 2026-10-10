@@ -1,17 +1,20 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
+import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { AgentSession } from '../domain/agent-session.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
+import { admitAgentIdentity } from './admit-agent-identity.js';
+import type { AgentAdmission } from './admit-agent-identity.js';
+import { AgentSessionOpener } from './agent-session-opener.js';
+import type { OpenedAgentSession } from './agent-session-opener.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { AgentSessionPolicy } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
-import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
-import type { IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
-import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.js';
-import type { AgentAdmission } from './admit-agent-identity.js';
 import type { AgentTokenIssuer } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
-import type { TenantId } from '../../shared/kernel/tenant-id.js';
+
+export type { OpenedAgentSession } from './agent-session-opener.js';
 
 export interface OpenAgentSessionCommand {
   /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
@@ -20,60 +23,31 @@ export interface OpenAgentSessionCommand {
   readonly subjectToken: string;
 }
 
-export interface OpenedAgentSession {
-  readonly accessToken: string;
-  /** Seconds until the access token expires. */
-  readonly expiresIn: number;
-  /** Shown once. Never logged, never recorded: the session keeps its hash. */
-  readonly refreshToken: string;
-  /** The latest the session can last, whatever the refreshes: the access token of the last refresh may outlive it by its own lifetime. */
-  readonly sessionExpiresAt: Date;
-}
-
 export type OpenAgentSessionError = AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
 
 /**
  * ADR-0040: the server-side session of the panel BFF. It admits the agent like the token exchange does (the same verifier, the same budget of the verified identity, an ACTIVE agent that
- * holds the identity) and, besides the access token, opens a session and answers a refresh token that the BFF keeps in its encrypted session. The access token is issued FIRST and the
- * session saved after, so a token is never handed out for a session that was not stored; the session's own event (`agent-session-started`, ids and the provider) is saved with it.
+ * holds the identity) and, besides the access token, opens a session and answers a refresh token that the BFF keeps in its encrypted session (`AgentSessionOpener`).
  */
 export class OpenAgentSession {
+  private readonly opener: AgentSessionOpener;
+
   constructor(
     /** The same admission as the token exchange's: the same verifier, the providers of the organization and the budget of the verified identity. */
     private readonly admission: AgentAdmission,
-    private readonly issuer: AgentTokenIssuer | undefined,
-    private readonly sessions: AgentSessionRepository,
-    private readonly tokens: SessionTokens,
-    private readonly contexts: DomainContextFactory,
-    private readonly policy: AgentSessionPolicy,
-  ) {}
+    issuer: AgentTokenIssuer | undefined,
+    sessions: AgentSessionRepository,
+    tokens: SessionTokens,
+    contexts: DomainContextFactory,
+    policy: AgentSessionPolicy,
+  ) {
+    this.opener = new AgentSessionOpener(issuer, sessions, tokens, contexts, policy);
+  }
 
   async execute(command: OpenAgentSessionCommand): Promise<Result<OpenedAgentSession, OpenAgentSessionError>> {
-    const { issuer } = this;
-    if (issuer === undefined) return Err(new TokenExchangeDisabledError());
+    if (!this.opener.enabled) return Err(new TokenExchangeDisabledError());
     const admitted = await admitAgentIdentity(this.admission, command.tenantId, command.subjectToken);
     if (admitted.isErr()) return admitted;
-    const admittedAgent = admitted.unwrap();
-    const { agentId, tenantAdmin, memberships, provider, subject } = admittedAgent;
-    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, tenantAdmin, memberships: [...memberships], teamIds: [] } });
-    // Until the session is written, a failure is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
-    const prepared = await releasingOnFailure<{ session: AgentSession; access: Awaited<ReturnType<AgentTokenIssuer['issue']>>; refreshToken: string }, OpenAgentSessionError>(admittedAgent, async () => {
-      const refresh = this.tokens.generate();
-      // What was checked above is valid by construction (a uuid from the store, a configured provider slug, a verified non-empty subject, a SHA-256 digest of our own token), so this
-      // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
-      const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
-      if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
-      return Ok({ session: opened.unwrap(), access: await issuer.issue(agentId, command.tenantId), refreshToken: refresh.plaintext });
-    });
-    if (prepared.isErr()) return prepared;
-    const { session, access, refreshToken } = prepared.unwrap();
-    // The write. A refusal (`Err`) wrote nothing, so the token goes back. A write that FAILED WITHOUT AN ANSWER (it throws) may have been committed: the token stays burned, so that the same
-    // token cannot open a second session; the agent signs in again with a fresh token from the provider.
-    const saved = await this.sessions.save(session);
-    if (saved.isErr()) {
-      await admittedAgent.release();
-      return saved;
-    }
-    return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+    return this.opener.open(admitted.unwrap(), command.tenantId);
   }
 }

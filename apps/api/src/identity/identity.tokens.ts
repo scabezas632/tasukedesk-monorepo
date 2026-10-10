@@ -36,3 +36,15 @@ export const AGENT_ADMISSION = Symbol('AgentAdmission');
 export const OIDC_FETCH = Symbol('OidcFetch');
 /** `GuardedProviderDiscovery`: reads the discovery document of an OIDC provider's issuer. */
 export const PROVIDER_DISCOVERY = Symbol('ProviderDiscovery');
+/** The model of the sign-ins through an OIDC provider in progress (`agent_sign_in_attempts`, directory database, TTL by their expiry). */
+export const SIGN_IN_ATTEMPT_MODEL = Symbol('SignInAttemptModel');
+/** `MongoSignInAttemptStore`: the attempts in progress, used once. */
+export const SIGN_IN_ATTEMPT_STORE = Symbol('SignInAttemptStore');
+/** `CryptoSignInSecrets`: state, nonce and PKCE verifier, and their digests. */
+export const SIGN_IN_SECRETS = Symbol('SignInSecrets');
+/** Enters the organization of a sign-in attempt through the global directory. */
+export const SIGN_IN_TENANT = Symbol('SignInTenant');
+/** `GuardedOidcTokenClient`: redeems an authorization code at the provider's token endpoint. */
+export const OIDC_TOKEN_CLIENT = Symbol('OidcTokenClient');
+/** `JoseIdTokenVerifier`: verifies the ID token of an OIDC provider. */
+export const ID_TOKEN_VERIFIER = Symbol('IdTokenVerifier');

@@ -1,0 +1,91 @@
+import type { Provider } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
+import type { Connection, Model } from 'mongoose';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
+import type { SecretSealer } from '../shared/application/secret-sealer.js';
+import { TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
+import type { GuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { DIRECTORY_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { SECRET_SEALER } from '../shared/infrastructure/secrets/secrets.tokens.js';
+import type { TenantResolver } from '../shared/infrastructure/tenancy/tenant-resolver.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { AgentSessionOpener } from './application/agent-session-opener.js';
+import { CompleteOidcSignIn, linkedAgentOf } from './application/complete-oidc-sign-in.js';
+import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
+import type { AgentTokenIssuer } from './application/ports/agent-tokens.js';
+import type { IdTokenVerifier, OidcTokenClient, SignInAttemptStore, SignInSecrets, SignInTenant } from './application/ports/oidc-sign-in.js';
+import type { SessionTokens } from './application/ports/session-tokens.js';
+import { StartOidcSignIn } from './application/start-oidc-sign-in.js';
+import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
+import type { AgentSessionRepository } from './domain/agent-session.repository.js';
+import {
+  AGENT_BY_IDENTITY_QUERY,
+  AGENT_IDENTITY_PROVIDER_REPOSITORY,
+  AGENT_SESSION_REPOSITORY,
+  AGENT_TOKENS,
+  EXCHANGE_IDENTITY_RATE_LIMITER,
+  ID_TOKEN_VERIFIER,
+  OIDC_FETCH,
+  OIDC_TOKEN_CLIENT,
+  SESSION_TOKENS,
+  SIGN_IN_ATTEMPT_MODEL,
+  SIGN_IN_ATTEMPT_STORE,
+  SIGN_IN_SECRETS,
+  SIGN_IN_TENANT,
+} from './identity.tokens.js';
+import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
+import { CryptoSignInSecrets } from './infrastructure/crypto-sign-in-secrets.js';
+import { GuardedOidcTokenClient } from './infrastructure/oidc/guarded-oidc-token-client.js';
+import { JoseIdTokenVerifier } from './infrastructure/oidc/jose-id-token-verifier.js';
+import { MongoSignInAttemptStore } from './infrastructure/persistence/mongo-sign-in-attempt.store.js';
+import { SignInAttemptSchema } from './infrastructure/persistence/sign-in-attempt.schema.js';
+import type { SignInAttemptDoc } from './infrastructure/persistence/sign-in-attempt.schema.js';
+
+/** The authorization code sign-in through an organization's OIDC provider (ADR-0046 §3), kept out of the identity module to keep it readable. */
+export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
+  // The attempts live in the directory database: the return of the browser names no organization, the attempt does (ADR-0030 §3).
+  { provide: SIGN_IN_ATTEMPT_MODEL, useFactory: (directory: Connection) => directory.model<SignInAttemptDoc>('SignInAttempt', SignInAttemptSchema), inject: [DIRECTORY_CONNECTION] },
+  { provide: SIGN_IN_ATTEMPT_STORE, useFactory: (model: Model<SignInAttemptDoc>) => new MongoSignInAttemptStore(model), inject: [SIGN_IN_ATTEMPT_MODEL] },
+  { provide: SIGN_IN_SECRETS, useFactory: () => new CryptoSignInSecrets() },
+  {
+    provide: SIGN_IN_TENANT,
+    useFactory: (resolver: TenantResolver): SignInTenant => ({ enter: async (tenantId) => (await resolver.stampFromSignInAttempt(tenantId)).isSome() }),
+    inject: [TENANT_RESOLVER],
+  },
+  { provide: OIDC_TOKEN_CLIENT, useFactory: (fetch: GuardedFetch, sealer: SecretSealer) => new GuardedOidcTokenClient(fetch, sealer), inject: [OIDC_FETCH, SECRET_SEALER] },
+  { provide: ID_TOKEN_VERIFIER, useFactory: (clock: Clock, fetch: GuardedFetch) => new JoseIdTokenVerifier(clock, fetch), inject: [CLOCK, OIDC_FETCH] },
+  {
+    provide: AgentSessionOpener,
+    useFactory: (tokens: AgentTokenIssuer | undefined, sessions: AgentSessionRepository, secrets: SessionTokens, contexts: DomainContextFactory, config: ConfigType<typeof agentSessionConfig>) =>
+      new AgentSessionOpener(tokens, sessions, secrets, contexts, config.policy),
+    inject: [AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY],
+  },
+  {
+    provide: StartOidcSignIn,
+    useFactory: (providers: AgentIdentityProviderRepository, attempts: SignInAttemptStore, secrets: SignInSecrets, sealer: SecretSealer, clock: Clock, opener: AgentSessionOpener) =>
+      new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener],
+  },
+  {
+    provide: CompleteOidcSignIn,
+    useFactory: (
+      attempts: SignInAttemptStore,
+      tenant: SignInTenant,
+      providers: AgentIdentityProviderRepository,
+      secrets: SignInSecrets,
+      sealer: SecretSealer,
+      tokenClient: OidcTokenClient,
+      idTokens: IdTokenVerifier,
+      identityLimiter: RateLimiter,
+      agents: AgentByIdentityQuery,
+      opener: AgentSessionOpener,
+      clock: Clock,
+    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, linkedAgentOf(agents), opener, clock),
+    inject: [
+      SIGN_IN_ATTEMPT_STORE, SIGN_IN_TENANT, AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_SECRETS, SECRET_SEALER, OIDC_TOKEN_CLIENT, ID_TOKEN_VERIFIER, EXCHANGE_IDENTITY_RATE_LIMITER,
+      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK,
+    ],
+  },
+];

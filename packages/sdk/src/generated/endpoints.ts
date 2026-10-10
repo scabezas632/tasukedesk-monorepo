@@ -27,6 +27,7 @@ import type {
   Company,
   CompanyCreated,
   CompanyList,
+  CompleteOidcSignInRequest,
   ConfigureCustomerIdentityRequest,
   CreateApiKeyRequest,
   CreateCompanyRequest,
@@ -50,6 +51,7 @@ import type {
   MessageCreated,
   MoveTopicRequest,
   MyTicketsListParams,
+  OidcAuthorization,
   OpenSessionRequest,
   OpenTicketRequest,
   Product,
@@ -67,6 +69,7 @@ import type {
   RenameTopicRequest,
   RevokeSessionRequest,
   SetDefaultNewStatusRequest,
+  StartOidcSignInRequest,
   StatusCatalog,
   StatusCreated,
   Team,
@@ -451,6 +454,76 @@ return tasukeFetch<AccessToken>(getAuthExchangeUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(exchangeTokenRequest)
+  }
+);}
+
+
+
+export const getAuthStartOidcUrl = () => {
+
+
+
+
+  return `/v1/auth/oidc/authorizations`
+}
+
+export const authStartOidc = async (startOidcSignInRequest: StartOidcSignInRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<OidcAuthorization> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<OidcAuthorization>(getAuthStartOidcUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startOidcSignInRequest)
+  }
+);}
+
+
+
+export const getAuthCompleteOidcUrl = () => {
+
+
+
+
+  return `/v1/auth/oidc/sessions`
+}
+
+export const authCompleteOidc = async (completeOidcSignInRequest: CompleteOidcSignInRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AgentSession>(getAuthCompleteOidcUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(completeOidcSignInRequest)
   }
 );}
 

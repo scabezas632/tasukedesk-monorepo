@@ -61,3 +61,30 @@ export const agentSessionSchema = z
   })
   .meta({ id: 'AgentSession' });
 export type AgentSession = z.infer<typeof agentSessionSchema>;
+
+/** A provider's slug (`/v1/identity-providers`). */
+const providerSlug = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+
+/**
+ * Body of `POST /v1/auth/oidc/authorizations` (ADR-0046 §3): the panel BFF starts a sign-in through one of the organization's OIDC or Google Workspace providers. The
+ * redirect URI must be one the provider registered, exactly; an unknown organization or provider, or another redirect URI, is the generic 401 of any failed sign-in.
+ */
+export const startOidcSignInRequestSchema = z
+  .object({ provider: providerSlug, redirectUri: z.string().min(1).max(2048), tenant: tenantSlug.optional() })
+  .meta({ id: 'StartOidcSignInRequest' });
+export type StartOidcSignInRequest = z.infer<typeof startOidcSignInRequestSchema>;
+
+/** Where the BFF sends the browser, and until when the sign-in may be finished. The URL carries `state`, `nonce` and the PKCE challenge; nothing secret. */
+export const oidcAuthorizationSchema = z
+  .object({ authorizationUrl: z.string(), expiresAt: z.iso.datetime() })
+  .meta({ id: 'OidcAuthorization' });
+export type OidcAuthorization = z.infer<typeof oidcAuthorizationSchema>;
+
+/**
+ * Body of `POST /v1/auth/oidc/sessions`: what the provider sent the browser back with. The API redeems the code (it is the only OIDC client: ADR-0046 §3) and answers the
+ * usual panel session (ADR-0040). Single use: a state presented again is the generic 401.
+ */
+export const completeOidcSignInRequestSchema = z
+  .object({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) })
+  .meta({ id: 'CompleteOidcSignInRequest' });
+export type CompleteOidcSignInRequest = z.infer<typeof completeOidcSignInRequestSchema>;

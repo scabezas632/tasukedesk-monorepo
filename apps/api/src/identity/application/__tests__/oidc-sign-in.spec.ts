@@ -1,0 +1,313 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock, TTL_SAFE_EPOCH } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
+import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
+import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
+import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
+import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
+import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
+import { InMemorySignInAttemptStore } from '../../../../test/in-memory/in-memory-sign-in-attempt.store.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { Agent } from '../../domain/agent.js';
+import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
+import type { CreateOidcProviderInput } from '../../domain/agent-identity-provider.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { GOOGLE_ISSUER, NO_JIT } from '../../domain/oidc-settings.js';
+import { AgentSessionOpener } from '../agent-session-opener.js';
+import { CompleteOidcSignIn, linkedAgentOf } from '../complete-oidc-sign-in.js';
+import type { CodeRedemption, IdTokenClaims, IdTokenExpectation, IdTokenVerifier, OidcTokenClient, SignInSecrets } from '../ports/oidc-sign-in.js';
+import { SIGN_IN_ATTEMPT_TTL_SECONDS, StartOidcSignIn } from '../start-oidc-sign-in.js';
+
+const ISSUER = 'https://login.acme.example.com';
+const CALLBACK = 'https://acme.desk.example.com/auth/callback';
+const SUBJECT = 'subject-of-ada';
+
+/** Predictable secrets: each `random()` is the next of a counter, digests and challenges are readable. */
+class CountingSecrets implements SignInSecrets {
+  private next = 0;
+  random(): string {
+    this.next += 1;
+    return `random-${this.next}`;
+  }
+  challengeOf(verifier: string): string {
+    return `challenge(${verifier})`;
+  }
+  digestOf(value: string): string {
+    return `digest(${value})`;
+  }
+}
+
+/** A token endpoint that answers what it is told, and records what it was asked. */
+class StubTokenClient implements OidcTokenClient {
+  readonly redeemed: CodeRedemption[] = [];
+  outcome: Result<{ idToken: string }, AuthenticationFailedError | IdentityProviderUnavailableError> = Ok({ idToken: 'the-id-token' });
+  redeem(redemption: CodeRedemption): Promise<Result<{ readonly idToken: string }, AuthenticationFailedError | IdentityProviderUnavailableError>> {
+    this.redeemed.push(redemption);
+    return Promise.resolve(this.outcome);
+  }
+}
+
+/** An ID token verifier that answers the claims it is given, and records the expectation. */
+class StubIdTokens implements IdTokenVerifier {
+  readonly expected: IdTokenExpectation[] = [];
+  claims: Partial<IdTokenClaims> = {};
+  failure: AuthenticationFailedError | IdentityProviderUnavailableError | undefined;
+  constructor(private readonly nonceOf: () => string | undefined) {}
+  verify(_idToken: string, expected: IdTokenExpectation): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
+    this.expected.push(expected);
+    if (this.failure !== undefined) return Promise.resolve(Err(this.failure));
+    return Promise.resolve(Ok({ subject: SUBJECT, nonce: this.nonceOf(), email: undefined, emailVerified: false, hostedDomain: undefined, name: undefined, ...this.claims }));
+  }
+}
+
+describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)', () => {
+  let clock: FakeClock;
+  let ctx: DomainContext;
+  let providers: InMemoryAgentIdentityProviderRepository;
+  let agents: InMemoryAgentRepository;
+  let sessions: InMemoryAgentSessionRepository;
+  let attempts: InMemorySignInAttemptStore;
+  let sealer: FakeSecretSealer;
+  let tokenClient: StubTokenClient;
+  let idTokens: StubIdTokens;
+  let limiter: BudgetRateLimiter;
+  let entered: TenantId[];
+  let knownTenants: Set<TenantId>;
+  let start: StartOidcSignIn;
+  let complete: CompleteOidcSignIn;
+  /** The nonce the last authorization URL asked for: what an honest provider signs. */
+  let lastNonce: string | undefined;
+
+  const build = (sessionsEnabled = true): void => {
+    const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    const secrets = new CountingSecrets();
+    const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
+    const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
+    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled);
+    complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock);
+  };
+
+  beforeEach(() => {
+    clock = new FakeClock(TTL_SAFE_EPOCH);
+    ctx = new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    providers = new InMemoryAgentIdentityProviderRepository();
+    agents = new InMemoryAgentRepository();
+    sessions = new InMemoryAgentSessionRepository();
+    attempts = new InMemorySignInAttemptStore();
+    sealer = new FakeSecretSealer();
+    tokenClient = new StubTokenClient();
+    lastNonce = undefined;
+    idTokens = new StubIdTokens(() => lastNonce);
+    limiter = new BudgetRateLimiter(5);
+    entered = [];
+    knownTenants = new Set([TEST_TENANT_ID]);
+    build();
+  });
+
+  const aProvider = async (overrides: Partial<CreateOidcProviderInput> = {}): Promise<AgentIdentityProvider> => {
+    const provider = expectOk(AgentIdentityProvider.createOidc({
+      kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme', issuer: ISSUER, clientId: 'tasuke-staff', credentials: { method: 'client_secret_basic', secret: 'sealed' as SealedSecret },
+      redirectUris: [CALLBACK], allowedDomains: [], jit: NO_JIT, endpoints: { authorizationEndpoint: `${ISSUER}/authorize?tenant=acme`, tokenEndpoint: `${ISSUER}/token`, jwksUri: `${ISSUER}/keys` }, ...overrides,
+    }, ctx));
+    expectOk(await providers.save(provider));
+    return provider;
+  };
+  const reloaded = async (provider: AgentIdentityProvider): Promise<AgentIdentityProvider> => (await providers.findById(provider.id)).unwrap();
+  const anAgent = async (slug = 'acme-entra', active = true): Promise<string> => {
+    const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
+    expectOk(agent.linkIdentity({ provider: slug, subject: SUBJECT }, ctx));
+    if (!active) expectOk(agent.deactivate(ctx));
+    expectOk(await agents.save(agent));
+    return agent.id;
+  };
+  /** Starts a sign-in and reads back what the browser is sent with. */
+  const started = async (provider = 'acme-entra', redirectUri = CALLBACK): Promise<URL> => {
+    const url = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider, redirectUri })).authorizationUrl);
+    lastNonce = url.searchParams.get('nonce') ?? undefined;
+    return url;
+  };
+  const stateOf = (url: URL): string => url.searchParams.get('state') ?? '';
+
+  describe('StartOidcSignIn', () => {
+    it('sends the browser to the provider with the client, the redirect URI, the scope, a fresh state and nonce and the PKCE S256 challenge', async () => {
+      await aProvider();
+      const url = await started();
+      expect(`${url.origin}${url.pathname}`).toBe(`${ISSUER}/authorize`);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        tenant: 'acme', response_type: 'code', client_id: 'tasuke-staff', redirect_uri: CALLBACK, scope: 'openid email profile',
+        state: 'random-1', nonce: 'random-2', code_challenge: 'challenge(random-3)', code_challenge_method: 'S256',
+      });
+    });
+
+    it('keeps a single-use attempt for ten minutes: the state and the nonce as digests, the verifier sealed for that attempt', async () => {
+      const provider = await aProvider();
+      await started();
+      expect([...attempts.attempts.values()]).toEqual([{
+        stateHash: 'digest(random-1)', tenantId: TEST_TENANT_ID, providerId: provider.id, redirectUri: CALLBACK, nonceHash: 'digest(random-2)',
+        codeVerifier: 'sealed(sign-in-attempt:digest(random-1):code-verifier)random-3', createdAt: TTL_SAFE_EPOCH, expiresAt: new Date(TTL_SAFE_EPOCH.getTime() + SIGN_IN_ATTEMPT_TTL_SECONDS * 1000),
+      }]);
+    });
+
+    it('asks Google for an account of the Workspace (`hd`): the domain when there is one, any Workspace when there are several', async () => {
+      const google = { kind: 'GOOGLE_WORKSPACE' as const, slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: ['acme.example.com'] };
+      await aProvider(google);
+      expect((await started('google')).searchParams.get('hd')).toBe('acme.example.com');
+      providers = new InMemoryAgentIdentityProviderRepository();
+      attempts = new InMemorySignInAttemptStore();
+      build();
+      await aProvider({ ...google, allowedDomains: ['acme.example.com', 'acme.example.org'] });
+      expect((await started('google')).searchParams.get('hd')).toBe('*');
+    });
+
+    it('matches the redirect URI exactly, in its normalized form', async () => {
+      await aProvider();
+      await started('acme-entra', 'https://ACME.desk.example.com/auth/callback');
+    });
+
+    it.each<[string, () => Promise<unknown>, string, string]>([
+      ['an unknown provider', () => Promise.resolve(), 'acme-entra', CALLBACK],
+      ['a bridge', async () => providers.save(expectOk(AgentIdentityProvider.create({ slug: 'acme-entra', displayName: 'A', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, ssoUrl: `${ISSUER}/sso` }, ctx))), 'acme-entra', CALLBACK],
+      ['a disabled provider', async () => { const p = await reloaded(await aProvider()); expectOk(p.disable(ctx)); expectOk(await providers.save(p)); }, 'acme-entra', CALLBACK],
+      ['a redirect URI the provider did not register', aProvider, 'acme-entra', 'https://evil.example.com/auth/callback'],
+      ['a redirect URI that only starts like a registered one', aProvider, 'acme-entra', `${CALLBACK}/more`],
+      ['a redirect URI on plain http', aProvider, 'acme-entra', 'http://acme.desk.example.com/auth/callback'],
+    ])('refuses %s with the generic 401, keeping no attempt', async (_, arrange, provider, redirectUri) => {
+      await arrange();
+      expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider, redirectUri }), AuthenticationFailedError);
+      expect(attempts.attempts.size).toBe(0);
+    });
+
+    it('does not exist without a signing key (404, as the exchange)', async () => {
+      await aProvider();
+      build(false);
+      expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK }), TokenExchangeDisabledError);
+    });
+  });
+
+  describe('CompleteOidcSignIn', () => {
+    it('opens the session of the agent who holds the identity: the code redeemed with the verifier, the ID token verified for the attempt', async () => {
+      const provider = await aProvider();
+      const agentId = await anAgent();
+      const url = await started();
+      clock.advance({ seconds: 30 });
+      const opened = expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
+      expect(opened).toEqual(expect.objectContaining({ accessToken: `access-${agentId}@${TEST_TENANT_ID}`, expiresIn: 900 }));
+      expect(entered).toEqual([TEST_TENANT_ID]);
+      expect(tokenClient.redeemed).toEqual([{ provider: provider.oidc(), tenantId: TEST_TENANT_ID, slug: 'acme-entra', code: 'the-code', redirectUri: CALLBACK, codeVerifier: 'random-3' }]);
+      expect(idTokens.expected).toEqual([{ slug: 'acme-entra', issuers: [ISSUER], clientId: 'tasuke-staff', jwksUri: `${ISSUER}/keys`, issuedNotBefore: TTL_SAFE_EPOCH }]);
+      const [session] = sessions.snapshots();
+      expect(session).toEqual(expect.objectContaining({ agentId, provider: 'acme-entra', subject: SUBJECT }));
+    });
+
+    it('uses an attempt once: the same state again is refused, and the provider is not asked', async () => {
+      await aProvider();
+      await anAgent();
+      const url = await started();
+      expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'the-code' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+      expect(tokenClient.redeemed).toHaveLength(1);
+    });
+
+    it('refuses an attempt that expired, and an unknown state', async () => {
+      await aProvider();
+      await anAgent();
+      const url = await started();
+      clock.advance({ seconds: SIGN_IN_ATTEMPT_TTL_SECONDS });
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+      expect(expectErr(await complete.execute({ state: 'never-issued', code: 'c' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+      expect(tokenClient.redeemed).toEqual([]);
+    });
+
+    it.each<[string, (url: URL) => void, string]>([
+      ['an ID token with another nonce', () => { lastNonce = 'another'; }, 'NONCE_MISMATCH'],
+      ['an ID token without a nonce', () => { lastNonce = undefined; }, 'NONCE_MISMATCH'],
+      ['a code the provider refuses', () => { tokenClient.outcome = Err(new AuthenticationFailedError('CODE_REJECTED', 'acme-entra')); }, 'CODE_REJECTED'],
+      ['an ID token that does not verify', () => { idTokens.failure = new AuthenticationFailedError('BAD_SIGNATURE', 'acme-entra'); }, 'BAD_SIGNATURE'],
+    ])('refuses %s with the generic 401, opening no session', async (_, arrange, reason) => {
+      await aProvider();
+      await anAgent();
+      const url = await started();
+      arrange(url);
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe(reason);
+      expect(sessions.snapshots()).toEqual([]);
+    });
+
+    it('answers a provider that cannot be reached as unavailable (503): retry later', async () => {
+      await aProvider();
+      const url = await started();
+      tokenClient.outcome = Err(new IdentityProviderUnavailableError('acme-entra', 'TOKEN_ENDPOINT_FAILED'));
+      expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), IdentityProviderUnavailableError);
+    });
+
+    it('refuses an identity no active agent holds: unknown, or deactivated (never revived)', async () => {
+      await aProvider();
+      let url = await started();
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('AGENT_UNAVAILABLE');
+      await anAgent('acme-entra', false);
+      url = await started();
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('AGENT_UNAVAILABLE');
+    });
+
+    it('refuses when the provider was disabled, or its redirect URI unregistered, after the attempt started', async () => {
+      let provider = await reloaded(await aProvider());
+      await anAgent();
+      let url = await started();
+      expectOk(provider.disable(ctx));
+      expectOk(await providers.save(provider));
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('PROVIDER_DISABLED');
+      provider = await reloaded(provider);
+      expectOk(provider.enable(ctx));
+      expectOk(await providers.save(provider));
+      url = await started();
+      provider = await reloaded(provider);
+      const settings = provider.oidc();
+      if (settings === undefined) throw new Error('an OIDC provider');
+      expectOk(provider.updateOidc({ ...settings, displayName: 'Acme', endpoints: settings, redirectUris: ['https://acme.desk.example.com/other'] }, ctx));
+      expectOk(await providers.save(provider));
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('REDIRECT_URI_NOT_ALLOWED');
+    });
+
+    it('refuses an attempt whose organization the directory no longer holds', async () => {
+      await aProvider();
+      const url = await started();
+      knownTenants = new Set([OTHER_TENANT_ID]);
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('UNKNOWN_TENANT');
+    });
+
+    it('spends the budget of the verified identity (organization, provider, subject): 429 once it is spent', async () => {
+      limiter = new BudgetRateLimiter(1);
+      build();
+      await aProvider();
+      await anAgent();
+      expectOk(await complete.execute({ state: stateOf(await started()), code: 'c' }));
+      expectErr(await complete.execute({ state: stateOf(await started()), code: 'c' }), RateLimitedError);
+    });
+
+    describe('Google Workspace', () => {
+      const google = { kind: 'GOOGLE_WORKSPACE' as const, slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: ['acme.example.com'] };
+
+      it('takes the ID token under either spelling of Google\'s issuer, with an `hd` of the Workspace', async () => {
+        await aProvider(google);
+        await anAgent('google');
+        idTokens.claims = { hostedDomain: 'ACME.example.com' };
+        expectOk(await complete.execute({ state: stateOf(await started('google')), code: 'c' }));
+        expect(idTokens.expected[0]?.issuers).toEqual(['https://accounts.google.com', 'accounts.google.com']);
+      });
+
+      it.each([['another Workspace', 'other.example.com'], ['a personal account (no `hd`)', undefined]])('refuses %s', async (_, hostedDomain) => {
+        await aProvider(google);
+        await anAgent('google');
+        idTokens.claims = { hostedDomain };
+        expect(expectErr(await complete.execute({ state: stateOf(await started('google')), code: 'c' }), AuthenticationFailedError).reason).toBe('DOMAIN_NOT_ALLOWED');
+      });
+    });
+  });
+});

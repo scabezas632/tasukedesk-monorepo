@@ -17,8 +17,28 @@ export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
-export { accessTokenSchema, agentSessionSchema, exchangeTokenRequestSchema, openSessionRequestSchema, refreshSessionRequestSchema, revokeSessionRequestSchema } from './auth.js';
-export type { AccessToken, AgentSession, ExchangeTokenRequest, OpenSessionRequest, RefreshSessionRequest, RevokeSessionRequest } from './auth.js';
+export {
+  accessTokenSchema,
+  agentSessionSchema,
+  completeOidcSignInRequestSchema,
+  exchangeTokenRequestSchema,
+  oidcAuthorizationSchema,
+  openSessionRequestSchema,
+  refreshSessionRequestSchema,
+  revokeSessionRequestSchema,
+  startOidcSignInRequestSchema,
+} from './auth.js';
+export type {
+  AccessToken,
+  AgentSession,
+  CompleteOidcSignInRequest,
+  ExchangeTokenRequest,
+  OidcAuthorization,
+  OpenSessionRequest,
+  RefreshSessionRequest,
+  RevokeSessionRequest,
+  StartOidcSignInRequest,
+} from './auth.js';
 export { agentCreatedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, listProductAgentsQuerySchema, meSchema, meTenantSchema, productAgentListSchema, productAgentSchema, registerAgentRequestSchema } from './identity.js';
 export type { Agent, AgentCreated, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, ListProductAgentsQuery, Me, MeTenant, ProductAgent, ProductAgentList, RegisterAgentRequest } from './identity.js';
 export { createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderKindSchema, identityProviderListSchema, identityProviderSchema, updateIdentityProviderRequestSchema } from './identity-providers.js';

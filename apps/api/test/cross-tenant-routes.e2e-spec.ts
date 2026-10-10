@@ -60,6 +60,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // A refresh token resolves to the tenant of its session through the directory (ADR-0030 §3): B's is B acting as B (see the block on B's credentials). What A can present
   // is a token no session holds: the generic 401, and a logout of it the 204 that never tells whether a token was alive.
   'POST /v1/auth/sessions/refresh': () => [probe('anonymous', 'POST', '/v1/auth/sessions/refresh', 401, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
+  // ADR-0046 §3: a sign-in through an OIDC provider is started in the organization the body names (A's here, which has none of B's providers) and finished in the one of its
+  // attempt: a state no attempt holds belongs to nobody.
+  'POST /v1/auth/oidc/authorizations': () => [probe('anonymous', 'POST', '/v1/auth/oidc/authorizations', 401, { provider: 'b-sso', redirectUri: 'https://b.desk.example.com/auth/callback' })],
+  'POST /v1/auth/oidc/sessions': () => [probe('anonymous', 'POST', '/v1/auth/oidc/sessions', 401, { state: 'a-state-of-b', code: 'a-code-of-b' })],
   'POST /v1/auth/sessions/revocation': () => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
   // Companies.
   'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],
