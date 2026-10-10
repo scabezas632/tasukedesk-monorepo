@@ -34,10 +34,10 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
   };
 
   it.each([
-    ['a product key', (r: TenantResolver) => r.ofProduct(PRODUCT)],
-    ['an API key (by the hash of its secret)', (r: TenantResolver) => r.ofApiKey(HASH)],
-    ['an agent token (by the tenant it names)', (r: TenantResolver) => r.ofAgentToken(OTHER_TENANT_ID)],
-    ['a refresh token (by the session that holds it)', (r: TenantResolver) => r.ofSessionToken(HASH)],
+    ['a product key', (r: TenantResolver) => r.stampFromProduct(PRODUCT)],
+    ['an API key (by the hash of its secret)', (r: TenantResolver) => r.stampFromApiKey(HASH)],
+    ['an agent token (by the tenant it names)', (r: TenantResolver) => r.stampFromAgentToken(OTHER_TENANT_ID)],
+    ['a refresh token (by the session that holds it)', (r: TenantResolver) => r.stampFromSessionToken(HASH)],
   ])('answers and stamps the tenant the directory holds for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.unwrap()).toBe(OTHER_TENANT_ID);
@@ -45,10 +45,10 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
   });
 
   it.each([
-    ['an unknown product key', (r: TenantResolver) => r.ofProduct('00000000-0000-7000-8000-0000000000ff')],
-    ['an unknown API key', (r: TenantResolver) => r.ofApiKey('cd'.repeat(32))],
-    ['an agent token that names a tenant the directory does not hold', (r: TenantResolver) => r.ofAgentToken(TEST_TENANT_ID)],
-    ['a refresh token no session holds', (r: TenantResolver) => r.ofSessionToken('cd'.repeat(32))],
+    ['an unknown product key', (r: TenantResolver) => r.stampFromProduct('00000000-0000-7000-8000-0000000000ff')],
+    ['an unknown API key', (r: TenantResolver) => r.stampFromApiKey('cd'.repeat(32))],
+    ['an agent token that names a tenant the directory does not hold', (r: TenantResolver) => r.stampFromAgentToken(TEST_TENANT_ID)],
+    ['a refresh token no session holds', (r: TenantResolver) => r.stampFromSessionToken('cd'.repeat(32))],
   ])('answers none and stamps nothing for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.isNone()).toBe(true);
@@ -59,7 +59,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     await expect(
       resolve(async (resolver, tenants) => {
         tenants.set(TEST_TENANT_ID);
-        return resolver.ofProduct(PRODUCT);
+        return resolver.stampFromProduct(PRODUCT);
       }),
     ).rejects.toThrow(TenantContextError);
   });

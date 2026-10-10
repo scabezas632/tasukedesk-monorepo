@@ -12,9 +12,9 @@ export const DIRECTORY_COLLECTIONS = {
   customerIssuers: 'customer_issuers',
   apiKeys: 'api_keys',
   agentIdentities: 'agent_identities',
-  /** Owned by the tenancy context (the `Tenant` aggregate); the directory only asks whether one exists. */
+  /** Owned by the tenancy context (the `Tenant` aggregate, whose schema names its collection with this constant); the directory only asks whether one exists. */
   tenants: 'tenants',
-  /** Owned by the identity context (ADR-0040, behind the tenant chokepoint); the directory only asks which tenant holds a refresh token. */
+  /** Owned by the identity context (ADR-0040, behind the tenant chokepoint; its schema names its collection with this constant); the directory only asks which tenant holds a refresh token. */
   agentSessions: 'agent_sessions',
 } as const;
 

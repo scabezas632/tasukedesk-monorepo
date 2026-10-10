@@ -10,7 +10,9 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { AddTeamMember } from '../src/products/application/add-team-member.js';
-import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { Connection } from 'mongoose';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SECRET_EMAIL, SECRET_NAME, admin, adminOf, ticketingWorld } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 
@@ -83,6 +85,26 @@ describe('who is calling through the app: GET /v1/me', () => {
       await me(w.agent(w.ada)).expect(200);
       expectOk(await w.app.get(DeactivateAgent).execute({ actor: admin, agentId: w.ada }));
       expect(w.problem(await me(w.agent(w.ada)).expect(401))).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+    });
+
+    // Q7, ADR-0030 §3: a token whose organization the global directory no longer holds (the operator removed it) proves nobody: the same generic 401 problem as any
+    // bad credential, with its Bearer challenge, naming no organization; the reason is for the log only.
+    it('is the generic 401, naming no organization, once the directory no longer holds the organization of the token', async () => {
+      const tenants = w.app.get<Connection>(DIRECTORY_CONNECTION).collection('tenants');
+      const removed = await tenants.findOne({ _id: toBinary(TEST_TENANT_ID) });
+      expect(removed).not.toBeNull();
+      await tenants.deleteOne({ _id: toBinary(TEST_TENANT_ID) as never });
+      try {
+        const res = await me(w.agent(w.ada)).expect(401);
+        expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+        expect(res.headers['www-authenticate']).toBe('Bearer');
+        expect(w.problem(res)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed', status: 401 });
+        expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${TEST_TENANT_ID}|default|Default organization|tenant`, 'i'));
+        expect(lines.some((line) => line.includes('agent_auth_failed reason=UNKNOWN_TENANT'))).toBe(true);
+      } finally {
+        await tenants.insertOne(removed as never); // the rest of the file runs in it
+      }
+      await me(w.agent(w.ada)).expect(200);
     });
   });
 

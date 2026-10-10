@@ -43,7 +43,7 @@ export class ApiKeyGuard implements CanActivate {
   constructor(
     @Inject(AuthenticateApiKey) private readonly authenticate: AuthenticateApiKey,
     @Inject(Reflector) private readonly reflector: Reflector,
-    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'ofApiKey'>,
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromApiKey'>,
     @Inject(API_KEY_SECRETS) private readonly secrets: Pick<ApiKeySecrets, 'parse'>,
   ) {}
 
@@ -57,7 +57,7 @@ export class ApiKeyGuard implements CanActivate {
     // that is not shaped like a key is never looked up, and a key the directory does not know is the same 401 as any other.
     const parsed = this.secrets.parse(presented);
     if (parsed === undefined) return this.reject('MALFORMED_TOKEN');
-    const tenant = await this.tenants.ofApiKey(parsed.secretHash);
+    const tenant = await this.tenants.stampFromApiKey(parsed.secretHash);
     if (tenant.isNone()) return this.reject('UNKNOWN_KEY');
     const authenticated = await this.authenticate.execute(presented, tenant.unwrap());
     if (authenticated.isErr()) return this.reject(authenticated.unwrapErr().reason);

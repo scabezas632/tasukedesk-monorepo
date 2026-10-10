@@ -28,7 +28,7 @@ describe('AgentAuthGuard in a deployment without the signing key', () => {
 
   beforeEach(() => {
     errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    guard = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { ofAgentToken: () => Promise.resolve(None) });
+    guard = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { stampFromAgentToken: () => Promise.resolve(None) });
   });
   afterEach(() => {
     vi.restoreAllMocks();

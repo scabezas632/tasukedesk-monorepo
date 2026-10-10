@@ -24,7 +24,7 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     /** ADR-0044, ADR-0030 §3: the preflight names no product nor tenant; the global directory answers it for every active product, a yes or a no. */
     private readonly origins: OriginDirectory,
     /** ADR-0030 §3: the tenant of a product key comes from the global directory, stamped before the product is read. */
-    private readonly tenants: Pick<TenantResolver, 'ofProduct'>,
+    private readonly tenants: Pick<TenantResolver, 'stampFromProduct'>,
   ) {}
 
   async isOriginAllowedByAnyProduct(origin: string): Promise<boolean> {
@@ -38,7 +38,7 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     // ADR-0030 §3: a customer request belongs to the tenant of its product key, resolved through the global directory and stamped before the product
     // is read (the CORS middleware asks this before any guard; the guard then reuses the answer, tenant included). A key the directory does not know
     // is no product: nothing is read, and the guard answers its generic 401.
-    const tenant = await this.tenants.ofProduct(id);
+    const tenant = await this.tenants.stampFromProduct(id);
     if (tenant.isNone()) return None;
     const found = await this.products.findById(id);
     if (found.isNone() || !found.unwrap().active) return None;

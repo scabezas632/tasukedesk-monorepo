@@ -46,7 +46,7 @@ export class AuthController {
     /** No guard authenticates these routes (the token or the refresh token in the body is the credential): the tenant of the request is stamped here (ADR-0030). */
     @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
     /** A refresh token names its session, and the global directory knows the tenant of the session (ADR-0030 §3). */
-    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'ofSessionToken'>,
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromSessionToken'>,
     @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
   ) {}
 
@@ -57,7 +57,7 @@ export class AuthController {
    */
   private async sessionTenantOf(refreshToken: string): Promise<TenantId> {
     const hash = this.sessionTokens.hashOf(refreshToken);
-    const tenant = hash === undefined ? undefined : await this.tenants.ofSessionToken(hash);
+    const tenant = hash === undefined ? undefined : await this.tenants.stampFromSessionToken(hash);
     return tenant !== undefined && tenant.isSome() ? tenant.unwrap() : this.tenant.stamp();
   }
 

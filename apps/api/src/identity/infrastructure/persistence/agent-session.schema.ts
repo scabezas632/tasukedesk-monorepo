@@ -1,8 +1,10 @@
 import { Schema } from 'mongoose';
+import { DIRECTORY_COLLECTIONS } from '../../../shared/infrastructure/directory/directory.schema.js';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 
-export const AGENT_SESSIONS_COLLECTION = 'agent_sessions';
+/** In the directory database (ADR-0030 §3): one name, shared with the directory's lookup of the tenant of a refresh token. */
+export const AGENT_SESSIONS_COLLECTION = DIRECTORY_COLLECTIONS.agentSessions;
 
 /** How long a session document outlives its absolute expiry before the TTL index removes it: long enough to look at a reported incident, short enough not to grow forever. */
 export const AGENT_SESSION_RETENTION_DAYS = 7;
@@ -50,7 +52,7 @@ export const AgentSessionSchema = new Schema<AgentSessionDoc>(
 );
 
 // The sessions live in the directory database (ADR-0030 §3): a refresh or a logout brings only its token, so the tenant of the session is found by
-// the hash of the token BEFORE any tenant is known (`TenantResolver.ofSessionToken`), and the repository then reads it through the tenant chokepoint.
+// the hash of the token BEFORE any tenant is known (`TenantResolver.stampFromSessionToken`), and the repository then reads it through the tenant chokepoint.
 // So the lookups by hash are installation-wide. Unique: hashes of 256-bit secrets do not repeat, and a second session with the same current token
 // (in any tenant) would make a refresh ambiguous.
 AgentSessionSchema.index({ tokenHash: 1 }, { unique: true });

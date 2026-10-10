@@ -82,7 +82,7 @@ describe('what the products context offers the rest of the system', () => {
     const asked: string[] = [];
     const origins = { anyActiveProductAllows: (origin: string): Promise<boolean> => (asked.push(origin), Promise.resolve(origin === 'https://app.acme.example.com')) };
     /** The directory knows every product (in the test tenant); the tests of an unknown key replace it. */
-    const requestTenant = { ofProduct: (): Promise<Option<TenantId>> => Promise.resolve(Some(TEST_TENANT_ID)) };
+    const requestTenant = { stampFromProduct: (): Promise<Option<TenantId>> => Promise.resolve(Some(TEST_TENANT_ID)) };
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.example.com'] };
 
     it('answers the product and how it verifies its customers, for the key of a configured product', async () => {
@@ -137,7 +137,7 @@ describe('what the products context offers the rest of the system', () => {
         calls.push('read');
         return read(id);
       };
-      const resolver = { ofProduct: (key: string): Promise<Option<TenantId>> => (calls.push(`resolve ${key}`), Promise.resolve(Some(OTHER_TENANT_ID))) };
+      const resolver = { stampFromProduct: (key: string): Promise<Option<TenantId>> => (calls.push(`resolve ${key}`), Promise.resolve(Some(OTHER_TENANT_ID))) };
       const found = await new CustomerIdentityDirectory(products, origins, resolver).findByProductKey(product.id.toUpperCase());
       expect(found.unwrap().tenantId).toBe(OTHER_TENANT_ID);
       expect(calls).toEqual([`resolve ${product.id}`, 'read']); // the canonical id, and the directory first
@@ -147,7 +147,7 @@ describe('what the products context offers the rest of the system', () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU' }, ctx));
       expectOk(await products.save(product));
       products.findById = () => Promise.reject(new Error('the store must not be asked'));
-      const unknown = { ofProduct: (): Promise<Option<TenantId>> => Promise.resolve(None) };
+      const unknown = { stampFromProduct: (): Promise<Option<TenantId>> => Promise.resolve(None) };
       expect((await new CustomerIdentityDirectory(products, origins, unknown).findByProductKey(product.id)).isNone()).toBe(true);
     });
 

@@ -46,7 +46,7 @@ export class AgentAuthGuard implements CanActivate {
     @Inject(AGENT_TOKENS) private readonly tokens: AgentTokenVerifier | undefined,
     @Inject(AGENT_REPOSITORY) private readonly agents: AgentRepository,
     @Inject(ActorRefAssembler) private readonly assembler: ActorRefAssembler,
-    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'ofAgentToken'>,
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromAgentToken'>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -66,9 +66,10 @@ export class AgentAuthGuard implements CanActivate {
     const verified = await this.tokens.verify(token);
     if (verified.isErr()) return this.reject(verified.unwrapErr().reason);
     const { agentId, tenantId } = verified.unwrap();
-    // ADR-0030 §3, Q5: the token names the tenant it was issued in (`tid`); the directory must still hold it, and it is stamped BEFORE the agent is read,
-    // so the agent is loaded in that tenant only: an agent of another tenant is not found there. `tid` grants nothing (golden rule 9).
-    if ((await this.tenants.ofAgentToken(tenantId)).isNone()) return this.reject('UNKNOWN_TENANT');
+    // ADR-0030 §3, Q5: the token names the tenant it was issued in (`tid`). The request is stamped with it, if the directory still holds it, BEFORE the agent
+    // is read, so the agent is loaded in that tenant only: an agent of another tenant is not found there. `tid` grants nothing (golden rule 9).
+    const stamped = await this.tenants.stampFromAgentToken(tenantId);
+    if (stamped.isNone()) return this.reject('UNKNOWN_TENANT');
     const agent = await this.agents.findById(agentId);
     const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap(), tenantId) : undefined;
     if (actor === undefined || actor.isNone()) return this.reject('AGENT_UNAVAILABLE'); // unknown and inactive look alike

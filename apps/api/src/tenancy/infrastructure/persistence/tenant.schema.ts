@@ -1,7 +1,9 @@
 import { Schema } from 'mongoose';
+import { DIRECTORY_COLLECTIONS } from '../../../shared/infrastructure/directory/directory.schema.js';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 
-export const TENANTS_COLLECTION = 'tenants';
+/** In the directory database (ADR-0030 §3): one name, shared with the directory's check that a tenant exists. */
+export const TENANTS_COLLECTION = DIRECTORY_COLLECTIONS.tenants;
 
 export interface TenantLocationDoc {
   kind: 'SHARED';
