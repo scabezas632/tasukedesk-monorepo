@@ -184,6 +184,31 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   organización (solo un sí o un no, nunca un documento). Una petición de cliente se resuelve a su organización desde su
   `product-key`: el directorio de identidad del cliente estampa el tenant de la petición antes de leer el producto, porque
   el middleware de CORS lo consulta antes que cualquier guard.
+- **Compuertas de aislamiento en CI.** Cuatro pruebas impiden que el aislamiento se rompa sin que nadie lo note:
+  - *Auditoría de índices* (`test/tenant-index-audit.e2e-spec.ts`): arranca la aplicación, lee los índices reales de cada
+    colección y falla si alguno no empieza por `tenantId` y no está en la lista de excepciones. Cada excepción nombra su
+    colección, su clave y su motivo (los `_id`, los TTL, `counters`, el directorio `tenants`, el emisor del cliente, los
+    orígenes del preflight, el outbox, el inbox, los tokens usados y la auditoría, que aún no tiene lectura por HTTP). Una
+    excepción cuyo índice ya no existe también falla: la lista nunca sobrevive a sus motivos.
+  - *Prueba de arquitectura* (`tenant-chokepoint.architecture.spec.ts`): recorre el código de `apps/api/src` y falla si un
+    repositorio, lector o módulo guarda un modelo de Mongoose, una conexión o una colección del driver, abre una colección
+    (`.collection`, `.models`, `useDb`) o entrega un modelo a algo que no sea `TenantScopedCollection`. Las excepciones son
+    archivos con motivo: el propio punto de paso, el despachador y el escritor del outbox, el inbox, la conexión, el
+    directorio de tenants, los tokens usados y la auditoría.
+  - *Rutas entre organizaciones* (`test/cross-tenant-routes.e2e-spec.ts`): dos organizaciones en la misma base, cada una
+    servida por su propia aplicación cuyo `RequestTenant` estampa la suya (sin agregar un modo multiorganización en
+    producción). Una tabla con una fila por cada operación de `/v1`, tomada del documento OpenAPI de la aplicación (una ruta
+    nueva sin fila hace fallar la prueba), intenta cada ruta desde A con los ids de B. El atacante es el administrador de A
+    con el producto y el equipo de B falsificados en su membresía guardada. Cada intento debe recibir la respuesta
+    documentada (404, o 422 cuando el id de B va en el cuerpo de un recurso de A), no mostrar ningún id ni nombre de B y
+    dejar intactos todos los documentos de B. Las credenciales de B (token de agente, clave de API, token de cliente)
+    reciben 401 en A, y un cliente de B desde un origen que B permite recibe 403 en A antes de que corra nada
+    (`test/customer-cors-tenant.e2e-spec.ts`): el producto que lee el middleware de CORS y reutiliza el guard es siempre de
+    la organización de la petición.
+  - *Membresías falsificadas* (`test/forged-membership.e2e-spec.ts`): un actor de A con el rol y los equipos de B
+    falsificados en su `ActorRef` recibe «no existe» en cada caso de uso sobre recursos de B. Las políticas comparan solo
+    productos y equipos (los agregados aún no guardan su tenant): el tenant lo garantiza el almacén, porque el guard estampa
+    el tenant del actor en la petición.
 
 ## Mensajería (RabbitMQ)
 
