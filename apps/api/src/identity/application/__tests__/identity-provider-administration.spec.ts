@@ -62,7 +62,7 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const [policy, uow] = [new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork()];
     const list = new ListIdentityProviders(providers, policy);
-    const create = new CreateIdentityProvider(providers, policy, uow, contexts);
+    const create = new CreateIdentityProvider(providers, agents, policy, uow, contexts);
     const update = new UpdateIdentityProvider(providers, policy, uow, contexts);
     const setEnabled = new SetIdentityProviderEnabled(providers, agents, sessions, policy, uow, contexts);
     const remove = new DeleteIdentityProvider(providers, agents, sessions, policy, uow, contexts);

@@ -57,11 +57,17 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
     useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy) => new ListIdentityProviders(providers, policy),
     inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy],
   },
-  ...[CreateIdentityProvider, UpdateIdentityProvider].map((useCase) => ({
-    provide: useCase,
-    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(providers, policy, uow, contexts),
+  {
+    provide: CreateIdentityProvider,
+    useFactory: (providers: AgentIdentityProviderRepository, agents: AgentRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+      new CreateIdentityProvider(providers, agents, policy, uow, contexts),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: UpdateIdentityProvider,
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new UpdateIdentityProvider(providers, policy, uow, contexts),
     inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
-  })),
+  },
   ...[SetIdentityProviderEnabled, DeleteIdentityProvider].map((useCase) => ({
     provide: useCase,
     useFactory: (providers: AgentIdentityProviderRepository, agents: AgentRepository, sessions: AgentSessionRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
