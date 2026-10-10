@@ -1,0 +1,125 @@
+import { Schema } from 'mongoose';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
+import { TenantIsolationError, TenantScopedCollection } from '../tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../uuid-binary.js';
+import type { Binary } from '../uuid-binary.js';
+
+interface ThingDoc {
+  _id: Binary;
+  name: string;
+  count: number;
+  tenantId: Binary;
+}
+
+const ThingSchema = new Schema<ThingDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    name: { type: String, required: true },
+    count: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+  },
+  { collection: 'things', versionKey: false, timestamps: false },
+);
+
+const A1 = '00000000-0000-7000-8000-0000000000a1';
+const A2 = '00000000-0000-7000-8000-0000000000a2';
+const B1 = '00000000-0000-7000-8000-0000000000b1';
+
+describe('TenantScopedCollection', () => {
+  let db: TestDatabase;
+  let model: Model<ThingDoc>;
+  const tenants = new TenantContext();
+  let things: TenantScopedCollection<ThingDoc>;
+  const inA = <T>(work: () => Promise<T>): Promise<T> => tenants.run(TEST_TENANT_ID, work);
+  const inB = <T>(work: () => Promise<T>): Promise<T> => tenants.run(OTHER_TENANT_ID, work);
+  const ids = (docs: ReadonlyArray<{ _id: Binary }>): string[] => docs.map((doc) => fromBinary(doc._id)).sort();
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    model = db.connection.model<ThingDoc>('Thing', ThingSchema);
+    await model.init();
+    things = new TenantScopedCollection(model, tenants);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  beforeEach(async () => {
+    await model.deleteMany({});
+    await inA(() => things.create([{ _id: toBinary(A1), name: 'one', count: 1 }, { _id: toBinary(A2), name: 'two', count: 2 }]));
+    await inB(() => things.create([{ _id: toBinary(B1), name: 'one', count: 1 }]));
+  });
+
+  it('stamps the tenant of the context on every inserted document', async () => {
+    const stored = await model.find().lean<ThingDoc[]>();
+    expect(stored.map((doc) => [fromBinary(doc._id), fromBinary(doc.tenantId)]).sort()).toEqual([
+      [A1, TEST_TENANT_ID],
+      [A2, TEST_TENANT_ID],
+      [B1, OTHER_TENANT_ID],
+    ]);
+  });
+
+  it('reads only the documents of the tenant of the context, through the model and through the driver', async () => {
+    expect(ids(await inA(() => things.find({ name: 'one' })))).toEqual([A1]);
+    expect(ids(await inB(() => things.find({})))).toEqual([B1]);
+    expect(await inB(() => things.findOne({ _id: toBinary(A1) }))).toBeNull();
+    expect(await inA(() => things.countDocuments({}))).toBe(2);
+    expect(ids(await inA(() => things.driver.find({}, { sort: { _id: -1 }, limit: 10 })))).toEqual([A1, A2]);
+    expect(await inB(() => things.driver.findOne({ _id: toBinary(A2) }))).toBeNull();
+    expect(ids(await inB(() => things.driver.find({ count: { $gte: 0 } })))).toEqual([B1]);
+  });
+
+  it('keeps proving the owner of a document read with a projection', async () => {
+    const found = await inA(() => things.findOne({ _id: toBinary(A1) }, { projection: { name: 1 } }));
+    expect(found?.name).toBe('one');
+    expect(found?.count).toBeUndefined();
+    const page = await inA(() => things.driver.find({}, { projection: { count: 1 } }));
+    expect(page.map((doc) => doc.count).sort()).toEqual([1, 2]);
+  });
+
+  it('never updates a document of another tenant, and an upsert lands in the tenant of the context', async () => {
+    expect((await inB(() => things.updateOne({ _id: toBinary(A1) }, { $set: { count: 9 } }))).matchedCount).toBe(0);
+    expect((await model.findById(toBinary(A1)).lean<ThingDoc>())?.count).toBe(1);
+    // An upsert in B of an id that A holds matches nothing in B and its insert collides on `_id`: it never takes A's document over.
+    await expect(inB(() => things.updateOne({ _id: toBinary(A2) }, { $set: { name: 'b', count: 0 } }, { upsert: true }))).rejects.toMatchObject({ code: 11000 });
+    expect((await model.findById(toBinary(A2)).lean<ThingDoc>())?.name).toBe('two');
+    const upserted = '00000000-0000-7000-8000-0000000000b9';
+    await inB(() => things.updateOne({ _id: toBinary(upserted) }, { $set: { name: 'new', count: 0 } }, { upsert: true }));
+    expect(fromBinary((await model.findById(toBinary(upserted)).lean<ThingDoc>())?.tenantId as Binary)).toBe(OTHER_TENANT_ID);
+    expect((await inA(() => things.updateOne({ _id: toBinary(A1) }, { $inc: { count: 1 } }))).matchedCount).toBe(1);
+  });
+
+  it('fails closed: without a tenant in context every operation throws before reaching the store', async () => {
+    const attempts: Array<() => Promise<unknown>> = [
+      () => things.findOne({}),
+      () => things.find({}),
+      () => things.countDocuments({}),
+      () => things.updateOne({ _id: toBinary(A1) }, { $set: { count: 5 } }),
+      () => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000c1'), name: 'x', count: 0 }]),
+      () => things.driver.find({}),
+      () => things.driver.findOne({}),
+    ];
+    for (const attempt of attempts) await expect(attempt()).rejects.toThrow(TenantContextError);
+    expect(await model.countDocuments()).toBe(3);
+    expect((await model.findById(toBinary(A1)).lean<ThingDoc>())?.count).toBe(1);
+  });
+
+  it('refuses a filter, an update, a projection or a document that names the tenant itself: only the context decides it', async () => {
+    const tenant = toBinary(OTHER_TENANT_ID);
+    await expect(inA(() => things.find({ tenantId: tenant }))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.driver.find({ $or: [{ tenantId: tenant }] }))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.updateOne({ _id: toBinary(A1) }, { $set: { tenantId: tenant } }))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.findOne({}, { projection: { tenantId: 0 } }))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000c2'), name: 'x', count: 0, tenantId: tenant } as never]))).rejects.toThrow(TenantIsolationError);
+    expect(await model.countDocuments({ tenantId: tenant })).toBe(1);
+  });
+
+  it('answers a question across tenants only when asked by name (the preflight of a browser, before any tenant is known)', async () => {
+    expect(await things.existsInAnyTenant({ name: 'two' })).toBe(true);
+    expect(await things.existsInAnyTenant({ name: 'three' })).toBe(false);
+  });
+});

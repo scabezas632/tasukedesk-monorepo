@@ -1,0 +1,158 @@
+import type { Model } from 'mongoose';
+import type { TenantId } from '../../kernel/tenant-id.js';
+import type { TenantContext } from '../tenancy/tenant-context.js';
+import { fromBinary, toBinary } from './uuid-binary.js';
+import type { Binary } from './uuid-binary.js';
+
+/** The field every document of a tenant-scoped collection carries (ADR-0030), a BSON UUID like every other id. */
+export const TENANT_FIELD = 'tenantId';
+
+/**
+ * A bug, never input: a caller named the tenant in a filter, an update, a projection or a document (only the context decides it), or the store
+ * answered with a document of another tenant. Fails closed, like a missing tenant (`TenantContextError`).
+ */
+export class TenantIsolationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TenantIsolationError';
+  }
+}
+
+type Clause = Record<string, unknown>;
+
+export interface ScopedFindOptions {
+  readonly projection?: Clause;
+  readonly sort?: Record<string, 1 | -1>;
+  readonly limit?: number;
+}
+
+export interface ScopedUpdateResult {
+  readonly matchedCount: number;
+}
+
+/** A document as its repository writes it: everything but the tenant, which the collection stamps. */
+export type UnscopedDoc<TDoc> = Omit<TDoc, typeof TENANT_FIELD>;
+
+/** Does `value` (a filter, an update or a document, at any depth of `$and`/`$or`/`$set`...) name the tenant field? */
+function namesTenant(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(namesTenant);
+  if (typeof value !== 'object' || value === null || value.constructor !== Object) return false; // a Binary, a Date: data, not a clause
+  return Object.entries(value).some(([key, inner]) => key === TENANT_FIELD || key.startsWith(`${TENANT_FIELD}.`) || (key.startsWith('$') && namesTenant(inner)));
+}
+
+function refuseTenant(what: string, value: unknown): void {
+  if (namesTenant(value)) throw new TenantIsolationError(`A ${what} of a tenant-scoped collection must not name the tenant: the context decides it`);
+}
+
+/** An inclusion projection (anything but `0`/`false` besides `_id`) also reads the tenant, so every document returned is checked; an exclusion one may not drop it. */
+function withTenant(projection: Clause | undefined): Clause | undefined {
+  if (projection === undefined) return undefined;
+  refuseTenant('projection', projection);
+  const inclusion = Object.entries(projection).some(([key, value]) => key !== '_id' && value !== 0 && value !== false);
+  return inclusion ? { ...projection, [TENANT_FIELD]: 1 } : projection;
+}
+
+/**
+ * The single chokepoint between a repository or a reader and a collection whose documents belong to a tenant (ADR-0030). It wraps both the Mongoose
+ * model (queries that join the ambient transaction) and the driver collection (`driver`: the keyset pages that compare BSON UUIDs with `$lt`).
+ *
+ * - Every filter, update guard and upsert gets the tenant of the ambient `TenantContext`; every insert is stamped with it.
+ * - Every document read back is checked against it (a projection is widened to read the tenant).
+ * - Without a tenant in context every operation throws before reaching the store: it fails closed, it never falls back to a default.
+ * - A caller cannot name the tenant itself, in a filter, an update, a projection or a document.
+ *
+ * Use-case and port signatures do not change: the tenant is the context's, never an argument.
+ */
+export class TenantScopedCollection<TDoc extends object> {
+  /** The driver collection with the same scoping: `find` and `findOne` only. */
+  readonly driver: {
+    find(filter: Clause, options?: ScopedFindOptions): Promise<TDoc[]>;
+    findOne(filter: Clause, options?: Pick<ScopedFindOptions, 'projection'>): Promise<TDoc | null>;
+  };
+
+  constructor(
+    private readonly model: Model<TDoc>,
+    private readonly tenants: TenantContext,
+  ) {
+    this.driver = {
+      find: async (filter, options = {}) => {
+        const tenantId = this.tenantId();
+        const projection = withTenant(options.projection);
+        const docs = await this.model.collection
+          .find(this.scoped(filter, tenantId) as never, { ...(projection === undefined ? {} : { projection }), ...(options.sort === undefined ? {} : { sort: options.sort }), ...(options.limit === undefined ? {} : { limit: options.limit }) })
+          .toArray();
+        return this.owned(docs as unknown as TDoc[], tenantId);
+      },
+      findOne: async (filter, options = {}) => {
+        const tenantId = this.tenantId();
+        const projection = withTenant(options.projection);
+        const doc = await this.model.collection.findOne(this.scoped(filter, tenantId) as never, projection === undefined ? {} : { projection });
+        return doc === null ? null : (this.owned([doc as unknown as TDoc], tenantId)[0] ?? null);
+      },
+    };
+  }
+
+  /** The tenant of the work in progress, for a key that must embed it (a per-tenant sentinel). Throws without one. */
+  tenantId(): TenantId {
+    return this.tenants.current();
+  }
+
+  async findOne(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'> = {}): Promise<TDoc | null> {
+    const tenantId = this.tenantId();
+    let query = this.model.findOne(this.scoped(filter, tenantId) as never, withTenant(options.projection) as never);
+    if (options.sort !== undefined) query = query.sort(options.sort);
+    const doc = await query.lean<TDoc>().exec();
+    return doc === null ? null : (this.owned([doc], tenantId)[0] ?? null);
+  }
+
+  async find(filter: Clause, options: ScopedFindOptions = {}): Promise<TDoc[]> {
+    const tenantId = this.tenantId();
+    let query = this.model.find(this.scoped(filter, tenantId) as never, withTenant(options.projection) as never);
+    if (options.sort !== undefined) query = query.sort(options.sort);
+    if (options.limit !== undefined) query = query.limit(options.limit);
+    return this.owned(await query.lean<TDoc[]>().exec(), tenantId);
+  }
+
+  async countDocuments(filter: Clause): Promise<number> {
+    const tenantId = this.tenantId();
+    return this.model.countDocuments(this.scoped(filter, tenantId) as never).exec();
+  }
+
+  /** A conditional update or an upsert. The tenant is part of the filter, so an upsert inserts it too and never matches another tenant's document. */
+  async updateOne(filter: Clause, update: Clause, options: { readonly upsert?: boolean } = {}): Promise<ScopedUpdateResult> {
+    const tenantId = this.tenantId();
+    refuseTenant('update', update);
+    const result = await this.model.updateOne(this.scoped(filter, tenantId) as never, update, options.upsert === true ? { upsert: true } : {}).exec();
+    return { matchedCount: result.matchedCount };
+  }
+
+  /** Inserts documents of the tenant of the context, joining the ambient transaction. */
+  async create(docs: ReadonlyArray<UnscopedDoc<TDoc>>): Promise<void> {
+    const tenantId = this.tenantId();
+    refuseTenant('document', docs);
+    await this.model.create(docs.map((doc) => ({ ...doc, [TENANT_FIELD]: toBinary(tenantId) })) as never);
+  }
+
+  /**
+   * The ONE question across tenants, asked by name: does any document match? Only for what is asked before any tenant is known (the preflight of a
+   * browser, ADR-0044); the global directory answers it once it exists. It returns a yes or a no, never a document.
+   */
+  async existsInAnyTenant(filter: Clause): Promise<boolean> {
+    refuseTenant('filter', filter);
+    return (await this.model.exists(filter as never).exec()) !== null;
+  }
+
+  private scoped(filter: Clause, tenantId: TenantId): Clause {
+    refuseTenant('filter', filter);
+    return { ...filter, [TENANT_FIELD]: toBinary(tenantId) };
+  }
+
+  /** The store answered with the tenant in the filter; this proves it again, so a mistake in the scoping can never hand over another tenant's document. */
+  private owned<T>(docs: T[], tenantId: TenantId): T[] {
+    for (const doc of docs) {
+      const owner = (doc as Record<string, unknown>)[TENANT_FIELD] as Binary | null | undefined;
+      if (owner == null || fromBinary(owner) !== tenantId) throw new TenantIsolationError('The store returned a document of another tenant');
+    }
+    return docs;
+  }
+}

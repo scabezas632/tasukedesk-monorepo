@@ -9,6 +9,8 @@ import type { Result } from '../../kernel/result.js';
 import { isDuplicateKeyOn } from './mongo-errors.js';
 import type { OutboxMapper } from './outbox.mapper.js';
 import type { OutboxDoc } from './outbox.schema.js';
+import { TenantScopedCollection } from './tenant-scoped-collection.js';
+import type { UnscopedDoc } from './tenant-scoped-collection.js';
 import type { Binary } from './uuid-binary.js';
 
 /** Every aggregate document carries the version used for optimistic concurrency (not Mongoose's `__v`). */
@@ -24,10 +26,37 @@ export interface AggregateSave<TDoc extends VersionedDoc> {
   readonly id: string;
   /** Version the aggregate was loaded with; 0 means it is new. */
   readonly expectedVersion: number;
-  /** Mapper output without the version: this writer owns it. */
-  readonly document: Omit<TDoc, 'version'>;
+  /** Mapper output without the version (this writer owns it) and without the tenant (a tenant-scoped collection stamps it). */
+  readonly document: Omit<UnscopedDoc<TDoc>, 'version'>;
   /** The events to persist with the aggregate (`saveAggregate` takes them from the aggregate). */
   readonly events: readonly DomainEvent[];
+}
+
+/**
+ * Where an aggregate is written: a tenant-scoped collection (ADR-0030), which adds the tenant to the insert and to the version guard, or a plain
+ * model for the collections that are not tenant-scoped yet.
+ */
+export type AggregateStore<TDoc extends VersionedDoc> = TenantScopedCollection<TDoc> | Model<TDoc>;
+
+interface AggregateWrites {
+  insert(document: object): Promise<void>;
+  /** The number of documents the conditional update matched. */
+  update(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<number>;
+}
+
+function writesOf<TDoc extends VersionedDoc>(store: AggregateStore<TDoc>): AggregateWrites {
+  if (store instanceof TenantScopedCollection) {
+    return {
+      insert: (document) => store.create([document as UnscopedDoc<TDoc>]),
+      update: async (filter, update) => (await store.updateOne(filter, update)).matchedCount,
+    };
+  }
+  return {
+    insert: async (document) => {
+      await store.create([document] as never);
+    },
+    update: async (filter, update) => (await store.updateOne(filter as never, update)).matchedCount,
+  };
 }
 
 /**
@@ -74,37 +103,35 @@ export class AggregateWriter implements EventRecorder {
    * or a thrown fault they stay recorded, so retrying the same instance loses nothing.
    */
   async saveAggregate<TDoc extends VersionedDoc>(
-    model: Model<TDoc>,
+    store: AggregateStore<TDoc>,
     aggregate: AggregateRoot<string>,
     spec: Omit<AggregateSave<TDoc>, 'id' | 'expectedVersion' | 'events'>,
   ): Promise<Result<void, ConcurrencyError>> {
     const events = aggregate.peekEvents();
-    const result = await this.save(model, { ...spec, id: aggregate.id, expectedVersion: aggregate.version, events });
+    const result = await this.save(store, { ...spec, id: aggregate.id, expectedVersion: aggregate.version, events });
     if (result.isOk()) this.tx.afterCommit(() => aggregate.acknowledgeEvents(events));
     return result;
   }
 
-  async save<TDoc extends VersionedDoc>(model: Model<TDoc>, spec: AggregateSave<TDoc>): Promise<Result<void, ConcurrencyError>> {
+  async save<TDoc extends VersionedDoc>(store: AggregateStore<TDoc>, spec: AggregateSave<TDoc>): Promise<Result<void, ConcurrencyError>> {
     const aggregateVersion = spec.expectedVersion + 1;
     // Validates every payload against its contract first: a bad event throws before a transaction exists.
     const outboxDocs = spec.events.map((event) => this.mapper.toDocument(event, { aggregateVersion }));
     const stale = (): Result<void, ConcurrencyError> => Err(new ConcurrencyError(spec.aggregateType, spec.id));
+    const writes = writesOf(store);
 
     return this.tx.run(async (): Promise<Result<void, ConcurrencyError>> => {
       if (spec.expectedVersion === 0) {
         try {
-          await model.create([{ ...spec.document, version: aggregateVersion }] as never);
+          await writes.insert({ ...spec.document, version: aggregateVersion });
         } catch (error) {
           if (isDuplicateKeyOn(error, '_id')) return stale(); // somebody created it first
           throw error;
         }
       } else {
         const { _id, ...fields } = spec.document; // the id is the filter, never part of the $set
-        const updated = await model.updateOne(
-          { _id, version: spec.expectedVersion },
-          { $set: { ...fields, version: aggregateVersion } },
-        );
-        if (updated.matchedCount === 0) return stale(); // nothing written yet
+        const matched = await writes.update({ _id, version: spec.expectedVersion }, { $set: { ...fields, version: aggregateVersion } });
+        if (matched === 0) return stale(); // nothing written yet (another tenant's document never matches)
       }
       if (outboxDocs.length > 0) await this.outbox.insertMany(outboxDocs, { ordered: true });
       return Ok(undefined);

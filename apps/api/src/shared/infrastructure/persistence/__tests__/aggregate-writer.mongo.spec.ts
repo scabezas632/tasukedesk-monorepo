@@ -22,10 +22,17 @@ import { OutboxSchema } from '../outbox.schema.js';
 import type { OutboxDoc } from '../outbox.schema.js';
 import { fromBinary, toBinary } from '../uuid-binary.js';
 import type { Binary } from '../uuid-binary.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { TenantId } from '../../../kernel/tenant-id.js';
+import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
+import { TenantScopedCollection } from '../tenant-scoped-collection.js';
 
 interface ThingDoc extends VersionedDoc {
   name: string;
+}
+
+interface TenantThingDoc extends ThingDoc {
+  tenantId: Binary;
 }
 
 /** An aggregate with a second unique index (like a ticket number): a violation of it is not a stale write. */
@@ -267,6 +274,43 @@ describe('AggregateWriter', () => {
       expect(slot.peekEvents()).toHaveLength(1);
       expectOk(await writer.saveAggregate(things, slot, failing)); // the retry still carries the event
       expect(await outbox.countDocuments()).toBe(1);
+    });
+  });
+
+  describe('over a tenant-scoped collection (ADR-0030)', () => {
+    const tenants = new TenantContext();
+    let tenantThings: Model<TenantThingDoc>;
+    let scoped: TenantScopedCollection<TenantThingDoc>;
+    const stored = () => tenantThings.findById(toBinary(thingId)).lean<TenantThingDoc>();
+    beforeAll(async () => {
+      tenantThings = db.connection.model<TenantThingDoc>(
+        'TenantThing',
+        new Schema<TenantThingDoc>({ _id: Schema.Types.UUID, version: Number, name: String, tenantId: Schema.Types.UUID }, { collection: 'tenant_things', versionKey: false }),
+      );
+      await tenantThings.init();
+      scoped = new TenantScopedCollection(tenantThings, tenants);
+    });
+    beforeEach(async () => {
+      await tenantThings.deleteMany({});
+    });
+    const saveIn = (tenantId: TenantId, expectedVersion: number, name: string) =>
+      tenants.run(tenantId, () => writer.save(scoped, { aggregateType: 'Thing', id: thingId, expectedVersion, document: { _id: toBinary(thingId), name }, events: [created(name)] }));
+
+    it('stamps the tenant of the context on a new aggregate and updates it only inside that tenant', async () => {
+      expectOk(await saveIn(TEST_TENANT_ID, 0, 'one'));
+      expect(fromBinary((await stored())?.tenantId as Binary)).toBe(TEST_TENANT_ID);
+      expectErr(await saveIn(OTHER_TENANT_ID, 1, 'stolen'), ConcurrencyError); // another tenant matches nothing: a stale write, and no event
+      expectErr(await saveIn(OTHER_TENANT_ID, 0, 'stolen'), ConcurrencyError); // nor can it create the same id again
+      expect(await stored()).toMatchObject({ name: 'one', version: 1 });
+      expect(await outbox.countDocuments()).toBe(1);
+      expectOk(await saveIn(TEST_TENANT_ID, 1, 'two'));
+      expect(await stored()).toMatchObject({ name: 'two', version: 2 });
+    });
+
+    it('fails closed: without a tenant in context nothing is written', async () => {
+      await expect(writer.save(scoped, { aggregateType: 'Thing', id: thingId, expectedVersion: 0, document: { _id: toBinary(thingId), name: 'one' }, events: [created()] })).rejects.toThrow(TenantContextError);
+      expect(await tenantThings.countDocuments()).toBe(0);
+      expect(await outbox.countDocuments()).toBe(0);
     });
   });
 });
