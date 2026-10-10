@@ -60,12 +60,19 @@ const RAW_PROPERTIES = new Set(['collection', 'models', 'useDb']);
 
 const allowedClasses = new Set(['TenantScopedCollection', ...RAW_ACCESS_EXCEPTIONS.flatMap((entry) => entry.classes)]);
 
-/** Is `type` (or one member of a union such as `Model | undefined`) a Mongoose model, a connection, or a driver collection or database? */
-function isRawType(type: ts.Type): boolean {
-  if (type.isUnion()) return type.types.some(isRawType);
-  const symbol = type.aliasSymbol ?? type.getSymbol();
+/** Is `symbol` one of the raw handle types, declared in mongoose or the driver (not a project type that happens to share the name)? */
+function isRawSymbol(symbol: ts.Symbol | undefined): boolean {
   if (symbol === undefined || !RAW_TYPE_NAMES.has(symbol.getName())) return false;
   return (symbol.declarations ?? []).some((declaration) => /[\\/]node_modules[\\/](mongoose|mongodb)[\\/]/.test(declaration.getSourceFile().fileName));
+}
+
+/**
+ * Is `type` (or one member of a union such as `Model | undefined`) a Mongoose model, a connection, or a driver collection or database? Both the alias and the
+ * symbol of the type count: a project-level alias (`type ThingModel = Model<ThingDoc>`) carries its own alias symbol, while the type it names is still raw.
+ */
+function isRawType(type: ts.Type): boolean {
+  if (type.isUnion()) return type.types.some(isRawType);
+  return isRawSymbol(type.aliasSymbol) || isRawSymbol(type.getSymbol());
 }
 
 /** Where a raw value may go: wrapped in the chokepoint (or handed to an exception), possibly through `model.db` and a `*Model(...)` registration helper. */
@@ -247,6 +254,10 @@ const CAUGHT: ReadonlyArray<[string, string]> = [
     'a registered model kept in a LOCAL and then queried',
     `export const p = { useFactory: (connection: Connection) => { const things = connection.model<ThingDoc>('Thing', ThingSchema); return { all: () => things.find({}) }; }, inject: [MONGO] };`,
   ],
+  // A project-level alias names the raw handle with a name of its own, declared outside mongoose.
+  ['a repository that keeps the model through a project-level type ALIAS', `type ThingModel = Model<ThingDoc>; export class ThingStore { constructor(private readonly things: ThingModel) {} }`],
+  ['a reader that keeps the connection through a project-level type ALIAS', `type Handle = Connection; export class ThingStore { private readonly handle!: Handle; }`],
+  ['a reader that keeps the model through a generic project-level type ALIAS', `type Raw<T> = Model<T>; export class ThingStore { constructor(private readonly things: Raw<ThingDoc>) {} }`],
 ];
 
 const ACCEPTED = `export const providers = [

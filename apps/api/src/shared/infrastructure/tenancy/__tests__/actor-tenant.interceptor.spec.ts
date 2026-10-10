@@ -15,6 +15,9 @@ const agentOf = (tenantId: TenantId): ActorRef => ({ type: 'AGENT', tenantId, ag
 const serviceOf = (tenantId: TenantId): ActorRef => ({ type: 'SERVICE', tenantId, apiKeyId: '00000000-0000-7000-8000-0000000000b1', productId: '00000000-0000-7000-8000-0000000000c1', scopes: [] }) as unknown as ActorRef;
 const contactOf = (tenantId: TenantId): ActorRef =>
   ({ type: 'CONTACT', tenantId, contactId: '00000000-0000-7000-8000-0000000000d1', productId: '00000000-0000-7000-8000-0000000000c1', companyScope: false }) as unknown as ActorRef;
+const systemOf = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'scheduler' });
+/** No guard authenticates a SYSTEM actor today; a future one (the scheduler over HTTP, say) would leave it under a key with the prefix, like this. */
+const SYSTEM_ACTOR_KEY = `${REQUEST_ACTOR_KEY_PREFIX}System`;
 
 const httpContext = (request: Record<string, unknown>): ExecutionContext =>
   ({ getType: () => 'http', switchToHttp: () => ({ getRequest: () => request }) }) as unknown as ExecutionContext;
@@ -33,6 +36,7 @@ describe('ActorTenantInterceptor', () => {
     ['an agent', AGENT_ACTOR_KEY, agentOf],
     ['a service', SERVICE_ACTOR_KEY, serviceOf],
     ['a contact', CONTACT_ACTOR_KEY, contactOf],
+    ['a system actor', SYSTEM_ACTOR_KEY, systemOf],
   ])('lets %s of the stamped tenant through', async (_, key, actorOf) => {
     expect(await tenants.run(TEST_TENANT_ID, () => intercept({ [key]: actorOf(TEST_TENANT_ID) }))).toBe('handled');
   });
@@ -41,6 +45,7 @@ describe('ActorTenantInterceptor', () => {
     ['an agent', AGENT_ACTOR_KEY, agentOf],
     ['a service', SERVICE_ACTOR_KEY, serviceOf],
     ['a contact', CONTACT_ACTOR_KEY, contactOf],
+    ['a system actor', SYSTEM_ACTOR_KEY, systemOf],
   ])('refuses %s of another tenant than the stamped one, before the handler runs', (_, key, actorOf) => {
     let ran = false;
     const spy: CallHandler = { handle: () => ((ran = true), of('handled')) };
