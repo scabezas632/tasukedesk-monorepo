@@ -127,6 +127,23 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       await world.repository.save(inactive);
       expect(await world.repository.countActiveTenantAdmins()).toBe(1); // already inactive: no change
     });
+
+    it('answers the providers through which an ACTIVE tenant admin can sign in, once each (ADR-0046 §11)', async () => {
+      expect(await world.repository.signInProvidersOfActiveTenantAdmins()).toEqual([]);
+      const root = anAgent('Root', true);
+      expectOk(root.linkIdentity({ provider: 'acme-sso', subject: 'root' }, ctx));
+      expectOk(root.linkIdentity({ provider: 'google', subject: 'root' }, ctx));
+      const boss = anAgent('Boss', true);
+      expectOk(boss.linkIdentity({ provider: 'acme-sso', subject: 'boss' }, ctx));
+      const gone = anAgent('Gone', true);
+      expectOk(gone.linkIdentity({ provider: 'legacy', subject: 'gone' }, ctx));
+      expectOk(gone.deactivate(ctx));
+      const ada = anAgent('Ada');
+      expectOk(ada.linkIdentity({ provider: 'ada-only', subject: 'ada' }, ctx));
+      for (const agent of [root, boss, gone, ada]) expectOk(await world.repository.save(agent));
+      expect((await world.repository.signInProvidersOfActiveTenantAdmins()).sort()).toEqual(['acme-sso', 'google']);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.signInProvidersOfActiveTenantAdmins())).toEqual([]);
+    });
   });
 
   describe('AgentRepository isolation between tenants (ADR-0030)', () => {

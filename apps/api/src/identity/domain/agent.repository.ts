@@ -18,6 +18,11 @@ export interface AgentRepository {
    */
   lockTenantAdminSet(): Promise<void>;
   /**
+   * The providers (slugs) through which at least one ACTIVE tenant admin of the tenant can sign in: those of their linked identities, once each. Read inside the unit of
+   * work that disables or deletes a provider, after `lockTenantAdminSet`, so no organization is left without an admin able to sign in (ADR-0046 §11).
+   */
+  signInProvidersOfActiveTenantAdmins(): Promise<string[]>;
+  /**
    * Aggregate + outbox rows, one transaction. An identity (provider + subject) belongs to one agent only:
    * the repository enforces it with a unique index and answers `Err(IdentityAlreadyLinkedError)`.
    */

@@ -20,6 +20,8 @@ export const SessionRevocationReason = {
   AGENT_DEACTIVATED: 'AGENT_DEACTIVATED',
   REUSE_DETECTED: 'REUSE_DETECTED',
   AGENT_UNAVAILABLE: 'AGENT_UNAVAILABLE',
+  /** The provider it was opened through was disabled or deleted, or is not usable any more when it is refreshed (ADR-0046 §12). */
+  PROVIDER_DISABLED: 'PROVIDER_DISABLED',
 } as const;
 export type SessionRevocationReason = (typeof SessionRevocationReason)[keyof typeof SessionRevocationReason];
 

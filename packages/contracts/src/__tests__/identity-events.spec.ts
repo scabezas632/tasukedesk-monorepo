@@ -116,4 +116,9 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
   ] as const)('refuses %s', (_, type, payload) => {
     expect(identityEventSchemas[type].safeParse(payload).success).toBe(false);
   });
+
+  it('records why a session ended when its provider was disabled (ADR-0046 §12)', () => {
+    const payload = { sessionId: SESSION, agentId: AGENT, reason: 'PROVIDER_DISABLED' };
+    expect(identityEventSchemas['identity.agent-session-revoked'].parse(payload)).toEqual(payload);
+  });
 });

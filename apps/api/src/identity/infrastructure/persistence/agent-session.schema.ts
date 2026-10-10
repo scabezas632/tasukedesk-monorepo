@@ -60,5 +60,7 @@ AgentSessionSchema.index({ tokenHash: 1 }, { unique: true });
 AgentSessionSchema.index({ retiredHashes: 1 });
 // The open sessions of an agent, read when it is deactivated.
 AgentSessionSchema.index({ tenantId: 1, agentId: 1, revokedAt: 1 });
+// The open sessions opened through a provider, read when the provider is disabled or deleted (ADR-0046 §12).
+AgentSessionSchema.index({ tenantId: 1, provider: 1, revokedAt: 1 });
 // Retention: expired sessions are removed some days after their absolute expiry. A TTL index has a single field; it only deletes by time.
 AgentSessionSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });

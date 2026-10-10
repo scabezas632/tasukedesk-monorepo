@@ -43,6 +43,11 @@ export class MongoAgentSessionRepository implements AgentSessionRepository {
     return docs.map(toAggregate);
   }
 
+  async findActiveByProvider(provider: string): Promise<AgentSession[]> {
+    const docs = await this.sessions.find({ provider, revokedAt: null }); // joins the ambient transaction
+    return docs.map(toAggregate);
+  }
+
   save(session: AgentSession): Promise<Result<void, ConcurrencyError>> {
     const s = session.toSnapshot();
     const document: Omit<AgentSessionDoc, 'version' | 'tenantId'> = {

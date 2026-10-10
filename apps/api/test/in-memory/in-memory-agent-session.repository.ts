@@ -21,6 +21,10 @@ export class InMemoryAgentSessionRepository implements AgentSessionRepository {
     return Promise.resolve([...this.rows.values()].filter((r) => r.agentId === agentId && r.revokedAt === null).map((r) => AgentSession.fromSnapshot(r)));
   }
 
+  findActiveByProvider(provider: string): Promise<AgentSession[]> {
+    return Promise.resolve([...this.rows.values()].filter((r) => r.provider === provider && r.revokedAt === null).map((r) => AgentSession.fromSnapshot(r)));
+  }
+
   save(session: AgentSession): Promise<Result<void, ConcurrencyError>> {
     const snapshot = session.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('AgentSession', snapshot.id)));

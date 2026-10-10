@@ -32,9 +32,9 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
     await world.reset();
     ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   });
-  const aSession = (agentId = AGENT): AgentSession => {
+  const aSession = (agentId = AGENT, provider = 'google'): AgentSession => {
     counter += 1;
-    return expectOk(AgentSession.open({ agentId, provider: 'google', subject: `sub-${counter}`, tokenHash: hash(counter * 1000) }, POLICY, ctx));
+    return expectOk(AgentSession.open({ agentId, provider, subject: `sub-${counter}`, tokenHash: hash(counter * 1000) }, POLICY, ctx));
   };
   const stored = async (session: AgentSession): Promise<AgentSession> => (await world.repository.findByTokenHash(session.toSnapshot().tokenHash)).unwrap();
 
@@ -77,6 +77,15 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       expect((await world.repository.findActiveByAgent(AGENT)).map((s) => s.id).sort()).toEqual([a.id, c.id].sort());
     });
 
+    it('lists the sessions opened through a provider that were not revoked (ADR-0046 §12)', async () => {
+      const [a, b, other] = [aSession(AGENT, 'acme-sso'), aSession(OTHER_AGENT, 'acme-sso'), aSession(AGENT, 'google')];
+      const revoked = aSession(AGENT, 'acme-sso');
+      expectOk(revoked.revoke('LOGOUT', ctx));
+      for (const session of [a, b, other, revoked]) expectOk(await world.repository.save(session));
+      expect((await world.repository.findActiveByProvider('acme-sso')).map((s) => s.id).sort()).toEqual([a.id, b.id].sort());
+      expect(await world.repository.findActiveByProvider('nobody')).toEqual([]);
+    });
+
     it('returns Err(ConcurrencyError) on a stale write and keeps the stored state', async () => {
       const session = aSession();
       expectOk(await world.repository.save(session));
@@ -109,6 +118,7 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await world.repository.findByTokenHash(session.toSnapshot().tokenHash)).isNone()).toBe(true);
         expect(await world.repository.findActiveByAgent(AGENT)).toEqual([]);
+        expect(await world.repository.findActiveByProvider('google')).toEqual([]);
         expectOk(loaded.revoke('LOGOUT', ctx));
         expectErr(await world.repository.save(loaded), ConcurrencyError);
       });

@@ -31,8 +31,11 @@ export const identityEventSchemas = {
   'identity.token-exchanged': z.strictObject({ agentId, provider }),
   /** The session of the panel BFF was opened (ADR-0040). Ids and the provider's name: never a token, a hash or the subject at the provider. */
   'identity.agent-session-started': z.strictObject({ sessionId: z.uuid(), agentId, provider }),
-  /** The session ended before its time (ADR-0040): logout, deactivation of the agent, a retired token presented again, the agent no longer holds the identity. Expiry and refreshes are not events. */
-  'identity.agent-session-revoked': z.strictObject({ sessionId: z.uuid(), agentId, reason: z.enum(['LOGOUT', 'AGENT_DEACTIVATED', 'REUSE_DETECTED', 'AGENT_UNAVAILABLE']) }),
+  /**
+   * The session ended before its time (ADR-0040): logout, deactivation of the agent, a retired token presented again, the agent no longer holds the identity, the provider it was
+   * opened through was disabled or deleted (ADR-0046 §12). Expiry and refreshes are not events.
+   */
+  'identity.agent-session-revoked': z.strictObject({ sessionId: z.uuid(), agentId, reason: z.enum(['LOGOUT', 'AGENT_DEACTIVATED', 'REUSE_DETECTED', 'AGENT_UNAVAILABLE', 'PROVIDER_DISABLED']) }),
   /** The key's lookup prefix is not secret. The secret, its hash and the label (free text) are never in an event. */
   'identity.api-key-created': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid(), scopes: z.array(apiKeyScope).min(1), prefix: z.string().regex(/^[0-9a-f]{16}$/) }),
   'identity.api-key-revoked': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid() }),

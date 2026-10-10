@@ -40,6 +40,12 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     await this.guard.updateOne({ _id: `${TENANT_ADMIN_GUARD_ID}:${this.guard.tenantId()}` }, { $inc: { revision: 1 } }, { upsert: true });
   }
 
+  async signInProvidersOfActiveTenantAdmins(): Promise<string[]> {
+    // Joins the ambient transaction; the admins of the tenant only (a handful), read by the partial index of the admin mark.
+    const admins = await this.agents.find({ tenantAdmin: true, active: true }, { projection: { identities: 1 } });
+    return [...new Set(admins.flatMap((doc) => doc.identities.map((identity) => identity.provider)))];
+  }
+
   async findById(id: string): Promise<Option<Agent>> {
     const doc = await this.agents.findOne({ _id: toBinary(id) });
     if (doc === null) return None;

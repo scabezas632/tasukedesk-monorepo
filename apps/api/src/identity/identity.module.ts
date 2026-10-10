@@ -272,14 +272,15 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       provide: RefreshAgentSession,
       useFactory: (
         agents: AgentByIdentityQuery,
+        providers: AgentIdentityProviderRepository,
         tokens: AgentTokenIssuer | undefined,
         sessions: AgentSessionRepository,
         secrets: SessionTokens,
         contexts: DomainContextFactory,
         sessionLimiter: RateLimiter,
         config: ConfigType<typeof agentSessionConfig>,
-      ) => new RefreshAgentSession(agents, tokens, sessions, secrets, contexts, sessionLimiter, config.policy),
-      inject: [AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, SESSION_REFRESH_RATE_LIMITER, agentSessionConfig.KEY],
+      ) => new RefreshAgentSession(agents, providers, tokens, sessions, secrets, contexts, sessionLimiter, config.policy),
+      inject: [AGENT_BY_IDENTITY_QUERY, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, SESSION_REFRESH_RATE_LIMITER, agentSessionConfig.KEY],
     },
     {
       provide: RevokeAgentSession,

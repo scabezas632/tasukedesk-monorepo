@@ -7,6 +7,8 @@ export interface AgentSessionRepository {
   findByTokenHash(hash: string): Promise<Option<AgentSession>>;
   /** The sessions of an agent that were not revoked (expired ones included: they are revoked or purged, not guessed). Read inside the unit of work that deactivates the agent. */
   findActiveByAgent(agentId: string): Promise<AgentSession[]>;
+  /** The sessions opened through a provider (its slug) that were not revoked: read inside the unit of work that disables or deletes the provider (ADR-0046 §12). */
+  findActiveByProvider(provider: string): Promise<AgentSession[]>;
   /**
    * Aggregate + outbox rows, one transaction, on the version the session was loaded with: of two concurrent changes (two refreshes with one token, a refresh and a revocation)
    * exactly one wins and the other gets `Err(ConcurrencyError)` and must reload.

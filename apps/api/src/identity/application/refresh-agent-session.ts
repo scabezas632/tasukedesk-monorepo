@@ -8,6 +8,7 @@ import type { AgentSession, AgentSessionPolicy } from '../domain/agent-session.j
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
 import { AuthenticationFailedError, RateLimitedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
+import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type { AgentTokenIssuer } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
 import type { OpenedAgentSession } from './open-agent-session.js';
@@ -34,11 +35,14 @@ const MAX_ROUNDS = 3;
  * whose answer was lost, or a slow original that finishes after its retry (R4 revised, ADR-0040, second modification): the successor of a token is derived from a server secret, so it is
  * answered with the same successor and a fresh access token, and the session does not change. A current token or that one is then checked against the agent: it must still be ACTIVE and
  * still hold the identity that opened the session, otherwise the session is revoked. The roles are those of the moment (the access token names the
- * agent only, and the guard loads the rest per request). Expiry is a state, not an event, and a refresh is not audited: the trail has the start and the end of a session.
+ * agent only, and the guard loads the rest per request). The provider the session was opened through must still be enabled (ADR-0046 §12): a disabled, deleted or vanished
+ * one revokes the session too. Expiry is a state, not an event, and a refresh is not audited: the trail has the start and the end of a session.
  */
 export class RefreshAgentSession {
   constructor(
     private readonly agents: AgentByIdentityQuery,
+    /** The providers of the organization of the session: the one it was opened through must still be usable (ADR-0046 §12). */
+    private readonly providers: Pick<AgentIdentityProviderRepository, 'findBySlug'>,
     private readonly issuer: AgentTokenIssuer | undefined,
     private readonly sessions: AgentSessionRepository,
     private readonly tokens: SessionTokens,
@@ -84,6 +88,8 @@ export class RefreshAgentSession {
         break;
     }
     const { provider, subject, agentId } = session.toSnapshot();
+    const through = await this.providers.findBySlug(provider);
+    if (through.isNone() || !through.unwrap().isUsable()) return this.revokeAndRefuse(session, SessionRevocationReason.PROVIDER_DISABLED, 'PROVIDER_DISABLED', ctx, provider);
     const access = await this.agents.findActive(provider, subject);
     if (access.isNone() || access.unwrap().agentId !== agentId) return this.revokeAndRefuse(session, SessionRevocationReason.AGENT_UNAVAILABLE, 'AGENT_UNAVAILABLE', ctx, provider);
     // The successor is DERIVED from the token that was presented (never drawn at random): the same token always yields the same successor, so repeating a refresh cannot fork the chain.

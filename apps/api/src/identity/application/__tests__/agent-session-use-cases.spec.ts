@@ -24,6 +24,9 @@ import { RefreshAgentSession } from '../refresh-agent-session.js';
 import { RevokeAgentSession } from '../revoke-agent-session.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { admissionOf } from '../../../../test/support/admission.js';
+import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
+import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 
 class StubVerifier implements ExternalTokenVerifier {
   constructor(private outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
@@ -44,6 +47,7 @@ describe('agent session use cases (ADR-0040)', () => {
   let sessions: InMemoryAgentSessionRepository;
   let agentId: string;
   let sessionBudget: RateLimiter;
+  let providers: InMemoryAgentIdentityProviderRepository;
   const tokens = new FakeSessionTokens();
 
   beforeEach(async () => {
@@ -52,6 +56,9 @@ describe('agent session use cases (ADR-0040)', () => {
     agents = new InMemoryAgentRepository();
     sessions = new InMemoryAgentSessionRepository();
     sessionBudget = new UnlimitedRateLimiter();
+    providers = new InMemoryAgentIdentityProviderRepository();
+    const system = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    expectOk(await providers.save(expectOk(AgentIdentityProvider.create({ slug: 'google', displayName: 'Google', issuer: 'https://accounts.google.com', jwksUri: 'https://www.googleapis.com/oauth2/v3/certs', ssoUrl: 'https://accounts.google.com/sso' }, system))));
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
     expectOk(agent.linkIdentity(IDENTITY, ctx));
@@ -62,7 +69,7 @@ describe('agent session use cases (ADR-0040)', () => {
   /** `null` is "not configured" (an omitted argument would take the default). */
   const open = (verifier: ExternalTokenVerifier = new StubVerifier(Ok(IDENTITY)), identityLimiter: RateLimiter = new UnlimitedRateLimiter(), tokenIssuer: AgentTokenIssuer | null = issuer) =>
     new OpenAgentSession(admissionOf({ verifier, agents, identityLimiter }), tokenIssuer ?? undefined, sessions, tokens, contexts, POLICY);
-  const refresh = (tokenIssuer: AgentTokenIssuer | null = issuer) => new RefreshAgentSession(agents, tokenIssuer ?? undefined, sessions, tokens, contexts, sessionBudget, POLICY);
+  const refresh = (tokenIssuer: AgentTokenIssuer | null = issuer) => new RefreshAgentSession(agents, providers, tokenIssuer ?? undefined, sessions, tokens, contexts, sessionBudget, POLICY);
   const revoke = () => new RevokeAgentSession(sessions, tokens, contexts);
   const opened = async (tenantId: TenantId = TEST_TENANT_ID): Promise<OpenedAgentSession> => expectOk(await open().execute({ tenantId, subjectToken: 'provider-token' }));
   /**
@@ -276,7 +283,7 @@ describe('agent session use cases (ADR-0040)', () => {
       it('is refused without revoking when the secret changed in between (the derived successor is no longer the stored one): only that in-flight retry is lost', async () => {
         const first = await opened();
         expectOk(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken }));
-        const rotatedSecret = new RefreshAgentSession(agents, issuer, sessions, new FakeSessionTokens('another-secret'), contexts, sessionBudget, POLICY);
+        const rotatedSecret = new RefreshAgentSession(agents, providers, issuer, sessions, new FakeSessionTokens('another-secret'), contexts, sessionBudget, POLICY);
         expect(unauthenticated(await rotatedSecret.execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_INVALID');
         expect(sessions.snapshots()[0]?.revokedAt).toBeNull();
         expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]);
@@ -322,6 +329,27 @@ describe('agent session use cases (ADR-0040)', () => {
       expectOk(await agents.save(agent));
       expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('AGENT_UNAVAILABLE');
       expect(sessions.snapshots()[0]?.revokedAt).not.toBeNull();
+    });
+
+    // ADR-0046 §12, modifying ADR-0040 §5: every refresh also checks that the provider the session was opened through is still enabled.
+    it.each<[string, (provider: AgentIdentityProvider, ctx: DomainContext) => void]>([
+      ['disabled', (provider, ctx) => void expectOk(provider.disable(ctx))],
+      ['deleted', (provider, ctx) => void expectOk(provider.delete(ctx))],
+    ])('revokes the session and refuses when the provider it was opened through was %s', async (_, change) => {
+      const first = await opened();
+      const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const provider = (await providers.findBySlug('google')).unwrap();
+      change(provider, ctx);
+      expectOk(await providers.save(provider));
+      expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('PROVIDER_DISABLED');
+      expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'PROVIDER_DISABLED' });
+      expect(eventTypes()).toEqual([AGENT_SESSION_STARTED, AGENT_SESSION_REVOKED]);
+    });
+
+    it('revokes the session and refuses when its provider no longer exists in the organization', async () => {
+      const first = await opened();
+      providers = new InMemoryAgentIdentityProviderRepository();
+      expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('PROVIDER_DISABLED');
     });
 
     it('asks the agents again on every refresh, so the roles of the new access token are the current ones', async () => {

@@ -23,6 +23,11 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
     return Promise.resolve([...this.rows.values()].filter((row) => row.active && row.tenantAdmin).length);
   }
 
+  signInProvidersOfActiveTenantAdmins(): Promise<string[]> {
+    const admins = [...this.rows.values()].filter((row) => row.active && row.tenantAdmin);
+    return Promise.resolve([...new Set(admins.flatMap((row) => row.identities.map((identity) => identity.provider)))]);
+  }
+
   /** No concurrent transactions here: nothing to serialize. */
   lockTenantAdminSet(): Promise<void> {
     return Promise.resolve();

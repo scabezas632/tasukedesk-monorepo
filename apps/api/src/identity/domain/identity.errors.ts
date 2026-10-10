@@ -116,7 +116,9 @@ export type AuthenticationFailureReason =
   | 'SESSION_INVALID'
   | 'SESSION_REUSED'
   | 'SESSION_REVOKED'
-  | 'SESSION_EXPIRED';
+  | 'SESSION_EXPIRED'
+  // ADR-0046 §12: the provider a session was opened through is disabled, deleted or gone.
+  | 'PROVIDER_DISABLED';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the

@@ -57,6 +57,7 @@ function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockTe
       return found;
     },
     countActiveTenantAdmins: () => repository.countActiveTenantAdmins(),
+    signInProvidersOfActiveTenantAdmins: () => repository.signInProvidersOfActiveTenantAdmins(),
     lockTenantAdminSet: async () => {
       if (point === 'lockTenantAdminSet') await rendezvous.wait(); // both are about to write the sentinel at the same moment
       await repository.lockTenantAdminSet();

@@ -1,3 +1,4 @@
+import { enabledProviders } from '../../../../../test/support/admission.js';
 import { identityEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -61,7 +62,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
     await outbox.deleteMany({});
     return first.plaintext;
   }
-  const refresher = () => new RefreshAgentSession(holder, issuer, repository, tokens, contexts, new UnlimitedRateLimiter(), POLICY);
+  const refresher = () => new RefreshAgentSession(holder, enabledProviders({ slug: 'google', issuer: 'https://accounts.google.com' }), issuer, repository, tokens, contexts, new UnlimitedRateLimiter(), POLICY);
 
   it('gives all of N concurrent refreshes with the same token the same successor, and keeps the session', async () => {
     for (let round = 0; round < 5; round += 1) {
