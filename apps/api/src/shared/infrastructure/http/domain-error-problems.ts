@@ -3,6 +3,15 @@ import { InvalidTenantDataError, TenantSlugTakenError } from '../../../tenancy/d
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
 import {
+  IdentityProviderIssuerTakenError,
+  IdentityProviderLimitReachedError,
+  IdentityProviderManagedByEnvironmentError,
+  IdentityProviderNotFoundError,
+  IdentityProviderSlugTakenError,
+  InvalidIdentityProviderDataError,
+  LastAdminSignInProviderError,
+} from '../../../identity/domain/identity-provider.errors.js';
+import {
   AgentNotFoundError,
   AuthenticationFailedError,
   AuthenticationNotConfiguredError,
@@ -133,6 +142,15 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],
   [ApiKeyNotFoundError, 404, 'API key not found'],
   [InvalidApiKeyDataError, 422, 'Invalid API key data'],
+  // The agent identity providers of an organization (ADR-0046).
+  [InvalidIdentityProviderDataError, 422, 'Invalid identity provider data'],
+  [IdentityProviderNotFoundError, 404, 'Identity provider not found'],
+  [IdentityProviderSlugTakenError, 409, 'Identity provider slug taken'],
+  [IdentityProviderIssuerTakenError, 409, 'Identity provider issuer taken'],
+  // Read-only through the API (§10): a state of the resource the request conflicts with, like an archived status, not a missing role.
+  [IdentityProviderManagedByEnvironmentError, 409, 'Identity provider managed by environment'],
+  [IdentityProviderLimitReachedError, 409, 'Identity provider limit reached'],
+  [LastAdminSignInProviderError, 409, 'Last admin sign in provider'],
   [InsufficientScopeError, 403, 'Insufficient scope'],
   [ProductAdministrationNotAllowedError, 403, 'Product administration not allowed'],
   [ProductNotFoundError, 404, 'Product not found'],

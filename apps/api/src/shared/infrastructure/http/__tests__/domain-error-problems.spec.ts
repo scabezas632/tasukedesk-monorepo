@@ -51,6 +51,15 @@ import {
   TransitionNotAllowedError,
   TransitionValidationFailedError,
 } from '../../../../ticketing/domain/ticketing.errors.js';
+import {
+  IdentityProviderIssuerTakenError,
+  IdentityProviderLimitReachedError,
+  IdentityProviderManagedByEnvironmentError,
+  IdentityProviderNotFoundError,
+  IdentityProviderSlugTakenError,
+  InvalidIdentityProviderDataError,
+  LastAdminSignInProviderError,
+} from '../../../../identity/domain/identity-provider.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -136,6 +145,13 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new FreeEmailDomainNotAllowedError(), 422, 'Free email domain not allowed', 'FREE_EMAIL_DOMAIN_NOT_ALLOWED'],
     [new InvalidCustomerIdentityError('jwksUri'), 422, 'Invalid customer identity', 'INVALID_CUSTOMER_IDENTITY'],
     [new CustomerIssuerTakenError(), 409, 'Customer issuer taken', 'CUSTOMER_ISSUER_TAKEN'],
+    [new InvalidIdentityProviderDataError('jwksUri'), 422, 'Invalid identity provider data', 'INVALID_IDENTITY_PROVIDER_DATA'],
+    [new IdentityProviderNotFoundError(), 404, 'Identity provider not found', 'IDENTITY_PROVIDER_NOT_FOUND'],
+    [new IdentityProviderSlugTakenError('acme-sso'), 409, 'Identity provider slug taken', 'IDENTITY_PROVIDER_SLUG_TAKEN'],
+    [new IdentityProviderIssuerTakenError(), 409, 'Identity provider issuer taken', 'IDENTITY_PROVIDER_ISSUER_TAKEN'],
+    [new IdentityProviderManagedByEnvironmentError(), 409, 'Identity provider managed by environment', 'IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT'],
+    [new IdentityProviderLimitReachedError(25), 409, 'Identity provider limit reached', 'IDENTITY_PROVIDER_LIMIT_REACHED'],
+    [new LastAdminSignInProviderError(), 409, 'Last admin sign in provider', 'LAST_ADMIN_SIGN_IN_PROVIDER'],
     [new CompanyAdministrationNotAllowedError('TENANT_ADMIN'), 403, 'Company administration not allowed', 'COMPANY_ADMINISTRATION_NOT_ALLOWED'],
     [new ContactAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Contact administration not allowed', 'CONTACT_ADMINISTRATION_NOT_ALLOWED'],
     [new CompanyNameTakenError(), 409, 'Company name taken', 'COMPANY_NAME_TAKEN'],

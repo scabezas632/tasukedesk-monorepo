@@ -4,6 +4,9 @@ const agentId = z.uuid();
 const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 /** An identity provider name (a slug). The subject at the provider and the e-mail are never in an event. */
 const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+const providerId = z.uuid();
+/** The fields of a provider an update names (never their values: a URL is configuration, and may name an internal host). */
+const providerField = z.enum(['displayName', 'issuer', 'jwksUri', 'ssoUrl', 'requireJti', 'maxTokenAgeSeconds']);
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 
 /**
@@ -33,4 +36,16 @@ export const identityEventSchemas = {
   /** The key's lookup prefix is not secret. The secret, its hash and the label (free text) are never in an event. */
   'identity.api-key-created': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid(), scopes: z.array(apiKeyScope).min(1), prefix: z.string().regex(/^[0-9a-f]{16}$/) }),
   'identity.api-key-revoked': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid() }),
+  /**
+   * The agent identity providers of an organization (ADR-0046 §11): created by its TENANT_ADMIN or, in single mode, from the installation's configuration (`managedBy`).
+   * The id, the slug and facts only: never a URL, a secret or anything of a person.
+   */
+  'identity.identity-provider-created': z.strictObject({ providerId, slug: provider, kind: z.enum(['BRIDGE']), managedBy: z.enum(['ENVIRONMENT', 'TENANT']) }),
+  /** Which fields changed, never their values. */
+  'identity.identity-provider-updated': z.strictObject({ providerId, slug: provider, fields: z.array(providerField).min(1) }),
+  'identity.identity-provider-enabled': z.strictObject({ providerId, slug: provider }),
+  /** Its tokens no longer sign anybody in, and the sessions opened through it are revoked (ADR-0046 §12). */
+  'identity.identity-provider-disabled': z.strictObject({ providerId, slug: provider }),
+  /** Final: the slug stays reserved in the organization, the issuer is free again. */
+  'identity.identity-provider-deleted': z.strictObject({ providerId, slug: provider }),
 } as const;

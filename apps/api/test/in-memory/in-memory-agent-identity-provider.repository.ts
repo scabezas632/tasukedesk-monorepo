@@ -1,0 +1,48 @@
+import { AgentIdentityProvider } from '../../src/identity/domain/agent-identity-provider.js';
+import type { AgentIdentityProviderSnapshot } from '../../src/identity/domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../../src/identity/domain/agent-identity-provider.repository.js';
+import { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../../src/identity/domain/identity-provider.errors.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
+
+/** Same contract as the Mongo repository: the slug unique in the tenant for ever, the issuer unique among the providers that are not deleted. */
+export class InMemoryAgentIdentityProviderRepository implements AgentIdentityProviderRepository {
+  private readonly rows = new TenantRows<AgentIdentityProviderSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  findById(id: string): Promise<Option<AgentIdentityProvider>> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row === undefined ? None : Some(AgentIdentityProvider.fromSnapshot(row)));
+  }
+
+  findBySlug(slug: string): Promise<Option<AgentIdentityProvider>> {
+    const row = this.rows.values().find((r) => r.slug === slug);
+    return Promise.resolve(row === undefined ? None : Some(AgentIdentityProvider.fromSnapshot(row)));
+  }
+
+  list(): Promise<AgentIdentityProvider[]> {
+    return Promise.resolve(this.ordered().filter((r) => r.deletedAt === null).map((r) => AgentIdentityProvider.fromSnapshot(r)));
+  }
+
+  findEnabled(): Promise<AgentIdentityProvider[]> {
+    return Promise.resolve(this.ordered().filter((r) => r.enabled && r.deletedAt === null).map((r) => AgentIdentityProvider.fromSnapshot(r)));
+  }
+
+  save(provider: AgentIdentityProvider): Promise<Result<void, ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError>> {
+    const snapshot = provider.toSnapshot();
+    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('AgentIdentityProvider', snapshot.id)));
+    const others = this.rows.values().filter((r) => r.id !== snapshot.id);
+    if (others.some((r) => r.slug === snapshot.slug)) return Promise.resolve(Err(new IdentityProviderSlugTakenError(snapshot.slug)));
+    if (snapshot.deletedAt === null && others.some((r) => r.deletedAt === null && r.settings.issuer === snapshot.settings.issuer)) return Promise.resolve(Err(new IdentityProviderIssuerTakenError()));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...provider.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  private ordered(): AgentIdentityProviderSnapshot[] {
+    return this.rows.values().sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  }
+}

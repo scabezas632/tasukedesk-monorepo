@@ -1,0 +1,59 @@
+import { DomainError } from '../../shared/kernel/domain-error.js';
+
+// The agent identity providers of an organization (ADR-0046). Messages name fields and slugs only: never a URL somebody typed, a subject or an e-mail.
+
+export type IdentityProviderField = 'slug' | 'displayName' | 'issuer' | 'jwksUri' | 'ssoUrl' | 'requireJti' | 'maxTokenAgeSeconds';
+
+export class InvalidIdentityProviderDataError extends DomainError {
+  readonly code = 'INVALID_IDENTITY_PROVIDER_DATA';
+  constructor(readonly field: IdentityProviderField) {
+    super(`Invalid identity provider data: ${field}`);
+  }
+}
+
+/** The slug of a provider is unique in its organization FOREVER: a deleted provider keeps it, so identities linked through it never come back to life (ADR-0046 §6). */
+export class IdentityProviderSlugTakenError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_SLUG_TAKEN';
+  constructor(readonly slug: string) {
+    super(`An identity provider with slug ${slug} exists or existed in this organization`);
+  }
+}
+
+/** Two providers of one organization with one issuer would make the verification ambiguous (ADR-0046 §7). A deleted provider frees its issuer. */
+export class IdentityProviderIssuerTakenError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_ISSUER_TAKEN';
+  constructor() {
+    super('Another identity provider of this organization has the same issuer');
+  }
+}
+
+export class IdentityProviderNotFoundError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_NOT_FOUND';
+  constructor() {
+    super('The identity provider does not exist');
+  }
+}
+
+/** A provider of the installation's configuration (`AGENT_IDENTITY_PROVIDERS`) is read-only through the API (ADR-0046 §10): the environment owns it. */
+export class IdentityProviderManagedByEnvironmentError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT';
+  constructor() {
+    super('The identity provider is managed by the configuration of the installation');
+  }
+}
+
+/** ADR-0046 §11: disabling or deleting it would leave no active tenant admin able to sign in to the organization. */
+export class LastAdminSignInProviderError extends DomainError {
+  readonly code = 'LAST_ADMIN_SIGN_IN_PROVIDER';
+  constructor() {
+    super('No active tenant admin could sign in without this identity provider');
+  }
+}
+
+/** An organization holds at most this many providers (deleted ones aside): the list is small enough to read whole on every sign-in. */
+export class IdentityProviderLimitReachedError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`An organization can have at most ${limit} identity providers`);
+  }
+}

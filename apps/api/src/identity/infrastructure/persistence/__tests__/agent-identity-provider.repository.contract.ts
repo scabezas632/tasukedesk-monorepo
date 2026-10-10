@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { AgentIdentityProvider } from '../../../domain/agent-identity-provider.js';
+import type { CreateBridgeProviderInput } from '../../../domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../../../domain/agent-identity-provider.repository.js';
+import { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../../../domain/identity-provider.errors.js';
+
+export interface AgentIdentityProviderRepositoryWorld {
+  readonly repository: AgentIdentityProviderRepository;
+  reset(): Promise<void>;
+}
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function agentIdentityProviderRepositoryContract(make: () => Promise<AgentIdentityProviderRepositoryWorld>): void {
+  let world: AgentIdentityProviderRepositoryWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+  });
+  const aProvider = (overrides: Partial<CreateBridgeProviderInput> = {}): AgentIdentityProvider =>
+    expectOk(
+      AgentIdentityProvider.create(
+        { slug: 'acme-sso', displayName: 'Acme', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso', ...overrides },
+        ctx,
+      ),
+    );
+  const anEnvironmentProvider = (): AgentIdentityProvider =>
+    expectOk(AgentIdentityProvider.fromEnvironment({ slug: 'dev-idp', issuer: 'http://localhost:4010', jwksUri: 'http://localhost:4010/jwks', requireJti: false, maxTokenAgeSeconds: 3600 }, ctx));
+  const stored = async (provider: AgentIdentityProvider): Promise<AgentIdentityProvider> => (await world.repository.findById(provider.id)).unwrap();
+
+  describe('AgentIdentityProviderRepository contract', () => {
+    it('persists and reloads every field of both kinds of management, with the version', async () => {
+      for (const provider of [aProvider(), anEnvironmentProvider()]) {
+        expectOk(await world.repository.save(provider));
+        expect((await stored(provider)).toSnapshot()).toEqual({ ...provider.toSnapshot(), version: 1 });
+      }
+    });
+
+    it('finds a provider by its slug, and answers None for an unknown id or slug', async () => {
+      const provider = aProvider();
+      expectOk(await world.repository.save(provider));
+      expect((await world.repository.findBySlug('acme-sso')).unwrap().id).toBe(provider.id);
+      expect((await world.repository.findBySlug('other')).isNone()).toBe(true);
+      expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write and keeps the stored state', async () => {
+      const provider = aProvider();
+      expectOk(await world.repository.save(provider));
+      const [a, b] = [await stored(provider), await stored(provider)];
+      expectOk(a.disable(ctx));
+      expectOk(await world.repository.save(a));
+      expectOk(b.update({ displayName: 'Late' }, ctx));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expect((await stored(provider)).toSnapshot()).toMatchObject({ enabled: false, displayName: 'Acme' });
+    });
+
+    it('lists the providers that are not deleted, and reads the enabled ones apart', async () => {
+      const [enabled, disabled, deleted] = [aProvider(), aProvider({ slug: 'second', issuer: 'https://second.example.com' }), aProvider({ slug: 'third', issuer: 'https://third.example.com' })];
+      expectOk(disabled.disable(ctx));
+      expectOk(deleted.delete(ctx));
+      for (const provider of [enabled, disabled, deleted]) expectOk(await world.repository.save(provider));
+      expect((await world.repository.list()).map((p) => p.slug).sort()).toEqual(['acme-sso', 'second']);
+      expect((await world.repository.findEnabled()).map((p) => p.slug)).toEqual(['acme-sso']);
+      expect((await world.repository.findBySlug('third')).unwrap().isDeleted()).toBe(true); // the finders tell a deleted provider from one that never existed
+    });
+
+    it('keeps a slug for ever: a second provider with it is refused, even after the first was deleted (ADR-0046 §6)', async () => {
+      const first = aProvider();
+      expectOk(await world.repository.save(first));
+      expectErr(await world.repository.save(aProvider({ issuer: 'https://other.example.com' })), IdentityProviderSlugTakenError);
+      const loaded = await stored(first);
+      expectOk(loaded.delete(ctx));
+      expectOk(await world.repository.save(loaded));
+      expectErr(await world.repository.save(aProvider({ issuer: 'https://other.example.com' })), IdentityProviderSlugTakenError);
+    });
+
+    it('keeps an issuer unique among the providers that are not deleted: deleting one frees it', async () => {
+      const first = aProvider();
+      expectOk(await world.repository.save(first));
+      expectErr(await world.repository.save(aProvider({ slug: 'second' })), IdentityProviderIssuerTakenError);
+      const loaded = await stored(first);
+      expectOk(loaded.delete(ctx));
+      expectOk(await world.repository.save(loaded));
+      expectOk(await world.repository.save(aProvider({ slug: 'second' })));
+    });
+
+    it('refuses an edit that takes another provider\'s issuer', async () => {
+      expectOk(await world.repository.save(aProvider()));
+      const second = aProvider({ slug: 'second', issuer: 'https://second.example.com' });
+      expectOk(await world.repository.save(second));
+      const loaded = await stored(second);
+      expectOk(loaded.update({ issuer: 'https://login.acme.example.com' }, ctx));
+      expectErr(await world.repository.save(loaded), IdentityProviderIssuerTakenError);
+      expect((await stored(second)).settings.issuer).toBe('https://second.example.com');
+    });
+
+    describe('AgentIdentityProviderRepository isolation between tenants (ADR-0030)', () => {
+      it('never finds, lists or updates a provider of another tenant, which may use the same slug and issuer (Q2)', async () => {
+        const provider = aProvider();
+        expectOk(await world.repository.save(provider));
+        const loaded = await stored(provider);
+        await inTenant(OTHER_TENANT_ID, async () => {
+          expect((await world.repository.findById(provider.id)).isNone()).toBe(true);
+          expect((await world.repository.findBySlug('acme-sso')).isNone()).toBe(true);
+          expect(await world.repository.list()).toEqual([]);
+          expect(await world.repository.findEnabled()).toEqual([]);
+          expectOk(await world.repository.save(aProvider()));
+          expectOk(loaded.disable(ctx));
+          expectErr(await world.repository.save(loaded), ConcurrencyError);
+        });
+        expect((await stored(provider)).toSnapshot()).toMatchObject({ enabled: true, version: 1 });
+      });
+    });
+  });
+}

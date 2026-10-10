@@ -91,3 +91,29 @@ describe('identity.agent-session-revoked', () => {
     expect(Object.keys(identityEventSchemas).filter((type) => /session/.test(type)).sort()).toEqual(['identity.agent-session-revoked', 'identity.agent-session-started']);
   });
 });
+
+const PROVIDER_ID = '00000000-0000-7000-8000-0000000000c1';
+
+/** The agent identity providers of an organization (ADR-0046 §11): every change is audited with the id, the slug and facts. Never a URL, a secret or a person. */
+describe('identity.identity-provider-* (the providers of an organization)', () => {
+  it.each([
+    ['identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'BRIDGE', managedBy: 'TENANT' }],
+    ['identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'dev-idp', kind: 'BRIDGE', managedBy: 'ENVIRONMENT' }],
+    ['identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['displayName', 'jwksUri'] }],
+    ['identity.identity-provider-enabled', { providerId: PROVIDER_ID, slug: 'acme-sso' }],
+    ['identity.identity-provider-disabled', { providerId: PROVIDER_ID, slug: 'acme-sso' }],
+    ['identity.identity-provider-deleted', { providerId: PROVIDER_ID, slug: 'acme-sso' }],
+  ] as const)('%s takes %j', (type, payload) => {
+    expect(identityEventSchemas[type].parse(payload)).toEqual(payload);
+  });
+
+  it.each([
+    ['a url', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'BRIDGE', managedBy: 'TENANT', issuer: 'https://login.acme.example.com' }],
+    ['the values of the changed fields', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['jwksUri'], jwksUri: 'https://x.example.com' }],
+    ['a field name it does not know', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['clientSecret'] }],
+    ['a kind that does not exist', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'SAML', managedBy: 'TENANT' }],
+    ['a slug that is not one', 'identity.identity-provider-deleted', { providerId: PROVIDER_ID, slug: 'Acme SSO' }],
+  ] as const)('refuses %s', (_, type, payload) => {
+    expect(identityEventSchemas[type].safeParse(payload).success).toBe(false);
+  });
+});
