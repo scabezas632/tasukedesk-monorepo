@@ -154,23 +154,23 @@ describe('identity use cases', () => {
 
   it('SetTenantAdmin grants and revokes the mark', async () => {
     const id = await registerAgent();
-    expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, platformAdmin: true }));
+    expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, tenantAdmin: true }));
     expect(await agents.countActiveTenantAdmins()).toBe(1);
-    expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, platformAdmin: true })); // idempotent
+    expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, tenantAdmin: true })); // idempotent
     expect(await agents.countActiveTenantAdmins()).toBe(1);
   });
 
   describe('the last platform admin is protected (ADR-0026)', () => {
     const adminAgent = async (name: string) => {
       const id = await registerAgent(name);
-      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, platformAdmin: true }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: id, tenantAdmin: true }));
       return id;
     };
 
     it('rejects revoking the mark from the last active platform admin, writing nothing', async () => {
       const only = await adminAgent('Root');
       const before = agents.outbox.length;
-      expectErr(await uses.setAdmin.execute({ actor: admin, agentId: only, platformAdmin: false }), LastTenantAdminError);
+      expectErr(await uses.setAdmin.execute({ actor: admin, agentId: only, tenantAdmin: false }), LastTenantAdminError);
       expect(agents.outbox).toHaveLength(before);
       expect(await agents.countActiveTenantAdmins()).toBe(1);
     });
@@ -185,7 +185,7 @@ describe('identity use cases', () => {
 
     it('allows both while another active platform admin remains', async () => {
       const [first, second, third] = [await adminAgent('One'), await adminAgent('Two'), await adminAgent('Three')];
-      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: first, platformAdmin: false }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: first, tenantAdmin: false }));
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: second }));
       expect(await agents.countActiveTenantAdmins()).toBe(1);
       expectErr(await uses.deactivate.execute({ actor: admin, agentId: third }), LastTenantAdminError);
@@ -194,13 +194,13 @@ describe('identity use cases', () => {
     it('does not count an inactive admin: the one that remains active is the last', async () => {
       const [first, second] = [await adminAgent('One'), await adminAgent('Two')];
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: first }));
-      expectErr(await uses.setAdmin.execute({ actor: admin, agentId: second, platformAdmin: false }), LastTenantAdminError);
+      expectErr(await uses.setAdmin.execute({ actor: admin, agentId: second, tenantAdmin: false }), LastTenantAdminError);
     });
 
     it('lets an already inactive admin lose the mark or be deactivated again (it changes nothing active)', async () => {
       const [first] = [await adminAgent('One'), await adminAgent('Two')];
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: first }));
-      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: first, platformAdmin: false }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: first, tenantAdmin: false }));
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: first }));
     });
 
@@ -208,7 +208,7 @@ describe('identity use cases', () => {
       await adminAgent('Root');
       const plain = await registerAgent('Plain');
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: plain }));
-      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: plain, platformAdmin: false }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: plain, tenantAdmin: false }));
     });
   });
 
@@ -260,8 +260,8 @@ describe('identity use cases', () => {
       expectOk(await uses.link.execute({ actor: admin, agentId: upper, provider: 'google', subject: 's-1' }));
       expectOk(await uses.grant.execute({ actor: admin, agentId: upper, productId: PRODUCT, role: 'AGENT' }));
       expectOk(await uses.revoke.execute({ actor: admin, agentId: upper, productId: PRODUCT }));
-      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, platformAdmin: true }));
-      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, platformAdmin: false }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, tenantAdmin: true }));
+      expectOk(await uses.setAdmin.execute({ actor: admin, agentId: upper, tenantAdmin: false }));
       expectOk(await uses.deactivate.execute({ actor: admin, agentId: upper }));
       expect((await agents.findById(LETTERS)).unwrap().toSnapshot()).toMatchObject({ active: false, platformAdmin: false, identities: [{ provider: 'google', subject: 's-1' }] });
     });
@@ -285,7 +285,7 @@ describe('identity use cases', () => {
       expectErr(await uses.link.execute({ actor: supervisor, agentId: id, provider: 'google', subject: 's' }), InsufficientRoleError);
       expectErr(await uses.grant.execute({ actor: supervisor, agentId: id, productId: PRODUCT, role: 'AGENT' }), InsufficientRoleError);
       expectErr(await uses.revoke.execute({ actor: supervisor, agentId: id, productId: PRODUCT }), InsufficientRoleError);
-      expectErr(await uses.setAdmin.execute({ actor: supervisor, agentId: id, platformAdmin: true }), InsufficientRoleError);
+      expectErr(await uses.setAdmin.execute({ actor: supervisor, agentId: id, tenantAdmin: true }), InsufficientRoleError);
       expectErr(await uses.deactivate.execute({ actor: supervisor, agentId: id }), InsufficientRoleError);
       expect(agents.outbox).toHaveLength(before);
     });
@@ -296,7 +296,7 @@ describe('identity use cases', () => {
       const before = agents.outbox.length;
       expectErr(await uses.grant.execute({ actor, agentId: self, productId: PRODUCT, role: 'PRODUCT_ADMIN' }), SelfAdministrationNotAllowedError);
       expectErr(await uses.revoke.execute({ actor, agentId: self, productId: PRODUCT }), SelfAdministrationNotAllowedError);
-      expectErr(await uses.setAdmin.execute({ actor, agentId: self, platformAdmin: false }), SelfAdministrationNotAllowedError);
+      expectErr(await uses.setAdmin.execute({ actor, agentId: self, tenantAdmin: false }), SelfAdministrationNotAllowedError);
       expectErr(await uses.deactivate.execute({ actor, agentId: self }), SelfAdministrationNotAllowedError);
       expect(agents.outbox).toHaveLength(before);
     });

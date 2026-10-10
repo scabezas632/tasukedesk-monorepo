@@ -78,9 +78,9 @@ describe('identity through the app', () => {
 
   it('protects the last active platform admin inside the real transaction', async () => {
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Root' }));
-    expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
+    expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, tenantAdmin: true }));
     expectErr(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }), LastTenantAdminError);
-    expectErr(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, platformAdmin: false }), LastTenantAdminError);
+    expectErr(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, tenantAdmin: false }), LastTenantAdminError);
     expect(await connection.collection('agents').countDocuments({ active: true, platformAdmin: true })).toBe(1);
   });
 

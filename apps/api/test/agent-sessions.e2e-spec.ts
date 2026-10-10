@@ -285,7 +285,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     it('takes the roles of the moment: a role granted after the session opened is in the actor of the new access token', async () => {
       const first = await opened();
       expect((await whoAmI(first.accessToken).expect(200)).body).toMatchObject({ platformAdmin: false });
-      expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
+      expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, tenantAdmin: true }));
       const next = await refreshed(first.refreshToken);
       expect((await whoAmI(next.accessToken).expect(200)).body).toMatchObject({ agentId, platformAdmin: true });
     });

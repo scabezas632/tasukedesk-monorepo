@@ -23,7 +23,7 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
   let owner: Headers; // a platform admin without a membership anywhere: the world's `root`, marked
 
   beforeEach(async () => {
-    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
     owner = w.agent(w.root);
   });
 

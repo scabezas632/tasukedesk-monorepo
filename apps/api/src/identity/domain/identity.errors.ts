@@ -60,15 +60,15 @@ export class InsufficientRoleError extends DomainError {
 export class SelfAdministrationNotAllowedError extends DomainError {
   readonly code = 'SELF_ADMINISTRATION_NOT_ALLOWED';
   constructor() {
-    super('An agent cannot change its own roles, platform admin mark or activity');
+    super('An agent cannot change its own roles, tenant admin mark or activity');
   }
 }
 
-/** ADR-0026: the installation keeps at least one active PLATFORM_ADMIN, or nobody could administer agents again. */
+/** ADR-0026, ADR-0030: each tenant keeps at least one active TENANT_ADMIN, or nobody could administer agents again. */
 export class LastTenantAdminError extends DomainError {
   readonly code = 'LAST_PLATFORM_ADMIN'; // published before ADR-0030 renamed the role: a code never changes
   constructor() {
-    super('The last active platform admin cannot lose the mark or be deactivated');
+    super('The last active tenant admin cannot lose the mark or be deactivated');
   }
 }
 

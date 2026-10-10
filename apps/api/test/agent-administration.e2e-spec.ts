@@ -28,7 +28,7 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
   const logs = captureLogs();
 
   beforeEach(async () => {
-    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
     owner = w.agent(w.root);
     await w.dispatcher.drain();
     logs.start();

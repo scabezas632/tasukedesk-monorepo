@@ -90,7 +90,7 @@ describe('BootstrapAdminSeeder', () => {
     const error: unknown = await configured.onApplicationBootstrap().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain('BOOTSTRAP_ADMIN_PROVIDER');
-    expect((error as Error).message).toContain('is not an active platform admin'); // it may be a non-admin agent OR an inactive admin
+    expect((error as Error).message).toContain('is not an active tenant admin'); // it may be a non-admin agent OR an inactive admin
     expect((error as Error).message).not.toContain('non-admin agent');
     expect(`${(error as Error).message} ${lines.join(' ')}`).toMatch(/bootstrap_admin_identity_taken/);
     expect(`${(error as Error).message} ${lines.join(' ')}`).not.toMatch(/subject-secret-1|Root Admin Person|root\.person/);

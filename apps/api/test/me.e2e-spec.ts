@@ -51,7 +51,7 @@ describe('who is calling through the app: GET /v1/me', () => {
     it('says a supervisor in no team, an agent of another product and a platform admin without a membership as what they are', async () => {
       expect((await me(w.agent(w.sam)).expect(200)).body).toMatchObject({ kind: 'AGENT', id: w.sam, memberships: [{ productId: w.productA, role: 'SUPERVISOR' }], teamIds: [] });
       expect((await me(w.agent(w.bob)).expect(200)).body).toMatchObject({ kind: 'AGENT', id: w.bob, memberships: [{ productId: w.productB, role: 'AGENT' }] });
-      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
       expect((await me(w.agent(w.root)).expect(200)).body).toMatchObject({ kind: 'AGENT', id: w.root, platformAdmin: true, memberships: [], teamIds: [] });
     });
 

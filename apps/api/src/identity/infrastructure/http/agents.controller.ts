@@ -46,7 +46,7 @@ export class AgentsController {
     private readonly linkAgentIdentity: LinkAgentIdentity,
     private readonly grantProductRole: GrantProductRole,
     private readonly revokeProductRole: RevokeProductRole,
-    private readonly setPlatformAdmin: SetTenantAdmin,
+    private readonly setTenantAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
   ) {}
 
@@ -136,7 +136,7 @@ export class AgentsController {
   @ApiNoContent({ description: 'The agent is a platform admin' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async markPlatformAdmin(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.setPlatformAdmin.execute({ actor, agentId: path.id, platformAdmin: true }));
+    orProblem(await this.setTenantAdmin.execute({ actor, agentId: path.id, tenantAdmin: true }));
   }
 
   /**
@@ -148,7 +148,7 @@ export class AgentsController {
   @ApiNoContent({ description: 'The agent is not a platform admin' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async unmarkPlatformAdmin(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.setPlatformAdmin.execute({ actor, agentId: path.id, platformAdmin: false }));
+    orProblem(await this.setTenantAdmin.execute({ actor, agentId: path.id, tenantAdmin: false }));
   }
 
   /**

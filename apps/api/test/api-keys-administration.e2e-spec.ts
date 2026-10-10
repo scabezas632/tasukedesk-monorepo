@@ -24,7 +24,7 @@ describe('API key administration through the app: /v1/api-keys', () => {
   const logs = captureLogs();
 
   beforeEach(async () => {
-    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
     owner = w.agent(w.root);
     await w.dispatcher.drain();
     logs.start();
