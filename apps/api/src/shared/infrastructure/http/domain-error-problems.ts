@@ -1,4 +1,5 @@
 import { ConcurrencyError } from '../../kernel/domain-error.js';
+import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { InvalidTenantDataError, TenantSlugTakenError } from '../../../tenancy/domain/tenant.errors.js';
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
@@ -156,6 +157,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [IdentityProviderManagedByEnvironmentError, 409, 'Identity provider managed by environment'],
   [IdentityProviderLimitReachedError, 409, 'Identity provider limit reached'],
   [LastAdminSignInProviderError, 409, 'Last admin sign in provider'],
+  // ADR-0046 §4: the installation has no master key, so it keeps no recoverable secret. A state of the installation the request conflicts with, never a fault of the input.
+  [SecretSealingNotConfiguredError, 409, 'Secret sealing not configured'],
   [InsufficientScopeError, 403, 'Insufficient scope'],
   [ProductAdministrationNotAllowedError, 403, 'Product administration not allowed'],
   [ProductNotFoundError, 404, 'Product not found'],

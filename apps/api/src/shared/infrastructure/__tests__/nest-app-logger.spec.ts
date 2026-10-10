@@ -27,4 +27,14 @@ describe('NestAppLogger (the AppLogger port over Nest)', () => {
     new NestAppLogger('Any').warn('something_happened');
     expect(lines).toEqual(['something_happened']);
   });
+
+  // The backstop of golden rule 7 and ADR-0046 §4 (observability-logging): a field that names a secret or a person never reaches the line, whatever its value. The rule is not to
+  // log them; this catches a mistake.
+  it.each(['clientSecret', 'client_secret', 'secret', 'privateKey', 'password', 'token', 'idToken', 'refreshToken', 'assertion', 'codeVerifier', 'nonce', 'state', 'email', 'authorization', 'cookie'])(
+    'redacts a field named %s',
+    (field) => {
+      new NestAppLogger('Any').warn('something_happened', { [field]: 'CANARY-VALUE', provider: 'google' });
+      expect(lines).toEqual([`something_happened ${field}=[redacted] provider=google`]);
+    },
+  );
 });
