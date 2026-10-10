@@ -12,7 +12,10 @@ export const DIRECTORY_COLLECTIONS = {
   customerIssuers: 'customer_issuers',
   apiKeys: 'api_keys',
   agentIdentities: 'agent_identities',
+  /** Owned by the tenancy context (the `Tenant` aggregate); the directory only asks whether one exists. */
   tenants: 'tenants',
+  /** Owned by the identity context (ADR-0040, behind the tenant chokepoint); the directory only asks which tenant holds a refresh token. */
+  agentSessions: 'agent_sessions',
 } as const;
 
 /** A product, by its id: its tenant and what the browser preflight of the widget asks (ADR-0044). */

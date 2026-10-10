@@ -21,7 +21,7 @@ import { ChangeTeamLevel } from '../../src/products/application/change-team-leve
 import { CreateTeam } from '../../src/products/application/create-team.js';
 import type { InProcessEventDispatcher } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { EVENT_DISPATCHER } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
-import { MONGO_CONNECTION } from '../../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary, toBinary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SingleTenantRequestTenant } from '../../src/shared/infrastructure/tenancy/request-tenant.js';
@@ -48,7 +48,7 @@ const STAFF_ISSUER = 'https://accounts.example.test';
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
 const TENANT_COLLECTIONS = [
-  'agents', 'agent_sessions', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
+  'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
   'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries',
 ] as const;
 
@@ -95,9 +95,10 @@ export interface Tenant {
 }
 
 /**
- * Two tenants in ONE database, each served by its own app whose `RequestTenant` stamps it (ADR-0030): what the global directory will do in hosted mode, without adding a
- * production multi-tenant mode. A runs in the default tenant, B in another. Both apps share the signing key of agent tokens, the staff identity provider and the key sets of the
- * customers' products, so a credential of one tenant is VALID everywhere and only the tenancy can refuse it. The dispatchers are stopped (nothing changes behind a test's back).
+ * Two tenants in ONE database and one global directory (ADR-0030 §3), each with its own app. The guards of both apps resolve a credential to its tenant through the
+ * directory, so a credential is its tenant's whichever app serves it; only the guardless sign-in routes take the tenant of the app (its `RequestTenant`), which is how
+ * a session is opened in B without a production multi-tenant mode. A runs in the default tenant, B in another. Both apps share the signing key of agent tokens, the
+ * staff identity provider and the key sets of the customers' products, so a credential of one tenant is VALID everywhere and only the tenancy can refuse it. The dispatchers are stopped (nothing changes behind a test's back).
  * Built once per file (`beforeAll`); call it inside a `describe`.
  */
 export function twoTenantWorld() {
@@ -241,10 +242,14 @@ export function twoTenantWorld() {
       const entries = await Promise.all(
         TENANT_COLLECTIONS.map(async (name) => [name, await connection.collection(name).find({ tenantId: toBinary(tenantId) }).sort({ _id: 1 }).toArray()] as const),
       );
-      return Object.fromEntries(entries);
+      // The tenant's panel sessions live in the directory database (ADR-0030 §3).
+      const sessions = await tenant('a').app.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sessions').find({ tenantId: toBinary(tenantId) }).sort({ _id: 1 }).toArray();
+      return { ...Object.fromEntries(entries), agent_sessions: sessions };
     },
     /** The raw connection of the shared database: only tests forge documents with it. */
     connection: (): Connection => tenant('a').app.get<Connection>(MONGO_CONNECTION),
+    /** The shared global directory (ADR-0030 §3): the tenants, the keys of each and the panel sessions. */
+    directory: (): Connection => tenant('a').app.get<Connection>(DIRECTORY_CONNECTION),
     tokenOf: async (which: 'a' | 'b', agentId: string): Promise<Headers> => ({
       Authorization: `Bearer ${(await tenant(which).app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, tenant(which).tenantId)).accessToken}`,
     }),

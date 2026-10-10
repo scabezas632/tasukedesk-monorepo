@@ -132,6 +132,27 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     });
   });
 
+  describe('agent sessions (ADR-0040, stored in the directory database by the identity context)', () => {
+    it('answers the tenant of the session that holds a refresh token, current or retired, and none for an unknown one', async () => {
+      const collection = db.directory.collection('agent_sessions');
+      await collection.deleteMany({});
+      await collection.insertOne({ _id: toBinary(AGENT_B) as never, tenantId: toBinary(OTHER_TENANT_ID), tokenHash: HASH, retiredHashes: ['ef'.repeat(32)] });
+      expect((await directory.tenantOfSessionToken(HASH)).unwrap()).toBe(OTHER_TENANT_ID);
+      expect((await directory.tenantOfSessionToken('ef'.repeat(32))).unwrap()).toBe(OTHER_TENANT_ID);
+      expect((await directory.tenantOfSessionToken('cd'.repeat(32))).isNone()).toBe(true);
+    });
+  });
+
+  describe('the preflight of the widget (ADR-0044)', () => {
+    it('says whether ANY active product of any tenant allows an origin, and nothing else', async () => {
+      await inA(() => directory.recordProduct({ productId: PRODUCT_A, active: true, allowedOrigins: ['https://app.a.example.com'], issuer: null }));
+      await inB(() => directory.recordProduct({ productId: PRODUCT_B, active: false, allowedOrigins: ['https://app.b.example.com'], issuer: null }));
+      expect(await directory.anyActiveProductAllows('https://app.a.example.com')).toBe(true);
+      expect(await directory.anyActiveProductAllows('https://app.b.example.com')).toBe(false); // an inactive product allows nothing
+      expect(await directory.anyActiveProductAllows('https://other.example.com')).toBe(false);
+    });
+  });
+
   describe('tenants', () => {
     it('knows a tenant once its document is in the directory database', async () => {
       const collection = db.directory.collection('tenants');

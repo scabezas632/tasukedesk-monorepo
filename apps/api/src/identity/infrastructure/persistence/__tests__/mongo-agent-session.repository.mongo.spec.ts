@@ -19,7 +19,7 @@ import { AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
 import { agentSessionRepositoryContract } from './agent-session.repository.contract.js';
-import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 const HASH = 'c'.repeat(64);
 const SUBJECT = 'subject-that-must-stay-out-of-events';
@@ -32,7 +32,7 @@ describe('MongoAgentSessionRepository', () => {
 
   beforeAll(async () => {
     db = await openTestDatabase();
-    sessions = db.connection.model<AgentSessionDoc>('AgentSession', AgentSessionSchema);
+    sessions = db.directory.model<AgentSessionDoc>('AgentSession', AgentSessionSchema); // the directory database (ADR-0030 §3): a refresh finds its tenant there
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([sessions.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
@@ -66,13 +66,13 @@ describe('MongoAgentSessionRepository', () => {
     expect(JSON.stringify(await outbox.find().lean())).not.toMatch(new RegExp(`${SUBJECT}|${HASH}`));
   });
 
-  it('has a unique index on the current token hash: the same token never belongs to two sessions', async () => {
+  it('has a unique index on the current token hash in the whole installation: the same token never belongs to two sessions, of any tenant', async () => {
     await reset();
     expectOk(await repository.save(opened()));
-    const failure = await repository.save(opened()).then(() => undefined, (error: unknown) => error);
-    expect(isDuplicateKeyOn(failure, 'tenantId', 'tokenHash')).toBe(true);
+    const failure = await inTenant(OTHER_TENANT_ID, () => repository.save(opened())).then(() => undefined, (error: unknown) => error);
+    expect(isDuplicateKeyOn(failure, 'tokenHash')).toBe(true);
     const unique = (await sessions.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual([{ tenantId: 1, tokenHash: 1 }]);
+    expect(unique.map((i) => i.key)).toEqual([{ tokenHash: 1 }]);
   });
 
   it('lets the TTL index remove a session some days after its absolute expiry, never before', async () => {

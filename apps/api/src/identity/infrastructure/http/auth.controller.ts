@@ -20,6 +20,11 @@ import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
+import { TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
+import type { TenantResolver } from '../../../shared/infrastructure/tenancy/tenant-resolver.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import type { SessionTokens } from '../../application/ports/session-tokens.js';
+import { SESSION_TOKENS } from '../../identity.tokens.js';
 
 /**
  * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Two limits (docs/07), both a 429 with `Retry-After`: the budget of each
@@ -40,7 +45,21 @@ export class AuthController {
     private readonly addressBrake: ExchangeAddressBrake,
     /** No guard authenticates these routes (the token or the refresh token in the body is the credential): the tenant of the request is stamped here (ADR-0030). */
     @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
+    /** A refresh token names its session, and the global directory knows the tenant of the session (ADR-0030 §3). */
+    @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'ofSessionToken'>,
+    @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
   ) {}
+
+  /**
+   * The tenant of a refresh or a logout: that of the session holding the token, from the global directory, stamped before the session is read in it. A token no
+   * session holds (or that is not shaped like one) belongs to no tenant: the request gets the tenant of the configured mode, where the use case finds nothing and
+   * answers as it does for any unknown token (401, or 204 for a logout), so nothing tells a token of another tenant from garbage.
+   */
+  private async sessionTenantOf(refreshToken: string): Promise<TenantId> {
+    const hash = this.sessionTokens.hashOf(refreshToken);
+    const tenant = hash === undefined ? undefined : await this.tenants.ofSessionToken(hash);
+    return tenant !== undefined && tenant.isSome() ? tenant.unwrap() : this.tenant.stamp();
+  }
 
   @Post('exchange')
   @UseGuards(ExchangeAddressGuard)
@@ -92,7 +111,7 @@ export class AuthController {
   @ApiProblems(401, 404, 409, 422, 500)
   @ApiRateLimited()
   async refreshSession(@Body({ schema: refreshSessionRequestSchema }) body: RefreshSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
-    const result = await this.refreshAgentSession.execute({ tenantId: this.tenant.stamp(), refreshToken: body.refreshToken });
+    const result = await this.refreshAgentSession.execute({ tenantId: await this.sessionTenantOf(body.refreshToken), refreshToken: body.refreshToken });
     this.logOrThrowRefusal(result, 'session_refresh', 'session');
     const refreshed = orProblem(result);
     await this.refundQuietly(request.ip);
@@ -110,7 +129,7 @@ export class AuthController {
   @ApiProblems(409, 422, 500)
   @ApiRateLimited()
   async revokeSession(@Body({ schema: revokeSessionRequestSchema }) body: RevokeSessionRequest): Promise<void> {
-    orProblem(await this.revokeAgentSession.execute({ tenantId: this.tenant.stamp(), refreshToken: body.refreshToken }));
+    orProblem(await this.revokeAgentSession.execute({ tenantId: await this.sessionTenantOf(body.refreshToken), refreshToken: body.refreshToken }));
   }
 
   /**

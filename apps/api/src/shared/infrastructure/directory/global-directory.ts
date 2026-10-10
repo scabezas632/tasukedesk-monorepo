@@ -34,6 +34,14 @@ export interface TenantDirectoryReader {
   tenantOfApiKey(secretHash: string): Promise<Option<TenantId>>;
   /** Is there a tenant with this id (an agent token names one)? */
   isTenant(tenantId: TenantId): Promise<boolean>;
+  /** The tenant of the panel session whose current or retired refresh token hashes to `tokenHash` (ADR-0040). */
+  tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>>;
+}
+
+/** ADR-0044: the preflight of a browser names no product and no tenant, so it can only ask whether ANY active product allows an origin: a yes or a no. */
+export interface OriginDirectory {
+  /** `origin` is already normalized (`normalizeOrigin`). */
+  anyActiveProductAllows(origin: string): Promise<boolean>;
 }
 
 /**
@@ -46,4 +54,4 @@ export interface DirectoryWriter {
   recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<void>;
 }
 
-export interface GlobalDirectory extends TenantDirectoryReader, DirectoryWriter {}
+export interface GlobalDirectory extends TenantDirectoryReader, OriginDirectory, DirectoryWriter {}

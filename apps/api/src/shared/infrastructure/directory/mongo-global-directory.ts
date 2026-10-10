@@ -44,6 +44,15 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     return (await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).countDocuments({ _id: toBinary(tenantId) as never }, { limit: 1 })) > 0;
   }
 
+  async tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>> {
+    const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.agentSessions).findOne({ $or: [{ tokenHash }, { retiredHashes: tokenHash }] }, { projection: { tenantId: 1 } });
+    return tenantOf(doc as { tenantId: Binary } | null);
+  }
+
+  async anyActiveProductAllows(origin: string): Promise<boolean> {
+    return (await this.models.products.exists({ allowedOrigins: origin, active: true }).exec()) !== null;
+  }
+
   async recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording> {
     const tenantId = toBinary(this.tenants.current());
     const productId = toBinary(entry.productId);

@@ -15,7 +15,7 @@ import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
@@ -137,7 +137,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       inject: [AGENT_REPOSITORY, PRODUCT_EXISTENCE_QUERY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     // The panel sessions (ADR-0040): the store, and offboarding, which revokes the sessions of the agent it deactivates in the same unit of work.
-    { provide: AGENT_SESSION_MODEL, useFactory: (connection: Connection) => connection.model<AgentSessionDoc>('AgentSession', AgentSessionSchema), inject: [MONGO_CONNECTION] },
+    // Both in the directory database (ADR-0030 §3): a refresh finds the tenant of its session there, and a used provider token is refused in every tenant.
+    { provide: AGENT_SESSION_MODEL, useFactory: (directory: Connection) => directory.model<AgentSessionDoc>('AgentSession', AgentSessionSchema), inject: [DIRECTORY_CONNECTION] },
     {
       provide: AGENT_SESSION_REPOSITORY,
       useFactory: (model: Model<AgentSessionDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAgentSessionRepository(new TenantScopedCollection(model, tenants), writer),
@@ -198,7 +199,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       inject: [agentAuthConfig.KEY, CLOCK, ID_GENERATOR],
     },
     // Single use of the provider tokens (A8): shared by every replica, forgotten by a TTL index once the token could no longer verify.
-    { provide: USED_TOKEN_MODEL, useFactory: (connection: Connection) => connection.model<UsedTokenDoc>('UsedToken', UsedTokenSchema), inject: [MONGO_CONNECTION] },
+    { provide: USED_TOKEN_MODEL, useFactory: (directory: Connection) => directory.model<UsedTokenDoc>('UsedToken', UsedTokenSchema), inject: [DIRECTORY_CONNECTION] },
     { provide: USED_TOKEN_STORE, useFactory: (model: Model<UsedTokenDoc>) => new MongoUsedTokenStore(model), inject: [USED_TOKEN_MODEL] },
     {
       provide: EXTERNAL_TOKEN_VERIFIER,

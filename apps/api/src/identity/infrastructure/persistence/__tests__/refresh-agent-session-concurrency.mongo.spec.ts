@@ -40,7 +40,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
 
   beforeAll(async () => {
     db = await openTestDatabase();
-    docs = db.connection.model<AgentSessionDoc>('AgentSession', AgentSessionSchema);
+    docs = db.directory.model<AgentSessionDoc>('AgentSession', AgentSessionSchema); // where the app keeps them (ADR-0030 §3)
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([docs.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();

@@ -44,7 +44,7 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   {
     file: 'identity/infrastructure/persistence/mongo-used-token.store.ts',
     classes: ['MongoUsedTokenStore'],
-    reason: 'The replay store of external agent tokens is installation-wide on purpose (a used jti is refused in every tenant); the directory in S5.',
+    reason: 'The replay store of external agent tokens is installation-wide on purpose (a used jti is refused in every tenant): it lives in the directory database.',
   },
   {
     file: 'audit/infrastructure/persistence/mongo-audit-entry.repository.ts',

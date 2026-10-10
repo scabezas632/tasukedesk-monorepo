@@ -11,7 +11,7 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
-import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { DEFAULT_TENANT_ID } from '../src/shared/infrastructure/tenancy/default-tenant.js';
@@ -67,7 +67,8 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['agents', 'agent_sessions', 'agent_used_tokens', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agent_sessions', 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({}))); // the directory database (ADR-0030 §3)
     // The agent lives in the tenant the requests are stamped with (ADR-0030: agents are tenant-scoped), so it is registered inside it.
     await testApp.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => {
       const actor = { ...admin, tenantId };
@@ -84,6 +85,7 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
   });
 
   const connection = (): Connection => testApp.get<Connection>(MONGO_CONNECTION);
+  const directory = (): Connection => testApp.get<Connection>(DIRECTORY_CONNECTION);
   const externalToken = (): Promise<string> => {
     const now = Math.floor(clock.now().getTime() / 1000);
     return new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: SUBJECT, jti: randomUUID(), iat: now, exp: now + 60 }).setProtectedHeader({ alg: 'ES256', kid: 'idp-1' }).sign(idpKey);
@@ -98,6 +100,7 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
     },
     lines,
     connection,
+    directory,
     externalToken,
     /** The tenants of the outbox rows of one event type (and reason, for a revocation), and of their audit entries once delivered. */
     async tenantsOf(type: string, reason?: string): Promise<{ outbox: string[]; audit: string[] }> {
@@ -169,7 +172,7 @@ describe('the tenant of the guardless auth routes: /v1/auth (ADR-0030)', () => {
       expect(problemDetailsSchema.parse(res.body)).toMatchObject({ type: 'about:blank', title: 'Internal Server Error', status: 500, instance: path });
       expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`tenant|${Object.values(sent).join('|')}`, 'i'));
       expect(w.lines.some((line) => line.startsWith('request_failed status=500') && line.includes('error=TenantContextError'))).toBe(true);
-      expect(await w.connection().collection('agent_sessions').countDocuments()).toBe(0);
+      expect(await w.directory().collection('agent_sessions').countDocuments()).toBe(0);
       expect(await w.connection().collection('outbox').countDocuments({ type: /^identity\.(token-exchanged|agent-session)/ })).toBe(0);
     });
   });

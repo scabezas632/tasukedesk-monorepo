@@ -61,6 +61,7 @@ describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () =
       tenantOfProduct: () => Promise.resolve(None),
       tenantOfApiKey: () => Promise.resolve(None),
       isTenant: (tenantId) => (asked.push(tenantId), Promise.resolve(known.includes(tenantId))),
+      tenantOfSessionToken: () => Promise.resolve(None),
     };
     const guard = new AgentAuthGuard(
       { verify: () => Promise.resolve(Ok({ agentId: agent.id, tenantId: tokenTenant })) },

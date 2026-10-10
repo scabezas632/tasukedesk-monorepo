@@ -26,25 +26,15 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_sessions', 'agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
   { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its admin set; its string _id embeds the tenant (lockTenantAdminSet).' },
-  {
-    collection: 'agent_sessions',
-    key: '{"purgeAt":1}',
-    reason: 'A TTL index must be single-field (MongoDB): it is the installation-wide purge of dead sessions, and no query reads by it.',
-  },
-  // Not tenant-scoped by design: what the guards ask before any tenant is known, or what one process runs for the whole installation.
-  {
-    collection: 'agent_used_tokens',
-    key: ID_KEY,
-    reason: 'The replay store of external agent tokens is installation-wide on purpose: a used jti of a provider is refused in every tenant (directory in S5).',
-  },
-  { collection: 'agent_used_tokens', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a used jti once no token can carry it.' },
+  // Not tenant-scoped by design: what one process runs for the whole installation. What the guards ask before any tenant is known (the tenants, the
+  // keys of each, the panel sessions and the used provider tokens) lives in the directory database (ADR-0030 §3), outside this audit.
   {
     collection: 'products',
     key: '{"customerIdentity.allowedOrigins":1,"active":1}',
-    reason: 'A browser preflight cannot name a product nor a tenant (ADR-0044): existsInAnyTenant answers yes/no until the S5 directory does.',
+    reason: 'A browser preflight cannot name a product nor a tenant (ADR-0044): existsInAnyTenant answers yes/no until the directory does.',
   },
   // The relay's queue: the dispatcher claims across tenants and runs each event inside the tenant of its row (S1). No request reads it.
   { collection: 'outbox', key: ID_KEY, reason: 'Event ids are unique in the whole installation; the outbox is read by the dispatcher only, never by a request.' },

@@ -1,4 +1,5 @@
 import type request from 'supertest';
+import { decodeJwt } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createOpenApiDocument } from '../src/shared/infrastructure/http/openapi/create-openapi-document.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -55,9 +56,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // The guardless auth routes: the credential in the body is B's.
   'POST /v1/auth/exchange': () => [], // filled in `beforeAll`: the subject token is signed per request
   'POST /v1/auth/sessions': () => [],
-  'POST /v1/auth/sessions/refresh': (_, b) => [probe('anonymous', 'POST', '/v1/auth/sessions/refresh', 401, { refreshToken: b.refreshToken })],
-  // Idempotent by design (a logout never tells whether the token was alive): the proof is that B's session is untouched (the snapshot).
-  'POST /v1/auth/sessions/revocation': (_, b) => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: b.refreshToken })],
+  // A refresh token resolves to the tenant of its session through the directory (ADR-0030 §3): B's is B acting as B (see the block on B's credentials). What A can present
+  // is a token no session holds: the generic 401, and a logout of it the 204 that never tells whether a token was alive.
+  'POST /v1/auth/sessions/refresh': () => [probe('anonymous', 'POST', '/v1/auth/sessions/refresh', 401, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
+  'POST /v1/auth/sessions/revocation': () => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
   // Companies.
   'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],
   'POST /v1/companies': () => [probe('attacker', 'POST', '/v1/companies', 201, { name: 'Alpha Newco' })],
@@ -150,6 +152,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'POST /v1/topics/{topicId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/restore`, NOT_FOUND)],
 };
+
+/** A refresh token of the right shape that no session holds. */
+const UNKNOWN_REFRESH_TOKEN = `tsr_${'A'.repeat(43)}`;
 
 /**
  * ADR-0030 acceptance: no `/v1` route lets tenant A read or write tenant B. Every probe runs in A's app with A's credentials and B's ids, and must get the answer the API
@@ -244,6 +249,19 @@ describe('cross-tenant isolation of every /v1 route (ADR-0030)', () => {
       const res = await req;
       expect(res.status).toBe(status);
       expect(a.secrets.filter((secret) => !path(a).includes(secret) && JSON.stringify(res.body).includes(secret))).toEqual([]);
+      expect(await world.snapshotOf(a.tenantId)).toEqual(beforeA);
+    });
+
+    it('the refresh token of B\'s session is refreshed in B and then revoked in B: the new access token names B, and nothing of A changes', async () => {
+      const { a, b } = world;
+      const beforeA = await world.snapshotOf(a.tenantId);
+      const refreshed = (await a.http.post('/v1/auth/sessions/refresh').send({ refreshToken: b.refreshToken }).expect(200)).body as { accessToken: string; refreshToken: string };
+      expect(decodeJwt(refreshed.accessToken)['tid']).toBe(b.tenantId);
+      expect(((await a.http.get('/v1/me').set({ Authorization: `Bearer ${refreshed.accessToken}` }).expect(200)).body as { id: string }).id).toBe(b.bossId);
+      await a.http.post('/v1/auth/sessions/revocation').send({ refreshToken: refreshed.refreshToken }).expect(204);
+      const sessions = await world.directory().collection('agent_sessions').find({ tenantId: toBinary(b.tenantId) }).toArray();
+      expect(sessions.map((session) => session['revokedReason'] as unknown)).toEqual(['LOGOUT']);
+      await a.http.post('/v1/auth/sessions/refresh').send({ refreshToken: refreshed.refreshToken }).expect(401);
       expect(await world.snapshotOf(a.tenantId)).toEqual(beforeA);
     });
   });

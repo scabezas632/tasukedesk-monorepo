@@ -52,7 +52,8 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
   beforeAll(async () => {
     db = await openTestDatabase();
     agents = db.connection.model<AgentDoc>('Agent', AgentSchema);
-    sessionDocs = db.connection.model<AgentSessionDoc>('AgentSession', AgentSessionSchema);
+    // ADR-0030 §3: the sessions live in the directory database, the agents in the tenants' one: one transaction spans both, as in the app.
+    sessionDocs = db.directory.model<AgentSessionDoc>('AgentSession', AgentSessionSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([agents.init(), sessionDocs.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
@@ -92,7 +93,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
           if (done < refreshes) {
             done += 1;
             for (const session of found) {
-              await db.connection.collection(AGENT_SESSIONS_COLLECTION).updateOne({ _id: toBinary(session.id) }, { $inc: { version: 1 }, $set: { rotatedAt: new Date() } });
+              await db.directory.collection(AGENT_SESSIONS_COLLECTION).updateOne({ _id: toBinary(session.id) }, { $inc: { version: 1 }, $set: { rotatedAt: new Date() } });
             }
           }
           return found;

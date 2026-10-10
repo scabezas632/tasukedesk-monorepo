@@ -3,16 +3,17 @@ import { DEFAULT_TENANT_ID } from './default-tenant.js';
 import type { TenantContext } from './tenant-context.js';
 
 /**
- * What a guard asks once it knows a request is worth authenticating: the tenant of this request, stamped on the `TenantContext` and returned so the
- * guard puts it on the `ActorRef` too (ADR-0030). A port, so a guard never decides the tenancy mode by itself.
+ * The tenant of a request that brings no key the global directory knows (ADR-0030): the guardless sign-in routes (token exchange, opening a panel session),
+ * and a refresh or logout whose token no session holds. Stamped on the `TenantContext` and returned. The guards never ask it: they resolve the tenant of the
+ * key a request brings through the directory (`TenantResolver`). A port, so no route decides the tenancy mode by itself.
  */
 export interface RequestTenant {
   stamp(): TenantId;
 }
 
 /**
- * Single mode (`TENANCY_MODE=single`, the self-hosted installation): every request belongs to the default tenant. The global directory that resolves
- * a tenant from a product key, an API key, a session or a subdomain replaces it in hosted mode.
+ * Single mode (`TENANCY_MODE=single`, the self-hosted installation): such a request belongs to the default tenant. In hosted mode the panel's subdomain
+ * (S9) or a tenant hint (S8) will name it.
  */
 export class SingleTenantRequestTenant implements RequestTenant {
   constructor(

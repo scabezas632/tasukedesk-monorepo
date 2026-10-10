@@ -15,6 +15,7 @@ const directory: TenantDirectoryReader = {
   tenantOfProduct: (productId): Promise<Option<TenantId>> => Promise.resolve(productId === PRODUCT ? Some(OTHER_TENANT_ID) : None),
   tenantOfApiKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : None),
   isTenant: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID),
+  tenantOfSessionToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : None),
 };
 
 describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the key it brings)', () => {
@@ -36,6 +37,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['a product key', (r: TenantResolver) => r.ofProduct(PRODUCT)],
     ['an API key (by the hash of its secret)', (r: TenantResolver) => r.ofApiKey(HASH)],
     ['an agent token (by the tenant it names)', (r: TenantResolver) => r.ofAgentToken(OTHER_TENANT_ID)],
+    ['a refresh token (by the session that holds it)', (r: TenantResolver) => r.ofSessionToken(HASH)],
   ])('answers and stamps the tenant the directory holds for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.unwrap()).toBe(OTHER_TENANT_ID);
@@ -46,6 +48,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['an unknown product key', (r: TenantResolver) => r.ofProduct('00000000-0000-7000-8000-0000000000ff')],
     ['an unknown API key', (r: TenantResolver) => r.ofApiKey('cd'.repeat(32))],
     ['an agent token that names a tenant the directory does not hold', (r: TenantResolver) => r.ofAgentToken(TEST_TENANT_ID)],
+    ['a refresh token no session holds', (r: TenantResolver) => r.ofSessionToken('cd'.repeat(32))],
   ])('answers none and stamps nothing for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.isNone()).toBe(true);

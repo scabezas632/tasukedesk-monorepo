@@ -49,13 +49,14 @@ export const AgentSessionSchema = new Schema<AgentSessionDoc>(
   { collection: AGENT_SESSIONS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// Every index of a tenant-scoped collection starts with the tenant (ADR-0030), but the TTL one.
-// The lookup of every refresh. Unique per tenant: a second session with the same current token would make a refresh ambiguous.
-AgentSessionSchema.index({ tenantId: 1, tokenHash: 1 }, { unique: true });
+// The sessions live in the directory database (ADR-0030 §3): a refresh or a logout brings only its token, so the tenant of the session is found by
+// the hash of the token BEFORE any tenant is known (`TenantResolver.ofSessionToken`), and the repository then reads it through the tenant chokepoint.
+// So the lookups by hash are installation-wide. Unique: hashes of 256-bit secrets do not repeat, and a second session with the same current token
+// (in any tenant) would make a refresh ambiguous.
+AgentSessionSchema.index({ tokenHash: 1 }, { unique: true });
 // The same lookup for a token that was retired (reuse detection, the grace window, a logout with the previous token).
-AgentSessionSchema.index({ tenantId: 1, retiredHashes: 1 });
+AgentSessionSchema.index({ retiredHashes: 1 });
 // The open sessions of an agent, read when it is deactivated.
 AgentSessionSchema.index({ tenantId: 1, agentId: 1, revokedAt: 1 });
-// Retention: expired sessions are removed some days after their absolute expiry. A TTL index has a single field, so it cannot start with the tenant;
-// it only deletes by time and serves no query.
+// Retention: expired sessions are removed some days after their absolute expiry. A TTL index has a single field; it only deletes by time.
 AgentSessionSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });

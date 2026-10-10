@@ -16,7 +16,7 @@ import { IdentityModule } from '../src/identity/identity.module.js';
 import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
 import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
-import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -89,6 +89,8 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
   const logout = (refreshToken: string) => http.post('/v1/auth/sessions/revocation').send({ refreshToken });
   const whoAmI = (token: string) => http.get('/v1/probe/agent').set('Authorization', `Bearer ${token}`);
   const connection = () => testApp.get<Connection>(MONGO_CONNECTION);
+  /** ADR-0030 §3: the sessions and the used provider tokens live in the directory database, which a refresh asks before any tenant is known. */
+  const directory = () => testApp.get<Connection>(DIRECTORY_CONNECTION);
 
   beforeAll(async () => {
     clock = new FakeClock(START);
@@ -117,7 +119,8 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['agents', 'agent_sessions', 'agent_used_tokens', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agent_sessions', 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({})));
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
     lines.length = 0;
@@ -147,7 +150,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
 
     it('stores only the hash of the refresh token', async () => {
       const session = await opened();
-      const raw = JSON.stringify(await connection().collection('agent_sessions').find().toArray());
+      const raw = JSON.stringify(await directory().collection('agent_sessions').find().toArray());
       expect(raw).not.toContain(session.refreshToken);
       expect(raw).not.toContain(session.refreshToken.slice('tsr_'.length));
     });
@@ -203,7 +206,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
   // A8: a provider token is a bearer credential. The API makes it work once and keeps its life short, per provider, on both doors.
   describe('single use and short life of the provider token', () => {
     const exchange = (token: string) => http.post('/v1/auth/exchange').send({ subjectToken: token });
-    const stored = async (): Promise<string> => JSON.stringify(await connection().collection('agent_used_tokens').find().toArray());
+    const stored = async (): Promise<string> => JSON.stringify(await directory().collection('agent_used_tokens').find().toArray());
 
     it('opens a session once with a token and refuses the same token again, as a replay, with the generic 401', async () => {
       const jti = 'the-jti-of-this-test';
@@ -213,7 +216,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect(replay.status).toBe(401);
       expect(problemDetailsSchema.parse(replay.body)).toMatchObject({ code: 'AUTHENTICATION_FAILED', detail: 'Authentication failed' });
       expect(lines).toContain('session_open_failed reason=TOKEN_REPLAYED provider=google');
-      expect(await connection().collection('agent_sessions').countDocuments()).toBe(1);
+      expect(await directory().collection('agent_sessions').countDocuments()).toBe(1);
       expect([...lines, await stored(), JSON.stringify(replay.body)].join('\n')).not.toContain(jti);
     });
 
@@ -237,7 +240,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       const token = await externalToken();
       const results = await Promise.all([open(token), open(token), open(token)]);
       expect(results.map((r) => r.status).sort()).toEqual([201, 401, 401]);
-      expect(await connection().collection('agent_sessions').countDocuments()).toBe(1);
+      expect(await directory().collection('agent_sessions').countDocuments()).toBe(1);
     });
 
     it('refuses a token that lives longer than a minute, on both doors, and one without iat or jti', async () => {
@@ -250,7 +253,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect((await open(await externalToken({ iat: undefined }))).status).toBe(401);
       expect((await open(await externalToken({ jti: undefined }))).status).toBe(401);
       expect(lines).toContain('session_open_failed reason=INVALID_CLAIMS');
-      expect(await connection().collection('agent_sessions').countDocuments()).toBe(0);
+      expect(await directory().collection('agent_sessions').countDocuments()).toBe(0);
     });
 
     it('accepts, from a provider configured with requireJti false and an hour of life, a token without jti', async () => {
@@ -264,7 +267,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
 
     it('forgets a used token once it could no longer verify: the row has an expiry for the TTL index', async () => {
       await open();
-      const rows = await connection().collection('agent_used_tokens').find().toArray();
+      const rows = await directory().collection('agent_used_tokens').find().toArray();
       expect(rows).toHaveLength(1);
       expect((rows[0]?.['expiresAt'] as Date).getTime()).toBeGreaterThanOrEqual(clock.now().getTime() + 60_000);
     });
@@ -311,7 +314,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect((await whoAmI(retry.accessToken).expect(200)).body).toMatchObject({ agentId });
       await refresh(retry.refreshToken).expect(200);
       expect(lines.filter((line) => line.startsWith('session_refresh_failed'))).toEqual([]);
-      const stored = (await connection().collection('agent_sessions').find().toArray())[0];
+      const stored = (await directory().collection('agent_sessions').find().toArray())[0];
       expect(stored?.['retiredHashes']).toEqual([hashOf(first.refreshToken), hashOf(retry.refreshToken)]); // two rotations in all (the retry changed nothing), not three
     });
 
@@ -321,7 +324,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       expect([original.status, retry.status]).toEqual([200, 200]);
       const [a, b] = [agentSessionSchema.parse(original.body), agentSessionSchema.parse(retry.body)];
       expect(a.refreshToken).toBe(b.refreshToken);
-      const stored = (await connection().collection('agent_sessions').find().toArray())[0];
+      const stored = (await directory().collection('agent_sessions').find().toArray())[0];
       expect(stored?.['revokedAt']).toBeNull();
       expect(stored?.['tokenHash']).toBe(hashOf(a.refreshToken));
       expect(stored?.['retiredHashes']).toEqual([hashOf(first.refreshToken)]);

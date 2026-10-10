@@ -33,6 +33,11 @@ export class TenantResolver {
     return this.stamped((await this.directory.isTenant(tenantId)) ? Some(tenantId) : None);
   }
 
+  /** A refresh or a logout of a panel session (ADR-0040): the tenant of the session that holds the token (by its hash). */
+  async ofSessionToken(tokenHash: string): Promise<Option<TenantId>> {
+    return this.stamped(await this.directory.tenantOfSessionToken(tokenHash));
+  }
+
   private stamped(tenant: Option<TenantId>): Option<TenantId> {
     if (tenant.isSome()) this.context.set(tenant.unwrap());
     return tenant;
