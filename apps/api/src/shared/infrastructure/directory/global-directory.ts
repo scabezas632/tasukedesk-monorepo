@@ -19,6 +19,9 @@ export interface DirectoryApiKeyEntry {
   readonly secretHash: string;
 }
 
+/** `IDENTITY_TAKEN`: another agent of the tenant holds an identity at `provider` (never the subject). Nothing usable was written; the unit of work must roll back. */
+export type AgentIdentitiesRecording = { readonly kind: 'RECORDED' } | { readonly kind: 'IDENTITY_TAKEN'; readonly provider: string };
+
 export interface DirectoryAgentIdentities {
   readonly agentId: string;
   /** Every identity the agent holds now: the directory keeps exactly these. */
@@ -51,7 +54,7 @@ export interface OriginDirectory {
 export interface DirectoryWriter {
   recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording>;
   recordApiKey(entry: DirectoryApiKeyEntry): Promise<void>;
-  recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<void>;
+  recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording>;
 }
 
 export interface GlobalDirectory extends TenantDirectoryReader, OriginDirectory, DirectoryWriter {}

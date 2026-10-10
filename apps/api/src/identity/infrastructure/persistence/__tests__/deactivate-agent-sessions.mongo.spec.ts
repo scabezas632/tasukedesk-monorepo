@@ -39,6 +39,7 @@ const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '000
  * is not refused by a refresh that wins the race (F17 of the review of the session code), however many times it wins within the driver's retry.
  */
 describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
+  let resetDirectory: () => Promise<void>;
   let db: TestDatabase;
   let agents: Model<AgentDoc>;
   let sessionDocs: Model<AgentSessionDoc>;
@@ -60,14 +61,16 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer, (await testDirectory(db)).directory);
+    const built = await testDirectory(db);
+    resetDirectory = built.reset;
+    agentRepository = new MongoAgentRepository(scoped(agents), scoped(tenantAdminGuardModel(agents.db)), writer, built.directory);
     sessionRepository = new MongoAgentSessionRepository(scoped(sessionDocs), writer);
   });
   afterAll(async () => {
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([agents.deleteMany({}), sessionDocs.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([agents.deleteMany({}), sessionDocs.deleteMany({}), outbox.deleteMany({}), resetDirectory()]); // the identities of the deleted agents too
   });
 
   async function seed(): Promise<{ agentId: string; sessionId: string }> {

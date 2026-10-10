@@ -11,6 +11,7 @@ import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.
 import { directoryModelsOf } from '../directory.schema.js';
 import type { DirectoryModels } from '../directory.schema.js';
 import { MongoGlobalDirectory } from '../mongo-global-directory.js';
+import type { ProductRecording } from '../global-directory.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT_A2 = '00000000-0000-7000-8000-0000000000a2';
@@ -126,9 +127,58 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       expect(await identities()).toEqual([{ provider: 'bridge', subject: 'u-1', tenantId: TEST_TENANT_ID, agentId: AGENT_A }]);
     });
 
+    // P2: an identity of the tenant that another agent holds is that agent's: it is never taken over, and the caller is told which provider (never the subject).
+    it('refuses an identity another agent of the tenant holds, leaving its entry as it was', async () => {
+      await inA(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }] }));
+      expect(await inA(() => directory.recordAgentIdentities({ agentId: AGENT_B, identities: [{ provider: 'google', subject: 's-1' }] }))).toEqual({ kind: 'IDENTITY_TAKEN', provider: 'google' });
+      expect(await identities()).toEqual([{ provider: 'google', subject: 's-1', tenantId: TEST_TENANT_ID, agentId: AGENT_A }]);
+    });
+
     it('writes nothing when the unit of work it joined rolls back', async () => {
       await inA(() => rolledBack(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }] })));
       expect(await identities()).toEqual([]);
+    });
+  });
+
+  /**
+   * F16: two upserts of one new key can both miss and both try to insert it; the store refuses the second with a duplicate `_id`. When the winner is of the SAME
+   * tenant (and, for an issuer, the same product) that is the same entry recorded twice at once, never an isolation fault nor a taken issuer.
+   */
+  describe('concurrent recordings of the same entry, on the real store', () => {
+    const ROUNDS = 25;
+    const productOf = (round: number): string => `00000000-0000-7000-8000-0000000c${round.toString(16).padStart(4, '0')}`;
+
+    it('records a new product (with its issuer) from two writers at once without calling it cross-tenant or taken', async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const entry = product(productOf(round), `https://auth.race-${round}.example.com`);
+        const outcomes = await inA(() => Promise.allSettled([directory.recordProduct(entry), directory.recordProduct(entry), directory.recordProduct(entry)]));
+        expect(outcomes.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value : String(outcome.reason)))).toEqual(['RECORDED', 'RECORDED', 'RECORDED']);
+      }
+    });
+
+    it('records a new product from two units of work at once: the loser is re-run whole and finds the entry', async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const entry = product(productOf(1000 + round), `https://auth.tx-race-${round}.example.com`);
+        const inUnit = (): Promise<Result<ProductRecording, string>> => unitOfWork.run(async () => Ok(await directory.recordProduct(entry)));
+        const outcomes = await inA(() => Promise.allSettled([inUnit(), inUnit(), inUnit()]));
+        expect(outcomes.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value.unwrap() : String(outcome.reason)))).toEqual(['RECORDED', 'RECORDED', 'RECORDED']);
+      }
+    });
+
+    it('records a new API key from two writers at once without calling it cross-tenant', async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const entry = { apiKeyId: productOf(round), secretHash: round.toString(16).padStart(64, 'e') };
+        const outcomes = await inA(() => Promise.allSettled([directory.recordApiKey(entry), directory.recordApiKey(entry), directory.recordApiKey(entry)]));
+        expect(outcomes.filter((outcome) => outcome.status === 'rejected').map((outcome) => String((outcome).reason))).toEqual([]);
+      }
+    });
+
+    it('records the identities of one agent from two writers at once', async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const entry = { agentId: AGENT_A, identities: [{ provider: 'google', subject: `race-${round}` }] };
+        const outcomes = await inA(() => Promise.allSettled([directory.recordAgentIdentities(entry), directory.recordAgentIdentities(entry), directory.recordAgentIdentities(entry)]));
+        expect(outcomes.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value.kind : String(outcome.reason)))).toEqual(['RECORDED', 'RECORDED', 'RECORDED']);
+      }
     });
   });
 

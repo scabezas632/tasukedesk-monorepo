@@ -21,6 +21,7 @@ import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persi
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectErr, expectOk } from './support/result.js';
@@ -49,6 +50,7 @@ describe('identity through the app', () => {
   });
   beforeEach(async () => {
     await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
   });
 
   it('audits identity events with allowlisted facts only: no e-mail, no subject, no name', async () => {

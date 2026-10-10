@@ -17,6 +17,7 @@ import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { helpDeskOf } from './support/help-desk.js';
+import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -46,6 +47,7 @@ describe('revoking a product role through the app', () => {
   });
   beforeEach(async () => {
     await Promise.all(['agents', 'products', 'teams', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
   });
 
   /** A product with a help desk and an agent that holds a role in it and belongs to the help desk. */

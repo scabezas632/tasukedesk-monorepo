@@ -5,12 +5,13 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
 import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
-import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { Err } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { expectOk } from '../../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { IdentityAlreadyLinkedError } from '../../../domain/identity.errors.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -94,6 +95,18 @@ describe('MongoAgentRepository', () => {
       expectOk(agent.unlinkIdentity({ provider: 'google', subject: 'subject-2' }, ctx()));
       expectOk(await repository.save(agent));
       expect(await entries()).toEqual([]);
+    });
+
+    // P2: the directory's per-tenant identity key is a second guard of "one identity, one agent of a tenant". Its refusal is the same answer as the agents' own index
+    // (IdentityAlreadyLinkedError naming the provider, never the subject), and nothing of the agent is written.
+    it('answers IdentityAlreadyLinkedError when the directory says another agent of the tenant holds the identity, writing nothing', async () => {
+      await Promise.all([agents.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
+      await directory.agentIdentities.create({ _id: JSON.stringify([TEST_TENANT_ID, 'google', 'subject-4']), tenantId: toBinary(TEST_TENANT_ID), agentId: toBinary('00000000-0000-7000-8000-0000000000e9'), provider: 'google', subject: 'subject-4' });
+      const agent = linked('subject-4');
+      const error = expectErr(await repository.save(agent), IdentityAlreadyLinkedError);
+      expect(error.provider).toBe('google');
+      expect(error.message).not.toContain('subject-4');
+      expect([await agents.countDocuments(), await outbox.countDocuments()]).toEqual([0, 0]);
     });
 
     it('records nothing when the unit of work of the agent rolls back: no orphan entry', async () => {

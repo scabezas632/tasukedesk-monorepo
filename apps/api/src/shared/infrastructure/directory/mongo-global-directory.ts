@@ -10,7 +10,10 @@ import type { Binary } from '../persistence/uuid-binary.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 import { DIRECTORY_COLLECTIONS } from './directory.schema.js';
 import type { DirectoryModels } from './directory.schema.js';
-import type { DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryProductEntry, GlobalDirectory, ProductRecording } from './global-directory.js';
+import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryProductEntry, GlobalDirectory, ProductRecording } from './global-directory.js';
+
+/** How often a key is written again after a concurrent writer of the same owner inserted it first: the next attempt finds it and updates it. */
+const MAX_UPSERT_ATTEMPTS = 3;
 
 const tenantOf = (doc: { tenantId: Binary } | null): Option<TenantId> => (doc === null ? None : Some(TenantId(fromBinary(doc.tenantId))));
 
@@ -56,15 +59,21 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   async recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording> {
     const tenantId = toBinary(this.tenants.current());
     const productId = toBinary(entry.productId);
-    await this.upsertOwned(() => this.models.products.updateOne({ _id: productId, tenantId }, { $set: { active: entry.active, allowedOrigins: [...entry.allowedOrigins] } }, { upsert: true }).exec(), 'product');
+    const product = await this.upsertKey(
+      () => this.models.products.updateOne({ _id: productId, tenantId }, { $set: { active: entry.active, allowedOrigins: [...entry.allowedOrigins] } }, { upsert: true }).exec(),
+      async () => (await this.models.products.findById(productId, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId,
+      tenantId,
+    );
+    if (product === 'OTHER_OWNER') throw new TenantIsolationError('A product of another tenant cannot be recorded in this one');
     if (entry.issuer !== null) {
-      try {
-        // Matches only this product's own entry: an issuer held by another product makes the upsert insert a second `_id`, which the store refuses.
-        await this.models.customerIssuers.updateOne({ _id: entry.issuer, productId }, { $set: { tenantId } }, { upsert: true }).exec();
-      } catch (error) {
-        if (isDuplicateKeyOn(error, '_id')) return 'ISSUER_TAKEN';
-        throw error;
-      }
+      const issuer = entry.issuer;
+      // Matches only this product's own entry: an issuer held by another product makes the upsert insert a second `_id`, which the store refuses.
+      const recorded = await this.upsertKey(
+        () => this.models.customerIssuers.updateOne({ _id: issuer, productId }, { $set: { tenantId } }, { upsert: true }).exec(),
+        async () => (await this.models.customerIssuers.findById(issuer, { productId: 1 }).session(null).lean<{ productId: Binary }>().exec())?.productId,
+        productId,
+      );
+      if (recorded === 'OTHER_OWNER') return 'ISSUER_TAKEN';
     }
     await this.models.customerIssuers.deleteMany({ productId, ...(entry.issuer === null ? {} : { _id: { $ne: entry.issuer } }) }).exec(); // the issuer it stopped using is free again
     return 'RECORDED';
@@ -72,27 +81,49 @@ export class MongoGlobalDirectory implements GlobalDirectory {
 
   async recordApiKey(entry: DirectoryApiKeyEntry): Promise<void> {
     const tenantId = toBinary(this.tenants.current());
-    await this.upsertOwned(() => this.models.apiKeys.updateOne({ _id: entry.secretHash, tenantId }, { $set: { apiKeyId: toBinary(entry.apiKeyId) } }, { upsert: true }).exec(), 'API key');
+    const recorded = await this.upsertKey(
+      () => this.models.apiKeys.updateOne({ _id: entry.secretHash, tenantId }, { $set: { apiKeyId: toBinary(entry.apiKeyId) } }, { upsert: true }).exec(),
+      async () => (await this.models.apiKeys.findById(entry.secretHash, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId,
+      tenantId,
+    );
+    if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('An API key of another tenant cannot be recorded in this one');
   }
 
-  async recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<void> {
+  async recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording> {
     const tenant = this.tenants.current();
     const [tenantId, agentId] = [toBinary(tenant), toBinary(entry.agentId)];
     const keys = entry.identities.map(({ provider, subject }) => identityKey(tenant, provider, subject));
     await this.models.agentIdentities.deleteMany({ tenantId, agentId, _id: { $nin: keys } }).exec();
     for (const { provider, subject } of entry.identities) {
-      // The key embeds the tenant, so it can never name another tenant's entry; within the tenant the agents' own unique index decides who holds an identity.
-      await this.models.agentIdentities.updateOne({ _id: identityKey(tenant, provider, subject) }, { $set: { tenantId, agentId, provider, subject } }, { upsert: true }).exec();
+      // The key embeds the tenant, so it never names another tenant's entry; matching on the agent too, an identity another agent of the tenant holds is refused.
+      const key = identityKey(tenant, provider, subject);
+      const recorded = await this.upsertKey(
+        () => this.models.agentIdentities.updateOne({ _id: key, agentId }, { $set: { tenantId, provider, subject } }, { upsert: true }).exec(),
+        async () => (await this.models.agentIdentities.findById(key, { agentId: 1 }).session(null).lean<{ agentId: Binary }>().exec())?.agentId,
+        agentId,
+      );
+      if (recorded === 'OTHER_OWNER') return { kind: 'IDENTITY_TAKEN', provider };
     }
+    return { kind: 'RECORDED' };
   }
 
-  /** An upsert filtered by key AND tenant: a key of another tenant makes it insert a second `_id`, which is refused as the isolation fault it is. */
-  private async upsertOwned(write: () => Promise<unknown>, what: string): Promise<void> {
-    try {
-      await write();
-    } catch (error) {
-      if (isDuplicateKeyOn(error, '_id')) throw new TenantIsolationError(`A ${what} of another tenant cannot be recorded in this one`);
-      throw error;
+  /**
+   * An upsert whose filter names the key AND its owner. A duplicate `_id` means the key exists with another owner, or that a concurrent writer inserted it a moment
+   * before (F16). The committed owner, read outside any transaction, tells them apart: another owner is `OTHER_OWNER`; the same owner (or none any more) is written
+   * again, and this time the upsert finds the key. Inside a transaction the store has aborted it, so writing again fails with a transient error and the unit of work
+   * is re-run whole, which then finds the entry. Other faults propagate.
+   */
+  private async upsertKey(write: () => Promise<unknown>, committedOwner: () => Promise<Binary | undefined>, owner: Binary): Promise<'WRITTEN' | 'OTHER_OWNER'> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await write();
+        return 'WRITTEN';
+      } catch (error) {
+        if (!isDuplicateKeyOn(error, '_id')) throw error;
+        const holder = await committedOwner();
+        if (holder !== undefined && fromBinary(holder) !== fromBinary(owner)) return 'OTHER_OWNER';
+        if (attempt >= MAX_UPSERT_ATTEMPTS) throw error;
+      }
     }
   }
 }

@@ -68,14 +68,16 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     };
     try {
       // The agent and its identities in the global directory in one unit of work. The events stay on the aggregate until the (outermost) commit succeeded.
-      return await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
+      return await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> => {
         const saved = await this.writer.saveAggregate(this.agents, agent, { aggregateType: 'Agent', document });
         if (saved.isErr()) return saved;
-        await this.directory.recordAgentIdentities({ agentId: s.id, identities: document.identities });
-        return Ok(undefined);
+        // The directory's per-tenant identity key (Q1) is a second guard of "one identity, one agent of a tenant": its refusal is the same answer as the
+        // agents' own index, and the `Err` rolls the agent back (the store already aborted the transaction).
+        const recorded = await this.directory.recordAgentIdentities({ agentId: s.id, identities: document.identities });
+        return recorded.kind === 'IDENTITY_TAKEN' ? Err(new IdentityAlreadyLinkedError(recorded.provider)) : Ok(undefined);
       });
     } catch (error) {
-      // The writer rethrows violations of indexes other than _id: only this repository knows what this one means.
+      // The writer rethrows violations of the agents' indexes other than _id: only this repository knows what the identity one means.
       const conflict = identityConflict(error);
       if (conflict === undefined) throw error;
       return Err(conflict);

@@ -22,6 +22,7 @@ import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import type { TenantId } from '../src/shared/kernel/tenant-id.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp, TestAppOptions } from './support/app.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
@@ -68,6 +69,7 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
   });
   beforeEach(async () => {
     await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
     await Promise.all(['agent_sessions', 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({}))); // the directory database (ADR-0030 §3)
     // The agent lives in the tenant the requests are stamped with (ADR-0030: agents are tenant-scoped), so it is registered inside it.
     await testApp.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => {

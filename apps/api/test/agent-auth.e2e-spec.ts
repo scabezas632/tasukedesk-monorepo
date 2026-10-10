@@ -24,6 +24,7 @@ import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { helpDeskOf } from './support/help-desk.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
+import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -84,6 +85,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
   beforeEach(async () => {
     const connection = testApp.get<Connection>(MONGO_CONNECTION);
     await Promise.all(['agents', 'products', 'teams', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
     lines.length = 0;

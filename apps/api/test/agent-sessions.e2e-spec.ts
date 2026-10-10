@@ -21,6 +21,7 @@ import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
+import { clearDirectory } from './support/directory.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -120,6 +121,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
   });
   beforeEach(async () => {
     await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
     await Promise.all(['agent_sessions', 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({})));
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
