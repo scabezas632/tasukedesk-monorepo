@@ -9,7 +9,9 @@ import type { Result } from '../../kernel/result.js';
 import { isDuplicateKeyOn } from './mongo-errors.js';
 import type { OutboxMapper } from './outbox.mapper.js';
 import type { OutboxDoc } from './outbox.schema.js';
-import { TenantScopedCollection } from './tenant-scoped-collection.js';
+import { TenantIsolationError, TenantScopedCollection } from './tenant-scoped-collection.js';
+import type { TenantContext } from '../tenancy/tenant-context.js';
+import type { TenantId } from '../../kernel/tenant-id.js';
 import type { UnscopedDoc } from './tenant-scoped-collection.js';
 import type { Binary } from './uuid-binary.js';
 
@@ -76,11 +78,21 @@ function writesOf<TDoc extends VersionedDoc>(store: AggregateStore<TDoc>): Aggre
  * callback re-runs with the same events and no aggregate state is touched. Prefer `saveAggregate`, which
  * leaves them on the aggregate until the commit succeeded.
  */
+/** Every event was recorded by an actor of `tenantId`, the tenant of the work in progress; otherwise nothing is written (fails closed, names no tenant). */
+function assertEventsOf(tenantId: TenantId, events: readonly DomainEvent[]): void {
+  if (events.some((event) => event.tenantId !== tenantId)) throw new TenantIsolationError('An event of another tenant than the work in progress cannot be written');
+}
+
 export class AggregateWriter implements EventRecorder {
+  /**
+   * `tenants`: the ambient tenant, for the events that changed no aggregate (`record`). The app always wires it; a test of the outbox mechanics alone may leave it
+   * out. Over a tenant-scoped store the store's own tenant is the one checked, so a save is always checked.
+   */
   constructor(
     private readonly tx: UnitOfWork,
     private readonly outbox: Model<OutboxDoc>,
     private readonly mapper: OutboxMapper,
+    private readonly tenants?: Pick<TenantContext, 'current'>,
   ) {}
 
   /**
@@ -90,6 +102,7 @@ export class AggregateWriter implements EventRecorder {
    */
   async record(events: readonly DomainEvent[]): Promise<void> {
     if (events.length === 0) return;
+    if (this.tenants !== undefined) assertEventsOf(this.tenants.current(), events);
     const outboxDocs = events.map((event) => this.mapper.toDocument(event, { aggregateVersion: 0 }));
     await this.tx.run(async (): Promise<Result<void, never>> => {
       await this.outbox.insertMany(outboxDocs, { ordered: true });
@@ -115,6 +128,9 @@ export class AggregateWriter implements EventRecorder {
 
   async save<TDoc extends VersionedDoc>(store: AggregateStore<TDoc>, spec: AggregateSave<TDoc>): Promise<Result<void, ConcurrencyError>> {
     const aggregateVersion = spec.expectedVersion + 1;
+    // ADR-0030, tenant before product: the events carry the actor's tenant; over a tenant-scoped store it must be the store's (the context's). The tenants
+    // directory (a plain model) belongs to no tenant and is written before any exists (the default tenant's seeder).
+    if (store instanceof TenantScopedCollection) assertEventsOf(store.tenantId(), spec.events);
     // Validates every payload against its contract first: a bad event throws before a transaction exists.
     const outboxDocs = spec.events.map((event) => this.mapper.toDocument(event, { aggregateVersion }));
     const stale = (): Result<void, ConcurrencyError> => Err(new ConcurrencyError(spec.aggregateType, spec.id));

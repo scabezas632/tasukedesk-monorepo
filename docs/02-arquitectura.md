@@ -206,9 +206,14 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
     (`test/customer-cors-tenant.e2e-spec.ts`): el producto que lee el middleware de CORS y reutiliza el guard es siempre de
     la organización de la petición.
   - *Membresías falsificadas* (`test/forged-membership.e2e-spec.ts`): un actor de A con el rol y los equipos de B
-    falsificados en su `ActorRef` recibe «no existe» en cada caso de uso sobre recursos de B. Las políticas comparan solo
-    productos y equipos (los agregados aún no guardan su tenant): el tenant lo garantiza el almacén, porque el guard estampa
-    el tenant del actor en la petición.
+    falsificados en su `ActorRef` recibe «no existe» en cada caso de uso sobre recursos de B.
+- **El tenant antes que el producto.** Las políticas comparan solo productos y equipos: los agregados no guardan su
+  tenant. En su lugar, un único control falla cerrado cuando el tenant del actor (también el de un actor `SYSTEM`) no es
+  el del trabajo en curso: la fábrica de `DomainContext` que usan los casos de uso lo rechaza antes de cualquier política,
+  y el `AggregateWriter` rechaza escribir eventos de otro tenant que el del almacén (o, para los eventos sin agregado, que
+  el del `TenantContext`). El error es `TenantIsolationError`, un fallo y nunca una entrada: llega como el 500 genérico,
+  sin nombrar ningún tenant. Las lecturas que no construyen un `DomainContext` dependen del almacén por organización y de
+  que el guard estampe el tenant del actor en la petición.
 
 ## Mensajería (RabbitMQ)
 

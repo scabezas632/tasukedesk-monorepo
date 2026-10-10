@@ -48,9 +48,9 @@ import type { TenantContext } from './tenancy/tenant-context.js';
     { provide: EVENT_HANDLER_REGISTRY, useFactory: () => new EventHandlerRegistry() },
     {
       provide: AGGREGATE_WRITER,
-      useFactory: (tx: MongoTransactionRunner, outbox: Model<OutboxDoc>, schemas: EventSchemaRegistry) =>
-        new AggregateWriter(tx, outbox, new OutboxMapper(schemas)),
-      inject: [UNIT_OF_WORK, OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY],
+      useFactory: (tx: MongoTransactionRunner, outbox: Model<OutboxDoc>, schemas: EventSchemaRegistry, tenants: TenantContext) =>
+        new AggregateWriter(tx, outbox, new OutboxMapper(schemas), tenants),
+      inject: [UNIT_OF_WORK, OUTBOX_MODEL, EVENT_SCHEMA_REGISTRY, TENANT_CONTEXT],
     },
     // The same writer, seen through the application port: events that changed no aggregate (`EventRecorder`).
     { provide: EVENT_RECORDER, useExisting: AGGREGATE_WRITER },

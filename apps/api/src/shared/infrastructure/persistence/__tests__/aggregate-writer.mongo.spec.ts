@@ -25,7 +25,7 @@ import type { Binary } from '../uuid-binary.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { TenantId } from '../../../kernel/tenant-id.js';
 import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
-import { TenantScopedCollection } from '../tenant-scoped-collection.js';
+import { TenantIsolationError, TenantScopedCollection } from '../tenant-scoped-collection.js';
 
 interface ThingDoc extends VersionedDoc {
   name: string;
@@ -51,6 +51,9 @@ describe('AggregateWriter', () => {
   let slots: Model<ThingDoc>;
   let outbox: Model<OutboxDoc>;
   let writer: AggregateWriter;
+  /** The writer as the app wires it: with the tenant context, so a write of another tenant's events fails closed. */
+  let checked: AggregateWriter;
+  const tenants = new TenantContext();
   let runner: MongoTransactionRunner;
   const ids = new FakeIdGenerator();
   const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
@@ -71,6 +74,7 @@ describe('AggregateWriter', () => {
     registry.register('sample.created', z.strictObject({ name: z.string() }));
     runner = new MongoTransactionRunner(db.connection);
     writer = new AggregateWriter(runner, outbox, new OutboxMapper(registry));
+    checked = new AggregateWriter(runner, outbox, new OutboxMapper(registry), tenants);
   });
   afterAll(async () => {
     await db.close();
@@ -278,7 +282,6 @@ describe('AggregateWriter', () => {
   });
 
   describe('over a tenant-scoped collection (ADR-0030)', () => {
-    const tenants = new TenantContext();
     let tenantThings: Model<TenantThingDoc>;
     let scoped: TenantScopedCollection<TenantThingDoc>;
     const stored = () => tenantThings.findById(toBinary(thingId)).lean<TenantThingDoc>();
@@ -293,8 +296,11 @@ describe('AggregateWriter', () => {
     beforeEach(async () => {
       await tenantThings.deleteMany({});
     });
-    const saveIn = (tenantId: TenantId, expectedVersion: number, name: string) =>
-      tenants.run(tenantId, () => writer.save(scoped, { aggregateType: 'Thing', id: thingId, expectedVersion, document: { _id: toBinary(thingId), name }, events: [created(name)] }));
+    /** An event recorded by an actor of `tenantId`, as a use case running in that tenant records it. */
+    const createdIn = (tenantId: TenantId, name: string) =>
+      eventOf('sample.created', { type: 'Thing', id: thingId, productId: null }, { name }, new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId, reason: 'test' } }));
+    const saveIn = (tenantId: TenantId, expectedVersion: number, name: string, eventsOf: TenantId = tenantId) =>
+      tenants.run(tenantId, () => writer.save(scoped, { aggregateType: 'Thing', id: thingId, expectedVersion, document: { _id: toBinary(thingId), name }, events: [createdIn(eventsOf, name)] }));
 
     it('stamps the tenant of the context on a new aggregate and updates it only inside that tenant', async () => {
       expectOk(await saveIn(TEST_TENANT_ID, 0, 'one'));
@@ -307,10 +313,26 @@ describe('AggregateWriter', () => {
       expect(await stored()).toMatchObject({ name: 'two', version: 2 });
     });
 
+    it('fails closed when the events belong to another tenant than the context: an actor of A writing inside B writes nothing', async () => {
+      await expect(saveIn(OTHER_TENANT_ID, 0, 'smuggled', TEST_TENANT_ID)).rejects.toThrow(TenantIsolationError);
+      expectOk(await saveIn(TEST_TENANT_ID, 0, 'one'));
+      await expect(saveIn(TEST_TENANT_ID, 1, 'smuggled', OTHER_TENANT_ID)).rejects.toThrow(TenantIsolationError);
+      expect(await stored()).toMatchObject({ name: 'one', version: 1 });
+      expect(await outbox.countDocuments()).toBe(1);
+    });
+
     it('fails closed: without a tenant in context nothing is written', async () => {
       await expect(writer.save(scoped, { aggregateType: 'Thing', id: thingId, expectedVersion: 0, document: { _id: toBinary(thingId), name: 'one' }, events: [created()] })).rejects.toThrow(TenantContextError);
       expect(await tenantThings.countDocuments()).toBe(0);
       expect(await outbox.countDocuments()).toBe(0);
+    });
+
+    it('records events that changed no aggregate only inside their own tenant, and fails closed without one', async () => {
+      await expect(tenants.run(OTHER_TENANT_ID, () => checked.record([createdIn(TEST_TENANT_ID, 'smuggled')]))).rejects.toThrow(TenantIsolationError);
+      await expect(checked.record([createdIn(TEST_TENANT_ID, 'nowhere')])).rejects.toThrow(TenantContextError);
+      expect(await outbox.countDocuments()).toBe(0);
+      await tenants.run(TEST_TENANT_ID, () => checked.record([createdIn(TEST_TENANT_ID, 'one')]));
+      expect(await outbox.countDocuments()).toBe(1);
     });
   });
 });
