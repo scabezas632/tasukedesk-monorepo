@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { createRemoteJWKSet, customFetch, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { jwksUnavailableReason } from '../jose-errors.js';
-import { createJwksFetch, JwksTooLargeError, jwksFetchFailureKind, MAX_JWKS_BYTES } from '../guarded-jwks-fetch.js';
+import { createGuardedFetch, createJwksFetch, JwksTooLargeError, jwksFetchFailureKind, MAX_JWKS_BYTES } from '../guarded-jwks-fetch.js';
 import { BlockedAddressError } from '../public-address.js';
 
 const init = (timeoutMs = 3000) => ({ method: 'GET' as const, redirect: 'manual' as const, headers: new Headers({ accept: 'application/json, application/jwk-set+json', 'user-agent': 'jose-test' }), signal: AbortSignal.timeout(timeoutMs) });
@@ -38,6 +38,30 @@ describe('the key set fetch of ADR-0023 (https only in production; plain http he
     const response = await open()(`${base}/jwks.json`, init());
     expect([response.status, await response.json()]).toEqual([200, { keys: [] }]);
     expect(hits).toEqual(['GET /jwks.json application/json, application/jwk-set+json']);
+  });
+
+  it('sends a POST with its text body, its length and its headers (a token endpoint of an OIDC provider, ADR-0046 §9)', async () => {
+    let received = '';
+    respond = (request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        received = `${String(request.headers['content-type'])} ${String(request.headers['content-length'])} ${Buffer.concat(chunks).toString('utf8')}`;
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}');
+      });
+    };
+    const post = createGuardedFetch({ transport: http, checkAddress: () => true });
+    const response = await post(`${base}/token`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=authorization_code&code=ñ', signal: AbortSignal.timeout(3000) });
+    expect([response.status, await response.json()]).toEqual([200, { ok: true }]);
+    expect(hits).toEqual(['POST /token application/json']);
+    expect(received).toBe(`application/x-www-form-urlencoded ${Buffer.byteLength('grant_type=authorization_code&code=ñ')} grant_type=authorization_code&code=ñ`);
+  });
+
+  it('keeps every guard for a POST: a private address is never connected to', async () => {
+    const post = createGuardedFetch({ transport: http });
+    const failure = await post(`${base}/token`, { method: 'POST', body: 'x=1', signal: AbortSignal.timeout(3000) }).catch((error: unknown) => error);
+    expect(jwksFetchFailureKind(failure)).toBe('BLOCKED_ADDRESS');
+    expect(hits).toEqual([]);
   });
 
   it('never follows a redirect: it answers it, and the target is not requested (a public name could redirect to a private one)', async () => {

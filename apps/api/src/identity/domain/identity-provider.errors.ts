@@ -65,3 +65,17 @@ export class IdentityProviderLimitReachedError extends DomainError {
     super(`An organization can have at most ${limit} identity providers`);
   }
 }
+
+/** Why the discovery document of an OIDC provider could not be used (ADR-0046 §1, §9). Constants: they say what failed, never what was read. */
+export type DiscoveryFailureReason = 'UNREACHABLE' | 'INVALID_DOCUMENT' | 'ISSUER_MISMATCH' | 'UNSAFE_ENDPOINT' | 'UNSUPPORTED';
+
+/**
+ * The issuer's discovery document (`<issuer>/.well-known/openid-configuration`) could not be read, names another issuer, points at endpoints that are not https on public DNS
+ * names, or does not offer the flow Tasuke runs. The configuration is refused; the reason (a constant) tells the administrator which.
+ */
+export class IdentityProviderDiscoveryFailedError extends DomainError {
+  readonly code = 'IDENTITY_PROVIDER_DISCOVERY_FAILED';
+  constructor(readonly reason: DiscoveryFailureReason) {
+    super(`The discovery document of the identity provider cannot be used: ${reason}`);
+  }
+}

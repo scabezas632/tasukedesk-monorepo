@@ -4,6 +4,7 @@ import { InvalidTenantDataError, TenantSlugTakenError } from '../../../tenancy/d
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
 import {
+  IdentityProviderDiscoveryFailedError,
   IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
   IdentityProviderLimitReachedError,
@@ -157,6 +158,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [IdentityProviderManagedByEnvironmentError, 409, 'Identity provider managed by environment'],
   [IdentityProviderLimitReachedError, 409, 'Identity provider limit reached'],
   [LastAdminSignInProviderError, 409, 'Last admin sign in provider'],
+  // The issuer's own discovery document is unusable: the configuration sent cannot work, so it is refused like invalid data.
+  [IdentityProviderDiscoveryFailedError, 422, 'Identity provider discovery failed'],
   // ADR-0046 §4: the installation has no master key, so it keeps no recoverable secret. A state of the installation the request conflicts with, never a fault of the input.
   [SecretSealingNotConfiguredError, 409, 'Secret sealing not configured'],
   [InsufficientScopeError, 403, 'Insufficient scope'],

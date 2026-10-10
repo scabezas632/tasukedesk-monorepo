@@ -47,7 +47,7 @@ const abortReason = (signal: AbortSignal): Error => (signal.reason instanceof Er
  * The `fetch` that `jose` uses to read a product's key set (`customFetch`), hardened because the URL is configured by
  * whoever administers a product and fetched by Tasuke's servers (SSRF, ADR-0023). What it enforces:
  *
- * - the request is made over the transport it is given (https), and only a GET;
+ * - the request is made over the transport it is given (https), and only a GET (or, through `createGuardedFetch`, a POST with a text body);
  * - it connects to PUBLIC addresses only: the check runs when the socket resolves the name (so DNS rebinding is caught, and
  *   a name that resolves to loopback, a private range or the cloud metadata address never gets a connection), and an IP
  *   address written in the URL is judged the same way;
@@ -60,6 +60,25 @@ const abortReason = (signal: AbortSignal): Error => (signal.reason instanceof Er
  * something hostile (the size cap and the key set parser limit that), or filter at the network (use egress rules too).
  */
 export function createJwksFetch(options: JwksFetchOptions = {}): FetchImplementation {
+  return createGuardedFetch(options);
+}
+
+/** What a guarded request may say: a GET, or a POST with a text body (a form to a token endpoint). Never a redirect, never another method. */
+export interface GuardedFetchInit {
+  readonly method?: 'GET' | 'POST';
+  readonly headers?: Headers | Readonly<Record<string, string>>;
+  readonly body?: string;
+  readonly signal: AbortSignal;
+}
+
+/** A `fetch` with the guards below; the key set fetch of `jose` is one use, the discovery and the token endpoint of an OIDC provider are others (ADR-0046 §9). */
+export type GuardedFetch = (url: string, init: GuardedFetchInit) => Promise<Response>;
+
+/**
+ * The guarded fetch itself, for every URL somebody other than the operator configures: the rules of `createJwksFetch` (public addresses checked at connect, no
+ * redirect, a capped answer, the caller's signal), for a GET or a POST with a body.
+ */
+export function createGuardedFetch(options: JwksFetchOptions = {}): GuardedFetch {
   const transport = options.transport ?? https;
   const maxBytes = options.maxBytes ?? MAX_JWKS_BYTES;
   const isAllowed = options.checkAddress ?? isPublicAddress;
@@ -106,9 +125,13 @@ export function createJwksFetch(options: JwksFetchOptions = {}): FetchImplementa
       // `request` checks its arguments synchronously and throws instead of emitting 'error'. That is a refused request like
       // any other, in the shape the classification knows (an outage of the key set), not a raw error that reads as our bug.
       try {
-        const request = transport.request(target, { method: 'GET', headers: Object.fromEntries(init.headers.entries()), signal: init.signal, lookup, agent: false }, onResponse);
+        const method = init.method ?? 'GET';
+        const headers = Object.fromEntries(new Headers(init.headers).entries());
+        const body = method === 'POST' && init.body !== undefined ? Buffer.from(init.body, 'utf8') : undefined;
+        if (body !== undefined) headers['content-length'] = String(body.length);
+        const request = transport.request(target, { method, headers, signal: init.signal, lookup, agent: false }, onResponse);
         request.on('error', (error) => reject(init.signal.aborted ? abortReason(init.signal) : failure(error.cause ?? error)));
-        request.end();
+        request.end(body);
       } catch (error) {
         reject(failure(error));
       }
