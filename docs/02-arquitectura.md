@@ -86,9 +86,9 @@ que no contienen datos personales (regla de oro 7). Detalle en
   desnormalizados.
 - Concurrencia optimista con campo `version`.
 - Id interno UUIDv7 como `_id` en BSON UUID (binario, subtipo 4); número legible por producto
-  (ej. `IBU-1042`) mediante colección `counters` (`$inc` por prefijo; admite saltos, ADR-0018).
+  (ej. `IBU-1042`) mediante colección `counters` (`$inc` por prefijo de cada organización; admite saltos, ADR-0018).
+- Índices compuestos que comienzan por `tenantId` (ADR-0030) y, tras él, por lo general por `productId`.
 - Los tickets en triage no tienen `productId`; la cola de triage tiene su propio índice.
-- Índices compuestos que comienzan por `productId`.
 - Listados de tickets (slice 7b): paginación por cursor sobre `(createdAt, _id)` descendente y
   un índice por forma de consulta, cada uno terminado en ese orden: `productId`, `ownerTeamId`,
   `assigneeId` y `productId + statusCategory`. El alcance de visibilidad se aplica dentro de la
@@ -164,7 +164,20 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   del refresh token, el equipo de nivel 1 de un producto y el número de versión del flujo. Un administrador que pide «todos»
   los agentes, productos o claves ve todos los de su organización, y el último administrador activo se cuenta por
   organización.
-- **Excepciones con motivo.** El índice `_id` es global (los ids son únicos en toda la instalación) y el índice TTL de las
+- **Clientes y tickets por organización.** También pasan por ese punto `contacts`, `companies`, `tickets`, `messages` y
+  `counters`, con las mismas reglas. Un contacto es único por correo y por identidad externa dentro de su organización, y
+  una empresa por nombre y por dominio (ADR-0030 §6): la misma persona que escribe a dos organizaciones es dos contactos, y
+  la resolución de contactos (identidad, correo y dominio de la empresa) nunca encuentra uno ni una empresa de otra
+  organización. El número del ticket, la clave de ingreso idempotente y las claves de seguimiento y de división (ADR-0035)
+  son únicos por organización, y los quince índices del listado de tickets y el del hilo de mensajes empiezan por el
+  `tenantId`. El lector del listado sigue usando la colección del driver para el keyset sobre UUID, también a través del
+  punto de paso.
+- **Numeración por organización.** El contador de un prefijo es un documento por organización y prefijo, con clave
+  `{tenantId}:{prefijo}` (ADR-0030 §5): cada organización numera `{PREFIJO}-{n}` y `TRI-n` desde 1, sin compartir contador
+  con otra que use el mismo prefijo. El incremento se hace fuera de la transacción de la unidad de trabajo, así que un
+  ticket que se revierte deja un salto (ADR-0018).
+- **Excepciones con motivo.** El índice `_id` es global (los ids son únicos en toda la instalación; en `counters` la
+  clave ya empieza por la organización) y el índice TTL de las
   sesiones tiene un solo campo, como exige MongoDB. Dos preguntas se responden entre organizaciones a propósito hasta que
   exista el directorio global: el emisor del token del cliente es único en toda la instalación (ADR-0030 §6), y la
   verificación previa (preflight) del navegador pregunta si algún producto activo permite un origen antes de conocer la
