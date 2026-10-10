@@ -2,7 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-03
-- Modificada por: [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md) (el BFF del panel abre una sesión en el servidor con un refresh token rotativo; el intercambio de este ADR no cambia y sigue siendo el camino de los backoffices)
+- Modificada por: [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md) (el BFF del panel abre una sesión en el servidor con un refresh token rotativo; el intercambio de este ADR no cambia y sigue siendo el camino de los backoffices), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (la audiencia de un proveedor OIDC es su client id, siempre exclusivo del ingreso del personal; `tasuke-agent` queda para el puente)
 
 ## Contexto
 Tasuke Desk es agnóstica al producto (ADR-0015). El backoffice de iBuilder, que vive en otro

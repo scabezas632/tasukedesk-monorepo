@@ -163,3 +163,6 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   sus tickets con el widget dentro del producto, con la API o por correo. Si se retoma, el punto difícil es
   cómo inicia sesión un cliente sin producto (enlace mágico por correo o SSO del producto): requiere el
   correo saliente y un ADR propio.
+- «Encontrar mis organizaciones» por correo: la persona escribe su correo y recibe los enlaces a las
+  organizaciones donde es agente. Depende del correo saliente; el ingreso nunca deduce la organización del
+  proveedor de identidad ([ADR-0046](adr/0046-proveedores-de-identidad-por-organizacion.md) §14).

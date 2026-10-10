@@ -3,6 +3,7 @@
 - Estado: Aceptada
 - Fecha: 2026-10-08
 - Modificación 2026-10-08 (segunda): ver la nota al final (el sucesor de un refresh token se deriva de un secreto del servidor, de modo que repetir un refresco dentro de la gracia devuelve el mismo par)
+- Modificada por: [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (el refresco también comprueba que el proveedor de la sesión siga habilitado; deshabilitarlo revoca sus sesiones)
 - Modifica a: [ADR-0016](0016-api-first-y-consumidores.md) («el token emitido dura 15 minutos y no incluye refresh: el backoffice vuelve a intercambiar»)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (los roles se leen de Tasuke en cada petición), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría con ids), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio de trabajo completo)
 

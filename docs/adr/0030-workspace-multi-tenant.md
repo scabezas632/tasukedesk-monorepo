@@ -6,6 +6,8 @@
   [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (emisores), [ADR-0026](0026-sin-autoadministracion-de-roles.md)
   (administradores mínimos y dueño inicial del producto), [ADR-0032](0032-contactos-resolucion-y-administracion.md)
   (contactos y empresas)
+- Modificada por: [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§7 y la consecuencia sobre los
+  proveedores de identidad: tipos, administración y elección de la organización al iniciar sesión)
 - Resuelve: conflictos C2 y C3 de [11](../11-oportunidades-y-paridad.md)
 - Fecha: 2026-10-09
 
