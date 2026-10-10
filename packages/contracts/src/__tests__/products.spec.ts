@@ -70,6 +70,14 @@ describe('createProductRequestSchema (POST /v1/products, ADR-0017, ADR-0018)', (
     expect(createProductRequestSchema.parse({ name: 'x', prefix: 'ABCDE' }).prefix).toBe('ABCDE');
   });
 
+  // ADR-0030 section 4: the creator owns the product (PRODUCT_ADMIN and member of the seeded help desk) unless the request opts out.
+  it('takes an optional owner membership flag, a boolean, absent by default', () => {
+    expect(createProductRequestSchema.parse({ ...request, ownerMembership: false })).toEqual({ ...request, ownerMembership: false });
+    expect(createProductRequestSchema.parse({ ...request, ownerMembership: true }).ownerMembership).toBe(true);
+    expect(createProductRequestSchema.parse(request).ownerMembership).toBeUndefined();
+    for (const value of ['false', 0, null]) expect(createProductRequestSchema.safeParse({ ...request, ownerMembership: value }).success).toBe(false);
+  });
+
   // STRICT: a product is born with its statuses, workflow and ids from the system, so nothing else rides along (an id of one's choosing, an active flag).
   it.each([
     ['a blank name', { name: '   ' }],

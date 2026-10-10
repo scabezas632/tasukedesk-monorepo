@@ -538,6 +538,8 @@ export interface CreateProductRequest {
      * @maxLength 100
      */
   name: string;
+  /** Whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded help desk. Default true. */
+  ownerMembership?: boolean;
   /** @pattern ^[A-Z]{2,5}$ */
   prefix: string;
 }

@@ -18,6 +18,8 @@ export interface CreateProductCommand {
   readonly name: string;
   /** 2 to 5 uppercase letters, unique and immutable (ADR-0018). */
   readonly prefix: string;
+  /** ADR-0030 section 4: the creator becomes PRODUCT_ADMIN and a member of the seeded help desk unless this is `false`. Default `true`. */
+  readonly ownerMembership?: boolean | undefined;
   readonly correlationId?: string;
 }
 

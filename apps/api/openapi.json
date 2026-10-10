@@ -923,6 +923,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "ownerMembership": {
+            "description": "Whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded help desk. Default true.",
+            "type": "boolean"
+          },
           "prefix": {
             "pattern": "^[A-Z]{2,5}$",
             "type": "string"

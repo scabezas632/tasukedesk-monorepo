@@ -50,7 +50,7 @@ export class ProductsController {
   @ApiOk(productCreatedSchema, { status: 201, description: 'The product was created, with its statuses and its first workflow' })
   @ApiProblems(401, 403, 409, 422, 500)
   async create(@Body({ schema: createProductRequestSchema }) body: CreateProductRequest, @CurrentActor() actor: AgentActorRef): Promise<ProductCreated> {
-    const { productId } = orProblem(await this.createProduct.execute({ actor, name: body.name, prefix: body.prefix }));
+    const { productId } = orProblem(await this.createProduct.execute({ actor, name: body.name, prefix: body.prefix, ownerMembership: body.ownerMembership }));
     return { id: productId };
   }
 
