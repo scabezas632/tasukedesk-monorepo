@@ -1,7 +1,7 @@
 import type { Scope } from '../../../shared/kernel/actor-ref.js';
 
 /**
- * What a platform admin reads of an API key (ADR-0016, golden rule 10): which product it is for, what it is for (the label), its scopes, the non-secret `prefix` that
+ * What a tenant admin reads of an API key (ADR-0016, golden rule 10): which product it is for, what it is for (the label), its scopes, the non-secret `prefix` that
  * identifies it, who created it and when, when it was last used (a minute's resolution) and whether it is revoked. NEVER the secret and never its hash: the plaintext
  * exists only in the creation response, and the store does not even read the hash.
  */

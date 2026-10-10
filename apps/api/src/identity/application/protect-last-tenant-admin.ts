@@ -5,9 +5,9 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 import { LastTenantAdminError } from '../domain/identity.errors.js';
 
 /**
- * ADR-0026: taking the mark from, or deactivating, the only ACTIVE platform admin is rejected. Call it inside the
+ * ADR-0026: taking the mark from, or deactivating, the only ACTIVE tenant admin is rejected. Call it inside the
  * unit of work, before changing `agent`, so the count and the write see the same data; it first locks the admin set, so concurrent changes cannot both pass (write skew). An agent that is not an
- * active platform admin never reduces the count, so it is never restricted.
+ * active tenant admin never reduces the count, so it is never restricted.
  */
 export async function ensureNotLastTenantAdmin(agents: AgentRepository, agent: Agent): Promise<Result<void, LastTenantAdminError>> {
   const { active, tenantAdmin } = agent.toSnapshot();

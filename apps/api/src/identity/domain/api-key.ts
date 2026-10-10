@@ -12,7 +12,7 @@ export interface ApiKeySnapshot {
   id: string;
   version: number;
   productId: string;
-  /** What the key is for ("iBuilder backoffice"). Free text chosen by a platform admin: never in events or logs. */
+  /** What the key is for ("iBuilder backoffice"). Free text chosen by a tenant admin: never in events or logs. */
   label: string;
   scopes: Scope[];
   /** Non-secret lookup handle (the `<prefix>` of `tsk_<prefix>_<secret>`). Unique. */
@@ -32,7 +32,7 @@ export interface IssueApiKeyInput {
   readonly scopes: readonly string[];
   readonly prefix: string;
   readonly secretHash: string;
-  /** The platform admin that created it. */
+  /** The tenant admin that created it. */
   readonly createdBy: string;
 }
 

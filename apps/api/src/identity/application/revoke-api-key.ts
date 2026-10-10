@@ -19,7 +19,7 @@ export interface RevokeApiKeyCommand {
 export type RevokeApiKeyError = InsufficientRoleError | ApiKeyNotFoundError | ConcurrencyError;
 
 /**
- * ADR-0017: PLATFORM_ADMIN only, idempotent, audited. The policy runs first, so "not found" is no oracle for outsiders. The id is the caller's text (it arrives in a
+ * ADR-0017: TENANT_ADMIN only, idempotent, audited. The policy runs first, so "not found" is no oracle for outsiders. The id is the caller's text (it arrives in a
  * path): any spelling of a valid id finds the key, a value that is not an id never reaches the store (BSON UUIDs would throw on it) and the error never repeats it.
  */
 export class RevokeApiKey {

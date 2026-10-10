@@ -5,7 +5,7 @@ import type { AgentRow } from './ports/agent.reader.js';
 const keyOf = (productId: string): string => canonicalUuid(productId) ?? productId.trim().toLowerCase();
 
 /**
- * Which agents a caller may read (ADR-0036): all of them (a PLATFORM_ADMIN) or those that hold a role in one of the products the caller administers (a PRODUCT_ADMIN).
+ * Which agents a caller may read (ADR-0036): all of them (a TENANT_ADMIN) or those that hold a role in one of the products the caller administers (a PRODUCT_ADMIN).
  * What a restricted caller reads of an agent is cut to those products: the roles an agent holds elsewhere belong to the other products.
  */
 export class AgentReadScope {

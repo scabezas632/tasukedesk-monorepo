@@ -27,7 +27,7 @@ export type GetMeError = AuthenticationFailedError;
 
 /**
  * "Who is calling" (`GET /v1/me`, ADR-0016): the identity of the actor the guard authenticated, as Tasuke Desk holds it. For an agent that is its name and activity (from the
- * agents' read model) and what the guard loaded for THIS request: the platform mark, the roles and the teams of the `ActorRef`, which is the truth the policies use (golden rule
+ * agents' read model) and what the guard loaded for THIS request: the tenant admin mark, the roles and the teams of the `ActorRef`, which is the truth the policies use (golden rule
  * 9: never read from a token). For a customer it is their own name (asked of the contacts context) and the product of their token. No e-mail of either (golden rule 7).
  *
  * Anything that is not a person (a service, the system) or that no longer exists (an agent deactivated since the guard let them in, a contact that is gone) is the generic

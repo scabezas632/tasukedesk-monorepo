@@ -16,7 +16,7 @@ export interface GetAgentQuery {
 export type GetAgentError = InsufficientRoleError | AgentNotFoundError;
 
 /**
- * One agent (`AgentRow`) as the caller may read it (ADR-0017, ADR-0036): any agent for a PLATFORM_ADMIN; for a PRODUCT_ADMIN only one that holds a role in a product they
+ * One agent (`AgentRow`) as the caller may read it (ADR-0017, ADR-0036): any agent for a TENANT_ADMIN; for a PRODUCT_ADMIN only one that holds a role in a product they
  * administer, and then only its roles there. Any other agent is a 404, the same as one that does not exist, so the answer is no oracle for the agents of other products. The
  * policy runs first, so "not found" is no oracle for outsiders either; the id is the caller's text, so any spelling of a valid id finds the agent, a value that is not an id
  * never reaches the store, and the error never repeats what was typed.

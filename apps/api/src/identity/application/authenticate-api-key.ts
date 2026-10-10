@@ -25,7 +25,7 @@ const NO_SUCH_KEY_HASH = '0'.repeat(64);
  * The `ActorRef` comes from the stored key (product and scopes), never from anything the request says; the tenant is the one the guard resolved (ADR-0030).
  */
 export class AuthenticateApiKey {
-  /** Last write attempt per key in this process. Bounded by the number of keys, which a platform admin creates by hand. */
+  /** Last write attempt per key in this process. Bounded by the number of keys, which a tenant admin creates by hand. */
   private readonly lastTouch = new Map<string, number>();
 
   constructor(

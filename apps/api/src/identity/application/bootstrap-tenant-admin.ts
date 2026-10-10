@@ -27,7 +27,7 @@ export interface BootstrapTenantAdminCommand {
 
 export type BootstrapOutcome =
   | { readonly kind: 'CREATED'; readonly agentId: string }
-  /** An active platform admin exists: nothing to do. */
+  /** An active tenant admin exists: nothing to do. */
   | { readonly kind: 'ALREADY_PRESENT' }
   /** The configured identity belongs to another agent: it is never taken over; an operator has to decide. */
   | { readonly kind: 'IDENTITY_TAKEN' };
@@ -35,8 +35,8 @@ export type BootstrapOutcome =
 export type BootstrapTenantAdminError = InvalidAgentDataError | ConcurrencyError;
 
 /**
- * ADR-0017: the first PLATFORM_ADMIN comes from deployment configuration, not from the API. It runs on every
- * boot and is idempotent: it creates the admin only while no ACTIVE platform admin exists. Replicas booting at
+ * ADR-0017: the first TENANT_ADMIN comes from deployment configuration, not from the API. It runs on every
+ * boot and is idempotent: it creates the admin only while no ACTIVE tenant admin exists. Replicas booting at
  * once cannot create two: the admin set is locked inside the transaction, so the loser re-runs and gets
  * `ALREADY_PRESENT` (the unique identity index additionally covers two instances configured with the same identity).
  * It bypasses `AgentAdministrationPolicy` on purpose (there is no admin yet to authorize it): the actor is SYSTEM.

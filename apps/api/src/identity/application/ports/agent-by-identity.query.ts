@@ -1,7 +1,7 @@
 import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 
-/** What authentication needs of an agent: ids, roles and the platform mark. No name, no e-mail. */
+/** What authentication needs of an agent: ids, roles and the tenant admin mark. No name, no e-mail. */
 export interface ActiveAgentAccess {
   readonly agentId: string;
   readonly tenantAdmin: boolean;

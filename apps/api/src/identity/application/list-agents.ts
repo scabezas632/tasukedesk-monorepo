@@ -26,7 +26,7 @@ export interface AgentPage {
 export type ListAgentsError = InsufficientRoleError | InvalidListQueryError;
 
 /**
- * The agents, newest first, a page at a time (docs/04 "Administración"). ADR-0017 and ADR-0036: a PLATFORM_ADMIN reads them all, optionally those of one product; a
+ * The agents, newest first, a page at a time (docs/04 "Administración"). ADR-0017 and ADR-0036: a TENANT_ADMIN reads them all, optionally those of one product; a
  * PRODUCT_ADMIN reads the agents of a product they administer, so for them the product is required (422 naming `productId` otherwise) and one they do not administer is a 403
  * whether or not it exists. The policy decides before anything is read, and what a PRODUCT_ADMIN reads of an agent is cut to their products (`AgentReadScope`). The pages are keyset
  * pages on the id, which no write changes, and a page asks the store for one row more than it shows to know whether there is a next one. It writes nothing and reads no personal

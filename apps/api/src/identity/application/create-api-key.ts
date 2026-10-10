@@ -30,7 +30,7 @@ export interface CreatedApiKey {
 export type CreateApiKeyError = InsufficientRoleError | InvalidApiKeyDataError | ConcurrencyError;
 
 /**
- * ADR-0017: PLATFORM_ADMIN only, for a product that exists (asked through a port: products are another context). The
+ * ADR-0017: TENANT_ADMIN only, for a product that exists (asked through a port: products are another context). The
  * creation is audited by its event, which carries no secret nor hash.
  */
 export class CreateApiKey {
@@ -48,7 +48,7 @@ export class CreateApiKey {
     if (allowed.isErr()) return allowed;
     // Ids are canonical lowercase text; UUID text is case insensitive, so another spelling of an existing product is that product.
     const productId = canonicalUuid(command.productId) ?? command.productId; // anything else fails the product check, as before
-    // After the policy: only a platform admin can find out which products exist. Before minting any secret.
+    // After the policy: only a tenant admin can find out which products exist. Before minting any secret.
     if (!(await this.products.exists(productId))) return Err(new InvalidApiKeyDataError('productId'));
     const { actor } = command;
     const createdBy = actor.type === 'AGENT' ? actor.agentId : ''; // the policy guarantees an agent; '' fails the aggregate's own check

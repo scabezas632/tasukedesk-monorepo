@@ -27,7 +27,7 @@ export interface ApiKeyPage {
 export type ListApiKeysError = InsufficientRoleError | InvalidListQueryError;
 
 /**
- * The API keys, newest first, a page at a time: platform administration (ADR-0017), so the policy decides before anything is read and a non-admin learns nothing (a
+ * The API keys, newest first, a page at a time: tenant administration (ADR-0017), so the policy decides before anything is read and a non-admin learns nothing (a
  * PRODUCT_ADMIN does not read the keys of their own product, and no service reads keys). It writes nothing and reads no secret (golden rule 10): see `ApiKeyRow`.
  */
 export class ListApiKeys {

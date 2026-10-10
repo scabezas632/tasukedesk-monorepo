@@ -26,7 +26,7 @@ export type GrantProductRoleError =
 
 /**
  * Sets the agent's role in a product: a grant when it has none there, a change otherwise. Nobody grants to themselves. The product must exist (asked through a port:
- * products are another context, as for `CreateApiKey`), after the policy, so that only a platform admin can find out which products exist; its id is the caller's text,
+ * products are another context, as for `CreateApiKey`), after the policy, so that only a tenant admin can find out which products exist; its id is the caller's text,
  * so any spelling of an id is that product and a value that is not an id never becomes a membership (`InvalidAgentDataError('productId')`).
  */
 export class GrantProductRole {

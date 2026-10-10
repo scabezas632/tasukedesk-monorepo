@@ -32,12 +32,12 @@ type Check = Result<void, InsufficientRoleError | SelfAdministrationNotAllowedEr
 const sameAgent = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Pure (ADR-0017): only PLATFORM_ADMIN administers agents, and never its own roles. Roles come from Tasuke, not tokens.
+ * Pure (ADR-0017): only TENANT_ADMIN administers agents, and never its own roles. Roles come from Tasuke, not tokens.
  * Every action but registering needs its target: the types demand it and, should a caller get around them, the missing target is
  * treated as oneself (fail closed) instead of skipping the self check.
  *
  * READING the agents is not administration (ADR-0036): `readScope` says which agents the caller may read, all of them for a
- * PLATFORM_ADMIN or those that hold a role in a product the caller administers for a PRODUCT_ADMIN.
+ * TENANT_ADMIN or those that hold a role in a product the caller administers for a PRODUCT_ADMIN.
  */
 export class AgentAdministrationPolicy {
   check(actor: ActorRef, action: TargetlessAction): Check;

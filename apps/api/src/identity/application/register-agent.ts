@@ -19,7 +19,7 @@ export interface RegisterAgentCommand {
 
 export type RegisterAgentError = InsufficientRoleError | SelfAdministrationNotAllowedError | InvalidAgentDataError | ConcurrencyError | IdentityAlreadyLinkedError;
 
-/** ADR-0017: no auto-provisioning. A platform admin creates the agent, then links its identity. */
+/** ADR-0017: no auto-provisioning. A tenant admin creates the agent, then links its identity. */
 export class RegisterAgent {
   constructor(
     private readonly agents: AgentRepository,
