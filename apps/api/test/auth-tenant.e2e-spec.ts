@@ -71,8 +71,8 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
     // The agent lives in the tenant the requests are stamped with (ADR-0030: agents are tenant-scoped), so it is registered inside it.
     await testApp.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => {
       const actor = { ...admin, tenantId };
-      const { agentId } = expectOk(await testApp.app.get(RegisterAgent).execute({ actor, displayName: 'Ada Lovelace' }));
-      expectOk(await testApp.app.get(LinkAgentIdentity).execute({ actor, agentId, provider: 'google', subject: SUBJECT }));
+      const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor, displayName: 'Ada Lovelace' }));
+      expectOk(await testApp.get(LinkAgentIdentity).execute({ actor, agentId, provider: 'google', subject: SUBJECT }));
     });
     lines.length = 0;
     const record = (message: unknown): void => void lines.push(String(message));

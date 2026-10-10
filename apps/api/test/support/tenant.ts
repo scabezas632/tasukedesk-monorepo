@@ -33,3 +33,32 @@ export const inTenant = <T>(tenantId: TenantId, work: () => T): T => testTenants
 
 /** `model` behind the tenant chokepoint, in the tenant of the test context: how a Mongo contract test builds a store. */
 export const scoped = <TDoc extends object>(model: Model<TDoc>): TenantScopedCollection<TDoc> => new TenantScopedCollection(model, testTenants);
+
+/** Is a tenant active in `tenants` (a `run`, or a request a guard stamped)? The real context only answers by throwing. */
+function hasTenant(tenants: TenantContext): boolean {
+  try {
+    tenants.current();
+    return true;
+  } catch (error) {
+    if (error instanceof TenantContextError) return false;
+    throw error;
+  }
+}
+
+/**
+ * `provider` with every method called outside any tenant run inside the test tenant of `tenants`, the app's real (fail-closed) context: what
+ * `TestApp.get` hands out. A call made inside a tenant the caller already entered stays in that tenant.
+ */
+export function inTestTenant<T>(provider: T, tenants: TenantContext): T {
+  if (typeof provider !== 'object' || provider === null) return provider;
+  return new Proxy(provider, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown => {
+        const call = (): unknown => (value as (...a: unknown[]) => unknown).apply(target, args);
+        return hasTenant(tenants) ? call() : tenants.run(TEST_TENANT_ID, call);
+      };
+    },
+  });
+}
