@@ -52,6 +52,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'The replay store of external agent tokens is installation-wide on purpose (a used jti is refused in every tenant): it lives in the directory database.',
   },
   {
+    file: 'identity/infrastructure/persistence/mongo-sign-in-attempt.store.ts',
+    classes: ['MongoSignInAttemptStore'],
+    reason: 'The OIDC sign-ins in progress live in the directory database (ADR-0046 §3): the return of the browser names no organization, the attempt does.',
+  },
+  {
     file: 'audit/infrastructure/persistence/mongo-audit-entry.repository.ts',
     classes: ['MongoAuditEntryRepository'],
     reason: 'Appended by the dispatcher inside the tenant of each event; no route reads it yet. The first read for a tenant moves it behind the chokepoint.',

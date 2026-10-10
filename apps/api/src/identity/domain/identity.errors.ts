@@ -129,7 +129,15 @@ export type AuthenticationFailureReason =
   | 'SESSION_REVOKED'
   | 'SESSION_EXPIRED'
   // ADR-0046 §12: the provider a session was opened through is disabled, deleted or gone.
-  | 'PROVIDER_DISABLED';
+  | 'PROVIDER_DISABLED'
+  // ADR-0046 §3, the authorization code flow: a provider that is not one of the organization's OIDC providers, a redirect URI it did not register, a state no attempt holds (unknown,
+  // used or expired), a code the provider refused, an ID token without the attempt's nonce, a Google account outside the Workspace domains.
+  | 'UNKNOWN_PROVIDER'
+  | 'REDIRECT_URI_NOT_ALLOWED'
+  | 'UNKNOWN_SIGN_IN_ATTEMPT'
+  | 'CODE_REJECTED'
+  | 'NONCE_MISMATCH'
+  | 'DOMAIN_NOT_ALLOWED';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the
@@ -167,7 +175,8 @@ export class TokenExchangeDisabledError extends DomainError {
 
 /** Why a provider's key set could not be used. Constants for the log: they say what failed, never what was fetched. */
 /** `JWKS_BLOCKED` and `JWKS_TOO_LARGE` are the SSRF guard's own refusals (ADR-0046 §9): an address that is not allowed, an answer over the size cap. */
-export type ProviderUnavailableReason = 'JWKS_TIMEOUT' | 'JWKS_FETCH_FAILED' | 'JWKS_INVALID' | 'JWKS_BLOCKED' | 'JWKS_TOO_LARGE';
+/** `TOKEN_ENDPOINT_FAILED`: the token endpoint of an OIDC provider did not answer, or answered without an ID token (ADR-0046 §3). */
+export type ProviderUnavailableReason = 'JWKS_TIMEOUT' | 'JWKS_FETCH_FAILED' | 'JWKS_INVALID' | 'JWKS_BLOCKED' | 'JWKS_TOO_LARGE' | 'TOKEN_ENDPOINT_FAILED';
 
 /**
  * The provider that issued a token could not be reached or answered something unusable (timeout, network, 5xx, a

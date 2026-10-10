@@ -1,0 +1,36 @@
+import { Schema } from 'mongoose';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+/** In the directory database (ADR-0030 §3): the return of the browser names no organization, the attempt does. */
+export const SIGN_IN_ATTEMPTS_COLLECTION = 'agent_sign_in_attempts';
+
+/**
+ * A sign-in through an OIDC provider in progress (ADR-0046 §3). `_id` is the SHA-256 of the `state`: the state itself, the nonce (a digest too) and the PKCE verifier in the
+ * clear are never stored; the verifier is sealed. Nothing of a person: nobody signed in yet. The TTL index drops it once it expired; consuming it deletes it.
+ */
+export interface SignInAttemptDoc {
+  _id: string;
+  tenantId: Binary;
+  providerId: Binary;
+  redirectUri: string;
+  nonceHash: string;
+  codeVerifier: string;
+  createdAt: Date;
+  expiresAt: Date;
+}
+
+export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    providerId: { type: Schema.Types.UUID, required: true },
+    redirectUri: { type: String, required: true },
+    nonceHash: { type: String, required: true },
+    codeVerifier: { type: String, required: true },
+    createdAt: { type: Date, required: true },
+    expiresAt: { type: Date, required: true },
+  },
+  { collection: SIGN_IN_ATTEMPTS_COLLECTION, versionKey: false, timestamps: false },
+);
+
+SignInAttemptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

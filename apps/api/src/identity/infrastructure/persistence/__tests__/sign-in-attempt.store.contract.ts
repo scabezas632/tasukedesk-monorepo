@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TTL_SAFE_EPOCH } from '../../../../../test/fakes/fake-clock.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { SealedSecret } from '../../../../shared/kernel/sealed-secret.js';
+import type { SignInAttempt, SignInAttemptStore } from '../../../application/ports/oidc-sign-in.js';
+
+export interface SignInAttemptStoreWorld {
+  readonly store: SignInAttemptStore;
+  reset(): Promise<void>;
+}
+
+const at = (seconds: number): Date => new Date(TTL_SAFE_EPOCH.getTime() + seconds * 1000);
+const attempt = (stateHash: string): SignInAttempt => ({
+  stateHash, tenantId: TEST_TENANT_ID, providerId: '00000000-0000-7000-8000-0000000000a1', redirectUri: 'https://acme.desk.example.com/cb',
+  nonceHash: 'n'.repeat(64), codeVerifier: 'v1.k.sealed.verifier' as SealedSecret, createdAt: at(0), expiresAt: at(600),
+});
+
+/** The suite both the in-memory and the Mongo store must pass (ADR-0046 §3: single use, a few minutes). */
+export function signInAttemptStoreContract(make: () => Promise<SignInAttemptStoreWorld>): void {
+  let world: SignInAttemptStoreWorld;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+  });
+
+  describe('SignInAttemptStore contract', () => {
+    it('gives the attempt back once, every field as it was saved', async () => {
+      await world.store.save(attempt('a'.repeat(64)));
+      expect((await world.store.consume('a'.repeat(64), at(1))).unwrap()).toEqual(attempt('a'.repeat(64)));
+      expect((await world.store.consume('a'.repeat(64), at(2))).isNone()).toBe(true);
+    });
+
+    it('gives nothing for an unknown state, or an attempt that expired', async () => {
+      await world.store.save(attempt('b'.repeat(64)));
+      expect((await world.store.consume('c'.repeat(64), at(1))).isNone()).toBe(true);
+      expect((await world.store.consume('b'.repeat(64), at(600))).isNone()).toBe(true);
+    });
+
+    it('gives the attempt to exactly one of two concurrent returns', async () => {
+      await world.store.save(attempt('d'.repeat(64)));
+      const [first, second] = await Promise.all([world.store.consume('d'.repeat(64), at(1)), world.store.consume('d'.repeat(64), at(1))]);
+      expect([first.isSome(), second.isSome()].filter(Boolean)).toHaveLength(1);
+    });
+  });
+}

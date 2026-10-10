@@ -40,6 +40,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['an agent token (by the tenant it names)', (r: TenantResolver) => r.stampFromAgentToken(OTHER_TENANT_ID)],
     ['a refresh token (by the session that holds it)', (r: TenantResolver) => r.stampFromSessionToken(HASH)],
     ['a sign-in that names its organization (ADR-0046 §8)', (r: TenantResolver) => r.stampFromTenantSlug('acme')],
+    ['the return of an OIDC sign-in (by the tenant of its attempt, ADR-0046 §3)', (r: TenantResolver) => r.stampFromSignInAttempt(OTHER_TENANT_ID)],
   ])('answers and stamps the tenant the directory holds for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.unwrap()).toBe(OTHER_TENANT_ID);
@@ -52,6 +53,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
     ['an agent token that names a tenant the directory does not hold', (r: TenantResolver) => r.stampFromAgentToken(TEST_TENANT_ID)],
     ['a refresh token no session holds', (r: TenantResolver) => r.stampFromSessionToken('cd'.repeat(32))],
     ['a sign-in that names an organization the directory does not know', (r: TenantResolver) => r.stampFromTenantSlug('globex')],
+    ['the return of an OIDC sign-in whose tenant the directory no longer holds', (r: TenantResolver) => r.stampFromSignInAttempt(TEST_TENANT_ID)],
   ])('answers none and stamps nothing for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.isNone()).toBe(true);

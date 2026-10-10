@@ -34,6 +34,14 @@ export class TenantResolver {
     return this.stamped((await this.directory.isTenant(tenantId)) ? Some(tenantId) : None);
   }
 
+  /**
+   * The return of a sign-in through an OIDC provider (ADR-0046 §3): the browser names no organization, the attempt it comes back to does. Stamps that tenant if the directory
+   * still holds it, and answers it.
+   */
+  async stampFromSignInAttempt(tenantId: TenantId): Promise<Option<TenantId>> {
+    return this.stamped((await this.directory.isTenant(tenantId)) ? Some(tenantId) : None);
+  }
+
   /** A refresh or a logout of a panel session (ADR-0040): stamps the tenant of the session that holds the token (by its hash), and answers it. */
   async stampFromSessionToken(tokenHash: string): Promise<Option<TenantId>> {
     return this.stamped(await this.directory.tenantOfSessionToken(tokenHash));
