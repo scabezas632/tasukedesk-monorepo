@@ -1,7 +1,7 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { CustomerIssuerTakenError, InvalidProductDataError, ProductAdministrationNotAllowedError, ProductOwnerUnavailableError, ProductPrefixTakenError } from '../domain/product.errors.js';
@@ -15,6 +15,9 @@ import { Workflow } from '../domain/workflow.js';
 import type { WorkflowRepository } from '../domain/workflow.repository.js';
 import type { ProductOwnerGrant } from './ports/product-owner-grant.port.js';
 import type { ProductCreationPolicy } from './product-creation.policy.js';
+
+/** How many times the whole unit of work runs before a ConcurrencyError is reported (F12). */
+export const CREATE_PRODUCT_ATTEMPTS = 3;
 
 /** The name of the help desk every product starts with (ADR-0030 section 4); a PRODUCT_ADMIN may rename it. */
 export const SEEDED_HELP_DESK_NAME = 'Mesa de ayuda';
@@ -60,6 +63,17 @@ export class CreateProduct {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    // Defence in depth: the Mongo driver already re-runs a write conflict inside `withTransaction` (two creations by the same admin both
+    // granting on the agent document). This guards an optimistic-version conflict that surfaces outside it as a ConcurrencyError: the whole
+    // unit of work is re-run, rolled back each time, and the last ConcurrencyError is reported once the attempts are spent.
+    let outcome = await this.attempt(command, ctx);
+    for (let attempt = 1; attempt < CREATE_PRODUCT_ATTEMPTS && outcome.isErr() && outcome.unwrapErr() instanceof ConcurrencyError; attempt += 1) {
+      outcome = await this.attempt(command, ctx);
+    }
+    return outcome;
+  }
+
+  private attempt(command: CreateProductCommand, ctx: DomainContext): Promise<Result<{ productId: string }, CreateProductError>> {
     // The driver re-runs the callback after a transient error: the aggregates (ids, state, pending events) are built per attempt.
     return this.unitOfWork.run(async (): Promise<Result<{ productId: string }, CreateProductError>> => {
       const created = Product.create({ name: command.name, prefix: command.prefix }, ctx);

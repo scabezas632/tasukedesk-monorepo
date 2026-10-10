@@ -11,9 +11,11 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { None } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, None } from '../../../shared/kernel/result.js';
 import { InvalidProductDataError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductOwnerUnavailableError, ProductPrefixTakenError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
+import type { ProductRepository } from '../../domain/product.repository.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -154,6 +156,48 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     it('fails with ProductOwnerUnavailableError when the creator can no longer become the owner (deactivated meanwhile)', async () => {
       owners.unavailable = true;
       expectErr(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ProductOwnerUnavailableError);
+    });
+
+    describe('a ConcurrencyError re-runs the whole unit of work, up to three attempts', () => {
+      /** The real in-memory repository, except that its first `conflicts` saves lose to a rival writer: before anything else is written. */
+      const conflictingProducts = (conflicts: number): { repository: ProductRepository; attempts: () => number } => {
+        let attempts = 0;
+        const repository = Object.assign(Object.create(products) as ProductRepository, {
+          save: (product: Product) => {
+            attempts += 1;
+            return attempts <= conflicts ? Promise.resolve(Err(new ConcurrencyError('Product', product.id))) : products.save(product);
+          },
+        });
+        return { repository, attempts: () => attempts };
+      };
+      const createWith = (repository: ProductRepository) =>
+        new CreateProduct(repository, catalogs, workflows, teams, owners, new ProductCreationPolicy(), new InMemoryUnitOfWork(), contexts);
+
+      it.each([1, 2])('creates the product when %i conflict(s) clear before the limit', async (conflicts) => {
+        const { repository, attempts } = conflictingProducts(conflicts);
+        const { productId: id } = expectOk(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }));
+        expect(attempts()).toBe(conflicts + 1);
+        expect((await teams.findHelpDesk(id)).isSome()).toBe(true);
+        expect(owners.grants).toEqual([{ agentId: PLATFORM_ADMIN_ID, productId: id }]);
+      });
+
+      it('fails with the original ConcurrencyError after three attempts, writing nothing', async () => {
+        const { repository, attempts } = conflictingProducts(Number.POSITIVE_INFINITY);
+        products.outbox.length = 0;
+        teams.outbox.length = 0;
+        const error = expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ConcurrencyError);
+        expect(error.message).toContain('Product');
+        expect(attempts()).toBe(3);
+        expect([products.outbox, catalogs.outbox, workflows.outbox, teams.outbox]).toEqual([[], [], [], []]);
+        expect(owners.grants).toEqual([]);
+      });
+
+      it('does not re-run on any other error', async () => {
+        owners.unavailable = true;
+        const { repository, attempts } = conflictingProducts(0);
+        expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ProductOwnerUnavailableError);
+        expect(attempts()).toBe(1);
+      });
     });
 
     it.each([
