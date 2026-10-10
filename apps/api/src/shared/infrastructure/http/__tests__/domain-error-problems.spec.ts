@@ -135,7 +135,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new FreeEmailDomainNotAllowedError(), 422, 'Free email domain not allowed', 'FREE_EMAIL_DOMAIN_NOT_ALLOWED'],
     [new InvalidCustomerIdentityError('jwksUri'), 422, 'Invalid customer identity', 'INVALID_CUSTOMER_IDENTITY'],
     [new CustomerIssuerTakenError(), 409, 'Customer issuer taken', 'CUSTOMER_ISSUER_TAKEN'],
-    [new CompanyAdministrationNotAllowedError('PLATFORM_ADMIN'), 403, 'Company administration not allowed', 'COMPANY_ADMINISTRATION_NOT_ALLOWED'],
+    [new CompanyAdministrationNotAllowedError('TENANT_ADMIN'), 403, 'Company administration not allowed', 'COMPANY_ADMINISTRATION_NOT_ALLOWED'],
     [new ContactAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Contact administration not allowed', 'CONTACT_ADMINISTRATION_NOT_ALLOWED'],
     [new CompanyNameTakenError(), 409, 'Company name taken', 'COMPANY_NAME_TAKEN'],
     [new CompanyDomainTakenError(), 409, 'Company domain taken', 'COMPANY_DOMAIN_TAKEN'],

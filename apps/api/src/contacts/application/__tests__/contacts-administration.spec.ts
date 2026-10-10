@@ -32,9 +32,9 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
 
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
-const agent = (productId: string, role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN', platformAdmin = false): ActorRef => ({
-  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin, memberships: [{ productId, role }], teamIds: [],
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
+const agent = (productId: string, role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN', tenantAdmin = false): ActorRef => ({
+  type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin, memberships: [{ productId, role }], teamIds: [],
 });
 const CONTACT_ACTOR: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ADMIN_ID, productId: PRODUCT, companyScope: false };
 const SERVICE: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: ADMIN_ID, scopes: ['tickets:read'] };
@@ -134,7 +134,7 @@ describe('company and contact administration (docs/04)', () => {
       ['the system', SYSTEM],
     ])('rejects %s on both use cases, writing nothing', async (_, actor) => {
       const companyId = await aCompany();
-      expect(expectErr(await createCompany.execute({ actor, name: 'New' }), CompanyAdministrationNotAllowedError).required).toBe('PLATFORM_ADMIN');
+      expect(expectErr(await createCompany.execute({ actor, name: 'New' }), CompanyAdministrationNotAllowedError).required).toBe('TENANT_ADMIN');
       expectErr(await addDomain.execute({ actor, companyId, domain: 'acme.example.com' }), CompanyAdministrationNotAllowedError);
       expect(companies.outbox).toEqual([]);
     });

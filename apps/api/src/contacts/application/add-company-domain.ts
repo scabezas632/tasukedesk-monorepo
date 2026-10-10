@@ -28,7 +28,7 @@ export type AddCompanyDomainError =
   | CompanyAdministrationNotAllowedError | CompanyNotFoundError | InvalidCompanyDataError | FreeEmailDomainNotAllowedError | CompanyDomainTakenError | CompanyNameTakenError | ConcurrencyError;
 
 /**
- * ADR-0032: a platform admin gives a company an e-mail domain, which is how an address finds its company (docs/03, step
+ * ADR-0032: a tenant admin gives a company an e-mail domain, which is how an address finds its company (docs/03, step
  * 3). A free mailbox provider is refused; a domain belongs to one company, decided by the unique index under a race.
  * Adding a domain the company already has is a no-op: nothing is saved nor recorded.
  */

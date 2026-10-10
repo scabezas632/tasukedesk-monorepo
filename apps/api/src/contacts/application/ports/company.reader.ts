@@ -1,6 +1,6 @@
 import type { Option } from '../../../shared/kernel/result.js';
 
-/** What a platform admin reads of a company (ADR-0032): its name and its e-mail domains. Neither is personal data nor ticket content. */
+/** What a tenant admin reads of a company (ADR-0032): its name and its e-mail domains. Neither is personal data nor ticket content. */
 export interface CompanyRow {
   readonly id: string;
   readonly name: string;

@@ -17,7 +17,7 @@ export interface CreateCompanyCommand {
 
 export type CreateCompanyError = CompanyAdministrationNotAllowedError | InvalidCompanyDataError | CompanyNameTakenError | CompanyDomainTakenError | ConcurrencyError; // the repository can name either index
 
-/** ADR-0032: a platform admin adds a company to the registry. Two companies never share a name: the fast path is the repository's answer, and its unique index decides under a race. */
+/** ADR-0032: a tenant admin adds a company to the registry. Two companies never share a name: the fast path is the repository's answer, and its unique index decides under a race. */
 export class CreateCompany {
   constructor(
     private readonly companies: CompanyRepository,

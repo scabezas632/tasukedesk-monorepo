@@ -19,7 +19,7 @@ export interface RemoveCompanyDomainCommand {
 export type RemoveCompanyDomainError = CompanyAdministrationNotAllowedError | CompanyNotFoundError | InvalidCompanyDataError | CompanyNameTakenError | CompanyDomainTakenError | ConcurrencyError; // the repository can name either index
 
 /**
- * ADR-0032 (updated): a platform admin takes an e-mail domain out of a company. Idempotent, like adding one: a domain the company does not have answers success and writes nothing (a
+ * ADR-0032 (updated): a tenant admin takes an e-mail domain out of a company. Idempotent, like adding one: a domain the company does not have answers success and writes nothing (a
  * second DELETE of the same domain, or two admins at once, is not an error: the loser of a race reads the company again, once, and finds the work done or does it on top of the rival's). The contacts already linked to the company stay linked: the domain never replaced a linked company, it only
  * found it for an address without one (docs/03 step 3). The policy answers before anything is read, so a stranger learns nothing about which companies exist. The event and the audit
  * entry name the company and the domain, which is not personal data.

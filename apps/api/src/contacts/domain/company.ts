@@ -11,7 +11,7 @@ import type { FreeEmailProviders } from './free-email-providers.js';
 export interface CompanySnapshot {
   id: string;
   version: number;
-  /** Free text chosen by a platform admin: never in events or logs. */
+  /** Free text chosen by a tenant admin: never in events or logs. */
   name: string;
   /** Normalized e-mail domains (`normalizeDomain`): the people of the company write from them. Not personal data. */
   domains: string[];
@@ -63,7 +63,7 @@ export class Company extends AggregateRoot<string> {
   }
 
   /**
-   * A platform admin renames the company. The name follows the rules of the creation (trimmed, one Unicode form, 1 to 200 characters). Idempotent: the name it already has, however it
+   * A tenant admin renames the company. The name follows the rules of the creation (trimmed, one Unicode form, 1 to 200 characters). Idempotent: the name it already has, however it
    * was typed, changes nothing and records nothing; a change of letter case only is a rename (the name is what people read, `companyNameKey` is what makes it unique). Whether ANOTHER
    * company has the name is the repository's call: its unique index decides. The event names the company, never the name (free text).
    */
@@ -93,7 +93,7 @@ export class Company extends AggregateRoot<string> {
   }
 
   /**
-   * Takes a domain out (a platform admin). Idempotent, like adding one: a domain the company does not have changes nothing and records nothing. What is not a plain DNS name is refused
+   * Takes a domain out (a tenant admin). Idempotent, like adding one: a domain the company does not have changes nothing and records nothing. What is not a plain DNS name is refused
    * naming the field. A free mailbox provider is NOT refused here: the list of providers may have grown since the domain was added, and it must stay removable. The contacts already
    * linked to the company are not this aggregate's: the domain only found the company, the link is the contact's own (ADR-0032).
    */

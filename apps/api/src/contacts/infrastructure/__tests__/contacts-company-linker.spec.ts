@@ -14,7 +14,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
-const ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+const ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
 /** The use case of the contacts context, answering what the test says; remembers what it was asked. */
 const useCase = (answer: Result<void, LinkContactToCompanyError>): { linker: ContactsCompanyLinker; asked: LinkContactToCompanyCommand[] } => {

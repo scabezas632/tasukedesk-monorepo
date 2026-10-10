@@ -16,7 +16,7 @@ export interface GetCompanyQuery {
 export type GetCompanyError = CompanyAdministrationNotAllowedError | CompanyNotFoundError;
 
 /**
- * One company, as a platform admin or a PRODUCT_ADMIN of any product reads it (ADR-0032, ADR-0036). The policy decides first, so a company that does not exist is no oracle for anybody else. The id is the caller's text, so
+ * One company, as a tenant admin or a PRODUCT_ADMIN of any product reads it (ADR-0032, ADR-0036). The policy decides first, so a company that does not exist is no oracle for anybody else. The id is the caller's text, so
  * any spelling of a valid id finds the company, a value that is not an id never reaches the store, and the error never repeats what was typed.
  */
 export class GetCompany {

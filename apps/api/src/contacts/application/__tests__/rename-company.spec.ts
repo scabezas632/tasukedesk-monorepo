@@ -15,10 +15,10 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: true, memberships: [], teamIds: [] };
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
 const CONTACT_ACTOR: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ADMIN_ID, productId: PRODUCT, companyScope: false };
 const SYSTEM: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' };
-const agent = (role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, platformAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [] });
+const agent = (role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [] });
 
 describe('RenameCompany (PLATFORM_ADMIN, ADR-0032)', () => {
   let companies: InMemoryCompanyRepository;
@@ -87,7 +87,7 @@ describe('RenameCompany (PLATFORM_ADMIN, ADR-0032)', () => {
     ['the system', SYSTEM],
   ])('rejects %s before anything is read, writing nothing', async (_, actor) => {
     const id = await aCompany('Acme');
-    expect(expectErr(await rename.execute({ actor, companyId: id, name: 'New' }), CompanyAdministrationNotAllowedError).required).toBe('PLATFORM_ADMIN');
+    expect(expectErr(await rename.execute({ actor, companyId: id, name: 'New' }), CompanyAdministrationNotAllowedError).required).toBe('TENANT_ADMIN');
     expectErr(await rename.execute({ actor, companyId: GHOST, name: 'New' }), CompanyAdministrationNotAllowedError);
     expect(await nameOf(id)).toBe('Acme');
     expect(companies.outbox).toEqual([]);

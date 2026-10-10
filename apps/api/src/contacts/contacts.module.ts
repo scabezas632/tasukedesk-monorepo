@@ -125,7 +125,7 @@ class ContactsEventRegistration implements OnModuleInit {
       useFactory: (companies: CompanyRepository, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RemoveCompanyDomain(companies, policy, uow, contexts),
       inject: [COMPANY_REPOSITORY, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
-    // The read side of the registry (platform admins read it: `CompanyAdministrationPolicy`).
+    // The read side of the registry (tenant admins read it: `CompanyAdministrationPolicy`).
     { provide: COMPANY_READER, useFactory: (model: Model<CompanyDoc>, tenants: TenantContext) => new MongoCompanyReader(new TenantScopedCollection(model, tenants)), inject: [COMPANY_MODEL, TENANT_CONTEXT] },
     {
       provide: ListCompanies,

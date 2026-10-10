@@ -9,7 +9,7 @@ import type { CompanyDoc } from './company.schema.js';
 /** The order of the list: newest first by id (UUIDv7 is the order of creation), which no write changes, so a page is the same page whatever happens to the companies. The companies are those of the tenant of the context (ADR-0030 §6). */
 export const COMPANY_LIST_SORT = { _id: -1 } as const;
 
-/** What the store reads of a company: what a platform admin sees. The version and the key the unique index compares are not read. */
+/** What the store reads of a company: what a tenant admin sees. The version and the key the unique index compares are not read. */
 export const COMPANY_LIST_PROJECTION = { name: 1, domains: 1 } as const;
 
 type Clause = Record<string, unknown>;

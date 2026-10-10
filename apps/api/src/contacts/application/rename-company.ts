@@ -19,7 +19,7 @@ export interface RenameCompanyCommand {
 export type RenameCompanyError = CompanyAdministrationNotAllowedError | CompanyNotFoundError | InvalidCompanyDataError | CompanyNameTakenError | CompanyDomainTakenError | ConcurrencyError; // the repository can name either index
 
 /**
- * ADR-0032 (updated): a platform admin renames a company, with the rules of the creation. Two companies never share a name: the unique index decides under a race. The same name writes
+ * ADR-0032 (updated): a tenant admin renames a company, with the rules of the creation. Two companies never share a name: the unique index decides under a race. The same name writes
  * nothing, and the contacts linked to the company stay linked (the link is the company's id). The policy answers before anything is read, so a stranger learns nothing about which
  * companies exist. The event and the audit entry name the company, never its name.
  */

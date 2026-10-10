@@ -16,7 +16,7 @@ import { GetCompany } from '../get-company.js';
 import { ListCompanies } from '../list-companies.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+const PLATFORM_ADMIN: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 
 /**
@@ -49,10 +49,10 @@ describe('reading the companies: ListCompanies and GetCompany', () => {
   describe('who may', () => {
     // ADR-0036, ADR-0038: the registry is read by a PLATFORM_ADMIN and by any agent that holds a role in some product (a company is shared and is no personal data); only the platform admins keep it.
     it.each<[string, ActorRef]>([
-      ['a PRODUCT_ADMIN of a product', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
-      ['a PRODUCT_ADMIN among other roles', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: 'p-2', role: 'AGENT' }, { productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
-      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
-      ['an AGENT', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
+      ['a PRODUCT_ADMIN of a product', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
+      ['a PRODUCT_ADMIN among other roles', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: 'p-2', role: 'AGENT' }, { productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }],
+      ['a SUPERVISOR', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [] }],
+      ['an AGENT', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] }],
     ])('lets %s list and read the companies', async (_, actor) => {
       const id = await seed('Acme', 'acme.example.com');
       expect(expectOk(await list.execute({ actor })).items.map((row) => row.id)).toEqual([id]);
@@ -60,7 +60,7 @@ describe('reading the companies: ListCompanies and GetCompany', () => {
     });
 
     it.each<[string, ActorRef]>([
-      ['an agent without the platform mark', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', platformAdmin: false, memberships: [], teamIds: [] }],
+      ['an agent without the platform mark', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'a', tenantAdmin: false, memberships: [], teamIds: [] }],
       ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c', productId: PRODUCT, companyScope: false }],
       ['a service, whatever its scopes', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],

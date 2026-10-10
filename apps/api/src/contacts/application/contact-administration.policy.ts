@@ -6,7 +6,7 @@ import { ContactAdministrationNotAllowedError } from '../domain/contact.errors.j
 
 /**
  * Pure (ADR-0032): changing what is known about a contact needs PRODUCT_ADMIN IN A PRODUCT THAT KNOWS THE CONTACT (the use
- * case checks that part). A role in another product grants nothing, and PLATFORM_ADMIN does not administer a contact of a
+ * case checks that part). A role in another product grants nothing, and TENANT_ADMIN does not administer a contact of a
  * product it has no membership in (least privilege, like ADR-0017). Roles come from Tasuke, never from a token.
  */
 export class ContactAdministrationPolicy {
