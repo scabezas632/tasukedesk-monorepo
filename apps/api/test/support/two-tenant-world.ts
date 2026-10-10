@@ -1,0 +1,241 @@
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { CryptoKey, JWK, JWTVerifyGetKey } from 'jose';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll } from 'vitest';
+import { JoseCustomerTokenVerifier } from '../../src/contacts/infrastructure/jose-customer-token.verifier.js';
+import { CreateApiKey } from '../../src/identity/application/create-api-key.js';
+import { GrantProductRole } from '../../src/identity/application/grant-product-role.js';
+import { LinkAgentIdentity } from '../../src/identity/application/link-agent-identity.js';
+import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
+import { RegisterAgent } from '../../src/identity/application/register-agent.js';
+import { SetPlatformAdmin } from '../../src/identity/application/set-platform-admin.js';
+import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
+import { API_KEY_HEADER } from '../../src/identity/infrastructure/http/api-key.header.js';
+import { JoseExternalTokenVerifier } from '../../src/identity/infrastructure/jose-external-token.verifier.js';
+import { AddTeamMember } from '../../src/products/application/add-team-member.js';
+import { ConfigureCustomerIdentity } from '../../src/products/application/configure-customer-identity.js';
+import { CreateProduct } from '../../src/products/application/create-product.js';
+import { CreateTeam } from '../../src/products/application/create-team.js';
+import type { InProcessEventDispatcher } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import { EVENT_DISPATCHER } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { MONGO_CONNECTION } from '../../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary, toBinary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
+import { SingleTenantRequestTenant } from '../../src/shared/infrastructure/tenancy/request-tenant.js';
+import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
+import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
+import { FakeClock } from '../fakes/fake-clock.js';
+import { createTestApp, uriFor } from './app.js';
+import type { TestApp } from './app.js';
+import { lazyUsedTokenStore } from './lazy-used-token-store.js';
+import { expectOk } from './result.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from './tenant.js';
+
+export type Headers = Record<string, string>;
+
+const START = new Date('2026-06-01T12:00:00.000Z');
+const STAFF_ISSUER = 'https://accounts.example.test';
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+/** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
+const TENANT_COLLECTIONS = [
+  'agents', 'agent_sessions', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
+  'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries',
+] as const;
+
+interface TestKey {
+  readonly kid: string;
+  readonly privateKey: CryptoKey;
+  readonly jwk: JWK;
+}
+async function makeKey(kid: string): Promise<TestKey> {
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  return { kid, privateKey, jwk: { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' } };
+}
+
+/** What one tenant of the world holds, with the credentials of its people. Every id is canonical text. */
+export interface Tenant {
+  readonly tenantId: TenantId;
+  readonly label: 'A' | 'B';
+  readonly app: TestApp;
+  readonly http: ReturnType<typeof request>;
+  readonly productId: string;
+  readonly helpDeskId: string;
+  readonly specialistsId: string;
+  /** A platform admin, PRODUCT_ADMIN of the product and member of its help desk: the most an agent of this tenant can be. */
+  readonly bossId: string;
+  readonly boss: Headers;
+  /** An AGENT of the product, in its help desk. */
+  readonly bobId: string;
+  readonly apiKeyId: string;
+  /** An API key of the product with every scope. */
+  readonly service: Headers;
+  readonly companyId: string;
+  readonly contactId: string;
+  readonly ticketId: string;
+  readonly messageId: string;
+  readonly statusId: string;
+  readonly topicId: string;
+  readonly refreshToken: string;
+  /** The `product-key` and token of the customer who opened the ticket. */
+  customer(): Promise<Headers>;
+  /** A fresh token of the staff identity provider for the boss's identity (the subject is the tenant's own). */
+  subjectToken(): Promise<string>;
+  /** Texts of this tenant that no answer of the other tenant may ever carry: its ids and its names. */
+  readonly secrets: readonly string[];
+}
+
+/**
+ * Two tenants in ONE database, each served by its own app whose `RequestTenant` stamps it (ADR-0030): what the global directory will do in hosted mode, without adding a
+ * production multi-tenant mode. A runs in the default tenant, B in another. Both apps share the signing key of agent tokens, the staff identity provider and the key sets of the
+ * customers' products, so a credential of one tenant is VALID everywhere and only the tenancy can refuse it. The dispatchers are stopped (nothing changes behind a test's back).
+ * Built once per file (`beforeAll`); call it inside a `describe`.
+ */
+export function twoTenantWorld() {
+  const world: { a?: Tenant; b?: Tenant } = {};
+  let clock: FakeClock;
+  const apps: TestApp[] = [];
+
+  beforeAll(async () => {
+    clock = new FakeClock(START);
+    const [staffKey, keyA, keyB] = await Promise.all([makeKey('staff-1'), makeKey('a1'), makeKey('b1')]);
+    const jwks = (label: 'A' | 'B'): string => `https://keys.${label.toLowerCase()}.example.com/jwks.json`;
+    const keySets: Record<string, JWTVerifyGetKey> = { [jwks('A')]: createLocalJWKSet({ keys: [keyA.jwk] }), [jwks('B')]: createLocalJWKSet({ keys: [keyB.jwk] }) };
+    const staffKeys = createLocalJWKSet({ keys: [staffKey.jwk] });
+    const provider = { name: 'google', issuer: STAFF_ISSUER, jwksUri: `${STAFF_ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
+    const now = (): number => Math.floor(clock.now().getTime() / 1000);
+
+    const boot = async (tenantId: TenantId, uri?: string): Promise<TestApp> => {
+      const testApp: TestApp = await createTestApp({
+        clock,
+        ...(uri !== undefined && { uri }),
+        agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+        externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => staffKeys),
+        customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (jwksUri) => keySets[jwksUri] as JWTVerifyGetKey),
+        requestTenant: (tenants) => new SingleTenantRequestTenant(tenants, tenantId),
+      });
+      apps.push(testApp);
+      await testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER).stop();
+      return testApp;
+    };
+
+    const seed = async (label: 'A' | 'B', tenantId: TenantId, app: TestApp, key: TestKey): Promise<Tenant> => {
+      const http = request(app.app.getHttpServer());
+      const issuer = `https://auth.${label.toLowerCase()}.example.com`;
+      const subject = `staff-subject-of-${label}`;
+      const customerToken = (): Promise<string> =>
+        new SignJWT({ iss: issuer, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, iat: now(), exp: now() + 300 })
+          .setProtectedHeader({ alg: 'ES256', kid: key.kid })
+          .sign(key.privateKey);
+      const subjectToken = (): Promise<string> =>
+        new SignJWT({ iss: STAFF_ISSUER, aud: 'tasuke-agent', sub: subject, jti: randomUUID(), iat: now(), exp: now() + 60 }).setProtectedHeader({ alg: 'ES256', kid: staffKey.kid }).sign(staffKey.privateKey);
+      const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}` });
+
+      // The configuration, through the use cases, inside the tenant (what its guards would stamp): an unstored platform admin of the tenant starts it.
+      const tenants = app.get<TenantContext>(TENANT_CONTEXT);
+      const ids = await tenants.run(tenantId, async () => {
+        const root: ActorRef = { type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+        // The same prefix in both tenants: prefixes are unique per tenant (ADR-0030 §5).
+        const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: `Canary Product ${label}`, prefix: 'IBU' }));
+        const productAdmin: ActorRef = { ...root, platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }] };
+        expectOk(await app.get(ConfigureCustomerIdentity).execute({ actor: productAdmin, productId, issuer, jwksUri: jwks(label), allowedOrigins: [`https://app.${label.toLowerCase()}.example.com`] }));
+        const helpDeskId = expectOk(await app.get(CreateTeam).execute({ actor: productAdmin, productId, name: `Canary Help Desk ${label}`, level: 1 })).teamId;
+        const specialistsId = expectOk(await app.get(CreateTeam).execute({ actor: productAdmin, productId, name: `Canary Specialists ${label}`, level: 2 })).teamId;
+        const agent = async (displayName: string, role: 'AGENT' | 'PRODUCT_ADMIN'): Promise<string> => {
+          const { agentId } = expectOk(await app.get(RegisterAgent).execute({ actor: root, displayName }));
+          expectOk(await app.get(GrantProductRole).execute({ actor: root, agentId, productId, role }));
+          expectOk(await app.get(AddTeamMember).execute({ actor: productAdmin, teamId: helpDeskId, agentId }));
+          return agentId;
+        };
+        const bossId = await agent(`Canary Boss ${label}`, 'PRODUCT_ADMIN');
+        expectOk(await app.get(SetPlatformAdmin).execute({ actor: root, agentId: bossId, platformAdmin: true }));
+        expectOk(await app.get(LinkAgentIdentity).execute({ actor: root, agentId: bossId, provider: 'google', subject }));
+        const bobId = await agent(`Canary Bob ${label}`, 'AGENT');
+        const created = expectOk(await app.get(CreateApiKey).execute({ actor: root, productId, label: `Canary Key ${label}`, scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }));
+        return { productId, helpDeskId, specialistsId, bossId, bobId, apiKeyId: created.apiKeyId, apiKey: created.key };
+      });
+
+      // The rest through the HTTP API of the tenant's own app, as its people would.
+      const boss = await tokenOf(ids.bossId);
+      const customer = async (): Promise<Headers> => ({ 'product-key': ids.productId, Authorization: `Bearer ${await customerToken()}` });
+      const created = async (req: request.Test): Promise<string> => ((await req.expect(201)).body as { id: string }).id;
+      const companyId = await created(http.post('/v1/companies').set(boss).send({ name: `Canary Company ${label}` }));
+      await http.post(`/v1/companies/${companyId}/domains`).set(boss).send({ domain: `${label.toLowerCase()}-canary.example.com` }).expect(204);
+      const statusId = await created(http.post(`/v1/products/${ids.productId}/statuses`).set(boss).send({ name: `Canary Status ${label}`, category: 'OPEN' }));
+      const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
+      const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
+      const connection = app.get<Connection>(MONGO_CONNECTION);
+      const contact = await connection.collection('contacts').findOne({ tenantId: toBinary(tenantId) });
+      const message = await connection.collection('messages').findOne({ ticketId: toBinary(ticketId) });
+      if (contact === null || message === null) throw new Error(`the world of tenant ${label} has no contact or message`);
+      const session = (await http.post('/v1/auth/sessions').send({ subjectToken: await subjectToken() }).expect(201)).body as { refreshToken: string };
+      const contactId = fromBinary(contact._id as unknown as Binary);
+      const messageId = fromBinary(message._id as unknown as Binary);
+      return {
+        tenantId,
+        label,
+        app,
+        http,
+        ...ids,
+        boss,
+        service: { [API_KEY_HEADER]: ids.apiKey },
+        companyId,
+        contactId,
+        ticketId,
+        messageId,
+        statusId,
+        topicId,
+        refreshToken: session.refreshToken,
+        customer,
+        subjectToken,
+        secrets: [
+          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, companyId, contactId, ticketId, messageId, statusId, topicId,
+          `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
+          `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
+        ],
+      };
+    };
+
+    const appA = await boot(TEST_TENANT_ID);
+    const appB = await boot(OTHER_TENANT_ID, uriFor(appA.dbName)); // the same database as A
+    world.a = await seed('A', TEST_TENANT_ID, appA, keyA);
+    world.b = await seed('B', OTHER_TENANT_ID, appB, keyB);
+  });
+  afterAll(async () => {
+    for (const app of apps.reverse()) await app.close(); // B first: A drops the shared database
+  });
+
+  const tenant = (which: 'a' | 'b'): Tenant => {
+    const found = world[which];
+    if (found === undefined) throw new Error('the two-tenant world is not built yet');
+    return found;
+  };
+
+  return {
+    get a(): Tenant {
+      return tenant('a');
+    },
+    get b(): Tenant {
+      return tenant('b');
+    },
+    get clock(): FakeClock {
+      return clock;
+    },
+    /** Every document of `tenantId`, collection by collection: equal before and after a request means the request changed nothing of that tenant. */
+    async snapshotOf(tenantId: TenantId): Promise<Record<string, unknown[]>> {
+      const connection = tenant('a').app.get<Connection>(MONGO_CONNECTION);
+      const entries = await Promise.all(
+        TENANT_COLLECTIONS.map(async (name) => [name, await connection.collection(name).find({ tenantId: toBinary(tenantId) }).sort({ _id: 1 }).toArray()] as const),
+      );
+      return Object.fromEntries(entries);
+    },
+    /** The raw connection of the shared database: only tests forge documents with it. */
+    connection: (): Connection => tenant('a').app.get<Connection>(MONGO_CONNECTION),
+    tokenOf: async (which: 'a' | 'b', agentId: string): Promise<Headers> => ({
+      Authorization: `Bearer ${(await tenant(which).app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId)).accessToken}`,
+    }),
+  };
+}

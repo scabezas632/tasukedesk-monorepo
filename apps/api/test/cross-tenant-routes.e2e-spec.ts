@@ -1,0 +1,242 @@
+import type request from 'supertest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createOpenApiDocument } from '../src/shared/infrastructure/http/openapi/create-openapi-document.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { twoTenantWorld } from './support/two-tenant-world.js';
+import type { Headers, Tenant } from './support/two-tenant-world.js';
+
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+/** Who of tenant A sends a probe: the attacker (A's platform admin, with B's product and help desk forged into storage), A's service key, A's customer, or nobody. */
+type Caller = 'attacker' | 'service' | 'customer' | 'anonymous';
+
+interface Probe {
+  readonly as: Caller;
+  readonly method: Method;
+  readonly path: string;
+  readonly body?: object;
+  /** The answer the API documents for this request. */
+  readonly status: number;
+}
+
+const probe = (as: Caller, method: Method, path: string, status: number, body?: object): Probe => ({ as, method, path, status, ...(body !== undefined && { body }) });
+const NOT_FOUND = 404;
+/** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
+const UNKNOWN_REFERENCE = 422;
+
+/**
+ * Every operation of the public API (`/v1`, from the app's own OpenAPI document) and how tenant A tries it against tenant B: B's ids in the path or the body, or a list
+ * that must not show B. A route missing here, or listed here and gone from the API, fails the coverage test, so a new route is never skipped silently.
+ */
+const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
+  // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
+  'GET /v1/agents': (_, b) => [probe('attacker', 'GET', '/v1/agents', 200), probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200)],
+  'POST /v1/agents': () => [probe('attacker', 'POST', '/v1/agents', 201, { displayName: 'Alpha Newcomer' })],
+  'GET /v1/agents/{id}': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bobId}`, NOT_FOUND)],
+  'POST /v1/agents/{id}/deactivation': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/deactivation`, NOT_FOUND)],
+  'POST /v1/agents/{id}/identities': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/identities`, NOT_FOUND, { provider: 'google', subject: 'hijack' })],
+  'PUT /v1/agents/{id}/platform-admin': (_, b) => [probe('attacker', 'PUT', `/v1/agents/${b.bobId}/platform-admin`, NOT_FOUND)],
+  'DELETE /v1/agents/{id}/platform-admin': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/platform-admin`, NOT_FOUND)],
+  'PUT /v1/agents/{id}/roles/{productId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/agents/${b.bobId}/roles/${b.productId}`, NOT_FOUND, { role: 'PRODUCT_ADMIN' }),
+    probe('attacker', 'PUT', `/v1/agents/${a.bobId}/roles/${b.productId}`, UNKNOWN_REFERENCE, { role: 'PRODUCT_ADMIN' }), // an agent of A into B's product
+  ],
+  'DELETE /v1/agents/{id}/roles/{productId}': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bobId}/roles/${b.productId}`, NOT_FOUND)],
+  // API keys.
+  'GET /v1/api-keys': (_, b) => [probe('attacker', 'GET', '/v1/api-keys', 200), probe('attacker', 'GET', `/v1/api-keys?productId=${b.productId}`, 200)],
+  'POST /v1/api-keys': (_, b) => [probe('attacker', 'POST', '/v1/api-keys', UNKNOWN_REFERENCE, { productId: b.productId, label: 'Hijack', scopes: ['tickets:read'] })],
+  'POST /v1/api-keys/{id}/revocation': (_, b) => [probe('attacker', 'POST', `/v1/api-keys/${b.apiKeyId}/revocation`, NOT_FOUND)],
+  // The guardless auth routes: the credential in the body is B's.
+  'POST /v1/auth/exchange': () => [], // filled in `beforeAll`: the subject token is signed per request
+  'POST /v1/auth/sessions': () => [],
+  'POST /v1/auth/sessions/refresh': (_, b) => [probe('anonymous', 'POST', '/v1/auth/sessions/refresh', 401, { refreshToken: b.refreshToken })],
+  // Idempotent by design (a logout never tells whether the token was alive): the proof is that B's session is untouched (the snapshot).
+  'POST /v1/auth/sessions/revocation': (_, b) => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: b.refreshToken })],
+  // Companies.
+  'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],
+  'POST /v1/companies': () => [probe('attacker', 'POST', '/v1/companies', 201, { name: 'Alpha Newco' })],
+  'GET /v1/companies/{companyId}': (_, b) => [probe('attacker', 'GET', `/v1/companies/${b.companyId}`, NOT_FOUND)],
+  'POST /v1/companies/{companyId}/domains': (a, b) => [
+    probe('attacker', 'POST', `/v1/companies/${b.companyId}/domains`, NOT_FOUND, { domain: 'hijack.example.com' }),
+    probe('attacker', 'POST', `/v1/companies/${a.companyId}/domains`, 204, { domain: 'b-canary.example.com' }), // B's domain: unique per tenant only
+  ],
+  'DELETE /v1/companies/{companyId}/domains/{domain}': (_, b) => [probe('attacker', 'DELETE', `/v1/companies/${b.companyId}/domains/b-canary.example.com`, NOT_FOUND)],
+  'PUT /v1/companies/{companyId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/companies/${b.companyId}/name`, NOT_FOUND, { name: 'Hijacked' })],
+  // Health: no tenant data at all.
+  'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
+  'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],
+  // The caller's own views.
+  'GET /v1/me': () => [probe('attacker', 'GET', '/v1/me', 200), probe('customer', 'GET', '/v1/me', 200)],
+  'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
+  'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // Products and their configuration.
+  'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
+  'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO' })],
+  'GET /v1/products/{productId}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}`, NOT_FOUND)],
+  'GET /v1/products/{productId}/agents': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/agents`, 200)], // A's agents only (the forged role names B's id)
+  'PUT /v1/products/{productId}/contacts/{contactId}/company': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/contacts/${b.contactId}/company`, NOT_FOUND, { companyId: b.companyId }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/contacts/${a.contactId}/company`, NOT_FOUND, { companyId: b.companyId }),
+  ],
+  'PUT /v1/products/{productId}/customer-identity': (_, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/customer-identity`, NOT_FOUND, { issuer: 'https://auth.hijack.example.com', jwksUri: 'https://keys.hijack.example.com/jwks.json' }),
+  ],
+  'PUT /v1/products/{productId}/default-new-status': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
+  ],
+  'GET /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/statuses`, NOT_FOUND)],
+  'POST /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/statuses`, NOT_FOUND, { name: 'Hijack', category: 'OPEN' })],
+  'POST /v1/products/{productId}/statuses/{statusId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/statuses/${b.statusId}/archive`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/statuses/{statusId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/statuses/${b.statusId}/name`, NOT_FOUND, { name: 'Hijack' })],
+  'GET /v1/products/{productId}/teams': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/teams`, 200)],
+  'POST /v1/products/{productId}/teams': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/teams`, NOT_FOUND, { name: 'Hijack', level: 2 })],
+  'GET /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/topics`, 200)],
+  'POST /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/topics`, NOT_FOUND, { name: 'Hijack' })],
+  'GET /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions`, 200)],
+  'POST /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/workflow-versions`, NOT_FOUND, { basedOnVersion: 1, transitions: [{ fromStatusId: b.statusId, toStatusId: b.statusId }] })],
+  'GET /v1/products/{productId}/workflow-versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions/1`, NOT_FOUND)],
+  // Teams.
+  'GET /v1/teams/{teamId}': (_, b) => [probe('attacker', 'GET', `/v1/teams/${b.helpDeskId}`, NOT_FOUND)],
+  'PUT /v1/teams/{teamId}/level': (_, b) => [probe('attacker', 'PUT', `/v1/teams/${b.specialistsId}/level`, NOT_FOUND, { level: 3 })],
+  'POST /v1/teams/{teamId}/members': (a, b) => [
+    probe('attacker', 'POST', `/v1/teams/${b.helpDeskId}/members`, NOT_FOUND, { agentId: a.bobId }),
+    probe('attacker', 'POST', `/v1/teams/${a.helpDeskId}/members`, UNKNOWN_REFERENCE, { agentId: b.bobId }),
+  ],
+  'DELETE /v1/teams/{teamId}/members/{agentId}': (_, b) => [probe('attacker', 'DELETE', `/v1/teams/${b.helpDeskId}/members/${b.bobId}`, NOT_FOUND)],
+  // Tickets.
+  'GET /v1/tickets': (_, b) => [probe('attacker', 'GET', '/v1/tickets', 200), probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}`, 200)],
+  'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
+  'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
+  'PUT /v1/tickets/{id}/assignee': (a, b) => [
+    probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),
+    probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/assignee`, UNKNOWN_REFERENCE, { agentId: b.bobId }),
+  ],
+  'PUT /v1/tickets/{id}/customer-company': (a, b) => [
+    probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/customer-company`, NOT_FOUND, { companyId: b.companyId }),
+    probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/customer-company`, NOT_FOUND, { companyId: b.companyId }),
+  ],
+  'GET /v1/tickets/{id}/customer-open-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/customer-open-tickets`, NOT_FOUND)],
+  'POST /v1/tickets/{id}/discard': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/discard`, NOT_FOUND, { reason: 'SPAM' })],
+  'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
+  'POST /v1/tickets/{id}/messages/{messageId}/split': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
+  ],
+  'POST /v1/tickets/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/notes`, NOT_FOUND, { body: 'Hijack' })],
+  'PUT /v1/tickets/{id}/priority': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/priority`, NOT_FOUND, { priority: 'URGENT' })],
+  'POST /v1/tickets/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/restore`, NOT_FOUND)],
+  'PUT /v1/tickets/{id}/subject': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/subject`, NOT_FOUND, { subject: 'Hijack' })],
+  'PUT /v1/tickets/{id}/topic': (a, b) => [
+    probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/topic`, NOT_FOUND, { topicId: b.topicId }),
+    probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/topic`, UNKNOWN_REFERENCE, { topicId: b.topicId }),
+  ],
+  'POST /v1/tickets/{id}/transitions': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/transitions`, NOT_FOUND, { statusId: b.statusId }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/transitions`, 409, { statusId: b.statusId }), // not a status of A's workflow
+  ],
+  // Topics.
+  'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],
+  'PUT /v1/topics/{topicId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/topics/${b.topicId}/name`, NOT_FOUND, { name: 'Hijack' })],
+  'PUT /v1/topics/{topicId}/parent': (a, b) => [
+    probe('attacker', 'PUT', `/v1/topics/${b.topicId}/parent`, NOT_FOUND, { parentTopicId: b.topicId }),
+    probe('attacker', 'PUT', `/v1/topics/${a.topicId}/parent`, UNKNOWN_REFERENCE, { parentTopicId: b.topicId }),
+  ],
+  'POST /v1/topics/{topicId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/restore`, NOT_FOUND)],
+};
+
+/**
+ * ADR-0030 acceptance: no `/v1` route lets tenant A read or write tenant B. Every probe runs in A's app with A's credentials and B's ids, and must get the answer the API
+ * documents (404 for what A cannot see, a list without B), leak none of B's ids or names in its body, and leave every document of B as it was.
+ *
+ * The attacker is the strongest agent A can have, plus a forgery: A's platform admin, PRODUCT_ADMIN of A's product and member of A's help desk, whose stored memberships ALSO
+ * name B's product (PRODUCT_ADMIN) and whom B's help desk lists as a member. So a policy that only compares product and team ids would let it through: only the tenancy stops it.
+ */
+describe('cross-tenant isolation of every /v1 route (ADR-0030)', () => {
+  const world = twoTenantWorld();
+  let attacker: Headers;
+
+  beforeAll(async () => {
+    const { a, b } = world;
+    const agents = world.connection().collection('agents');
+    // The forgery, straight into storage: what a bug in a write path (or a hand-edited row) would leave behind.
+    await agents.updateOne({ _id: toBinary(a.bossId) }, { $push: { memberships: { productId: toBinary(b.productId), role: 'PRODUCT_ADMIN' } } } as never);
+    await world.connection().collection('teams').updateOne({ _id: toBinary(b.helpDeskId) }, { $push: { members: toBinary(a.bossId) } } as never);
+    attacker = await world.tokenOf('a', a.bossId);
+    ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];
+    ROUTES['POST /v1/auth/sessions'] = () => [probe('anonymous', 'POST', '/v1/auth/sessions', 401, { subjectToken: subjectTokens.session })];
+    subjectTokens.exchange = await b.subjectToken();
+    subjectTokens.session = await b.subjectToken();
+  });
+  const subjectTokens = { exchange: '', session: '' };
+
+  const headersOf = async (as: Caller, a: Tenant): Promise<Headers> => {
+    switch (as) {
+      case 'attacker':
+        return attacker;
+      case 'service':
+        return a.service;
+      case 'customer':
+        return a.customer();
+      case 'anonymous':
+        return {};
+    }
+  };
+
+  const send = async (a: Tenant, p: Probe): Promise<request.Response> => {
+    const verb = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'delete' } as const;
+    let req = a.http[verb[p.method]](p.path).set(await headersOf(p.as, a));
+    if (p.body !== undefined) req = req.send(p.body);
+    return req;
+  };
+
+  it('has a row for every operation of the API, and none for an operation that is gone', () => {
+    const doc = createOpenApiDocument(world.a.app.app);
+    const operations = Object.entries(doc.paths).flatMap(([path, item]) =>
+      Object.keys(item as object)
+        .filter((method) => ['get', 'post', 'put', 'patch', 'delete'].includes(method))
+        .map((method) => `${method.toUpperCase()} ${path}`),
+    );
+    expect(operations.length).toBeGreaterThan(60);
+    expect([...operations].sort()).toEqual(Object.keys(ROUTES).sort());
+  });
+
+  it.each(Object.keys(ROUTES).sort())('%s: tenant A gets the documented answer, sees nothing of B and changes nothing of B', async (route) => {
+    const { a, b } = world;
+    const probes = (ROUTES[route] as (a: Tenant, b: Tenant) => Probe[])(a, b);
+    expect(probes.length).toBeGreaterThan(0);
+    // Ids the probe itself sends come back in a problem's `instance`; B's product and help desk are forged into A's own rows. Names never may.
+    const forged = new Set([b.productId, b.helpDeskId]);
+    for (const p of probes) {
+      const before = await world.snapshotOf(b.tenantId);
+      const res = await send(a, p);
+      const echoed = `${p.path} ${JSON.stringify(p.body ?? {})}`;
+      const leaked = b.secrets.filter((secret) => !forged.has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
+      expect({ probe: `${p.as} ${p.method} ${p.path}`, status: res.status, leaked }).toEqual({ probe: `${p.as} ${p.method} ${p.path}`, status: p.status, leaked: [] });
+      expect(await world.snapshotOf(b.tenantId)).toEqual(before);
+    }
+  });
+
+  /**
+   * A credential of B is valid everywhere (same signing key, same identity provider, same key sets) and A's app still refuses it: the agent, the API key and the customer it
+   * names do not exist in A. Each is the 401 of its guard, and nothing of either tenant is written.
+   */
+  describe('a credential of tenant B, presented to tenant A', () => {
+    it.each<[string, (b: Tenant) => Promise<Headers>, Method, string, object | undefined]>([
+      ['the agent token of B\'s platform admin', (b) => world.tokenOf('b', b.bossId), 'GET', '/v1/me', undefined],
+      ['the agent token of B\'s platform admin, on a ticket of B', (b) => world.tokenOf('b', b.bossId), 'GET', '/v1/tickets/{ticket}', undefined],
+      ['the API key of B', (b) => Promise.resolve(b.service), 'POST', '/v1/tickets', { body: 'From B', requester: { email: 'b@customer.example.com' } }],
+      ['the token of B\'s customer with B\'s product key', (b) => b.customer(), 'GET', '/v1/me/tickets', undefined],
+      ['the token of B\'s customer with B\'s product key, opening a ticket', (b) => b.customer(), 'POST', '/v1/tickets', { body: 'From B' }],
+    ])('%s is refused with a 401', async (_, credential, method, path, body) => {
+      const { a, b } = world;
+      const [beforeA, beforeB] = [await world.snapshotOf(a.tenantId), await world.snapshotOf(b.tenantId)];
+      const verb = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'delete' } as const;
+      let req = a.http[verb[method]](path.replace('{ticket}', b.ticketId)).set(await credential(b));
+      if (body !== undefined) req = req.send(body);
+      const res = await req;
+      expect(res.status).toBe(401);
+      expect(b.secrets.filter((secret) => !path.includes(secret) && JSON.stringify(res.body).includes(secret) && secret !== b.ticketId)).toEqual([]);
+      expect([await world.snapshotOf(a.tenantId), await world.snapshotOf(b.tenantId)]).toEqual([beforeA, beforeB]);
+    });
+  });
+});
