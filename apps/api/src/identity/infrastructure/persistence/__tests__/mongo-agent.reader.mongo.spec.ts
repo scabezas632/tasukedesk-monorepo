@@ -17,8 +17,8 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Agent } from '../../../domain/agent.js';
 import { AGENT_LIST_PROJECTION, AGENT_LIST_SORT, agentListFilter, MongoAgentReader } from '../mongo-agent.reader.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
-import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
-import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
+import { AgentSchema, platformAdminGuardModel } from '../agent.schema.js';
+import type { AgentDoc } from '../agent.schema.js';
 import { agentReaderContract, PRODUCT_A, PRODUCT_B } from './agent.reader.contract.js';
 import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
@@ -36,7 +36,7 @@ describe('MongoAgentReader', () => {
     await Promise.all([agents.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
-    repository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(platformAdminGuardModel(agents.db)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     reader = new MongoAgentReader(scoped(agents));
   });
   afterEach(() => {

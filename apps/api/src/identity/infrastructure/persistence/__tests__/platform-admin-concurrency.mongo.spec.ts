@@ -17,8 +17,8 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { LastPlatformAdminError } from '../../../domain/identity.errors.js';
-import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
-import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
+import { AgentSchema, platformAdminGuardModel } from '../agent.schema.js';
+import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
 import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
@@ -84,7 +84,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
-    repository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(platformAdminGuardModel(agents.db)), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();

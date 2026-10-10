@@ -1,4 +1,5 @@
 import { Schema } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 
@@ -66,3 +67,11 @@ export const PlatformAdminGuardSchema = new Schema<PlatformAdminGuardDoc>(
   { _id: { type: String, required: true }, tenantId: { type: Schema.Types.UUID, required: true }, revision: { type: Number, required: true } },
   { collection: PLATFORM_ADMIN_GUARD_COLLECTION, versionKey: false, timestamps: false },
 );
+
+/**
+ * The model of the sentinel on `connection`, registered once per connection: several repositories (and test files) share a connection, and
+ * Mongoose only accepts a repeated registration of a name when it carries the same schema instance, so an existing registration is reused.
+ */
+export function platformAdminGuardModel(connection: Connection): Model<PlatformAdminGuardDoc> {
+  return (connection.models['PlatformAdminGuard'] as Model<PlatformAdminGuardDoc> | undefined) ?? connection.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema);
+}

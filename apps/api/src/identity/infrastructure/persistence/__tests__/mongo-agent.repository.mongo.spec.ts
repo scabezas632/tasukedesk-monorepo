@@ -14,8 +14,8 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Agent } from '../../../domain/agent.js';
-import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
-import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
+import { AgentSchema, platformAdminGuardModel } from '../agent.schema.js';
+import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { agentRepositoryContract } from './agent.repository.contract.js';
 import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
@@ -33,7 +33,7 @@ describe('MongoAgentRepository', () => {
     await Promise.all([agents.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(platformAdminGuardModel(agents.db)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
