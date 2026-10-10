@@ -36,7 +36,7 @@ describe('ActorRefAssembler', () => {
       type: 'AGENT',
       tenantId: OTHER_TENANT_ID,
       agentId: agent.id,
-      platformAdmin: true,
+      tenantAdmin: true,
       memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
       teamIds: ['team-1', 'team-2'],
     });
@@ -59,7 +59,7 @@ describe('ActorRefAssembler', () => {
 
   it('assembles from the access the identity query returns, with the same rules', async () => {
     const assembler = new ActorRefAssembler(new FixedTeams(['team-1']));
-    const access = { agentId: 'agent-1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' as const }] };
+    const access = { agentId: 'agent-1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' as const }] };
     expect((await assembler.forActiveAccess(access, TEST_TENANT_ID)).unwrap()).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, ...access, teamIds: ['team-1'] });
   });
 });

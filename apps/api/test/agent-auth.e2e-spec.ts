@@ -31,7 +31,7 @@ import { TEST_TENANT_ID } from './support/tenant.js';
 
 const ISSUER = 'https://accounts.example.test';
 const SUBJECT = 'external-subject-must-never-leak';
-const admin ={ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin ={ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const KEY_ID = 'tasuke-agent-test';
 const START = new Date('2026-06-01T12:00:00.000Z');
@@ -147,13 +147,13 @@ describe('agent authentication through the app (ADR-0016)', () => {
 
   it('authenticates with the issued token and hands the use cases an ActorRef loaded from Tasuke', async () => {
     const res = await whoAmI(await accessTokenOf()).expect(200);
-    expect(res.body).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: false, memberships: [], teamIds: [] });
+    expect(res.body).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] });
   });
 
   it('puts the teams of the agent in its ActorRef, read from the products context at every request, with the same token', async () => {
     const productId = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU' })).productId;
     expectOk(await testApp.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'AGENT' }));
-    const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+    const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }], teamIds: [] };
     const { teamId } = expectOk(await testApp.get(CreateTeam).execute({ actor: productAdmin, productId, name: 'Help desk', level: 1 }));
     const token = await accessTokenOf();
     expect((await whoAmI(token).expect(200)).body).toMatchObject({ teamIds: [] });

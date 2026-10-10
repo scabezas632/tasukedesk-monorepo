@@ -53,9 +53,9 @@ export class ExchangeAgentToken {
     const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken, this.logger);
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
-    const { agentId, platformAdmin, memberships, provider } = admittedAgent;
+    const { agentId, tenantAdmin, memberships, provider } = admittedAgent;
     // The actor of the event is the agent that was let in (only its id is kept: roles and teams are not what is audited, and the teams are not asked for here).
-    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
+    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, tenantAdmin, memberships: [...memberships], teamIds: [] } });
     // Signing writes nothing: a failure of it is not the token's, so it is given back and the same token can be presented again.
     const issued = await releasingOnFailure<IssuedAgentToken, ExchangeAgentTokenError>(admittedAgent, async () => Ok(await issuer.issue(agentId)));
     if (issued.isErr()) return issued;

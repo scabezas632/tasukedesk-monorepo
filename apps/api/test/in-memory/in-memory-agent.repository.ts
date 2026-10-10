@@ -47,6 +47,6 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
 
   findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const row = [...this.rows.values()].find((r) => r.active && r.identities.some((i) => i.provider === provider && i.subject === subject));
-    return Promise.resolve(row === undefined ? None : Some({ agentId: row.id, platformAdmin: row.tenantAdmin, memberships: row.memberships }));
+    return Promise.resolve(row === undefined ? None : Some({ agentId: row.id, tenantAdmin: row.tenantAdmin, memberships: row.memberships }));
   }
 }

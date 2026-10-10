@@ -122,7 +122,7 @@ describe('agent session use cases (ADR-0040)', () => {
       ['a provider that is not a slug', { agentId: undefined, provider: 'Google Workspace', subject: 'sub-1' }],
     ])('refuses the login with the generic error, opening nothing and issuing no token, for %s', async (_label, identity) => {
       const issue = vi.fn((id: string) => issuer.issue(id));
-      const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: identity.agentId ?? agentId, platformAdmin: false, memberships: [] })) };
+      const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: identity.agentId ?? agentId, tenantAdmin: false, memberships: [] })) };
       const useCase = new OpenAgentSession(new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), holder, { issue }, sessions, tokens, contexts, new UnlimitedRateLimiter(), POLICY);
       const error = expectErr(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
       expect(error.reason).toBe('INVALID_CLAIMS');

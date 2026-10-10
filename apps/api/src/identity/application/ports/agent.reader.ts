@@ -10,7 +10,7 @@ export interface AgentRow {
   readonly id: string;
   readonly displayName: string;
   readonly active: boolean;
-  readonly platformAdmin: boolean;
+  readonly tenantAdmin: boolean;
   readonly memberships: readonly ProductMembership[];
   readonly identities: ReadonlyArray<{ readonly provider: string }>;
 }

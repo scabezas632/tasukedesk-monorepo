@@ -17,11 +17,11 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
 const SECRET_EMAIL = 'ada.canary@example.test';
-const memberOf = (productId: string, role: ProductRole, platformAdmin = false): ActorRef => ({
+const memberOf = (productId: string, role: ProductRole, tenantAdmin = false): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId: '00000000-0000-7000-8000-00000000ad02',
-  platformAdmin,
+  tenantAdmin,
   memberships: [{ productId, role }],
   teamIds: [],
 });
@@ -95,7 +95,7 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
       const id = await seed('Ada', [PRODUCT, 'AGENT'], [OTHER, 'PRODUCT_ADMIN']);
       const [row] = expectOk(await list.execute({ actor: memberOf(PRODUCT, 'AGENT'), productId: PRODUCT })).items;
       expect(row).toEqual({ id, displayName: 'Ada', active: true });
-      expect(JSON.stringify(row)).not.toMatch(/ada\.canary|subject-of|google|PRODUCT_ADMIN|platformAdmin/);
+      expect(JSON.stringify(row)).not.toMatch(/ada\.canary|subject-of|google|PRODUCT_ADMIN|tenantAdmin/);
     });
 
     it('keeps listing a deactivated agent, marked inactive: the tickets it worked still name it', async () => {

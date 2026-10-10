@@ -98,7 +98,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
       await world.repository.save(agent);
       const access = (await world.query.findActive('google', 'a')).unwrap();
-      expect(access).toEqual({ agentId: agent.id, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] });
+      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] });
       expect((await world.query.findActive('google', 'other')).isNone()).toBe(true);
       expect((await world.query.findActive('product-bridge', 'a')).isNone()).toBe(true);
 

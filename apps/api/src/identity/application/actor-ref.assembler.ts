@@ -21,7 +21,7 @@ export class ActorRefAssembler {
 
   forAgent(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
     const { id, active, tenantAdmin, memberships } = agent.toSnapshot();
-    return active ? this.assemble({ agentId: id, platformAdmin: tenantAdmin, memberships }, tenantId) : Promise.resolve(None);
+    return active ? this.assemble({ agentId: id, tenantAdmin, memberships }, tenantId) : Promise.resolve(None);
   }
 
   /** For the guards: the identity query already returns only ACTIVE agents. */
@@ -31,6 +31,6 @@ export class ActorRefAssembler {
 
   private async assemble(access: ActiveAgentAccess, tenantId: TenantId): Promise<Option<AgentActorRef>> {
     const teamIds = await this.teams.teamIdsOf(access.agentId);
-    return Some({ type: 'AGENT', tenantId, agentId: access.agentId, platformAdmin: access.platformAdmin, memberships: [...access.memberships], teamIds: [...teamIds] });
+    return Some({ type: 'AGENT', tenantId, agentId: access.agentId, tenantAdmin: access.tenantAdmin, memberships: [...access.memberships], teamIds: [...teamIds] });
   }
 }

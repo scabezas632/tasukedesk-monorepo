@@ -30,10 +30,11 @@ const rolePath = z.object({ id: z.string().min(1).max(100), productId: z.string(
 type RolePath = z.infer<typeof rolePath>;
 
 /** The wire shape of a row. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
-const toWire = (row: AgentRow): Agent => ({ ...row, memberships: row.memberships.map((m) => ({ ...m })), identities: row.identities.map((i) => ({ ...i })) });
+// ADR-0030: the tenant admin mark keeps its published name on the wire.
+const toWire = ({ tenantAdmin, ...row }: AgentRow): Agent => ({ ...row, platformAdmin: tenantAdmin, memberships: row.memberships.map((m) => ({ ...m })), identities: row.identities.map((i) => ({ ...i })) });
 
 /**
- * The administration of agents over HTTP (ADR-0016, ADR-0017): platform administration (reading is open to a PRODUCT_ADMIN for the agents of their product, ADR-0036), so every route is an agent's (a Tasuke access token) and the use case decides
+ * The administration of agents over HTTP (ADR-0016, ADR-0017): tenant administration (reading is open to a PRODUCT_ADMIN for the agents of their product, ADR-0036), so every route is an agent's (a Tasuke access token) and the use case decides
  * who may (golden rule 9): the guard only authenticates. An adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err`
  * into a problem (`orProblem`); nothing here knows a rule of the domain. What is read has no personal data: see `agentSchema`.
  */
@@ -51,7 +52,7 @@ export class AgentsController {
   ) {}
 
   /**
-   * ADR-0017: a platform admin creates an agent (no auto-provisioning); it starts active, with no role and not a platform admin, and has no identity until one is linked.
+   * ADR-0017: a tenant admin creates an agent (no auto-provisioning); it starts active, with no role and not a tenant admin, and has no identity until one is linked.
    * 201 answers its id. The e-mail goes to the aggregate only (it maps Slack users): it is not answered, audited or logged. 403 to any other agent.
    */
   @Post()
@@ -76,7 +77,7 @@ export class AgentsController {
     orProblem(await this.linkAgentIdentity.execute({ actor, agentId: path.id, provider: body.provider, subject: body.subject }));
   }
 
-  /** The agents, newest first, a page at a time, optionally those that hold a role in a product. A platform admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
+  /** The agents, newest first, a page at a time, optionally those that hold a role in a product. A tenant admin reads them all; a PRODUCT_ADMIN must name a product they administer (422 without one, 403 for another) and reads the agents that hold a role there (ADR-0036). 403 for any other agent. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(agentListSchema)
@@ -93,7 +94,7 @@ export class AgentsController {
     return { items: page.items.map(toWire), nextCursor: page.nextCursor };
   }
 
-  /** One agent. A platform admin reads any; a PRODUCT_ADMIN one that holds a role in a product they administer, and only its roles there (ADR-0036); any other agent is a 404, as is an id that is not an agent's. The id may be spelled in any case. */
+  /** One agent. A tenant admin reads any; a PRODUCT_ADMIN one that holds a role in a product they administer, and only its roles there (ADR-0036); any other agent is a 404, as is an id that is not an agent's. The id may be spelled in any case. */
   @Get(':id')
   @UseGuards(AgentAuthGuard)
   @ApiOk(agentSchema)
@@ -105,7 +106,7 @@ export class AgentsController {
   /**
    * ADR-0017: the role the agent holds in a product: granted when it has none there, changed when it has, and a no-op (204, nothing written) when it is the same. The
    * product must exist (422 `INVALID_AGENT_DATA` otherwise). The roles are read from Tasuke at every request, so it applies at once, token or no token. Nobody grants
-   * a role to themselves (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026) and a PRODUCT_ADMIN cannot grant either: platform admins only.
+   * a role to themselves (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026) and a PRODUCT_ADMIN cannot grant either: tenant admins only.
    */
   @Put(':id/roles/:productId')
   @UseGuards(AgentAuthGuard)
@@ -117,7 +118,7 @@ export class AgentsController {
 
   /**
    * ADR-0017: the agent holds no role in the product any more. 404 when it held none. The agent leaves the teams of that product when the event is handled (a team member
-   * holds at least AGENT in its product). Same rules as the grant: platform admins only, and never on oneself.
+   * holds at least AGENT in its product). Same rules as the grant: tenant admins only, and never on oneself.
    */
   @Delete(':id/roles/:productId')
   @UseGuards(AgentAuthGuard)
@@ -128,19 +129,20 @@ export class AgentsController {
   }
 
   /**
-   * ADR-0017: the agent is a platform admin (creates products, administers agents and API keys; it does NOT see tickets without a membership). Idempotent: a mark that
+   * ADR-0017: the agent is a tenant admin (creates products, administers agents and API keys; it does NOT see tickets without a membership). Idempotent: a mark that
    * is already there writes nothing. It applies at once, token or no token. Nobody changes their own mark (403 `SELF_ADMINISTRATION_NOT_ALLOWED`, ADR-0026).
    */
   @Put(':id/platform-admin')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The agent is a platform admin' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
+  // The method name is the published operationId (agentsMarkPlatformAdmin): it keeps the old name.
   async markPlatformAdmin(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.setTenantAdmin.execute({ actor, agentId: path.id, tenantAdmin: true }));
   }
 
   /**
-   * The agent is not a platform admin any more. Idempotent. The last ACTIVE platform admin keeps the mark (409 `LAST_PLATFORM_ADMIN`, ADR-0026): through this route it is
+   * The agent is not a tenant admin any more. Idempotent. The last ACTIVE tenant admin keeps the mark (409 `LAST_PLATFORM_ADMIN`, ADR-0026): through this route it is
    * out of reach, because the actor is an active admin and cannot be the target, so the rule guards every other way in. 403 on oneself.
    */
   @Delete(':id/platform-admin')
@@ -153,7 +155,7 @@ export class AgentsController {
 
   /**
    * Offboarding (ADR-0017): the agent is inactive. Its token stops working at once (the agent is loaded at every request) and its identities no longer exchange; it
-   * leaves its teams once the event is handled. Idempotent. Nobody deactivates themselves (403, ADR-0026) and the last active platform admin is protected (409).
+   * leaves its teams once the event is handled. Idempotent. Nobody deactivates themselves (403, ADR-0026) and the last active tenant admin is protected (409).
    * Reactivating is not offered yet.
    */
   @Post(':id/deactivation')

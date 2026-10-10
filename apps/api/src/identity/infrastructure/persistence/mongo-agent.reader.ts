@@ -41,7 +41,7 @@ const rowOf = (doc: AgentDoc): AgentRow => ({
   id: fromBinary(doc._id),
   displayName: doc.displayName,
   active: doc.active,
-  platformAdmin: doc.tenantAdmin,
+  tenantAdmin: doc.tenantAdmin,
   memberships: doc.memberships.map((m) => ({ productId: fromBinary(m.productId), role: m.role as ProductRole })),
   identities: (doc.identities ?? []).map((i) => ({ provider: i.provider })),
 });

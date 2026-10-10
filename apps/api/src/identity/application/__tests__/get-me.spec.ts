@@ -61,7 +61,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
         kind: 'AGENT',
         id,
         displayName: 'Ada Lovelace',
-        platformAdmin: true,
+        tenantAdmin: true,
         active: true,
         memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
         teamIds: [TEAM],

@@ -87,9 +87,9 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
       const id = await seed('Ada Lovelace', { tenantAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
       const [row] = await world.reader.page({ limit: 1 });
-      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, platformAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }] });
+      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }] });
       expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
-      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'displayName', 'id', 'identities', 'memberships', 'platformAdmin']);
+      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'displayName', 'id', 'identities', 'memberships', 'tenantAdmin']);
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {

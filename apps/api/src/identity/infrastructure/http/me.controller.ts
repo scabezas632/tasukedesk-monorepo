@@ -11,8 +11,12 @@ import type { Me } from '../../application/get-me.js';
 import { Caller, CallerGuard } from './caller.guard.js';
 
 /** The wire shape of the answer. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare, so the shapes cannot drift apart unnoticed. */
-const toWire = (me: Me): WireMe =>
-  me.kind === 'AGENT' ? { ...me, memberships: me.memberships.map((m) => ({ ...m })), teamIds: [...me.teamIds] } : me;
+const toWire = (me: Me): WireMe => {
+  if (me.kind !== 'AGENT') return me;
+  // ADR-0030: the tenant admin mark keeps its published name on the wire.
+  const { tenantAdmin, ...rest } = me;
+  return { ...rest, platformAdmin: tenantAdmin, memberships: me.memberships.map((m) => ({ ...m })), teamIds: [...me.teamIds] };
+};
 
 /**
  * "Who is calling" over HTTP (ADR-0016): the route a client asks first, to know whom it is talking to. An agent (a Tasuke access token) is answered with what Tasuke Desk holds
@@ -24,7 +28,7 @@ export class MeController {
   constructor(private readonly getMe: GetMe) {}
 
   /**
-   * An agent: who they are, whether they are active, the platform mark, their role in each product and their teams. A customer: who they are and the product of their token. No
+   * An agent: who they are, whether they are active, the tenant admin mark, their role in each product and their teams. A customer: who they are and the product of their token. No
    * e-mail of either. An API key, no credentials and a token of the other kind are a 401; a customer's product whose key set cannot be fetched is a 503.
    */
   @Get()

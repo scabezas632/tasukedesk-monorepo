@@ -49,7 +49,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
 
   async findActive(provider: string, subject: string): Promise<Option<ActiveAgentAccess>> {
     const doc = await this.agents.findOne({ active: true, identities: { $elemMatch: { provider, subject } } });
-    return doc === null ? None : Some({ agentId: fromBinary(doc._id), platformAdmin: doc.tenantAdmin, memberships: memberships(doc) });
+    return doc === null ? None : Some({ agentId: fromBinary(doc._id), tenantAdmin: doc.tenantAdmin, memberships: memberships(doc) });
   }
 
   async save(agent: Agent): Promise<Result<void, ConcurrencyError | IdentityAlreadyLinkedError>> {

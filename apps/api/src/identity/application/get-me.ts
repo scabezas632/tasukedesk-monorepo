@@ -16,7 +16,7 @@ export type Me =
       readonly kind: 'AGENT';
       readonly id: string;
       readonly displayName: string;
-      readonly platformAdmin: boolean;
+      readonly tenantAdmin: boolean;
       readonly active: boolean;
       readonly memberships: readonly ProductMembership[];
       readonly teamIds: readonly string[];
@@ -49,7 +49,7 @@ export class GetMe {
           kind: 'AGENT',
           id: actor.agentId,
           displayName: row.unwrap().displayName,
-          platformAdmin: isTenantAdmin(actor),
+          tenantAdmin: isTenantAdmin(actor),
           active: true,
           memberships: actor.memberships,
           teamIds: actor.teamIds,

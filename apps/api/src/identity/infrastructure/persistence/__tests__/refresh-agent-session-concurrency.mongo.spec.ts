@@ -35,7 +35,7 @@ describe('refreshing with the same token concurrently against Mongo', () => {
   let repository: MongoAgentSessionRepository;
   const tokens = new CryptoSessionTokens(Buffer.alloc(32, 3));
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-  const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: AGENT, platformAdmin: false, memberships: [] })) };
+  const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: AGENT, tenantAdmin: false, memberships: [] })) };
   const issuer = { issue: () => Promise.resolve({ accessToken: 'access', expiresIn: 900 }) };
 
   beforeAll(async () => {

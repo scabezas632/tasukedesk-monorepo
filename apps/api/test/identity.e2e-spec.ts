@@ -29,7 +29,7 @@ import { TEST_TENANT_ID } from './support/tenant.js';
 const SECRET_SUBJECT = 'subject-must-never-leak';
 const SECRET_EMAIL = 'ada.lovelace@example.test';
 const SEED = { provider: 'google', subject: 'seed-subject-must-never-leak', displayName: 'Seed Admin', email: 'seed.admin@example.test' } as const;
-const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 describe('identity through the app', () => {
   let testApp: TestApp;
@@ -73,7 +73,7 @@ describe('identity through the app', () => {
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SECRET_SUBJECT }));
     const access = (await testApp.get<AgentByIdentityQuery>(AGENT_BY_IDENTITY_QUERY).findActive('google', SECRET_SUBJECT)).unwrap();
     const actor = (await testApp.get(ActorRefAssembler).forActiveAccess(access, TEST_TENANT_ID)).unwrap();
-    expect(actor).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, platformAdmin: false, memberships: [], teamIds: [] });
+    expect(actor).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] });
   });
 
   it('protects the last active platform admin inside the real transaction', async () => {
@@ -106,7 +106,7 @@ describe('first platform admin bootstrap', () => {
 
   it('creates the admin at boot, linked and active, audited as SYSTEM without personal data', async () => {
     const access = (await testApp.get<AgentByIdentityQuery>(AGENT_BY_IDENTITY_QUERY).findActive(SEED.provider, SEED.subject)).unwrap();
-    expect(access).toMatchObject({ platformAdmin: true, memberships: [] });
+    expect(access).toMatchObject({ tenantAdmin: true, memberships: [] });
 
     await dispatcher.stop();
     await dispatcher.drain();

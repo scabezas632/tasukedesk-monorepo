@@ -27,7 +27,7 @@ describe('BootstrapTenantAdmin (ADR-0017: the first PLATFORM_ADMIN comes from de
     const outcome = expectOk(await bootstrap.execute({ ...COMMAND, tenantId: OTHER_TENANT_ID }));
     expect(outcome.kind).toBe('CREATED');
     const access = (await agents.findActive('google', 'seed-subject-1')).unwrap();
-    expect(access).toMatchObject({ platformAdmin: true, memberships: [] });
+    expect(access).toMatchObject({ tenantAdmin: true, memberships: [] });
     expect(agents.outbox.map((e) => e.type)).toEqual(['identity.agent-registered', 'identity.identity-linked']);
     expect(agents.outbox.every((e) => e.actor.type === 'SYSTEM' && e.actor.id === BOOTSTRAP_ACTOR_REASON)).toBe(true);
     expect(agents.outbox.map((e) => e.tenantId)).toEqual([OTHER_TENANT_ID, OTHER_TENANT_ID]);

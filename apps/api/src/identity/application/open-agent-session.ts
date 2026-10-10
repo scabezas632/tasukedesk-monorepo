@@ -59,8 +59,8 @@ export class OpenAgentSession {
     const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken, this.logger);
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
-    const { agentId, platformAdmin, memberships, provider, subject } = admittedAgent;
-    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, platformAdmin, memberships: [...memberships], teamIds: [] } });
+    const { agentId, tenantAdmin, memberships, provider, subject } = admittedAgent;
+    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId: command.tenantId, agentId, tenantAdmin, memberships: [...memberships], teamIds: [] } });
     // Until the session is written, a failure is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
     const prepared = await releasingOnFailure<{ session: AgentSession; access: Awaited<ReturnType<AgentTokenIssuer['issue']>>; refreshToken: string }, OpenAgentSessionError>(admittedAgent, async () => {
       const refresh = this.tokens.generate();

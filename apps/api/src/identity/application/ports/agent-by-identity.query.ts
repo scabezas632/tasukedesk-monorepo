@@ -4,7 +4,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 /** What authentication needs of an agent: ids, roles and the platform mark. No name, no e-mail. */
 export interface ActiveAgentAccess {
   readonly agentId: string;
-  readonly platformAdmin: boolean;
+  readonly tenantAdmin: boolean;
   readonly memberships: readonly ProductMembership[];
 }
 

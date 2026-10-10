@@ -6,11 +6,11 @@ import { ADMINISTRATION_ACTIONS, AgentAdministrationPolicy } from '../agent-admi
 import type { AdministrationAction } from '../agent-administration.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
-const agent = (agentId: string, platformAdmin: boolean, role?: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({
+const agent = (agentId: string, tenantAdmin: boolean, role?: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN'): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin,
+  tenantAdmin,
   memberships: role === undefined ? [] : [{ productId: 'p-1', role }],
   teamIds: [],
 });
@@ -71,7 +71,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
   describe('reading the agents (readScope)', () => {
     const P1 = '00000000-0000-7000-8000-0000000000a1';
     const P2 = '00000000-0000-7000-8000-0000000000a2';
-    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, platformAdmin: false, memberships, identities: [] });
+    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, identities: [] });
     const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', platformAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
 
     it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {
