@@ -13,7 +13,7 @@ export function lazyUsedTokenStore(app: () => TestApp | undefined): UsedTokenSto
     return testApp.get<UsedTokenStore>(USED_TOKEN_STORE);
   };
   return {
-    claim: (provider, jti, expiresAt) => store().claim(provider, jti, expiresAt),
-    release: (provider, jti) => store().release(provider, jti),
+    claim: (issuer, jti, expiresAt) => store().claim(issuer, jti, expiresAt),
+    release: (issuer, jti) => store().release(issuer, jti),
   };
 }

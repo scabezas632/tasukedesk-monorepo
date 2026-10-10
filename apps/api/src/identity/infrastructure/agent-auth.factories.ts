@@ -11,7 +11,10 @@ export function createAgentTokens(config: AgentAuthConfig, clock: Clock, ids: Id
   return config.tokenKey === undefined ? undefined : new JoseAgentTokens(config.tokenKey.privateKeyPem, config.tokenKey.keyId, clock, ids);
 }
 
-/** The verifier of external provider tokens, or `undefined` without providers: the token exchange is then disabled. */
-export function createExternalTokenVerifier(config: AgentAuthConfig, clock: Clock, usedTokens: UsedTokenStore): ExternalTokenVerifier | undefined {
-  return config.providers.length === 0 ? undefined : new JoseExternalTokenVerifier(config.providers, clock, usedTokens);
+/**
+ * The verifier of external provider tokens. Always built: the providers are each organization's, read per sign-in (ADR-0046 §7), so an installation whose environment names
+ * none still serves the organizations that configured their own.
+ */
+export function createExternalTokenVerifier(clock: Clock, usedTokens: UsedTokenStore): ExternalTokenVerifier {
+  return new JoseExternalTokenVerifier(clock, usedTokens);
 }

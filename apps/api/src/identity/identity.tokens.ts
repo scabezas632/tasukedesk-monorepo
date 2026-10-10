@@ -9,7 +9,7 @@ export const CONTACT_PROFILE_READER = Symbol('ContactProfileReader');
 export const PRODUCT_EXISTENCE_QUERY = Symbol('ProductExistenceQuery');
 /** `JoseAgentTokens`, or `undefined` when no signing key is configured. */
 export const AGENT_TOKENS = Symbol('AgentTokens');
-/** `JoseExternalTokenVerifier`, or `undefined` when no agent identity provider is configured. */
+/** `JoseExternalTokenVerifier`: verifies a provider token against the providers of the organization of the sign-in (ADR-0046 §7). */
 export const EXTERNAL_TOKEN_VERIFIER = Symbol('ExternalTokenVerifier');
 /** `RateLimiter` of `POST /v1/auth/exchange` per client address: a brake that spends a unit per attempt and gets it back on a success (`ExchangeAddressBrake`; `InMemoryRateLimiter`, per process). */
 export const EXCHANGE_ADDRESS_RATE_LIMITER = Symbol('ExchangeAddressRateLimiter');
@@ -30,3 +30,5 @@ export const USED_TOKEN_STORE = Symbol('UsedTokenStore');
 export const AGENT_IDENTITY_PROVIDER_MODEL = Symbol('AgentIdentityProviderModel');
 /** `MongoAgentIdentityProviderRepository`: the providers of the organization of the work in progress. */
 export const AGENT_IDENTITY_PROVIDER_REPOSITORY = Symbol('AgentIdentityProviderRepository');
+/** `AgentAdmission`: what the token exchange and the opening of a session share to sign an agent in. */
+export const AGENT_ADMISSION = Symbol('AgentAdmission');

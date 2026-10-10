@@ -144,7 +144,7 @@ export class RateLimitedError extends DomainError {
   }
 }
 
-/** No agent identity provider or signing key is configured: the endpoint does not exist in this deployment. */
+/** No signing key is configured (`AGENT_TOKEN_SIGNING_KEY`): the endpoint does not exist in this deployment. The providers are each organization's (ADR-0046). */
 export class TokenExchangeDisabledError extends DomainError {
   readonly code = 'TOKEN_EXCHANGE_DISABLED';
   constructor() {
@@ -153,7 +153,8 @@ export class TokenExchangeDisabledError extends DomainError {
 }
 
 /** Why a provider's key set could not be used. Constants for the log: they say what failed, never what was fetched. */
-export type ProviderUnavailableReason = 'JWKS_TIMEOUT' | 'JWKS_FETCH_FAILED' | 'JWKS_INVALID';
+/** `JWKS_BLOCKED` and `JWKS_TOO_LARGE` are the SSRF guard's own refusals (ADR-0046 §9): an address that is not allowed, an answer over the size cap. */
+export type ProviderUnavailableReason = 'JWKS_TIMEOUT' | 'JWKS_FETCH_FAILED' | 'JWKS_INVALID' | 'JWKS_BLOCKED' | 'JWKS_TOO_LARGE';
 
 /**
  * The provider that issued a token could not be reached or answered something unusable (timeout, network, 5xx, a

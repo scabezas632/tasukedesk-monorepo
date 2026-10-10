@@ -46,6 +46,25 @@ export function isPublicAddress(address: string): boolean {
   return !NOT_PUBLIC.check(address, 'ipv4');
 }
 
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK.addAddress('::1', 'ipv6');
+
+/**
+ * Whether an IP address is this machine's (127.0.0.0/8, `::1`, or an IPv4-mapped loopback). Only the installation's own identity providers may be fetched there
+ * (ADR-0046 §9: the development identity provider); never what a product or an organization configures. A value that is not an IP address is not.
+ */
+export function isLoopbackAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  if (family === 6) {
+    const mapped = mappedIpv4(address);
+    if (mapped !== undefined) return isLoopbackAddress(mapped);
+    return LOOPBACK.check(address, 'ipv6');
+  }
+  return LOOPBACK.check(address, 'ipv4');
+}
+
 /** The host resolves to an address that is not public. The message carries neither the name nor the address. */
 export class BlockedAddressError extends Error {
   constructor() {

@@ -29,9 +29,9 @@ import { SESSION_TOKENS } from '../../identity.tokens.js';
 /**
  * ADR-0016. Servers only (the panel BFF, a backoffice backend): never called from a browser. Two limits (docs/07), both a 429 with `Retry-After`: the budget of each
  * VERIFIED identity (in `ExchangeAgentToken`, so every agent has its own whatever the address of the server) and a coarse brake per client address that spends a unit
- * per attempt before the token is looked at and gives it back only when a token was issued (`ExchangeAddressGuard`, `ExchangeAddressBrake`). Answers 404 when the deployment configured no agent
- * identity provider or signing key: the feature does not exist there, and 503 would read as a transient outage. A 503
- * is reserved for a configured provider whose key set cannot be fetched (retry later).
+ * per attempt before the token is looked at and gives it back only when a token was issued (`ExchangeAddressGuard`, `ExchangeAddressBrake`). Answers 404 when the deployment configured no
+ * signing key: the feature does not exist there, and 503 would read as a transient outage. The providers are each organization's (ADR-0046): one without an enabled provider gets
+ * the generic 401. A 503 is reserved for a provider whose key set cannot be fetched (retry later).
  */
 @Controller({ path: 'auth', version: '1' })
 export class AuthController {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BlockedAddressError, createPublicOnlyLookup, isPublicAddress } from '../public-address.js';
+import { BlockedAddressError, createPublicOnlyLookup, isLoopbackAddress, isPublicAddress } from '../public-address.js';
 import type { LookupCallback } from '../public-address.js';
 
 describe('isPublicAddress (what Tasuke\'s servers may connect to on behalf of a product, ADR-0023)', () => {
@@ -63,5 +63,15 @@ describe('createPublicOnlyLookup (the check made when the socket resolves the na
     const failing = (_host: string, _options: unknown, callback: (error: Error | null, addresses: []) => void): void => callback(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }), []);
     const { error } = await run(createPublicOnlyLookup(failing));
     expect(error).toMatchObject({ code: 'ENOTFOUND' });
+  });
+});
+
+describe('isLoopbackAddress (where only the installation\'s own identity providers may be fetched, ADR-0046 §9)', () => {
+  it.each(['127.0.0.1', '127.255.255.254', '::1', '::ffff:127.0.0.1', '::ffff:7f00:1'])('takes %s as this machine', (address) => {
+    expect(isLoopbackAddress(address)).toBe(true);
+  });
+
+  it.each(['10.0.0.1', '192.168.1.1', '169.254.169.254', '8.8.8.8', '::', 'fe80::1', '::ffff:10.0.0.1', 'localhost', ''])('does not take %s', (address) => {
+    expect(isLoopbackAddress(address)).toBe(false);
   });
 });

@@ -5,7 +5,11 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
 import type { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
 import type { ActiveAgentAccess, AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
-import type { ExternalTokenVerifier } from './ports/agent-tokens.js';
+import type { ExternalTokenVerifier, TrustedProvider } from './ports/agent-tokens.js';
+import { ProviderManagement } from '../domain/agent-identity-provider.js';
+import type { AgentIdentityProvider } from '../domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface AdmittedAgent extends ActiveAgentAccess {
   readonly provider: string;
@@ -19,19 +23,46 @@ export interface AdmittedAgent extends ActiveAgentAccess {
   readonly release: () => Promise<void>;
 }
 
+/** What signing an agent in needs (ADR-0016, ADR-0040, ADR-0046): shared by the token exchange and the opening of a panel session. */
+export interface AgentAdmission {
+  readonly verifier: ExternalTokenVerifier;
+  /** The providers of the organization of the work in progress: only the enabled ones may vouch for a token. */
+  readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabled'>;
+  readonly agents: AgentByIdentityQuery;
+  /** The budget of each verified identity. Its keys are never logged or recorded: the subject is opaque and possibly personal. */
+  readonly identityLimiter: RateLimiter;
+  readonly logger?: AppLogger | undefined;
+}
+
+/** What the verification needs of a provider (ADR-0046 §7, §9): an organization's own provider is fetched with the strict rules, the installation's with its own. */
+export function trustedProviderOf(provider: AgentIdentityProvider): TrustedProvider {
+  const { settings } = provider;
+  return {
+    slug: provider.slug,
+    issuer: settings.issuer,
+    jwksUri: settings.jwksUri,
+    audience: provider.audience(),
+    requireJti: settings.requireJti,
+    maxTokenAgeSeconds: settings.maxTokenAgeSeconds,
+    fetchPolicy: provider.managedBy === ProviderManagement.ENVIRONMENT ? 'INSTALLATION' : 'STRICT',
+  };
+}
+
 /**
- * The login step the token exchange and the opening of a session share (ADR-0016, ADR-0040): the provider vouches for the token, the verified identity spends its budget (the caller is
- * a server that logs every agent in, so the budget is the identity's, not the address's) and an ACTIVE agent must hold the identity. Unknown and inactive agents answer the same
- * error as a bad token. A provider slug has no `:`, so the budget key is unambiguous.
+ * The login step the token exchange and the opening of a session share (ADR-0016, ADR-0040, ADR-0046): the organization of the sign-in is already known (`tenantId`, stamped
+ * on the request, never inferred from the token); its ENABLED providers are read and the token must come from one of them (an organization without any gets the same
+ * generic error as a bad token, §14). The verified identity then spends its budget (the caller is a server that logs every agent in, so the budget is the identity's,
+ * not the address's; keyed by organization, provider and subject, §6) and an ACTIVE agent of the organization must hold the identity. Unknown and inactive agents answer
+ * the same error as a bad token. Neither a tenant id nor a provider slug has a `:`, so the budget key is unambiguous.
  */
 export async function admitAgentIdentity(
-  verifier: ExternalTokenVerifier,
-  agents: AgentByIdentityQuery,
-  identityLimiter: RateLimiter,
+  admission: AgentAdmission,
+  tenantId: TenantId,
   subjectToken: string,
-  logger?: AppLogger,
 ): Promise<Result<AdmittedAgent, AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError>> {
-  const verified = await verifier.verify(subjectToken);
+  const { verifier, providers, agents, identityLimiter, logger } = admission;
+  const enabled = (await providers.findEnabled()).map(trustedProviderOf);
+  const verified = await verifier.verify(subjectToken, enabled);
   if (verified.isErr()) return verified;
   const { provider, subject, release: giveBack } = verified.unwrap();
   const release = async (): Promise<void> => {
@@ -44,7 +75,7 @@ export async function admitAgentIdentity(
   };
   // The token was claimed by the verification, so every way out below that is not a success gives it back: it was not spent on a login.
   try {
-    const budget = await identityLimiter.consume(`${provider}:${subject}`);
+    const budget = await identityLimiter.consume(`${tenantId}:${provider}:${subject}`);
     if (!budget.allowed) {
       await release();
       return Err(new RateLimitedError(budget.retryAfterSeconds));

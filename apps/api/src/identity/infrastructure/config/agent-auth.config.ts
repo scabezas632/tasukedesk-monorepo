@@ -52,7 +52,7 @@ export function providerSettings(provider: AgentIdentityProviderConfig): { reado
 }
 
 export interface AgentAuthConfig {
-  /** Empty: the token exchange is disabled. */
+  /** The installation's providers: in single mode, those of the default tenant (ADR-0046 §10). Empty: the organizations configure their own. */
   readonly providers: readonly AgentIdentityProviderConfig[];
   /** Ed25519 key that signs (and, through its public half, verifies) the Tasuke agent tokens. */
   readonly tokenKey?: { readonly privateKeyPem: string; readonly keyId: string };
@@ -80,7 +80,7 @@ function parseProviders(raw: string | undefined): readonly AgentIdentityProvider
 }
 
 /**
- * Providers: JSON array (`AGENT_IDENTITY_PROVIDERS`), empty or unset = exchange disabled. Key: `AGENT_TOKEN_SIGNING_KEY`
+ * Providers: JSON array (`AGENT_IDENTITY_PROVIDERS`), empty or unset = none of the installation's own (ADR-0046 §10). Key: `AGENT_TOKEN_SIGNING_KEY`
  * (an Ed25519 PKCS8 PEM that must import as such, newlines may be written as `\n`) and `AGENT_TOKEN_KEY_ID` go together, and are required when a provider
  * is configured. Errors name variables only: a value can be a key.
  */

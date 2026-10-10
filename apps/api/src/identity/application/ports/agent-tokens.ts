@@ -4,7 +4,7 @@ import type { AuthenticationFailedError, IdentityProviderUnavailableError } from
 
 /** Who a token of an agent identity provider says the caller is. Verified, but not yet linked to an `Agent`. */
 export interface ExternalIdentity {
-  /** The configured provider name (the one stored in `Agent.identities`), never the raw issuer URL. */
+  /** The slug of the provider of the organization that vouched for the token (the one stored in `Agent.identities`), never the raw issuer URL. */
   readonly provider: string;
   /** Opaque, possibly personal: never logged. */
   readonly subject: string;
@@ -16,12 +16,28 @@ export interface ExternalIdentity {
   readonly release?: () => Promise<void>;
 }
 
+/** How a provider's key set may be fetched (ADR-0046 §9): the strict rules of what an organization configures, or the installation's own rule (loopback allowed). */
+export type KeySetFetchPolicy = 'STRICT' | 'INSTALLATION';
+
+/** What the verification needs of one enabled provider of the organization of the sign-in: plain data, read from the provider by the use case. */
+export interface TrustedProvider {
+  readonly slug: string;
+  /** Compared exactly with the token's `iss`. */
+  readonly issuer: string;
+  readonly jwksUri: string;
+  readonly audience: string;
+  readonly requireJti: boolean;
+  readonly maxTokenAgeSeconds: number;
+  readonly fetchPolicy: KeySetFetchPolicy;
+}
+
 /**
- * Verifies a token of a configured agent identity provider (ADR-0016): signature, issuer, audience, expiry.
- * A bad credential is `AuthenticationFailedError`; a provider that cannot answer is `IdentityProviderUnavailableError`.
+ * Verifies a token of an agent identity provider (ADR-0016, ADR-0046 §7) against the enabled providers of the organization the sign-in was resolved to, which the caller reads first:
+ * the token's `iss` picks one of THEM (the organization never comes from `iss`), then signature, audience, expiry, life and single use. No match (or no provider at all) is the same
+ * generic `AuthenticationFailedError` as any bad token; a provider that cannot answer is `IdentityProviderUnavailableError`.
  */
 export interface ExternalTokenVerifier {
-  verify(token: string): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>>;
+  verify(token: string, providers: readonly TrustedProvider[]): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>>;
 }
 
 export interface IssuedAgentToken {

@@ -12,6 +12,7 @@ import type { AgentTokenIssuer } from '../../src/identity/application/ports/agen
 import { RegisterAgent } from '../../src/identity/application/register-agent.js';
 import { SetTenantAdmin } from '../../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
+import { configureProvider } from './identity-providers.js';
 import { API_KEY_HEADER } from '../../src/identity/infrastructure/http/api-key.header.js';
 import { JoseExternalTokenVerifier } from '../../src/identity/infrastructure/jose-external-token.verifier.js';
 import { AddTeamMember } from '../../src/products/application/add-team-member.js';
@@ -48,7 +49,7 @@ const STAFF_ISSUER = 'https://accounts.example.test';
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
 const TENANT_COLLECTIONS = [
-  'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
+  'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
   'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries',
 ] as const;
 
@@ -130,7 +131,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         clock,
         ...(uri !== undefined && { uri }),
         agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
-        externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => staffKeys),
+        externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => staffKeys),
         customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (jwksUri) => keySets[jwksUri] as JWTVerifyGetKey),
         requestTenant: (tenants) => new SingleTenantRequestTenant(tenants, tenantId),
       });
@@ -169,6 +170,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           expectOk(await app.get(AddTeamMember).execute({ actor: productAdmin, teamId: helpDeskId, agentId }));
           return agentId;
         };
+        // The staff provider: the installation's in the default tenant (A, from the environment); B configures its own with the same issuer (ADR-0046, Q2).
+        if (tenantId !== TEST_TENANT_ID) await configureProvider(app, tenantId, 'google', STAFF_ISSUER);
         const bossId = await agent(`Canary Boss ${label}`, 'PRODUCT_ADMIN');
         expectOk(await app.get(SetTenantAdmin).execute({ actor: root, agentId: bossId, tenantAdmin: true }));
         expectOk(await app.get(LinkAgentIdentity).execute({ actor: root, agentId: bossId, provider: 'google', subject }));

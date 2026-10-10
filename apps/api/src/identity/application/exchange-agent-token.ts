@@ -1,6 +1,4 @@
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
-import type { AppLogger } from '../../shared/application/app-logger.js';
-import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -8,8 +6,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
 import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.js';
-import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
-import type { AgentTokenIssuer, ExternalTokenVerifier, IssuedAgentToken } from './ports/agent-tokens.js';
+import type { AgentAdmission } from './admit-agent-identity.js';
+import type { AgentTokenIssuer, IssuedAgentToken } from './ports/agent-tokens.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 export interface ExchangeAgentTokenCommand {
@@ -25,8 +23,9 @@ export const TOKEN_EXCHANGED = 'identity.token-exchanged';
 
 /**
  * ADR-0016: turns a verified external identity into a Tasuke agent token. The identity must be linked to an ACTIVE `Agent` (no auto-provisioning). Unknown and inactive agents
- * answer the same error as a bad token (carrying the provider, so the log can name it). `undefined` verifier or issuer means the deployment configured no agent identity
- * provider or signing key. Each verified identity has a budget (`identityLimiter`): the caller is a server that logs every agent in from one address.
+ * answer the same error as a bad token (carrying the provider, so the log can name it). An `undefined` issuer means the deployment configured no signing key: the exchange does
+ * not exist there. Otherwise it exists in every organization; one without an enabled provider answers the generic error (ADR-0046 §14). Each verified identity has a budget:
+ * the caller is a server that logs every agent in from one address.
  *
  * Audit (ADR-0021; "Audit records the agent"): an exchange changes no aggregate, so it records its own event, with ids and facts only: `token-exchanged` (the agent and the
  * provider, by the agent as the actor) once an active agent was let in. The token is issued FIRST and the event recorded after, so the audit never claims a token that was
@@ -37,20 +36,16 @@ export const TOKEN_EXCHANGED = 'identity.token-exchanged';
  */
 export class ExchangeAgentToken {
   constructor(
-    private readonly verifier: ExternalTokenVerifier | undefined,
-    private readonly agents: AgentByIdentityQuery,
+    private readonly admission: AgentAdmission,
     private readonly issuer: AgentTokenIssuer | undefined,
     private readonly events: EventRecorder,
     private readonly contexts: DomainContextFactory,
-    /** The budget of each verified identity. Its keys are never logged or recorded: the subject is opaque and possibly personal. */
-    private readonly identityLimiter: RateLimiter,
-    private readonly logger?: AppLogger,
   ) {}
 
   async execute(command: ExchangeAgentTokenCommand): Promise<Result<IssuedAgentToken, ExchangeAgentTokenError>> {
-    const { verifier, issuer } = this;
-    if (verifier === undefined || issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken, this.logger);
+    const { issuer } = this;
+    if (issuer === undefined) return Err(new TokenExchangeDisabledError());
+    const admitted = await admitAgentIdentity(this.admission, command.tenantId, command.subjectToken);
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
     const { agentId, tenantAdmin, memberships, provider } = admittedAgent;

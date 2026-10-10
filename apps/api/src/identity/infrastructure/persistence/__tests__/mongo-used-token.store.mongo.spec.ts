@@ -27,11 +27,11 @@ describe('MongoUsedTokenStore', () => {
   it('stores a digest of the token and when it may be forgotten, never the jti, and lets the database drop it by TTL', async () => {
     await model.deleteMany({});
     const expiresAt = new Date(Date.now() + 90_000);
-    await store.claim('google', 'a-jti-that-must-not-be-stored-as-is', expiresAt);
+    await store.claim('https://accounts.google.com', 'a-jti-that-must-not-be-stored-as-is', expiresAt);
     const rows = await model.find().lean();
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows)).not.toContain('a-jti-that-must-not-be-stored-as-is');
-    expect(rows[0]).toMatchObject({ provider: 'google', expiresAt });
+    expect(rows[0]).toMatchObject({ issuer: 'https://accounts.google.com', expiresAt });
     const indexes = await model.collection.indexes();
     expect(indexes.some((index) => index.key['expiresAt'] === 1 && index.expireAfterSeconds === 0)).toBe(true);
   });

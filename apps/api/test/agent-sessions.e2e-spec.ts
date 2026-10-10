@@ -109,9 +109,9 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       ids: new FakeIdGenerator(),
       imports: [IdentityModule],
       controllers: [AgentProbeController],
-      agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
+      agentAuth: { providers: [provider, oidc], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
       agentSession: { policy: { maxSeconds: MAX_SECONDS, idleSeconds: IDLE_SECONDS } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider, oidc], clock, lazyUsedTokenStore(() => testApp), () => jwks),
+      externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => jwks),
       exchangeAddressRateLimiter: addressBudget,
       sessionRefreshRateLimiter: sessionBudget,
     });
@@ -520,7 +520,7 @@ describe('agent sessions where the deployment configured no identity provider', 
   });
 });
 
-describe('the boot where sessions are served but the secret of their tokens is missing', () => {
+describe('the boot where sessions are served (a signing key exists) but the secret of their tokens is missing', () => {
   it('fails naming only AGENT_SESSION_TOKEN_SECRET: a deployment must not derive refresh tokens from nothing', async () => {
     const provider = { name: 'google', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
     let thrown: unknown;
@@ -533,5 +533,18 @@ describe('the boot where sessions are served but the secret of their tokens is m
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toContain('AGENT_SESSION_TOKEN_SECRET');
     expect((thrown as Error).message).not.toMatch(/example\.test|MC4C/);
+  });
+  // ADR-0046: any organization may configure its providers at runtime, so sessions can be served wherever agent tokens can be signed, whatever the environment lists.
+  it('fails too with the signing key and no provider in the environment', async () => {
+    const failure = await createTestApp({ agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } }, agentSession: { tokenSecret: undefined } }).then(
+      (app) => app.close().then(() => undefined),
+      (error: unknown) => error,
+    );
+    expect((failure as Error | undefined)?.message).toContain('AGENT_SESSION_TOKEN_SECRET');
+  });
+
+  it('boots without the secret where no agent token can be signed: no session exists there', async () => {
+    const app = await createTestApp({ agentAuth: { providers: [] }, agentSession: { tokenSecret: undefined } });
+    await app.close();
   });
 });

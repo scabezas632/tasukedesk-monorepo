@@ -1,5 +1,3 @@
-import type { AppLogger } from '../../shared/application/app-logger.js';
-import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -10,8 +8,8 @@ import type { AgentSessionRepository } from '../domain/agent-session.repository.
 import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
 import { admitAgentIdentity, releasingOnFailure } from './admit-agent-identity.js';
-import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
-import type { AgentTokenIssuer, ExternalTokenVerifier } from './ports/agent-tokens.js';
+import type { AgentAdmission } from './admit-agent-identity.js';
+import type { AgentTokenIssuer } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
@@ -41,22 +39,19 @@ export type OpenAgentSessionError = AuthenticationFailedError | IdentityProvider
  */
 export class OpenAgentSession {
   constructor(
-    private readonly verifier: ExternalTokenVerifier | undefined,
-    private readonly agents: AgentByIdentityQuery,
+    /** The same admission as the token exchange's: the same verifier, the providers of the organization and the budget of the verified identity. */
+    private readonly admission: AgentAdmission,
     private readonly issuer: AgentTokenIssuer | undefined,
     private readonly sessions: AgentSessionRepository,
     private readonly tokens: SessionTokens,
     private readonly contexts: DomainContextFactory,
-    /** The budget of each verified identity, shared with the token exchange. Its keys are never logged or recorded. */
-    private readonly identityLimiter: RateLimiter,
     private readonly policy: AgentSessionPolicy,
-    private readonly logger?: AppLogger,
   ) {}
 
   async execute(command: OpenAgentSessionCommand): Promise<Result<OpenedAgentSession, OpenAgentSessionError>> {
-    const { verifier, issuer } = this;
-    if (verifier === undefined || issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const admitted = await admitAgentIdentity(verifier, this.agents, this.identityLimiter, command.subjectToken, this.logger);
+    const { issuer } = this;
+    if (issuer === undefined) return Err(new TokenExchangeDisabledError());
+    const admitted = await admitAgentIdentity(this.admission, command.tenantId, command.subjectToken);
     if (admitted.isErr()) return admitted;
     const admittedAgent = admitted.unwrap();
     const { agentId, tenantAdmin, memberships, provider, subject } = admittedAgent;

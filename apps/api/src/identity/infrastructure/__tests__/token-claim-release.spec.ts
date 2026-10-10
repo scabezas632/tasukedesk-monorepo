@@ -24,9 +24,13 @@ import { OpenAgentSession } from '../../application/open-agent-session.js';
 import type { AgentTokenIssuer } from '../../application/ports/agent-tokens.js';
 import { JoseExternalTokenVerifier } from '../jose-external-token.verifier.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { admissionOf, enabledProviders } from '../../../../test/support/admission.js';
+import type { AppLogger } from '../../../shared/application/app-logger.js';
+import type { RateLimiter } from '../../../shared/application/rate-limiter.js';
 
 const ISSUER = 'https://accounts.example.test';
-const PROVIDER = { name: 'bridge', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, audience: 'tasuke-agent' } as const;
+/** The enabled providers of the organization of the sign-in. */
+const PROVIDERS = enabledProviders({ slug: 'bridge', issuer: ISSUER });
 const issuer: AgentTokenIssuer = { issue: (agentId) => Promise.resolve({ accessToken: `access-for-${agentId}`, expiresIn: 900 }) };
 
 /** F43: a provider token is single use, but a login that fails for a reason that is not the token's must not burn it. The real verifier and the real store, the login use cases around them. */
@@ -53,7 +57,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
 
   beforeEach(async () => {
     used = new InMemoryUsedTokenStore(() => clock.now());
-    verifier = new JoseExternalTokenVerifier([PROVIDER], clock, used, () => keys);
+    verifier = new JoseExternalTokenVerifier(clock, used, () => keys);
     agents = new InMemoryAgentRepository();
     sessions = new InMemoryAgentSessionRepository();
     recorder = new InMemoryEventRecorder();
@@ -67,15 +71,17 @@ describe('the single-use claim of a provider token when the login fails afterwar
   const providerToken = (): Promise<string> =>
     new SignJWT({ iss: ISSUER, aud: 'tasuke-agent', sub: 'sub-1', jti: randomUUID(), iat: nowSeconds, exp: nowSeconds + 60 }).setProtectedHeader({ alg: 'ES256', kid: 'k' }).sign(privateKey);
   const open = (repository: AgentSessionRepository = sessions, tokenIssuer: AgentTokenIssuer = issuer) =>
-    new OpenAgentSession(verifier, agents, tokenIssuer, repository, tokens, contexts, limiter, { maxSeconds: 36_000, idleSeconds: 7_200 });
-  const exchange = (tokenIssuer: AgentTokenIssuer = issuer) => new ExchangeAgentToken(verifier, agents, tokenIssuer, recorder, contexts, limiter);
+    new OpenAgentSession(admitting(verifier), tokenIssuer, repository, tokens, contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
+  const exchange = (tokenIssuer: AgentTokenIssuer = issuer) => new ExchangeAgentToken(admitting(verifier), tokenIssuer, recorder, contexts);
+  const admitting = (with_: JoseExternalTokenVerifier, logger?: AppLogger, identityLimiter: RateLimiter = limiter) =>
+    admissionOf({ verifier: with_, agents, providers: PROVIDERS, identityLimiter, ...(logger !== undefined && { logger }) });
 
   it('says in the log when the claim could not be given back on the exchange too, with the same constant event and the provider only', async () => {
     const jwt = await providerToken();
     const logger = new FakeAppLogger();
     const stuck: UsedTokenStore = { claim: (p, j, e) => used.claim(p, j, e), release: () => Promise.reject(new Error('the store cannot answer')) };
-    const stuckVerifier = new JoseExternalTokenVerifier([PROVIDER], clock, stuck, () => keys);
-    const useCase = new ExchangeAgentToken(stuckVerifier, agents, issuer, recorder, contexts, limiter, logger);
+    const stuckVerifier = new JoseExternalTokenVerifier(clock, stuck, () => keys);
+    const useCase = new ExchangeAgentToken(admitting(stuckVerifier, logger), issuer, recorder, contexts);
     expectOk(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: await providerToken() })); // spends the budget
     expectErr(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt }), RateLimitedError);
     expect(logger.warnings).toEqual([{ event: 'token_claim_release_failed', fields: { provider: 'bridge' } }]);
@@ -141,8 +147,8 @@ describe('the single-use claim of a provider token when the login fails afterwar
     const jwt = await providerToken();
     const logger = new FakeAppLogger();
     const stuck: UsedTokenStore = { claim: (p, j, e) => used.claim(p, j, e), release: () => Promise.reject(new Error('the store cannot answer')) };
-    const stuckVerifier = new JoseExternalTokenVerifier([PROVIDER], clock, stuck, () => keys);
-    const useCase = new OpenAgentSession(stuckVerifier, agents, issuer, sessions, tokens, contexts, limiter, { maxSeconds: 36_000, idleSeconds: 7_200 }, logger);
+    const stuckVerifier = new JoseExternalTokenVerifier(clock, stuck, () => keys);
+    const useCase = new OpenAgentSession(admitting(stuckVerifier, logger), issuer, sessions, tokens, contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
     expectOk(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: await providerToken() })); // spends the budget
     expectErr(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt }), RateLimitedError);
     expect(logger.warnings).toEqual([{ event: 'token_claim_release_failed', fields: { provider: 'bridge' } }]);
@@ -160,7 +166,7 @@ describe('the single-use claim of a provider token when the login fails afterwar
   it('keeps exactly one winner when the same token is presented concurrently', async () => {
     const jwt = await providerToken();
     const wide = new BudgetRateLimiter(100);
-    const useCase = new OpenAgentSession(verifier, agents, issuer, sessions, tokens, contexts, wide, { maxSeconds: 36_000, idleSeconds: 7_200 });
+    const useCase = new OpenAgentSession(admitting(verifier, undefined, wide), issuer, sessions, tokens, contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
     const results = await Promise.all(Array.from({ length: 12 }, () => useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: jwt })));
     expect(results.filter((r) => r.isOk())).toHaveLength(1);
     expect(sessions.snapshots()).toHaveLength(1);

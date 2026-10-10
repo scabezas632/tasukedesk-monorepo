@@ -23,6 +23,7 @@ import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '
 import { RefreshAgentSession } from '../refresh-agent-session.js';
 import { RevokeAgentSession } from '../revoke-agent-session.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { admissionOf } from '../../../../test/support/admission.js';
 
 class StubVerifier implements ExternalTokenVerifier {
   constructor(private outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
@@ -59,8 +60,8 @@ describe('agent session use cases (ADR-0040)', () => {
   });
 
   /** `null` is "not configured" (an omitted argument would take the default). */
-  const open = (verifier: ExternalTokenVerifier | null = new StubVerifier(Ok(IDENTITY)), identityLimiter: RateLimiter = new UnlimitedRateLimiter(), tokenIssuer: AgentTokenIssuer | null = issuer) =>
-    new OpenAgentSession(verifier ?? undefined, agents, tokenIssuer ?? undefined, sessions, tokens, contexts, identityLimiter, POLICY);
+  const open = (verifier: ExternalTokenVerifier = new StubVerifier(Ok(IDENTITY)), identityLimiter: RateLimiter = new UnlimitedRateLimiter(), tokenIssuer: AgentTokenIssuer | null = issuer) =>
+    new OpenAgentSession(admissionOf({ verifier, agents, identityLimiter }), tokenIssuer ?? undefined, sessions, tokens, contexts, POLICY);
   const refresh = (tokenIssuer: AgentTokenIssuer | null = issuer) => new RefreshAgentSession(agents, tokenIssuer ?? undefined, sessions, tokens, contexts, sessionBudget, POLICY);
   const revoke = () => new RevokeAgentSession(sessions, tokens, contexts);
   const opened = async (tenantId: TenantId = TEST_TENANT_ID): Promise<OpenedAgentSession> => expectOk(await open().execute({ tenantId, subjectToken: 'provider-token' }));
@@ -98,8 +99,7 @@ describe('agent session use cases (ADR-0040)', () => {
       expect(sessions.snapshots()).toHaveLength(2);
     });
 
-    it('is disabled where no provider or signing key is configured', async () => {
-      expectErr(await open(null).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
+    it('is disabled where no signing key is configured: providers are each organization\'s (ADR-0046)', async () => {
       expectErr(await open(new StubVerifier(Ok(IDENTITY)), new UnlimitedRateLimiter(), null).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
     });
 
@@ -124,7 +124,7 @@ describe('agent session use cases (ADR-0040)', () => {
     ])('refuses the login with the generic error, opening nothing and issuing no token, for %s', async (_label, identity) => {
       const issue = vi.fn((id: string, tenantId: TenantId) => issuer.issue(id, tenantId));
       const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: identity.agentId ?? agentId, tenantAdmin: false, memberships: [] })) };
-      const useCase = new OpenAgentSession(new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), holder, { issue }, sessions, tokens, contexts, new UnlimitedRateLimiter(), POLICY);
+      const useCase = new OpenAgentSession(admissionOf({ verifier: new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), agents: holder }), { issue }, sessions, tokens, contexts, POLICY);
       const error = expectErr(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
       expect(error.reason).toBe('INVALID_CLAIMS');
       expect(JSON.stringify(error)).not.toContain('sub-1');

@@ -75,7 +75,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
       imports: [IdentityModule],
       controllers: [AgentProbeController],
       agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => jwks),
+      externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => jwks),
     });
     http = request(testApp.app.getHttpServer());
   });
@@ -271,7 +271,7 @@ describe('agent authentication when the identity provider is unreachable', () =>
     testApp = await createTestApp({
       clock,
       agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: KEY_ID } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => () => Promise.reject(new TypeError('fetch failed'))),
+      externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => () => Promise.reject(new TypeError('fetch failed'))),
     });
   });
   afterAll(async () => {

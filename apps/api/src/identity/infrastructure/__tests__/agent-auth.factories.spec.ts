@@ -8,25 +8,21 @@ import type { AgentAuthConfig } from '../config/agent-auth.config.js';
 import { JoseAgentTokens } from '../jose-agent-tokens.js';
 import { JoseExternalTokenVerifier } from '../jose-external-token.verifier.js';
 
-const PROVIDER = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' } as const;
 const TOKEN_KEY = { privateKeyPem: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim(), keyId: 'kid-1' };
 const clock = new FakeClock();
 
-/** The four combinations of what a deployment may configure: providers (exchange) and the signing key (guard). */
+/** What a deployment may configure: the signing key (guard and every sign-in). The providers are each organization's (ADR-0046), so the verifier always exists. */
 describe('agent authentication wiring', () => {
-  const configs: ReadonlyArray<readonly [string, AgentAuthConfig, { tokens: boolean; verifier: boolean }]> = [
-    ['nothing', { providers: [] }, { tokens: false, verifier: false }],
-    ['only the signing key: the guard works, the exchange is disabled', { providers: [], tokenKey: TOKEN_KEY }, { tokens: true, verifier: false }],
-    ['providers and the signing key', { providers: [PROVIDER], tokenKey: TOKEN_KEY }, { tokens: true, verifier: true }],
-    ['providers without a key (the config parser rejects it, the factories still do not invent one)', { providers: [PROVIDER] }, { tokens: false, verifier: true }],
-  ];
-
-  it.each(configs)('builds the token service and the external verifier only for what is configured: %s', (_, config, expected) => {
+  it.each<readonly [string, AgentAuthConfig, boolean]>([
+    ['nothing', { providers: [] }, false],
+    ['the signing key', { providers: [], tokenKey: TOKEN_KEY }, true],
+  ])('builds the token service only with a signing key: %s', (_, config, expected) => {
     const tokens = createAgentTokens(config, clock, new FakeIdGenerator());
-    const verifier = createExternalTokenVerifier(config, clock, new InMemoryUsedTokenStore());
-    expect(tokens === undefined).toBe(!expected.tokens);
-    expect(verifier === undefined).toBe(!expected.verifier);
+    expect(tokens === undefined).toBe(!expected);
     if (tokens !== undefined) expect(tokens).toBeInstanceOf(JoseAgentTokens);
-    if (verifier !== undefined) expect(verifier).toBeInstanceOf(JoseExternalTokenVerifier);
+  });
+
+  it('always builds the verifier of provider tokens: the providers come with each sign-in', () => {
+    expect(createExternalTokenVerifier(clock, new InMemoryUsedTokenStore())).toBeInstanceOf(JoseExternalTokenVerifier);
   });
 });

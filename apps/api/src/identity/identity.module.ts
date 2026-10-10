@@ -28,6 +28,8 @@ import { AgentAdministrationPolicy } from './application/agent-administration.po
 import { BootstrapTenantAdmin } from './application/bootstrap-tenant-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
+import type { AgentAdmission } from './application/admit-agent-identity.js';
+import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import { OpenAgentSession } from './application/open-agent-session.js';
 import { RefreshAgentSession } from './application/refresh-agent-session.js';
 import { RevokeAgentSession } from './application/revoke-agent-session.js';
@@ -56,7 +58,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
@@ -207,20 +209,21 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     { provide: USED_TOKEN_STORE, useFactory: (model: Model<UsedTokenDoc>) => new MongoUsedTokenStore(model), inject: [USED_TOKEN_MODEL] },
     {
       provide: EXTERNAL_TOKEN_VERIFIER,
-      useFactory: (config: ConfigType<typeof agentAuthConfig>, clock: Clock, usedTokens: UsedTokenStore) => createExternalTokenVerifier(config, clock, usedTokens),
-      inject: [agentAuthConfig.KEY, CLOCK, USED_TOKEN_STORE],
+      useFactory: (clock: Clock, usedTokens: UsedTokenStore) => createExternalTokenVerifier(clock, usedTokens),
+      inject: [CLOCK, USED_TOKEN_STORE],
+    },
+    // What signing an agent in needs (ADR-0046 §7): the verifier, the providers of the organization of the sign-in, the agents and the budget of each verified identity.
+    {
+      provide: AGENT_ADMISSION,
+      useFactory: (verifier: ExternalTokenVerifier, providers: AgentIdentityProviderRepository, agents: AgentByIdentityQuery, identityLimiter: RateLimiter): AgentAdmission => ({
+        verifier, providers, agents, identityLimiter, logger: new NestAppLogger('AgentAdmission'),
+      }),
+      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_BY_IDENTITY_QUERY, EXCHANGE_IDENTITY_RATE_LIMITER],
     },
     {
       provide: ExchangeAgentToken,
-      useFactory: (
-        verifier: ExternalTokenVerifier | undefined,
-        agents: AgentByIdentityQuery,
-        tokens: AgentTokenIssuer | undefined,
-        events: EventRecorder,
-        contexts: DomainContextFactory,
-        identityLimiter: RateLimiter,
-      ) => new ExchangeAgentToken(verifier, agents, tokens, events, contexts, identityLimiter, new NestAppLogger(ExchangeAgentToken.name)),
-      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY, EXCHANGE_IDENTITY_RATE_LIMITER],
+      useFactory: (admission: AgentAdmission, tokens: AgentTokenIssuer | undefined, events: EventRecorder, contexts: DomainContextFactory) => new ExchangeAgentToken(admission, tokens, events, contexts),
+      inject: [AGENT_ADMISSION, AGENT_TOKENS, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
     },
     // The token exchange counts its callers (docs/07), in this process; another adapter of the same port (a shared store) replaces them. The budget of each verified identity, and a
     // coarse brake per client address that counts only the tokens that did not verify. Numbers from the environment (`EXCHANGE_RATE_LIMIT_*`).
@@ -234,16 +237,17 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
     },
-    // The secret the successor of a refresh token is derived from (R4 revised, ADR-0040). Required where sessions are served (a provider is configured); where they are not, a random
-    // one that nothing uses keeps the provider buildable.
+    // The secret the successor of a refresh token is derived from (R4 revised, ADR-0040). Required wherever sessions can be served: wherever agent tokens can be signed
+    // (`AGENT_TOKEN_SIGNING_KEY`), since any organization may configure its providers at runtime (ADR-0046). Without a signing key no session exists, and a random one that
+    // nothing uses keeps the provider buildable.
     {
       provide: SESSION_TOKENS,
-      useFactory: (config: ConfigType<typeof agentSessionConfig>, verifier: ExternalTokenVerifier | undefined) => {
+      useFactory: (config: ConfigType<typeof agentSessionConfig>, auth: ConfigType<typeof agentAuthConfig>) => {
         if (config.tokenSecret !== undefined) return new CryptoSessionTokens(config.tokenSecret);
-        if (verifier !== undefined) throw new InvalidEnvironmentError(['AGENT_SESSION_TOKEN_SECRET']);
+        if (auth.tokenKey !== undefined) throw new InvalidEnvironmentError(['AGENT_SESSION_TOKEN_SECRET']);
         return new CryptoSessionTokens(randomBytes(32));
       },
-      inject: [agentSessionConfig.KEY, EXTERNAL_TOKEN_VERIFIER],
+      inject: [agentSessionConfig.KEY, agentAuthConfig.KEY],
     },
     {
       provide: SESSION_REFRESH_RATE_LIMITER,
@@ -255,16 +259,14 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     {
       provide: OpenAgentSession,
       useFactory: (
-        verifier: ExternalTokenVerifier | undefined,
-        agents: AgentByIdentityQuery,
+        admission: AgentAdmission,
         tokens: AgentTokenIssuer | undefined,
         sessions: AgentSessionRepository,
         secrets: SessionTokens,
         contexts: DomainContextFactory,
-        identityLimiter: RateLimiter,
         config: ConfigType<typeof agentSessionConfig>,
-      ) => new OpenAgentSession(verifier, agents, tokens, sessions, secrets, contexts, identityLimiter, config.policy, new NestAppLogger(OpenAgentSession.name)),
-      inject: [EXTERNAL_TOKEN_VERIFIER, AGENT_BY_IDENTITY_QUERY, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, EXCHANGE_IDENTITY_RATE_LIMITER, agentSessionConfig.KEY],
+      ) => new OpenAgentSession(admission, tokens, sessions, secrets, contexts, config.policy),
+      inject: [AGENT_ADMISSION, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY],
     },
     {
       provide: RefreshAgentSession,

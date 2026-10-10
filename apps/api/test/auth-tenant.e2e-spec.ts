@@ -31,6 +31,7 @@ import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy
 import { createTestApp } from './support/app.js';
 import type { TestApp, TestAppOptions } from './support/app.js';
 import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
+import { configureProvider } from './support/identity-providers.js';
 import { expectOk } from './support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from './support/tenant.js';
 
@@ -62,7 +63,7 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
       clock,
       ids: new FakeIdGenerator(),
       agentAuth: { providers: [provider], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
-      externalTokenVerifier: new JoseExternalTokenVerifier([provider], clock, lazyUsedTokenStore(() => testApp), () => jwks),
+      externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => jwks),
       ...(requestTenant !== undefined && { requestTenant }),
     });
     http = request(testApp.app.getHttpServer());
@@ -70,6 +71,7 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: Te
     if (tenantId !== DEFAULT_TENANT_ID) {
       const other = expectOk(Tenant.create({ id: tenantId, slug: 'tenant-other', name: 'Other Organization' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)));
       expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(other));
+      await configureProvider(testApp, tenantId, 'google', ISSUER); // its own provider (ADR-0046): the environment's belong to the default tenant
     }
     dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     await dispatcher.stop(); // driven by hand: deterministic

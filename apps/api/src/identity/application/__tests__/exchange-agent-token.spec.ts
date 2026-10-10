@@ -11,12 +11,18 @@ import type { Result } from '../../../shared/kernel/result.js';
 import { Agent } from '../../domain/agent.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { ExchangeAgentToken } from '../exchange-agent-token.js';
-import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
+import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier, TrustedProvider } from '../ports/agent-tokens.js';
+import { admissionOf } from '../../../../test/support/admission.js';
+import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
+import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 class StubVerifier implements ExternalTokenVerifier {
+  /** The providers each call was given: those of the organization of the sign-in. */
+  readonly offered: Array<readonly TrustedProvider[]> = [];
   constructor(private readonly outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
-  verify(): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>> {
+  verify(_token: string, providers: readonly TrustedProvider[]): Promise<Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>> {
+    this.offered.push(providers);
     return Promise.resolve(this.outcome);
   }
 }
@@ -35,7 +41,9 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     recorder = new InMemoryEventRecorder();
     identityLimiter = new BudgetRateLimiter(2, 60);
   });
-  const exchange = (verifier: ExternalTokenVerifier | undefined, agents: InMemoryAgentRepository) => new ExchangeAgentToken(verifier, agents, issuer, recorder, contexts, identityLimiter);
+  /** `null` issuer: the deployment has no signing key. */
+  const exchange = (verifier: ExternalTokenVerifier, agents: InMemoryAgentRepository, tokenIssuer: AgentTokenIssuer | null = issuer) =>
+    new ExchangeAgentToken(admissionOf({ verifier, agents, identityLimiter }), tokenIssuer ?? undefined, recorder, contexts);
 
   async function agentsWith(identity: boolean, active = true): Promise<{ agents: InMemoryAgentRepository; agentId: string }> {
     const agents = new InMemoryAgentRepository();
@@ -92,6 +100,15 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       issue.mockRestore();
     });
 
+    it('keys the budget by organization too (ADR-0046 §6): the same identity in another organization has a budget of its own', async () => {
+      const { agents } = await agentsWith(true);
+      const use = exchange(new StubVerifier(Ok(IDENTITY)), agents);
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+      expectOk(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+      expectErr(await use.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), RateLimitedError);
+      expectOk(await use.execute({ tenantId: OTHER_TENANT_ID, subjectToken: 't' }));
+    });
+
     it('gives every identity a budget of its own: one agent over its budget does not stop another, and the same subject of another provider is another identity', async () => {
       const { agents } = await agentsWith(true);
       const use = (identity: ExternalIdentity) => exchange(new StubVerifier(Ok(identity)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' });
@@ -128,10 +145,30 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     });
   });
 
-  it('is disabled without a verifier or an issuer', async () => {
+  it('is disabled without a signing key only: providers are each organization\'s, read at every sign-in (ADR-0046)', async () => {
     const { agents } = await agentsWith(true);
-    expectErr(await exchange(undefined, agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
-    expectErr(await new ExchangeAgentToken(new StubVerifier(Ok(IDENTITY)), agents, undefined, recorder, contexts, identityLimiter).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
+    expectErr(await exchange(new StubVerifier(Ok(IDENTITY)), agents, null).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), TokenExchangeDisabledError);
+  });
+
+  // ADR-0046 §7: the organization is resolved first; the token may only come from ITS enabled providers.
+  describe('the providers of the organization of the sign-in', () => {
+    it('hands the verifier the enabled providers of the organization only, each with the fetch rules of who manages it', async () => {
+      const { agents } = await agentsWith(true);
+      const providers = new InMemoryAgentIdentityProviderRepository();
+      const own = expectOk(AgentIdentityProvider.create({ slug: 'acme-sso', displayName: 'Acme', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso' }, ctx));
+      const env = expectOk(AgentIdentityProvider.fromEnvironment({ slug: 'dev-idp', issuer: 'http://localhost:4010', jwksUri: 'http://localhost:4010/jwks', requireJti: true, maxTokenAgeSeconds: 60 }, ctx));
+      const off = expectOk(AgentIdentityProvider.create({ slug: 'old-sso', displayName: 'Old', issuer: 'https://old.example.com', jwksUri: 'https://old.example.com/jwks', ssoUrl: 'https://old.example.com/sso' }, ctx));
+      expectOk(off.disable(ctx));
+      for (const provider of [own, env, off]) expectOk(await providers.save(provider));
+      const verifier = new StubVerifier(Ok(IDENTITY));
+      await new ExchangeAgentToken(admissionOf({ verifier, agents, providers }), issuer, recorder, contexts).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' });
+      expect(verifier.offered).toEqual([
+        [
+          { slug: 'acme-sso', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', audience: 'tasuke-agent', requireJti: true, maxTokenAgeSeconds: 60, fetchPolicy: 'STRICT' },
+          { slug: 'dev-idp', issuer: 'http://localhost:4010', jwksUri: 'http://localhost:4010/jwks', audience: 'tasuke-agent', requireJti: true, maxTokenAgeSeconds: 60, fetchPolicy: 'INSTALLATION' },
+        ],
+      ]);
+    });
   });
 
   // ADR-0017 / auth-and-identity: "Audit records the agent". The audit trail is a projection of events (ADR-0021), so an exchange that is not an aggregate change records its own.
@@ -179,7 +216,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
 
     it('records nothing when the exchange is disabled', async () => {
       const { agents } = await agentsWith(true);
-      await exchange(undefined, agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN });
+      await exchange(new StubVerifier(Ok(IDENTITY)), agents, null).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN });
       expect(recorder.events).toEqual([]);
     });
 
