@@ -13,7 +13,10 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 export const BOOTSTRAP_ACTOR_REASON = 'bootstrap-admin';
 
 export interface BootstrapPlatformAdminCommand {
-  /** The tenant the request was resolved to (ADR-0030); in single mode the default one. */
+  /**
+   * The tenant the admin is created in (ADR-0030). The bootstrap never runs from a request: the boot seeder passes
+   * the tenant it runs inside (`tenants.run`), the default one in single mode.
+   */
   readonly tenantId: TenantId;
   readonly provider: string;
   /** Personal data: it only reaches the aggregate, never events or logs. */

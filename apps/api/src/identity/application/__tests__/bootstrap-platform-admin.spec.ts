@@ -8,7 +8,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Agent } from '../../domain/agent.js';
 import { InvalidAgentDataError } from '../../domain/identity.errors.js';
 import { BootstrapPlatformAdmin, BOOTSTRAP_ACTOR_REASON } from '../bootstrap-platform-admin.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const COMMAND = { tenantId: TEST_TENANT_ID, provider: 'google', subject: 'seed-subject-1', displayName: 'Root Admin', email: 'root@example.test' } as const;
 
@@ -22,13 +22,15 @@ describe('BootstrapPlatformAdmin (ADR-0017: the first PLATFORM_ADMIN comes from 
     bootstrap = new BootstrapPlatformAdmin(agents, new InMemoryUnitOfWork(), contexts);
   });
 
-  it('creates an active platform admin with its identity, acting as SYSTEM', async () => {
-    const outcome = expectOk(await bootstrap.execute(COMMAND));
+  it('creates an active platform admin with its identity, acting as SYSTEM in the tenant of the command', async () => {
+    // Not the default tenant: a bootstrap that dropped the tenant of its command for the default one would pass unnoticed.
+    const outcome = expectOk(await bootstrap.execute({ ...COMMAND, tenantId: OTHER_TENANT_ID }));
     expect(outcome.kind).toBe('CREATED');
     const access = (await agents.findActive('google', 'seed-subject-1')).unwrap();
     expect(access).toMatchObject({ platformAdmin: true, memberships: [] });
     expect(agents.outbox.map((e) => e.type)).toEqual(['identity.agent-registered', 'identity.identity-linked']);
     expect(agents.outbox.every((e) => e.actor.type === 'SYSTEM' && e.actor.id === BOOTSTRAP_ACTOR_REASON)).toBe(true);
+    expect(agents.outbox.map((e) => e.tenantId)).toEqual([OTHER_TENANT_ID, OTHER_TENANT_ID]);
   });
 
   it('works without an e-mail', async () => {

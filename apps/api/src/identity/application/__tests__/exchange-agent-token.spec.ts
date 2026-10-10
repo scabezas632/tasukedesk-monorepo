@@ -12,7 +12,7 @@ import { Agent } from '../../domain/agent.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { ExchangeAgentToken } from '../exchange-agent-token.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 class StubVerifier implements ExternalTokenVerifier {
   constructor(private readonly outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
@@ -134,12 +134,14 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
 
   // ADR-0017 / auth-and-identity: "Audit records the agent". The audit trail is a projection of events (ADR-0021), so an exchange that is not an aggregate change records its own.
   describe('the audit trail (ADR-0021): ids and facts only, never a token, a subject or a claim', () => {
-    it('records token-exchanged with the agent and the provider, by the agent as the actor, once the identity is linked to an active agent', async () => {
+    it('records token-exchanged with the agent and the provider, by the agent as the actor in the tenant of the request, once the identity is linked to an active agent', async () => {
       const { agents, agentId } = await agentsWith(true);
-      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: TEST_TENANT_ID, subjectToken: SECRET_TOKEN }));
+      // Not the default tenant: an exchange that dropped the tenant of the request for the default one would pass unnoticed.
+      expectOk(await exchange(new StubVerifier(Ok(IDENTITY)), agents).execute({ tenantId: OTHER_TENANT_ID, subjectToken: SECRET_TOKEN }));
       expect(recorder.events).toHaveLength(1);
       expect(recorder.events[0]).toMatchObject({
         type: 'identity.token-exchanged',
+        tenantId: OTHER_TENANT_ID,
         aggregateType: 'Agent',
         aggregateId: agentId,
         productId: null,

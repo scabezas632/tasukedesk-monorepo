@@ -10,6 +10,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { RateLimiter } from '../../../shared/application/rate-limiter.js';
 import { Agent } from '../../domain/agent.js';
 import type { AgentByIdentityQuery } from '../ports/agent-by-identity.query.js';
@@ -21,7 +22,7 @@ import type { OpenedAgentSession } from '../open-agent-session.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
 import { RefreshAgentSession } from '../refresh-agent-session.js';
 import { RevokeAgentSession } from '../revoke-agent-session.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 class StubVerifier implements ExternalTokenVerifier {
   constructor(private outcome: Result<ExternalIdentity, AuthenticationFailedError | IdentityProviderUnavailableError>) {}
@@ -61,7 +62,12 @@ describe('agent session use cases (ADR-0040)', () => {
     new OpenAgentSession(verifier ?? undefined, agents, tokenIssuer ?? undefined, sessions, tokens, contexts, identityLimiter, POLICY);
   const refresh = (tokenIssuer: AgentTokenIssuer | null = issuer) => new RefreshAgentSession(agents, tokenIssuer ?? undefined, sessions, tokens, contexts, sessionBudget, POLICY);
   const revoke = () => new RevokeAgentSession(sessions, tokens, contexts);
-  const opened = async (): Promise<OpenedAgentSession> => expectOk(await open().execute({ tenantId: TEST_TENANT_ID, subjectToken: 'provider-token' }));
+  const opened = async (tenantId: TenantId = TEST_TENANT_ID): Promise<OpenedAgentSession> => expectOk(await open().execute({ tenantId, subjectToken: 'provider-token' }));
+  /**
+   * The tenant of the request in the tests that follow it onto the recorded events: not the default one, so a use case that dropped the tenant of its command for the default
+   * one would pass unnoticed otherwise.
+   */
+  const REQUEST_TENANT_ID = OTHER_TENANT_ID;
   const eventTypes = (): string[] => sessions.outbox.map((e) => e.type);
   const unauthenticated = (result: Result<unknown, DomainError>) => expectErr(result, AuthenticationFailedError);
 
@@ -78,10 +84,10 @@ describe('agent session use cases (ADR-0040)', () => {
       expect(JSON.stringify(stored)).not.toContain(refreshToken);
     });
 
-    it('audits the start with ids and the provider, the agent as the actor, and nothing of the tokens or the subject', async () => {
-      const { refreshToken } = await opened();
+    it('audits the start with ids and the provider, the agent as the actor in the tenant of the request, and nothing of the tokens or the subject', async () => {
+      const { refreshToken } = await opened(REQUEST_TENANT_ID);
       expect(eventTypes()).toEqual([AGENT_SESSION_STARTED]);
-      expect(sessions.outbox[0]).toMatchObject({ aggregateType: 'AgentSession', actor: { type: 'AGENT', id: agentId }, payload: { agentId, provider: 'google' } });
+      expect(sessions.outbox[0]).toMatchObject({ aggregateType: 'AgentSession', tenantId: REQUEST_TENANT_ID, actor: { type: 'AGENT', id: agentId }, payload: { agentId, provider: 'google' } });
       expect(JSON.stringify(sessions.outbox)).not.toMatch(new RegExp(`sub-1|provider-token|access-for|${refreshToken}`));
     });
 
@@ -153,12 +159,12 @@ describe('agent session use cases (ADR-0040)', () => {
     });
 
     it('revokes the whole session when a retired token comes back after the grace window: reuse is theft', async () => {
-      const first = await opened();
-      const second = expectOk(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken }));
+      const first = await opened(REQUEST_TENANT_ID);
+      const second = expectOk(await refresh().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken }));
       clock.advance({ seconds: REFRESH_GRACE_SECONDS + 1 });
-      expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
+      expect(unauthenticated(await refresh().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_REUSED');
       expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'REUSE_DETECTED' });
-      expect(sessions.outbox.at(-1)).toMatchObject({ type: AGENT_SESSION_REVOKED, actor: { type: 'SYSTEM' }, payload: { agentId, reason: 'REUSE_DETECTED' } });
+      expect(sessions.outbox.at(-1)).toMatchObject({ type: AGENT_SESSION_REVOKED, tenantId: REQUEST_TENANT_ID, actor: { type: 'SYSTEM' }, payload: { agentId, reason: 'REUSE_DETECTED' } });
       expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: second.refreshToken })).reason).toBe('SESSION_REVOKED'); // the thief and the owner are both out
     });
 
@@ -298,13 +304,14 @@ describe('agent session use cases (ADR-0040)', () => {
     });
 
     it('revokes the session and refuses when the agent was deactivated', async () => {
-      const first = await opened();
+      const first = await opened(REQUEST_TENANT_ID);
       const agent = (await agents.findById(agentId)).unwrap();
       expectOk(agent.deactivate(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
       expectOk(await agents.save(agent));
-      expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('AGENT_UNAVAILABLE');
+      expect(unauthenticated(await refresh().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('AGENT_UNAVAILABLE');
       expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'AGENT_UNAVAILABLE' });
       expect(eventTypes()).toEqual([AGENT_SESSION_STARTED, AGENT_SESSION_REVOKED]);
+      expect(sessions.outbox.at(-1)).toMatchObject({ tenantId: REQUEST_TENANT_ID, actor: { type: 'SYSTEM' } });
     });
 
     it('revokes the session and refuses when the agent no longer holds the identity that opened it', async () => {
@@ -338,11 +345,11 @@ describe('agent session use cases (ADR-0040)', () => {
   });
 
   describe('RevokeAgentSession', () => {
-    it('revokes the session of the current token: the agent as the actor, and the token is refused afterwards', async () => {
-      const first = await opened();
-      expectOk(await revoke().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken }));
+    it('revokes the session of the current token: the agent as the actor in the tenant of the request, and the token is refused afterwards', async () => {
+      const first = await opened(REQUEST_TENANT_ID);
+      expectOk(await revoke().execute({ tenantId: REQUEST_TENANT_ID, refreshToken: first.refreshToken }));
       expect(sessions.snapshots()[0]).toMatchObject({ revokedReason: 'LOGOUT' });
-      expect(sessions.outbox.at(-1)).toMatchObject({ type: AGENT_SESSION_REVOKED, actor: { type: 'AGENT', id: agentId }, payload: { agentId, reason: 'LOGOUT' } });
+      expect(sessions.outbox.at(-1)).toMatchObject({ type: AGENT_SESSION_REVOKED, tenantId: REQUEST_TENANT_ID, actor: { type: 'AGENT', id: agentId }, payload: { agentId, reason: 'LOGOUT' } });
       expect(unauthenticated(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken })).reason).toBe('SESSION_REVOKED');
     });
 
