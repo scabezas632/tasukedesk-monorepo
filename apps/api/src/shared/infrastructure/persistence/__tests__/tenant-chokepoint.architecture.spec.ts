@@ -35,6 +35,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Registers the model of the admin-set sentinel once per connection (reuses `connection.models`); the repository wraps it in the chokepoint.',
   },
+  // The global directory (ADR-0030 §3): keys unique in the whole installation and the tenant that owns each, in a database of its own. It answers
+  // before any tenant is known, so it cannot be scoped to one; its writes take the tenant from the context, never from an argument.
+  { file: 'shared/infrastructure/directory/mongo-global-directory.ts', classes: ['MongoGlobalDirectory'], reason: 'The global directory: maps installation-wide keys to their tenant (ADR-0030 §3).' },
+  { file: 'shared/infrastructure/directory/directory.schema.ts', classes: [], reason: 'Registers the models of the global directory on the directory connection, once per connection.' },
+  { file: 'shared/infrastructure/directory/directory.module.ts', classes: [], reason: 'Wires the global directory over the directory connection: reads and writes no document itself.' },
   { file: 'tenancy/infrastructure/persistence/mongo-tenant.repository.ts', classes: ['MongoTenantRepository'], reason: 'The tenants directory (ADR-0030 §3): not data of one tenant.' },
   {
     file: 'identity/infrastructure/persistence/mongo-used-token.store.ts',

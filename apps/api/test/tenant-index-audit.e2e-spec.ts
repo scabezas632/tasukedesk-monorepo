@@ -35,8 +35,6 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
     reason: 'A TTL index must be single-field (MongoDB): it is the installation-wide purge of dead sessions, and no query reads by it.',
   },
   // Not tenant-scoped by design: what the guards ask before any tenant is known, or what one process runs for the whole installation.
-  { collection: 'tenants', key: ID_KEY, reason: 'The tenants collection is the directory of tenants itself (ADR-0030 §3), not data of one tenant.' },
-  { collection: 'tenants', key: '{"slug":1}', reason: 'A tenant slug is its subdomain: unique in the whole installation (ADR-0030 §7), looked up before any tenant is known.' },
   {
     collection: 'agent_used_tokens',
     key: ID_KEY,

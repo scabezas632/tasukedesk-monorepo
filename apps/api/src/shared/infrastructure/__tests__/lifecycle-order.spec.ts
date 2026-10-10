@@ -8,7 +8,7 @@ import { EventHandlerRegistry } from '../messaging/event-handler-registry.js';
 import { EVENT_DISPATCHER, EVENT_HANDLER_REGISTRY } from '../messaging/messaging.tokens.js';
 import { CommitNotifier } from '../persistence/commit-notifier.js';
 import { MongoConnectionLifecycle } from '../persistence/mongo-connection.lifecycle.js';
-import { COMMIT_NOTIFIER, MONGO_CONNECTION } from '../persistence/persistence.tokens.js';
+import { COMMIT_NOTIFIER, DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../persistence/persistence.tokens.js';
 
 const TRACE = Symbol('trace');
 
@@ -54,6 +54,7 @@ async function boot(declaration: 'dispatcher first' | 'connection first') {
         : [MongoConnectionLifecycle, ContextRegistration, EventDispatcherLifecycle]),
       { provide: TRACE, useValue: trace },
       { provide: MONGO_CONNECTION, useValue: connection },
+      { provide: DIRECTORY_CONNECTION, useValue: { models: {} } },
       { provide: mongoConfig.KEY, useValue: { uri: 'mongodb://127.0.0.1:1/x', serverSelectionTimeoutMs: 1 } },
       { provide: EVENT_HANDLER_REGISTRY, useValue: registry },
       { provide: EVENT_DISPATCHER, useValue: dispatcher },

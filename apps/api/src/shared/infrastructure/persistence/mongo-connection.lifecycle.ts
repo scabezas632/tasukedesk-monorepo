@@ -4,7 +4,7 @@ import type { ConfigType } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 import { mongoConfig } from '../../../config/mongo.config.js';
 import { classifyError } from '../safe-error-code.js';
-import { MONGO_CONNECTION } from './persistence.tokens.js';
+import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from './persistence.tokens.js';
 
 /**
  * Opens the connection at module init (so a database that is down fails the boot, and nothing connects
@@ -17,6 +17,8 @@ export class MongoConnectionLifecycle implements OnModuleInit, OnApplicationShut
   constructor(
     @Inject(MONGO_CONNECTION) private readonly connection: Connection,
     @Inject(mongoConfig.KEY) private readonly config: ConfigType<typeof mongoConfig>,
+    /** The global directory's database (ADR-0030 §3): `useDb` on the same client, so it opens with the connection; only its models need creating. */
+    @Inject(DIRECTORY_CONNECTION) private readonly directory: Connection,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -24,7 +26,7 @@ export class MongoConnectionLifecycle implements OnModuleInit, OnApplicationShut
       await this.connection.openUri(this.config.uri, { serverSelectionTimeoutMS: this.config.serverSelectionTimeoutMs });
       // Models are registered by the modules that own them; creating their indexes and collections here
       // makes the first transaction independent of lazy creation.
-      await Promise.all(Object.values(this.connection.models).map((model) => model.init()));
+      await Promise.all([...Object.values(this.connection.models), ...Object.values(this.directory.models)].map((model) => model.init()));
     } catch (error) {
       // Driver messages can echo the connection string: log and rethrow only a classification.
       const { name, code } = classifyError(error);

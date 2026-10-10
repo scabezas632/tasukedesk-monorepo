@@ -1,4 +1,6 @@
+import type { Connection } from 'mongoose';
 import { describe, expect, it } from 'vitest';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../src/shared/infrastructure/tenancy/default-tenant.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -25,8 +27,11 @@ describe('the default tenant through the app (single mode)', () => {
     return { outbox: rows.map(tenant), audit: entries.map(tenant) };
   };
 
-  it('exists from the boot: the seeder created its tenants row, active and in the shared location', async () => {
-    const rows = await w.connection.collection('tenants').find({}).toArray();
+  it('exists from the boot: the seeder created its row in the directory database (ADR-0030 §3), active and in the shared location', async () => {
+    expect(await w.connection.collection('tenants').countDocuments()).toBe(0); // not among the tenants' data
+    const directory = w.app.get<Connection>(DIRECTORY_CONNECTION);
+    expect(directory.name).toBe(`${w.app.dbName}_directory`);
+    const rows = await directory.collection('tenants').find({}).toArray();
     expect(rows.map((row) => ({ id: fromBinary(row._id as unknown as Binary), slug: row['slug'] as unknown, status: row['status'] as unknown, location: row['location'] as unknown }))).toEqual([
       { id: DEFAULT_TENANT_ID, slug: DEFAULT_TENANT_SLUG, status: 'ACTIVE', location: { kind: 'SHARED' } },
     ]);

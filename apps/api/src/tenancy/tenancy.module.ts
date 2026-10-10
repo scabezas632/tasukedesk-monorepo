@@ -6,7 +6,7 @@ import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { tenancyConfig } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import { EnsureDefaultTenant } from './application/ensure-default-tenant.js';
 import { ReservedTenantSlugs } from './domain/tenant.js';
@@ -18,13 +18,14 @@ import type { TenantDoc } from './infrastructure/persistence/tenant.schema.js';
 import { RESERVED_TENANT_SLUGS, TENANT_MODEL, TENANT_REPOSITORY } from './tenancy.tokens.js';
 
 /**
- * The tenancy context (ADR-0030): the `Tenant` aggregate, the `tenants` collection and the seeder of the default tenant of single mode. Seeders whose
+ * The tenancy context (ADR-0030): the `Tenant` aggregate, the `tenants` collection of the directory database and the seeder of the default tenant of single mode. Seeders whose
  * data belongs to the default tenant inject `DefaultTenantSeeder` and await `seed()` first.
  */
 @Module({
   imports: [MongoModule, EventingModule, ConfigModule.forFeature(tenancyConfig)],
   providers: [
-    { provide: TENANT_MODEL, useFactory: (connection: Connection) => connection.model<TenantDoc>('Tenant', TenantSchema), inject: [MONGO_CONNECTION] },
+    // The tenants are the head of the global directory (ADR-0030 §3): their collection lives in the directory database, not among the tenants' data.
+    { provide: TENANT_MODEL, useFactory: (directory: Connection) => directory.model<TenantDoc>('Tenant', TenantSchema), inject: [DIRECTORY_CONNECTION] },
     {
       provide: TENANT_REPOSITORY,
       useFactory: (model: Model<TenantDoc>, writer: AggregateWriter) => new MongoTenantRepository(model, writer),

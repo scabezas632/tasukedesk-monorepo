@@ -1,0 +1,112 @@
+import { Schema } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
+import type { Binary } from '../persistence/uuid-binary.js';
+
+/**
+ * The collections of the global directory (ADR-0030 §3), in the directory database. Each maps a key that is unique in the WHOLE installation to the
+ * tenant that owns it, so a request can be resolved to its tenant before any tenant-scoped data is read. They hold ids and keys only: no name, no
+ * e-mail, no secret (an API key is known by the hash of its secret).
+ */
+export const DIRECTORY_COLLECTIONS = {
+  products: 'products',
+  customerIssuers: 'customer_issuers',
+  apiKeys: 'api_keys',
+  agentIdentities: 'agent_identities',
+  tenants: 'tenants',
+} as const;
+
+/** A product, by its id: its tenant and what the browser preflight of the widget asks (ADR-0044). */
+export interface DirectoryProductDoc {
+  _id: Binary;
+  tenantId: Binary;
+  active: boolean;
+  allowedOrigins: string[];
+}
+
+/** The issuer of a product's customer tokens (ADR-0030 §6): unique in the whole installation, the key is the issuer itself. */
+export interface CustomerIssuerDoc {
+  _id: string;
+  tenantId: Binary;
+  productId: Binary;
+}
+
+/** An API key, by the SHA-256 hex of its secret (never the secret). */
+export interface DirectoryApiKeyDoc {
+  _id: string;
+  tenantId: Binary;
+  apiKeyId: Binary;
+}
+
+/** An identity of an agent at a provider. Unique per tenant (Q1): the key embeds the tenant, so one account may be a separate agent in several tenants. */
+export interface AgentIdentityDoc {
+  _id: string;
+  tenantId: Binary;
+  agentId: Binary;
+  provider: string;
+  /** Opaque, possibly personal: kept here and in the agent only, never in an event or a log. */
+  subject: string;
+}
+
+const DirectoryProductSchema = new Schema<DirectoryProductDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    active: { type: Boolean, required: true },
+    allowedOrigins: { type: [String], required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.products, versionKey: false, timestamps: false },
+);
+// ADR-0044: the preflight of a browser asks whether ANY active product allows an origin; it cannot name a product, nor a tenant.
+DirectoryProductSchema.index({ allowedOrigins: 1, active: 1 });
+
+const CustomerIssuerSchema = new Schema<CustomerIssuerDoc>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    productId: { type: Schema.Types.UUID, required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.customerIssuers, versionKey: false, timestamps: false },
+);
+// The issuers a product no longer uses are removed by product.
+CustomerIssuerSchema.index({ productId: 1 });
+
+const DirectoryApiKeySchema = new Schema<DirectoryApiKeyDoc>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    apiKeyId: { type: Schema.Types.UUID, required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.apiKeys, versionKey: false, timestamps: false },
+);
+
+const AgentIdentitySchema = new Schema<AgentIdentityDoc>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    agentId: { type: Schema.Types.UUID, required: true },
+    provider: { type: String, required: true },
+    subject: { type: String, required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.agentIdentities, versionKey: false, timestamps: false },
+);
+// The identities of an agent are replaced by agent; which tenants know an account (provider, subject) is the question of the per-tenant sign-in (S8).
+AgentIdentitySchema.index({ agentId: 1 });
+AgentIdentitySchema.index({ provider: 1, subject: 1 });
+
+export interface DirectoryModels {
+  readonly products: Model<DirectoryProductDoc>;
+  readonly customerIssuers: Model<CustomerIssuerDoc>;
+  readonly apiKeys: Model<DirectoryApiKeyDoc>;
+  readonly agentIdentities: Model<AgentIdentityDoc>;
+}
+
+/** The models of the directory on the directory connection, registered once per connection (a second call reuses them). */
+export function directoryModelsOf(directory: Connection): DirectoryModels {
+  const model = <T>(name: string, schema: Schema<T>): Model<T> => (directory.models[name] as Model<T> | undefined) ?? directory.model<T>(name, schema);
+  return {
+    products: model('DirectoryProduct', DirectoryProductSchema),
+    customerIssuers: model('DirectoryCustomerIssuer', CustomerIssuerSchema),
+    apiKeys: model('DirectoryApiKey', DirectoryApiKeySchema),
+    agentIdentities: model('DirectoryAgentIdentity', AgentIdentitySchema),
+  };
+}

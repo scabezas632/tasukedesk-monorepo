@@ -20,6 +20,7 @@ import type { AgentAuthConfig } from '../../src/identity/infrastructure/config/a
 import { bootstrapAdminConfig } from '../../src/identity/infrastructure/config/bootstrap-admin.config.js';
 import { UnlimitedRateLimiter } from '../fakes/fake-rate-limiter.js';
 import { uriForDatabase } from './mongo-uri.js';
+import { directoryDatabaseOf } from '../../src/shared/infrastructure/directory/directory-database.js';
 import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/problem-type-base-uri.js';
 import { DEFAULT_DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
@@ -44,7 +45,7 @@ export interface TestApp {
    * `app.get` gives the bare provider.
    */
   get<T>(token: symbol | Type<T>): T;
-  /** Closes the app and drops the database of this test file. */
+  /** Closes the app and drops the database of this test file and its directory database. */
   close(): Promise<void>;
 }
 
@@ -145,6 +146,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         // Whatever happened to the app, drop the database and never leave this connection open.
         try {
           cleanup = await mongoose.createConnection(inject('mongoUri'), { dbName }).asPromise();
+          await cleanup.useDb(directoryDatabaseOf(uriFor(dbName))).dropDatabase(); // the global directory of this app (ADR-0030 §3)
           await cleanup.dropDatabase();
         } finally {
           await cleanup?.close();

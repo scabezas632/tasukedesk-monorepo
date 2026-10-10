@@ -25,7 +25,9 @@ function setup(openUri: () => Promise<unknown> = () => Promise.resolve()) {
     }),
     models: { Outbox: model('Outbox'), Inbox: model('Inbox') },
   };
-  return { calls, connection, lifecycle: new MongoConnectionLifecycle(connection as unknown as Connection, config) };
+  // ADR-0030 §3: the directory database rides on the same client (`useDb`): it opens with the connection and has models of its own.
+  const directory = { models: { DirectoryProduct: model('DirectoryProduct') } };
+  return { calls, connection, lifecycle: new MongoConnectionLifecycle(connection as unknown as Connection, config, directory as unknown as Connection) };
 }
 
 describe('MongoConnectionLifecycle', () => {
@@ -38,7 +40,7 @@ describe('MongoConnectionLifecycle', () => {
     await lifecycle.onModuleInit();
     expect(connection.openUri).toHaveBeenCalledWith(config.uri, { serverSelectionTimeoutMS: 1234 });
     expect(calls[0]).toBe('open');
-    expect(calls.slice(1).sort()).toEqual(['init:Inbox', 'init:Outbox']);
+    expect(calls.slice(1).sort()).toEqual(['init:DirectoryProduct', 'init:Inbox', 'init:Outbox']);
   });
 
   it('fails the boot with a classification only: the driver message can echo the connection string', async () => {

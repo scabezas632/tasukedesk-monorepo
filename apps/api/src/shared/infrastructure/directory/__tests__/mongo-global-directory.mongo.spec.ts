@@ -1,0 +1,145 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { Err, Ok } from '../../../kernel/result.js';
+import type { Result } from '../../../kernel/result.js';
+import { MongoTransactionRunner } from '../../persistence/mongo-transaction-runner.js';
+import { TenantIsolationError } from '../../persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../persistence/uuid-binary.js';
+import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
+import { directoryModelsOf } from '../directory.schema.js';
+import type { DirectoryModels } from '../directory.schema.js';
+import { MongoGlobalDirectory } from '../mongo-global-directory.js';
+
+const PRODUCT_A = '00000000-0000-7000-8000-0000000000a1';
+const PRODUCT_A2 = '00000000-0000-7000-8000-0000000000a2';
+const PRODUCT_B = '00000000-0000-7000-8000-0000000000b1';
+const KEY_A = '00000000-0000-7000-8000-0000000000a3';
+const AGENT_A = '00000000-0000-7000-8000-0000000000a4';
+const AGENT_B = '00000000-0000-7000-8000-0000000000b4';
+const ISSUER = 'https://auth.a.example.com';
+const HASH = 'ab'.repeat(32);
+
+describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
+  let db: TestDatabase;
+  let models: DirectoryModels;
+  let unitOfWork: MongoTransactionRunner;
+  let directory: MongoGlobalDirectory;
+  const tenants = new TenantContext();
+  const inA = <T>(work: () => Promise<T>): Promise<T> => tenants.run(TEST_TENANT_ID, work);
+  const inB = <T>(work: () => Promise<T>): Promise<T> => tenants.run(OTHER_TENANT_ID, work);
+  const product = (productId: string, issuer: string | null = null, active = true) => ({ productId, active, allowedOrigins: ['https://app.a.example.com'], issuer });
+  /** Runs `write` inside a unit of work that then rolls back. */
+  const rolledBack = (write: () => Promise<unknown>): Promise<Result<void, string>> =>
+    unitOfWork.run(async (): Promise<Result<void, string>> => {
+      await write();
+      return Err('rolled back');
+    });
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    models = directoryModelsOf(db.directory);
+    await Promise.all([models.products.init(), models.customerIssuers.init(), models.apiKeys.init(), models.agentIdentities.init()]);
+    unitOfWork = new MongoTransactionRunner(db.connection);
+    directory = new MongoGlobalDirectory(models, db.directory, tenants);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  beforeEach(async () => {
+    await Promise.all([models.products.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
+  });
+
+  it('lives in its own database of the same cluster, not in the database of the tenants\' data', () => {
+    expect(db.directory.name).toBe(`${db.dbName}_directory`);
+    expect(models.products.db.name).toBe(db.directory.name);
+  });
+
+  describe('products', () => {
+    it('answers the tenant a product belongs to once it is recorded, and none for an unknown product', async () => {
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A)))).toBe('RECORDED');
+      expect((await directory.tenantOfProduct(PRODUCT_A)).unwrap()).toBe(TEST_TENANT_ID);
+      expect((await directory.tenantOfProduct(PRODUCT_B)).isNone()).toBe(true);
+    });
+
+    it('records in the tenant of the work in progress, and refuses to record without one', async () => {
+      await inB(() => directory.recordProduct(product(PRODUCT_B)));
+      expect((await directory.tenantOfProduct(PRODUCT_B)).unwrap()).toBe(OTHER_TENANT_ID);
+      await expect(directory.recordProduct(product(PRODUCT_A))).rejects.toThrow(TenantContextError);
+    });
+
+    it('never moves a product of another tenant to this one', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A)));
+      await expect(inB(() => directory.recordProduct(product(PRODUCT_A)))).rejects.toThrow(TenantIsolationError);
+      expect((await directory.tenantOfProduct(PRODUCT_A)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+
+    it('keeps one customer issuer for one product in the whole installation (ADR-0030 §6)', async () => {
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)))).toBe('RECORDED');
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)))).toBe('RECORDED'); // the same product again: no conflict
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A2, ISSUER)))).toBe('ISSUER_TAKEN'); // another product of the same tenant
+      expect(await inB(() => directory.recordProduct(product(PRODUCT_B, ISSUER)))).toBe('ISSUER_TAKEN'); // a product of another tenant
+    });
+
+    it('frees the issuer a product stops using', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
+      await inA(() => directory.recordProduct(product(PRODUCT_A, 'https://other.a.example.com')));
+      expect(await inB(() => directory.recordProduct(product(PRODUCT_B, ISSUER)))).toBe('RECORDED');
+    });
+
+    it('writes nothing when the unit of work it joined rolls back', async () => {
+      await inA(() => rolledBack(() => directory.recordProduct(product(PRODUCT_A, ISSUER))));
+      expect((await directory.tenantOfProduct(PRODUCT_A)).isNone()).toBe(true);
+      expect(await models.customerIssuers.countDocuments()).toBe(0);
+    });
+  });
+
+  describe('API keys', () => {
+    it('answers the tenant of a key by the hash of its secret, joining the unit of work', async () => {
+      await inA(() => rolledBack(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH })));
+      expect((await directory.tenantOfApiKey(HASH)).isNone()).toBe(true);
+      await inA(() => unitOfWork.run(async () => (await directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }), Ok(undefined))));
+      expect((await directory.tenantOfApiKey(HASH)).unwrap()).toBe(TEST_TENANT_ID);
+      expect((await directory.tenantOfApiKey('cd'.repeat(32))).isNone()).toBe(true);
+    });
+
+    it('never hands a recorded hash to another tenant', async () => {
+      await inA(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }));
+      await expect(inB(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }))).rejects.toThrow(TenantIsolationError);
+    });
+  });
+
+  describe('agent identities (Q1: unique per tenant)', () => {
+    const identities = async (): Promise<unknown[]> =>
+      (await models.agentIdentities.find().sort({ _id: 1 }).lean()).map(({ provider, subject, tenantId, agentId }) => ({ provider, subject, tenantId: fromBinary(tenantId), agentId: fromBinary(agentId) }));
+
+    it('keeps one entry per (tenant, provider, subject): the same account may be an agent in two tenants', async () => {
+      await inA(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }] }));
+      await inB(() => directory.recordAgentIdentities({ agentId: AGENT_B, identities: [{ provider: 'google', subject: 's-1' }] }));
+      expect(await identities()).toHaveLength(2);
+    });
+
+    it('replaces the identities of an agent with the ones it holds now', async () => {
+      await inA(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }, { provider: 'bridge', subject: 'u-1' }] }));
+      await inA(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'bridge', subject: 'u-1' }] }));
+      expect(await identities()).toEqual([{ provider: 'bridge', subject: 'u-1', tenantId: TEST_TENANT_ID, agentId: AGENT_A }]);
+    });
+
+    it('writes nothing when the unit of work it joined rolls back', async () => {
+      await inA(() => rolledBack(() => directory.recordAgentIdentities({ agentId: AGENT_A, identities: [{ provider: 'google', subject: 's-1' }] })));
+      expect(await identities()).toEqual([]);
+    });
+  });
+
+  describe('tenants', () => {
+    it('knows a tenant once its document is in the directory database', async () => {
+      const collection = db.directory.collection('tenants');
+      await collection.deleteMany({});
+      expect(await directory.isTenant(TEST_TENANT_ID)).toBe(false);
+      await collection.insertOne({ _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } });
+      expect(await directory.isTenant(TEST_TENANT_ID)).toBe(true);
+      expect(await directory.isTenant(OTHER_TENANT_ID)).toBe(false);
+    });
+  });
+});

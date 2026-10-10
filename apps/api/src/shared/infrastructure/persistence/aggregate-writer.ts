@@ -111,6 +111,14 @@ export class AggregateWriter implements EventRecorder {
   }
 
   /**
+   * Runs `work` in ONE unit of work with the saves it makes (joining an enclosing one): for a repository that writes, besides its aggregate, the entry
+   * the global directory keeps of it (ADR-0030 §3), so neither exists without the other. An `Err` or a fault rolls both back.
+   */
+  atomically<T, E>(work: () => Promise<Result<T, E>>): Promise<Result<T, E>> {
+    return this.tx.run(work);
+  }
+
+  /**
    * `save` for an aggregate root: takes its events with `peekEvents` and acknowledges them only after the
    * OUTERMOST commit (`afterCommit`): inside a larger unit of work a later rollback must not lose them. On `Err`
    * or a thrown fault they stay recorded, so retrying the same instance loses nothing.

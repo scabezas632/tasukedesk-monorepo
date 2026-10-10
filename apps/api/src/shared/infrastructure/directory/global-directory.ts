@@ -1,0 +1,49 @@
+import type { Option } from '../../kernel/result.js';
+import type { TenantId } from '../../kernel/tenant-id.js';
+
+/** What the directory keeps of a product: its tenant (the context's), whether it takes customers, the widget's origins (ADR-0044) and its customer issuer. */
+export interface DirectoryProductEntry {
+  readonly productId: string;
+  readonly active: boolean;
+  readonly allowedOrigins: readonly string[];
+  /** `null`: the product configured no customer identity. */
+  readonly issuer: string | null;
+}
+
+/** `ISSUER_TAKEN`: another product, of any tenant, already holds the customer issuer (ADR-0030 §6). Nothing usable was written; the unit of work must roll back. */
+export type ProductRecording = 'RECORDED' | 'ISSUER_TAKEN';
+
+export interface DirectoryApiKeyEntry {
+  readonly apiKeyId: string;
+  /** SHA-256 hex of the secret: the directory never sees the key itself. */
+  readonly secretHash: string;
+}
+
+export interface DirectoryAgentIdentities {
+  readonly agentId: string;
+  /** Every identity the agent holds now: the directory keeps exactly these. */
+  readonly identities: ReadonlyArray<{ readonly provider: string; readonly subject: string }>;
+}
+
+/**
+ * The questions asked before any tenant is known (ADR-0030 §3): which tenant a key that arrived with a request belongs to. `None` for a key the
+ * directory does not know: the guards answer it with their usual generic failure, so no tenant can be told from another by asking.
+ */
+export interface TenantDirectoryReader {
+  tenantOfProduct(productId: string): Promise<Option<TenantId>>;
+  tenantOfApiKey(secretHash: string): Promise<Option<TenantId>>;
+  /** Is there a tenant with this id (an agent token names one)? */
+  isTenant(tenantId: TenantId): Promise<boolean>;
+}
+
+/**
+ * The writes of the directory, always in the tenant of the work in progress (the `TenantContext`: never an argument) and joining the unit of work of
+ * the aggregate they describe, so an entry exists exactly when its aggregate does. An entry of another tenant is never taken over: that throws.
+ */
+export interface DirectoryWriter {
+  recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording>;
+  recordApiKey(entry: DirectoryApiKeyEntry): Promise<void>;
+  recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<void>;
+}
+
+export interface GlobalDirectory extends TenantDirectoryReader, DirectoryWriter {}

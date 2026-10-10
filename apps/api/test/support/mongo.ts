@@ -8,7 +8,9 @@ export interface TestDatabase {
   readonly connection: Connection;
   readonly uri: string;
   readonly dbName: string;
-  /** Drops the database and closes the connection. */
+  /** The global directory of this test file (ADR-0030 §3): a database of its own on the same client, as the app opens it (`directoryDatabaseOf`). */
+  readonly directory: Connection;
+  /** Drops the database and the directory database, and closes the connection. */
   close(): Promise<void>;
 }
 
@@ -18,11 +20,14 @@ export async function openTestDatabase(): Promise<TestDatabase> {
   const uri = inject('mongoUri');
   const dbName = `t_${randomUUID().replaceAll('-', '')}`;
   const connection = await mongoose.createConnection(uri, { dbName }).asPromise();
+  const directory = connection.useDb(`${dbName}_directory`, { useCache: true });
   return {
     connection,
     uri,
     dbName,
+    directory,
     async close() {
+      await directory.dropDatabase();
       await connection.dropDatabase();
       await connection.close();
     },
