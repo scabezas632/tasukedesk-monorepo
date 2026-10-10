@@ -44,7 +44,7 @@ const SECRET_EXTERNAL = 'order-canary-17';
 
 const service = (productId = PRODUCT, scopes: readonly Scope[] = ['tickets:create'], apiKeyId = KEY): ActorRef => ({ type: 'SERVICE', tenantId: TEST_TENANT_ID, productId, apiKeyId, scopes });
 const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
-const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] };
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] };
 
 describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   let tickets: InMemoryTicketRepository;

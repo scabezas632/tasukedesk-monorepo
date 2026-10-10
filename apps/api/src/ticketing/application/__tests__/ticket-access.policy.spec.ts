@@ -44,11 +44,11 @@ const ticket = (override: Partial<TicketSnapshot> = {}): Ticket =>
     ...override,
   });
 
-const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin: options.platformAdmin ?? false,
+  tenantAdmin: options.tenantAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
@@ -59,7 +59,7 @@ const specialist = agent(GRACE, 'AGENT', [SPECIALISTS]);
 const supervisorOutside = agent(GRACE, 'SUPERVISOR', []);
 const supervisorInside = agent(GRACE, 'SUPERVISOR', [TEAM]);
 const adminOutside = agent(GRACE, 'PRODUCT_ADMIN', []);
-const platformAdmin = agent(GRACE, null, [], { platformAdmin: true });
+const tenantAdmin = agent(GRACE, null, [], { tenantAdmin: true });
 const agentOfAnotherProduct = agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT });
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] };
 const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' };
@@ -74,7 +74,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     ['a SUPERVISOR not in the owner team (they see every team of the product)', supervisorOutside, 'AGENT'],
     ['a SUPERVISOR in the owner team', supervisorInside, 'AGENT'],
     ['a PRODUCT_ADMIN not in the owner team', adminOutside, 'AGENT'],
-    ['a platform admin without a membership', platformAdmin, undefined],
+    ['a platform admin without a membership', tenantAdmin, undefined],
     ['an AGENT of another product (a role in A grants nothing in B), even in a team with the same id', agentOfAnotherProduct, undefined],
     ['the contact who opened it', contact(CONTACT), 'CONTACT'],
     ['another contact', contact(OTHER_CONTACT), undefined],
@@ -87,7 +87,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
 
   it('sees no ticket that has no product or no owner team yet (a ticket in triage: not built here), whoever asks', () => {
     const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-    for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, contact(CONTACT), platformAdmin]) expect(policy.viewerOf(actor, triage).isNone()).toBe(true);
+    for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, contact(CONTACT), tenantAdmin]) expect(policy.viewerOf(actor, triage).isNone()).toBe(true);
   });
 
   // ADR-0024, ADR-0025: the members of the OWNER team of the ticket with at least AGENT in the product. Seeing the ticket is not enough:
@@ -100,7 +100,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to rewrite', supervisorOutside, false],
       ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
       ['an AGENT of a specialist team', specialist, false],
-      ['a platform admin without a membership', platformAdmin, false],
+      ['a platform admin without a membership', tenantAdmin, false],
       ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
       ['the contact who opened the ticket: a help desk rewrite is internal', contact(CONTACT), false],
       ['a service', service, false],
@@ -111,7 +111,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
 
     it('is no for a ticket in triage, whoever asks', () => {
       const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canChangeSubject(actor, triage)).toBe(false);
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canChangeSubject(actor, triage)).toBe(false);
     });
   });
 
@@ -123,7 +123,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to set', supervisorOutside, false],
       ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
       ['an AGENT of a specialist team', specialist, false],
-      ['a platform admin without a membership', platformAdmin, false],
+      ['a platform admin without a membership', tenantAdmin, false],
       ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
       ['the contact who opened the ticket: how urgent it is for the help desk is internal', contact(CONTACT), false],
       ['a service', service, false],
@@ -134,7 +134,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
 
     it('is no for a ticket in triage, whoever asks', () => {
       const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canChangePriority(actor, triage)).toBe(false);
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canChangePriority(actor, triage)).toBe(false);
     });
   });
 
@@ -145,7 +145,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       ['a SUPERVISOR outside the owner team: they see the ticket, and it is not theirs to set', supervisorOutside, false],
       ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
       ['an AGENT of a specialist team', specialist, false],
-      ['a platform admin without a membership', platformAdmin, false],
+      ['a platform admin without a membership', tenantAdmin, false],
       ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
       ['the contact who opened the ticket: the topic is a classification of the help desk', contact(CONTACT), false],
       ['a service', service, false],
@@ -156,7 +156,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
 
     it('is no for a ticket in triage, whoever asks', () => {
       const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canChangeTopic(actor, triage)).toBe(false);
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canChangeTopic(actor, triage)).toBe(false);
     });
   });
 
@@ -169,7 +169,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       ['a PRODUCT_ADMIN outside the owner team', adminOutside, false],
       ['an AGENT of a specialist team', specialist, false],
       ['a member of the owner team without a role in the product: a team member always has one, and without it they see nothing', agent(ADA, null, [TEAM]), false],
-      ['a platform admin without a membership', platformAdmin, false],
+      ['a platform admin without a membership', tenantAdmin, false],
       ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
       ['the contact who opened the ticket', contact(CONTACT), false],
       ['a service', service, false],
@@ -180,7 +180,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
 
     it('is no for a ticket in triage, whoever asks: that branch belongs to the triage team, which is not built yet', () => {
       const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
-      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, platformAdmin]) expect(policy.canDiscard(actor, triage)).toBe(false);
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canDiscard(actor, triage)).toBe(false);
     });
   });
 
@@ -194,7 +194,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       ['a SUPERVISOR reassigns a ticket another agent has', supervisorInside, ADA, GRACE, true],
       ['a PRODUCT_ADMIN assigns another agent', adminOutside, null, ADA, true],
       ['an AGENT of a specialist team cannot even see the ticket', specialist, null, GRACE, false],
-      ['a platform admin without a membership', platformAdmin, null, ADA, false],
+      ['a platform admin without a membership', tenantAdmin, null, ADA, false],
       ['an AGENT of another product', agentOfAnotherProduct, null, GRACE, false],
       ['the contact who opened the ticket', contact(CONTACT), null, ADA, false],
       ['a service', service, null, ADA, false],

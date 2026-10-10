@@ -35,7 +35,7 @@ const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
 const noScope: TicketVisibilityScope = { supervisedProductIds: [], memberProductIds: [], teamIds: [] };
 /** What the actor of the tests may see: the real policy decides, so the contract tests the scope the app builds. */
 const policy = new TicketAccessPolicy();
-const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships, teamIds });
+const agent = (memberships: readonly ProductMembership[], teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships, teamIds });
 const role = (productId: string, r: ProductRole): ProductMembership => ({ productId, role: r });
 const scopeOf = (actor: ActorRef): TicketVisibilityScope => policy.listScopeOf(actor) ?? noScope;
 
@@ -132,7 +132,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
 
       it('shows nothing to a member of a team who has no role in its product, to a platform admin without a membership, and to a scope that is empty', async () => {
         expect(await sees(agent([], [TEAM_1]))).toEqual([]);
-        expect(await sees({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: true, memberships: [], teamIds: [] })).toEqual([]);
+        expect(await sees({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: true, memberships: [], teamIds: [] })).toEqual([]);
         expect(await world.reader.page({ scope: noScope, limit: 10 })).toEqual([]);
       });
 

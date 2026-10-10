@@ -31,11 +31,11 @@ const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const DAY = 86_400_000;
 const DISCARDED_AT = new Date('2026-06-01T12:00:00.000Z');
 
-const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin: options.platformAdmin ?? false,
+  tenantAdmin: options.tenantAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
@@ -170,7 +170,7 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
     it.each<[string, ActorRef]>([
       ['another contact', customer(JOHN)],
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
-      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('tells %s that the ticket does not exist', async (_, actor) => {

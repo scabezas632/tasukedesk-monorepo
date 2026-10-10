@@ -34,7 +34,7 @@ const agent = (agentId: string, role: ProductRole | null, teamIds: readonly stri
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin: false,
+  tenantAdmin: false,
   memberships: role === null ? [] : [{ productId: PRODUCT, role }],
   teamIds,
 });

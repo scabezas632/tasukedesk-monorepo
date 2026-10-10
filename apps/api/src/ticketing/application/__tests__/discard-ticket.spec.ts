@@ -30,11 +30,11 @@ const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const SECRET_EMAIL = 'jane.canary@acme.example.com';
 const SECRET_NAME = 'Jane Canary';
 
-const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin: options.platformAdmin ?? false,
+  tenantAdmin: options.tenantAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
@@ -141,7 +141,7 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
     it.each<[string, ActorRef]>([
       ['another contact', customer(JOHN)],
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
-      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create', 'tickets:read'] }],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],

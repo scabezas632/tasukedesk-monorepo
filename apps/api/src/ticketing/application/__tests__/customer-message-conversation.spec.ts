@@ -44,7 +44,7 @@ const ADA = '00000000-0000-7000-8000-0000000000e1';
 const SECRET_BODY = 'My card ends in 4242, call me on +56 9 8765 4321, jane@acme.example.com';
 
 const customer = (contactId = JANE): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId: PRODUCT, companyScope: false });
-const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
 
 /**
  * ADR-0035 §2 and §3: what a customer message does on a CLOSED ticket (a follow-up ticket, or the last of the chain of follow-ups) and on a DISCARDED one

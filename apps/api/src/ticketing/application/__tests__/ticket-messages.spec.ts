@@ -33,11 +33,11 @@ const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const SECRET_BODY = 'My card ends in 4242, call me on +56 9 8765 4321, jane@acme.example.com';
 
-const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin: options.platformAdmin ?? false,
+  tenantAdmin: options.tenantAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
@@ -249,7 +249,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       ['a service, even with tickets:read', service],
       ['the system', system],
       ['an agent of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
-      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an agent of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
     ])('tells %s that the ticket does not exist, so nobody learns which tickets there are', async (_, actor) => {
       expectErr(await addCustomerMessage.execute({ actor, ticketId, body: 'hola' }), TicketNotFoundError);
@@ -308,7 +308,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
 
     it.each([
       ['an AGENT of a specialist team: they work on escalations, not on the ticket', agent(GRACE, 'AGENT', [SPECIALISTS])],
-      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product, even in a team with the same id', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['a service', service],
       ['the system', system],

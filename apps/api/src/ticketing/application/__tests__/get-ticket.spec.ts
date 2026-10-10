@@ -35,11 +35,11 @@ const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const SECRET_EMAIL = 'jane.doe@acme.example.com';
 
-const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; platformAdmin?: boolean } = {}): ActorRef => ({
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
   tenantId: TEST_TENANT_ID,
   agentId,
-  platformAdmin: options.platformAdmin ?? false,
+  tenantAdmin: options.tenantAdmin ?? false,
   memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
   teamIds,
 });
@@ -227,7 +227,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       ['another contact', customer(JOHN)],
       ['the same contact in another product', customer(JANE, OTHER_PRODUCT)],
       ['an AGENT of a specialist team', agent(GRACE, 'AGENT', [SPECIALISTS])],
-      ['a platform admin without a membership', agent(GRACE, null, [], { platformAdmin: true })],
+      ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['a service, even with tickets:read', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],

@@ -139,7 +139,7 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
 
   // Golden rule 9: the policy is in the use case. The guard of the route lets in a customer only, and this is the second wall: nobody else has "my tickets".
   it.each<[string, ActorRef]>([
-    ['an agent', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', platformAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM] }],
+    ['an agent', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }], teamIds: [TEAM] }],
     ['a service, even with tickets:read', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:read'] }],
     ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
   ])('refuses %s: "my tickets" are a customer\'s, and nothing is read', async (_, actor) => {
