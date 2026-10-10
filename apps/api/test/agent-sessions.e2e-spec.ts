@@ -7,7 +7,7 @@ import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
-import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import type { AgentRepository } from '../src/identity/domain/agent.repository.js';
 import { AGENT_REPOSITORY } from '../src/identity/identity.tokens.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
@@ -285,7 +285,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     it('takes the roles of the moment: a role granted after the session opened is in the actor of the new access token', async () => {
       const first = await opened();
       expect((await whoAmI(first.accessToken).expect(200)).body).toMatchObject({ platformAdmin: false });
-      expectOk(await testApp.get(SetPlatformAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
+      expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
       const next = await refreshed(first.refreshToken);
       expect((await whoAmI(next.accessToken).expect(200)).body).toMatchObject({ agentId, platformAdmin: true });
     });

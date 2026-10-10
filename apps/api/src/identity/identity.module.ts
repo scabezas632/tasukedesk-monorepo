@@ -46,7 +46,7 @@ import type { AgentTokenIssuer, ExternalTokenVerifier } from './application/port
 import type { TeamMembershipReader } from './application/ports/team-membership.reader.js';
 import { RegisterAgent } from './application/register-agent.js';
 import { RevokeProductRole } from './application/revoke-product-role.js';
-import { SetPlatformAdmin } from './application/set-platform-admin.js';
+import { SetTenantAdmin } from './application/set-tenant-admin.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { SessionTokens } from './application/ports/session-tokens.js';
@@ -101,8 +101,8 @@ class IdentityEventRegistration implements OnModuleInit {
 }
 
 /** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof SetPlatformAdmin;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, SetPlatformAdmin];
+type AgentOnlyUseCase = typeof RegisterAgent | typeof LinkAgentIdentity | typeof RevokeProductRole | typeof SetTenantAdmin;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAgentIdentity, RevokeProductRole, SetTenantAdmin];
 const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, DeactivateAgent] as const;
 
 /**

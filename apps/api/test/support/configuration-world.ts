@@ -2,7 +2,7 @@ import { beforeEach } from 'vitest';
 import { GrantProductRole } from '../../src/identity/application/grant-product-role.js';
 import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../../src/identity/application/register-agent.js';
-import { SetPlatformAdmin } from '../../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
 import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import { expectOk } from './result.js';
@@ -20,7 +20,7 @@ export function configurationWorld(options: Pick<TestAppOptions, 'tenancy'> = {}
   let owner: Headers;
 
   beforeEach(async () => {
-    expectOk(await w.app.get(SetPlatformAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
     owner = w.agent(w.root);
     await w.dispatcher.drain();
   });

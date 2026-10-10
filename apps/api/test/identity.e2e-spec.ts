@@ -11,8 +11,8 @@ import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentByIdentityQuery } from '../src/identity/application/ports/agent-by-identity.query.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
-import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
-import { LastPlatformAdminError } from '../src/identity/domain/identity.errors.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
+import { LastTenantAdminError } from '../src/identity/domain/identity.errors.js';
 import { AGENT_BY_IDENTITY_QUERY } from '../src/identity/identity.tokens.js';
 import { BootstrapAdminSeeder } from '../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
@@ -78,9 +78,9 @@ describe('identity through the app', () => {
 
   it('protects the last active platform admin inside the real transaction', async () => {
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Root' }));
-    expectOk(await testApp.get(SetPlatformAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
-    expectErr(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }), LastPlatformAdminError);
-    expectErr(await testApp.get(SetPlatformAdmin).execute({ actor: admin, agentId, platformAdmin: false }), LastPlatformAdminError);
+    expectOk(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, platformAdmin: true }));
+    expectErr(await testApp.get(DeactivateAgent).execute({ actor: admin, agentId }), LastTenantAdminError);
+    expectErr(await testApp.get(SetTenantAdmin).execute({ actor: admin, agentId, platformAdmin: false }), LastTenantAdminError);
     expect(await connection.collection('agents').countDocuments({ active: true, platformAdmin: true })).toBe(1);
   });
 

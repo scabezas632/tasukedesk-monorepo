@@ -4,7 +4,7 @@ import { GrantProductRole } from '../src/identity/application/grant-product-role
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
-import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { LETTERED_ADMIN, LETTERED_AGENT, LETTERED_PRODUCT, storeAgent, storeProduct } from './support/lettered-ids.js';
@@ -28,7 +28,7 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
   const logs = captureLogs();
 
   beforeEach(async () => {
-    expectOk(await w.app.get(SetPlatformAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
     owner = w.agent(w.root);
     await w.dispatcher.drain();
     logs.start();

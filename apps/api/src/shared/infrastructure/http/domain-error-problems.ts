@@ -13,7 +13,7 @@ import {
   InvalidAgentDataError,
   InvalidAgentSessionDataError,
   InvalidListQueryError,
-  LastPlatformAdminError,
+  LastTenantAdminError,
   MembershipAlreadyExistsError,
   MembershipNotFoundError,
   RateLimitedError,
@@ -121,7 +121,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MembershipNotFoundError, 404, 'Membership not found'],
   [InsufficientRoleError, 403, 'Insufficient role'],
   [SelfAdministrationNotAllowedError, 403, 'Self administration not allowed'],
-  [LastPlatformAdminError, 409, 'Last platform admin'],
+  [LastTenantAdminError, 409, 'Last platform admin'],
   [AuthenticationFailedError, 401, 'Authentication failed'],
   [TokenExchangeDisabledError, 404, 'Token exchange disabled'],
   // The session refresh (ADR-0040) answers `AuthenticationFailedError` for every refusal; these two are the aggregate's own and never reach a caller: a fault, and a 401.

@@ -10,7 +10,7 @@ export const ADMINISTRATION_ACTIONS = [
   'LINK_IDENTITY',
   'GRANT_PRODUCT_ROLE',
   'REVOKE_PRODUCT_ROLE',
-  'SET_PLATFORM_ADMIN',
+  'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
 ] as const;
 export type AdministrationAction = (typeof ADMINISTRATION_ACTIONS)[number];
@@ -22,7 +22,7 @@ type TargetlessAction = 'REGISTER_AGENT';
 const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
   'GRANT_PRODUCT_ROLE',
   'REVOKE_PRODUCT_ROLE',
-  'SET_PLATFORM_ADMIN',
+  'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
 ]);
 
@@ -43,7 +43,7 @@ export class AgentAdministrationPolicy {
   check(actor: ActorRef, action: TargetlessAction): Check;
   check(actor: ActorRef, action: Exclude<AdministrationAction, TargetlessAction>, targetAgentId: string): Check;
   check(actor: ActorRef, action: AdministrationAction, targetAgentId?: string): Check {
-    if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('PLATFORM_ADMIN'));
+    if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     if (NO_SELF_ACTIONS.has(action) && (targetAgentId === undefined || targetAgentId.trim() === '' || sameAgent(targetAgentId, actor.agentId))) {
       return Err(new SelfAdministrationNotAllowedError());
     }

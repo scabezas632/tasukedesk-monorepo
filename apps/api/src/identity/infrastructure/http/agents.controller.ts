@@ -15,7 +15,7 @@ import { ListAgents } from '../../application/list-agents.js';
 import type { AgentRow } from '../../application/ports/agent.reader.js';
 import { RegisterAgent } from '../../application/register-agent.js';
 import { RevokeProductRole } from '../../application/revoke-product-role.js';
-import { SetPlatformAdmin } from '../../application/set-platform-admin.js';
+import { SetTenantAdmin } from '../../application/set-tenant-admin.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 
 /** The id of an agent in a path. Any text up to a bound: what is not an agent's id is "not found" (404), the same as an id that does not exist. */
@@ -46,7 +46,7 @@ export class AgentsController {
     private readonly linkAgentIdentity: LinkAgentIdentity,
     private readonly grantProductRole: GrantProductRole,
     private readonly revokeProductRole: RevokeProductRole,
-    private readonly setPlatformAdmin: SetPlatformAdmin,
+    private readonly setPlatformAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
   ) {}
 

@@ -49,7 +49,7 @@ describe('ListApiKeys (ADR-0017: PLATFORM_ADMIN only; golden rule 10: no secret,
   ])('refuses %s, before the store is asked', async (_, actor) => {
     await seed();
     const asked = vi.spyOn(reader, 'page');
-    expect(expectErr(await list.execute({ actor, productId: PRODUCT }), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
+    expect(expectErr(await list.execute({ actor, productId: PRODUCT }), InsufficientRoleError).required).toBe('TENANT_ADMIN');
     expect(asked).not.toHaveBeenCalled();
   });
 

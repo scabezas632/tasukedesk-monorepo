@@ -10,6 +10,6 @@ import { InsufficientRoleError } from '../domain/identity.errors.js';
  */
 export class ApiKeyAdministrationPolicy {
   check(actor: ActorRef): Result<void, InsufficientRoleError> {
-    return isTenantAdmin(actor) ? Ok(undefined) : Err(new InsufficientRoleError('PLATFORM_ADMIN'));
+    return isTenantAdmin(actor) ? Ok(undefined) : Err(new InsufficientRoleError('TENANT_ADMIN'));
   }
 }

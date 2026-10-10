@@ -16,7 +16,7 @@ import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
-import { LastPlatformAdminError } from '../../../domain/identity.errors.js';
+import { LastTenantAdminError } from '../../../domain/identity.errors.js';
 import { AgentSchema, platformAdminGuardModel } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
@@ -112,7 +112,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
         deactivate.execute({ actor: admin('00000000-0000-7000-8000-0000000000c2'), agentId: b }),
       ]);
       expect(results.filter((r) => r.isOk())).toHaveLength(1);
-      expect(results.find((r) => r.isErr())?.unwrapErr()).toBeInstanceOf(LastPlatformAdminError);
+      expect(results.find((r) => r.isErr())?.unwrapErr()).toBeInstanceOf(LastTenantAdminError);
       expect(await activeAdmins()).toBe(1);
     }
   });
@@ -136,7 +136,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
     await inTenant(OTHER_TENANT_ID, () => seedAdmin('Theirs'));
     const deactivate = new DeactivateAgent(repository, new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository());
     const refused = await deactivate.execute({ actor: admin('00000000-0000-7000-8000-0000000000c1'), agentId: mine });
-    expect(refused.isErr() && refused.unwrapErr()).toBeInstanceOf(LastPlatformAdminError);
+    expect(refused.isErr() && refused.unwrapErr()).toBeInstanceOf(LastTenantAdminError);
     expect(await activeAdmins()).toBe(2);
 
     await repository.lockPlatformAdminSet();

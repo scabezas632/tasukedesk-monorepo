@@ -6,7 +6,7 @@ import { GrantProductRole } from '../src/identity/application/grant-product-role
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
-import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { AddTeamMember } from '../src/products/application/add-team-member.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -51,7 +51,7 @@ describe('who is calling through the app: GET /v1/me', () => {
     it('says a supervisor in no team, an agent of another product and a platform admin without a membership as what they are', async () => {
       expect((await me(w.agent(w.sam)).expect(200)).body).toMatchObject({ kind: 'AGENT', id: w.sam, memberships: [{ productId: w.productA, role: 'SUPERVISOR' }], teamIds: [] });
       expect((await me(w.agent(w.bob)).expect(200)).body).toMatchObject({ kind: 'AGENT', id: w.bob, memberships: [{ productId: w.productB, role: 'AGENT' }] });
-      expectOk(await w.app.get(SetPlatformAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
       expect((await me(w.agent(w.root)).expect(200)).body).toMatchObject({ kind: 'AGENT', id: w.root, platformAdmin: true, memberships: [], teamIds: [] });
     });
 

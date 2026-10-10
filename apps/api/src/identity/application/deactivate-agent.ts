@@ -7,10 +7,10 @@ import type { Result } from '../../shared/kernel/result.js';
 import { SessionRevocationReason } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
-import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError, LastPlatformAdminError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
+import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError, LastTenantAdminError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
 import { loadAgent } from './load-agent.js';
-import { ensureNotLastPlatformAdmin } from './protect-last-platform-admin.js';
+import { ensureNotLastTenantAdmin } from './protect-last-tenant-admin.js';
 
 export interface DeactivateAgentCommand {
   readonly actor: ActorRef;
@@ -19,7 +19,7 @@ export interface DeactivateAgentCommand {
 }
 
 export type DeactivateAgentError =
-  | InsufficientRoleError | SelfAdministrationNotAllowedError | AgentNotFoundError | LastPlatformAdminError | IdentityAlreadyLinkedError | ConcurrencyError;
+  | InsufficientRoleError | SelfAdministrationNotAllowedError | AgentNotFoundError | LastTenantAdminError | IdentityAlreadyLinkedError | ConcurrencyError;
 
 /**
  * Offboarding (ADR-0017): cuts Slack and token access at once. It also revokes every open panel session of the agent in the same unit of work, each with its own event
@@ -42,7 +42,7 @@ export class DeactivateAgent {
       const loaded = await loadAgent(this.agents, command.agentId);
       if (loaded.isErr()) return loaded;
       const agent = loaded.unwrap();
-      const protectedAdmin = await ensureNotLastPlatformAdmin(this.agents, agent);
+      const protectedAdmin = await ensureNotLastTenantAdmin(this.agents, agent);
       if (protectedAdmin.isErr()) return protectedAdmin;
       const done = agent.deactivate(ctx);
       if (done.isErr()) return done;

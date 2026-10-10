@@ -27,6 +27,6 @@ describe('ApiKeyAdministrationPolicy (ADR-0017: only PLATFORM_ADMIN manages API 
     ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
   ] satisfies ReadonlyArray<readonly [string, ActorRef]>)('denies %s with INSUFFICIENT_ROLE naming PLATFORM_ADMIN', (_, actor) => {
     const error = expectErr(policy.check(actor), InsufficientRoleError);
-    expect(error.required).toBe('PLATFORM_ADMIN');
+    expect(error.required).toBe('TENANT_ADMIN');
   });
 });

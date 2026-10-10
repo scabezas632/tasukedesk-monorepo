@@ -4,7 +4,7 @@ import { GrantProductRole } from '../src/identity/application/grant-product-role
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
-import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { LETTERED_AGENT, storeAgent } from './support/lettered-ids.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
@@ -23,7 +23,7 @@ describe('agents through the app: GET /v1/agents and GET /v1/agents/:id', () => 
   let owner: Headers; // a platform admin without a membership anywhere: the world's `root`, marked
 
   beforeEach(async () => {
-    expectOk(await w.app.get(SetPlatformAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, platformAdmin: true }));
     owner = w.agent(w.root);
   });
 

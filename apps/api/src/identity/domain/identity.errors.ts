@@ -51,7 +51,7 @@ export { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 
 export class InsufficientRoleError extends DomainError {
   readonly code = 'INSUFFICIENT_ROLE';
-  constructor(readonly required: ProductRole | 'PLATFORM_ADMIN') {
+  constructor(readonly required: ProductRole | 'TENANT_ADMIN') {
     super(`This action requires ${required}`);
   }
 }
@@ -65,8 +65,8 @@ export class SelfAdministrationNotAllowedError extends DomainError {
 }
 
 /** ADR-0026: the installation keeps at least one active PLATFORM_ADMIN, or nobody could administer agents again. */
-export class LastPlatformAdminError extends DomainError {
-  readonly code = 'LAST_PLATFORM_ADMIN';
+export class LastTenantAdminError extends DomainError {
+  readonly code = 'LAST_PLATFORM_ADMIN'; // published before ADR-0030 renamed the role: a code never changes
   constructor() {
     super('The last active platform admin cannot lose the mark or be deactivated');
   }

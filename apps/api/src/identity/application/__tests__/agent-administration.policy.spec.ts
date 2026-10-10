@@ -15,7 +15,7 @@ const agent = (agentId: string, platformAdmin: boolean, role?: 'AGENT' | 'SUPERV
   teamIds: [],
 });
 const OTHER = 'target-agent';
-const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'SET_PLATFORM_ADMIN', 'DEACTIVATE_AGENT'];
+const SELF_ACTIONS: readonly AdministrationAction[] = ['GRANT_PRODUCT_ROLE', 'REVOKE_PRODUCT_ROLE', 'SET_TENANT_ADMIN', 'DEACTIVATE_AGENT'];
 
 describe('AgentAdministrationPolicy (role x action)', () => {
   const policy = new AgentAdministrationPolicy();
@@ -36,7 +36,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
       ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'k', scopes: ['tickets:create'] }],
       ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
     ])('is denied for %s', (_, actor) => {
-      expect(expectErr(check(actor, action, OTHER), InsufficientRoleError).required).toBe('PLATFORM_ADMIN');
+      expect(expectErr(check(actor, action, OTHER), InsufficientRoleError).required).toBe('TENANT_ADMIN');
     });
   });
 
@@ -60,7 +60,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
   });
 
   it('reports a missing platform admin mark before the self check, so a non-admin learns nothing about targets', () => {
-    expectErr(check(agent('a', false), 'SET_PLATFORM_ADMIN', 'a'), InsufficientRoleError);
+    expectErr(check(agent('a', false), 'SET_TENANT_ADMIN', 'a'), InsufficientRoleError);
   });
 
   it('registering has no target agent yet', () => {
