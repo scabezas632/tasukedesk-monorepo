@@ -71,6 +71,29 @@ describe('TenantScopedCollection', () => {
     expect(ids(await inA(() => things.driver.find({}, { sort: { _id: -1 }, limit: 10 })))).toEqual([A1, A2]);
     expect(await inB(() => things.driver.findOne({ _id: toBinary(A2) }))).toBeNull();
     expect(ids(await inB(() => things.driver.find({ count: { $gte: 0 } })))).toEqual([B1]);
+    expect(await inA(() => things.driver.countDocuments({ _id: { $ne: toBinary(A1) } }))).toBe(1);
+    expect(await inB(() => things.driver.countDocuments({}))).toBe(1);
+  });
+
+  it('increments atomically within the tenant only, and an upsert lands in the tenant of the context', async () => {
+    expect(await inB(() => things.findOneAndUpdate({ _id: toBinary(A1) }, { $inc: { count: 1 } }))).toBeNull();
+    expect((await model.findById(toBinary(A1)).lean<ThingDoc>())?.count).toBe(1);
+    expect(await inA(() => things.findOneAndUpdate({ _id: toBinary(A1) }, { $inc: { count: 1 } }))).toMatchObject({ name: 'one', count: 2 });
+    const upserted = '00000000-0000-7000-8000-0000000000b8';
+    expect(await inB(() => things.findOneAndUpdate({ _id: toBinary(upserted) }, { $inc: { count: 1 }, $setOnInsert: { name: 'new' } }, { upsert: true }))).toMatchObject({ name: 'new', count: 1 });
+    expect(fromBinary((await model.findById(toBinary(upserted)).lean<ThingDoc>())?.tenantId as Binary)).toBe(OTHER_TENANT_ID);
+  });
+
+  it('can increment outside the transaction of the unit of work it is called in: a rollback keeps the increment', async () => {
+    await expect(
+      db.connection.transaction(() =>
+        inA(async () => {
+          await things.findOneAndUpdate({ _id: toBinary(A1) }, { $inc: { count: 1 } }, { outsideTransaction: true });
+          throw new Error('rolled back');
+        }),
+      ),
+    ).rejects.toThrow('rolled back');
+    expect((await model.findById(toBinary(A1)).lean<ThingDoc>())?.count).toBe(2);
   });
 
   it('keeps proving the owner of a document read with a projection', async () => {
@@ -110,6 +133,8 @@ describe('TenantScopedCollection', () => {
       () => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000c1'), name: 'x', count: 0 }]),
       () => things.driver.find({}),
       () => things.driver.findOne({}),
+      () => things.driver.countDocuments({}),
+      () => things.findOneAndUpdate({ _id: toBinary(A1) }, { $inc: { count: 1 } }, { upsert: true }),
     ];
     for (const attempt of attempts) await expect(attempt()).rejects.toThrow(TenantContextError);
     expect(await model.countDocuments()).toBe(3);
@@ -121,6 +146,8 @@ describe('TenantScopedCollection', () => {
     await expect(inA(() => things.find({ tenantId: tenant }))).rejects.toThrow(TenantIsolationError);
     await expect(inA(() => things.driver.find({ $or: [{ tenantId: tenant }] }))).rejects.toThrow(TenantIsolationError);
     await expect(inA(() => things.updateOne({ _id: toBinary(A1) }, { $set: { tenantId: tenant } }))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.findOneAndUpdate({ _id: toBinary(A1) }, { $setOnInsert: { tenantId: tenant } }, { upsert: true }))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.driver.countDocuments({ tenantId: tenant }))).rejects.toThrow(TenantIsolationError);
     await expect(inA(() => things.findOne({}, { projection: { tenantId: 0 } }))).rejects.toThrow(TenantIsolationError);
     await expect(inA(() => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000c2'), name: 'x', count: 0, tenantId: tenant } as never]))).rejects.toThrow(TenantIsolationError);
     expect(await model.countDocuments({ tenantId: tenant })).toBe(1);

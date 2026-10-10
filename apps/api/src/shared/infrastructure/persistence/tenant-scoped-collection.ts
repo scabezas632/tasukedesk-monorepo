@@ -30,6 +30,12 @@ export interface ScopedUpdateResult {
   readonly matchedCount: number;
 }
 
+export interface ScopedFindOneAndUpdateOptions {
+  readonly upsert?: boolean;
+  /** Opts out of the transaction the connection hands to every operation of a unit of work: the change stays even when that work rolls back. */
+  readonly outsideTransaction?: boolean;
+}
+
 /** A document as its repository writes it: everything but the tenant, which the collection stamps. */
 export type UnscopedDoc<TDoc> = Omit<TDoc, typeof TENANT_FIELD>;
 
@@ -70,10 +76,11 @@ function withTenant(projection: Clause | undefined): Clause | undefined {
  * Use-case and port signatures do not change: the tenant is the context's, never an argument.
  */
 export class TenantScopedCollection<TDoc extends object> {
-  /** The driver collection with the same scoping: `find` and `findOne` only. */
+  /** The driver collection with the same scoping: `find`, `findOne` and `countDocuments` only. */
   readonly driver: {
     find(filter: Clause, options?: ScopedFindOptions): Promise<TDoc[]>;
     findOne(filter: Clause, options?: Pick<ScopedFindOptions, 'projection'>): Promise<TDoc | null>;
+    countDocuments(filter: Clause): Promise<number>;
   };
 
   constructor(
@@ -94,6 +101,10 @@ export class TenantScopedCollection<TDoc extends object> {
         const projection = withTenant(options.projection);
         const doc = await this.model.collection.findOne(this.scoped(filter, tenantId) as never, projection === undefined ? {} : { projection });
         return doc === null ? null : (this.owned([doc as unknown as TDoc], tenantId)[0] ?? null);
+      },
+      countDocuments: async (filter) => {
+        const tenantId = this.tenantId();
+        return this.model.collection.countDocuments(this.scoped(filter, tenantId));
       },
     };
   }
@@ -130,6 +141,20 @@ export class TenantScopedCollection<TDoc extends object> {
     refuseTenant('update', update);
     const result = await this.model.updateOne(this.scoped(filter, tenantId) as never, update, options.upsert === true ? { upsert: true } : {}).exec();
     return { matchedCount: result.matchedCount };
+  }
+
+  /**
+   * An atomic update that answers the document as it is after it (`$inc` on a counter), or null when nothing matched and nothing was upserted. The tenant is part of
+   * the filter, so an upsert inserts it too and never matches another tenant's document.
+   */
+  async findOneAndUpdate(filter: Clause, update: Clause, options: ScopedFindOneAndUpdateOptions = {}): Promise<TDoc | null> {
+    const tenantId = this.tenantId();
+    refuseTenant('update', update);
+    const doc = await this.model
+      .findOneAndUpdate(this.scoped(filter, tenantId) as never, update, { upsert: options.upsert === true, returnDocument: 'after', ...(options.outsideTransaction === true ? { session: null } : {}) })
+      .lean<TDoc>()
+      .exec();
+    return doc === null ? null : (this.owned([doc], tenantId)[0] ?? null);
   }
 
   /** Inserts documents of the tenant of the context, joining the ambient transaction. */
