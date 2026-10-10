@@ -5,9 +5,6 @@ import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binar
 import { configurationWorld } from './support/configuration-world.js';
 import { RESERVED_TENANT_SLUGS } from '../src/tenancy/tenancy.tokens.js';
 import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
-
-// The installation's own reserved subdomains, read from the environment when the app is created (this file runs in its own worker).
-process.env['TENANT_RESERVED_SLUGS'] = 'acme-reserved, globex-reserved';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
 
 /**
@@ -15,7 +12,8 @@ import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME } from './support/ticketing-worl
  * outbox row and audit entry the request causes. The middleware opens the context, the guard stamps it, the dispatcher runs the audit projection inside it.
  */
 describe('the default tenant through the app (single mode)', () => {
-  const world = configurationWorld(); // its `root` is a platform admin
+  // The installation's own reserved subdomains (`TENANT_RESERVED_SLUGS`), through the typed configuration: the process environment is never touched.
+  const world = configurationWorld({ tenancy: { reservedSlugs: ['acme-reserved', 'globex-reserved'] } }); // its `root` is a platform admin
   const { w } = world;
 
   /** The tenants of the outbox rows of one type and aggregate, and of their audit entries once delivered. */

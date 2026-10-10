@@ -26,7 +26,7 @@ import type { ActorRef, ProductRole } from '../../src/shared/kernel/actor-ref.js
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { createTestApp } from './app.js';
-import type { TestApp } from './app.js';
+import type { TestApp, TestAppOptions } from './app.js';
 import { expectOk } from './result.js';
 import { TEST_TENANT_ID } from './tenant.js';
 
@@ -64,7 +64,7 @@ async function makeKey(kid: string): Promise<TestKey> {
  * help desk), the help desk and a specialist team of A, five agents (a member of the help desk, a specialist, a supervisor in no team,
  * a platform admin without a membership, an agent of B) and API keys. Call it inside a `describe`: it registers the hooks.
  */
-export function ticketingWorld() {
+export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy'> = {}) {
   let testApp: TestApp;
   let clock: FakeClock;
   let http: ReturnType<typeof request>;
@@ -101,6 +101,7 @@ export function ticketingWorld() {
     [keyA, keyB] = await Promise.all([makeKey('a1'), makeKey('b1')]);
     const keySets: Record<string, JWTVerifyGetKey> = { [JWKS_A]: createLocalJWKSet({ keys: [keyA.jwk] }), [JWKS_B]: createLocalJWKSet({ keys: [keyB.jwk] }) };
     testApp = await createTestApp({
+      ...options,
       clock,
       ids: new FakeIdGenerator(),
       agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },

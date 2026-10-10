@@ -28,6 +28,11 @@ import { CLOCK, ID_GENERATOR } from '../../src/shared/shared.tokens.js';
 import type { RateLimiter } from '../../src/shared/application/rate-limiter.js';
 import type { Clock } from '../../src/shared/kernel/clock.js';
 import type { IdGenerator } from '../../src/shared/kernel/id-generator.js';
+import type { RequestTenant } from '../../src/shared/infrastructure/tenancy/request-tenant.js';
+import { tenancyConfig, TenancyMode } from '../../src/shared/infrastructure/tenancy/tenancy.config.js';
+import type { TenancyConfig } from '../../src/shared/infrastructure/tenancy/tenancy.config.js';
+import { REQUEST_TENANT, TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
@@ -77,6 +82,10 @@ export interface TestAppOptions {
    * idle poll down (`idleMs`) instead of racing it with a timeout that a loaded machine can exceed.
    */
   readonly dispatcher?: Partial<DispatcherConfig>;
+  /** The tenancy configuration (`TENANCY_MODE`, `TENANT_RESERVED_SLUGS`). Left out: single mode with no extra reserved subdomains, whatever the process environment holds. */
+  readonly tenancy?: Partial<TenancyConfig>;
+  /** Replaces the `RequestTenant` of the configured mode (ADR-0030), built over the app's own `TenantContext`: a test proves WHICH tenant a route stamps, or what a failed stamp answers. */
+  readonly requestTenant?: (tenants: TenantContext) => RequestTenant;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -101,6 +110,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], ...options.tenancy } satisfies TenancyConfig);
+  if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);

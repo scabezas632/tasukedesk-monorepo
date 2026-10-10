@@ -8,14 +8,15 @@ import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import { expectOk } from './result.js';
 import { admin, ticketingWorld } from './ticketing-world.js';
 import type { Headers } from './ticketing-world.js';
+import type { TestAppOptions } from './app.js';
 
 /**
  * The world of the e2e tests of the configuration API (products, teams, statuses, workflows, topics, companies): the ticketing world, with a platform admin that holds no
  * membership anywhere (`owner`, the world's `root`, marked) and the real agents each rule needs: a PRODUCT_ADMIN of a product, and everybody who is NOT one. Call it inside
  * a `describe`: it registers the hooks.
  */
-export function configurationWorld() {
-  const w = ticketingWorld();
+export function configurationWorld(options: Pick<TestAppOptions, 'tenancy'> = {}) {
+  const w = ticketingWorld(options);
   let owner: Headers;
 
   beforeEach(async () => {
