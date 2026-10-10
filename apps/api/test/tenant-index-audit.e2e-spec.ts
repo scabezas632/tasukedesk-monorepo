@@ -35,7 +35,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
   { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its admin set; its string _id embeds the tenant (lockTenantAdminSet).' },
   // Not tenant-scoped by design: what one process runs for the whole installation. What the guards ask before any tenant is known (the tenants, the

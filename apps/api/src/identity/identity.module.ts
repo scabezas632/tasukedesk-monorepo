@@ -58,6 +58,7 @@ import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.g
 import { AgentStoreModule } from './agent-store.module.js';
 import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
+import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
@@ -286,6 +287,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     ExchangeAddressBrake,
     ExchangeAddressGuard,
     ...API_KEY_PROVIDERS,
+    ...IDENTITY_PROVIDER_PROVIDERS,
     IdentityEventRegistration,
   ],
   exports: [

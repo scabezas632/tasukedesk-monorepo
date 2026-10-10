@@ -92,9 +92,9 @@ const AgentIdentitySchema = new Schema<AgentIdentityDoc>(
   },
   { collection: DIRECTORY_COLLECTIONS.agentIdentities, versionKey: false, timestamps: false },
 );
-// The identities of an agent are replaced by agent; which tenants know an account (provider, subject) is the question of the per-tenant sign-in (S8).
+// The identities of an agent are replaced by agent. No index by account (provider, subject): the tenant of a sign-in is never inferred from the provider (Q1,
+// ADR-0046 §7), so nothing asks which tenants know an account.
 AgentIdentitySchema.index({ agentId: 1 });
-AgentIdentitySchema.index({ provider: 1, subject: 1 });
 
 export interface DirectoryModels {
   readonly products: Model<DirectoryProductDoc>;

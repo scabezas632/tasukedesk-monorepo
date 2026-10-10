@@ -26,3 +26,7 @@ export const SESSION_REFRESH_RATE_LIMITER = Symbol('SessionRefreshRateLimiter');
 export const USED_TOKEN_MODEL = Symbol('UsedTokenModel');
 /** `MongoUsedTokenStore`: single use of the tokens of the agent identity providers (A8). */
 export const USED_TOKEN_STORE = Symbol('UsedTokenStore');
+/** The model of the agent identity providers of the organizations (ADR-0046), through `TenantModels`. */
+export const AGENT_IDENTITY_PROVIDER_MODEL = Symbol('AgentIdentityProviderModel');
+/** `MongoAgentIdentityProviderRepository`: the providers of the organization of the work in progress. */
+export const AGENT_IDENTITY_PROVIDER_REPOSITORY = Symbol('AgentIdentityProviderRepository');

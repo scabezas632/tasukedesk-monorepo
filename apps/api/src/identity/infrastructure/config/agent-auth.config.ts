@@ -1,37 +1,33 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
 import { ed25519PrivateKeyOf } from '../jose-shared.js';
 
 /** The staff-only audience of external agent tokens (ADR-0016, golden rule 10). */
-export const AGENT_AUDIENCE = 'tasuke-agent';
+export const AGENT_AUDIENCE = BRIDGE_AUDIENCE;
 
 /** Named in errors and logs (never its value). */
 export const AGENT_TOKEN_SIGNING_KEY_VARIABLE = 'AGENT_TOKEN_SIGNING_KEY';
 
+/** Named in errors and logs (never its value: it holds the providers' URLs). */
+export const AGENT_IDENTITY_PROVIDERS_VARIABLE = 'AGENT_IDENTITY_PROVIDERS';
+
 const VARIABLE = {
-  providers: 'AGENT_IDENTITY_PROVIDERS',
+  providers: AGENT_IDENTITY_PROVIDERS_VARIABLE,
   signingKey: AGENT_TOKEN_SIGNING_KEY_VARIABLE,
   keyId: 'AGENT_TOKEN_KEY_ID',
 } as const;
 
-/** HTTPS, or plain http for a provider running on this machine (local development). */
-const isSecureOrLocalUrl = (value: string): boolean => {
-  try {
-    const { protocol, hostname } = new URL(value);
-    return protocol === 'https:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'));
-  } catch {
-    return false;
-  }
-};
-const secureUrl = z.string().max(2048).refine(isSecureOrLocalUrl);
+/** HTTPS, or plain http for a provider running on this machine (local development): the URL rule of the installation's own providers (ADR-0046 §9). */
+const secureUrl = z.string().max(2048).refine(isSecureOrLoopbackUrl);
 
 /** What a bridge token must be unless the provider says otherwise (A8): single use (it carries a `jti`, which the API remembers) and issued for at most a minute. */
-export const DEFAULT_MAX_TOKEN_AGE_SECONDS = 60;
-const MAX_CONFIGURABLE_TOKEN_AGE_SECONDS = 86_400;
+export const DEFAULT_MAX_TOKEN_AGE_SECONDS = BRIDGE_MAX_TOKEN_AGE_SECONDS;
+const MAX_CONFIGURABLE_TOKEN_AGE_SECONDS = MAX_ENVIRONMENT_TOKEN_AGE_SECONDS;
 
 const providerSchema = z.strictObject({
-  name: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
+  name: z.string().regex(PROVIDER_SLUG),
   issuer: secureUrl,
   jwksUri: secureUrl,
   audience: z.literal(AGENT_AUDIENCE),
