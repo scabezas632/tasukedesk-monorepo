@@ -30,6 +30,7 @@ import type {
   ConfigureCustomerIdentityRequest,
   CreateApiKeyRequest,
   CreateCompanyRequest,
+  CreateIdentityProviderRequest,
   CreateProductRequest,
   CreateTeamRequest,
   CustomerMessageCreated,
@@ -40,6 +41,8 @@ import type {
   ExchangeTokenRequest,
   GrantProductRoleRequest,
   HealthStatus,
+  IdentityProviderCreated,
+  IdentityProviderList,
   LinkContactCompanyRequest,
   LinkIdentityRequest,
   LinkTicketCustomerCompanyRequest,
@@ -82,6 +85,7 @@ import type {
   TopicList,
   TopicsListParams,
   TransitionTicketRequest,
+  UpdateIdentityProviderRequest,
   WorkflowVersion,
   WorkflowVersionList,
   WorkflowVersionPublished,
@@ -771,6 +775,161 @@ export const readinessReady = async ( options?: Parameters<typeof tasukeFetch>[1
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getIdentityProvidersListUrl = () => {
+
+
+
+
+  return `/v1/identity-providers`
+}
+
+export const identityProvidersList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<IdentityProviderList> => {
+
+  return tasukeFetch<IdentityProviderList>(getIdentityProvidersListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getIdentityProvidersCreateUrl = () => {
+
+
+
+
+  return `/v1/identity-providers`
+}
+
+export const identityProvidersCreate = async (createIdentityProviderRequest: CreateIdentityProviderRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<IdentityProviderCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<IdentityProviderCreated>(getIdentityProvidersCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createIdentityProviderRequest)
+  }
+);}
+
+
+
+export const getIdentityProvidersRemoveUrl = (id: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}`
+}
+
+export const identityProvidersRemove = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getIdentityProvidersRemoveUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getIdentityProvidersUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}`
+}
+
+export const identityProvidersUpdate = async (id: string,
+    updateIdentityProviderRequest: UpdateIdentityProviderRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getIdentityProvidersUpdateUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateIdentityProviderRequest)
+  }
+);}
+
+
+
+export const getIdentityProvidersDisableUrl = (id: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}/enabled`
+}
+
+export const identityProvidersDisable = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getIdentityProvidersDisableUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getIdentityProvidersEnableUrl = (id: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}/enabled`
+}
+
+export const identityProvidersEnable = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getIdentityProvidersEnableUrl(id),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }

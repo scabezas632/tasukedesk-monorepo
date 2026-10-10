@@ -71,6 +71,17 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'DELETE /v1/companies/{companyId}/domains/{domain}': (_, b) => [probe('attacker', 'DELETE', `/v1/companies/${b.companyId}/domains/b-canary.example.com`, NOT_FOUND)],
   'PUT /v1/companies/{companyId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/companies/${b.companyId}/name`, NOT_FOUND, { name: 'Hijacked' })],
+  // The organization's identity providers (ADR-0046 §11): the tenant admin's, unique per tenant (Q2: B's slug and issuer are free in A).
+  'GET /v1/identity-providers': () => [probe('attacker', 'GET', '/v1/identity-providers', 200)],
+  'POST /v1/identity-providers': () => [
+    probe('attacker', 'POST', '/v1/identity-providers', 201, { kind: 'BRIDGE', slug: 'canary-b', displayName: 'Alpha copy', issuer: 'https://sso.b.example.com', jwksUri: 'https://sso.b.example.com/jwks', ssoUrl: 'https://sso.b.example.com/sso' }),
+  ],
+  'PUT /v1/identity-providers/{id}': (_, b) => [
+    probe('attacker', 'PUT', `/v1/identity-providers/${b.providerId}`, NOT_FOUND, { displayName: 'Hijack', issuer: 'https://hijack.example.com', jwksUri: 'https://hijack.example.com/jwks', ssoUrl: 'https://hijack.example.com/sso' }),
+  ],
+  'PUT /v1/identity-providers/{id}/enabled': (_, b) => [probe('attacker', 'PUT', `/v1/identity-providers/${b.providerId}/enabled`, NOT_FOUND)],
+  'DELETE /v1/identity-providers/{id}/enabled': (_, b) => [probe('attacker', 'DELETE', `/v1/identity-providers/${b.providerId}/enabled`, NOT_FOUND)],
+  'DELETE /v1/identity-providers/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/identity-providers/${b.providerId}`, NOT_FOUND)],
   // Health: no tenant data at all.
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],

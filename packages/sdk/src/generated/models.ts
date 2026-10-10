@@ -540,6 +540,39 @@ export interface CreateCompanyRequest {
   name: string;
 }
 
+export type CreateIdentityProviderRequestKind = typeof CreateIdentityProviderRequestKind[keyof typeof CreateIdentityProviderRequestKind];
+
+
+export const CreateIdentityProviderRequestKind = {
+  BRIDGE: 'BRIDGE',
+} as const;
+
+export interface CreateIdentityProviderRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  displayName: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  issuer: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  jwksUri: string;
+  kind: CreateIdentityProviderRequestKind;
+  /** @pattern ^[a-z][a-z0-9-]{1,31}$ */
+  slug: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  ssoUrl: string;
+}
+
 export interface CreateProductRequest {
   /**
      * @minLength 1
@@ -745,6 +778,46 @@ export const HealthStatusStatus = {
 
 export interface HealthStatus {
   status: HealthStatusStatus;
+}
+
+export type IdentityProviderKind = typeof IdentityProviderKind[keyof typeof IdentityProviderKind];
+
+
+export const IdentityProviderKind = {
+  BRIDGE: 'BRIDGE',
+} as const;
+
+export type IdentityProviderManagedBy = typeof IdentityProviderManagedBy[keyof typeof IdentityProviderManagedBy];
+
+
+export const IdentityProviderManagedBy = {
+  ENVIRONMENT: 'ENVIRONMENT',
+  TENANT: 'TENANT',
+} as const;
+
+export interface IdentityProvider {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  displayName: string;
+  enabled: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  issuer: string;
+  jwksUri: string;
+  kind: IdentityProviderKind;
+  managedBy: IdentityProviderManagedBy;
+  slug: string;
+  /** @nullable */
+  ssoUrl: string | null;
+}
+
+export interface IdentityProviderCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface IdentityProviderList {
+  items: IdentityProvider[];
 }
 
 export interface LinkContactCompanyRequest {
@@ -1301,6 +1374,29 @@ export interface TopicList {
 export interface TransitionTicketRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   statusId: string;
+}
+
+export interface UpdateIdentityProviderRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  displayName: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  issuer: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  jwksUri: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  ssoUrl: string;
 }
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];

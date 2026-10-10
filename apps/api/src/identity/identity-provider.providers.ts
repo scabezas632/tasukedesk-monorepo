@@ -14,8 +14,16 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
 import { SyncEnvironmentIdentityProviders } from './application/sync-environment-identity-providers.js';
+import { CreateIdentityProvider } from './application/create-identity-provider.js';
+import { DeleteIdentityProvider } from './application/delete-identity-provider.js';
+import { IdentityProviderAdministrationPolicy } from './application/identity-provider-administration.policy.js';
+import { ListIdentityProviders } from './application/list-identity-providers.js';
+import { SetIdentityProviderEnabled } from './application/set-identity-provider-enabled.js';
+import { UpdateIdentityProvider } from './application/update-identity-provider.js';
+import type { AgentRepository } from './domain/agent.repository.js';
+import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
-import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY } from './identity.tokens.js';
+import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY } from './identity.tokens.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { EnvironmentIdentityProvidersSeeder } from './infrastructure/environment-identity-providers.seeder.js';
 import { AgentIdentityProviderSchema } from './infrastructure/persistence/agent-identity-provider.schema.js';
@@ -42,4 +50,22 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
       new EnvironmentIdentityProvidersSeeder(config.providers, sync, tenants, DEFAULT_TENANT_ID, defaultTenant),
     inject: [agentAuthConfig.KEY, SyncEnvironmentIdentityProviders, TENANT_CONTEXT, DefaultTenantSeeder],
   },
+  // The administration by the TENANT_ADMIN (ADR-0046 §11). Disabling and deleting lock the tenant admin set (agents) and revoke the sessions opened through the provider.
+  { provide: IdentityProviderAdministrationPolicy, useFactory: () => new IdentityProviderAdministrationPolicy() },
+  {
+    provide: ListIdentityProviders,
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy) => new ListIdentityProviders(providers, policy),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy],
+  },
+  ...[CreateIdentityProvider, UpdateIdentityProvider].map((useCase) => ({
+    provide: useCase,
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(providers, policy, uow, contexts),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  })),
+  ...[SetIdentityProviderEnabled, DeleteIdentityProvider].map((useCase) => ({
+    provide: useCase,
+    useFactory: (providers: AgentIdentityProviderRepository, agents: AgentRepository, sessions: AgentSessionRepository, policy: IdentityProviderAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+      new useCase(providers, agents, sessions, policy, uow, contexts),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  })),
 ];

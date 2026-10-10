@@ -86,6 +86,8 @@ export interface Tenant {
   readonly messageId: string;
   readonly statusId: string;
   readonly topicId: string;
+  /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
+  readonly providerId: string;
   readonly refreshToken: string;
   /** The `product-key` and token of the customer who opened the ticket. */
   customer(): Promise<Headers>;
@@ -172,12 +174,14 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         };
         // The staff provider: the installation's in the default tenant (A, from the environment); B configures its own with the same issuer (ADR-0046, Q2).
         if (tenantId !== TEST_TENANT_ID) await configureProvider(app, tenantId, 'google', STAFF_ISSUER);
+        // And one of its own that nobody signs in through: what the other tenant must never see or touch (ADR-0046 §11).
+        const providerId = (await configureProvider(app, tenantId, `canary-${label.toLowerCase()}`, `https://sso.${label.toLowerCase()}.example.com`)).id;
         const bossId = await agent(`Canary Boss ${label}`, 'PRODUCT_ADMIN');
         expectOk(await app.get(SetTenantAdmin).execute({ actor: root, agentId: bossId, tenantAdmin: true }));
         expectOk(await app.get(LinkAgentIdentity).execute({ actor: root, agentId: bossId, provider: 'google', subject }));
         const bobId = await agent(`Canary Bob ${label}`, 'AGENT');
         const created = expectOk(await app.get(CreateApiKey).execute({ actor: root, productId, label: `Canary Key ${label}`, scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }));
-        return { productId, helpDeskId, specialistsId, bossId, bobId, apiKeyId: created.apiKeyId, apiKey: created.key };
+        return { productId, helpDeskId, specialistsId, bossId, bobId, apiKeyId: created.apiKeyId, apiKey: created.key, providerId };
       });
 
       // The rest through the HTTP API of the tenant's own app, as its people would.
@@ -210,11 +214,12 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         messageId,
         statusId,
         topicId,
+        providerId: ids.providerId,
         refreshToken: session.refreshToken,
         customer,
         subjectToken,
         secrets: [
-          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, companyId, contactId, ticketId, messageId, statusId, topicId,
+          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, companyId, contactId, ticketId, messageId, statusId, topicId,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],

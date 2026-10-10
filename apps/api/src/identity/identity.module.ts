@@ -83,6 +83,7 @@ import { ProductAgentsController } from './infrastructure/http/product-agents.co
 import { ApiKeysController } from './infrastructure/http/api-keys.controller.js';
 import { CallerGuard } from './infrastructure/http/caller.guard.js';
 import { MeController } from './infrastructure/http/me.controller.js';
+import { IdentityProvidersController } from './infrastructure/http/identity-providers.controller.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
 import { ExchangeAddressBrake } from './infrastructure/http/exchange-address-brake.js';
 import { ExchangeAddressGuard } from './infrastructure/http/exchange-address.guard.js';
@@ -121,7 +122,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
-  controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController],
+  controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     // Ports of this context, implemented by the products context: ActorRef.teamIds and the product of an API key.
