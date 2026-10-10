@@ -15,6 +15,9 @@ import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.t
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { MONGO_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
@@ -86,7 +89,11 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       inject: [MESSAGE_MODEL, AGGREGATE_WRITER],
     },
     { provide: TICKET_COUNTER_MODEL, useFactory: (connection: Connection) => connection.model<TicketCounterDoc>('TicketCounter', TicketCounterSchema), inject: [MONGO_CONNECTION] },
-    { provide: TICKET_NUMBER_SEQUENCE, useFactory: (model: Model<TicketCounterDoc>) => new MongoTicketNumberSequence(model), inject: [TICKET_COUNTER_MODEL] },
+    {
+      provide: TICKET_NUMBER_SEQUENCE,
+      useFactory: (model: Model<TicketCounterDoc>, tenants: TenantContext) => new MongoTicketNumberSequence(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_COUNTER_MODEL, TENANT_CONTEXT],
+    },
     { provide: TicketAccessPolicy, useFactory: () => new TicketAccessPolicy() },
     {
       provide: OpenTicket,

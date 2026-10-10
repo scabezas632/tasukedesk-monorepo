@@ -140,7 +140,7 @@ describe('tickets through the app: a customer writes on a CLOSED or a DISCARDED 
       const res = status(await write(closed), 409);
       expect(w.problem(res).code).toBe('PRODUCT_NOT_ACCEPTING_TICKETS');
       expect([await w.count('tickets'), await w.count('messages')]).toEqual([1, 1]);
-      expect(await w.connection.collection('counters').findOne({ _id: 'AAA' as never })).toMatchObject({ seq: 1 }); // the counter of AAA stayed where the first ticket left it
+      expect(await w.connection.collection('counters').findOne({ _id: `${TEST_TENANT_ID}:AAA` as never })).toMatchObject({ seq: 1 }); // the counter of AAA (in the tenant of the test) stayed where the first ticket left it
     });
   });
 
