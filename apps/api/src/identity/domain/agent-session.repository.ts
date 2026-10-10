@@ -11,9 +11,10 @@ export interface AgentSessionRepository {
   /**
    * Revokes at once every session opened through a provider (its slug) that is still open at `ctx.now` (not revoked, not expired: expiry is a state, not an event), and
    * records the revocation event of each (`AgentSession.revocationEvent`), in the unit of work that disables or deletes the provider (ADR-0046 §12). Answers how many.
-   * A refresh that commits in between makes the store refuse the write (a write conflict) and the unit of work runs again.
+   * A refresh that commits in between makes the store refuse the write (a write conflict) and the unit of work runs again. `Err(ConcurrencyError)` when the write revoked
+   * another number of sessions than were read (F36): no event is recorded and the unit of work must abort, so no event ever claims a session that was not revoked.
    */
-  revokeOpenByProvider(provider: string, reason: SessionRevocationReason, ctx: DomainContext): Promise<number>;
+  revokeOpenByProvider(provider: string, reason: SessionRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>>;
   /**
    * Aggregate + outbox rows, one transaction, on the version the session was loaded with: of two concurrent changes (two refreshes with one token, a refresh and a revocation)
    * exactly one wins and the other gets `Err(ConcurrencyError)` and must reload.

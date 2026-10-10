@@ -50,6 +50,6 @@ export async function retireIdentityProvider(
   const saved = await stores.providers.save(provider);
   if (saved.isErr()) return saved;
   // At once, in the same unit of work: a racing refresh is a write conflict the unit of work re-runs (as for the deactivation of an agent).
-  await stores.sessions.revokeOpenByProvider(provider.slug, SessionRevocationReason.PROVIDER_DISABLED, ctx);
-  return Ok(undefined);
+  const revoked = await stores.sessions.revokeOpenByProvider(provider.slug, SessionRevocationReason.PROVIDER_DISABLED, ctx);
+  return revoked.isErr() ? revoked : Ok(undefined);
 }

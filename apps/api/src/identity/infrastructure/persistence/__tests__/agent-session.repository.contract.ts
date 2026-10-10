@@ -87,7 +87,7 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       expectOk(revoked.revoke('LOGOUT', ctx));
       for (const session of [a, b, other, revoked]) expectOk(await world.repository.save(session));
       const before = (await world.events()).length;
-      expect(await world.repository.revokeOpenByProvider('acme-sso', 'PROVIDER_DISABLED', ctx)).toBe(2);
+      expect(expectOk(await world.repository.revokeOpenByProvider('acme-sso', 'PROVIDER_DISABLED', ctx))).toBe(2);
       const reasons = await Promise.all([a, b, other, revoked].map(async (s) => (await stored(s)).toSnapshot().revokedReason));
       expect(reasons).toEqual(['PROVIDER_DISABLED', 'PROVIDER_DISABLED', null, 'LOGOUT']);
       expect((await stored(a)).toSnapshot()).toMatchObject({ revokedAt: ctx.now, version: 2 });
@@ -95,14 +95,14 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       expect(written.map((row) => JSON.stringify(row)).sort()).toEqual(
         [a, b].map((s) => JSON.stringify(['identity.agent-session-revoked', { sessionId: s.id, agentId: s.toSnapshot().agentId, reason: 'PROVIDER_DISABLED' }])).sort(),
       );
-      expect(await world.repository.revokeOpenByProvider('nobody', 'PROVIDER_DISABLED', ctx)).toBe(0);
+      expect(expectOk(await world.repository.revokeOpenByProvider('nobody', 'PROVIDER_DISABLED', ctx))).toBe(0);
     });
 
     it('leaves expired sessions alone: they are over already, a state and not an event', async () => {
       const session = aSession(AGENT, 'acme-sso');
       expectOk(await world.repository.save(session));
       const later = { ...ctx, now: new Date(session.toSnapshot().idleExpiresAt.getTime() + 1) };
-      expect(await world.repository.revokeOpenByProvider('acme-sso', 'PROVIDER_DISABLED', later)).toBe(0);
+      expect(expectOk(await world.repository.revokeOpenByProvider('acme-sso', 'PROVIDER_DISABLED', later))).toBe(0);
       expect((await stored(session)).toSnapshot()).toMatchObject({ revokedAt: null, version: 1 });
     });
 
@@ -138,7 +138,7 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await world.repository.findByTokenHash(session.toSnapshot().tokenHash)).isNone()).toBe(true);
         expect(await world.repository.findActiveByAgent(AGENT)).toEqual([]);
-        expect(await world.repository.revokeOpenByProvider('google', 'PROVIDER_DISABLED', ctx)).toBe(0);
+        expect(expectOk(await world.repository.revokeOpenByProvider('google', 'PROVIDER_DISABLED', ctx))).toBe(0);
         expectOk(loaded.revoke('LOGOUT', ctx));
         expectErr(await world.repository.save(loaded), ConcurrencyError);
       });

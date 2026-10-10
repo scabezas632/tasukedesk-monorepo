@@ -22,13 +22,13 @@ export class InMemoryAgentSessionRepository implements AgentSessionRepository {
     return Promise.resolve([...this.rows.values()].filter((r) => r.agentId === agentId && r.revokedAt === null).map((r) => AgentSession.fromSnapshot(r)));
   }
 
-  revokeOpenByProvider(provider: string, reason: SessionRevocationReason, ctx: DomainContext): Promise<number> {
+  revokeOpenByProvider(provider: string, reason: SessionRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>> {
     const open = [...this.rows.values()].filter((r) => r.provider === provider && r.revokedAt === null && r.absoluteExpiresAt > ctx.now && r.idleExpiresAt > ctx.now);
     for (const row of open) {
       this.rows.set(row.id, { ...row, revokedAt: ctx.now, revokedReason: reason, version: row.version + 1 });
       this.outbox.push(AgentSession.revocationEvent({ sessionId: row.id, agentId: row.agentId }, reason, ctx));
     }
-    return Promise.resolve(open.length);
+    return Promise.resolve(Ok(open.length));
   }
 
   save(session: AgentSession): Promise<Result<void, ConcurrencyError>> {

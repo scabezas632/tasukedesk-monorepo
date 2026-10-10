@@ -6,7 +6,7 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { testDirectory } from '../../../../../test/support/directory.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { expectOk } from '../../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
@@ -18,6 +18,7 @@ import type { TenantScopedCollection } from '../../../../shared/infrastructure/p
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { IdentityProviderAdministrationPolicy } from '../../../application/identity-provider-administration.policy.js';
 import { SetIdentityProviderEnabled } from '../../../application/set-identity-provider-enabled.js';
 import { AgentIdentityProvider } from '../../../domain/agent-identity-provider.js';
@@ -105,5 +106,28 @@ describe('disabling a provider against a panel refresh racing it', () => {
     expect((await providerDocs.findById(toBinary(provider.id)).lean())?.enabled).toBe(false);
     // The attempts the conflicts aborted left nothing behind.
     expect((await outbox.find().lean()).map((row) => row.type).sort()).toEqual(['identity.agent-session-revoked', 'identity.identity-provider-disabled']);
+  });
+
+  // F36: the bulk write must revoke every session the read found. One that changed in between without a write conflict (here a logout written in the same
+  // transaction, the way a store that does not see the conflict would let it through) is not revoked by the bulk write: no event may claim it was, and the
+  // whole change is refused as a concurrent modification.
+  it('refuses the change when the bulk write revokes fewer sessions than it read, and writes nothing, not one event', async () => {
+    const provider = expectOk(AgentIdentityProvider.create({ slug: 'acme-sso', displayName: 'Acme', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso' }, system()));
+    expectOk(await providers.save(provider));
+    const opened = [1, 2].map((n) => expectOk(AgentSession.open({ agentId: AGENT, provider: 'acme-sso', subject: `ada-${n}`, tokenHash: String(n).repeat(64) }, { maxSeconds: 36_000, idleSeconds: 7_200 }, system())));
+    const collection = scoped(sessionDocs);
+    const updateMany = collection.updateMany.bind(collection);
+    collection.updateMany = async (filter, update) => {
+      await collection.updateOne({ _id: toBinary(opened[0]?.id ?? '') }, { $set: { revokedAt: new Date(), revokedReason: 'LOGOUT' }, $inc: { version: 1 } }); // between the read and the write
+      return updateMany(filter, update);
+    };
+    const sessions = new MongoAgentSessionRepository(collection, writer);
+    for (const session of opened) expectOk(await sessions.save(session));
+    await outbox.deleteMany({});
+    const disable = new SetIdentityProviderEnabled(providers, agents, sessions, new IdentityProviderAdministrationPolicy(), unitOfWork, contexts);
+    expectErr(await disable.execute({ actor: admin, providerId: provider.id, enabled: false }), ConcurrencyError);
+    expect((await providerDocs.findById(toBinary(provider.id)).lean())?.enabled).toBe(true);
+    expect((await sessionDocs.find().lean()).map((doc) => [doc.revokedAt, doc.version])).toEqual([[null, 1], [null, 1]]);
+    expect(await outbox.find().lean()).toEqual([]);
   });
 });
