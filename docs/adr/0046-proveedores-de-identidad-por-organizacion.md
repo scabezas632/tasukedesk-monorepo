@@ -60,6 +60,9 @@ configuración de la instalación a configuración por organización, sin decidi
 ### 5. Edad del token y `jti` según el tipo
 - Son fijos por tipo, no configurables. El flujo de código se apoya en el `code` de un solo uso y en el `nonce`.
 - `BRIDGE` conserva lo de hoy: `jti` obligatorio y edad máxima corta.
+- Aclaración (S8a): un `BRIDGE` creado por una organización tiene esas reglas fijas (`jti` obligatorio, 60 segundos). Los
+  proveedores de `AGENT_IDENTITY_PROVIDERS` conservan sus `requireJti` y `maxTokenAgeSeconds`, porque son configuración de la
+  instalación y así una instalación existente sigue funcionando sin cambios.
 
 ### 6. Claves de unicidad
 - El slug del proveedor es único por organización; su id interno, único en la instalación.
@@ -74,6 +77,9 @@ configuración de la instalación a configuración por organización, sin decidi
   organización nunca se deduce de `iss`.
 - Los key sets se cachean y se comparten por `jwksUri` (LRU acotado); la audiencia y la política de dominio son de
   cada organización.
+- Aclaración (S8a): la clave del caché es la política de descarga junto con el `jwksUri`. Así, la URL que configura una
+  organización nunca se descarga con la regla más amplia de los proveedores de la instalación (loopback permitido), aunque
+  coincida con la de uno de ellos.
 
 ### 8. La organización al iniciar sesión
 - Mientras no existan los subdominios del panel, las peticiones de intercambio y de sesión aceptan un slug de

@@ -227,7 +227,16 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   genérica de siempre (401), así que nadie distingue organizaciones preguntando. La verificación previa (preflight) del
   navegador no nombra producto ni organización: el directorio responde si algún producto activo permite el origen, solo
   un sí o un no. `RequestTenant` (en modo `single`, el tenant por defecto) queda solo para las rutas de ingreso sin guard
-  (canje de token y apertura de sesión) y para un refresh token que ninguna sesión tiene.
+  (canje de token y apertura de sesión) que no nombran su organización y para un refresh token que ninguna sesión tiene.
+  Esas dos rutas aceptan un `tenant` opcional, el slug de la organización (ADR-0046 §8), que el directorio resuelve; un
+  slug desconocido recibe el 401 genérico.
+- **Proveedores de identidad por organización (ADR-0046).** Los proveedores de agentes son datos de cada organización
+  (`agent_identity_providers`, a través del punto de paso; índices únicos por organización: el slug para siempre, el emisor
+  entre los no borrados). El verificador recibe los proveedores habilitados de la organización ya resuelta y compara el
+  `iss` con ellos: la organización nunca sale del `iss`, y el directorio ya no indexa identidades por proveedor y sujeto.
+  El token usado se recuerda por emisor y `jti` en toda la instalación (`agent_used_tokens`). En modo `single`, las
+  entradas de `AGENT_IDENTITY_PROVIDERS` se copian al arrancar a la organización por defecto como proveedores gestionados
+  por el entorno. Detalle en [09](09-autenticacion.md).
 - **Compuertas de aislamiento en CI.** Cuatro pruebas impiden que el aislamiento se rompa sin que nadie lo note:
   - *Auditoría de índices* (`test/tenant-index-audit.e2e-spec.ts`): arranca la aplicación, lee los índices reales de cada
     colección y falla si alguno no empieza por `tenantId` y no está en la lista de excepciones. Cada excepción nombra su

@@ -52,11 +52,47 @@ nunca se hablan servidor a servidor: el navegador del agente lleva el traspaso.
    `POST /v1/auth/sessions` (ADR-0040). La API verifica firma contra el JWKS del proveedor configurado, emisor, audiencia `tasuke-agent`, expiración, que exista `sub`, que
    `exp - iat` no pase del máximo del proveedor y que el `jti` no se haya usado antes; después exige un agente activo con esa identidad vinculada (proveedor + `sub`).
 
+### Proveedores por organización (ADR-0046)
+
+Cada organización tiene sus propios proveedores de identidad de agentes. Por ahora existe un solo tipo, `BRIDGE` (el traspaso firmado de más abajo); los
+tipos `OIDC` y `GOOGLE_WORKSPACE`, con el flujo de código de autorización, llegan después.
+
+- **Quién los administra:** el administrador de la organización (`TENANT_ADMIN`), en `/v1/identity-providers`: listar, crear, editar (`PUT`), habilitar
+  (`PUT …/enabled`), deshabilitar (`DELETE …/enabled`) y borrar. Cada cambio queda auditado (`identity.identity-provider-*`, con el id, el slug y qué campos
+  cambiaron; nunca una URL). Un `PRODUCT_ADMIN`, un servicio o un cliente reciben 403 o 401.
+- **Qué se configura:** `slug` (el nombre con el que se vinculan las identidades de los agentes), `displayName` (de 1 a 100 caracteres), `issuer` (se compara
+  tal cual con el `iss` de cada token), `jwksUri` y `ssoUrl` (adonde el panel lleva al navegador). Las tres URL deben ser `https` con un nombre DNS público
+  (sin direcciones IP, sin `localhost` ni sufijos internos); si no, 422 `INVALID_IDENTITY_PROVIDER_DATA` con el nombre del campo. El token de un `BRIDGE`
+  creado por la organización siempre exige `jti` y dura 60 segundos como máximo. Hasta 25 proveedores por organización.
+- **Unicidad:** el slug es único en la organización para siempre: un proveedor borrado lo conserva, así que ninguna identidad vinculada a él puede revivir.
+  El emisor es único entre los proveedores no borrados. Ambos conflictos son 409. Otras organizaciones pueden usar el mismo slug y el mismo emisor.
+- **Bloqueo:** no se puede deshabilitar ni borrar el último proveedor habilitado por el que puede entrar un administrador activo de la organización (409
+  `LAST_ADMIN_SIGN_IN_PROVIDER`). La comprobación se serializa con los cambios de los administradores. Limitación conocida: desactivar a un administrador
+  no comprueba los proveedores.
+- **Deshabilitar o borrar** revoca las sesiones del panel abiertas por ese proveedor (motivo `PROVIDER_DISABLED`) y cada refresco comprueba que el
+  proveedor de la sesión siga habilitado. Un token de acceso ya emitido vive sus 15 minutos.
+- **Verificación:** la API resuelve primero la organización del ingreso y lee sus proveedores habilitados; el `iss` del token debe ser el de uno de ellos.
+  La organización nunca se deduce del `iss`. Una organización sin proveedores habilitados recibe el 401 genérico. Un token usado se recuerda por emisor y
+  `jti` en toda la instalación: no sirve en ninguna otra organización que confíe en el mismo emisor. El límite de ingresos por identidad cuenta por
+  organización, proveedor y sujeto.
+- **Descarga del key set (SSRF):** siempre sin redirecciones y con un tope de 64 KiB. Para los proveedores de una organización, solo direcciones públicas
+  al conectar; para los de la instalación, también loopback (el proveedor de desarrollo). Una instalación cuyo proveedor está en una red privada ya no
+  puede descargar su key set. Los key sets se guardan por política de descarga y URL (LRU de 100) y se comparten entre organizaciones.
+- **La organización al iniciar sesión:** el cuerpo de `POST /v1/auth/exchange` y `POST /v1/auth/sessions` acepta un `tenant` opcional, el slug de la
+  organización. Sin él, el modo `single` usa la organización por defecto. Un slug desconocido recibe el mismo 401 que cualquier ingreso fallido, y el
+  token no se gasta. Con los subdominios del panel, la organización saldrá del `Host`.
+
+**Instalación propia (modo `single`):** las entradas de `AGENT_IDENTITY_PROVIDERS` se insertan o actualizan al arrancar como proveedores de la organización
+por defecto, gestionados por el entorno: se listan, pero cambiarlos por la API es 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`. Conservan la regla de URL
+de hoy (`http` solo en loopback) y sus `requireJti` y `maxTokenAgeSeconds`. Una entrada que se quita de la variable queda deshabilitada (no borrada) y vuelve
+si la entrada vuelve. Si el slug o el emisor de una entrada ya son de un proveedor que gestiona la organización, la API no arranca y el error nombra solo
+`AGENT_IDENTITY_PROVIDERS`. Las sesiones y el intercambio existen donde hay clave de firma (`AGENT_TOKEN_SIGNING_KEY`), aunque la variable esté vacía.
+
 **Reglas del token por proveedor** (la API las hace cumplir; entrada de `AGENT_IDENTITY_PROVIDERS`):
 
 | Campo | Por defecto | Efecto |
 |---|---|---|
-| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por proveedor hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions`. Si el inicio de sesión falla después de verificar el token por una razón que no es del token (el límite de la identidad, un error al escribir la sesión), el `jti` se libera y el mismo token puede presentarse de nuevo; si el inicio de sesión se completa, queda gastado |
+| `requireJti` | `true` | El token debe llevar `jti`. Cada `jti` se guarda por emisor en toda la instalación hasta que el token ya no pueda verificarse (su `exp` más la tolerancia de reloj de 5 s), en una colección de Mongo con índice único y TTL: una segunda presentación, también concurrente o en otra réplica, es la misma respuesta 401 genérica (razón en el log: `TOKEN_REPLAYED`; el `jti` no se registra ni se repite). Rige igual para `POST /v1/auth/exchange` y `POST /v1/auth/sessions`. Si el inicio de sesión falla después de verificar el token por una razón que no es del token (el límite de la identidad, un error al escribir la sesión), el `jti` se libera y el mismo token puede presentarse de nuevo; si el inicio de sesión se completa, queda gastado |
 | `maxTokenAgeSeconds` | `60` | Se rechaza el token cuando `exp - iat` lo supera, cuando no lleva `iat` o cuando su `iat` está en el futuro más allá de la tolerancia de reloj de 5 s: así la vida que queda nunca pasa de `maxTokenAgeSeconds` más la tolerancia (razones en el log: `TOKEN_TOO_LONG_LIVED`, `INVALID_CLAIMS`). Entre 1 y 86400 |
 
 Un proveedor OIDC cuyos tokens no llevan `jti` (los ID tokens de Google) se configura con `"requireJti": false` y, por ejemplo, `"maxTokenAgeSeconds": 3600`: sin `jti` no hay nada que recordar, y
@@ -89,7 +125,7 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 
 | Variable | Dónde | Para qué |
 |---|---|---|
-| `AGENT_SESSION_TOKEN_SECRET` | API | Secreto del servidor (al menos 32 bytes aleatorios, hexadecimal o base64url) del que se deriva el sucesor de cada refresh token. Obligatorio donde hay un proveedor configurado. Generarlo: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Cambiarlo solo rompe un reintento en vuelo |
+| `AGENT_SESSION_TOKEN_SECRET` | API | Secreto del servidor (al menos 32 bytes aleatorios, hexadecimal o base64url) del que se deriva el sucesor de cada refresh token. Obligatorio donde está `AGENT_TOKEN_SIGNING_KEY`: cualquier organización puede configurar sus proveedores en marcha (ADR-0046), aunque `AGENT_IDENTITY_PROVIDERS` esté vacía. Generarlo: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Cambiarlo solo rompe un reintento en vuelo |
 | `TENANT_DEFAULT_NAME` | API | Opcional: el nombre con el que se crea la organización por defecto de la instalación propia (modo `single`), el que sus agentes ven en `GET /v1/me`. Sin valor, «Default organization». Se recorta y debe tener de 1 a 100 caracteres; uno inválido impide arrancar y el error nombra la variable, nunca el valor. Una organización por defecto que ya existe conserva su nombre |
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
@@ -134,7 +170,7 @@ La rotación de la clave que firma estos tokens (`kid`) no está construida: hay
 **Sesión del panel** (`POST /v1/auth/sessions`, `/sessions/refresh` y `/sessions/revocation`, ADR-0040): el intercambio no cambia, pero el BFF del panel no puede repetirlo cada
 15 minutos (el token del puente de usuarios es de un solo uso y de 60 segundos como máximo). Abre una sesión en el servidor con la misma admisión del intercambio y recibe, además
 del token de acceso, un refresh token opaco (`tsr_…`; solo su hash se guarda) que rota en cada refresco. Dura como máximo `AGENT_SESSION_MAX_SECONDS` (10 horas) y se pierde tras
-`AGENT_SESSION_IDLE_SECONDS` (2 horas) sin refrescar. Cada refresco vuelve a comprobar que el agente esté activo y siga con la identidad vinculada, y lee los roles de nuevo;
+`AGENT_SESSION_IDLE_SECONDS` (2 horas) sin refrescar. Cada refresco vuelve a comprobar que el agente esté activo y siga con la identidad vinculada, que el proveedor de la sesión siga habilitado (ADR-0046), y lee los roles de nuevo;
 el refresco es idempotente: el sucesor de un token se deriva de un secreto del servidor (`AGENT_SESSION_TOKEN_SECRET`), así que repetir dentro de 30 segundos el token recién retirado (la respuesta se perdió, o un original lento termina después de su reintento) devuelve el mismo par sin cambiar la sesión; cualquier otro token retirado, o ese fuera de la ventana, revoca la sesión entera. Se audita el inicio y el fin anticipado de la sesión, no cada refresco. Es solo para
 servidores: el refresh token vive en la sesión cifrada `httpOnly` del BFF y nunca llega al navegador.
 
