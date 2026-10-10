@@ -7,10 +7,11 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import { TenantRows } from './tenant-rows.js';
 
-/** Same contract as the Mongo repository, including identity uniqueness across agents. */
+/** Same contract as the Mongo repository, including identity uniqueness across the agents of a tenant (ADR-0030: each tenant sees only its rows). */
 export class InMemoryAgentRepository implements AgentRepository, AgentByIdentityQuery {
-  private readonly rows = new Map<string, AgentSnapshot>();
+  private readonly rows = new TenantRows<AgentSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Agent>> {

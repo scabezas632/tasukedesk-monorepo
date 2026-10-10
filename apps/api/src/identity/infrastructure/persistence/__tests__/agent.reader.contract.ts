@@ -8,7 +8,7 @@ import type { DomainContext } from '../../../../shared/kernel/domain-context.js'
 import type { AgentReader } from '../../../application/ports/agent.reader.js';
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface AgentReaderWorld {
   readonly reader: AgentReader;
@@ -111,6 +111,16 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
         expect((await world.reader.findById('ada@example.test')).isNone()).toBe(true);
         expect((await world.reader.findById('')).isNone()).toBe(true);
       });
+    });
+
+    it('lists and finds only the agents of the tenant of the context: "all" means all in the tenant (ADR-0030)', async () => {
+      const here = await seed('Here', { platformAdmin: true, roles: [[PRODUCT_A, 'AGENT']] });
+      const there = await inTenant(OTHER_TENANT_ID, () => seed('There', { roles: [[PRODUCT_A, 'AGENT']] }));
+      expect(await idsOf({ limit: 10 })).toEqual([here]);
+      expect(await idsOf({ productId: PRODUCT_A, limit: 10 })).toEqual([here]);
+      expect(await inTenant(OTHER_TENANT_ID, () => idsOf({ limit: 10 }))).toEqual([there]);
+      expect((await world.reader.findById(there)).isNone()).toBe(true);
+      expect((await inTenant(OTHER_TENANT_ID, () => world.reader.findById(here))).isNone()).toBe(true);
     });
   });
 }

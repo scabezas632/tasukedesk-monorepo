@@ -17,10 +17,10 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Agent } from '../../../domain/agent.js';
 import { AGENT_LIST_PROJECTION, AGENT_LIST_SORT, agentListFilter, MongoAgentReader } from '../mongo-agent.reader.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
-import { AgentSchema } from '../agent.schema.js';
-import type { AgentDoc } from '../agent.schema.js';
+import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
+import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
 import { agentReaderContract, PRODUCT_A, PRODUCT_B } from './agent.reader.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoAgentReader', () => {
   let db: TestDatabase;
@@ -36,8 +36,8 @@ describe('MongoAgentReader', () => {
     await Promise.all([agents.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
-    repository = new MongoAgentRepository(agents, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
-    reader = new MongoAgentReader(agents);
+    repository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    reader = new MongoAgentReader(scoped(agents));
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -94,7 +94,8 @@ describe('MongoAgentReader', () => {
     const plan = async (criteria: { productId?: string; after?: string; limit: number }): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = agentListFilter(criteria);
       expect(filter).toBeDefined();
-      const explained = (await agents.collection.find(filter as object, { projection: AGENT_LIST_PROJECTION, sort: AGENT_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
+      // What the chokepoint sends: the filter of the page within the tenant.
+      const explained = (await agents.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: AGENT_LIST_PROJECTION, sort: AGENT_LIST_SORT, limit: criteria.limit }).explain('executionStats')) as {
         queryPlanner: { winningPlan: unknown };
         executionStats: { totalDocsExamined: number; nReturned: number };
       };
@@ -117,13 +118,14 @@ describe('MongoAgentReader', () => {
     it('reads only the agents of the product for a product page: the index starts from the role', async () => {
       await seedMany();
       const { text, examined, returned } = await plan({ productId: PRODUCT_A, limit: 26 });
-      expect(text).toContain('memberships.productId_1__id_-1');
+      expect(text).toContain('tenantId_1_memberships.productId_1__id_-1');
       expect([examined, returned]).toEqual([5, 5]); // 5 of the 60 hold a role in A
     });
 
-    it('has the index that serves a product page, ending in the order of the list', async () => {
+    it('has the indexes that serve the pages of a tenant, starting with the tenant and ending in the order of the list', async () => {
       const keys = (await agents.collection.indexes()).map((i) => JSON.stringify(i.key));
-      expect(keys).toContain(JSON.stringify({ 'memberships.productId': 1, _id: -1 }));
+      expect(keys).toContain(JSON.stringify({ tenantId: 1, _id: -1 }));
+      expect(keys).toContain(JSON.stringify({ tenantId: 1, 'memberships.productId': 1, _id: -1 }));
     });
   });
 });

@@ -14,11 +14,11 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Agent } from '../../../domain/agent.js';
-import { AgentSchema } from '../agent.schema.js';
-import type { AgentDoc } from '../agent.schema.js';
+import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
+import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { agentRepositoryContract } from './agent.repository.contract.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 describe('MongoAgentRepository', () => {
   let db: TestDatabase;
@@ -33,7 +33,7 @@ describe('MongoAgentRepository', () => {
     await Promise.all([agents.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema); // the real contracts
-    repository = new MongoAgentRepository(agents, new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -60,8 +60,9 @@ describe('MongoAgentRepository', () => {
     expect(agent.peekEvents()).toEqual([]);
   });
 
-  it('has the partial unique identity index', async () => {
+  it('has the partial unique identity index, unique per tenant (ADR-0030)', async () => {
     const index = (await agents.collection.indexes()).find((i) => i.unique === true && 'identities.provider' in i.key);
     expect(index?.partialFilterExpression).toEqual({ 'identities.provider': { $exists: true } });
+    expect(Object.keys(index?.key ?? {})).toEqual(['tenantId', 'identities.provider', 'identities.subject']);
   });
 });

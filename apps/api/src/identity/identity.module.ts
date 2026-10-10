@@ -65,6 +65,7 @@ import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
@@ -150,7 +151,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
     },
     // The read side of the agents: the list and the detail for the platform admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
     // (ADR-0038). The reader only reads; the policy of each use case decides who may.
-    { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>) => new MongoAgentReader(model), inject: [AGENT_MODEL] },
+    { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>, tenants: TenantContext) => new MongoAgentReader(new TenantScopedCollection(model, tenants)), inject: [AGENT_MODEL, TENANT_CONTEXT] },
     { provide: ProductMemberReadPolicy, useFactory: () => new ProductMemberReadPolicy() },
     { provide: ListProductAgents, useFactory: (reader: AgentReader, policy: ProductMemberReadPolicy) => new ListProductAgents(reader, policy), inject: [AGENT_READER, ProductMemberReadPolicy] },
     {

@@ -17,6 +17,7 @@ import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binar
 import { DEFAULT_TENANT_ID } from '../src/shared/infrastructure/tenancy/default-tenant.js';
 import { SingleTenantRequestTenant } from '../src/shared/infrastructure/tenancy/request-tenant.js';
 import { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import type { TenantId } from '../src/shared/kernel/tenant-id.js';
 import { FakeClock } from './fakes/fake-clock.js';
@@ -37,7 +38,7 @@ const START = new Date('2026-06-01T12:00:00.000Z');
  * The app of the guardless routes of `/v1/auth` with a real identity provider over local keys, the dispatcher driven by hand, and the `RequestTenant` of the test
  * (left out: the one of single mode). Call it inside a `describe`: it registers the hooks.
  */
-function authWorld(requestTenant?: TestAppOptions['requestTenant']) {
+function authWorld(requestTenant?: TestAppOptions['requestTenant'], tenantId: TenantId = TEST_TENANT_ID) {
   let testApp: TestApp;
   let clock: FakeClock;
   let idpKey: CryptoKey;
@@ -67,8 +68,12 @@ function authWorld(requestTenant?: TestAppOptions['requestTenant']) {
   });
   beforeEach(async () => {
     await Promise.all(['agents', 'agent_sessions', 'agent_used_tokens', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
-    const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace' }));
-    expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'google', subject: SUBJECT }));
+    // The agent lives in the tenant the requests are stamped with (ADR-0030: agents are tenant-scoped), so it is registered inside it.
+    await testApp.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => {
+      const actor = { ...admin, tenantId };
+      const { agentId } = expectOk(await testApp.app.get(RegisterAgent).execute({ actor, displayName: 'Ada Lovelace' }));
+      expectOk(await testApp.app.get(LinkAgentIdentity).execute({ actor, agentId, provider: 'google', subject: SUBJECT }));
+    });
     lines.length = 0;
     const record = (message: unknown): void => void lines.push(String(message));
     for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
@@ -116,7 +121,7 @@ describe('the tenant of the guardless auth routes: /v1/auth (ADR-0030)', () => {
     // Not the default tenant: proves the route records what the RequestTenant stamped, not a default it picked by itself.
     ['the tenant the RequestTenant stamps, when it is not the default one', (tenants) => new SingleTenantRequestTenant(tenants, OTHER_TENANT_ID), OTHER_TENANT_ID],
   ])('%s', (_, requestTenant, expected) => {
-    const w = authWorld(requestTenant);
+    const w = authWorld(requestTenant, expected);
     const opened = async (): Promise<{ refreshToken: string }> => agentSessionSchema.parse((await w.http.post('/v1/auth/sessions').send({ subjectToken: await w.externalToken() }).expect(201)).body);
 
     it('POST /v1/auth/exchange records the token exchange in it', async () => {

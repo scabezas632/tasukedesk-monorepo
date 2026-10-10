@@ -22,13 +22,13 @@ import { AgentSession } from '../../../domain/agent-session.js';
 import type { AgentSessionRepository } from '../../../domain/agent-session.repository.js';
 import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
-import { AgentSchema } from '../agent.schema.js';
-import type { AgentDoc } from '../agent.schema.js';
+import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
+import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
 import { AGENT_SESSIONS_COLLECTION, AgentSessionSchema } from '../agent-session.schema.js';
 import type { AgentSessionDoc } from '../agent-session.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { MongoAgentSessionRepository } from '../mongo-agent-session.repository.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000c1', platformAdmin: true, memberships: [], teamIds: [] };
 
@@ -58,7 +58,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
-    agentRepository = new MongoAgentRepository(agents, writer);
+    agentRepository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), writer);
     sessionRepository = new MongoAgentSessionRepository(sessionDocs, writer);
   });
   afterAll(async () => {

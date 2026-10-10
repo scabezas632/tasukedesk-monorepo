@@ -9,7 +9,7 @@ import type { AgentByIdentityQuery } from '../../../application/ports/agent-by-i
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { IdentityAlreadyLinkedError } from '../../../domain/identity.errors.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
 export interface AgentRepositoryWorld {
   readonly repository: AgentRepository;
@@ -126,6 +126,36 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(inactive.revokePlatformAdmin(ctx));
       await world.repository.save(inactive);
       expect(await world.repository.countActivePlatformAdmins()).toBe(1); // already inactive: no change
+    });
+  });
+
+  describe('AgentRepository isolation between tenants (ADR-0030)', () => {
+    const inOther = <T>(work: () => Promise<T>): Promise<T> => inTenant(OTHER_TENANT_ID, work);
+
+    it('never reads, finds, counts or updates an agent of another tenant', async () => {
+      const agent = anAgent('Root', true);
+      expectOk(agent.linkIdentity({ provider: 'google', subject: 'root' }, ctx));
+      expectOk(await world.repository.save(agent));
+      const loaded = await stored(agent);
+
+      expect((await inOther(() => world.repository.findById(agent.id))).isNone()).toBe(true);
+      expect((await inOther(() => world.query.findActive('google', 'root'))).isNone()).toBe(true);
+      expect(await inOther(() => world.repository.countActivePlatformAdmins())).toBe(0);
+      expectOk(loaded.deactivate(ctx));
+      expectErr(await inOther(() => world.repository.save(loaded)), ConcurrencyError);
+      expect((await stored(agent)).toSnapshot()).toMatchObject({ active: true, version: 1 });
+    });
+
+    it('keeps an identity unique per tenant only: the same account is a separate agent in each tenant', async () => {
+      const here = anAgent('Ada');
+      expectOk(here.linkIdentity({ provider: 'google', subject: 'same' }, ctx));
+      expectOk(await world.repository.save(here));
+      const there = anAgent('Grace');
+      expectOk(there.linkIdentity({ provider: 'google', subject: 'same' }, ctx));
+      expectOk(await inOther(() => world.repository.save(there)));
+
+      expect((await world.query.findActive('google', 'same')).unwrap().agentId).toBe(here.id);
+      expect((await inOther(() => world.query.findActive('google', 'same'))).unwrap().agentId).toBe(there.id);
     });
   });
 }

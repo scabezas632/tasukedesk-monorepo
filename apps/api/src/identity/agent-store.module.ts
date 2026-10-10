@@ -5,12 +5,15 @@ import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.t
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { MONGO_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { AGENT_PRODUCT_ACCESS } from '../products/products.tokens.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import { AGENT_MODEL, AGENT_REPOSITORY } from './identity.tokens.js';
 import { AgentProductAccess } from './infrastructure/agent-product-access.query.js';
-import { AgentSchema } from './infrastructure/persistence/agent.schema.js';
-import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
+import { AgentSchema, PlatformAdminGuardSchema } from './infrastructure/persistence/agent.schema.js';
+import type { AgentDoc, PlatformAdminGuardDoc } from './infrastructure/persistence/agent.schema.js';
 import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.repository.js';
 
 /**
@@ -25,8 +28,14 @@ import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.r
     { provide: AGENT_MODEL, useFactory: (connection: Connection) => connection.model<AgentDoc>('Agent', AgentSchema), inject: [MONGO_CONNECTION] },
     {
       provide: AGENT_REPOSITORY,
-      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter) => new MongoAgentRepository(model, writer),
-      inject: [AGENT_MODEL, AGGREGATE_WRITER],
+      // Both collections through the tenant chokepoint (ADR-0030); the sentinel of the platform admin set lives on the same connection.
+      useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext) =>
+        new MongoAgentRepository(
+          new TenantScopedCollection(model, tenants),
+          new TenantScopedCollection(model.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema), tenants),
+          writer,
+        ),
+      inject: [AGENT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     // Implements the products context's `AgentProductAccessQuery` (ADR-0017: team members hold at least AGENT in the product).
     { provide: AGENT_PRODUCT_ACCESS, useFactory: (agents: AgentRepository) => new AgentProductAccess(agents), inject: [AGENT_REPOSITORY] },

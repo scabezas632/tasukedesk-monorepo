@@ -33,11 +33,15 @@ import { tenancyConfig, TenancyMode } from '../../src/shared/infrastructure/tena
 import type { TenancyConfig } from '../../src/shared/infrastructure/tenancy/tenancy.config.js';
 import { REQUEST_TENANT, TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TEST_TENANT_ID } from './tenant.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
   readonly dbName: string;
-  /** Typed lookup of a provider of any module (strict: false). */
+  /**
+   * Typed lookup of a provider of any module (strict: false). Every method called on it runs inside the test tenant (ADR-0030): a test that calls a
+   * use case or a store directly does what a guard does for a request. `app.get` gives the bare provider.
+   */
   get<T>(token: symbol | Type<T>): T;
   /** Closes the app and drops the database of this test file. */
   close(): Promise<void>;
@@ -88,6 +92,18 @@ export interface TestAppOptions {
   readonly requestTenant?: (tenants: TenantContext) => RequestTenant;
 }
 
+/** `provider` with every method run inside the test tenant of the app's real (fail-closed) TenantContext. */
+function inTestTenant<T>(provider: T, tenants: TenantContext): T {
+  if (typeof provider !== 'object' || provider === null) return provider;
+  return new Proxy(provider, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown => tenants.run(TEST_TENANT_ID, () => (value as (...a: unknown[]) => unknown).apply(target, args));
+    },
+  });
+}
+
 /** The URI of the shared replica set pointing at one database. */
 export const uriFor = (dbName: string): string => uriForDatabase(inject('mongoUri'), dbName);
 
@@ -128,7 +144,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   return {
     app,
     dbName,
-    get: <T>(token: symbol | Type<T>): T => app.get<T>(token, { strict: false }),
+    get: <T>(token: symbol | Type<T>): T => {
+      const provider = app.get<T>(token, { strict: false });
+      return token === TENANT_CONTEXT ? provider : inTestTenant(provider, app.get<TenantContext>(TENANT_CONTEXT, { strict: false }));
+    },
     async close() {
       let cleanup: Connection | undefined;
       try {

@@ -17,14 +17,16 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Agent } from '../../../domain/agent.js';
 import type { AgentRepository } from '../../../domain/agent.repository.js';
 import { LastPlatformAdminError } from '../../../domain/identity.errors.js';
-import { AgentSchema } from '../agent.schema.js';
-import type { AgentDoc } from '../agent.schema.js';
+import { AgentSchema, PlatformAdminGuardSchema } from '../agent.schema.js';
+import type { AgentDoc, PlatformAdminGuardDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
 import { AgentAdministrationPolicy } from '../../../application/agent-administration.policy.js';
 import { BootstrapPlatformAdmin } from '../../../application/bootstrap-platform-admin.js';
 import { InMemoryAgentSessionRepository } from '../../../../../test/in-memory/in-memory-agent-session.repository.js';
 import { DeactivateAgent } from '../../../application/deactivate-agent.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
+import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 
 /**
  * Holds every caller until `parties` have arrived, once. It makes two transactions overlap for certain instead of
@@ -82,7 +84,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema);
     unitOfWork = new MongoTransactionRunner(db.connection);
-    repository = new MongoAgentRepository(agents, new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
+    repository = new MongoAgentRepository(scoped(agents), scoped(agents.db.model<PlatformAdminGuardDoc>('PlatformAdminGuard', PlatformAdminGuardSchema)), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
@@ -126,5 +128,20 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
       expect(outcomes.map((o) => expectOk(o).kind).sort()).toEqual(['ALREADY_PRESENT', 'CREATED']);
       expect(await activeAdmins()).toBe(1);
     }
+  });
+
+  it('keeps the last platform admin of each tenant, whatever another tenant holds, each tenant on its own sentinel (ADR-0030)', async () => {
+    await reset();
+    const mine = await seedAdmin('Mine');
+    await inTenant(OTHER_TENANT_ID, () => seedAdmin('Theirs'));
+    const deactivate = new DeactivateAgent(repository, new AgentAdministrationPolicy(), unitOfWork, contexts, new InMemoryAgentSessionRepository());
+    const refused = await deactivate.execute({ actor: admin('00000000-0000-7000-8000-0000000000c1'), agentId: mine });
+    expect(refused.isErr() && refused.unwrapErr()).toBeInstanceOf(LastPlatformAdminError);
+    expect(await activeAdmins()).toBe(2);
+
+    await repository.lockPlatformAdminSet();
+    await inTenant(OTHER_TENANT_ID, () => repository.lockPlatformAdminSet());
+    const sentinels = await db.connection.collection('platform_admin_guard').find().toArray();
+    expect(sentinels.map((doc) => fromBinary(doc['tenantId'] as Binary)).sort()).toEqual([TEST_TENANT_ID, OTHER_TENANT_ID].sort());
   });
 });

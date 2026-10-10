@@ -1,4 +1,4 @@
-import type { Model } from 'mongoose';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -47,20 +47,20 @@ const rowOf = (doc: AgentDoc): AgentRow => ({
 });
 
 export class MongoAgentReader implements AgentReader {
-  constructor(private readonly agents: Model<AgentDoc>) {}
+  constructor(private readonly agents: TenantScopedCollection<AgentDoc>) {}
 
   async page(criteria: AgentListCriteria): Promise<readonly AgentRow[]> {
     const filter = agentListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.agents.collection.find(filter, { projection: AGENT_LIST_PROJECTION, sort: AGENT_LIST_SORT, limit: criteria.limit }).toArray();
-    return (docs as unknown as AgentDoc[]).map(rowOf);
+    const docs = await this.agents.driver.find(filter, { projection: AGENT_LIST_PROJECTION, sort: AGENT_LIST_SORT, limit: criteria.limit });
+    return docs.map(rowOf);
   }
 
   async findById(id: string): Promise<Option<AgentRow>> {
     const canonical = canonicalUuid(id);
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
-    const doc = (await this.agents.collection.findOne({ _id: toBinary(canonical) } as never, { projection: AGENT_LIST_PROJECTION })) as unknown as AgentDoc | null;
+    const doc = await this.agents.driver.findOne({ _id: toBinary(canonical) }, { projection: AGENT_LIST_PROJECTION });
     return doc === null ? None : Some(rowOf(doc));
   }
 }
