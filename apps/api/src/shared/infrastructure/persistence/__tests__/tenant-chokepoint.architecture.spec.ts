@@ -1,10 +1,12 @@
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /** `apps/api/src`, where every repository, reader and module of the API lives. */
 const SRC = fileURLToPath(new URL('../../../../', import.meta.url));
+/** `apps/api`, whose tsconfig the type checker uses. */
+const API = fileURLToPath(new URL('../', `file://${SRC}`));
 
 /**
  * The files that may touch a Mongoose model, a driver collection or the connection directly, each with its reason (ADR-0030: «una sola compuerta»). Everything
@@ -46,20 +48,28 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   },
 ];
 
-/** Types of a raw handle: whoever holds one can read or write any tenant's documents. */
-const RAW_TYPES = new Set(['Model', 'Connection', 'Collection', 'Db', 'mongoose.Model', 'mongoose.Connection', 'mongo.Collection', 'mongo.Db']);
+/** Types of a raw handle (declared in mongoose or the driver): whoever holds one can read or write any tenant's documents. */
+const RAW_TYPE_NAMES = new Set(['Model', 'Connection', 'Collection', 'Db']);
 /** Property names that open a raw handle wherever they appear (`connection.collection('x')`, `model.collection.find`, `connection.models`, `connection.useDb`). */
 const RAW_PROPERTIES = new Set(['collection', 'models', 'useDb']);
 
 const allowedClasses = new Set(['TenantScopedCollection', ...RAW_ACCESS_EXCEPTIONS.flatMap((entry) => entry.classes)]);
 
-/** Where a value annotated with a raw type may go: wrapped in the chokepoint (or handed to an exception), possibly through `model.db` and a `*Model(...)` registration helper. */
-function flowsIntoAllowedClass(identifier: ts.Node): boolean {
-  let node = identifier;
+/** Is `type` (or one member of a union such as `Model | undefined`) a Mongoose model, a connection, or a driver collection or database? */
+function isRawType(type: ts.Type): boolean {
+  if (type.isUnion()) return type.types.some(isRawType);
+  const symbol = type.aliasSymbol ?? type.getSymbol();
+  if (symbol === undefined || !RAW_TYPE_NAMES.has(symbol.getName())) return false;
+  return (symbol.declarations ?? []).some((declaration) => /[\\/]node_modules[\\/](mongoose|mongodb)[\\/]/.test(declaration.getSourceFile().fileName));
+}
+
+/** Where a raw value may go: wrapped in the chokepoint (or handed to an exception), possibly through `model.db` and a `*Model(...)` registration helper. */
+function flowsIntoAllowedClass(start: ts.Node): boolean {
+  let node = start;
   for (;;) {
     const parent = node.parent;
     if (ts.isPropertyAccessExpression(parent) && parent.expression === node && parent.name.text === 'model') {
-      // `connection.model('Name', Schema)`: a registration (the provider then hands the model to a factory, checked there). A lookup chained into a query is not.
+      // `connection.model('Name', Schema)`: a registration (the provider hands the model to a factory, checked there). A lookup, or a registration chained into a query, is not.
       const call = parent.parent;
       return ts.isCallExpression(call) && call.expression === parent && call.arguments.length >= 2 && !ts.isPropertyAccessExpression(call.parent);
     }
@@ -76,94 +86,209 @@ function flowsIntoAllowedClass(identifier: ts.Node): boolean {
   }
 }
 
-/** Every raw access in one source file, as `file:line what`. The fixtures below also run it on purpose-made sources. */
-function rawAccessesIn(file: string, text: string): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const found: string[] = [];
-  const report = (node: ts.Node, what: string): void => {
-    found.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1} ${what}`);
-  };
-  const rawType = (type: ts.TypeNode | undefined): string | undefined =>
-    type !== undefined && ts.isTypeReferenceNode(type) && RAW_TYPES.has(type.typeName.getText(source)) ? type.typeName.getText(source) : undefined;
+/** An identifier that names something (a declaration, a type, an import, a property key) rather than reading a value. */
+function isNameOnly(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  if ((ts.isPropertyAccessExpression(parent) && parent.name === node) || (ts.isQualifiedName(parent) && parent.right === node)) return true;
+  if (ts.isTypeReferenceNode(parent) || ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isExportSpecifier(parent)) return true;
+  return (
+    (ts.isParameter(parent) || ts.isVariableDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isBindingElement(parent) || ts.isMethodDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isFunctionDeclaration(parent) || ts.isPropertySignature(parent)) &&
+    parent.name === node
+  );
+}
 
-  const visit = (node: ts.Node): void => {
-    // A class (a repository, a reader, a guard) that keeps a raw handle as a member or a constructor parameter.
-    if ((ts.isParameter(node) && ts.isConstructorDeclaration(node.parent)) || ts.isPropertyDeclaration(node)) {
-      const type = rawType(node.type);
-      if (type !== undefined) report(node, `a class holds a raw ${type}`);
-    }
-    if (ts.isPropertyAccessExpression(node) && (RAW_PROPERTIES.has(node.name.text) || (node.expression.getText(source) === 'mongoose' && ['connection', 'model', 'models'].includes(node.name.text)))) {
-      report(node, `opens a raw handle with .${node.name.text}`);
-    }
-    // A raw handle a function receives (a module factory): it may only be wrapped in the chokepoint, handed to an exception, or registered.
-    if (ts.isFunctionLike(node) && !ts.isConstructorDeclaration(node) && 'body' in node && node.body !== undefined) {
-      for (const parameter of node.parameters) {
-        const type = rawType(parameter.type);
-        if (type === undefined || !ts.isIdentifier(parameter.name)) continue;
-        const name = parameter.name.text;
-        const uses = (inner: ts.Node): void => {
-          if (ts.isIdentifier(inner) && inner.text === name && !(ts.isPropertyAccessExpression(inner.parent) && inner.parent.name === inner) && !flowsIntoAllowedClass(inner)) {
-            report(inner, `uses a raw ${type} outside the chokepoint`);
-          }
-          ts.forEachChild(inner, uses);
-        };
-        ts.forEachChild(node.body, uses);
-      }
-    }
-    ts.forEachChild(node, visit);
+/** The symbol an expression names, through an import alias. */
+function symbolOf(checker: ts.TypeChecker, node: ts.Node): ts.Symbol | undefined {
+  const symbol = checker.getSymbolAtLocation(node);
+  return symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
+}
+
+/** The `provide`, `useFactory` and `inject` of a Nest provider written as an object literal, if `node` is one. */
+function providerOf(node: ts.Node): { provide: ts.Expression | undefined; factory: ts.ArrowFunction | ts.FunctionExpression; inject: readonly ts.Expression[] } | undefined {
+  if (!ts.isObjectLiteralExpression(node)) return undefined;
+  const property = (name: string): ts.Expression | undefined => {
+    const found = node.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === name);
+    return found?.initializer;
   };
-  visit(source);
+  const factory = property('useFactory');
+  if (factory === undefined || !(ts.isArrowFunction(factory) || ts.isFunctionExpression(factory))) return undefined;
+  const inject = property('inject');
+  return { provide: property('provide'), factory, inject: inject !== undefined && ts.isArrayLiteralExpression(inject) ? inject.elements : [] };
+}
+
+/**
+ * Every raw access in `files` of `program`, as `file:line what`, with the type checker: a handle counts by its TYPE, declared or inferred, so an untyped factory
+ * parameter (typed through the provider token it is injected from), a class field whose type is inferred, or a registered model kept in a local are all seen.
+ */
+function rawAccessesIn(program: ts.Program, files: readonly string[]): string[] {
+  const checker = program.getTypeChecker();
+  const sources = files.map((file) => program.getSourceFile(file)).filter((source): source is ts.SourceFile => source !== undefined);
+
+  // The provider tokens whose factory answers a raw handle (`MONGO_CONNECTION`, every `*_MODEL`), across the whole program: a parameter injected from one is raw
+  // whatever its annotation says (or does not say).
+  const rawTokens = new Set<ts.Symbol>();
+  const rawParameters = new Set<ts.Symbol>();
+  const providers = (visit: (provider: NonNullable<ReturnType<typeof providerOf>>) => void) => (source: ts.SourceFile) => {
+    const walk = (node: ts.Node): void => {
+      const provider = providerOf(node);
+      if (provider !== undefined) visit(provider);
+      ts.forEachChild(node, walk);
+    };
+    walk(source);
+  };
+  for (const source of program.getSourceFiles().filter((s) => !s.isDeclarationFile)) {
+    providers((provider) => {
+      if (provider.provide === undefined) return;
+      const signature = checker.getSignatureFromDeclaration(provider.factory);
+      const token = symbolOf(checker, provider.provide);
+      if (signature !== undefined && token !== undefined && isRawType(checker.getReturnTypeOfSignature(signature))) rawTokens.add(token);
+    })(source);
+  }
+  for (const source of sources) {
+    providers((provider) => {
+      provider.factory.parameters.forEach((parameter, index) => {
+        const token = provider.inject[index];
+        const symbol = symbolOf(checker, parameter.name);
+        if (token !== undefined && symbol !== undefined) {
+          const tokenSymbol = symbolOf(checker, token);
+          if (tokenSymbol !== undefined && rawTokens.has(tokenSymbol)) rawParameters.add(symbol);
+        }
+      });
+    })(source);
+  }
+
+  const found: string[] = [];
+  for (const source of sources) {
+    const file = source.fileName.startsWith(SRC) ? source.fileName.slice(SRC.length) : source.fileName;
+    const report = (node: ts.Node, what: string): void => {
+      found.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1} ${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) return; // a `declare`: a type, no code
+      // A class (a repository, a reader, a guard) that keeps a raw handle as a member or a constructor parameter, declared or inferred.
+      if ((ts.isParameter(node) && ts.isConstructorDeclaration(node.parent)) || ts.isPropertyDeclaration(node)) {
+        if (isRawType(checker.getTypeAtLocation(node.name))) report(node, 'a class holds a raw handle');
+      }
+      if (ts.isPropertyAccessExpression(node) && (RAW_PROPERTIES.has(node.name.text) || (node.expression.getText(source) === 'mongoose' && ['connection', 'model', 'models'].includes(node.name.text)))) {
+        report(node, `opens a raw handle with .${node.name.text}`);
+      }
+      // A raw value read anywhere (a factory parameter, a local, a field): it may only be wrapped in the chokepoint, handed to an exception, or registered.
+      if ((ts.isIdentifier(node) && !isNameOnly(node)) || (ts.isPropertyAccessExpression(node) && !RAW_PROPERTIES.has(node.name.text))) {
+        const symbol = symbolOf(checker, node);
+        const raw = (symbol !== undefined && rawParameters.has(symbol)) || isRawType(checker.getTypeAtLocation(node));
+        if (raw && !flowsIntoAllowedClass(node)) report(node, 'uses a raw handle outside the chokepoint');
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
   return found;
+}
+
+/** A program of the API's compiler options over `files`, plus `virtual` sources that exist only in memory (the fixtures, placed beside the real code). */
+function programOf(files: readonly string[], virtual: ReadonlyMap<string, string> = new Map()): ts.Program {
+  const config = ts.getParsedCommandLineOfConfigFile(`${API}tsconfig.json`, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined });
+  if (config === undefined) throw new Error('apps/api/tsconfig.json cannot be read');
+  const host = ts.createCompilerHost(config.options);
+  const fileExists = host.fileExists.bind(host);
+  const readFile = host.readFile.bind(host);
+  const getSourceFile = host.getSourceFile.bind(host);
+  host.fileExists = (name) => virtual.has(name) || fileExists(name);
+  host.readFile = (name) => virtual.get(name) ?? readFile(name);
+  host.getSourceFile = (name, language, ...rest) => {
+    const text = virtual.get(name);
+    return text === undefined ? getSourceFile(name, language, ...rest) : ts.createSourceFile(name, text, language, true);
+  };
+  return ts.createProgram({ rootNames: [...files], options: { ...config.options, noEmit: true }, host });
 }
 
 const exceptionFiles = new Set(RAW_ACCESS_EXCEPTIONS.map((entry) => entry.file));
 const productionFiles = globSync('**/*.ts', { cwd: SRC }).filter((file) => !file.split('/').includes('__tests__') && !file.endsWith('.spec.ts'));
 
+/** What every fixture declares: a Mongoose schema of a document, the chokepoint and a repository, so each one is a small module the checker understands. */
+const PRELUDE = `import type { Connection, Model, Schema } from 'mongoose';
+interface ThingDoc { name: string }
+declare const ThingSchema: Schema<ThingDoc>;
+declare const tenants: unknown;
+declare function createConnection(): Connection;
+declare function sentinelModel(connection: Connection): Model<ThingDoc>;
+declare class TenantScopedCollection<T> { constructor(model: Model<T>, tenants: unknown); }
+declare class MongoThingRepository { constructor(...args: unknown[]); }
+declare class ThingReader { constructor(...args: unknown[]); }
+const MONGO = Symbol('Mongo');
+const THING_MODEL = Symbol('ThingModel');
+const connectionProvider = { provide: MONGO, useFactory: (): Connection => createConnection() };
+const modelProvider = { provide: THING_MODEL, useFactory: (connection: Connection) => connection.model<ThingDoc>('Thing', ThingSchema), inject: [MONGO] };
+export const registered = [connectionProvider, modelProvider];
+`;
+
+/** Each way a new store could slip past the chokepoint, as a module of its own. */
+const CAUGHT: ReadonlyArray<[string, string]> = [
+  ['a repository that keeps the Mongoose model', `export class MongoThingStore { constructor(private readonly model: Model<ThingDoc>) {} find() { return this.model.find({}); } }`],
+  ['a reader that keeps the connection', `export class ThingStore { private readonly connection!: Connection; }`],
+  ['a reader that opens a driver collection', `export class ThingStore { constructor(private readonly c: { collection(n: string): unknown }) {} list() { return this.c.collection('things'); } }`],
+  ['a module factory that hands the raw model to a repository', `export const p = { useFactory: (model: Model<ThingDoc>) => new MongoThingRepository(model), inject: [THING_MODEL] };`],
+  ['a module factory that queries the model itself', `export const p = { useFactory: (model: Model<ThingDoc>) => ({ all: () => model.find({}) }), inject: [THING_MODEL] };`],
+  ['a module factory that looks a model up and queries it', `export const p = { useFactory: (connection: Connection) => connection.model('Thing').find({}), inject: [MONGO] };`],
+  ['the global mongoose connection', `import mongoose from 'mongoose'; export const db = () => mongoose.connection.db;`],
+  // What only the type checker sees.
+  ['an UNTYPED factory parameter injected with a model token', `export const p = { useFactory: (model) => new MongoThingRepository(model), inject: [THING_MODEL] };`],
+  ['an UNTYPED factory parameter injected with the connection token', `export const p = { useFactory: (connection) => new ThingReader(connection), inject: [MONGO] };`],
+  [
+    'a class field whose raw type is INFERRED',
+    `export class ThingStore { constructor(private readonly registry: { readonly connection: Connection }) {} private readonly things = this.registry.connection.model<ThingDoc>('Thing', ThingSchema); }`,
+  ],
+  [
+    'a registered model kept in a LOCAL and then queried',
+    `export const p = { useFactory: (connection: Connection) => { const things = connection.model<ThingDoc>('Thing', ThingSchema); return { all: () => things.find({}) }; }, inject: [MONGO] };`,
+  ],
+];
+
+const ACCEPTED = `export const providers = [
+  { provide: 'repository', useFactory: (model: Model<ThingDoc>) => new MongoThingRepository(new TenantScopedCollection(model, tenants), new TenantScopedCollection(sentinelModel(model.db), tenants)), inject: [THING_MODEL] },
+  { provide: 'reader', useFactory: (model) => new ThingReader(new TenantScopedCollection(model, tenants)), inject: [THING_MODEL] },
+];`;
+
+const fixturePath = (index: number): string => `${SRC}__chokepoint_fixtures__/fixture-${index}.ts`;
+const fixtures = new Map([...CAUGHT.map(([, code], index) => [fixturePath(index), `${PRELUDE}${code}\n`] as const), [fixturePath(CAUGHT.length), `${PRELUDE}${ACCEPTED}\n`]]);
+
 describe('architecture: repositories and readers reach MongoDB only through the tenant chokepoint (ADR-0030)', () => {
+  let program: ts.Program;
+  let fixtureProgram: ts.Program;
+  beforeAll(() => {
+    program = programOf(productionFiles.map((file) => `${SRC}${file}`));
+    fixtureProgram = programOf([...fixtures.keys()], fixtures);
+  }, 120_000);
+
   it('scans the production sources of the API', () => {
     expect(productionFiles.length).toBeGreaterThan(200);
     expect(productionFiles).toContain('ticketing/infrastructure/persistence/mongo-ticket.repository.ts');
   });
 
   it('finds no raw model, collection or connection access outside the chokepoint and its listed exceptions', () => {
-    const found = productionFiles.filter((file) => !exceptionFiles.has(file)).flatMap((file) => rawAccessesIn(file, readFileSync(`${SRC}${file}`, 'utf8')));
-    expect(found).toEqual([]);
-  });
+    expect(rawAccessesIn(program, productionFiles.filter((file) => !exceptionFiles.has(file)).map((file) => `${SRC}${file}`))).toEqual([]);
+  }, 60_000);
 
   it('keeps no exception for a file that is gone, and explains every one', () => {
     expect(RAW_ACCESS_EXCEPTIONS.filter((entry) => !existsSync(`${SRC}${entry.file}`))).toEqual([]);
     expect(RAW_ACCESS_EXCEPTIONS.filter((entry) => entry.reason.trim().length < 20)).toEqual([]);
   });
 
-  // The detector itself, on sources made for it: each one is a way a new store could slip past the chokepoint.
-  describe.each<[string, string]>([
-    [
-      'a repository that keeps the Mongoose model',
-      `import type { Model } from 'mongoose';
-       export class MongoThingRepository { constructor(private readonly model: Model<ThingDoc>) {} find() { return this.model.find({}); } }`,
-    ],
-    [
-      'a reader that keeps the connection',
-      `import { Inject } from '@nestjs/common';
-       export class ThingReader { @Inject(MONGO_CONNECTION) private readonly connection!: Connection; }`,
-    ],
-    ['a reader that opens a driver collection', `export class ThingReader { constructor(private readonly things: TenantScopedCollection<ThingDoc>, private readonly c: { collection(n: string): unknown }) {} list() { return this.c.collection('things'); } }`],
-    ['a store that reaches the driver collection of a model', `export class ThingStore { constructor(private readonly things: { collection: unknown }) {} raw() { return this.things.collection; } }`],
-    ['a module factory that hands the raw model to a repository', `export const p = { useFactory: (model: Model<ThingDoc>, writer: AggregateWriter) => new MongoThingRepository(model, writer) };`],
-    ['a module factory that queries the model itself', `export const p = { useFactory: (model: Model<ThingDoc>) => ({ all: () => model.find({}) }) };`],
-    ['a module factory that looks a model up and queries it', `export const p = { useFactory: (connection: Connection) => connection.model('Thing').find({}) };`],
-    ['the global mongoose connection', `import mongoose from 'mongoose'; export const count = () => mongoose.connection.db;`],
-  ])('the detector catches %s', (_, code) => {
-    it('reports it', () => {
-      expect(rawAccessesIn('fixture.ts', code)).not.toEqual([]);
-    });
+  it('understands the fixtures (they are valid modules over the real mongoose types, so a miss is the detector, not a broken fixture)', () => {
+    const fixture = fixtureProgram.getSourceFile(fixturePath(0));
+    expect(fixture).toBeDefined();
+    expect(fixtureProgram.getSemanticDiagnostics(fixture).filter((d) => d.category === ts.DiagnosticCategory.Error && /Cannot find module/.test(ts.flattenDiagnosticMessageText(d.messageText, '\n')))).toEqual([]);
+  }, 60_000);
+
+  /** The line where a fixture's own code starts: a report from the prelude would prove nothing. */
+  const ownCodeFrom = PRELUDE.split('\n').length;
+  it.each(CAUGHT.map(([name], index) => [name, index] as const))('the detector catches %s', (_, index) => {
+    const lines = rawAccessesIn(fixtureProgram, [fixturePath(index)]).map((found) => Number(/:(\d+) /.exec(found)?.[1]));
+    expect(lines.filter((line) => line >= ownCodeFrom)).not.toEqual([]);
+    expect(lines.filter((line) => line < ownCodeFrom)).toEqual([]);
   });
 
-  it('accepts what the modules do today: register a model, wrap it in the chokepoint, register a helper model on its connection', () => {
-    const code = `export const providers = [
-      { provide: THING_MODEL, useFactory: (connection: Connection) => connection.model<ThingDoc>('Thing', ThingSchema) },
-      { provide: THING_REPOSITORY, useFactory: (model: Model<ThingDoc>, tenants: TenantContext) => new MongoThingRepository(new TenantScopedCollection(model, tenants), new TenantScopedCollection(sentinelModel(model.db), tenants)) },
-    ];`;
-    expect(rawAccessesIn('fixture.ts', code)).toEqual([]);
+  it('accepts what the modules do today: register a model, wrap it in the chokepoint (typed or not), register a helper model on its connection', () => {
+    expect(rawAccessesIn(fixtureProgram, [fixturePath(CAUGHT.length)])).toEqual([]);
   });
 });
