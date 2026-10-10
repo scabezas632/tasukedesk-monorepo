@@ -159,16 +159,23 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     describe('a ConcurrencyError re-runs the whole unit of work, up to three attempts', () => {
-      /** The real in-memory repository, except that its first `conflicts` saves lose to a rival writer: before anything else is written. */
-      const conflictingProducts = (conflicts: number): { repository: ProductRepository; attempts: () => number } => {
+      /**
+       * The real in-memory repository, except that its first `conflicts` saves lose to a rival writer: before anything else is written. Each lost save answers
+       * an error of its own (kept in `errors`, in order), so a test can tell which attempt's error the use case reported.
+       */
+      const conflictingProducts = (conflicts: number): { repository: ProductRepository; attempts: () => number; errors: readonly ConcurrencyError[] } => {
         let attempts = 0;
+        const errors: ConcurrencyError[] = [];
         const repository = Object.assign(Object.create(products) as ProductRepository, {
           save: (product: Product) => {
             attempts += 1;
-            return attempts <= conflicts ? Promise.resolve(Err(new ConcurrencyError('Product', product.id))) : products.save(product);
+            if (attempts > conflicts) return products.save(product);
+            const error = new ConcurrencyError('Product', product.id);
+            errors.push(error);
+            return Promise.resolve(Err(error));
           },
         });
-        return { repository, attempts: () => attempts };
+        return { repository, attempts: () => attempts, errors };
       };
       const createWith = (repository: ProductRepository) =>
         new CreateProduct(repository, catalogs, workflows, teams, owners, new ProductCreationPolicy(), new InMemoryUnitOfWork(), contexts);
@@ -181,13 +188,15 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
         expect(owners.grants).toEqual([{ agentId: PLATFORM_ADMIN_ID, productId: id }]);
       });
 
-      it('fails with the original ConcurrencyError after three attempts, writing nothing', async () => {
-        const { repository, attempts } = conflictingProducts(Number.POSITIVE_INFINITY);
+      it("fails with the last attempt's ConcurrencyError after three attempts, writing nothing", async () => {
+        const { repository, attempts, errors } = conflictingProducts(Number.POSITIVE_INFINITY);
         products.outbox.length = 0;
         teams.outbox.length = 0;
         const error = expectErr(await createWith(repository).execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN' }), ConcurrencyError);
-        expect(error.message).toContain('Product');
         expect(attempts()).toBe(3);
+        expect(errors).toHaveLength(3);
+        expect(error).toBe(errors[2]); // the last one, as the use case documents; not the first
+        expect(error).not.toBe(errors[0]);
         expect([products.outbox, catalogs.outbox, workflows.outbox, teams.outbox]).toEqual([[], [], [], []]);
         expect(owners.grants).toEqual([]);
       });

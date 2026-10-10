@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Model } from 'mongoose';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -8,7 +9,7 @@ import { MongoTransactionRunner } from '../../persistence/mongo-transaction-runn
 import { TenantIsolationError } from '../../persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../persistence/uuid-binary.js';
 import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
-import { directoryModelsOf } from '../directory.schema.js';
+import { DIRECTORY_COLLECTIONS, directoryModelsOf } from '../directory.schema.js';
 import type { DirectoryModels } from '../directory.schema.js';
 import { MongoGlobalDirectory } from '../mongo-global-directory.js';
 import type { ProductRecording } from '../global-directory.js';
@@ -157,8 +158,47 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   describe('concurrent recordings of the same entry, on the real store', () => {
     const ROUNDS = 25;
     const productOf = (round: number): string => `00000000-0000-7000-8000-0000000c${round.toString(16).padStart(4, '0')}`;
+    const apiKeyOf = (round: number): string => `00000000-0000-7000-8000-0000000e${round.toString(16).padStart(4, '0')}`;
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
 
-    it('records a new product (with its issuer) from two writers at once without calling it cross-tenant or taken', async () => {
+    /**
+     * The next `updateOne` of `model` loses the insert race on purpose: `winner` records the same entry first, then the write fails with the store's own
+     * duplicate `_id`. Whether three concurrent calls ever collide depends on timing; this collision happens every run.
+     */
+    const loseNextInsertRace = (model: Model<never>, winner: () => Promise<unknown>): void => {
+      vi.spyOn(model, 'updateOne').mockImplementationOnce(((filter: { _id: never }) => ({
+        exec: async () => {
+          await winner();
+          await model.collection.insertOne({ _id: filter._id }); // the key exists now: refused as the loser's own insert was
+          throw new Error('the store accepted a second entry with the same _id');
+        },
+      })) as never);
+    };
+
+    it('records a new product after losing the insert race to a writer of the same tenant', async () => {
+      const entry = product(productOf(2000), 'https://auth.lost-race.example.com');
+      loseNextInsertRace(models.products as unknown as Model<never>, () => directory.recordProduct(entry));
+      expect(await inA(() => directory.recordProduct(entry))).toBe('RECORDED');
+      expect((await directory.tenantOfProduct(entry.productId)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+
+    it('records a new API key after losing the insert race to a writer of the same tenant', async () => {
+      const entry = { apiKeyId: apiKeyOf(2000), secretHash: 'f'.repeat(64) };
+      loseNextInsertRace(models.apiKeys as unknown as Model<never>, () => directory.recordApiKey(entry));
+      await inA(() => directory.recordApiKey(entry));
+      expect((await directory.tenantOfApiKey(entry.secretHash)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+
+    it('records the identities of an agent after losing the insert race to a writer of the same agent', async () => {
+      const entry = { agentId: AGENT_A, identities: [{ provider: 'google', subject: 'lost-race' }] };
+      loseNextInsertRace(models.agentIdentities as unknown as Model<never>, () => directory.recordAgentIdentities(entry));
+      expect(await inA(() => directory.recordAgentIdentities(entry))).toEqual({ kind: 'RECORDED' });
+    });
+
+    // Stress, beside the forced collisions above: three calls at once, every round; any interleaving must end in the same answers.
+    it('records a new product (with its issuer) from three concurrent writers without calling it cross-tenant or taken', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
         const entry = product(productOf(round), `https://auth.race-${round}.example.com`);
         const outcomes = await inA(() => Promise.allSettled([directory.recordProduct(entry), directory.recordProduct(entry), directory.recordProduct(entry)]));
@@ -166,7 +206,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       }
     });
 
-    it('records a new product from two units of work at once: the loser is re-run whole and finds the entry', async () => {
+    it('records a new product from three concurrent units of work: a loser is re-run whole and finds the entry', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
         const entry = product(productOf(1000 + round), `https://auth.tx-race-${round}.example.com`);
         const inUnit = (): Promise<Result<ProductRecording, string>> => unitOfWork.run(async () => Ok(await directory.recordProduct(entry)));
@@ -175,15 +215,16 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       }
     });
 
-    it('records a new API key from two writers at once without calling it cross-tenant', async () => {
+    it('records a new API key from three concurrent writers without calling it cross-tenant', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
-        const entry = { apiKeyId: productOf(round), secretHash: round.toString(16).padStart(64, 'e') };
+        const entry = { apiKeyId: apiKeyOf(round), secretHash: round.toString(16).padStart(64, 'e') };
         const outcomes = await inA(() => Promise.allSettled([directory.recordApiKey(entry), directory.recordApiKey(entry), directory.recordApiKey(entry)]));
-        expect(outcomes.filter((outcome) => outcome.status === 'rejected').map((outcome) => String((outcome).reason))).toEqual([]);
+        expect(outcomes.filter((outcome) => outcome.status === 'rejected').map((outcome) => String(outcome.reason))).toEqual([]);
+        expect((await directory.tenantOfApiKey(entry.secretHash)).unwrap()).toBe(TEST_TENANT_ID);
       }
     });
 
-    it('records the identities of one agent from two writers at once', async () => {
+    it('records the identities of one agent from three concurrent writers', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
         const entry = { agentId: AGENT_A, identities: [{ provider: 'google', subject: `race-${round}` }] };
         const outcomes = await inA(() => Promise.allSettled([directory.recordAgentIdentities(entry), directory.recordAgentIdentities(entry), directory.recordAgentIdentities(entry)]));
@@ -194,7 +235,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
 
   describe('agent sessions (ADR-0040, stored in the directory database by the identity context)', () => {
     it('answers the tenant of the session that holds a refresh token, current or retired, and none for an unknown one', async () => {
-      const collection = db.directory.collection('agent_sessions');
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.agentSessions);
       await collection.deleteMany({});
       await collection.insertOne({ _id: toBinary(AGENT_B) as never, tenantId: toBinary(OTHER_TENANT_ID), tokenHash: HASH, retiredHashes: ['ef'.repeat(32)] });
       expect((await directory.tenantOfSessionToken(HASH)).unwrap()).toBe(OTHER_TENANT_ID);
@@ -215,7 +256,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
 
   describe('tenants', () => {
     it('knows a tenant once its document is in the directory database', async () => {
-      const collection = db.directory.collection('tenants');
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
       await collection.deleteMany({});
       expect(await directory.isTenant(TEST_TENANT_ID)).toBe(false);
       await collection.insertOne({ _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } });

@@ -67,11 +67,16 @@ export function inTestTenant<T>(provider: T, tenants: TenantContext): T {
 /**
  * `base` with its actor and tenant read from the tenant the test runs in (`testTenants`) each time an event is recorded: an aggregate a fixture builds inside
  * `inTenant(OTHER_TENANT_ID, ...)` belongs to that tenant, as it would if a use case running there built it (ADR-0030: the AggregateWriter refuses events of
- * another tenant than the store's).
+ * another tenant than the store's). Every field is the context's own (F8), so a spread or a JSON copy keeps them all; a copy reads the tenant once, when made.
  */
 export function contextOfCurrentTenant(base: DomainContext): DomainContext {
-  return Object.create(base, {
-    tenantId: { get: () => testTenants.current(), enumerable: true },
-    actor: { get: () => ({ ...base.actor, tenantId: testTenants.current() }), enumerable: true },
-  }) as DomainContext;
+  return {
+    ...base,
+    get tenantId() {
+      return testTenants.current();
+    },
+    get actor() {
+      return { ...base.actor, tenantId: testTenants.current() };
+    },
+  };
 }
