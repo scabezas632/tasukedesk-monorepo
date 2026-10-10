@@ -44,10 +44,14 @@ function refuseTenant(what: string, value: unknown): void {
   if (namesTenant(value)) throw new TenantIsolationError(`A ${what} of a tenant-scoped collection must not name the tenant: the context decides it`);
 }
 
-/** An inclusion projection (anything but `0`/`false` besides `_id`) also reads the tenant, so every document returned is checked; an exclusion one may not drop it. */
+/**
+ * An inclusion projection (anything but `0`/`false` besides `_id`) also reads the tenant, so every document returned is checked; an exclusion one may
+ * not drop it. An empty one reads whole documents, tenant included, so it passes through unchanged.
+ */
 function withTenant(projection: Clause | undefined): Clause | undefined {
   if (projection === undefined) return undefined;
   refuseTenant('projection', projection);
+  if (Object.keys(projection).length === 0) return projection;
   const included = (value: unknown): boolean => value !== 0 && value !== false;
   const others = Object.entries(projection).filter(([key]) => key !== '_id');
   const inclusion = others.length === 0 ? included(projection['_id']) : others.some(([, value]) => included(value)); // `{ _id: 1 }` alone includes

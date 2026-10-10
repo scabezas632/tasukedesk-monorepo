@@ -82,6 +82,13 @@ describe('TenantScopedCollection', () => {
     expect(page.map((doc) => doc.count).sort()).toEqual([1, 2]);
   });
 
+  it('reads whole documents with an empty projection, which still carry the tenant that is proved', async () => {
+    expect(await inA(() => things.findOne({ _id: toBinary(A1) }, { projection: {} }))).toMatchObject({ name: 'one', count: 1 });
+    expect((await inA(() => things.find({}, { projection: {} }))).map((doc) => doc.name).sort()).toEqual(['one', 'two']);
+    expect(await inA(() => things.driver.findOne({ _id: toBinary(A2) }, { projection: {} }))).toMatchObject({ name: 'two', count: 2 });
+    expect((await inA(() => things.driver.find({}, { projection: {} }))).map((doc) => doc.count).sort()).toEqual([1, 2]);
+  });
+
   it('never updates a document of another tenant, and an upsert lands in the tenant of the context', async () => {
     expect((await inB(() => things.updateOne({ _id: toBinary(A1) }, { $set: { count: 9 } }))).matchedCount).toBe(0);
     expect((await model.findById(toBinary(A1)).lean<ThingDoc>())?.count).toBe(1);
