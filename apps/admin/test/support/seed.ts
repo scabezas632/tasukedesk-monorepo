@@ -38,7 +38,7 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
   const admin = await platformAdminClient();
   const tag = suffix();
   const prefix = letters(5); // 2 to 5 letters, unique: five keeps two worlds of one run from ever meeting
-  const { id: productId } = await admin.productsCreate({ name: `Producto ${prefix}`, prefix });
+  const { id: productId } = await admin.productsCreate({ name: `Producto ${prefix}`, prefix, ownerMembership: false }); // the people of the test run it, not the initial admin
   const company = (await admin.companiesCreate({ name: options.companyName ?? `Acme ${tag}` })).id;
   await admin.companiesAddDomain(company, { domain: `acme-${tag}.test` });
 

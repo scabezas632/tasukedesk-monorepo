@@ -14,7 +14,7 @@ const agentRow = (page: Page, name: string): Locator => page.getByRole('row').fi
 
 async function newProduct(): Promise<{ id: string; name: string }> {
   const name = `Producto ${letters()}`;
-  const { id } = await (await platformAdminClient()).productsCreate({ name, prefix: letters() });
+  const { id } = await (await platformAdminClient()).productsCreate({ name, prefix: letters(), ownerMembership: false });
   return { id, name };
 }
 
