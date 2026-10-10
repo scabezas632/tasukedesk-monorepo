@@ -141,6 +141,16 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   en minúsculas, única (índice único) y fuera de la lista de subdominios reservados (ADR-0030 §7). Al arrancar, un seeder
   crea el tenant por defecto si no existe; el seeder del primer administrador lo espera antes de crear al administrador,
   así un administrador nunca existe sin su organización.
+- **Subdominios reservados.** La lista incluida en el código (los de ADR-0030 §7 y otros sensibles: acceso, correo,
+  entornos y el nombre del producto) contiene siempre `default`, el `slug` del tenant por defecto: solo su seeder lo usa,
+  a través de una fábrica propia del tenant por defecto, y ninguna otra creación puede tomarlo. Cada instalación puede
+  agregar subdominios sin desplegar código con `TENANT_RESERVED_SLUGS` (opcional): etiquetas DNS en minúsculas separadas
+  por comas, validadas al arrancar como el resto de la configuración; una entrada inválida impide arrancar y el error
+  nombra la variable y la posición, nunca el valor. La configuración solo agrega: nunca quita un subdominio de la lista
+  incluida.
+- **Cambio de `slug`.** El `slug` de una organización solo lo cambia el operador del servicio, a pedido de la
+  organización, y el anterior queda reservado (decisión Q6), para que un subdominio que ya circuló nunca pase a otra
+  organización.
 
 ## Mensajería (RabbitMQ)
 

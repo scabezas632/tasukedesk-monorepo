@@ -4,7 +4,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/ten
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { TenantSlugTakenError } from '../../../domain/tenant.errors.js';
-import { Tenant } from '../../../domain/tenant.js';
+import { ReservedTenantSlugs, Tenant } from '../../../domain/tenant.js';
 import type { TenantRepository } from '../../../domain/tenant.repository.js';
 
 export interface TenantRepositoryWorld {
@@ -19,7 +19,7 @@ export function tenantRepositoryContract(make: () => Promise<TenantRepositoryWor
     world = await make();
     await world.reset();
   });
-  const aTenant = (slug = 'acme', id: TenantId = TEST_TENANT_ID): Tenant => expectOk(Tenant.create({ id, slug }));
+  const aTenant = (slug = 'acme', id: TenantId = TEST_TENANT_ID): Tenant => expectOk(Tenant.create({ id, slug }, ReservedTenantSlugs.of([])));
 
   describe('TenantRepository contract', () => {
     it('persists and reloads every field with the version, by id and by slug', async () => {

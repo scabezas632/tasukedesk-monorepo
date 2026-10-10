@@ -3,6 +3,11 @@ import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../src/shared/infrastruc
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
+import { RESERVED_TENANT_SLUGS } from '../src/tenancy/tenancy.tokens.js';
+import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
+
+// The installation's own reserved subdomains, read from the environment when the app is created (this file runs in its own worker).
+process.env['TENANT_RESERVED_SLUGS'] = 'acme-reserved, globex-reserved';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
 
 /**
@@ -27,6 +32,12 @@ describe('the default tenant through the app (single mode)', () => {
     expect(rows.map((row) => ({ id: fromBinary(row._id as unknown as Binary), slug: row['slug'] as unknown, status: row['status'] as unknown, location: row['location'] as unknown }))).toEqual([
       { id: DEFAULT_TENANT_ID, slug: DEFAULT_TENANT_SLUG, status: 'ACTIVE', location: { kind: 'SHARED' } },
     ]);
+  });
+
+  it('reserves the subdomains the configuration adds, on top of the built-in ones and the default tenant’s own', () => {
+    const reserved = w.app.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS);
+    expect(['acme-reserved', 'globex-reserved', 'www', DEFAULT_TENANT_SLUG].map((slug) => reserved.has(slug))).toEqual([true, true, true, true]);
+    expect(reserved.has('initech')).toBe(false);
   });
 
   it('stamps it for a customer (ContactAuthGuard): the ticket they open is recorded in it', async () => {

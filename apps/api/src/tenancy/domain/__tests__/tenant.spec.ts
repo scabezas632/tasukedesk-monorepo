@@ -3,9 +3,11 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { InvalidTenantDataError } from '../tenant.errors.js';
-import { RESERVED_TENANT_SLUGS, Tenant, TenantStatus } from '../tenant.js';
+import { RESERVED_TENANT_SLUGS, ReservedTenantSlugs, Tenant, TenantStatus } from '../tenant.js';
+import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../../../shared/kernel/default-tenant.js';
 
-const create = (slug: string, id: TenantId = OTHER_TENANT_ID) => Tenant.create({ id, slug });
+const BUILT_IN = ReservedTenantSlugs.of([]);
+const create = (slug: string, id: TenantId = OTHER_TENANT_ID, reserved: ReservedTenantSlugs = BUILT_IN) => Tenant.create({ id, slug }, reserved);
 
 describe('Tenant (ADR-0030: the organization, isolation boundary above the product)', () => {
   it('is born active, in the shared location, with its id and slug and nothing else', () => {
@@ -38,6 +40,25 @@ describe('Tenant (ADR-0030: the organization, isolation boundary above the produ
   it.each(['www', 'app', 'api', 'admin', 'ops', 'console', 'status', 'docs', 'mail', 'help'])('refuses the reserved subdomain %s (ADR-0030 §7)', (slug) => {
     expect(RESERVED_TENANT_SLUGS.has(slug)).toBe(true);
     expect(expectErr(create(slug), InvalidTenantDataError).field).toBe('slug');
+  });
+
+  // Decision 2026-10-09: `default` belongs to the default tenant only, whatever the configuration says.
+  it('always refuses the slug of the default tenant to any other tenant', () => {
+    expect(RESERVED_TENANT_SLUGS.has(DEFAULT_TENANT_SLUG)).toBe(true);
+    expect(expectErr(create(DEFAULT_TENANT_SLUG), InvalidTenantDataError).field).toBe('slug');
+    expect(expectErr(create(DEFAULT_TENANT_SLUG, DEFAULT_TENANT_ID), InvalidTenantDataError).field).toBe('slug'); // not even with its id: only its own factory
+  });
+
+  it('creates the default tenant only through its own factory, with its fixed id and slug', () => {
+    expect(Tenant.createDefault().toSnapshot()).toEqual({ id: DEFAULT_TENANT_ID, version: 0, slug: DEFAULT_TENANT_SLUG, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
+  });
+
+  it('refuses the slugs the installation reserved by configuration, on top of the built-in ones', () => {
+    const configured = ReservedTenantSlugs.of(['acme', 'globex']);
+    expect(expectErr(create('acme', OTHER_TENANT_ID, configured), InvalidTenantDataError).field).toBe('slug');
+    expect(expectErr(create('www', OTHER_TENANT_ID, configured), InvalidTenantDataError).field).toBe('slug'); // the built-in list still holds
+    expect(expectOk(create('initech', OTHER_TENANT_ID, configured)).slug).toBe('initech');
+    expect(expectOk(create('acme')).slug).toBe('acme'); // only where it was configured
   });
 
   it('refuses an id that is not a canonical UUID', () => {

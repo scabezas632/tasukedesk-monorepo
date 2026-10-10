@@ -10,7 +10,7 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
-import { Tenant } from '../../../domain/tenant.js';
+import { ReservedTenantSlugs, Tenant } from '../../../domain/tenant.js';
 import { MongoTenantRepository } from '../mongo-tenant.repository.js';
 import { TENANTS_COLLECTION, TenantSchema } from '../tenant.schema.js';
 import type { TenantDoc } from '../tenant.schema.js';
@@ -40,7 +40,7 @@ describe('MongoTenantRepository', () => {
 
   it('stores a tenant in the tenants collection with a BSON UUID id and nothing else, writing no outbox row', async () => {
     await reset();
-    expectOk(await repository.save(expectOk(Tenant.create({ id: TEST_TENANT_ID, slug: 'acme' }))));
+    expectOk(await repository.save(expectOk(Tenant.create({ id: TEST_TENANT_ID, slug: 'acme' }, ReservedTenantSlugs.of([])))));
     const raw = await db.connection.collection(TENANTS_COLLECTION).findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4);
     expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'location', 'slug', 'status', 'version']);

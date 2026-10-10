@@ -9,7 +9,7 @@ describe('TENANCY_MODE (ADR-0030)', () => {
     ['single', { TENANCY_MODE: 'single' }],
     ['single with spaces', { TENANCY_MODE: ' single ' }],
   ])('is single mode when %s: today’s self-hosted installation keeps working with its env', (_, env) => {
-    expect(parseTenancyEnv(env)).toEqual({ mode: TenancyMode.SINGLE });
+    expect(parseTenancyEnv(env)).toEqual({ mode: TenancyMode.SINGLE, reservedSlugs: [] });
   });
 
   it.each(['multi', 'SINGLE', 'hosted'])('refuses %s, naming the variable and never the value', (value) => {
@@ -22,5 +22,35 @@ describe('TENANCY_MODE (ADR-0030)', () => {
     expect(error).toBeInstanceOf(InvalidEnvironmentError);
     expect((error as InvalidEnvironmentError).variables).toEqual(['TENANCY_MODE']);
     expect((error as Error).message).not.toContain(value);
+  });
+});
+
+describe('TENANT_RESERVED_SLUGS (decision 2026-10-09: the installation extends the reserved subdomains without a code change)', () => {
+  it.each([
+    ['unset', {}, []],
+    ['empty', { TENANT_RESERVED_SLUGS: '' }, []],
+    ['one label', { TENANT_RESERVED_SLUGS: 'acme' }, ['acme']],
+    ['a list with spaces and a repeated label', { TENANT_RESERVED_SLUGS: ' acme , globex-2,acme ' }, ['acme', 'globex-2']],
+  ])('reads %s', (_, env, expected) => {
+    expect(parseTenancyEnv(env).reservedSlugs).toEqual(expected);
+  });
+
+  it.each([
+    ['an upper-case label', 'acme,Globex', 'entry 2'],
+    ['a dotted name', 'acme.corp', 'entry 1'],
+    ['an empty entry', 'acme,,globex', 'entry 2'],
+    ['a leading hyphen', '-acme', 'entry 1'],
+    ['a label of 64 characters', 'x'.repeat(64), 'entry 1'],
+  ])('fails the boot on %s, naming the variable and the position, never the value', (_, value, where) => {
+    let error: unknown;
+    try {
+      parseTenancyEnv({ TENANT_RESERVED_SLUGS: value });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(InvalidEnvironmentError);
+    expect((error as InvalidEnvironmentError).variables).toEqual(['TENANT_RESERVED_SLUGS']);
+    expect((error as Error).message).toContain(where);
+    expect((error as Error).message).not.toMatch(/acme|Globex|xxxx/);
   });
 });

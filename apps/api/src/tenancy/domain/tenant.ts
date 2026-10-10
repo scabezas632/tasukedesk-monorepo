@@ -1,6 +1,7 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../../shared/kernel/default-tenant.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidTenantDataError } from './tenant.errors.js';
@@ -33,9 +34,12 @@ export interface CreateTenantInput {
 
 /**
  * Subdomains no organization may take (ADR-0030 §7): the ones the product serves or may serve, the ones mail and certificate checks rely on, and
- * the ones that would read as the product itself. Adding one is cheap; removing one could hand a sensitive name to a customer.
+ * the ones that would read as the product itself. Adding one is cheap; removing one could hand a sensitive name to a customer. An installation
+ * extends it by configuration (`TENANT_RESERVED_SLUGS`, see `ReservedTenantSlugs`).
  */
 export const RESERVED_TENANT_SLUGS: ReadonlySet<string> = new Set([
+  // the default tenant's own: only `Tenant.createDefault()` uses it (decision of 2026-10-09)
+  DEFAULT_TENANT_SLUG,
   // ADR-0030 §7
   'www', 'app', 'api', 'admin', 'ops', 'console', 'status', 'docs', 'mail', 'help',
   // sign-in and the product's own surfaces
@@ -50,23 +54,50 @@ export const RESERVED_TENANT_SLUGS: ReadonlySet<string> = new Set([
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** RFC 5891 reserves hyphens in the third and fourth places for IDNA (`xn--`): such a label could display as another name. */
-const isValidSlug = (slug: string): boolean => DNS_LABEL.test(slug) && slug.slice(2, 4) !== '--' && !RESERVED_TENANT_SLUGS.has(slug);
+const isWellFormedSlug = (slug: string): boolean => DNS_LABEL.test(slug) && slug.slice(2, 4) !== '--';
+
+/** The reserved subdomains of this installation: the built-in list plus the ones its configuration adds. It never removes a built-in one. */
+export class ReservedTenantSlugs {
+  private constructor(private readonly configured: ReadonlySet<string>) {}
+
+  /** `configured` comes from validated configuration (`TENANT_RESERVED_SLUGS`). */
+  static of(configured: Iterable<string>): ReservedTenantSlugs {
+    return new ReservedTenantSlugs(new Set(configured));
+  }
+
+  has(slug: string): boolean {
+    return RESERVED_TENANT_SLUGS.has(slug) || this.configured.has(slug);
+  }
+}
 
 /**
  * An organization (ADR-0030: `Tenant` in the code, «organización» in the documentation), the isolation boundary above the product. Every piece of
  * data belongs to one. A self-hosted installation has a single, hidden default tenant. It records no events yet: no event contract exists for it,
- * and its only writer today is the seeder of the default tenant.
+ * and its only writer today is the seeder of the default tenant. A slug changes only by the operator, on request, and the old one stays reserved
+ * (decision Q6); no behavior here changes it.
  */
 export class Tenant extends AggregateRoot<TenantId> {
   private constructor(private readonly state: TenantSnapshot) {
     super(state.id, state.version);
   }
 
-  /** The id is chosen by the caller: the default tenant has a fixed one, which every replica knows without asking. */
-  static create(input: CreateTenantInput): Result<Tenant, InvalidTenantDataError> {
+  /**
+   * Any tenant but the default one. The reserved subdomains of the installation are a required argument, never a flag: no caller can create a
+   * tenant on a reserved slug, `default` included.
+   */
+  static create(input: CreateTenantInput, reserved: ReservedTenantSlugs): Result<Tenant, InvalidTenantDataError> {
     if (!isCanonicalUuid(input.id)) return Err(new InvalidTenantDataError('id'));
-    if (!isValidSlug(input.slug)) return Err(new InvalidTenantDataError('slug'));
-    return Ok(new Tenant({ id: input.id, version: 0, slug: input.slug, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } }));
+    if (!isWellFormedSlug(input.slug) || reserved.has(input.slug)) return Err(new InvalidTenantDataError('slug'));
+    return Ok(Tenant.active(input.id, input.slug));
+  }
+
+  /** The default tenant of single mode, with its fixed id and its reserved slug: the only way to it, used by its seeder. */
+  static createDefault(): Tenant {
+    return Tenant.active(DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG);
+  }
+
+  private static active(id: TenantId, slug: string): Tenant {
+    return new Tenant({ id, version: 0, slug, status: TenantStatus.ACTIVE, location: { kind: 'SHARED' } });
   }
 
   static fromSnapshot(snapshot: TenantSnapshot): Tenant {

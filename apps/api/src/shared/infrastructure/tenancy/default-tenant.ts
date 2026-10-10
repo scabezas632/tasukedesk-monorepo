@@ -1,10 +1,2 @@
-import { TenantId } from '../../kernel/tenant-id.js';
-
-/**
- * The single organization of a self-hosted installation (ADR-0030), hidden in the interface. A fixed id, so every replica and every restart agree on it
- * without asking the database; the tenancy seeder creates its `tenants` row on boot.
- */
-export const DEFAULT_TENANT_ID = TenantId('00000000-0000-7000-a000-000000000001');
-
-/** The subdomain label of the default tenant. Never shown in single mode. */
-export const DEFAULT_TENANT_SLUG = 'default';
+/** The default tenant, as infrastructure (guards, seeders, tests) names it; defined in the kernel, where the tenancy domain can see it too. */
+export { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../../kernel/default-tenant.js';

@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
-import { DEFAULT_TENANT_ID, DEFAULT_TENANT_SLUG } from '../../shared/infrastructure/tenancy/default-tenant.js';
-import type { EnsureTenant } from '../application/ensure-tenant.js';
+import { DEFAULT_TENANT_ID } from '../../shared/infrastructure/tenancy/default-tenant.js';
+import type { EnsureDefaultTenant } from '../application/ensure-default-tenant.js';
 
 /** What a seeder that needs the default tenant first waits for. */
 export interface DefaultTenantSeeding {
@@ -17,7 +17,7 @@ export class DefaultTenantSeeder implements OnApplicationBootstrap, DefaultTenan
   private readonly logger = new Logger(DefaultTenantSeeder.name);
   private seeding: Promise<void> | undefined;
 
-  constructor(private readonly ensure: EnsureTenant) {}
+  constructor(private readonly ensure: EnsureDefaultTenant) {}
 
   onApplicationBootstrap(): Promise<void> {
     return this.seed();
@@ -29,7 +29,7 @@ export class DefaultTenantSeeder implements OnApplicationBootstrap, DefaultTenan
   }
 
   private async run(): Promise<void> {
-    const result = await this.ensure.execute({ id: DEFAULT_TENANT_ID, slug: DEFAULT_TENANT_SLUG });
+    const result = await this.ensure.execute();
     if (result.isErr()) {
       const error = result.unwrapErr();
       this.logger.error(`default_tenant_failed code=${error.code}`);
