@@ -43,7 +43,8 @@ const ISSUER = 'https://accounts.example.test';
 const SUBJECT = 'external-subject-must-never-leak';
 const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
-const START = new Date('2026-06-01T12:00:00.000Z');
+// In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+const START = new Date('2036-06-01T12:00:00.000Z');
 
 /**
  * The app of the guardless routes of `/v1/auth` with a real identity provider over local keys, the dispatcher driven by hand, and the `RequestTenant` of the test

@@ -39,7 +39,8 @@ describe('identity through the app', () => {
   let audit: AuditEntryRepository;
 
   beforeAll(async () => {
-    testApp = await createTestApp({ clock: new FakeClock(), ids: new FakeIdGenerator() });
+    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+    testApp = await createTestApp({ clock: new FakeClock(new Date('2036-01-01T00:00:00.000Z')), ids: new FakeIdGenerator() });
     dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     await dispatcher.stop(); // driven by hand: deterministic
     connection = testApp.get<Connection>(MONGO_CONNECTION);
@@ -98,7 +99,8 @@ describe('first platform admin bootstrap', () => {
   let connection: Connection;
 
   beforeAll(async () => {
-    testApp = await createTestApp({ clock: new FakeClock(), ids: new FakeIdGenerator(), bootstrapAdmin: SEED });
+    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+    testApp = await createTestApp({ clock: new FakeClock(new Date('2036-01-01T00:00:00.000Z')), ids: new FakeIdGenerator(), bootstrapAdmin: SEED });
     dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
     connection = testApp.get<Connection>(MONGO_CONNECTION);
   });

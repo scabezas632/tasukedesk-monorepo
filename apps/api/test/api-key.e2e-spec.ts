@@ -24,7 +24,8 @@ import type { TestApp } from './support/app.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 
-const START = new Date('2026-06-01T12:00:00.000Z');
+// In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+const START = new Date('2036-06-01T12:00:00.000Z');
 /** The `lastUsedAt` write is fire-and-forget: the test proves that it happens, not that it is fast (`vi.waitFor` defaults to a 1 s bound a starved machine can exceed). */
 const ARRIVES = { timeout: 20_000, interval: 25 } as const;
 /** The secret part of `tsk_<16 hex>_<secret>`. Never `split('_')`: base64url secrets contain `_` themselves. */

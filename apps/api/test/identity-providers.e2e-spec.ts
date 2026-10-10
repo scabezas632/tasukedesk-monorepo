@@ -47,7 +47,8 @@ describe('identity provider administration through the app: /v1/identity-provide
   let productAdmin: Headers;
 
   beforeAll(async () => {
-    clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+    clock = new FakeClock(new Date('2036-06-01T12:00:00.000Z'));
     const pair = await generateKeyPair('ES256');
     idpKey = pair.privateKey;
     const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] }); // every provider of this file signs with it

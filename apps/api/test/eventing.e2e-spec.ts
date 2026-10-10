@@ -52,7 +52,8 @@ describe('events end to end', () => {
   let uow: UnitOfWork;
   let contexts: DomainContextFactory;
   let connection: Connection;
-  const clock = new FakeClock();
+  // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+  const clock = new FakeClock(new Date('2036-01-01T00:00:00.000Z'));
 
   beforeAll(async () => {
     // The idle poll is ten minutes away: nothing in this file is ever delivered "by waiting", only by a drain, a start or a nudge.

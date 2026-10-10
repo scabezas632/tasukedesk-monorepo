@@ -32,7 +32,8 @@ describe('a help desk that owns tickets cannot change level (ADR-0025)', () => {
 
   beforeAll(async () => {
     ids = new FakeIdGenerator();
-    testApp = await createTestApp({ clock: new FakeClock(), ids });
+    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+    testApp = await createTestApp({ clock: new FakeClock(new Date('2036-01-01T00:00:00.000Z')), ids });
     connection = testApp.get<Connection>(MONGO_CONNECTION);
   });
   afterAll(async () => {

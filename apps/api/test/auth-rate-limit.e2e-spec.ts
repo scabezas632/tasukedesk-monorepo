@@ -50,7 +50,8 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
   const lines: string[] = [];
 
   beforeAll(async () => {
-    clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+    // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+    clock = new FakeClock(new Date('2036-06-01T12:00:00.000Z'));
     verifier = new NamedVerifier();
     testApp = await createTestApp({
       clock,

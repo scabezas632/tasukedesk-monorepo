@@ -32,7 +32,8 @@ import { clearDirectory } from './directory.js';
 import { expectOk } from './result.js';
 import { TEST_TENANT_ID } from './tenant.js';
 
-export const START = new Date('2026-06-01T12:00:00.000Z');
+// In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+export const START = new Date('2036-06-01T12:00:00.000Z');
 const ISSUER_A = 'https://auth.acme.example.com';
 const ISSUER_B = 'https://auth.other.example.org';
 const JWKS_A = 'https://keys.acme.example.com/jwks.json';

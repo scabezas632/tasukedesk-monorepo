@@ -33,7 +33,8 @@ describe('InProcessEventDispatcher', () => {
   let outbox: Model<OutboxDoc>;
   let inbox: Model<InboxDoc>;
   let mapper: OutboxMapper;
-  const clock = new FakeClock();
+  // In the future of the real clock: MongoDB's TTL monitor (real time) never purges a session, used token or inbox row mid-test.
+  const clock = new FakeClock(new Date('2036-01-01T00:00:00.000Z'));
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(clock, ids);
   const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
