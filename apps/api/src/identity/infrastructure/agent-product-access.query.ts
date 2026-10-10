@@ -8,7 +8,7 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 /**
  * Adapter of the products context's `AgentProductAccessQuery` over the agents (ADR-0017: a team member holds at least
  * AGENT in the team's product). Only an ACTIVE agent holds anything, so a deactivated one cannot be added to a team. A
- * platform admin without a membership holds no role: the mark is not a role.
+ * tenant admin without a membership holds no role: the mark is not a role.
  */
 export class AgentProductAccess implements AgentProductAccessQuery {
   constructor(private readonly agents: AgentRepository) {}

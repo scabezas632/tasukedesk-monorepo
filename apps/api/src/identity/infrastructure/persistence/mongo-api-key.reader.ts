@@ -9,7 +9,7 @@ import type { ApiKeyDoc } from './api-key.schema.js';
 export const API_KEY_LIST_SORT = { _id: -1 } as const;
 
 /**
- * What the store reads of a key: everything a platform admin sees and NEVER the hash of the secret (golden rule 10: it is not even read, so no mapping mistake can hand
+ * What the store reads of a key: everything a tenant admin sees and NEVER the hash of the secret (golden rule 10: it is not even read, so no mapping mistake can hand
  * it over). The prefix is the non-secret handle that identifies the key.
  */
 export const API_KEY_LIST_PROJECTION = { productId: 1, label: 1, scopes: 1, prefix: 1, createdBy: 1, createdAt: 1, lastUsedAt: 1, revokedAt: 1 } as const;

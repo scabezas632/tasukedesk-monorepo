@@ -29,7 +29,7 @@ const toWire = (row: CompanyRow): Company => ({ ...row, domains: [...row.domains
 /**
  * The registry of companies over HTTP (ADR-0016, ADR-0032): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err` into a
  * problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9): the registry is shared
- * by every product, so a PLATFORM_ADMIN keeps it and reads it, a PRODUCT_ADMIN of any product reads it (ADR-0036), and no product role keeps it. Nothing here knows a rule of the domain. The name of a company is free text:
+ * by every product, so a TENANT_ADMIN keeps it and reads it, a PRODUCT_ADMIN of any product reads it (ADR-0036), and no product role keeps it. Nothing here knows a rule of the domain. The name of a company is free text:
  * it is audited and logged nowhere.
  */
 @Controller({ path: 'companies', version: '1' })
@@ -43,7 +43,7 @@ export class CompaniesController {
     private readonly removeCompanyDomain: RemoveCompanyDomain,
   ) {}
 
-  /** ADR-0032: a platform admin adds a company to the registry. 409 `COMPANY_NAME_TAKEN` when another has the name (compared without regard to letter case, blanks or accent form). */
+  /** ADR-0032: a tenant admin adds a company to the registry. 409 `COMPANY_NAME_TAKEN` when another has the name (compared without regard to letter case, blanks or accent form). */
   @Post()
   @UseGuards(AgentAuthGuard)
   @ApiOk(companyCreatedSchema, { status: 201, description: 'The company was added' })
@@ -53,7 +53,7 @@ export class CompaniesController {
     return { id: companyId };
   }
 
-  /** The registry, newest first, a page at a time, with the domains of each. A platform admin or a PRODUCT_ADMIN of any product (ADR-0036): 403 for any other agent. */
+  /** The registry, newest first, a page at a time, with the domains of each. A tenant admin or a PRODUCT_ADMIN of any product (ADR-0036): 403 for any other agent. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(companyListSchema)
@@ -69,7 +69,7 @@ export class CompaniesController {
     return { items: page.items.map(toWire), nextCursor: page.nextCursor };
   }
 
-  /** One company, by its id (any spelling; what is not a company's id is a 404). A platform admin or a PRODUCT_ADMIN of any product (ADR-0036). */
+  /** One company, by its id (any spelling; what is not a company's id is a 404). A tenant admin or a PRODUCT_ADMIN of any product (ADR-0036). */
   @Get(':companyId')
   @UseGuards(AgentAuthGuard)
   @ApiOk(companySchema)
@@ -79,7 +79,7 @@ export class CompaniesController {
   }
 
   /**
-   * ADR-0032 (updated): a platform admin renames a company, with the rules of the creation. 204; the same name writes nothing; the contacts linked to it stay linked. 409
+   * ADR-0032 (updated): a tenant admin renames a company, with the rules of the creation. 204; the same name writes nothing; the contacts linked to it stay linked. 409
    * `COMPANY_NAME_TAKEN` when another company has the name (compared without regard to letter case, blanks or accent form; a change of the letter case of its own name is fine).
    */
   @Put(':companyId/name')
@@ -91,7 +91,7 @@ export class CompaniesController {
   }
 
   /**
-   * ADR-0032: a platform admin gives the company an e-mail domain, which is how an address finds its company. It is kept in its normalized form, and adding one the company
+   * ADR-0032: a tenant admin gives the company an e-mail domain, which is how an address finds its company. It is kept in its normalized form, and adding one the company
    * already has writes nothing. 409 `COMPANY_DOMAIN_TAKEN` when another company owns it; 422 `FREE_EMAIL_DOMAIN_NOT_ALLOWED` for a free mailbox provider and `INVALID_COMPANY_DATA`
    * (the field, never the value) for what is not a plain DNS name.
    */
@@ -104,7 +104,7 @@ export class CompaniesController {
   }
 
   /**
-   * ADR-0032 (updated): a platform admin takes a domain out of a company, in any form it is typed (`@ACME.example.com` and the case are fine). 204; a domain the company does not have
+   * ADR-0032 (updated): a tenant admin takes a domain out of a company, in any form it is typed (`@ACME.example.com` and the case are fine). 204; a domain the company does not have
    * is a no-op (204, nothing written), as adding one it has. The contacts already linked to the company stay linked. 404 `COMPANY_NOT_FOUND`; 422 `INVALID_COMPANY_DATA` (the field,
    * never the value) for what is not a plain DNS name.
    */

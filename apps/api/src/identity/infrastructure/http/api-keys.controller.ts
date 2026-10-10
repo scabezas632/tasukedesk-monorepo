@@ -17,7 +17,7 @@ const apiKeyPath = z.object({ id: z.string().min(1).max(100) });
 type ApiKeyPath = z.infer<typeof apiKeyPath>;
 
 /**
- * The administration of service API keys over HTTP (ADR-0016, ADR-0017, golden rule 10): platform administration, so every route is an agent's (a Tasuke access token) and
+ * The administration of service API keys over HTTP (ADR-0016, ADR-0017, golden rule 10): tenant administration, so every route is an agent's (a Tasuke access token) and
  * the use case decides who may (golden rule 9): the guard only authenticates, and an API key can never create, read or revoke keys. An adapter that translates a request
  * into a command with an identified actor (golden rule 3) and an `Err` into a problem (`orProblem`). The secret is the one thing here that must never be repeated: it is in
  * the answer of the creation and nowhere else (not in a list, an event, the audit trail or a log line), and nothing in this file logs.
@@ -33,7 +33,7 @@ export class ApiKeysController {
   /**
    * A key of one product (it must exist) with one to three scopes of the closed catalog. 201 answers its id and the PLAINTEXT key, once: only the hash is stored, and it is
    * never shown again, so the answer is never cached (`no-store`) and whoever creates the key has to keep it; a lost key is revoked and replaced. 403 to any agent that is not
-   * a platform admin (a PRODUCT_ADMIN included) and 401 to an API key.
+   * a tenant admin (a PRODUCT_ADMIN included) and 401 to an API key.
    */
   @Post()
   @Header('Cache-Control', 'no-store')
@@ -67,7 +67,7 @@ export class ApiKeysController {
 
   /**
    * The key stops authenticating at once (the generic 401, whatever the reason), and stays in the list with the instant it was revoked. A key is revoked, never edited:
-   * rotating is creating the new one, moving the caller and revoking the old. Idempotent: revoking a revoked key writes nothing. 404 for a key that does not exist (to a platform admin only).
+   * rotating is creating the new one, moving the caller and revoking the old. Idempotent: revoking a revoked key writes nothing. 404 for a key that does not exist (to a tenant admin only).
    */
   @Post(':id/revocation')
   @UseGuards(AgentAuthGuard)

@@ -33,7 +33,7 @@ export type ActorRef =
       readonly type: 'AGENT';
       readonly tenantId: TenantId;
       readonly agentId: string;
-      /** The administrator of the organization (ADR-0030 section 4, `TENANT_ADMIN`; ADR-0017 called it PLATFORM_ADMIN): a flag of the agent, not a product role. */
+      /** The administrator of the organization (ADR-0030 section 4, `TENANT_ADMIN`; ADR-0017 called it TENANT_ADMIN): a flag of the agent, not a product role. */
       readonly tenantAdmin: boolean;
       readonly memberships: ReadonlyArray<ProductMembership>;
       readonly teamIds: readonly string[];

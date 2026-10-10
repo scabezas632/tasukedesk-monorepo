@@ -26,7 +26,7 @@ export type AddInternalNoteError = TicketNotFoundError | NoteNotAllowedError | I
 
 /**
  * An agent leaves an INTERNAL note (docs/04: any agent, `AGENT` or more, with access to the ticket). Access is the policy's: a
- * member of the owner team, or a `SUPERVISOR` or more of the product, who see every team. A specialist, a platform admin
+ * member of the owner team, or a `SUPERVISOR` or more of the product, who see every team. A specialist, a tenant admin
  * without a membership and an agent of another product are told the ticket does not exist. The customer who owns it knows it
  * exists, so they are refused instead. A note never leaves through a customer channel (golden rule 2) and a CLOSED ticket is immutable.
  * The note announces itself (`internal-note-added`); the ticket only counts it.

@@ -50,7 +50,7 @@ AgentSchema.index({ tenantId: 1, _id: -1 });
 AgentSchema.index({ tenantId: 1, 'memberships.productId': 1, _id: -1 });
 
 /**
- * One sentinel document PER TENANT serializes every change of the platform admin set of that tenant (`lockTenantAdminSet`):
+ * One sentinel document PER TENANT serializes every change of the tenant admin set of that tenant (`lockTenantAdminSet`):
  * its `_id` embeds the tenant, so two tenants never wait for each other. Its content is meaningless: only the write matters,
  * because two transactions writing it conflict.
  */

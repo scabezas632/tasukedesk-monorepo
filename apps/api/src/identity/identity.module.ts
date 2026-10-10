@@ -106,7 +106,7 @@ const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, LinkAg
 const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, DeactivateAgent] as const;
 
 /**
- * Identity context (ADR-0017): agents, their identities, roles and the platform admin mark, plus agent
+ * Identity context (ADR-0017): agents, their identities, roles and the tenant admin mark, plus agent
  * authentication (ADR-0016): `POST /v1/auth/exchange` and `AgentAuthGuard` (`@CurrentActor()`), and service API keys
  * (`ApiKeyGuard`, `@RequireScopes()`, create/revoke use cases). Modules that use a guard import this one. The
  * use cases are exported for the admin endpoints of the next slices. Teams and products belong to the products context:
@@ -149,7 +149,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, GrantProductRole, Dea
         new DeactivateAgent(agents, policy, uow, contexts, sessions),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY],
     },
-    // The read side of the agents: the list and the detail for the platform admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
+    // The read side of the agents: the list and the detail for the tenant admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
     // (ADR-0038). The reader only reads; the policy of each use case decides who may.
     { provide: AGENT_READER, useFactory: (model: Model<AgentDoc>, tenants: TenantContext) => new MongoAgentReader(new TenantScopedCollection(model, tenants)), inject: [AGENT_MODEL, TENANT_CONTEXT] },
     { provide: ProductMemberReadPolicy, useFactory: () => new ProductMemberReadPolicy() },

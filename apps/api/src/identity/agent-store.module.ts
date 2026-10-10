@@ -28,7 +28,7 @@ import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.r
     { provide: AGENT_MODEL, useFactory: (connection: Connection) => connection.model<AgentDoc>('Agent', AgentSchema), inject: [MONGO_CONNECTION] },
     {
       provide: AGENT_REPOSITORY,
-      // Both collections through the tenant chokepoint (ADR-0030); the sentinel of the platform admin set lives on the same connection.
+      // Both collections through the tenant chokepoint (ADR-0030); the sentinel of the tenant admin set lives on the same connection.
       useFactory: (model: Model<AgentDoc>, writer: AggregateWriter, tenants: TenantContext) =>
         new MongoAgentRepository(
           new TenantScopedCollection(model, tenants),

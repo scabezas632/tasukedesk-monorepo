@@ -17,7 +17,7 @@ export type TicketViewer = 'CONTACT' | 'AGENT';
  * - A CONTACT sees the tickets they opened, in the product of their token (the token of one product opens nothing of another).
  *   `companyScope` does not widen it yet: the actor does not carry its company, and looking it up is the next slice's.
  * - An AGENT sees a ticket of their product when they belong to its owner team or are `SUPERVISOR` or more, who see every team of it.
- *   A platform admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
+ *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
  */

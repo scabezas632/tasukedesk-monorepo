@@ -29,7 +29,7 @@ const toWire = (row: ProductRow): Product => ({
 
 /**
  * The products over HTTP (ADR-0016, ADR-0017, ADR-0023): an adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err` into a
- * problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9): the platform admin
+ * problem (`orProblem`). Every route is an agent's (a Tasuke access token): the guard only authenticates and the use case decides who may (golden rule 9): the tenant admin
  * creates products, and reads them with the PRODUCT_ADMIN of each, who also says how the product verifies its customers. Nothing here knows a rule of the domain.
  */
 @Controller({ path: 'products', version: '1' })
@@ -42,8 +42,8 @@ export class ProductsController {
   ) {}
 
   /**
-   * ADR-0017: a platform admin creates a product with its name and its immutable prefix (ADR-0018). It is born with its seven statuses and its first workflow, in one
-   * transaction; it takes tickets once it has its level-1 team. 409 when the prefix is taken, 403 to any agent that is not a platform admin (a PRODUCT_ADMIN included).
+   * ADR-0017: a tenant admin creates a product with its name and its immutable prefix (ADR-0018). It is born with its seven statuses and its first workflow, in one
+   * transaction; it takes tickets once it has its level-1 team. 409 when the prefix is taken, 403 to any agent that is not a tenant admin (a PRODUCT_ADMIN included).
    */
   @Post()
   @UseGuards(AgentAuthGuard)
@@ -54,7 +54,7 @@ export class ProductsController {
     return { id: productId };
   }
 
-  /** The products the caller may read, newest first, a page at a time: every product for a platform admin, the products it runs for a PRODUCT_ADMIN, none for anybody else. */
+  /** The products the caller may read, newest first, a page at a time: every product for a tenant admin, the products it runs for a PRODUCT_ADMIN, none for anybody else. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(productListSchema)
@@ -71,7 +71,7 @@ export class ProductsController {
   }
 
   /**
-   * One product: its name, prefix and how it verifies its customers (the host that publishes the keys, never their URL). A platform admin or the PRODUCT_ADMIN of it; 403 to
+   * One product: its name, prefix and how it verifies its customers (the host that publishes the keys, never their URL). A tenant admin or the PRODUCT_ADMIN of it; 403 to
    * anybody else before it is known whether the product exists. The id may be spelled in any case, and what is not a product's id is a 404.
    */
   @Get(':productId')
@@ -85,7 +85,7 @@ export class ProductsController {
   /**
    * ADR-0023: the PRODUCT_ADMIN of the product says how it proves who its customers are: the issuer of their tokens, where the public keys are and which algorithms they
    * are signed with. It replaces what was configured (the same configuration writes nothing). The change is audited without its content: never the issuer or the URL, which
-   * a rejection does not repeat either. 409 when another product already uses the issuer. The platform admin does not run a product it has no membership in (ADR-0017).
+   * a rejection does not repeat either. 409 when another product already uses the issuer. The tenant admin does not run a product it has no membership in (ADR-0017).
    */
   @Put(':productId/customer-identity')
   @UseGuards(AgentAuthGuard)

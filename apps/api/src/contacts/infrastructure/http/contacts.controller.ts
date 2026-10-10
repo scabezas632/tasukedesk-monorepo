@@ -25,7 +25,7 @@ export class ContactsController {
   /**
    * ADR-0032, docs/03 step 4: a PRODUCT_ADMIN of a product that KNOWS the contact (a token of the product identified them) links it to a company, or unlinks it with `null`.
    * The same company is a no-op (204, nothing written). 404 `CONTACT_NOT_FOUND` for a contact the product does not know (another product's included, so nobody learns which
-   * contacts exist elsewhere) and `COMPANY_NOT_FOUND` for a company that does not exist. 403 to everybody else, the platform admin without a membership included.
+   * contacts exist elsewhere) and `COMPANY_NOT_FOUND` for a company that does not exist. 403 to everybody else, the tenant admin without a membership included.
    */
   @Put(':productId/contacts/:contactId/company')
   @UseGuards(AgentAuthGuard)

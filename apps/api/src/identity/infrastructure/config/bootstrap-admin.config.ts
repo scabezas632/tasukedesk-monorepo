@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 import type { BootstrapAdminConfig } from '../bootstrap-admin.seeder.js';
 
-/** Deployment variables of the first PLATFORM_ADMIN (ADR-0017). */
+/** Deployment variables of the first TENANT_ADMIN (ADR-0017). */
 const VARIABLE = {
   provider: 'BOOTSTRAP_ADMIN_PROVIDER',
   subject: 'BOOTSTRAP_ADMIN_SUBJECT',

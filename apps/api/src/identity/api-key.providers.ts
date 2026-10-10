@@ -45,7 +45,7 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
       new CreateApiKey(keys, secrets, products, policy, uow, contexts),
     inject: [API_KEY_REPOSITORY, API_KEY_SECRETS, PRODUCT_EXISTENCE_QUERY, ApiKeyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
-  // The read side: the list of the platform admins (the policy of the use case decides who reads; the hash of a secret is not read).
+  // The read side: the list of the tenant admins (the policy of the use case decides who reads; the hash of a secret is not read).
   { provide: API_KEY_READER, useFactory: (model: Model<ApiKeyDoc>, tenants: TenantContext) => new MongoApiKeyReader(new TenantScopedCollection(model, tenants)), inject: [API_KEY_MODEL, TENANT_CONTEXT] },
   {
     provide: ListApiKeys,

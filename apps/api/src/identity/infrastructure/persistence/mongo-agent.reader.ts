@@ -11,7 +11,7 @@ import type { AgentDoc } from './agent.schema.js';
 export const AGENT_LIST_SORT = { _id: -1 } as const;
 
 /**
- * What the store reads of an agent: everything a platform admin sees and nothing personal. The e-mail and the subject at a provider are not even read (golden
+ * What the store reads of an agent: everything a tenant admin sees and nothing personal. The e-mail and the subject at a provider are not even read (golden
  * rule 7: they exist only to map Slack users and to authenticate); of an identity only the provider is.
  */
 export const AGENT_LIST_PROJECTION = { displayName: 1, active: 1, tenantAdmin: 1, memberships: 1, 'identities.provider': 1 } as const;
