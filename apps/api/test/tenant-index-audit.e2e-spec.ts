@@ -28,7 +28,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   ...['agent_sessions', 'agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
-  { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its admin set; its string _id embeds the tenant (lockPlatformAdminSet).' },
+  { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its admin set; its string _id embeds the tenant (lockTenantAdminSet).' },
   {
     collection: 'agent_sessions',
     key: '{"purgeAt":1}',

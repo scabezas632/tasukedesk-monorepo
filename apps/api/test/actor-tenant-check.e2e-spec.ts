@@ -22,7 +22,7 @@ describe('an actor of another tenant inside a tenant’s work (ADR-0030)', () =>
     type: 'AGENT',
     tenantId: a.tenantId,
     agentId: a.bossId,
-    platformAdmin: true,
+    tenantAdmin: true,
     memberships: [{ productId: b.productId, role: 'PRODUCT_ADMIN' }],
     teamIds: [b.helpDeskId],
   });
@@ -44,7 +44,7 @@ describe('an actor of another tenant inside a tenant’s work (ADR-0030)', () =>
 
   it('the same note by B’s own boss inside B is written: the refusal is the tenant, not the ids', async () => {
     const { b } = world;
-    const actor: ActorRef = { type: 'AGENT', tenantId: b.tenantId, agentId: b.bossId, platformAdmin: true, memberships: [{ productId: b.productId, role: 'PRODUCT_ADMIN' }], teamIds: [b.helpDeskId] };
+    const actor: ActorRef = { type: 'AGENT', tenantId: b.tenantId, agentId: b.bossId, tenantAdmin: true, memberships: [{ productId: b.productId, role: 'PRODUCT_ADMIN' }], teamIds: [b.helpDeskId] };
     const result = await inB(b, () => b.app.app.get(AddInternalNote, { strict: false }).execute({ actor, ticketId: b.ticketId, body: 'A note of B' }));
     expect(result.isOk()).toBe(true);
   });

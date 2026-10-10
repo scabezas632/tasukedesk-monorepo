@@ -4,7 +4,7 @@ import { RenameCompany } from '../src/contacts/application/rename-company.js';
 import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { RevokeApiKey } from '../src/identity/application/revoke-api-key.js';
-import { SetPlatformAdmin } from '../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AddTeamMember } from '../src/products/application/add-team-member.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
 import { GetProduct } from '../src/products/application/get-product.js';
@@ -37,7 +37,7 @@ const ATTEMPTS: ReadonlyArray<[string, Attempt, string]> = [
   ],
   ['AddTeamMember', (a, b, actor) => a.app.get(AddTeamMember).execute({ actor, teamId: b.helpDeskId, agentId: b.bobId }), 'TEAM_NOT_FOUND'],
   ['GrantProductRole', (a, b, actor) => a.app.get(GrantProductRole).execute({ actor, agentId: b.bobId, productId: b.productId, role: 'PRODUCT_ADMIN' }), 'AGENT_NOT_FOUND'],
-  ['SetPlatformAdmin', (a, b, actor) => a.app.get(SetPlatformAdmin).execute({ actor, agentId: b.bobId, platformAdmin: true }), 'AGENT_NOT_FOUND'],
+  ['SetTenantAdmin', (a, b, actor) => a.app.get(SetTenantAdmin).execute({ actor, agentId: b.bobId, tenantAdmin: true }), 'AGENT_NOT_FOUND'],
   ['DeactivateAgent', (a, b, actor) => a.app.get(DeactivateAgent).execute({ actor, agentId: b.bossId }), 'AGENT_NOT_FOUND'],
   ['RevokeApiKey', (a, b, actor) => a.app.get(RevokeApiKey).execute({ actor, apiKeyId: b.apiKeyId }), 'API_KEY_NOT_FOUND'],
   ['GetCompany', (a, b, actor) => a.app.get(GetCompany).execute({ actor, companyId: b.companyId }), 'COMPANY_NOT_FOUND'],
@@ -58,7 +58,7 @@ describe('a forged membership never crosses tenants (ADR-0030)', () => {
     type: 'AGENT',
     tenantId: a.tenantId,
     agentId: a.bossId,
-    platformAdmin: true,
+    tenantAdmin: true,
     memberships: [
       { productId: a.productId, role: 'PRODUCT_ADMIN' },
       { productId: b.productId, role: 'PRODUCT_ADMIN' },
@@ -89,7 +89,7 @@ describe('a forged membership never crosses tenants (ADR-0030)', () => {
     expect(result.isOk()).toBe(true);
     // And B's own boss reads B's ticket in B: the ids are right.
     const inB = await b.app.get<TenantContext>(TENANT_CONTEXT).run(b.tenantId, () =>
-      b.app.get(GetTicket).execute({ actor: { type: 'AGENT', tenantId: b.tenantId, agentId: b.bossId, platformAdmin: true, memberships: [{ productId: b.productId, role: 'PRODUCT_ADMIN' }], teamIds: [b.helpDeskId] }, ticketId: b.ticketId }),
+      b.app.get(GetTicket).execute({ actor: { type: 'AGENT', tenantId: b.tenantId, agentId: b.bossId, tenantAdmin: true, memberships: [{ productId: b.productId, role: 'PRODUCT_ADMIN' }], teamIds: [b.helpDeskId] }, ticketId: b.ticketId }),
     );
     expect(inB.isOk()).toBe(true);
   });

@@ -8,7 +8,7 @@ import { TenantIsolationError } from '../../persistence/tenant-scoped-collection
 import { TenantCheckedDomainContextFactory } from '../tenant-checked-domain-context.factory.js';
 import { TenantContext, TenantContextError } from '../tenant-context.js';
 
-const agentOf = (tenantId: typeof TEST_TENANT_ID): ActorRef => ({ type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-0000000000a1', platformAdmin: true, memberships: [], teamIds: [] });
+const agentOf = (tenantId: typeof TEST_TENANT_ID): ActorRef => ({ type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: true, memberships: [], teamIds: [] });
 const systemOf = (tenantId: typeof TEST_TENANT_ID): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'test' });
 
 /**

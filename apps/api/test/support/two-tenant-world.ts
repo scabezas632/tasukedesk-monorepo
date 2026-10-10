@@ -10,7 +10,7 @@ import { GrantProductRole } from '../../src/identity/application/grant-product-r
 import { LinkAgentIdentity } from '../../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../../src/identity/application/register-agent.js';
-import { SetPlatformAdmin } from '../../src/identity/application/set-platform-admin.js';
+import { SetTenantAdmin } from '../../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
 import { API_KEY_HEADER } from '../../src/identity/infrastructure/http/api-key.header.js';
 import { JoseExternalTokenVerifier } from '../../src/identity/infrastructure/jose-external-token.verifier.js';
@@ -137,10 +137,10 @@ export function twoTenantWorld() {
       // The configuration, through the use cases, inside the tenant (what its guards would stamp): an unstored platform admin of the tenant starts it.
       const tenants = app.get<TenantContext>(TENANT_CONTEXT);
       const ids = await tenants.run(tenantId, async () => {
-        const root: ActorRef = { type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-00000000ad01', platformAdmin: true, memberships: [], teamIds: [] };
+        const root: ActorRef = { type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
         // The same prefix in both tenants: prefixes are unique per tenant (ADR-0030 §5).
         const { productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: `Canary Product ${label}`, prefix: 'IBU' }));
-        const productAdmin: ActorRef = { ...root, platformAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }] };
+        const productAdmin: ActorRef = { ...root, tenantAdmin: false, memberships: [{ productId, role: 'PRODUCT_ADMIN' }] };
         expectOk(await app.get(ConfigureCustomerIdentity).execute({ actor: productAdmin, productId, issuer, jwksUri: jwks(label), allowedOrigins: [`https://app.${label.toLowerCase()}.example.com`] }));
         const helpDeskId = expectOk(await app.get(CreateTeam).execute({ actor: productAdmin, productId, name: `Canary Help Desk ${label}`, level: 1 })).teamId;
         const specialistsId = expectOk(await app.get(CreateTeam).execute({ actor: productAdmin, productId, name: `Canary Specialists ${label}`, level: 2 })).teamId;
@@ -151,7 +151,7 @@ export function twoTenantWorld() {
           return agentId;
         };
         const bossId = await agent(`Canary Boss ${label}`, 'PRODUCT_ADMIN');
-        expectOk(await app.get(SetPlatformAdmin).execute({ actor: root, agentId: bossId, platformAdmin: true }));
+        expectOk(await app.get(SetTenantAdmin).execute({ actor: root, agentId: bossId, tenantAdmin: true }));
         expectOk(await app.get(LinkAgentIdentity).execute({ actor: root, agentId: bossId, provider: 'google', subject }));
         const bobId = await agent(`Canary Bob ${label}`, 'AGENT');
         const created = expectOk(await app.get(CreateApiKey).execute({ actor: root, productId, label: `Canary Key ${label}`, scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }));
