@@ -1,6 +1,7 @@
 # ADR-0025: Una mesa de ayuda por producto, con el camino preparado para varias
 
 - Estado: Aceptada (precisa ADR-0003, ADR-0019 y ADR-0020)
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (el equipo de nivel 1 «Mesa de ayuda» que `CreateProduct` siembra y la membresía de quien crea el producto)
 - Fecha: 2026-10-03
 
 ## Contexto

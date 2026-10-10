@@ -1,6 +1,7 @@
 # ADR-0020: Valores iniciales de un producto
 
 - Estado: Aceptada
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (dueño inicial del producto y equipo de mesa de ayuda sembrado por `CreateProduct`)
 - Fecha: 2026-10-03
 
 ## Contexto
