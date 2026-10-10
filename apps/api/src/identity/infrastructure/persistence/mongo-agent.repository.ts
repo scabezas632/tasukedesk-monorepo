@@ -34,7 +34,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     private readonly directory: Pick<DirectoryWriter, 'recordAgentIdentities'>,
   ) {}
 
-  async lockTenantAdminSet(): Promise<void> {
+  async lockTenantAdministration(): Promise<void> {
     // Joins the ambient transaction. Upsert: the first call creates the sentinel of the tenant; a concurrent first call
     // is a write conflict like any other, which the driver retries. The `_id` embeds the tenant: one sentinel per tenant.
     await this.guard.updateOne({ _id: `${TENANT_ADMIN_GUARD_ID}:${this.guard.tenantId()}` }, { $inc: { revision: 1 } }, { upsert: true });

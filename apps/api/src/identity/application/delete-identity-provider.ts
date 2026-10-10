@@ -28,7 +28,7 @@ export type DeleteIdentityProviderError = InsufficientRoleError | RetirementErro
 export class DeleteIdentityProvider {
   constructor(
     private readonly providers: AgentIdentityProviderRepository,
-    private readonly agents: Pick<AgentRepository, 'lockTenantAdminSet' | 'signInProvidersOfActiveTenantAdmins'>,
+    private readonly agents: Pick<AgentRepository, 'lockTenantAdministration' | 'signInProvidersOfActiveTenantAdmins'>,
     private readonly sessions: Pick<AgentSessionRepository, 'revokeOpenByProvider'>,
     private readonly policy: IdentityProviderAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,

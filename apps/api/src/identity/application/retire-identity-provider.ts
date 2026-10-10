@@ -12,7 +12,7 @@ import type { IdentityProviderIssuerTakenError, IdentityProviderManagedByEnviron
 
 export interface RetirementStores {
   readonly providers: AgentIdentityProviderRepository;
-  readonly agents: Pick<AgentRepository, 'lockTenantAdminSet' | 'signInProvidersOfActiveTenantAdmins'>;
+  readonly agents: Pick<AgentRepository, 'lockTenantAdministration' | 'signInProvidersOfActiveTenantAdmins'>;
   readonly sessions: Pick<AgentSessionRepository, 'revokeOpenByProvider'>;
 }
 
@@ -37,7 +37,7 @@ export async function retireIdentityProvider(
   ctx: DomainContext,
 ): Promise<Result<void, RetirementError>> {
   if (provider.isUsable() && provider.managedBy === 'TENANT') {
-    await stores.agents.lockTenantAdminSet();
+    await stores.agents.lockTenantAdministration();
     const ways = new Set(await stores.agents.signInProvidersOfActiveTenantAdmins());
     if (ways.has(provider.slug)) {
       const others = (await stores.providers.findEnabled()).filter((enabled) => enabled.id !== provider.id && ways.has(enabled.slug));

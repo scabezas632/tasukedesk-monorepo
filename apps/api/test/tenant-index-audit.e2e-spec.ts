@@ -37,7 +37,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   ...['agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'messages', 'products', 'status_catalogs', 'teams', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
-  { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its admin set; its string _id embeds the tenant (lockTenantAdminSet).' },
+  { collection: 'platform_admin_guard', key: ID_KEY, reason: 'One sentinel per tenant serializes its administration; its string _id embeds the tenant (lockTenantAdministration).' },
   // Not tenant-scoped by design: what one process runs for the whole installation. What the guards ask before any tenant is known (the tenants, the
   // keys of each, the panel sessions and the used provider tokens) lives in the directory database (ADR-0030 §3), outside this audit.
   // The relay's queue: the dispatcher claims across tenants and runs each event inside the tenant of its row (S1). No request reads it.

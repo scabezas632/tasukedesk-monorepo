@@ -50,7 +50,7 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
       new EnvironmentIdentityProvidersSeeder(config.providers, sync, tenants, DEFAULT_TENANT_ID, defaultTenant),
     inject: [agentAuthConfig.KEY, SyncEnvironmentIdentityProviders, TENANT_CONTEXT, DefaultTenantSeeder],
   },
-  // The administration by the TENANT_ADMIN (ADR-0046 §11). Disabling and deleting lock the tenant admin set (agents) and revoke the sessions opened through the provider.
+  // The administration by the TENANT_ADMIN (ADR-0046 §11). Creating, disabling and deleting take the per-tenant administration lock (agents); disabling and deleting also revoke the sessions opened through the provider.
   { provide: IdentityProviderAdministrationPolicy, useFactory: () => new IdentityProviderAdministrationPolicy() },
   {
     provide: ListIdentityProviders,

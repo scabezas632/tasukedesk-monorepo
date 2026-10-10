@@ -150,7 +150,7 @@ describe('AgentProductOwnerGrant in the transaction of CreateProduct, on real Mo
       },
       countActiveTenantAdmins: () => agentRepository.countActiveTenantAdmins(),
       signInProvidersOfActiveTenantAdmins: () => agentRepository.signInProvidersOfActiveTenantAdmins(),
-      lockTenantAdminSet: () => agentRepository.lockTenantAdminSet(),
+      lockTenantAdministration: () => agentRepository.lockTenantAdministration(),
       save: (agent) => agentRepository.save(agent),
       reads: () => arrived,
     };

@@ -29,7 +29,7 @@ export class InMemoryAgentRepository implements AgentRepository, AgentByIdentity
   }
 
   /** No concurrent transactions here: nothing to serialize. */
-  lockTenantAdminSet(): Promise<void> {
+  lockTenantAdministration(): Promise<void> {
     return Promise.resolve();
   }
 

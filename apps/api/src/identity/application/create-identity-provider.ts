@@ -36,8 +36,8 @@ export type CreateIdentityProviderError =
 export class CreateIdentityProvider {
   constructor(
     private readonly providers: AgentIdentityProviderRepository,
-    /** The per-tenant lock (the sentinel of the tenant admin set): the count and the write of two creations never overlap. */
-    private readonly agents: Pick<AgentRepository, 'lockTenantAdminSet'>,
+    /** The per-tenant administration lock, shared with every change of the admin set: the count and the write of two creations never overlap. */
+    private readonly agents: Pick<AgentRepository, 'lockTenantAdministration'>,
     private readonly policy: IdentityProviderAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -51,7 +51,7 @@ export class CreateIdentityProvider {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<{ readonly providerId: string }, CreateIdentityProviderError>> => {
       // Under the per-tenant lock: of two concurrent creations, the second reads the first one's provider (a write conflict re-runs it), so the cap is never passed.
-      await this.agents.lockTenantAdminSet();
+      await this.agents.lockTenantAdministration();
       const own = (await this.providers.list()).filter((provider) => provider.managedBy === 'TENANT');
       if (own.length >= MAX_PROVIDERS_PER_TENANT) return Err(new IdentityProviderLimitReachedError(MAX_PROVIDERS_PER_TENANT));
       const created = AgentIdentityProvider.create({ slug: command.slug, displayName: command.displayName, issuer: command.issuer, jwksUri: command.jwksUri, ssoUrl: command.ssoUrl }, ctx);

@@ -50,7 +50,7 @@ export class BootstrapTenantAdmin {
 
   execute(command: BootstrapTenantAdminCommand): Promise<Result<BootstrapOutcome, BootstrapTenantAdminError>> {
     return this.unitOfWork.run(async (): Promise<Result<BootstrapOutcome, BootstrapTenantAdminError>> => {
-      await this.agents.lockTenantAdminSet(); // two instances booting at once: the loser re-runs and sees the winner
+      await this.agents.lockTenantAdministration(); // two instances booting at once: the loser re-runs and sees the winner
       if ((await this.agents.countActiveTenantAdmins()) > 0) return Ok({ kind: 'ALREADY_PRESENT' });
       const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: BOOTSTRAP_ACTOR_REASON } });
       const created = Agent.register({ displayName: command.displayName, email: command.email, tenantAdmin: true }, ctx);

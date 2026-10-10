@@ -49,7 +49,7 @@ class Rendezvous {
 }
 
 /** The real repository, except that the first `parties` callers meet at `point` before it proceeds. */
-function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockTenantAdminSet', parties: number): AgentRepository {
+function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockTenantAdministration', parties: number): AgentRepository {
   const rendezvous = new Rendezvous(parties);
   return {
     findById: async (id) => {
@@ -59,9 +59,9 @@ function meetingAt(repository: MongoAgentRepository, point: 'findById' | 'lockTe
     },
     countActiveTenantAdmins: () => repository.countActiveTenantAdmins(),
     signInProvidersOfActiveTenantAdmins: () => repository.signInProvidersOfActiveTenantAdmins(),
-    lockTenantAdminSet: async () => {
-      if (point === 'lockTenantAdminSet') await rendezvous.wait(); // both are about to write the sentinel at the same moment
-      await repository.lockTenantAdminSet();
+    lockTenantAdministration: async () => {
+      if (point === 'lockTenantAdministration') await rendezvous.wait(); // both are about to write the sentinel at the same moment
+      await repository.lockTenantAdministration();
     },
     save: (agent) => repository.save(agent),
   };
@@ -122,7 +122,7 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
 
   it('two instances bootstrapping at once create exactly one admin', async () => {
     for (let round = 0; round < 5; round += 1) {
-      const bootstrap = new BootstrapTenantAdmin(meetingAt(repository, 'lockTenantAdminSet', 2), unitOfWork, contexts);
+      const bootstrap = new BootstrapTenantAdmin(meetingAt(repository, 'lockTenantAdministration', 2), unitOfWork, contexts);
       await reset();
       const outcomes = await Promise.all([
         bootstrap.execute({ tenantId: TEST_TENANT_ID, provider: 'google', subject: `first-${round}`, displayName: 'Root' }),
@@ -142,8 +142,8 @@ describe('platform admin set under concurrency (ADR-0026, ADR-0017)', () => {
     expect(refused.isErr() && refused.unwrapErr()).toBeInstanceOf(LastTenantAdminError);
     expect(await activeAdmins()).toBe(2);
 
-    await repository.lockTenantAdminSet();
-    await inTenant(OTHER_TENANT_ID, () => repository.lockTenantAdminSet());
+    await repository.lockTenantAdministration();
+    await inTenant(OTHER_TENANT_ID, () => repository.lockTenantAdministration());
     const sentinels = await db.connection.collection('platform_admin_guard').find().toArray();
     expect(sentinels.map((doc) => fromBinary(doc['tenantId'] as Binary)).sort()).toEqual([TEST_TENANT_ID, OTHER_TENANT_ID].sort());
   });

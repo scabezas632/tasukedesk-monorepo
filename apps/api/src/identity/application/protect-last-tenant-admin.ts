@@ -13,7 +13,7 @@ import { LastSigningInTenantAdminError, LastTenantAdminError } from '../domain/i
 export async function ensureNotLastTenantAdmin(agents: AgentRepository, agent: Agent): Promise<Result<void, LastTenantAdminError>> {
   const { active, tenantAdmin } = agent.toSnapshot();
   if (!active || !tenantAdmin) return Ok(undefined);
-  await agents.lockTenantAdminSet();
+  await agents.lockTenantAdministration();
   return (await agents.countActiveTenantAdmins()) > 1 ? Ok(undefined) : Err(new LastTenantAdminError());
 }
 
@@ -31,7 +31,7 @@ export async function ensureAdminsCanStillSignIn(
 ): Promise<Result<void, LastSigningInTenantAdminError>> {
   const { active, tenantAdmin, identities } = agent.toSnapshot();
   if (!active || !tenantAdmin) return Ok(undefined);
-  await agents.lockTenantAdminSet();
+  await agents.lockTenantAdministration();
   const enabled = new Set((await providers.findEnabled()).map((provider) => provider.slug));
   const waysIn = (list: readonly LinkedIdentity[]): boolean => list.some((identity) => enabled.has(identity.provider));
   if (!waysIn(identities)) return Ok(undefined); // this admin is no way in now: the change takes nothing away

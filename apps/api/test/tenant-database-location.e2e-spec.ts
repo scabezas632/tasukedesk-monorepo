@@ -7,8 +7,9 @@ import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binar
 import { twoTenantWorld } from './support/two-tenant-world.js';
 
 /**
- * The collections whose documents belong to a tenant and carry its `tenantId`, all of which the world fills for both tenants. The sentinel of the admin set
- * (`platform_admin_guard`) is written only when an admin is removed, which the world never does; it goes through the same registry.
+ * The collections whose documents belong to a tenant and carry its `tenantId`, all of which the world fills for both tenants. The sentinel of the tenant
+ * administration lock (`platform_admin_guard`) is written only when an admin is removed or a provider is created through its use case, which the world
+ * never does; it goes through the same registry.
  */
 const TENANT_COLLECTIONS = [
   'agents', 'api_keys', 'audit_entries', 'companies', 'contacts', 'counters', 'messages', 'outbox', 'products', 'status_catalogs', 'teams', 'tickets',
