@@ -6,6 +6,7 @@ import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } fro
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { TenantIsolationError } from '../../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { AgentIdentityProvider } from '../../../domain/agent-identity-provider.js';
 import type { CreateBridgeProviderInput } from '../../../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../../../domain/agent-identity-provider.repository.js';
@@ -116,6 +117,13 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
     });
 
     describe('AgentIdentityProviderRepository isolation between tenants (ADR-0030)', () => {
+      it('reads the enabled providers of a named tenant only when it is the tenant of the work in progress: anything else fails closed (F28)', async () => {
+        expectOk(await world.repository.save(aProvider()));
+        expect((await world.repository.findEnabledOf(TEST_TENANT_ID)).map((p) => p.slug)).toEqual(['acme-sso']);
+        await expect(world.repository.findEnabledOf(OTHER_TENANT_ID)).rejects.toBeInstanceOf(TenantIsolationError);
+        await expect(inTenant(OTHER_TENANT_ID, () => world.repository.findEnabledOf(TEST_TENANT_ID))).rejects.toBeInstanceOf(TenantIsolationError);
+      });
+
       it('never finds, lists or updates a provider of another tenant, which may use the same slug and issuer (Q2)', async () => {
         const provider = aProvider();
         expectOk(await world.repository.save(provider));

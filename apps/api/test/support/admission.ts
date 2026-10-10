@@ -13,7 +13,7 @@ import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { UnlimitedRateLimiter } from '../fakes/fake-rate-limiter.js';
 import { TEST_TENANT_ID } from './tenant.js';
 
-type EnabledProviders = Pick<AgentIdentityProviderRepository, 'findEnabled' | 'findBySlug'>;
+type EnabledProviders = Pick<AgentIdentityProviderRepository, 'findEnabled' | 'findEnabledOf' | 'findBySlug'>;
 
 /** An installation provider as `AGENT_IDENTITY_PROVIDERS` would bring it: a bridge with a jti and a minute of life unless told otherwise. */
 export interface TestProvider {
@@ -35,7 +35,7 @@ export function enabledProviders(...providers: TestProvider[]): EnabledProviders
     if (created.isErr()) throw created.unwrapErr();
     return created.unwrap();
   });
-  return { findEnabled: () => Promise.resolve(built), findBySlug: (slug) => Promise.resolve(optionOf(built.find((provider) => provider.slug === slug))) };
+  return { findEnabled: () => Promise.resolve(built), findEnabledOf: () => Promise.resolve(built), findBySlug: (slug) => Promise.resolve(optionOf(built.find((provider) => provider.slug === slug))) };
 }
 
 /** The admission of a sign-in for a use case test: the providers default to none (a stub verifier does not look at them), the budget to unlimited. */

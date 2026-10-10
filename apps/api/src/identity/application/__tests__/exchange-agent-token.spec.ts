@@ -152,6 +152,16 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
 
   // ADR-0046 §7: the organization is resolved first; the token may only come from ITS enabled providers.
   describe('the providers of the organization of the sign-in', () => {
+    // F28: the budget is keyed by the tenant of the command, so the providers must be read for that same tenant: anything else is a bug, and fails closed.
+    it('fails closed when the tenant of the command is not the tenant of the work in progress', async () => {
+      const { agents } = await agentsWith(true);
+      const providers = new InMemoryAgentIdentityProviderRepository(); // the store of the test tenant (TEST_TENANT_ID)
+      const verifier = new StubVerifier(Ok(IDENTITY));
+      const useCase = new ExchangeAgentToken(admissionOf({ verifier, agents, providers }), issuer, recorder, contexts);
+      await expect(useCase.execute({ tenantId: OTHER_TENANT_ID, subjectToken: 't' })).rejects.toMatchObject({ name: 'TenantIsolationError' }); // the store's fault (infrastructure), named rather than imported
+      expect([verifier.offered, recorder.events]).toEqual([[], []]);
+    });
+
     it('hands the verifier the enabled providers of the organization only, each with the fetch rules of who manages it', async () => {
       const { agents } = await agentsWith(true);
       const providers = new InMemoryAgentIdentityProviderRepository();

@@ -27,7 +27,7 @@ export interface AdmittedAgent extends ActiveAgentAccess {
 export interface AgentAdmission {
   readonly verifier: ExternalTokenVerifier;
   /** The providers of the organization of the work in progress: only the enabled ones may vouch for a token. */
-  readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabled'>;
+  readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabledOf'>;
   readonly agents: AgentByIdentityQuery;
   /** The budget of each verified identity. Its keys are never logged or recorded: the subject is opaque and possibly personal. */
   readonly identityLimiter: RateLimiter;
@@ -61,7 +61,8 @@ export async function admitAgentIdentity(
   subjectToken: string,
 ): Promise<Result<AdmittedAgent, AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError>> {
   const { verifier, providers, agents, identityLimiter, logger } = admission;
-  const enabled = (await providers.findEnabled()).map(trustedProviderOf);
+  // Read for the tenant of the command, the one that also keys the budget below: a store whose work runs in another tenant fails closed (F28).
+  const enabled = (await providers.findEnabledOf(tenantId)).map(trustedProviderOf);
   const verified = await verifier.verify(subjectToken, enabled);
   if (verified.isErr()) return verified;
   const { provider, subject, release: giveBack } = verified.unwrap();

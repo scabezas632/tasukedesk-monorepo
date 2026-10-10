@@ -1,6 +1,8 @@
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import { TenantIsolationError } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
@@ -48,6 +50,11 @@ export class MongoAgentIdentityProviderRepository implements AgentIdentityProvid
 
   async findEnabled(): Promise<AgentIdentityProvider[]> {
     return (await this.providers.find({ deleted: false, enabled: true }, { sort: ORDER })).map(toAggregate);
+  }
+
+  async findEnabledOf(tenantId: TenantId): Promise<AgentIdentityProvider[]> {
+    if (this.providers.tenantId() !== tenantId) throw new TenantIsolationError('The providers of another tenant than the work in progress cannot be read');
+    return this.findEnabled();
   }
 
   async save(provider: AgentIdentityProvider): Promise<Result<void, ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError>> {

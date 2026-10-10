@@ -7,6 +7,9 @@ import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { TenantRows } from './tenant-rows.js';
+import { testTenants } from '../support/tenant.js';
+import { TenantIsolationError } from '../../src/shared/infrastructure/persistence/tenant-scoped-collection.js';
+import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 
 /** Same contract as the Mongo repository: the slug unique in the tenant for ever, the issuer unique among the providers that hold one (`holdsIssuer`). */
 export class InMemoryAgentIdentityProviderRepository implements AgentIdentityProviderRepository {
@@ -29,6 +32,11 @@ export class InMemoryAgentIdentityProviderRepository implements AgentIdentityPro
 
   findEnabled(): Promise<AgentIdentityProvider[]> {
     return Promise.resolve(this.ordered().filter((r) => r.enabled && r.deletedAt === null).map((r) => AgentIdentityProvider.fromSnapshot(r)));
+  }
+
+  findEnabledOf(tenantId: TenantId): Promise<AgentIdentityProvider[]> {
+    if (testTenants.current() !== tenantId) return Promise.reject(new TenantIsolationError('The providers of another tenant than the work in progress cannot be read'));
+    return this.findEnabled();
   }
 
   save(provider: AgentIdentityProvider): Promise<Result<void, ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError>> {

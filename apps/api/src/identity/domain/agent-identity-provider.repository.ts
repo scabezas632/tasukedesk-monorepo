@@ -1,5 +1,6 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { AgentIdentityProvider } from './agent-identity-provider.js';
 import type { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from './identity-provider.errors.js';
 
@@ -14,6 +15,11 @@ export interface AgentIdentityProviderRepository {
   list(): Promise<AgentIdentityProvider[]>;
   /** The providers whose tokens may sign somebody in (enabled, not deleted): what every sign-in reads (ADR-0046 §7). */
   findEnabled(): Promise<AgentIdentityProvider[]>;
+  /**
+   * `findEnabled` for a tenant the caller names (the tenant a sign-in was resolved to, which also keys its budget): it must be the tenant of the work in progress. Any
+   * other is a bug and fails closed (it throws), so the providers read and the tenant used can never disagree (F28).
+   */
+  findEnabledOf(tenantId: TenantId): Promise<AgentIdentityProvider[]>;
   /**
    * Aggregate + outbox rows, one transaction, on the version it was loaded with. The slug is unique in the organization for ever (deleted providers keep it) and the
    * issuer among the providers that hold one (`holdsIssuer`: not deleted, not retired by the environment): the unique indexes decide, so two concurrent writers cannot both win.
