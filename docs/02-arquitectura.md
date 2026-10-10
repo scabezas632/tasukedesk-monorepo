@@ -151,6 +151,26 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
 - **Cambio de `slug`.** El `slug` de una organización solo lo cambia el operador del servicio, a pedido de la
   organización, y el anterior queda reservado (decisión Q6), para que un subdominio que ya circuló nunca pase a otra
   organización.
+- **Persistencia por organización.** Los repositorios y lectores llegan a una colección que pertenece a una organización
+  solo a través de `TenantScopedCollection`, el único punto de paso: envuelve el modelo de Mongoose y la colección del
+  driver, agrega el `tenantId` del `TenantContext` a cada filtro, a cada condición de actualización y a cada upsert, lo
+  estampa en cada inserción, comprueba que cada documento leído sea de esa organización y falla cerrado sin tenant. Quien
+  llama nunca nombra el tenant en un filtro, una actualización, una proyección ni un documento: lo decide el contexto. Las
+  firmas de los casos de uso y de los puertos no cambian.
+- **Colecciones ya separadas.** Hoy pasan por ese punto `agents` (y el centinela de administradores, uno por
+  organización), `api_keys`, `agent_sessions`, `products`, `teams`, `status_catalogs`, `workflows` y `topic_trees`. Todo
+  documento guarda su `tenantId` y todo índice empieza por él, así que los índices únicos lo son por organización: el
+  prefijo del producto, la identidad del agente (proveedor y sujeto, decisión Q1), el prefijo de la clave de API, el hash
+  del refresh token, el equipo de nivel 1 de un producto y el número de versión del flujo. Un administrador que pide «todos»
+  los agentes, productos o claves ve todos los de su organización, y el último administrador activo se cuenta por
+  organización.
+- **Excepciones con motivo.** El índice `_id` es global (los ids son únicos en toda la instalación) y el índice TTL de las
+  sesiones tiene un solo campo, como exige MongoDB. Dos preguntas se responden entre organizaciones a propósito hasta que
+  exista el directorio global: el emisor del token del cliente es único en toda la instalación (ADR-0030 §6), y la
+  verificación previa (preflight) del navegador pregunta si algún producto activo permite un origen antes de conocer la
+  organización (solo un sí o un no, nunca un documento). Una petición de cliente se resuelve a su organización desde su
+  `product-key`: el directorio de identidad del cliente estampa el tenant de la petición antes de leer el producto, porque
+  el middleware de CORS lo consulta antes que cualquier guard.
 
 ## Mensajería (RabbitMQ)
 

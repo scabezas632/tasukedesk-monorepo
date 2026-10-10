@@ -103,6 +103,11 @@ Pasos: con MongoDB en marcha (`docker compose up -d mongo`) y la API configurada
 la entrada es `{ "name": "dev-idp", "label": "Desarrollo", "ssoUrl": "http://127.0.0.1:4010/tasuke/sso" }`. Se abre `http://localhost:3001`, se elige el proveedor y se escribe
 el `sub` del administrador inicial y cualquier correo.
 
+**Base local tras pasar a colecciones por organización (ADR-0030):** al actualizar una base de desarrollo creada antes de que las colecciones guarden
+`tenantId`, hay que borrarla (por ejemplo `docker compose down -v` y volver a levantar `mongo`) y sembrarla de nuevo. Mongoose (`init()`) crea los índices
+nuevos pero nunca borra los anteriores: un índice único viejo (por ejemplo el del prefijo del producto sin organización) seguiría rechazando datos válidos, y
+los documentos sin `tenantId` quedan invisibles. No hay entornos desplegados, así que no hace falta migrar datos.
+
 Prueba de navegador (Playwright, un flujo completo: proveedor de desarrollo, panel, nombre del agente, cierre de sesión): una vez por máquina,
 `corepack pnpm --filter admin exec playwright install chromium`; después `corepack pnpm turbo run test:e2e --filter=admin`. La prueba levanta su propio MongoDB efímero, la API, el
 proveedor de desarrollo y el panel a partir de sus builds, sin tocar ningún `.env`. En CI el paso instala Chromium y no necesita secretos.
