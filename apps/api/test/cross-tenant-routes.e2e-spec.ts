@@ -16,9 +16,16 @@ interface Probe {
   readonly body?: object;
   /** The answer the API documents for this request. */
   readonly status: number;
+  /**
+   * The answer shows the attacker's OWN rows of A, whose forged memberships name B's product (its profile, the agents of A with a role there): only then may B's
+   * product id appear in it. Every other answer that carries it leaks it.
+   */
+  readonly echoesForged?: true;
 }
 
 const probe = (as: Caller, method: Method, path: string, status: number, body?: object): Probe => ({ as, method, path, status, ...(body !== undefined && { body }) });
+/** A probe whose answer lists the attacker's own rows of A (see `echoesForged`). */
+const ownRows = (p: Probe): Probe => ({ ...p, echoesForged: true });
 const NOT_FOUND = 404;
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
@@ -29,7 +36,7 @@ const UNKNOWN_REFERENCE = 422;
  */
 const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
-  'GET /v1/agents': (_, b) => [probe('attacker', 'GET', '/v1/agents', 200), probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200)],
+  'GET /v1/agents': (_, b) => [ownRows(probe('attacker', 'GET', '/v1/agents', 200)), ownRows(probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200))],
   'POST /v1/agents': () => [probe('attacker', 'POST', '/v1/agents', 201, { displayName: 'Alpha Newcomer' })],
   'GET /v1/agents/{id}': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bobId}`, NOT_FOUND)],
   'POST /v1/agents/{id}/deactivation': (_, b) => [probe('attacker', 'POST', `/v1/agents/${b.bobId}/deactivation`, NOT_FOUND)],
@@ -65,14 +72,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],
   // The caller's own views.
-  'GET /v1/me': () => [probe('attacker', 'GET', '/v1/me', 200), probe('customer', 'GET', '/v1/me', 200)],
+  'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // Products and their configuration.
   'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
   'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO' })],
   'GET /v1/products/{productId}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}`, NOT_FOUND)],
-  'GET /v1/products/{productId}/agents': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/agents`, 200)], // A's agents only (the forged role names B's id)
+  'GET /v1/products/{productId}/agents': (_, b) => [ownRows(probe('attacker', 'GET', `/v1/products/${b.productId}/agents`, 200))], // A's agents only (the forged role names B's id)
   'PUT /v1/products/{productId}/contacts/{contactId}/company': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/contacts/${b.contactId}/company`, NOT_FOUND, { companyId: b.companyId }),
     probe('attacker', 'PUT', `/v1/products/${a.productId}/contacts/${a.contactId}/company`, NOT_FOUND, { companyId: b.companyId }),
@@ -204,13 +211,14 @@ describe('cross-tenant isolation of every /v1 route (ADR-0030)', () => {
     const { a, b } = world;
     const probes = (ROUTES[route] as (a: Tenant, b: Tenant) => Probe[])(a, b);
     expect(probes.length).toBeGreaterThan(0);
-    // Ids the probe itself sends come back in a problem's `instance`; B's product and help desk are forged into A's own rows. Names never may.
-    const forged = new Set([b.productId, b.helpDeskId]);
+    // Ids the probe itself sends come back in a problem's `instance`. B's product id is forged into the attacker's own memberships, so only an answer that
+    // shows those rows may carry it (`echoesForged`). Names never may.
+    const forged = (p: Probe): ReadonlySet<string> => new Set(p.echoesForged === true ? [b.productId] : []);
     for (const p of probes) {
       const before = await world.snapshotOf(b.tenantId);
       const res = await send(a, p);
       const echoed = `${p.path} ${JSON.stringify(p.body ?? {})}`;
-      const leaked = b.secrets.filter((secret) => !forged.has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
+      const leaked = b.secrets.filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
       expect({ probe: `${p.as} ${p.method} ${p.path}`, status: res.status, leaked }).toEqual({ probe: `${p.as} ${p.method} ${p.path}`, status: p.status, leaked: [] });
       expect(await world.snapshotOf(b.tenantId)).toEqual(before);
     }
