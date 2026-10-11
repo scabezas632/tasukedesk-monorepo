@@ -32,7 +32,8 @@ al proxy. El Compose lo configura solo.
 
 | Rol | Estado | Qué corre |
 |---|---|---|
-| `api` | Disponible (por defecto) | La API HTTP y el despachador del outbox en el mismo proceso (perfil liviano) |
+| `api` | Disponible (por defecto) | La API HTTP y el despachador del outbox en el mismo proceso (perfil liviano); antes de atender aplica las migraciones de datos pendientes ([14](14-operacion.md#actualizar)) |
+| `migrate` | Disponible | Solo las migraciones de datos pendientes, y termina (código distinto de 0 si alguna falla) |
 | `worker` | Reservado | Todavía no existe: la imagen se niega a arrancar con código de salida 64 |
 | `scheduler` | Reservado | Igual que `worker` |
 
@@ -59,7 +60,7 @@ En una máquina con Docker (puede ser el mismo servidor), desde la raíz del rep
 git clone <url del repositorio> tasukedesk && cd tasukedesk
 git checkout <etiqueta o commit de la versión>
 version="$(git rev-parse --short HEAD)"
-docker build -f apps/api/Dockerfile -t "tasuke-api:$version" .
+docker build -f apps/api/Dockerfile --build-arg TASUKE_VERSION="$version" -t "tasuke-api:$version" .
 docker build -f apps/admin/Dockerfile -t "tasuke-panel:$version" .
 ```
 

@@ -115,6 +115,17 @@ que no contienen datos personales (regla de oro 7). Detalle en
 - Eventos de dominio persistidos en `outbox` en la misma transacción que el agregado, desde la
   Fase 1; por eso Mongo corre siempre como réplica set (desarrollo, CI y producción; ADR-0021,
   ADR-0022). Los eventos no se borran al publicarse.
+- **Migraciones de datos** (`shared/infrastructure/migrations`). Cada migración es un módulo de código con un id ordenable
+  (`AAAA-MM-DD-NNN-descripción`), un destino (`directory`, la base del directorio, o `organization`, cada ubicación de
+  datos de organizaciones: la base compartida y cada base propia que registra el directorio, ADR-0030 §2) y un `up`
+  idempotente; no hay `down` (se vuelve atrás restaurando el respaldo). Al arrancar, después de abrir la conexión y de
+  crear los índices y antes de que arranque cualquier otro módulo, el ejecutor toma un candado con vencimiento en el
+  directorio (una sola instancia migra; las demás esperan un tiempo acotado), rechaza arrancar si alguna base registra
+  un id que esta versión no conoce (una versión más nueva migró: vuelta atrás) y aplica las pendientes en orden de id,
+  primero el directorio y después cada ubicación, registrando cada una en la colección `migrations` de esa base (`_id`,
+  `appliedAt`, `durationMs`, `appVersion`). La primera falla detiene todo y el arranque falla. Corren después de los
+  índices porque Mongoose los crea al abrir la conexión; una corrección de datos que necesita un índice único nuevo sale
+  una versión antes que el índice. Operación en [14](14-operacion.md#actualizar).
 
 ## Organizaciones (tenant)
 
