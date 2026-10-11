@@ -87,6 +87,17 @@ describe('the OpenID Connect flow of the dev identity provider (ADR-0046 §3)', 
     }
   });
 
+  // F66: the page posts to this server, which answers with a 303 to the panel. Chrome applies form-action to the redirects of a form submission too, so `'self'` alone
+  // blocks the way back: the policy allows this server and the origin of the (registered) redirect URI, nothing else.
+  it('lets its sign-in form be redirected back to the registered redirect URI\'s origin only', async () => {
+    const idp = await start();
+    const page = await fetch(`${idp.origin}/oidc/authorize?${new URLSearchParams(authorizeParams('basic')).toString()}`);
+    const csp = page.headers.get('content-security-policy') ?? '';
+    const formAction = /form-action ([^;]+)/.exec(csp)?.[1]?.trim().split(/\s+/);
+    expect(formAction).toEqual(["'self'", new URL(CALLBACK).origin]);
+    expect(csp).toContain("default-src 'none'");
+  });
+
   it.each<[string, (code: string) => [Record<string, string>, Record<string, string>]]>([
     ['client_secret_basic', (code) => [{ grant_type: 'authorization_code', code, redirect_uri: CALLBACK, code_verifier: verifier }, basic('basic', SECRET)]],
     ['client_secret_post', (code) => [{ grant_type: 'authorization_code', code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: 'post', client_secret: SECRET }, {}]],

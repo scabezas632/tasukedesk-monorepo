@@ -161,7 +161,10 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
         } catch (error) {
           throw new Refusal(400, oidcErrorOf(error).message);
         }
-        return sendHtml(response, 200, oidcChooserPage({ fields: Object.fromEntries(url.searchParams), clientId: asked.client.clientId, identities }));
+        // F66: the form posts here and is answered with a 303 to the redirect URI; Chrome applies form-action to that redirect too, so its origin (registered for the
+        // client, checked above) is allowed next to this server, and nothing else.
+        const policy = `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${new URL(asked.redirectUri).origin}`;
+        return sendHtml(response, 200, oidcChooserPage({ fields: Object.fromEntries(url.searchParams), clientId: asked.client.clientId, identities }), { 'content-security-policy': policy });
       }
       if (method === 'POST') {
         if (!isOwnPost(request.headers)) throw new Refusal(403, 'Refused: the form must be posted from this page, on this provider\'s own origin.');
