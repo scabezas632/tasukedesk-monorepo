@@ -17,6 +17,7 @@ import type { AgentByIdentityQuery } from '../ports/agent-by-identity.query.js';
 import { AGENT_SESSION_REVOKED, AGENT_SESSION_STARTED, REFRESH_GRACE_SECONDS } from '../../domain/agent-session.js';
 import type { AgentSessionPolicy } from '../../domain/agent-session.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { AgentSessionOpener } from '../agent-session-opener.js';
 import { OpenAgentSession } from '../open-agent-session.js';
 import type { OpenedAgentSession } from '../open-agent-session.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
@@ -68,7 +69,7 @@ describe('agent session use cases (ADR-0040)', () => {
 
   /** `null` is "not configured" (an omitted argument would take the default). */
   const open = (verifier: ExternalTokenVerifier = new StubVerifier(Ok(IDENTITY)), identityLimiter: RateLimiter = new UnlimitedRateLimiter(), tokenIssuer: AgentTokenIssuer | null = issuer) =>
-    new OpenAgentSession(admissionOf({ verifier, agents, identityLimiter }), tokenIssuer ?? undefined, sessions, tokens, contexts, POLICY);
+    new OpenAgentSession(admissionOf({ verifier, agents, identityLimiter }), new AgentSessionOpener(tokenIssuer ?? undefined, sessions, tokens, contexts, POLICY));
   const refresh = (tokenIssuer: AgentTokenIssuer | null = issuer) => new RefreshAgentSession(agents, providers, tokenIssuer ?? undefined, sessions, tokens, contexts, sessionBudget, POLICY);
   const revoke = () => new RevokeAgentSession(sessions, tokens, contexts);
   const opened = async (tenantId: TenantId = TEST_TENANT_ID): Promise<OpenedAgentSession> => expectOk(await open().execute({ tenantId, subjectToken: 'provider-token' }));
@@ -131,7 +132,7 @@ describe('agent session use cases (ADR-0040)', () => {
     ])('refuses the login with the generic error, opening nothing and issuing no token, for %s', async (_label, identity) => {
       const issue = vi.fn((id: string, tenantId: TenantId) => issuer.issue(id, tenantId));
       const holder: AgentByIdentityQuery = { findActive: () => Promise.resolve(Some({ agentId: identity.agentId ?? agentId, tenantAdmin: false, memberships: [] })) };
-      const useCase = new OpenAgentSession(admissionOf({ verifier: new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), agents: holder }), { issue }, sessions, tokens, contexts, POLICY);
+      const useCase = new OpenAgentSession(admissionOf({ verifier: new StubVerifier(Ok({ provider: identity.provider, subject: identity.subject })), agents: holder }), new AgentSessionOpener({ issue }, sessions, tokens, contexts, POLICY));
       const error = expectErr(await useCase.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), AuthenticationFailedError);
       expect(error.reason).toBe('INVALID_CLAIMS');
       expect(JSON.stringify(error)).not.toContain('sub-1');

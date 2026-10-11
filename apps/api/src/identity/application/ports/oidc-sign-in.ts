@@ -1,4 +1,5 @@
 import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
@@ -24,9 +25,12 @@ export interface SignInAttempt {
   readonly expiresAt: Date;
 }
 
-/** The attempts in progress. `consume` is atomic: of two returns with one state exactly one gets the attempt, and an expired one is nobody's. */
+/**
+ * The attempts in progress. `consume` is atomic: of two returns with one state exactly one gets the attempt, and an expired one is nobody's. `save` answers a conflict when
+ * the state is taken already (F47: the caller hands out no authorization URL then); a store that cannot answer throws.
+ */
 export interface SignInAttemptStore {
-  save(attempt: SignInAttempt): Promise<void>;
+  save(attempt: SignInAttempt): Promise<Result<void, ConcurrencyError>>;
   consume(stateHash: string, now: Date): Promise<Option<SignInAttempt>>;
 }
 

@@ -1,7 +1,9 @@
 import type { Model } from 'mongoose';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { None, Some } from '../../../shared/kernel/result.js';
-import type { Option } from '../../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { SignInAttempt, SignInAttemptStore } from '../../application/ports/oidc-sign-in.js';
@@ -11,8 +13,9 @@ import type { SignInAttemptDoc } from './sign-in-attempt.schema.js';
 export class MongoSignInAttemptStore implements SignInAttemptStore {
   constructor(private readonly model: Model<SignInAttemptDoc>) {}
 
-  async save(attempt: SignInAttempt): Promise<void> {
-    await this.model.create([
+  async save(attempt: SignInAttempt): Promise<Result<void, ConcurrencyError>> {
+    try {
+      await this.model.create([
       {
         _id: attempt.stateHash,
         tenantId: toBinary(attempt.tenantId),
@@ -22,8 +25,13 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
         codeVerifier: attempt.codeVerifier,
         createdAt: attempt.createdAt,
         expiresAt: attempt.expiresAt,
-      },
-    ]);
+        },
+      ]);
+    } catch (error) {
+      if (isDuplicateKeyOn(error, '_id')) return Err(new ConcurrencyError('SignInAttempt', attempt.stateHash)); // the state is taken: this attempt was not kept
+      throw error;
+    }
+    return Ok(undefined);
   }
 
   async consume(stateHash: string, now: Date): Promise<Option<SignInAttempt>> {

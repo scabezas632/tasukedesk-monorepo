@@ -33,6 +33,7 @@ import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import type { AgentAdmission } from './application/admit-agent-identity.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import { OpenAgentSession } from './application/open-agent-session.js';
+import { AgentSessionOpener } from './application/agent-session-opener.js';
 import { RefreshAgentSession } from './application/refresh-agent-session.js';
 import { RevokeAgentSession } from './application/revoke-agent-session.js';
 import { GetAgent } from './application/get-agent.js';
@@ -268,15 +269,9 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     // re-checks the agent; the three share the per-address brake of the exchange.
     {
       provide: OpenAgentSession,
-      useFactory: (
-        admission: AgentAdmission,
-        tokens: AgentTokenIssuer | undefined,
-        sessions: AgentSessionRepository,
-        secrets: SessionTokens,
-        contexts: DomainContextFactory,
-        config: ConfigType<typeof agentSessionConfig>,
-      ) => new OpenAgentSession(admission, tokens, sessions, secrets, contexts, config.policy),
-      inject: [AGENT_ADMISSION, AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY],
+      // F47: the same opener as the OIDC code flow's (`AgentSessionOpener`, provided with it).
+      useFactory: (admission: AgentAdmission, opener: AgentSessionOpener) => new OpenAgentSession(admission, opener),
+      inject: [AGENT_ADMISSION, AgentSessionOpener],
     },
     {
       provide: RefreshAgentSession,

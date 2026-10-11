@@ -1,4 +1,5 @@
 import type { Clock } from '../../shared/kernel/clock.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
 import type { SecretSealingNotConfiguredError } from '../../shared/domain/secret-sealing.errors.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -31,7 +32,7 @@ export interface StartedOidcSignIn {
   readonly expiresAt: Date;
 }
 
-export type StartOidcSignInError = AuthenticationFailedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError;
+export type StartOidcSignInError = AuthenticationFailedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError | ConcurrencyError;
 
 /** What the context of a sealed PKCE verifier is: the attempt it belongs to (its state digest). */
 export const verifierContextOf = (stateHash: string): string => `sign-in-attempt:${stateHash}:code-verifier`;
@@ -72,7 +73,9 @@ export class StartOidcSignIn {
     if (sealed.isErr()) return sealed;
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + SIGN_IN_ATTEMPT_TTL_SECONDS * 1000);
-    await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt });
+    // F47: an attempt that was not kept could never be completed: no authorization URL then.
+    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt });
+    if (saved.isErr()) return saved;
     const url = new URL(settings.authorizationEndpoint);
     const params: Record<string, string> = {
       response_type: 'code',

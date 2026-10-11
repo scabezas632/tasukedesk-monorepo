@@ -11,6 +11,7 @@ import { InMemorySignInAttemptStore } from '../../../../test/in-memory/in-memory
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
@@ -383,5 +384,12 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect(expectErr(await complete.execute({ state: stateOf(url), code: 'the-code' }), AuthenticationFailedError).reason).toBe('NONCE_MISMATCH');
       expect(discovery.asked).toEqual([]);
     });
+  });
+
+  // F47: a sign-in whose attempt could not be kept hands out no authorization URL: the return could never be completed.
+  it('answers no authorization URL when the attempt could not be saved, and returns why', async () => {
+    await aProvider();
+    attempts.save = () => Promise.resolve(Err(new ConcurrencyError('SignInAttempt', 'digest(random-1)')));
+    expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK }), ConcurrencyError);
   });
 });

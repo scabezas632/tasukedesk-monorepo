@@ -6,13 +6,7 @@ import { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../domain/identity.errors.js';
 import { admitAgentIdentity } from './admit-agent-identity.js';
 import type { AgentAdmission } from './admit-agent-identity.js';
-import { AgentSessionOpener } from './agent-session-opener.js';
-import type { OpenedAgentSession } from './agent-session-opener.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import type { AgentSessionPolicy } from '../domain/agent-session.js';
-import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
-import type { AgentTokenIssuer } from './ports/agent-tokens.js';
-import type { SessionTokens } from './ports/session-tokens.js';
+import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
 
 export type { OpenedAgentSession } from './agent-session-opener.js';
 
@@ -30,19 +24,12 @@ export type OpenAgentSessionError = AuthenticationFailedError | IdentityProvider
  * holds the identity) and, besides the access token, opens a session and answers a refresh token that the BFF keeps in its encrypted session (`AgentSessionOpener`).
  */
 export class OpenAgentSession {
-  private readonly opener: AgentSessionOpener;
-
   constructor(
     /** The same admission as the token exchange's: the same verifier, the providers of the organization and the budget of the verified identity. */
     private readonly admission: AgentAdmission,
-    issuer: AgentTokenIssuer | undefined,
-    sessions: AgentSessionRepository,
-    tokens: SessionTokens,
-    contexts: DomainContextFactory,
-    policy: AgentSessionPolicy,
-  ) {
-    this.opener = new AgentSessionOpener(issuer, sessions, tokens, contexts, policy);
-  }
+    /** F47: the one opener of the installation, shared with the OIDC code flow (`CompleteOidcSignIn`): both doors open sessions the same way. */
+    private readonly opener: AgentSessionOpener,
+  ) {}
 
   async execute(command: OpenAgentSessionCommand): Promise<Result<OpenedAgentSession, OpenAgentSessionError>> {
     if (!this.opener.enabled) return Err(new TokenExchangeDisabledError());
