@@ -21,6 +21,7 @@ import { TEST_TENANT_ID } from './support/tenant.js';
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const IDENTITY_LIMIT = 3;
 const ADDRESS_LIMIT = 4;
+const OPTIONS_LIMIT = 3;
 const WINDOW_SECONDS = 60;
 const admin = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
@@ -59,6 +60,7 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
       externalTokenVerifier: verifier,
       exchangeAddressRateLimiter: new InMemoryRateLimiter(clock, { limit: ADDRESS_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 }),
       exchangeIdentityRateLimiter: new InMemoryRateLimiter(clock, { limit: IDENTITY_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 }),
+      signInOptionsRateLimiter: new InMemoryRateLimiter(clock, { limit: OPTIONS_LIMIT, windowSeconds: WINDOW_SECONDS, maxKeys: 100 }),
     });
     http = request(testApp.app.getHttpServer());
     for (const name of ['ada', 'grace', 'alan', 'edsger', 'barbara', 'donald', 'linus', 'margaret']) {
@@ -175,5 +177,31 @@ describe('limits of the token exchange through the app: POST /v1/auth/exchange',
     expect(everything).not.toMatch(/127\.0\.0\.1|::1|ffff|secret-subject|secret\.token/i);
     expect(lines.some((line) => line.includes('token_exchange_rate_limited scope=identity'))).toBe(true); // constant events, so an operator can tell which door shut
     expect(lines.some((line) => line.includes('token_exchange_rate_limited scope=address'))).toBe(true);
+  });
+
+  // F67: the login page reads its options through the panel's server, the same address every sign-in comes from. Its loads have a limit of their own and never spend
+  // the sign-in brake, and the other way round.
+  describe('the sign-in options (F67)', () => {
+    const options = () => http.get('/v1/auth/sign-in-options');
+
+    it('keeps answering the login page when the sign-in brake of the address is shut', async () => {
+      for (let i = 0; i < ADDRESS_LIMIT; i += 1) await exchange('garbage').expect(401);
+      await exchange('garbage').expect(429);
+      await options().expect(200);
+    });
+
+    it('never spends the sign-in brake: many loads of the login page leave every unit of it', async () => {
+      for (let i = 0; i < OPTIONS_LIMIT; i += 1) await options().expect(200);
+      for (let i = 0; i < ADDRESS_LIMIT; i += 1) await exchange('garbage').expect(401);
+      await exchange('garbage').expect(429);
+    });
+
+    it('has a limit of its own: a flood of loads is a 429 with Retry-After, and sign-in is not touched', async () => {
+      for (let i = 0; i < OPTIONS_LIMIT; i += 1) await options().expect(200);
+      const res = await options().expect(429);
+      expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 429, code: 'RATE_LIMITED' });
+      expect(res.headers['retry-after']).toBe(String(WINDOW_SECONDS));
+      await exchange('agent:ada').expect(200);
+    });
   });
 });

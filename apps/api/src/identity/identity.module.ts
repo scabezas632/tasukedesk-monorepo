@@ -61,7 +61,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_PROFILE_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentStoreModule } from './agent-store.module.js';
-import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
+import { AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, SIGN_IN_OPTIONS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
 import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
@@ -81,7 +81,7 @@ import { apiPublicUrlConfig } from './infrastructure/config/api-public-url.confi
 import { ClientKeySetUrls } from './infrastructure/http/client-key-set-urls.js';
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
 import { CryptoSessionTokens } from './infrastructure/crypto-session-tokens.js';
-import { exchangeRateLimitConfig } from './infrastructure/config/exchange-rate-limit.config.js';
+import { exchangeRateLimitConfig, SIGN_IN_OPTIONS_RATE_LIMIT } from './infrastructure/config/exchange-rate-limit.config.js';
 import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
 import { ProductAgentsController } from './infrastructure/http/product-agents.controller.js';
@@ -92,6 +92,7 @@ import { IdentityProvidersController } from './infrastructure/http/identity-prov
 import { AuthController } from './infrastructure/http/auth.controller.js';
 import { ExchangeAddressBrake } from './infrastructure/http/exchange-address-brake.js';
 import { ExchangeAddressGuard } from './infrastructure/http/exchange-address.guard.js';
+import { SignInOptionsAddressGuard } from './infrastructure/http/sign-in-options-address.guard.js';
 import type { AgentDoc } from './infrastructure/persistence/agent.schema.js';
 import { AgentSessionSchema } from './infrastructure/persistence/agent-session.schema.js';
 import type { AgentSessionDoc } from './infrastructure/persistence/agent-session.schema.js';
@@ -251,6 +252,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.identity),
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
     },
+    { provide: SIGN_IN_OPTIONS_RATE_LIMITER, useFactory: (clock: Clock) => new InMemoryRateLimiter(clock, SIGN_IN_OPTIONS_RATE_LIMIT), inject: [CLOCK] },
     {
       provide: EXCHANGE_ADDRESS_RATE_LIMITER,
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
@@ -302,6 +304,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     },
     ExchangeAddressBrake,
     ExchangeAddressGuard,
+    SignInOptionsAddressGuard,
     ...API_KEY_PROVIDERS,
     ...IDENTITY_PROVIDER_PROVIDERS,
     ...OIDC_SIGN_IN_PROVIDERS,

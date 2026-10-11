@@ -13,6 +13,8 @@ export const AGENT_TOKENS = Symbol('AgentTokens');
 export const EXTERNAL_TOKEN_VERIFIER = Symbol('ExternalTokenVerifier');
 /** `RateLimiter` of `POST /v1/auth/exchange` per client address: a brake that spends a unit per attempt and gets it back on a success (`ExchangeAddressBrake`; `InMemoryRateLimiter`, per process). */
 export const EXCHANGE_ADDRESS_RATE_LIMITER = Symbol('ExchangeAddressRateLimiter');
+/** F67: the per-address limit of the sign-in options, apart from the sign-in brake. */
+export const SIGN_IN_OPTIONS_RATE_LIMITER = Symbol('SignInOptionsRateLimiter');
 /** `RateLimiter` of `POST /v1/auth/exchange` per verified identity (provider + subject): the budget of each agent (`InMemoryRateLimiter`, per process). */
 export const EXCHANGE_IDENTITY_RATE_LIMITER = Symbol('ExchangeIdentityRateLimiter');
 /** The model of the sessions behind the panel BFF's refresh tokens (ADR-0040). */

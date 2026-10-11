@@ -24,6 +24,12 @@ export const DEFAULT_EXCHANGE_RATE_LIMITS: ExchangeRateLimits = {
   address: { limit: 600, windowSeconds: 60, maxKeys: MAX_KEYS },
 };
 
+/**
+ * F67: the per-address limit of the login page's sign-in options, apart from the sign-in brake. Lenient: public data, cached 60 s, read through the panel's server for
+ * every visitor; only a flood guard.
+ */
+export const SIGN_IN_OPTIONS_RATE_LIMIT: ExchangeRateLimit = { limit: 1200, windowSeconds: 60, maxKeys: MAX_KEYS };
+
 const VARIABLE = {
   identityLimit: 'EXCHANGE_RATE_LIMIT_IDENTITY',
   identityWindow: 'EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS',

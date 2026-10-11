@@ -56,6 +56,7 @@ import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimite
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
+import { SignInOptionsAddressGuard } from './sign-in-options-address.guard.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 import { TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
@@ -251,11 +252,11 @@ export class AuthController {
   /**
    * F63: the ways to sign in to an organization, for its login page: the enabled providers by slug, display name and kind, never their configuration. Public (nobody is
    * signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one). One the directory
-   * does not know answers 200 with the same empty list as one without providers, never 404, so nobody learns which organizations exist. Counted per address like the
-   * other public doors of sign-in.
+   * does not know answers 200 with the same empty list as one without providers, never 404, so nobody learns which organizations exist. F67: counted per address by a
+   * lenient limit of its own, never by the sign-in brake, so login-page loads through the panel's server never shut sign-in.
    */
   @Get('sign-in-options')
-  @UseGuards(ExchangeAddressGuard)
+  @UseGuards(SignInOptionsAddressGuard)
   @Header('Cache-Control', `public, max-age=${SIGN_IN_OPTIONS_MAX_AGE_SECONDS}`)
   @ApiOk(signInOptionsSchema, { description: 'The enabled providers of the organization, oldest first: slug, display name and kind' })
   @ApiProblems(422, 500)

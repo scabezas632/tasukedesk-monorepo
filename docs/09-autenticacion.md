@@ -203,8 +203,9 @@ La API ya ofrece el flujo completo; el panel todavía no lo usa (sus pantallas d
 botones mostrar: los proveedores habilitados de la organización, del más antiguo al más nuevo, con su `slug` (el que recibe `POST /v1/auth/oidc/authorizations`),
 su `displayName` y su `kind`. Nunca el emisor, el client id, una URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
 por defecto). Una organización que no existe responde 200 con la misma lista vacía que una sin proveedores, nunca 404, para no revelar qué organizaciones existen.
-Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`) y cuenta en el freno por dirección como las demás puertas públicas del ingreso (429 con
-`Retry-After`).
+Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`). Tiene un límite propio por dirección, holgado (1200 por minuto; 429 con `Retry-After`), y
+nunca gasta el freno por dirección del ingreso: la página de ingreso se lee a través del servidor del panel, la misma dirección de todos los ingresos, y cargarla
+muchas veces no puede cerrar el ingreso.
 
 1. El BFF pide `POST /v1/auth/oidc/authorizations` con `{ provider, redirectUri, tenant? }` (`tenant` como en el intercambio). La API responde 201
    `{ authorizationUrl, expiresAt }`: el endpoint de autorización del proveedor con `response_type=code`, `client_id`, `redirect_uri`, `scope=openid email profile`, un
