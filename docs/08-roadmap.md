@@ -168,3 +168,14 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - «Encontrar mis organizaciones» por correo: la persona escribe su correo y recibe los enlaces a las
   organizaciones donde es agente. Depende del correo saliente; el ingreso nunca deduce la organización del
   proveedor de identidad ([ADR-0046](adr/0046-proveedores-de-identidad-por-organizacion.md) §14).
+- Alta autoservicio de organizaciones (estilo Slack, orientada al producto): una persona crea su organización
+  desde el dominio base del panel. Requiere un ADR propio que modifique [ADR-0030](adr/0030-workspace-multi-tenant.md)
+  §4 (hoy solo el operador crea organizaciones) y depende del correo saliente (verificación de la dirección), de
+  una identidad de alta a nivel de instalación (quien se registra todavía no pertenece a ninguna organización),
+  de medidas contra el abuso y de planes, cuotas y cobro. Recordatorio aceptado por el dueño del producto
+  (2026-10-11, S9).
+- Prueba de navegador con dos organizaciones en el panel alojado y soporte de `*.localhost` en `tools/dev-idp`
+  y en la regla de direcciones de la instalación: quedan para cuando se puedan crear organizaciones fuera de las
+  pruebas de la API (la API del operador o el alta autoservicio, lo que llegue primero). Mientras tanto, S9 se
+  cubre con las pruebas de extremo a extremo de la API con dos organizaciones y con el servidor real de Nitro
+  pedido con distintos `Host` (decisión Q18, 2026-10-11).

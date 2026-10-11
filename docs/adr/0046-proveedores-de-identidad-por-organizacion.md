@@ -99,6 +99,13 @@ configuración de la instalación a configuración por organización, sin decidi
 - Un slug desconocido recibe el mismo 401 genérico que cualquier ingreso fallido, para no revelar qué
   organizaciones existen.
 - Con subdominios, el BFF la deduce del `Host` ([ADR-0030](0030-workspace-multi-tenant.md) §7).
+- Aclaración (S9): en el modo `hosted` no hay organización por defecto: un ingreso sin slug (canje, apertura de
+  sesión, inicio del flujo de código) recibe el 401 genérico y las opciones de ingreso sin slug son una lista
+  vacía. En los dos modos, un slug reservado (`default` incluido) o de una organización que no está `ACTIVE`
+  recibe la misma respuesta que uno desconocido. El panel alojado envía siempre el slug de su subdominio en las
+  opciones de ingreso, en el inicio del flujo de código y en la apertura de la sesión del puente, y rechaza un
+  ingreso cuya organización (según `GET /v1/me`) no es la del subdominio. `AGENT_IDENTITY_PROVIDERS` y
+  `BOOTSTRAP_ADMIN_*` impiden arrancar en modo `hosted`: cada organización configura sus proveedores (§11).
 
 ### 9. SSRF
 - Los proveedores que configura una organización siguen las reglas estrictas que ya rigen para los emisores de

@@ -337,7 +337,10 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
 | `NUXT_AGENT_PROVIDERS` | panel | Opcional. JSON: no decide los botones (salen de las opciones de ingreso de la API); es la lista de respaldo cuando la API no responde y el complemento de un proveedor del mismo nombre (texto del botón cuando la API no da un `displayName` propio y `ssoUrl` de un puente que la API no da; ver «Panel (Nuxt como BFF)»; hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
-| `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
+| `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`). No se combina con `NUXT_PANEL_BASE_URL` |
+| `NUXT_PANEL_BASE_URL` | panel | Solo en una instalación alojada (API con `TENANCY_MODE=hosted`): la URL base de la que cuelga el panel de cada organización (`https://desk.example.com` sirve `acme` en `https://acme.desk.example.com`). `https` (`http` solo en `localhost` o `127.0.0.1`), sin ruta ni credenciales. Con `NUXT_PANEL_ORIGIN` a la vez, o con un valor inválido, el panel no arranca y el error nombra las variables. Vacía: un solo panel (modo `single`). Ver «Panel alojado» |
+| `TENANCY_MODE` | API | Opcional: `single` (por defecto) o `hosted` (varias organizaciones, sin organización por defecto; `AGENT_IDENTITY_PROVIDERS` y `BOOTSTRAP_ADMIN_*` impiden arrancar). Ver [02](02-arquitectura.md) |
+| `TENANT_LOOKUP_RATE_LIMIT`, `TENANT_LOOKUP_RATE_LIMIT_WINDOW_SECONDS` | API | Opcionales (1200 y 60): límite por dirección de `GET /v1/tenants/by-slug/{slug}`, aparte del freno del ingreso. Ver [07](07-requisitos-no-funcionales.md) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
 | `E2E_API_PORT`, `E2E_ADMIN_PORT`, `E2E_IDP_PORT`, `E2E_MONGODB_URI` | prueba de navegador | Opcionales: cambian los puertos que usa la prueba (por defecto 3100 la API, 3101 el panel y 4110 el proveedor de desarrollo, distintos de los de desarrollo) o usan un MongoDB propio en vez del efímero |
@@ -483,6 +486,34 @@ de la entrada de `NUXT_AGENT_PROVIDERS` con el mismo `name`, y sin esa entrada q
 contestar: la llamada se cancela), con `sign_in_options_unavailable` en el log; una lista vacía de la API significa que la organización no tiene proveedores y no
 muestra botones. Mientras la API responde, una `NUXT_AGENT_PROVIDERS` mal formada no rompe la página ni el inicio del ingreso: se ignora y el log dice
 `agent_providers_invalid`; sin respuesta de la API, en cambio, el error nombra la variable.
+
+**Panel alojado (S9, [ADR-0030](adr/0030-workspace-multi-tenant.md) §7).** Con `NUXT_PANEL_BASE_URL` el panel sirve a cada organización en su
+subdominio (`<slug>.<base>`), y la API corre con `TENANCY_MODE=hosted`. Sin esa variable nada cambia.
+
+- **Quién es el subdominio.** El BFF lee solo el encabezado `Host`, nunca `X-Forwarded-Host`: el proxy inverso delante del panel debe conservar
+  `Host` (en nginx, `proxy_set_header Host $host`). Se acepta el dominio base o exactamente una etiqueta DNS debajo de él, en el puerto de la URL
+  base; cualquier otro `Host` es 404. El origen de la organización (`https://<slug>.<base>`) se arma desde la configuración y el `slug`, nunca se
+  copia de la petición: es el que exige la comprobación de `Origin` y la base de las dos direcciones de retorno (`/api/auth/callback` del puente y
+  `/auth/oidc/callback` del flujo de código). La dirección de retorno sugerida en Organización › Proveedores de identidad también la da el servidor
+  (`GET /api/organization`).
+- **¿Existe la organización?** El BFF pregunta a la API (`GET /v1/tenants/by-slug/{slug}`) y guarda la respuesta en una caché acotada del proceso
+  (60 segundos si existe, 10 si no; a lo sumo 1000 subdominios). Una organización desconocida, reservada o suspendida muestra la misma página
+  «No encontramos esta organización» con estado 404 y un enlace al dominio base; nunca se dice que está suspendida. Si la API no responde (3
+  segundos), el panel responde 503 y pide reintentar: falla cerrado, nunca dice «no encontrada». En esos casos ninguna ruta del BFF llama a la API
+  para iniciar sesión.
+- **El dominio base** muestra un formulario: la persona escribe la dirección de su organización y el navegador va a `<slug>.<base>/login`. No
+  lista organizaciones ni pregunta si existe una.
+- **Ingreso.** El BFF envía el `slug` del subdominio como `tenant` en las opciones de ingreso, en el inicio del flujo de código y en la apertura de
+  la sesión del puente. Al terminar, guarda en la parte sellada de la sesión la organización de `GET /v1/me` (`id` y `slug`); si no es la del
+  subdominio (o no viene), el ingreso falla con `AUTHENTICATION_FAILED` y la sesión de la API que se abrió se revoca. Una sesión presentada en el
+  subdominio de otra organización, o sin organización, se borra y la petición sigue como anónima. En el modo `single` la organización se guarda pero
+  no se compara.
+- **Cookies.** Si la dirección pública configurada (`NUXT_PANEL_BASE_URL` o `NUXT_PANEL_ORIGIN`) es `https`, la sesión y las cookies de estado del
+  puente y del flujo de código se llaman `__Host-nuxt-session`, `__Host-tasuke-login` y `__Host-tasuke-oidc` (`Secure`, `Path=/`, sin `Domain`):
+  ningún otro subdominio puede leerlas ni fijarlas. En `http` local conservan sus nombres y rutas.
+- **Pendiente.** No hay prueba de navegador con dos organizaciones ni soporte de `*.localhost` en `tools/dev-idp`: llegan cuando se puedan crear
+  organizaciones fuera de las pruebas de la API (ver [08](08-roadmap.md)). Hoy lo cubren las pruebas de extremo a extremo de la API con dos
+  organizaciones y las del BFF con distintos `Host`.
 
 **Administración de proveedores (Organización › Proveedores de identidad).** Solo para el administrador de la organización (la marca `platformAdmin` de
 `GET /v1/me`); la API decide cada llamada. La lista muestra de cada proveedor su nombre, su identificador (`slug`), el tipo en palabras, si está habilitado, si

@@ -76,6 +76,20 @@ límite.
 - La consola del operador vive en un dominio registrable distinto del producto, no publicado.
 - Una instancia dedicada usa el mismo subdominio, con su DNS apuntando a ella. Los dominios propios de una
   organización quedan como extensión futura.
+- Aclaración (S9): el panel alojado se configura con una URL base (`NUXT_PANEL_BASE_URL`, `https`; `http` solo en
+  `localhost`); la API corre con `TENANCY_MODE=hosted`, sin organización por defecto. El BFF lee solo el
+  encabezado `Host` (nunca `X-Forwarded-Host`: el proxy debe conservar `Host`) y acepta el dominio base o
+  exactamente una etiqueta DNS debajo de él, en el mismo puerto; cualquier otro `Host` recibe 404. La
+  organización se consulta en la API (`GET /v1/tenants/by-slug/{slug}`, pública, con límite propio) con una caché
+  acotada en el proceso (60 s si existe, 10 s si no). Un subdominio desconocido, reservado o de una organización
+  suspendida muestra la misma página «organización no encontrada» (404) con un enlace al dominio base; la
+  suspensión nunca se revela a un visitante anónimo. Si la API no responde, el panel falla cerrado con 503, nunca
+  con «no encontrada». Ninguno de esos casos llama a la API para iniciar sesión. El dominio base muestra un
+  formulario que solo lleva a `<slug>.<base>/login`: no lista organizaciones ni dice si una existe. El origen de
+  cada organización se reconstruye desde la configuración y el `slug`, nunca desde la petición, y es el que usan
+  la comprobación de `Origin` y las dos direcciones de retorno. La sesión del panel queda ligada a la organización
+  de su subdominio, y las cookies llevan el prefijo `__Host-` cuando el panel es `https`. La creación autoservicio
+  de organizaciones necesita su propio ADR (ver [08](../08-roadmap.md)).
 
 ## Consecuencias
 - Cambio transversal: `tenantId` en todo el modelo, en los índices, en `ActorRef`, en eventos y en auditoría, con
