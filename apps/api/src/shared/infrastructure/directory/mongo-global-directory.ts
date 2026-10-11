@@ -87,7 +87,10 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   }
 
   async anyActiveProductAllows(origin: string): Promise<boolean> {
-    return (await this.models.products.exists({ allowedOrigins: origin, active: true }).exec()) !== null;
+    // Only a product of an ACTIVE organization counts (F84): its requests would be refused anyway. A status read as stored, anything but ACTIVE fails closed.
+    const owners = (await this.models.products.distinct('tenantId', { allowedOrigins: origin, active: true }).exec());
+    if (owners.length === 0) return false;
+    return (await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ _id: { $in: owners as never[] }, status: 'ACTIVE' }, { projection: { _id: 1 } })) !== null;
   }
 
   async recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording> {

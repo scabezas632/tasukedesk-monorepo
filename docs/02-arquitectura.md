@@ -238,8 +238,8 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   `tid` no es un rol: los roles siguen saliendo de Tasuke (regla de oro 9). Un refresco o un cierre de sesión toma la
   organización de la sesión que tiene ese refresh token. Una clave que el directorio no conoce recibe la misma falla
   genérica de siempre (401), así que nadie distingue organizaciones preguntando. La verificación previa (preflight) del
-  navegador no nombra producto ni organización: el directorio responde si algún producto activo permite el origen, solo
-  un sí o un no. `RequestTenant` (en modo `single`, el tenant por defecto; en modo `hosted`, ninguno) queda solo para las
+  navegador no nombra producto ni organización: el directorio responde si algún producto activo de una organización
+  activa permite el origen, solo un sí o un no. `RequestTenant` (en modo `single`, el tenant por defecto; en modo `hosted`, ninguno) queda solo para las
   rutas de ingreso sin guard (canje de token y apertura de sesión) que no nombran su organización y para un refresh token
   que ninguna sesión tiene. Esas dos rutas aceptan un `tenant` opcional, el slug de la organización (ADR-0046 §8), que el
   directorio resuelve con la regla de arriba; un slug que no encuentra organización recibe el 401 genérico.

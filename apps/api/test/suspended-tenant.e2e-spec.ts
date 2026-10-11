@@ -71,6 +71,16 @@ describe('a suspended organization (F17, Q4)', () => {
     expect(await sessions()).toBe(open);
   });
 
+  it('answers the widget preflight from an origin only its products allow without CORS headers, as for any origin nobody allows (F84)', async () => {
+    const preflight = () =>
+      world.b.http.options('/v1/me/tickets').set('Origin', 'https://app.b.example.com').set('Access-Control-Request-Method', 'GET').set('Access-Control-Request-Headers', 'authorization,product-key');
+    const refused = await preflight();
+    expect([refused.headers['access-control-allow-origin'], refused.headers['access-control-allow-methods']]).toEqual([undefined, undefined]);
+    expect(refused.headers['vary']).toMatch(/Origin/);
+    await setStatusOfB('ACTIVE');
+    expect((await preflight().expect(204)).headers['access-control-allow-origin']).toBe('https://app.b.example.com');
+  });
+
   it('keeps every piece of its data, and lets its agents back in once it is ACTIVE again', async () => {
     const before = await world.snapshotOf(world.b.tenantId);
     await world.b.http.get('/v1/me').set(world.b.boss).expect(403);

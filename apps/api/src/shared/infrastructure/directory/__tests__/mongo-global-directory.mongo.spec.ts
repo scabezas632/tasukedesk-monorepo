@@ -53,6 +53,13 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   });
   beforeEach(async () => {
     await Promise.all([models.products.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
+    // Both tenants exist and are ACTIVE unless a test says otherwise (the preflight answers only for products of an ACTIVE organization).
+    const tenantsCollection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+    await tenantsCollection.deleteMany({});
+    await tenantsCollection.insertMany([
+      { _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+      { _id: toBinary(OTHER_TENANT_ID) as never, slug: 'other', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+    ]);
   });
 
   it('lives in its own database of the same cluster, not in the database of the tenants\' data', () => {
@@ -264,6 +271,23 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       expect(await directory.anyActiveProductAllows('https://app.a.example.com')).toBe(true);
       expect(await directory.anyActiveProductAllows('https://app.b.example.com')).toBe(false); // an inactive product allows nothing
       expect(await directory.anyActiveProductAllows('https://other.example.com')).toBe(false);
+    });
+
+    it('ignores the products of an organization that is not ACTIVE: suspended, of a status it does not know, or unknown (F84)', async () => {
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+      const UNKNOWN_TENANT = TenantId('00000000-0000-7000-a000-0000000000c6');
+      await inA(() => directory.recordProduct({ productId: PRODUCT_A, active: true, allowedOrigins: ['https://app.a.example.com'], issuer: null }));
+      await inB(() => directory.recordProduct({ productId: PRODUCT_B, active: true, allowedOrigins: ['https://app.b.example.com'], issuer: null }));
+      await tenants.run(UNKNOWN_TENANT, () => directory.recordProduct({ productId: PRODUCT_A2, active: true, allowedOrigins: ['https://app.c.example.com'], issuer: null }));
+      await collection.updateOne({ _id: toBinary(TEST_TENANT_ID) }, { $set: { status: 'SUSPENDED' } });
+      await collection.updateOne({ _id: toBinary(OTHER_TENANT_ID) }, { $set: { status: 'ARCHIVED' } });
+      expect(await directory.anyActiveProductAllows('https://app.a.example.com')).toBe(false);
+      expect(await directory.anyActiveProductAllows('https://app.b.example.com')).toBe(false);
+      expect(await directory.anyActiveProductAllows('https://app.c.example.com')).toBe(false);
+      // Another product of an ACTIVE organization allowing the same origin is enough.
+      await collection.updateOne({ _id: toBinary(OTHER_TENANT_ID) }, { $set: { status: 'ACTIVE' } });
+      await inB(() => directory.recordProduct({ productId: PRODUCT_B, active: true, allowedOrigins: ['https://app.b.example.com', 'https://app.a.example.com'], issuer: null }));
+      expect(await directory.anyActiveProductAllows('https://app.a.example.com')).toBe(true);
     });
   });
 

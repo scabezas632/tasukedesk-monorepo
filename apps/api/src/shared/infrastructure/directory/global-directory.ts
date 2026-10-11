@@ -70,7 +70,7 @@ export interface OrganizationDirectory {
   activeOrganizationOfSlug(slug: string): Promise<Option<DirectoryOrganization>>;
 }
 
-/** ADR-0044: the preflight of a browser names no product and no tenant, so it can only ask whether ANY active product allows an origin: a yes or a no. */
+/** ADR-0044: the preflight of a browser names no product and no tenant, so it can only ask whether ANY active product of an ACTIVE organization allows an origin: a yes or a no. */
 export interface OriginDirectory {
   /** `origin` is already normalized (`normalizeOrigin`). */
   anyActiveProductAllows(origin: string): Promise<boolean>;
