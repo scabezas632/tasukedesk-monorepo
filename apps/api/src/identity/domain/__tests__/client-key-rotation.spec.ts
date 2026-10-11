@@ -73,6 +73,20 @@ describe('staged rotation of client keys (F50)', () => {
     expect(clientKeySchedule(keysOf(provider), clock.now()).map(({ kid, signing }) => [kid, signing])).toEqual([['k2', true], ['k1', false]]);
   });
 
+  // F71: when a key starts signing is a fact of the key, set when it was published, never read from its place in the list: removing the key before it changes nothing.
+  it('keeps when a key starts signing after the key before it is removed, and stores it on the key', () => {
+    const provider = aProvider();
+    expect(keysOf(provider)[0]?.signsFrom).toEqual(clock.now()); // the first key signs from its publication
+    clock.advance({ seconds: 3600 });
+    const published = clock.now();
+    expectOk(provider.addClientKey(key('k2', published), ctx()));
+    const signsAt = new Date(published.getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000);
+    expect(keysOf(provider)[0]?.signsFrom).toEqual(signsAt);
+    clock.advance({ seconds: CLIENT_KEY_PUBLISH_GRACE_SECONDS });
+    expectOk(provider.removeClientKey('k1', ctx()));
+    expect(clientKeySchedule(keysOf(provider), clock.now())).toEqual([{ kid: 'k2', signsFrom: signsAt, signing: true }]);
+  });
+
   it('keeps the previous key signing through two quick rotations', () => {
     const provider = aProvider();
     clock.advance({ seconds: 3600 });

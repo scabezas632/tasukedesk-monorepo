@@ -47,6 +47,11 @@ export interface ClientKey {
   readonly certificate?: ClientKeyCertificate;
   /** When the key was first published (F50): its signing starts a grace later. Absent: its creation (the first key of a provider, keys made before F50). */
   readonly publishedAt?: Date;
+  /**
+   * F71: when the key starts signing, set once as it is published: the first key of a provider at its publication, a rotated one when its grace ends. A fact of the key,
+   * never derived from its place in the list. Absent for a key stored before F71: `signsFromOf` derives it the same way.
+   */
+  readonly signsFrom?: Date;
 }
 
 /** How long a provider may cache Tasuke's client key set: the `max-age` it is served with (F50). */
@@ -59,11 +64,19 @@ export const CLIENT_KEY_PUBLISH_GRACE_SECONDS = 2 * CLIENT_JWKS_MAX_AGE_SECONDS;
  * or, when none is, the oldest (a provider's first key signs at once: nobody cached anything of it yet). Until a rotated key's grace ends, the previous key keeps signing.
  */
 export function signingClientKey(keys: readonly ClientKey[], now: Date): ClientKey | undefined {
-  const ready = keys.find((key) => graceEndOf(key).getTime() <= now.getTime());
+  const ready = keys.find((key) => signsFromOf(key).getTime() <= now.getTime());
   return ready ?? keys.at(-1);
 }
 
-const graceEndOf = (key: ClientKey): Date => new Date((key.publishedAt ?? key.createdAt).getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000);
+/** When a rotated key published at `publishedAt` starts signing: its grace later (F50). */
+export const rotatedKeySignsFrom = (publishedAt: Date): Date => new Date(publishedAt.getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000);
+
+/** F71: when a key starts signing, as stored; for a key stored before F71, a rotated one (published) at the end of its grace and a first one at its creation. */
+export const signsFromOf = (key: ClientKey): Date => key.signsFrom ?? (key.publishedAt === undefined ? key.createdAt : rotatedKeySignsFrom(key.publishedAt));
+
+/** F71: the keys of a provider being created or edited, each with when it starts signing: a key new to it (its first) signs from `publishedAt`, the moment it is published. */
+export const withSignsFrom = (keys: readonly ClientKey[], publishedAt: Date): readonly ClientKey[] =>
+  keys.map((key) => (key.signsFrom !== undefined ? key : { ...key, signsFrom: key.publishedAt === undefined ? publishedAt : rotatedKeySignsFrom(key.publishedAt) }));
 
 /** A published key as an administrator reads it (F64): when it signs from, and whether it is the key `signingClientKey` picks now. */
 export interface ClientKeyStatus {
@@ -73,13 +86,12 @@ export interface ClientKeyStatus {
 }
 
 /**
- * F64: when each published key (newest first) starts signing, by the rule of `signingClientKey`: the oldest signs from its publication (the fallback: a provider's first key
- * signs at once), every newer one when its grace ends. `signing` marks the one key that signs at `now`.
+ * F64: when each published key (newest first) starts signing, as stored on the key (F71: never from its place in the list), and `signing` for the one key that signs at
+ * `now` (`signingClientKey`).
  */
 export function clientKeySchedule(keys: readonly ClientKey[], now: Date): ClientKeyStatus[] {
   const signing = signingClientKey(keys, now);
-  const oldest = keys.at(-1);
-  return keys.map((key) => ({ kid: key.kid, signsFrom: key === oldest ? (key.publishedAt ?? key.createdAt) : graceEndOf(key), signing: key === signing }));
+  return keys.map((key) => ({ kid: key.kid, signsFrom: signsFromOf(key), signing: key === signing }));
 }
 
 /**

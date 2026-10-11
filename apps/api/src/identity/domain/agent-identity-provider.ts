@@ -14,7 +14,7 @@ import {
   IdentityProviderSlugTakenError,
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
-import { ClientAuthMethod, clientIdOf, domainsOf, endpointRuleOf, endpointsOf, GOOGLE_ISSUER, isGoogleIssuer, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, PUBLIC_EMAIL_DOMAINS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointRuleOf, endpointsOf, GOOGLE_ISSUER, rotatedKeySignsFrom, withSignsFrom, isGoogleIssuer, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, PUBLIC_EMAIL_DOMAINS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
 import type { ClientCredentials, ClientKey, ClientKeyCertificate, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
 
 export { isSecureOrLoopbackUrl } from './oidc-settings.js';
@@ -278,6 +278,12 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
 }
 
 /** The names of the OIDC settings that differ (never their values): what an update event says. A new secret or key always counts. */
+/** F71: the client keys of settings being written, each with when it starts signing: a key published by this write (a provider's first) signs from `now`. */
+function publishedNow(settings: OidcSettings, now: Date): OidcSettings {
+  const { credentials } = settings;
+  return credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? { ...settings, credentials: { ...credentials, keys: withSignsFrom(credentials.keys, now) } } : settings;
+}
+
 function changedOidcFields(before: OidcSettings, after: OidcSettings): string[] {
   const secretOf = (credentials: ClientCredentials): string | undefined => (credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? undefined : credentials.secret);
   const secret = secretOf(after.credentials);
@@ -327,7 +333,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (displayName.isErr()) return displayName;
     const settings = oidcSettingsOf(input.kind, input, ctx.now);
     if (settings.isErr()) return settings;
-    return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, settings.unwrap(), ctx));
+    return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, publishedNow(settings.unwrap(), ctx.now), ctx));
   }
 
   /** An entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (§10): enabled, named by its slug, with the installation's URL and token rules. */
@@ -471,7 +477,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (settings.isErr()) return settings;
     const fields = [...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']), ...changedOidcFields(current, settings.unwrap())];
     if (fields.length === 0) return Ok(undefined);
-    this.state = { ...this.state, displayName: displayName.unwrap(), settings: settings.unwrap() };
+    this.state = { ...this.state, displayName: displayName.unwrap(), settings: publishedNow(settings.unwrap(), ctx.now) };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(undefined);
   }
@@ -498,7 +504,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (settings.kind === ProviderKind.BRIDGE || settings.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
     if (settings.credentials.keys.length >= MAX_CLIENT_KEYS) return Err(new ClientKeyLimitReachedError(MAX_CLIENT_KEYS));
     // Published now (F50): it signs a grace later, while the provider fetches the key set again; the previous key signs until then.
-    const published: ClientKey = { ...key, publishedAt: ctx.now };
+    const published: ClientKey = { ...key, publishedAt: ctx.now, signsFrom: rotatedKeySignsFrom(ctx.now) };
     this.state = { ...this.state, settings: { ...settings, credentials: { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: [published, ...settings.credentials.keys] } } };
     this.emit(IDENTITY_PROVIDER_CLIENT_KEY_ADDED, { kid: key.kid }, ctx);
     return Ok(undefined);
