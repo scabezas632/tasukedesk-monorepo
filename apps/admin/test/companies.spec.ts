@@ -128,7 +128,6 @@ test.describe('the companies', () => {
     const requester = `jane-${tag()}@customers.example.test`; // a domain no company has: the customer starts with none
     const here = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso', requester });
     const other = await world.openTicket({ body: 'Otra vez lo mismo', subject: 'Segundo ticket', requester });
-    const stranger = await world.openTicket({ body: 'Una consulta de otra persona', subject: 'Otro cliente', requester: `ana-${tag()}@customers.example.test` });
     await signIn(page, world.agent);
     const detail = page.getByRole('region', { name: message('tickets.detail.label') });
     const open = async (number: string): Promise<void> => {
@@ -182,13 +181,33 @@ test.describe('the companies', () => {
       await open(other.number);
       await expect(contact()).toHaveText(`Jane Customer · ${second}`);
     });
+  });
+
+  // Split from the flow above so that neither test spends half of the 30 s budget of a test on its own: the company is linked through the API, as the dialog above does.
+  test('the page of a company lists the tickets whose snapshot carries it, and a ticket links to the other tickets of its customer', async ({ page }) => {
+    const world = await seedWorkspace();
+    const company = `Gamma ${tag()}`;
+    const { id: companyId } = await (await platformAdminClient()).companiesCreate({ name: company });
+    const requester = `jane-${tag()}@customers.example.test`;
+    const here = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso', requester });
+    const other = await world.openTicket({ body: 'Otra vez lo mismo', subject: 'Segundo ticket', requester });
+    const stranger = await world.openTicket({ body: 'Una consulta de otra persona', subject: 'Otro cliente', requester: `ana-${tag()}@customers.example.test` });
+    await world.asAgent.ticketsLinkCompany(here.id, { companyId, includeOtherOpenTickets: true });
+    await world.asAgent.ticketsLinkCompany(here.id, { companyId: null }); // this ticket only: `other` keeps the company
+    await signIn(page, world.agent);
+    const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+    const open = async (number: string): Promise<void> => {
+      await page.goto('/inbox');
+      await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
+      await expect(detail.locator('[data-part="number"]')).toHaveText(number);
+    };
 
     await test.step('the page of the company lists the tickets whose snapshot carries it, and only those', async () => {
       await page.goto('/companies');
-      await companyRow(page, second).getByRole('link', { name: second }).click();
-      await expect(page.getByRole('heading', { name: second, level: 1 })).toBeVisible();
+      await companyRow(page, company).getByRole('link', { name: company }).click();
+      await expect(page.getByRole('heading', { name: company, level: 1 })).toBeVisible();
       await expect(page.getByRole('row').filter({ hasText: other.number })).toBeVisible();
-      await expect(page.getByRole('row').filter({ hasText: here.number })).toHaveCount(0); // unlinked above: it no longer carries the company
+      await expect(page.getByRole('row').filter({ hasText: here.number })).toHaveCount(0); // linked and unlinked: it no longer carries the company
       await expect(page.getByRole('row').filter({ hasText: stranger.number })).toHaveCount(0);
       await page.getByRole('row').filter({ hasText: other.number }).getByRole('link', { name: other.number }).click();
       await expect(detail.locator('[data-part="number"]')).toHaveText(other.number);

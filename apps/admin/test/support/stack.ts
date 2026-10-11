@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { agent, oidcProvider, ports, urls } from './ports';
+import { stopGroup, waitForFreePorts } from './processes';
 
 /**
  * The stack of the browser test: a throwaway MongoDB, the Tasuke Desk API, the development identity provider and the panel, all built beforehand
@@ -43,19 +44,8 @@ async function waitFor(name: string, url: string): Promise<void> {
   }
 }
 
-const stopProcess = (child: ChildProcess): Promise<void> =>
-  new Promise((resolve) => {
-    if (child.pid === undefined || child.exitCode !== null) return resolve();
-    child.once('exit', () => resolve());
-    try {
-      process.kill(-child.pid, 'SIGTERM');
-    } catch {
-      resolve();
-    }
-    setTimeout(resolve, 5000).unref();
-  });
-
 export async function startStack(): Promise<Stack> {
+  await waitForFreePorts([ports.api, ports.admin, ports.idp]); // a previous run's API may still be shutting down: its health check would answer for ours
   let memory: MongoMemoryReplSet | undefined;
   let mongoUri = process.env.E2E_MONGODB_URI;
   if (mongoUri === undefined) {
@@ -72,7 +62,7 @@ export async function startStack(): Promise<Stack> {
 
   const children: ChildProcess[] = [];
   const stop = async (): Promise<void> => {
-    await Promise.all(children.map(stopProcess));
+    await Promise.all(children.map((child) => stopGroup(child)));
     await memory?.stop();
   };
   // The code flow (ADR-0046 §3): the client the API is at the development provider, and the master key that seals its secret in the API (docs/09). Values of this run only.
