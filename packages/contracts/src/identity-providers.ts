@@ -118,6 +118,11 @@ export const identityProviderSchema = z
         }),
       )
       .optional(),
+    /**
+     * F65, `private_key_jwt`: the public URL of the key set above, what the administrator registers at the provider. Present only when the API knows its own public
+     * URL (`API_PUBLIC_URL`).
+     */
+    keySetUrl: z.string().optional(),
   })
   .meta({ id: 'IdentityProvider' });
 export type IdentityProvider = z.infer<typeof identityProviderSchema>;

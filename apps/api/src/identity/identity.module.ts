@@ -77,6 +77,8 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { agentAuthConfig } from './infrastructure/config/agent-auth.config.js';
 import { bootstrapAdminConfig } from './infrastructure/config/bootstrap-admin.config.js';
+import { apiPublicUrlConfig } from './infrastructure/config/api-public-url.config.js';
+import { ClientKeySetUrls } from './infrastructure/http/client-key-set-urls.js';
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
 import { CryptoSessionTokens } from './infrastructure/crypto-session-tokens.js';
 import { exchangeRateLimitConfig } from './infrastructure/config/exchange-rate-limit.config.js';
@@ -124,7 +126,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -181,6 +183,12 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
       provide: GetAgent,
       useFactory: (reader: AgentReader, policy: AgentAdministrationPolicy) => new GetAgent(reader, policy),
       inject: [AGENT_READER, AgentAdministrationPolicy],
+    },
+    // F65: the public URL of a provider's client key set, said by the API when its own public URL is configured.
+    {
+      provide: ClientKeySetUrls,
+      useFactory: (config: ConfigType<typeof apiPublicUrlConfig>, tenants: TenantRepository) => new ClientKeySetUrls(config, tenants),
+      inject: [apiPublicUrlConfig.KEY, TENANT_REPOSITORY],
     },
     // "Who is calling" (`GET /v1/me`): an agent is answered from the agents' read model and a customer's name is asked of the contacts context through a port.
     { provide: CONTACT_PROFILE_READER, useExisting: CONTACT_PROFILE_DIRECTORY },

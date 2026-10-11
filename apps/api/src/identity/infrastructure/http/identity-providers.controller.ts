@@ -10,6 +10,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { CreateIdentityProvider } from '../../application/create-identity-provider.js';
+import { ClientKeySetUrls } from './client-key-set-urls.js';
 import { DeleteIdentityProvider } from '../../application/delete-identity-provider.js';
 import { ListIdentityProviders } from '../../application/list-identity-providers.js';
 import { SetIdentityProviderEnabled } from '../../application/set-identity-provider-enabled.js';
@@ -48,6 +49,7 @@ export class IdentityProvidersController {
     private readonly rotateClientKey: RotateIdentityProviderClientKey,
     private readonly removeClientKey: RemoveIdentityProviderClientKey,
     private readonly clientKeyCertificate: GetIdentityProviderClientKeyCertificate,
+    private readonly keySetUrls: ClientKeySetUrls,
   ) {}
 
   /** The providers of the organization that are not deleted, oldest first, the environment's included: their configuration, never a secret. */
@@ -56,6 +58,7 @@ export class IdentityProvidersController {
   @ApiProblems(401, 403, 500)
   async list(@CurrentActor() actor: AgentActorRef): Promise<IdentityProviderList> {
     const rows = orProblem(await this.listProviders.execute({ actor }));
+    const keySetUrlOf = rows.some((row) => row.oidc?.clientKeys !== undefined) ? await this.keySetUrls.forTenant(actor.tenantId) : undefined;
     return {
       items: rows.map(({ oidc, ...row }) => ({
         ...row,
@@ -71,6 +74,7 @@ export class IdentityProvidersController {
               allowedDomains: [...oidc.allowedDomains],
               jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
               ...(oidc.clientKeys === undefined ? {} : { clientKeys: oidc.clientKeys.map((key) => ({ kid: key.kid, createdAt: key.createdAt.toISOString(), ...(key.certificateExpiresAt === undefined ? {} : { certificateExpiresAt: key.certificateExpiresAt.toISOString() }), signsFrom: key.signsFrom.toISOString(), signing: key.signing })) }),
+              ...(oidc.clientKeys === undefined || keySetUrlOf === undefined ? {} : { keySetUrl: keySetUrlOf(row.slug) }),
             }),
       })),
     };

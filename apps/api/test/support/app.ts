@@ -15,6 +15,7 @@ import type { ExternalTokenVerifier } from '../../src/identity/application/ports
 import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
+import { apiPublicUrlConfig } from '../../src/identity/infrastructure/config/api-public-url.config.js';
 import type { SecretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
 import { agentSessionConfig, DEFAULT_AGENT_SESSION_CONFIG } from '../../src/identity/infrastructure/config/agent-session.config.js';
@@ -100,6 +101,8 @@ export interface TestAppOptions {
   readonly secretSealing?: SecretSealingConfig;
   /** Replaces the guarded fetch of what an organization's OIDC provider serves (discovery, token endpoint, key set): tests answer it locally, no network. */
   readonly oidcFetch?: GuardedFetch;
+  /** The API's own public URL (`API_PUBLIC_URL`, F65). Left out: none, whatever the process environment holds. */
+  readonly apiPublicUrl?: string;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -126,6 +129,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
   builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
+  builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });
   // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
   if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch).overrideProvider(OIDC_INSTALLATION_FETCH).useValue(options.oidcFetch);
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });

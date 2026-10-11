@@ -1590,6 +1590,9 @@
           "jwksUri": {
             "type": "string"
           },
+          "keySetUrl": {
+            "type": "string"
+          },
           "kind": {
             "type": "string",
             "x-extensible-enum": [

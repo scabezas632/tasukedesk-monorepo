@@ -62,6 +62,7 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
       secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
       oidcFetch: idp.fetch,
+      apiPublicUrl: 'https://api.desk.example.com',
     });
     http = request(testApp.app.getHttpServer());
   });
@@ -161,6 +162,8 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(JSON.stringify(offered.body)).not.toMatch(/login\.acme|tasuke-acme|callback|jit|Domains/);
     expect((await http.get('/v1/auth/sign-in-options?tenant=default').expect(200)).body).toEqual(offered.body);
     expect((await http.get('/v1/auth/sign-in-options?tenant=nobody').expect(200)).body).toEqual({ items: [] });
+    // F65: a provider with a client secret publishes no key set: no URL to register.
+    expect(identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items.map((item) => item.keySetUrl)).toEqual([undefined, undefined]);
   });
 
   describe('private_key_jwt (RFC 7523)', () => {
@@ -200,6 +203,8 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       const listed = identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys;
       expect(listed?.map((key) => [key.kid, key.signing])).toEqual([[kid, true], [first?.kid, false]]); // F64: which key signs now
       expect(listed?.[0]?.signsFrom).toBe(clock.now().toISOString()); // its grace ended just now
+      // F65: the URL to register at the provider, said by the API from its public URL; a provider with a client secret has none.
+      expect(identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.keySetUrl).toBe('https://api.desk.example.com/v1/auth/oidc/default/acme-okta/jwks');
       const inUse = await http.delete(`/v1/identity-providers/${id}/client-keys/${kid}`).set(admin);
       expect([inUse.status, problemDetailsSchema.parse(inUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);
       await http.delete(`/v1/identity-providers/${id}/client-keys/${first?.kid ?? ''}`).set(admin).expect(204);

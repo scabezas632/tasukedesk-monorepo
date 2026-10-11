@@ -907,6 +907,7 @@ export interface IdentityProvider {
   issuer: string;
   jit?: IdentityProviderJitProperty;
   jwksUri: string;
+  keySetUrl?: string;
   kind: string;
   managedBy: IdentityProviderManagedBy;
   redirectUris?: string[];
