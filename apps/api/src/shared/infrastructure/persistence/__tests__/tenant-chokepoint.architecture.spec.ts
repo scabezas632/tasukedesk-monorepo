@@ -25,6 +25,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'The relay: claims outbox rows across tenants by design and runs each handler inside the tenant of its row.',
   },
   {
+    file: 'shared/infrastructure/scheduling/scheduled-task-runner.ts',
+    classes: ['ScheduledTaskRunner'],
+    reason: 'The scheduler runner (ADR-0006): claims due tasks across tenants by design and runs each handler inside the tenant of its task.',
+  },
+  {
     file: 'shared/infrastructure/persistence/tenant-models.ts',
     classes: ['TenantModels'],
     reason: 'The registry of the models of each tenant location (ADR-0030 §2): registers them per database and hands each use the one of the tenant in context.',
