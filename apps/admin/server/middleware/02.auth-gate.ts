@@ -1,8 +1,9 @@
 /**
  * The only /api routes that answer without a session, each for a reason: the login page's data (`/api/auth/providers`), the start of a login (`/api/auth/login/<provider>`), the provider's
- * form POST (`/api/auth/callback`, cross-site by design and protected by its own `state`) and nuxt-auth-utils' report of the session (`/api/_auth/session`, which only says whether there is one).
+ * form POST (`/api/auth/callback`, cross-site by design and protected by its own `state`), nuxt-auth-utils' report of the session (`/api/_auth/session`, which only says whether there is one)
+ * and where the SPA is (`/api/organization`, S9: single mode, an organization's subdomain or the base domain).
  */
-const PUBLIC_API = [/^\/api\/auth\/providers$/, /^\/api\/auth\/login\/[^/]+$/, /^\/api\/auth\/callback$/, /^\/api\/_auth\/session$/];
+const PUBLIC_API = [/^\/api\/organization$/, /^\/api\/auth\/providers$/, /^\/api\/auth\/login\/[^/]+$/, /^\/api\/auth\/callback$/, /^\/api\/_auth\/session$/];
 /** The login page, and the page a provider of the code flow sends the browser back to (a server route protected by its own sealed `state`). */
 const PUBLIC_PAGES = new Set(['/login', '/auth/oidc/callback']);
 
@@ -13,6 +14,10 @@ const PUBLIC_PAGES = new Set(['/login', '/auth/oidc/callback']);
  * is already gone must still clear the cookie and answer 204). A test pins that every other route answers 401 to an anonymous caller.
  */
 export default defineEventHandler(async (event) => {
+  // S9: the base domain and a refused host serve no workspace; `00.organization` already answered every route of theirs but the public ones, and the SPA shows the form or the
+  // page that says why instead of a login.
+  const panel = panelContextOf(event);
+  if (panel.mode === 'HOSTED' && panel.host !== 'ORGANIZATION') return;
   const { pathname } = getRequestURL(event);
   if (pathname.startsWith('/api/')) {
     if (PUBLIC_API.some((pattern) => pattern.test(pathname))) return;

@@ -1364,5 +1364,25 @@
       "restamp": "Estampar de nuevo",
       "restampCaption": "Un cambio de estado estampa el sello otra vez"
     }
+  },
+  "organization": {
+    "form": {
+      "title": "Ingresa a tu organización",
+      "text": "Escribe la dirección de tu organización en Tasuke Desk. La encuentras en la invitación o te la puede dar quien administra tu organización.",
+      "label": "Dirección de tu organización",
+      "hint": "Por ejemplo, «acme» para acme.{base}",
+      "submit": "Continuar",
+      "invalid": "Escribe solo el nombre de tu organización: letras minúsculas, números y guiones."
+    },
+    "notFound": {
+      "title": "No encontramos esta organización",
+      "text": "Revisa que la dirección esté bien escrita. Si el problema sigue, consulta a quien administra tu organización.",
+      "link": "Buscar mi organización"
+    },
+    "unavailable": {
+      "title": "No pudimos comprobar esta organización",
+      "text": "El servicio no respondió a tiempo. Vuelve a intentarlo en unos momentos.",
+      "retry": "Reintentar"
+    }
   }
 }

@@ -53,6 +53,11 @@ export default defineNuxtConfig({
     agentProviders: '',
     /** Public origin of the panel (for example https://desk.example.com). Blank derives it from the request, which is right only without a reverse proxy. */
     panelOrigin: '',
+    /**
+     * S9, hosted installations: the base URL every organization's panel hangs from (https://desk.example.com serves acme at https://acme.desk.example.com). Blank is single mode.
+     * Excludes `panelOrigin` (the panel refuses to start with both).
+     */
+    panelBaseUrl: '',
     /** How many proxies in front of the panel are trusted to append to X-Forwarded-For. 0 trusts none: the socket address is the end user's. */
     trustedProxyHops: 0,
     session: {

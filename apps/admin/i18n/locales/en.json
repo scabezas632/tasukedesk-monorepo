@@ -1364,5 +1364,25 @@
       "restamp": "Stamp again",
       "restampCaption": "A status change stamps the seal again"
     }
+  },
+  "organization": {
+    "form": {
+      "title": "Sign in to your organization",
+      "text": "Enter your organization's Tasuke Desk address. You will find it in your invitation, or ask whoever administers your organization.",
+      "label": "Your organization's address",
+      "hint": "For example, “acme” for acme.{base}",
+      "submit": "Continue",
+      "invalid": "Enter only your organization's name: lowercase letters, numbers and hyphens."
+    },
+    "notFound": {
+      "title": "We could not find this organization",
+      "text": "Check that the address is spelled right. If the problem persists, ask whoever administers your organization.",
+      "link": "Find my organization"
+    },
+    "unavailable": {
+      "title": "We could not check this organization",
+      "text": "The service did not answer in time. Try again in a few moments.",
+      "retry": "Try again"
+    }
   }
 }

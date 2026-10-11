@@ -7,6 +7,7 @@ const NEUTRAL: Readonly<Record<string, string>> = {
   NUXT_TASUKE_API_URL: 'http://127.0.0.1:1',
   NUXT_AGENT_PROVIDERS: '',
   NUXT_PANEL_ORIGIN: '',
+  NUXT_PANEL_BASE_URL: '',
   NUXT_TRUSTED_PROXY_HOPS: '0',
   NUXT_SESSION_PASSWORD: 'a-test-password-of-at-least-32-characters-long',
   NUXT_SESSION_MAX_AGE: '36000',
