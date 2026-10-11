@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
+import { ApiProduces, ApiResponse } from '@nestjs/swagger';
 import { clientKeyCreatedSchema, createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderListSchema, updateIdentityProviderRequestSchema } from '@tasuke/contracts';
 import type { ClientKeyCreated, CreateIdentityProviderRequest, IdentityProviderCreated, IdentityProviderList, UpdateIdentityProviderRequest } from '@tasuke/contracts';
-import { RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from '../../application/client-key-administration.js';
+import { GetIdentityProviderClientKeyCertificate, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from '../../application/client-key-administration.js';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -22,6 +23,14 @@ type ProviderPath = z.infer<typeof providerPath>;
 const clientKeyPath = z.object({ id: z.string().min(1).max(100), kid: z.string().min(1).max(64) });
 type ClientKeyPath = z.infer<typeof clientKeyPath>;
 
+/** The part of the platform's response the certificate route writes to (its headers); the body is the returned text. */
+interface HeaderSink {
+  setHeader(name: string, value: string): unknown;
+}
+
+/** RFC 7468: the DER in base64, 64 characters a line, between the CERTIFICATE labels. */
+const pemOf = (der: string): string => `-----BEGIN CERTIFICATE-----\n${der.match(/.{1,64}/g)?.join('\n') ?? ''}\n-----END CERTIFICATE-----\n`;
+
 /**
  * The agent identity providers of the organization over HTTP (ADR-0046 §11): tenant administration, so every route is an agent's (a Tasuke access token) and the use case
  * decides who may (golden rule 9): the guard only authenticates. An adapter that translates a request into a command with an identified actor (golden rule 3) and an `Err`
@@ -38,6 +47,7 @@ export class IdentityProvidersController {
     private readonly deleteProvider: DeleteIdentityProvider,
     private readonly rotateClientKey: RotateIdentityProviderClientKey,
     private readonly removeClientKey: RemoveIdentityProviderClientKey,
+    private readonly clientKeyCertificate: GetIdentityProviderClientKeyCertificate,
   ) {}
 
   /** The providers of the organization that are not deleted, oldest first, the environment's included: their configuration, never a secret. */
@@ -60,7 +70,7 @@ export class IdentityProvidersController {
               redirectUris: [...oidc.redirectUris],
               allowedDomains: [...oidc.allowedDomains],
               jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
-              ...(oidc.clientKeys === undefined ? {} : { clientKeys: oidc.clientKeys.map((key) => ({ kid: key.kid, createdAt: key.createdAt.toISOString() })) }),
+              ...(oidc.clientKeys === undefined ? {} : { clientKeys: oidc.clientKeys.map((key) => ({ kid: key.kid, createdAt: key.createdAt.toISOString(), ...(key.certificateExpiresAt === undefined ? {} : { certificateExpiresAt: key.certificateExpiresAt.toISOString() }) })) }),
             }),
       })),
     };
@@ -128,6 +138,23 @@ export class IdentityProvidersController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async rotateKey(@Param({ schema: providerPath }) path: ProviderPath, @CurrentActor() actor: AgentActorRef): Promise<ClientKeyCreated> {
     return { kid: orProblem(await this.rotateClientKey.execute({ actor, providerId: path.id })).kid };
+  }
+
+  /**
+   * F39: the self-signed X.509 certificate of a client key, PEM, for providers that take an uploaded certificate rather than the key set URL (Entra ID). Public data, but the
+   * organization's administration: a TENANT_ADMIN's. Valid as long as the key (`certificateExpiresAt` in the list); rotate before it ends. 404 for a key that is not published
+   * or was made before certificates.
+   */
+  @Get(':id/client-keys/:kid/certificate')
+  @Header('Cache-Control', 'no-store')
+  @ApiProduces('application/x-pem-file')
+  @ApiResponse({ status: 200, description: 'The certificate, PEM (RFC 7468)', content: { 'application/x-pem-file': { schema: { type: 'string' } } } })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async certificate(@Param({ schema: clientKeyPath }) path: ClientKeyPath, @CurrentActor() actor: AgentActorRef, @Res({ passthrough: true }) response: HeaderSink): Promise<string> {
+    const { slug, kid, der } = orProblem(await this.clientKeyCertificate.execute({ actor, providerId: path.id, kid: path.kid }));
+    response.setHeader('Content-Type', 'application/x-pem-file');
+    response.setHeader('Content-Disposition', `attachment; filename="${slug}-${kid}.pem"`); // a slug and a kid: [a-z0-9-] and base64url, nothing to escape
+    return pemOf(der);
   }
 
   /** Stops publishing a client key that no longer signs. The signing key cannot be removed (409 `CLIENT_KEY_IN_USE`): rotate first. */

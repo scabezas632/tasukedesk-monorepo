@@ -59,10 +59,23 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
         redirectUris: ['https://acme.desk.example.com/cb'], allowedDomains: ['acme.example.com'], jit: NO_JIT,
         endpoints: { authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth', tokenEndpoint: 'https://oauth2.googleapis.com/token', jwksUri: 'https://www.googleapis.com/oauth2/v3/certs' },
       }, ctx));
-      for (const provider of [oidc, google]) {
+      // F39: a client key with its certificate, and one made before certificates (none is made up for it).
+      const createdAt = new Date('2036-06-01T12:00:00.000Z');
+      const certificate = { der: 'MIIBcert', notBefore: createdAt, notAfter: new Date('2038-06-01T12:00:00.000Z') };
+      const pkj = expectOk(AgentIdentityProvider.createOidc({
+        kind: 'OIDC', slug: 'acme-okta', displayName: 'Okta', issuer: 'https://login.okta.example.com', clientId: 'tasuke',
+        credentials: { method: 'private_key_jwt', keys: [
+          { kid: 'k2', publicJwk: { kty: 'RSA', n: 'n2', e: 'AQAB', kid: 'k2', alg: 'RS256', use: 'sig', 'x5t#S256': 'thumb' }, privateKey: 'v1.k.sealed.k2' as SealedSecret, createdAt, certificate },
+          { kid: 'k1', publicJwk: { kty: 'RSA', n: 'n1', e: 'AQAB', kid: 'k1', alg: 'RS256', use: 'sig' }, privateKey: 'v1.k.sealed.k1' as SealedSecret, createdAt },
+        ] },
+        redirectUris: ['https://acme.desk.example.com/cb'], allowedDomains: [], jit: NO_JIT,
+        endpoints: { authorizationEndpoint: 'https://login.okta.example.com/a', tokenEndpoint: 'https://login.okta.example.com/t', jwksUri: 'https://login.okta.example.com/k' },
+      }, ctx));
+      for (const provider of [oidc, google, pkj]) {
         expectOk(await world.repository.save(provider));
         expect((await stored(provider)).toSnapshot()).toEqual({ ...provider.toSnapshot(), version: 1 });
       }
+      expect((await stored(pkj)).publishedClientKeys().map((key) => key['x5c'])).toEqual([['MIIBcert'], undefined]);
     });
 
     it('finds a provider by its slug, and answers None for an unknown id or slug', async () => {

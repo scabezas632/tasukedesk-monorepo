@@ -7,11 +7,10 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
-import { IdentityProviderNotFoundError } from '../domain/identity-provider.errors.js';
+import { ClientKeyNotFoundError, IdentityProviderNotFoundError } from '../domain/identity-provider.errors.js';
 import type {
   ClientKeyInUseError,
   ClientKeyLimitReachedError,
-  ClientKeyNotFoundError,
   IdentityProviderIssuerTakenError,
   IdentityProviderManagedByEnvironmentError,
   IdentityProviderSlugTakenError,
@@ -105,6 +104,43 @@ export class RemoveIdentityProviderClientKey {
   }
 }
 
+export interface GetClientKeyCertificateQuery {
+  readonly actor: ActorRef;
+  /** The caller's text (a path). */
+  readonly providerId: string;
+  readonly kid: string;
+}
+
+/** A client key's certificate (F39), DER in base64, with what names it. Public data. */
+export interface ClientKeyCertificateView {
+  readonly slug: string;
+  readonly kid: string;
+  readonly der: string;
+  readonly notAfter: Date;
+}
+
+/**
+ * F39: the self-signed certificate of one of the provider's client keys, for a TENANT_ADMIN to upload where a provider wants a certificate rather than a key set URL (Entra
+ * ID). The policy answers first. A key that is not published, a provider that does not use `private_key_jwt` and a key made before certificates are "not found".
+ */
+export class GetIdentityProviderClientKeyCertificate {
+  constructor(
+    private readonly providers: AgentIdentityProviderRepository,
+    private readonly policy: IdentityProviderAdministrationPolicy,
+  ) {}
+
+  async execute(query: GetClientKeyCertificateQuery): Promise<Result<ClientKeyCertificateView, InsufficientRoleError | IdentityProviderNotFoundError | ClientKeyNotFoundError>> {
+    const allowed = this.policy.check(query.actor);
+    if (allowed.isErr()) return allowed;
+    const found = await loadIdentityProvider(this.providers, query.providerId);
+    if (found.isErr()) return found;
+    const provider = found.unwrap();
+    const certificate = provider.clientKeyCertificate(query.kid);
+    if (certificate === undefined) return Err(new ClientKeyNotFoundError());
+    return Ok({ slug: provider.slug, kid: query.kid, der: certificate.der, notAfter: certificate.notAfter });
+  }
+}
+
 /**
  * The public keys an organization's provider fetches to verify Tasuke's client assertions (ADR-0046 §3): public and unauthenticated, read in the organization the URL names.
  * A provider that does not exist, is deleted or does not use `private_key_jwt` is "not found".
@@ -112,7 +148,7 @@ export class RemoveIdentityProviderClientKey {
 export class GetIdentityProviderClientJwks {
   constructor(private readonly providers: Pick<AgentIdentityProviderRepository, 'findBySlug'>) {}
 
-  async execute(query: { readonly provider: string }): Promise<Result<{ readonly keys: ReadonlyArray<Readonly<Record<string, string>>> }, IdentityProviderNotFoundError>> {
+  async execute(query: { readonly provider: string }): Promise<Result<{ readonly keys: ReadonlyArray<Readonly<Record<string, string | readonly string[]>>> }, IdentityProviderNotFoundError>> {
     const found = await this.providers.findBySlug(query.provider);
     const keys = found.isSome() ? found.unwrap().publishedClientKeys() : [];
     return keys.length === 0 ? Err(new IdentityProviderNotFoundError()) : Ok({ keys });

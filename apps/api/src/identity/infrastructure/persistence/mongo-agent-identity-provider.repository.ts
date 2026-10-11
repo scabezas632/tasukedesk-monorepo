@@ -18,7 +18,13 @@ import type { AgentIdentityProviderDoc, OidcProviderDoc } from './agent-identity
 
 function credentialsOf(oidc: OidcProviderDoc): ClientCredentials {
   if (oidc.clientAuthMethod === ClientAuthMethod.PRIVATE_KEY_JWT) {
-    return { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: oidc.clientKeys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey as SealedSecret, createdAt: key.createdAt })) };
+    return {
+      method: ClientAuthMethod.PRIVATE_KEY_JWT,
+      keys: oidc.clientKeys.map((key) => ({
+        kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey as SealedSecret, createdAt: key.createdAt,
+        ...(key.certificate === null || key.certificate === undefined ? {} : { certificate: { der: key.certificate.der, notBefore: key.certificate.notBefore, notAfter: key.certificate.notAfter } }),
+      })),
+    };
   }
   if (oidc.clientSecret === null) throw new Error('A stored OIDC provider with a client secret method has no secret'); // a bug of the writer: never made up
   return { method: oidc.clientAuthMethod as ClientSecretMethod, secret: oidc.clientSecret as SealedSecret };
@@ -60,7 +66,7 @@ function settingsDoc(settings: ProviderSettings): Pick<AgentIdentityProviderDoc,
       clientId: settings.clientId,
       clientAuthMethod: credentials.method,
       clientSecret: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? null : credentials.secret,
-      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt })) : [],
+      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt, certificate: key.certificate === undefined ? null : { ...key.certificate } })) : [],
       redirectUris: [...settings.redirectUris],
       allowedDomains: [...settings.allowedDomains],
       jit: { enabled: settings.jit.enabled, allowedDomains: [...settings.jit.allowedDomains] },

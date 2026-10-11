@@ -21,6 +21,20 @@ export interface ProviderEndpoints {
   readonly jwksUri: string;
 }
 
+/**
+ * How long a client key's certificate is valid (F39): two years, the lifetime of the key itself. The key has no expiry of its own, so this is its lifetime: a provider that
+ * trusts the certificate (Entra ID) stops accepting the key after it, and the organization rotates before then.
+ */
+export const CLIENT_KEY_CERTIFICATE_DAYS = 730;
+
+/** The self-signed X.509 certificate of a client key (F39): what Entra ID wants uploaded, and the `x5c` of the published key. Public. */
+export interface ClientKeyCertificate {
+  /** The certificate, DER, base64 (not base64url: as `x5c` carries it, RFC 7517 §4.7). */
+  readonly der: string;
+  readonly notBefore: Date;
+  readonly notAfter: Date;
+}
+
 /** A key pair Tasuke generated to sign its client assertions (`private_key_jwt`): the public half is published, the private half is sealed (ADR-0046 §4). */
 export interface ClientKey {
   /** Random, not secret: the `kid` of the public JWK and of every assertion signed with it. */
@@ -29,6 +43,8 @@ export interface ClientKey {
   readonly publicJwk: Readonly<Record<string, string>>;
   readonly privateKey: SealedSecret;
   readonly createdAt: Date;
+  /** Absent for a key made before certificates existed (F39). */
+  readonly certificate?: ClientKeyCertificate;
 }
 
 /**

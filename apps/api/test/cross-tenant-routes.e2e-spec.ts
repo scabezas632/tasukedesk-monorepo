@@ -89,6 +89,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // private_key_jwt (ADR-0046 §3): B's provider is out of A's reach. Its public key set is public by design, read in the organization the URL names; B's bridge has none.
   'POST /v1/identity-providers/{id}/client-keys': (_, b) => [probe('attacker', 'POST', `/v1/identity-providers/${b.providerId}/client-keys`, NOT_FOUND)],
   'DELETE /v1/identity-providers/{id}/client-keys/{kid}': (_, b) => [probe('attacker', 'DELETE', `/v1/identity-providers/${b.providerId}/client-keys/any-kid`, NOT_FOUND)],
+  'GET /v1/identity-providers/{id}/client-keys/{kid}/certificate': (_, b) => [probe('attacker', 'GET', `/v1/identity-providers/${b.providerId}/client-keys/any-kid/certificate`, NOT_FOUND)],
   'GET /v1/auth/oidc/{tenant}/{provider}/jwks': () => [probe('anonymous', 'GET', '/v1/auth/oidc/tenant-b/canary-b/jwks', NOT_FOUND)],
   // Health: no tenant data at all.
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],

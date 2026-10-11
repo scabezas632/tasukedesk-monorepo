@@ -1037,6 +1037,29 @@ export const identityProvidersRemoveKey = async (id: string,
 
 
 
+export const getIdentityProvidersCertificateUrl = (id: string,
+    kid: string,) => {
+
+
+
+
+  return `/v1/identity-providers/${encodeURIComponent(String(id))}/client-keys/${encodeURIComponent(String(kid))}/certificate`
+}
+
+export const identityProvidersCertificate = async (id: string,
+    kid: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<string> => {
+
+  return tasukeFetch<string>(getIdentityProvidersCertificateUrl(id,kid),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getIdentityProvidersDisableUrl = (id: string,) => {
 
 

@@ -18,7 +18,7 @@ const clock = new FakeClock(TTL_SAFE_EPOCH);
 describe('the client keys and assertions of private_key_jwt (RFC 7523)', () => {
   it('generates an RS256 key pair: a public JWK to publish and the private key sealed for its provider and kid, never in the clear', async () => {
     const key = expectOk(await new RsaClientKeyFactory(sealer).create({ tenantId: TEST_TENANT_ID, slug: 'acme-okta' }, TTL_SAFE_EPOCH));
-    expect(key.publicJwk).toEqual({ kty: 'RSA', n: expect.any(String) as string, e: 'AQAB', kid: key.kid, alg: 'RS256', use: 'sig' });
+    expect(key.publicJwk).toEqual({ kty: 'RSA', n: expect.any(String) as string, e: 'AQAB', kid: key.kid, alg: 'RS256', use: 'sig', 'x5t#S256': expect.any(String) as string });
     expect(key.kid).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(key.privateKey.startsWith('v1.k.')).toBe(true);
     expect(key.privateKey).not.toContain('PRIVATE KEY');

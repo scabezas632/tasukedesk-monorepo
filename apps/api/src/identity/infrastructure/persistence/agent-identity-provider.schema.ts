@@ -10,6 +10,8 @@ export interface ClientKeyDoc {
   publicJwk: Record<string, string>;
   privateKey: string;
   createdAt: Date;
+  /** The self-signed certificate (F39), public; `null` for a key made before certificates. */
+  certificate: { der: string; notBefore: Date; notAfter: Date } | null;
 }
 
 /** The OIDC settings of an `OIDC` or `GOOGLE_WORKSPACE` provider. Secrets only sealed (`clientSecret`, `clientKeys[].privateKey`): never in the clear. */
@@ -73,7 +75,7 @@ export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
           clientAuthMethod: { type: String, required: true, enum: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'] },
           clientSecret: { type: String, default: null },
           clientKeys: {
-            type: [new Schema<ClientKeyDoc>({ kid: { type: String, required: true }, publicJwk: { type: Schema.Types.Mixed, required: true }, privateKey: { type: String, required: true }, createdAt: { type: Date, required: true } }, { _id: false })],
+            type: [new Schema<ClientKeyDoc>({ kid: { type: String, required: true }, publicJwk: { type: Schema.Types.Mixed, required: true }, privateKey: { type: String, required: true }, createdAt: { type: Date, required: true }, certificate: { type: Schema.Types.Mixed, default: null } }, { _id: false })],
             default: [],
           },
           redirectUris: { type: [String], default: [] },

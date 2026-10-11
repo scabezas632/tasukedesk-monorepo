@@ -1,5 +1,6 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, X509Certificate } from 'node:crypto';
 import { agentSessionSchema, clientJwksSchema, clientKeyCreatedSchema, identityProviderCreatedSchema, identityProviderListSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import type { ClientJwks } from '@tasuke/contracts';
 import type { JSONWebKeySet } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
@@ -100,10 +101,13 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
 
   describe('private_key_jwt (RFC 7523)', () => {
     /** What the provider fetches: Tasuke's public client keys, at the public URL of the organization (single mode: `default`) and the provider. */
-    const published = async (): Promise<JSONWebKeySet> => clientJwksSchema.parse((await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200)).body);
+    const published = async (): Promise<ClientJwks> => clientJwksSchema.parse((await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200)).body);
 
     beforeEach(() => {
-      idp.register({ clientId: 'tasuke-okta', method: 'private_key_jwt', jwks: published });
+      idp.register({ clientId: 'tasuke-okta', method: 'private_key_jwt', jwks: async (): Promise<JSONWebKeySet> => {
+        await published(); // the contract holds
+        return (await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200)).body as JSONWebKeySet; // what the provider reads: the JSON as served
+      } });
     });
     const configurePkj = async (): Promise<string> =>
       identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send({ kind: 'OIDC', slug: 'acme-okta', displayName: 'Acme', issuer: ISSUER, clientId: 'tasuke-okta', clientAuthMethod: 'private_key_jwt', redirectUris: [CALLBACK] }).expect(201)).body).id;
@@ -130,6 +134,31 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       expect([inUse.status, problemDetailsSchema.parse(inUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);
       await http.delete(`/v1/identity-providers/${id}/client-keys/${first?.kid ?? ''}`).set(admin).expect(204);
       expect((await published()).keys.map((key) => key.kid)).toEqual([kid]);
+    });
+
+    // F39: Entra ID takes an uploaded certificate. Each key is certified by itself: `x5c` in the key set, and a PEM for the TENANT_ADMIN to download.
+    it('certifies each client key: x5c and its thumbprint in the key set, the PEM to the tenant admin only', async () => {
+      const id = await configurePkj();
+      const [key] = (await published()).keys;
+      const der = Buffer.from(key?.x5c?.[0] ?? '', 'base64');
+      const fromKeySet = new X509Certificate(der);
+      expect(fromKeySet.publicKey.export({ format: 'jwk' })).toMatchObject({ kty: 'RSA', n: key?.n, e: key?.e });
+      expect(key?.['x5t#S256']).toBe(createHash('sha256').update(der).digest('base64url'));
+      const pem = await http.get(`/v1/identity-providers/${id}/client-keys/${key?.kid ?? ''}/certificate`).set(admin).buffer(true).parse((res, done) => {
+        let text = '';
+        res.on('data', (chunk: Buffer) => { text += chunk.toString('utf8'); });
+        res.on('end', () => done(null, text));
+      });
+      expect([pem.status, pem.headers['content-type'], pem.headers['content-disposition']]).toEqual([200, expect.stringMatching(/^application\/x-pem-file/), `attachment; filename="acme-okta-${key?.kid ?? ''}.pem"`]);
+      expect(new X509Certificate(String(pem.body)).fingerprint256).toBe(fromKeySet.fingerprint256);
+      expect(new X509Certificate(String(pem.body)).subject).toBe(`O=Tasuke Desk\nOU=${key?.kid ?? ''}\nCN=acme-okta`);
+      const listed = identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys?.[0];
+      expect(listed?.certificateExpiresAt).toBe(new Date(fromKeySet.validTo).toISOString());
+      const unknown = await http.get(`/v1/identity-providers/${id}/client-keys/nope/certificate`).set(admin);
+      expect([unknown.status, problemDetailsSchema.parse(unknown.body).code]).toEqual([404, 'CLIENT_KEY_NOT_FOUND']);
+      const ada = { Authorization: `Bearer ${(await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(adaId, TEST_TENANT_ID)).accessToken}` };
+      const refused = await http.get(`/v1/identity-providers/${id}/client-keys/${key?.kid ?? ''}/certificate`).set(ada);
+      expect(refused.status).toBe(403);
     });
 
     it('publishes nothing for an organization, a provider or a method that has no client keys: 404', async () => {

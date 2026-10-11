@@ -15,7 +15,7 @@ import {
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
 import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, redirectUrisOf } from './oidc-settings.js';
-import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
+import type { ClientCredentials, ClientKey, ClientKeyCertificate, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
 
 export { isSecureOrLoopbackUrl } from './oidc-settings.js';
 import type { IdentityProviderField } from './identity-provider.errors.js';
@@ -473,11 +473,23 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The public keys Tasuke signs this provider's client assertions with (the signing one first): what the provider fetches. Empty unless it uses `private_key_jwt`. */
-  publishedClientKeys(): ReadonlyArray<Readonly<Record<string, string>>> {
+  /**
+   * The public keys Tasuke signs this provider's client assertions with (the signing one first): what the provider fetches. Empty unless it uses `private_key_jwt`. A key with
+   * a certificate (F39) carries it as `x5c` (RFC 7517 §4.7), for a provider that pins the certificate rather than the key.
+   */
+  publishedClientKeys(): ReadonlyArray<Readonly<Record<string, string | readonly string[]>>> {
+    return this.clientKeys().map((key) => (key.certificate === undefined ? key.publicJwk : { ...key.publicJwk, x5c: [key.certificate.der] }));
+  }
+
+  /** The certificate of a published client key (F39), or `undefined` for a key that is not published or was made before certificates. Public. */
+  clientKeyCertificate(kid: string): ClientKeyCertificate | undefined {
+    return this.clientKeys().find((key) => key.kid === kid)?.certificate;
+  }
+
+  private clientKeys(): readonly ClientKey[] {
     const { settings } = this.state;
     if (settings.kind === ProviderKind.BRIDGE || settings.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT || this.isDeleted()) return [];
-    return settings.credentials.keys.map((key) => key.publicJwk);
+    return settings.credentials.keys;
   }
 
   /** Idempotent. Its tokens stop signing anybody in; the sessions opened through it are revoked by the use case (§12). */

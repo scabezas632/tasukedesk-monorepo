@@ -21,7 +21,7 @@ export interface OidcProviderRow {
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
   /** `private_key_jwt`: the keys Tasuke publishes, the signing one first: their ids and ages, never a key. */
-  readonly clientKeys?: ReadonlyArray<{ readonly kid: string; readonly createdAt: Date }>;
+  readonly clientKeys?: ReadonlyArray<{ readonly kid: string; readonly createdAt: Date; readonly certificateExpiresAt?: Date }>;
 }
 
 /** What a TENANT_ADMIN reads of a provider: its configuration. A BRIDGE has no secret; an OIDC provider's is write-only and never here. */
@@ -60,7 +60,7 @@ export class ListIdentityProviders {
         const common = { id, slug, kind: settings.kind, displayName, managedBy, enabled, issuer: settings.issuer, jwksUri: settings.jwksUri, createdAt };
         if (settings.kind === 'BRIDGE') return { ...common, ssoUrl: settings.ssoUrl };
         const { clientId, credentials, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint } = settings;
-        const clientKeys = credentials.method === 'private_key_jwt' ? { clientKeys: credentials.keys.map(({ kid, createdAt: keyCreatedAt }) => ({ kid, createdAt: keyCreatedAt })) } : {};
+        const clientKeys = credentials.method === 'private_key_jwt' ? { clientKeys: credentials.keys.map(({ kid, createdAt: keyCreatedAt, certificate }) => ({ kid, createdAt: keyCreatedAt, ...(certificate === undefined ? {} : { certificateExpiresAt: certificate.notAfter }) })) } : {};
         return { ...common, ssoUrl: null, oidc: { clientId, clientAuthMethod: credentials.method, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint, ...clientKeys } };
       }),
     );

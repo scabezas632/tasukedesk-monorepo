@@ -16,6 +16,8 @@ export class FakeClientKeyFactory implements ClientKeyFactory {
     if (!this.available) return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
     this.count += 1;
     const kid = `key-${this.count}`;
-    return Promise.resolve(Ok({ kid, publicJwk: { kty: 'RSA', n: `n-${this.count}`, e: 'AQAB', kid, alg: 'RS256', use: 'sig' }, privateKey: `sealed(${owner.tenantId}:${owner.slug}:${kid})` as SealedSecret, createdAt }));
+    // The certificate (F39) is a readable stand-in: `cert-<n>` in base64, valid for two years from the key's creation.
+    const certificate = { der: Buffer.from(`cert-${this.count}`).toString('base64'), notBefore: createdAt, notAfter: new Date(createdAt.getTime() + 730 * 86_400_000) };
+    return Promise.resolve(Ok({ kid, publicJwk: { kty: 'RSA', n: `n-${this.count}`, e: 'AQAB', kid, alg: 'RS256', use: 'sig' }, privateKey: `sealed(${owner.tenantId}:${owner.slug}:${kid})` as SealedSecret, createdAt, certificate }));
   }
 }

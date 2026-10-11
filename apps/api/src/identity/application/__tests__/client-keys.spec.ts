@@ -12,9 +12,10 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import { ClientKeyInUseError, ClientKeyLimitReachedError, ClientKeyNotFoundError, IdentityProviderNotFoundError, InvalidIdentityProviderDataError } from '../../domain/identity-provider.errors.js';
 import { InsufficientRoleError } from '../../domain/identity.errors.js';
-import { GetIdentityProviderClientJwks, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from '../client-key-administration.js';
+import { GetIdentityProviderClientJwks, GetIdentityProviderClientKeyCertificate, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from '../client-key-administration.js';
 import { CreateIdentityProvider } from '../create-identity-provider.js';
 import type { CreateIdentityProviderCommand } from '../create-identity-provider.js';
 import { IdentityProviderAdministrationPolicy } from '../identity-provider-administration.policy.js';
@@ -31,6 +32,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
   let rotate: RotateIdentityProviderClientKey;
   let remove: RemoveIdentityProviderClientKey;
   let jwks: GetIdentityProviderClientJwks;
+  let certificate: GetIdentityProviderClientKeyCertificate;
   let clock: FakeClock;
 
   const build = (keysAvailable = true): void => {
@@ -45,6 +47,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     rotate = new RotateIdentityProviderClientKey(providers, policy, uow, contexts, clientKeys, clock);
     remove = new RemoveIdentityProviderClientKey(providers, policy, uow, contexts);
     jwks = new GetIdentityProviderClientJwks(providers);
+    certificate = new GetIdentityProviderClientKeyCertificate(providers, policy);
   };
   beforeEach(() => build());
 
@@ -60,7 +63,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     const { providerId } = expectOk(await create.execute(pkj()));
     const settings = (await providers.findById(providerId)).unwrap().oidc();
     expect(settings?.credentials).toEqual({ method: 'private_key_jwt', keys: [expect.objectContaining({ kid: 'key-1', privateKey: `sealed(${TEST_TENANT_ID}:acme-okta:key-1)`, createdAt: TTL_SAFE_EPOCH })] });
-    expect(expectOk(await jwks.execute({ provider: 'acme-okta' }))).toEqual({ keys: [{ kty: 'RSA', n: 'n-1', e: 'AQAB', kid: 'key-1', alg: 'RS256', use: 'sig' }] });
+    expect(expectOk(await jwks.execute({ provider: 'acme-okta' }))).toEqual({ keys: [{ kty: 'RSA', n: 'n-1', e: 'AQAB', kid: 'key-1', alg: 'RS256', use: 'sig', x5c: [Buffer.from('cert-1').toString('base64')] }] });
   });
 
   it('refuses a client secret with private_key_jwt, and private_key_jwt on Google', async () => {
@@ -111,5 +114,40 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     const { providerId } = expectOk(await create.execute(pkj()));
     expectErr(await rotate.execute({ actor: notAdmin, providerId }), InsufficientRoleError);
     expectErr(await remove.execute({ actor: notAdmin, providerId, kid: 'key-1' }), InsufficientRoleError);
+  });
+
+  // F39: Entra ID takes an uploaded certificate for private_key_jwt. Each client key is certified by itself; a TENANT_ADMIN downloads it.
+  describe('the certificate of a client key (F39)', () => {
+    it('hands a TENANT_ADMIN the certificate of a published key, named by the provider and the key', async () => {
+      const { providerId } = expectOk(await create.execute(pkj()));
+      expect(expectOk(await certificate.execute({ actor: admin, providerId, kid: 'key-1' }))).toEqual({
+        slug: 'acme-okta', kid: 'key-1', der: Buffer.from('cert-1').toString('base64'), notAfter: new Date(TTL_SAFE_EPOCH.getTime() + 730 * 86_400_000),
+      });
+    });
+
+    it('refuses anybody but a TENANT_ADMIN, before reading anything', async () => {
+      const { providerId } = expectOk(await create.execute(pkj()));
+      expectErr(await certificate.execute({ actor: notAdmin, providerId, kid: 'key-1' }), InsufficientRoleError);
+    });
+
+    it('answers "not found" for a key that is not published, a provider with a client secret and a key made before certificates', async () => {
+      const { providerId } = expectOk(await create.execute(pkj()));
+      expectErr(await certificate.execute({ actor: admin, providerId, kid: 'key-9' }), ClientKeyNotFoundError);
+      const secret = expectOk(await create.execute(pkj({ slug: 'acme-entra', issuer: 'https://login.other.example.com', clientAuthMethod: 'client_secret_basic', clientSecret: 's' })));
+      expectErr(await certificate.execute({ actor: admin, providerId: secret.providerId, kid: 'key-1' }), ClientKeyNotFoundError);
+      const provider = (await providers.findById(providerId)).unwrap();
+      const settings = provider.oidc();
+      if (settings?.credentials.method !== 'private_key_jwt') throw new Error('expected private_key_jwt');
+      const [key] = settings.credentials.keys;
+      if (key === undefined) throw new Error('expected a key');
+      const legacy = { kid: key.kid, publicJwk: key.publicJwk, privateKey: key.privateKey, createdAt: key.createdAt }; // made before certificates
+      expectOk(await providers.save(AgentIdentityProvider.fromSnapshot({ ...provider.toSnapshot(), settings: { ...settings, credentials: { method: 'private_key_jwt', keys: [legacy] } } })));
+      expectErr(await certificate.execute({ actor: admin, providerId, kid: 'key-1' }), ClientKeyNotFoundError);
+      expect(expectOk(await jwks.execute({ provider: 'acme-okta' })).keys[0]).not.toHaveProperty('x5c');
+    });
+
+    it('answers "not found" for a provider that does not exist', async () => {
+      expectErr(await certificate.execute({ actor: admin, providerId: '00000000-0000-7000-8000-000000000999', kid: 'key-1' }), IdentityProviderNotFoundError);
+    });
   });
 });

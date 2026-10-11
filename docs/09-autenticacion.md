@@ -217,6 +217,14 @@ La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual 
   para que el proveedor pueda verificar mientras toma la nueva. `DELETE /v1/identity-providers/{id}/client-keys/{kid}` deja de publicar una clave vieja; la clave que firma
   no se puede quitar (409 `CLIENT_KEY_IN_USE`). Hasta 3 claves publicadas a la vez (409 `CLIENT_KEY_LIMIT_REACHED`). La lista de proveedores muestra el `kid` y la fecha de
   cada clave, nunca una clave privada.
+- **Certificado de cada clave (para Entra ID):** algunos proveedores (Entra ID) no leen una URL de claves sino que piden **subir un certificado**. Por eso cada clave
+  lleva un certificado X.509 autofirmado sobre su propio par de claves: sujeto y emisor `O=Tasuke Desk, OU=<kid>, CN=<slug del proveedor>` (nada de una persona), número
+  de serie aleatorio, solo firma digital para autenticar al cliente, firmado con SHA-256 y RSA. Es válido desde unos minutos antes de crear la clave y durante 730 días,
+  que es la vida de la clave: hay que rotar antes de que venza (la lista de proveedores muestra `certificateExpiresAt` de cada clave). El certificado aparece en la URL
+  pública de claves como `x5c` (con su huella `x5t#S256`), y un administrador de la organización lo descarga en PEM con
+  `GET /v1/identity-providers/{id}/client-keys/{kid}/certificate` (`application/x-pem-file`, archivo `<slug>-<kid>.pem`; 404 `CLIENT_KEY_NOT_FOUND` si la clave no está
+  publicada). Las claves creadas antes de los certificados no tienen uno: rotar crea una que sí. Al rotar en Entra ID se sube el certificado nuevo y se borra el viejo
+  después de quitar su clave.
 
 ### Alta automática (JIT, ADR-0046 §13)
 

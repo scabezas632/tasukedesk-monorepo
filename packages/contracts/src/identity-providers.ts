@@ -103,7 +103,16 @@ export const identityProviderSchema = z
      * `private_key_jwt`: the keys Tasuke publishes for the provider at `GET /v1/auth/oidc/{tenant}/{provider}/jwks`, the signing one first. Their ids and ages only: never a
      * private key.
      */
-    clientKeys: z.array(z.object({ kid: z.string(), createdAt: instant })).optional(),
+    clientKeys: z
+      .array(
+        z.object({
+          kid: z.string(),
+          createdAt: instant,
+          /** F39: when the key's self-signed certificate stops being valid (download it at `GET /v1/identity-providers/{id}/client-keys/{kid}/certificate`). Absent for a key made before certificates. */
+          certificateExpiresAt: instant.optional(),
+        }),
+      )
+      .optional(),
   })
   .meta({ id: 'IdentityProvider' });
 export type IdentityProvider = z.infer<typeof identityProviderSchema>;
@@ -124,6 +133,21 @@ export type ClientKeyCreated = z.infer<typeof clientKeyCreatedSchema>;
  * fetch. Public, unauthenticated and cacheable; public RSA keys only.
  */
 export const clientJwksSchema = z
-  .object({ keys: z.array(z.object({ kty: z.string(), n: z.string(), e: z.string(), kid: z.string(), alg: z.string(), use: z.string() })) })
+  .object({
+    keys: z.array(
+      z.object({
+        kty: z.string(),
+        n: z.string(),
+        e: z.string(),
+        kid: z.string(),
+        alg: z.string(),
+        use: z.string(),
+        /** F39: the key's self-signed certificate, DER in base64 (RFC 7517 §4.7), for a provider that pins a certificate (Entra ID). */
+        x5c: z.array(z.string()).optional(),
+        /** F39: the SHA-256 thumbprint of that certificate, base64url (RFC 7517 §4.9). */
+        'x5t#S256': z.string().optional(),
+      }),
+    ),
+  })
   .meta({ id: 'ClientJwks' });
 export type ClientJwks = z.infer<typeof clientJwksSchema>;
