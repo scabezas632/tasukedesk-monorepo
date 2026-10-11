@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPairSync, X509Certificate } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import { TTL_SAFE_EPOCH } from '../../../../test/fakes/fake-clock.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -9,6 +9,18 @@ import { RsaClientKeyFactory } from '../oidc/rsa-client-key-factory.js';
 import { selfSignedCertificate } from '../oidc/self-signed-certificate.js';
 
 const DAY_MS = 86_400_000;
+
+/** The random bytes of the next serial, when a test plays them; `undefined`: Node's own. */
+const serialBytes = vi.hoisted(() => ({ next: undefined as Buffer | undefined }));
+vi.mock('node:crypto', async (importOriginal) => {
+  const crypto = await importOriginal<typeof import('node:crypto')>();
+  const randomBytes = (size: number): Buffer => {
+    const played = serialBytes.next;
+    serialBytes.next = undefined;
+    return played === undefined || played.length !== size ? crypto.randomBytes(size) : Buffer.from(played);
+  };
+  return { ...crypto, randomBytes, default: { ...crypto, randomBytes } };
+});
 
 /**
  * F39: Entra ID takes a certificate, not a key set, for `private_key_jwt`. Each client key gets a self-signed X.509 certificate over its own key pair, built with Node's crypto
@@ -40,6 +52,18 @@ describe('selfSignedCertificate (X.509 v3, RFC 5280)', () => {
     const [a, b] = [certificate(), certificate()];
     expect(a.serialNumber).not.toBe(b.serialNumber);
     expect(Number.parseInt(a.serialNumber.slice(0, 1), 16)).toBeLessThan(8);
+  });
+
+  // About one serial in 128 draws a first byte that is zero once its sign bit is cleared: DER wants an INTEGER in its fewest bytes, and a parser refuses the certificate.
+  it.each([
+    ['a zero first byte', '00057f0102030405060708090a0b0c0d'],
+    ['two zero bytes', '0000ff0102030405060708090a0b0c0d'],
+    ['a first byte that is zero once its sign bit is cleared', '80337f0102030405060708090a0b0c0d'],
+  ])('encodes a serial drawn with %s as a minimal positive DER integer', (_, hex) => {
+    serialBytes.next = Buffer.from(hex, 'hex');
+    const cert = certificate();
+    expect(Number.parseInt(cert.serialNumber.slice(0, 2), 16)).toBeGreaterThan(0);
+    expect(Number.parseInt(cert.serialNumber.slice(0, 1), 16)).toBeLessThan(8);
   });
 
   it('writes dates after 2049 as GeneralizedTime', () => {

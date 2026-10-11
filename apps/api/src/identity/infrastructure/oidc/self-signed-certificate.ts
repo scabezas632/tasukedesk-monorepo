@@ -76,7 +76,8 @@ const extension = (type: string, critical: boolean, value: Buffer): Buffer => (c
 export function selfSignedCertificate(input: SelfSignedCertificateInput): Buffer {
   const algorithm = sequence(oid(OID.sha256WithRsa), NULL);
   const serial = randomBytes(16);
-  serial[0] = (serial[0] ?? 0) & 0x7f; // positive, RFC 5280 §4.1.2.2
+  // Positive (RFC 5280 §4.1.2.2) and already minimal for DER (X.690 §8.3.2): a first byte of 0x01-0x7f. A zero one would leave a redundant leading byte that parsers refuse.
+  serial[0] = ((serial[0] ?? 0) & 0x7f) || 0x01;
   const name = sequence(attribute(OID.organization, ORGANIZATION), attribute(OID.organizationalUnit, input.subject.organizationalUnit), attribute(OID.commonName, input.subject.commonName));
   const extensions = sequence(
     extension(OID.basicConstraints, true, sequence()),
