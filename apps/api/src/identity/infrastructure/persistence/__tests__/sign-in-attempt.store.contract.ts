@@ -24,6 +24,13 @@ export function signInAttemptStoreContract(make: () => Promise<SignInAttemptStor
   });
 
   describe('SignInAttemptStore contract', () => {
+    // F46: every test starts from an empty store; a world whose reset does not reach the store it hands out shares state between tests.
+    it('holds no attempt once the world is reset', async () => {
+      await world.store.save(attempt('f'.repeat(64)));
+      await world.reset();
+      expect((await world.store.consume('f'.repeat(64), at(1))).isNone()).toBe(true);
+    });
+
     it('gives the attempt back once, every field as it was saved', async () => {
       await world.store.save(attempt('a'.repeat(64)));
       expect((await world.store.consume('a'.repeat(64), at(1))).unwrap()).toEqual(attempt('a'.repeat(64)));
