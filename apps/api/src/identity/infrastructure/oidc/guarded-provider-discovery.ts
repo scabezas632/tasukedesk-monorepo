@@ -1,7 +1,10 @@
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import { parsePublicHttpsUrl } from '../../../shared/domain/public-https-url.js';
 import type { GuardedFetch } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { urlUnder } from '../../domain/oidc-settings.js';
+import type { UrlRule } from '../../domain/oidc-settings.js';
+import { oidcFetchesOf } from './oidc-fetches.js';
+import type { OidcFetches } from './oidc-fetches.js';
 import type { ProviderDiscovery } from '../../application/ports/provider-discovery.js';
 import type { ClientAuthMethod, ProviderEndpoints } from '../../domain/oidc-settings.js';
 import { IdentityProviderDiscoveryFailedError } from '../../domain/identity-provider.errors.js';
@@ -23,18 +26,23 @@ function declares(doc: Record<string, unknown>, field: string, accepts: (values:
 /**
  * `ProviderDiscovery` over the guarded fetch (ADR-0046 §9): no redirect, public addresses only, a capped answer, a timeout. What the document says is trusted only as far
  * as the rules below: the issuer it names must be exactly the one configured (OpenID Connect Discovery §4.3), and every endpoint must be https on a public DNS name, so
- * a provider cannot point Tasuke at an internal host through its own document.
+ * a provider cannot point Tasuke at an internal host through its own document. A provider of the installation (F38) is read with the installation's fetch and its endpoints
+ * follow the installation's rule (https, or plain http on this machine).
  */
 export class GuardedProviderDiscovery implements ProviderDiscovery {
-  constructor(
-    private readonly fetch: GuardedFetch,
-    private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
-  ) {}
+  private readonly fetches: OidcFetches;
 
-  async discover(issuer: string, method: ClientAuthMethod): Promise<Result<ProviderEndpoints, IdentityProviderDiscoveryFailedError>> {
+  constructor(
+    fetch: GuardedFetch | OidcFetches,
+    private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
+  ) {
+    this.fetches = oidcFetchesOf(fetch);
+  }
+
+  async discover(issuer: string, method: ClientAuthMethod, rule: UrlRule = 'STRICT'): Promise<Result<ProviderEndpoints, IdentityProviderDiscoveryFailedError>> {
     let doc: unknown;
     try {
-      const response = await this.fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(this.timeoutMs) });
+      const response = await this.fetches[rule](`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(this.timeoutMs) });
       if (response.status !== 200) return failed('UNREACHABLE');
       doc = JSON.parse(await response.text());
     } catch (error) {
@@ -45,7 +53,7 @@ export class GuardedProviderDiscovery implements ProviderDiscovery {
     if (document['issuer'] !== issuer) return failed('ISSUER_MISMATCH');
     const endpoints = ['authorization_endpoint', 'token_endpoint', 'jwks_uri'].map((field) => {
       const value = document[field];
-      return typeof value === 'string' ? parsePublicHttpsUrl(value) : undefined;
+      return urlUnder(value, rule);
     });
     const [authorizationEndpoint, tokenEndpoint, jwksUri] = endpoints;
     if (authorizationEndpoint === undefined || tokenEndpoint === undefined || jwksUri === undefined) return failed('UNSAFE_ENDPOINT');

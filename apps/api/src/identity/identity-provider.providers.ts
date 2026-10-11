@@ -22,7 +22,8 @@ import { UpdateIdentityProvider } from './application/update-identity-provider.j
 import type { AgentRepository } from './domain/agent.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
-import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY, CLIENT_KEY_FACTORY, OIDC_FETCH, PROVIDER_DISCOVERY } from './identity.tokens.js';
+import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_REPOSITORY, AGENT_SESSION_REPOSITORY, CLIENT_KEY_FACTORY, OIDC_FETCH, OIDC_INSTALLATION_FETCH, PROVIDER_DISCOVERY } from './identity.tokens.js';
+import { createInstallationFetch } from './infrastructure/oidc/oidc-fetches.js';
 import type { ClientKeyFactory } from './application/ports/client-keys.js';
 import { GetIdentityProviderClientJwks, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from './application/client-key-administration.js';
 import { RsaClientKeyFactory } from './infrastructure/oidc/rsa-client-key-factory.js';
@@ -50,8 +51,9 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: SyncEnvironmentIdentityProviders,
-    useFactory: (providers: AgentIdentityProviderRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new SyncEnvironmentIdentityProviders(providers, uow, contexts),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    useFactory: (providers: AgentIdentityProviderRepository, uow: UnitOfWork, contexts: DomainContextFactory, sealer: SecretSealer, discovery: ProviderDiscovery) =>
+      new SyncEnvironmentIdentityProviders(providers, uow, contexts, sealer, discovery),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY],
   },
   // Single mode (ADR-0046 §10): the providers of `AGENT_IDENTITY_PROVIDERS` are the default tenant's, kept in step at every boot, once the tenant exists.
   {
@@ -69,7 +71,9 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
   },
   // What an organization's OIDC provider serves is fetched with the strict rules of ADR-0046 §9 (https, public addresses, no redirect, a capped answer).
   { provide: OIDC_FETCH, useFactory: (): GuardedFetch => createGuardedFetch() },
-  { provide: PROVIDER_DISCOVERY, useFactory: (fetch: GuardedFetch) => new GuardedProviderDiscovery(fetch), inject: [OIDC_FETCH] },
+  // What a provider of the environment serves (F38) is fetched with the installation's rule: https, or plain http on this machine (the dev identity provider).
+  { provide: OIDC_INSTALLATION_FETCH, useFactory: (): GuardedFetch => createInstallationFetch() },
+  { provide: PROVIDER_DISCOVERY, useFactory: (strict: GuardedFetch, installation: GuardedFetch) => new GuardedProviderDiscovery({ STRICT: strict, INSTALLATION: installation }), inject: [OIDC_FETCH, OIDC_INSTALLATION_FETCH] },
   { provide: CLIENT_KEY_FACTORY, useFactory: (sealer: SecretSealer) => new RsaClientKeyFactory(sealer), inject: [SECRET_SEALER] },
   {
     provide: CreateIdentityProvider,

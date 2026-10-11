@@ -12,7 +12,7 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import type { SecretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
@@ -126,7 +126,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
   builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
-  if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch);
+  // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
+  if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch).overrideProvider(OIDC_INSTALLATION_FETCH).useValue(options.oidcFetch);
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });
   if (options.dispatcher !== undefined) builder = builder.overrideProvider(DISPATCHER_CONFIG).useValue({ ...DEFAULT_DISPATCHER_CONFIG, ...options.dispatcher });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);

@@ -6,10 +6,10 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { AgentSession } from '../../../domain/agent-session.js';
 import { DEFAULT_MAX_TOKEN_AGE_SECONDS, parseAgentAuthEnv, providerSettings } from '../agent-auth.config.js';
-import type { AgentIdentityProviderConfig } from '../agent-auth.config.js';
+import type { BridgeProviderConfig } from '../agent-auth.config.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
-const PROVIDER: AgentIdentityProviderConfig = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
+const PROVIDER: BridgeProviderConfig = { name: 'google', issuer: 'https://accounts.example.test', jwksUri: 'https://accounts.example.test/jwks', audience: 'tasuke-agent' };
 const pemOf = (type: 'ed25519' | 'rsa'): string =>
   (type === 'rsa' ? generateKeyPairSync('rsa', { modulusLength: 2048 }) : generateKeyPairSync('ed25519')).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const PEM = pemOf('ed25519');
@@ -69,13 +69,13 @@ describe('parseAgentAuthEnv', () => {
       expect(DEFAULT_MAX_TOKEN_AGE_SECONDS).toBe(60);
       expect(providerSettings(PROVIDER)).toEqual({ requireJti: true, maxTokenAgeSeconds: 60 });
       const [parsed] = parseAgentAuthEnv({ ...providers(PROVIDER), ...KEY }).providers;
-      expect(providerSettings(parsed as AgentIdentityProviderConfig)).toEqual({ requireJti: true, maxTokenAgeSeconds: 60 });
+      expect(providerSettings(parsed as BridgeProviderConfig)).toEqual({ requireJti: true, maxTokenAgeSeconds: 60 });
     });
 
     it('lets a provider that issues ID tokens without a jti, valid for an hour, say so', () => {
       const oidc = { ...PROVIDER, requireJti: false, maxTokenAgeSeconds: 3600 };
       const [parsed] = parseAgentAuthEnv({ ...providers(oidc), ...KEY }).providers;
-      expect(providerSettings(parsed as AgentIdentityProviderConfig)).toEqual({ requireJti: false, maxTokenAgeSeconds: 3600 });
+      expect(providerSettings(parsed as BridgeProviderConfig)).toEqual({ requireJti: false, maxTokenAgeSeconds: 3600 });
     });
 
     it('settles each setting on its own', () => {
@@ -139,5 +139,49 @@ describe('provider names: the configuration and the agent session agree', () => 
 
   it.each(['ab', 'a-b', 'a1', `a${'b'.repeat(31)}`, 'google', 'product-users', 'A', 'a', '1ab', 'a_b', 'a b', 'x'.repeat(33), '-ab', 'ab-', 'Google'])('treats %j the same way', (name) => {
     expect(sessionAccepts(name)).toBe(configured(name));
+  });
+
+  // F38: OIDC and Google Workspace entries (config-as-code). Their secret comes from the variable the entry names, never from the JSON itself.
+  describe('OIDC and Google Workspace entries (F38)', () => {
+    const OIDC_ENTRY = { kind: 'OIDC', name: 'dev-oidc', issuer: 'http://localhost:4010/oidc', clientId: 'tasuke-dev', clientSecretVariable: 'DEV_OIDC_CLIENT_SECRET', redirectUris: ['http://localhost:3001/auth/oidc/callback'] };
+    const GOOGLE_ENTRY = { kind: 'GOOGLE_WORKSPACE', name: 'workspace', displayName: 'Google', clientId: '1.apps.googleusercontent.com', clientSecretVariable: 'GOOGLE_CLIENT_SECRET', clientAuthMethod: 'client_secret_post', redirectUris: ['https://desk.acme.example.com/auth/oidc/callback'], allowedDomains: ['acme.example.com'], jit: { enabled: true, allowedDomains: ['acme.example.com'] } };
+    const SECRETS = { DEV_OIDC_CLIENT_SECRET: ' dev-secret ', GOOGLE_CLIENT_SECRET: 'google-secret' };
+
+    it('reads them next to the bridges, with their defaults and the secret of the variable each one names', () => {
+      expect(parseAgentAuthEnv({ ...providers(PROVIDER, OIDC_ENTRY, GOOGLE_ENTRY), ...SECRETS, ...KEY }).providers).toEqual([
+        PROVIDER,
+        { kind: 'OIDC', name: 'dev-oidc', displayName: 'dev-oidc', issuer: 'http://localhost:4010/oidc', clientId: 'tasuke-dev', clientSecret: 'dev-secret', clientAuthMethod: 'client_secret_basic', redirectUris: ['http://localhost:3001/auth/oidc/callback'], allowedDomains: [], jit: { enabled: false, allowedDomains: [] } },
+        { kind: 'GOOGLE_WORKSPACE', name: 'workspace', displayName: 'Google', issuer: 'https://accounts.google.com', clientId: '1.apps.googleusercontent.com', clientSecret: 'google-secret', clientAuthMethod: 'client_secret_post', redirectUris: ['https://desk.acme.example.com/auth/oidc/callback'], allowedDomains: ['acme.example.com'], jit: { enabled: true, allowedDomains: ['acme.example.com'] } },
+      ]);
+    });
+
+    it('fails naming the secret variable (never its value) when it is unset or blank', () => {
+      expect(failure({ ...providers(OIDC_ENTRY), ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);
+      expect(failure({ ...providers(OIDC_ENTRY), DEV_OIDC_CLIENT_SECRET: '  ', ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);
+    });
+
+    it.each([
+      ['a secret written in the JSON', { ...OIDC_ENTRY, clientSecret: 'inline' }],
+      ['private_key_jwt', { ...OIDC_ENTRY, clientAuthMethod: 'private_key_jwt' }],
+      ['an issuer on plain http that is not this machine', { ...OIDC_ENTRY, issuer: 'http://idp.example.test' }],
+      ['no redirect URI', { ...OIDC_ENTRY, redirectUris: [] }],
+      ['a Google entry without a domain', { ...GOOGLE_ENTRY, allowedDomains: [] }],
+      ['a Google entry naming an issuer', { ...GOOGLE_ENTRY, issuer: 'https://accounts.google.com' }],
+      ['a bad variable name', { ...OIDC_ENTRY, clientSecretVariable: 'lower case' }],
+      ['an unknown kind', { ...OIDC_ENTRY, kind: 'SAML' }],
+      ['a bridge field on an OIDC entry', { ...OIDC_ENTRY, jwksUri: 'http://localhost:4010/jwks' }],
+    ])('refuses %s, naming the variable only', (_, entry) => {
+      const error = failure({ ...providers(entry), ...SECRETS, ...KEY });
+      expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+      expect(error.message).not.toMatch(/secret|localhost/);
+    });
+
+    it('refuses two entries with one issuer, whatever their kinds', () => {
+      expect(failure({ ...providers({ ...PROVIDER, issuer: 'http://localhost:4010/oidc', jwksUri: 'http://localhost:4010/jwks' }, OIDC_ENTRY), ...SECRETS, ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    });
+
+    it('requires the signing key like any provider', () => {
+      expect(failure({ ...providers(OIDC_ENTRY), ...SECRETS }).variables).toEqual(['AGENT_TOKEN_SIGNING_KEY', 'AGENT_TOKEN_KEY_ID']);
+    });
   });
 });

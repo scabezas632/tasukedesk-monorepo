@@ -3,6 +3,7 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { AuthenticationFailedError, IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 import type { OidcSettings } from '../../domain/agent-identity-provider.js';
+import type { UrlRule } from '../../domain/oidc-settings.js';
 
 /**
  * A sign-in through an OIDC provider that was started and not finished yet (ADR-0046 §3): what binds the browser's return to it. Kept in the directory database (the
@@ -53,6 +54,8 @@ export interface CodeRedemption {
   readonly redirectUri: string;
   /** In the clear only between the store and the token request. */
   readonly codeVerifier: string;
+  /** The fetch policy of the provider's URLs (F38): the installation's for a provider of the environment. Default STRICT. */
+  readonly urlRule?: UrlRule;
 }
 
 /**
@@ -71,6 +74,8 @@ export interface IdTokenExpectation {
   readonly jwksUri: string;
   /** When the attempt started: a token issued before it (the clock tolerance aside) was not issued for it. */
   readonly issuedNotBefore: Date;
+  /** The fetch policy of the key set (F38): the installation's for a provider of the environment. Default STRICT. */
+  readonly urlRule?: UrlRule;
 }
 
 /** The claims of a verified ID token Tasuke reads. Everything but the subject is optional; the e-mail is personal and never logged. */

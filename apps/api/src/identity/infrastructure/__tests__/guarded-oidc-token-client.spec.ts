@@ -83,4 +83,12 @@ describe('GuardedOidcTokenClient (RFC 6749 §4.1.3, RFC 7636, ADR-0046 §3)', ()
       'tasuke staff', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', 'assertion-for-acme-entra', false,
     ]);
   });
+
+  it('posts to the token endpoint of a provider of the installation with the installation\'s fetch (F38)', async () => {
+    const strict = endpoint(200, { id_token: 'strict' });
+    const installation = endpoint(200, { id_token: 'installation' });
+    const client = new GuardedOidcTokenClient({ STRICT: strict.fetch, INSTALLATION: installation.fetch }, new FakeSecretSealer());
+    expect(expectOk(await client.redeem({ ...redemption(BASIC), urlRule: 'INSTALLATION' }))).toEqual({ idToken: 'installation' });
+    expect(expectOk(await client.redeem(redemption(BASIC)))).toEqual({ idToken: 'strict' });
+  });
 });

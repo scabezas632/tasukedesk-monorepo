@@ -33,6 +33,7 @@ import {
   EXCHANGE_IDENTITY_RATE_LIMITER,
   ID_TOKEN_VERIFIER,
   OIDC_FETCH,
+  OIDC_INSTALLATION_FETCH,
   OIDC_TOKEN_CLIENT,
   SESSION_TOKENS,
   SIGN_IN_ATTEMPT_MODEL,
@@ -62,10 +63,15 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: OIDC_TOKEN_CLIENT,
-    useFactory: (fetch: GuardedFetch, sealer: SecretSealer, clock: Clock) => new GuardedOidcTokenClient(fetch, sealer, joseClientAssertionSigner(sealer, clock)),
-    inject: [OIDC_FETCH, SECRET_SEALER, CLOCK],
+    useFactory: (strict: GuardedFetch, installation: GuardedFetch, sealer: SecretSealer, clock: Clock) =>
+      new GuardedOidcTokenClient({ STRICT: strict, INSTALLATION: installation }, sealer, joseClientAssertionSigner(sealer, clock)),
+    inject: [OIDC_FETCH, OIDC_INSTALLATION_FETCH, SECRET_SEALER, CLOCK],
   },
-  { provide: ID_TOKEN_VERIFIER, useFactory: (clock: Clock, fetch: GuardedFetch) => new JoseIdTokenVerifier(clock, fetch), inject: [CLOCK, OIDC_FETCH] },
+  {
+    provide: ID_TOKEN_VERIFIER,
+    useFactory: (clock: Clock, strict: GuardedFetch, installation: GuardedFetch) => new JoseIdTokenVerifier(clock, { STRICT: strict, INSTALLATION: installation }),
+    inject: [CLOCK, OIDC_FETCH, OIDC_INSTALLATION_FETCH],
+  },
   {
     provide: AgentSessionOpener,
     useFactory: (tokens: AgentTokenIssuer | undefined, sessions: AgentSessionRepository, secrets: SessionTokens, contexts: DomainContextFactory, config: ConfigType<typeof agentSessionConfig>) =>

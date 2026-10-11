@@ -91,7 +91,8 @@ export class CompleteOidcSignIn {
 
   private async verifiedIdentity(attempt: SignInAttempt, provider: AgentIdentityProvider, settings: OidcSettings, code: string): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
     const codeVerifier = await this.sealer.unseal(attempt.codeVerifier, verifierContextOf(attempt.stateHash));
-    const redeemed = await this.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier });
+    const urlRule = provider.urlRule();
+    const redeemed = await this.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier, urlRule });
     if (redeemed.isErr()) return redeemed;
     const google = settings.kind === ProviderKind.GOOGLE_WORKSPACE;
     const verified = await this.idTokens.verify(redeemed.unwrap().idToken, {
@@ -100,6 +101,7 @@ export class CompleteOidcSignIn {
       clientId: settings.clientId,
       jwksUri: settings.jwksUri,
       issuedNotBefore: attempt.createdAt,
+      urlRule,
     });
     if (verified.isErr()) return verified;
     const claims = verified.unwrap();

@@ -201,8 +201,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       const opened = expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
       expect(opened).toEqual(expect.objectContaining({ accessToken: `access-${agentId}@${TEST_TENANT_ID}`, expiresIn: 900 }));
       expect(entered).toEqual([TEST_TENANT_ID]);
-      expect(tokenClient.redeemed).toEqual([{ provider: provider.oidc(), tenantId: TEST_TENANT_ID, slug: 'acme-entra', code: 'the-code', redirectUri: CALLBACK, codeVerifier: 'random-3' }]);
-      expect(idTokens.expected).toEqual([{ slug: 'acme-entra', issuers: [ISSUER], clientId: 'tasuke-staff', jwksUri: `${ISSUER}/keys`, issuedNotBefore: TTL_SAFE_EPOCH }]);
+      expect(tokenClient.redeemed).toEqual([{ provider: provider.oidc(), tenantId: TEST_TENANT_ID, slug: 'acme-entra', code: 'the-code', redirectUri: CALLBACK, codeVerifier: 'random-3', urlRule: 'STRICT' }]);
+      expect(idTokens.expected).toEqual([{ slug: 'acme-entra', issuers: [ISSUER], clientId: 'tasuke-staff', jwksUri: `${ISSUER}/keys`, issuedNotBefore: TTL_SAFE_EPOCH, urlRule: 'STRICT' }]);
       const [session] = sessions.snapshots();
       expect(session).toEqual(expect.objectContaining({ agentId, provider: 'acme-entra', subject: SUBJECT }));
     });
@@ -308,6 +308,39 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
         idTokens.claims = { hostedDomain };
         expect(expectErr(await complete.execute({ state: stateOf(await started('google')), code: 'c' }), AuthenticationFailedError).reason).toBe('DOMAIN_NOT_ALLOWED');
       });
+    });
+  });
+
+  // F38: a provider of the installation (AGENT_IDENTITY_PROVIDERS, single mode) follows the installation's URL rule: a panel on this machine may be its redirect URI, and
+  // the provider's URLs are fetched with the installation's fetch.
+  describe('through a provider of the environment (F38)', () => {
+    const LOCAL = 'http://localhost:4010/oidc';
+    const LOCAL_CALLBACK = 'http://localhost:3001/auth/oidc/callback';
+    const anEnvironmentProvider = async (): Promise<AgentIdentityProvider> => {
+      const provider = expectOk(AgentIdentityProvider.fromEnvironmentOidc({
+        kind: 'OIDC', slug: 'dev-oidc', displayName: 'Dev', issuer: LOCAL, clientId: 'tasuke-dev', credentials: { method: 'client_secret_basic', secret: 'sealed' as SealedSecret },
+        redirectUris: [LOCAL_CALLBACK], allowedDomains: [], jit: NO_JIT, endpoints: { authorizationEndpoint: `${LOCAL}/authorize`, tokenEndpoint: `${LOCAL}/token`, jwksUri: `${LOCAL}/keys` },
+      }, ctx));
+      expectOk(await providers.save(provider));
+      return provider;
+    };
+
+    it('signs in with a loopback redirect URI, the token and the key set fetched under the installation\'s rule', async () => {
+      await anEnvironmentProvider();
+      await anAgent('dev-oidc');
+      const url = await started('dev-oidc', LOCAL_CALLBACK);
+      expect(url.searchParams.get('redirect_uri')).toBe(LOCAL_CALLBACK);
+      expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
+      expect(tokenClient.redeemed.map((redemption) => redemption.urlRule)).toEqual(['INSTALLATION']);
+      expect(idTokens.expected.map((expected) => expected.urlRule)).toEqual(['INSTALLATION']);
+    });
+
+    it('still refuses a loopback redirect URI for a provider of the organization, and fetches its URLs under the strict rule', async () => {
+      await aProvider({ redirectUris: [CALLBACK] });
+      expect(expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: LOCAL_CALLBACK }), AuthenticationFailedError).reason).toBe('REDIRECT_URI_NOT_ALLOWED');
+      await anAgent();
+      expectOk(await complete.execute({ state: stateOf(await started()), code: 'the-code' }));
+      expect([tokenClient.redeemed.map((r) => r.urlRule), idTokens.expected.map((e) => e.urlRule)]).toEqual([['STRICT'], ['STRICT']]);
     });
   });
 });

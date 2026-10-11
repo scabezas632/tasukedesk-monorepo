@@ -40,6 +40,35 @@ export type ClientCredentials =
   | { readonly method: typeof ClientAuthMethod.PRIVATE_KEY_JWT; readonly keys: readonly ClientKey[] };
 
 /** ADR-0046 §13: off by default. On, a verified sign-in with an allowed domain and no linked agent creates one with no roles and no teams. */
+/**
+ * Which URL rule a provider's settings follow (ADR-0046 §9): `STRICT` for what an organization configures (https on public DNS names), `INSTALLATION` for the providers of
+ * the installation's own configuration (single mode, §10): https, or plain http on this machine (the development identity provider). Also the fetch policy of its URLs.
+ */
+export type UrlRule = 'STRICT' | 'INSTALLATION';
+
+const MAX_URL = 2048;
+
+/** The URL rule of the installation's own providers (ADR-0046 §9): https, or plain http on this machine (local development: the dev identity provider). */
+export function isSecureOrLoopbackUrl(value: string): boolean {
+  if (typeof value !== 'string' || value.length > MAX_URL) return false;
+  try {
+    const { protocol, hostname } = new URL(value);
+    return protocol === 'https:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'));
+  } catch {
+    return false;
+  }
+}
+
+/** A URL under `rule`, in its normalized form, or `undefined`. The installation's rule refuses credentials and fragments too: nothing of the kind belongs in these URLs. */
+export function urlUnder(raw: unknown, rule: UrlRule): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  if (rule === 'STRICT') return parsePublicHttpsUrl(raw);
+  const typed = raw.trim();
+  if (!isSecureOrLoopbackUrl(typed)) return undefined;
+  const url = new URL(typed);
+  return url.username !== '' || url.password !== '' || url.hash !== '' ? undefined : url.href;
+}
+
 export interface JitSettings {
   readonly enabled: boolean;
   readonly allowedDomains: readonly string[];
@@ -74,13 +103,13 @@ export function clientIdOf(raw: unknown): Checked<string> {
 
 /**
  * The redirect URIs the organization registered at its provider (ADR-0046 §3): the sign-in names one, which must be among them EXACTLY. Each must be https on a public DNS
- * name (the panel of the organization), with no fragment. Kept in their normalized form, and compared in it.
+ * name (the panel of the organization), with no fragment; for a provider of the installation, the installation's rule (`rule`). Kept in their normalized form, and compared in it.
  */
-export function redirectUrisOf(raw: unknown): Checked<readonly string[]> {
+export function redirectUrisOf(raw: unknown, rule: UrlRule = 'STRICT'): Checked<readonly string[]> {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_REDIRECT_URIS) return invalid('redirectUris');
   const uris: string[] = [];
   for (const value of raw as unknown[]) {
-    const uri = typeof value === 'string' ? parsePublicHttpsUrl(value) : undefined;
+    const uri = urlUnder(value, rule);
     if (uri === undefined || uris.includes(uri)) return invalid('redirectUris');
     uris.push(uri);
   }
@@ -99,10 +128,10 @@ export function domainsOf(raw: unknown, field: 'allowedDomains' | 'jit'): Checke
   return Ok(domains);
 }
 
-export function endpointsOf(raw: ProviderEndpoints): Checked<ProviderEndpoints> {
-  const authorizationEndpoint = parsePublicHttpsUrl(raw.authorizationEndpoint);
-  const tokenEndpoint = parsePublicHttpsUrl(raw.tokenEndpoint);
-  const jwksUri = parsePublicHttpsUrl(raw.jwksUri);
+export function endpointsOf(raw: ProviderEndpoints, rule: UrlRule = 'STRICT'): Checked<ProviderEndpoints> {
+  const authorizationEndpoint = urlUnder(raw.authorizationEndpoint, rule);
+  const tokenEndpoint = urlUnder(raw.tokenEndpoint, rule);
+  const jwksUri = urlUnder(raw.jwksUri, rule);
   if (authorizationEndpoint === undefined || tokenEndpoint === undefined || jwksUri === undefined) return invalid('issuer');
   return Ok({ authorizationEndpoint, tokenEndpoint, jwksUri });
 }

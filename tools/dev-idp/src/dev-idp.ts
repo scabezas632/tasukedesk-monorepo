@@ -36,8 +36,16 @@ export interface DevIdpOptions {
 export interface RunningDevIdp {
   readonly origin: string;
   readonly issuer: string;
+  /**
+   * The issuer of the OpenID Connect flow: `<issuer>/oidc`, distinct from the bridge's, because the API keeps one issuer per provider and local development names both in
+   * `AGENT_IDENTITY_PROVIDERS` (F38). Its discovery document is at `<oidcIssuer>/.well-known/openid-configuration`.
+   */
+  readonly oidcIssuer: string;
   close(): Promise<void>;
 }
+
+/** The issuer of the OpenID Connect flow: the bridge's issuer with `/oidc` (see `RunningDevIdp.oidcIssuer`). */
+const oidcIssuerOf = (issuer: string): string => `${issuer.replace(/\/$/, '')}/oidc`;
 
 class Refusal extends Error {
   constructor(
@@ -141,9 +149,9 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
       if (method !== 'GET') throw new Refusal(405, 'Method not allowed.');
       return send(response, 200, 'application/json', JSON.stringify({ keys: [publicJwk] }), { 'cache-control': 'no-cache' });
     }
-    if (url.pathname === '/.well-known/openid-configuration') {
+    if (url.pathname === '/oidc/.well-known/openid-configuration') {
       if (method !== 'GET') throw new Refusal(405, 'Method not allowed.');
-      return sendJson(response, 200, oidc.discovery(issuer, origin));
+      return sendJson(response, 200, oidc.discovery(oidcIssuerOf(issuer), origin));
     }
     if (url.pathname === '/oidc/authorize') {
       if (method === 'GET') {
@@ -171,7 +179,7 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
         const back = new URL(authorization.redirectUri);
         back.searchParams.set('code', oidc.issueCode(authorization, subject, email));
         back.searchParams.set('state', authorization.state);
-        back.searchParams.set('iss', issuer); // RFC 9207: the client can tell which provider answered
+        back.searchParams.set('iss', oidcIssuerOf(issuer)); // RFC 9207: the client can tell which provider answered
         response.writeHead(303, { ...SECURITY_HEADERS, location: back.href });
         response.end();
         return;
@@ -182,7 +190,7 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
       if (method !== 'POST') throw new Refusal(405, 'Method not allowed.');
       const form = await readForm(request);
       try {
-        return sendJson(response, 200, await oidc.token(form, request.headers.authorization, `${origin}/oidc/token`, issuer));
+        return sendJson(response, 200, await oidc.token(form, request.headers.authorization, `${origin}/oidc/token`, oidcIssuerOf(issuer)));
       } catch (error) {
         const refusal = oidcErrorOf(error);
         return sendJson(response, refusal.status, { error: refusal.error, error_description: refusal.message });
@@ -235,6 +243,7 @@ export async function startDevIdp(options: DevIdpOptions = {}): Promise<RunningD
   return {
     origin,
     issuer,
+    oidcIssuer: oidcIssuerOf(issuer),
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error === undefined ? resolve() : reject(error)));

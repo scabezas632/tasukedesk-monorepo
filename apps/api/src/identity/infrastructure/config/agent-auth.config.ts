@@ -2,6 +2,8 @@ import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
+import { GOOGLE_ISSUER, MAX_DOMAINS, MAX_REDIRECT_URIS } from '../../domain/oidc-settings.js';
+import type { ClientSecretMethod } from '../../domain/oidc-settings.js';
 import { ed25519PrivateKeyOf } from '../jose-shared.js';
 
 /** The staff-only audience of external agent tokens (ADR-0016, golden rule 10). */
@@ -27,6 +29,8 @@ export const DEFAULT_MAX_TOKEN_AGE_SECONDS = BRIDGE_MAX_TOKEN_AGE_SECONDS;
 const MAX_CONFIGURABLE_TOKEN_AGE_SECONDS = MAX_ENVIRONMENT_TOKEN_AGE_SECONDS;
 
 const providerSchema = z.strictObject({
+  /** Optional, and only BRIDGE: an entry without `kind` is a bridge, as every entry was before the OIDC kinds (F38). */
+  kind: z.literal('BRIDGE').optional(),
   name: z.string().regex(PROVIDER_SLUG),
   issuer: secureUrl,
   jwksUri: secureUrl,
@@ -36,18 +40,57 @@ const providerSchema = z.strictObject({
   /** Default 60. The most a token may live (`exp - iat`); an OIDC ID token of about an hour is configured with 3600. A token without `iat` is refused. */
   maxTokenAgeSeconds: z.number().int().min(1).max(MAX_CONFIGURABLE_TOKEN_AGE_SECONDS).optional(),
 });
+/** The name of the variable that holds an entry's client secret: the JSON names it, the secret itself never is in it (F38). */
+const VARIABLE_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+const jitSchema = z.strictObject({ enabled: z.boolean(), allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS) });
+/** The fields an OIDC entry shares with a Google Workspace one. The domain checks the rest (the URL rule of the installation, domains, JIT) when the provider is seeded. */
+const oidcFields = {
+  name: z.string().regex(PROVIDER_SLUG),
+  displayName: z.string().trim().min(1).max(100).optional(),
+  clientId: z.string().trim().min(1).max(255),
+  clientSecretVariable: z.string().regex(VARIABLE_NAME),
+  /** Client secrets only: the environment cannot hold a key Tasuke generated (nobody could rotate it). */
+  clientAuthMethod: z.enum(['client_secret_basic', 'client_secret_post']).optional(),
+  redirectUris: z.array(secureUrl).min(1).max(MAX_REDIRECT_URIS),
+  jit: jitSchema.optional(),
+};
+const oidcEntrySchema = z.strictObject({ kind: z.literal('OIDC'), issuer: secureUrl, ...oidcFields, allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional() });
+/** Google's issuer is fixed (not configurable) and its `hd` restriction is required. */
+const googleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE_WORKSPACE'), ...oidcFields, allowedDomains: z.array(z.string().max(253)).min(1).max(MAX_DOMAINS) });
+const entrySchema = z.union([providerSchema, oidcEntrySchema, googleEntrySchema]);
+type RawEntry = z.infer<typeof entrySchema>;
+const issuerOfEntry = (entry: RawEntry): string => (entry.kind === 'GOOGLE_WORKSPACE' ? GOOGLE_ISSUER : entry.issuer);
 const providersSchema = z
-  .array(providerSchema)
+  .array(entrySchema)
   .max(10)
-  .refine((list) => new Set(list.map((p) => p.name)).size === list.length && new Set(list.map((p) => p.issuer)).size === list.length);
+  .refine((list) => new Set(list.map((p) => p.name)).size === list.length && new Set(list.map(issuerOfEntry)).size === list.length);
 
 const PKCS8_PEM = /^-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PRIVATE KEY-----$/;
 const keyIdSchema = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/);
 
-export type AgentIdentityProviderConfig = z.infer<typeof providerSchema>;
+/** A bridge entry of `AGENT_IDENTITY_PROVIDERS`, exactly as written (the shape every stack already uses). */
+export type BridgeProviderConfig = z.infer<typeof providerSchema>;
+
+/** An OIDC or Google Workspace entry (F38), with its defaults applied and its client secret read from the variable it names. The secret is never logged. */
+export interface OidcProviderConfig {
+  readonly kind: 'OIDC' | 'GOOGLE_WORKSPACE';
+  readonly name: string;
+  readonly displayName: string;
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly clientAuthMethod: ClientSecretMethod;
+  readonly redirectUris: readonly string[];
+  readonly allowedDomains: readonly string[];
+  readonly jit: { readonly enabled: boolean; readonly allowedDomains: readonly string[] };
+}
+
+export type AgentIdentityProviderConfig = BridgeProviderConfig | OidcProviderConfig;
+
+export const isOidcProviderConfig = (provider: AgentIdentityProviderConfig): provider is OidcProviderConfig => provider.kind === 'OIDC' || provider.kind === 'GOOGLE_WORKSPACE';
 
 /** The token rules of a provider with the defaults applied. */
-export function providerSettings(provider: AgentIdentityProviderConfig): { readonly requireJti: boolean; readonly maxTokenAgeSeconds: number } {
+export function providerSettings(provider: BridgeProviderConfig): { readonly requireJti: boolean; readonly maxTokenAgeSeconds: number } {
   return { requireJti: provider.requireJti ?? true, maxTokenAgeSeconds: provider.maxTokenAgeSeconds ?? DEFAULT_MAX_TOKEN_AGE_SECONDS };
 }
 
@@ -66,7 +109,26 @@ const read = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
 /** The variable names whose flag is set, in order. */
 const named = (...flags: ReadonlyArray<readonly [boolean, string]>): string[] => flags.filter(([flag]) => flag).map(([, name]) => name);
 
-function parseProviders(raw: string | undefined): readonly AgentIdentityProviderConfig[] {
+/** An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing or blank secret fails naming its variable only). */
+function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProviderConfig {
+  if (entry.kind !== 'OIDC' && entry.kind !== 'GOOGLE_WORKSPACE') return entry;
+  const clientSecret = read(env, entry.clientSecretVariable);
+  if (clientSecret === undefined) throw new InvalidEnvironmentError([entry.clientSecretVariable]);
+  return {
+    kind: entry.kind,
+    name: entry.name,
+    displayName: entry.displayName ?? entry.name,
+    issuer: issuerOfEntry(entry),
+    clientId: entry.clientId,
+    clientSecret,
+    clientAuthMethod: entry.clientAuthMethod ?? 'client_secret_basic',
+    redirectUris: entry.redirectUris,
+    allowedDomains: entry.allowedDomains ?? [],
+    jit: entry.jit ?? { enabled: false, allowedDomains: [] },
+  };
+}
+
+function parseProviders(raw: string | undefined, env: NodeJS.ProcessEnv): readonly AgentIdentityProviderConfig[] {
   if (raw === undefined) return [];
   let json: unknown;
   try {
@@ -76,16 +138,17 @@ function parseProviders(raw: string | undefined): readonly AgentIdentityProvider
   }
   const parsed = providersSchema.safeParse(json);
   if (!parsed.success) throw new InvalidEnvironmentError([VARIABLE.providers]);
-  return parsed.data;
+  return parsed.data.map((entry) => configOf(entry, env));
 }
 
 /**
- * Providers: JSON array (`AGENT_IDENTITY_PROVIDERS`), empty or unset = none of the installation's own (ADR-0046 §10). Key: `AGENT_TOKEN_SIGNING_KEY`
+ * Providers: JSON array (`AGENT_IDENTITY_PROVIDERS`), empty or unset = none of the installation's own (ADR-0046 §10). An entry without `kind` is a bridge; `kind` OIDC or
+ * GOOGLE_WORKSPACE (F38) names the variable that holds its client secret (`clientSecretVariable`), which must be set. Key: `AGENT_TOKEN_SIGNING_KEY`
  * (an Ed25519 PKCS8 PEM that must import as such, newlines may be written as `\n`) and `AGENT_TOKEN_KEY_ID` go together, and are required when a provider
  * is configured. Errors name variables only: a value can be a key.
  */
 export function parseAgentAuthEnv(env: NodeJS.ProcessEnv): AgentAuthConfig {
-  const providers = parseProviders(read(env, VARIABLE.providers));
+  const providers = parseProviders(read(env, VARIABLE.providers), env);
   const pem = read(env, VARIABLE.signingKey)?.replaceAll('\\n', '\n');
   const keyId = read(env, VARIABLE.keyId);
   const missing = named([pem === undefined, VARIABLE.signingKey], [keyId === undefined, VARIABLE.keyId]);

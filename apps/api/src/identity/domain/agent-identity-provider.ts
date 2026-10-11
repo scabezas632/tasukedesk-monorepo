@@ -14,8 +14,10 @@ import {
   IdentityProviderSlugTakenError,
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
-import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, MAX_CLIENT_KEYS, redirectUrisOf } from './oidc-settings.js';
-import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints } from './oidc-settings.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, redirectUrisOf } from './oidc-settings.js';
+import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
+
+export { isSecureOrLoopbackUrl } from './oidc-settings.js';
 import type { IdentityProviderField } from './identity-provider.errors.js';
 
 /** The staff-only audience of a bridge token (ADR-0016, ADR-0046 §2, golden rule 10): never `tasuke-contact`. */
@@ -120,13 +122,23 @@ export interface UpdateBridgeProviderInput {
   readonly ssoUrl?: string | undefined;
 }
 
-/** An entry of `AGENT_IDENTITY_PROVIDERS`, with the defaults applied. */
+/** A BRIDGE entry of `AGENT_IDENTITY_PROVIDERS`, with the defaults applied. */
 export interface EnvironmentProviderInput {
   readonly slug: string;
   readonly issuer: string;
   readonly jwksUri: string;
   readonly requireJti: boolean;
   readonly maxTokenAgeSeconds: number;
+}
+
+/**
+ * An OIDC or Google Workspace entry of `AGENT_IDENTITY_PROVIDERS` (F38, single mode, ADR-0046 §10), once its secret was sealed and its issuer discovered: the settings of
+ * an organization's provider under the installation's URL rule. The environment holds client secrets only (no `private_key_jwt`: its keys would have no owner to rotate them).
+ */
+export interface EnvironmentOidcInput extends OidcProviderInput {
+  readonly kind: OidcKind;
+  readonly slug: string;
+  readonly displayName: string;
 }
 
 export const IDENTITY_PROVIDER_CREATED = 'identity.identity-provider-created';
@@ -141,18 +153,6 @@ export const IDENTITY_PROVIDER_CLIENT_KEY_REMOVED = 'identity.identity-provider-
 export const PROVIDER_SLUG = /^[a-z][a-z0-9-]{1,31}$/;
 const MAX_DISPLAY_NAME = 100;
 const MAX_ISSUER = 255;
-const MAX_URL = 2048;
-
-/** The URL rule of the installation's own providers (ADR-0046 §9): https, or plain http on this machine (local development: the dev identity provider). */
-export function isSecureOrLoopbackUrl(value: string): boolean {
-  if (typeof value !== 'string' || value.length > MAX_URL) return false;
-  try {
-    const { protocol, hostname } = new URL(value);
-    return protocol === 'https:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'));
-  } catch {
-    return false;
-  }
-}
 
 type Checked<T> = Result<T, InvalidIdentityProviderDataError>;
 const invalid = (field: IdentityProviderField): Checked<never> => Err(new InvalidIdentityProviderDataError(field));
@@ -166,6 +166,12 @@ function displayNameOf(raw: string): Checked<string> {
 function tenantIssuerOf(raw: string): Checked<string> {
   const issuer = typeof raw === 'string' ? raw.trim() : '';
   return issuer.length > MAX_ISSUER || parsePublicHttpsUrl(issuer) === undefined ? invalid('issuer') : Ok(issuer);
+}
+
+/** An issuer of the installation (§10): its URL rule, kept exactly as written (trimmed). */
+function installationIssuerOf(raw: string): Checked<string> {
+  const issuer = typeof raw === 'string' ? raw.trim() : '';
+  return issuer.length > MAX_ISSUER || !isSecureOrLoopbackUrl(issuer) ? invalid('issuer') : Ok(issuer);
 }
 
 function strictUrlOf(raw: string, field: 'jwksUri' | 'ssoUrl'): Checked<string> {
@@ -183,22 +189,36 @@ function environmentSettingsOf(input: EnvironmentProviderInput): Checked<BridgeS
   return Ok({ kind: ProviderKind.BRIDGE, issuer: input.issuer, jwksUri: input.jwksUri, ssoUrl: null, requireJti: input.requireJti, maxTokenAgeSeconds: age });
 }
 
+/** An OIDC entry of the environment, every rule checked under the installation's URL rule (F38). */
+function environmentOidcOf(input: EnvironmentOidcInput): Checked<{ readonly displayName: string; readonly settings: OidcSettings }> {
+  if (input.kind !== ProviderKind.OIDC && input.kind !== ProviderKind.GOOGLE_WORKSPACE) return invalid('kind');
+  if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
+  const displayName = displayNameOf(input.displayName);
+  if (displayName.isErr()) return displayName;
+  const settings = oidcSettingsOf(input.kind, input, 'INSTALLATION');
+  if (settings.isErr()) return settings;
+  return Ok({ displayName: displayName.unwrap(), settings: settings.unwrap() });
+}
+
 const sameSettings = (a: BridgeSettings, b: ProviderSettings): boolean =>
   b.kind === ProviderKind.BRIDGE && a.issuer === b.issuer && a.jwksUri === b.jwksUri && a.ssoUrl === b.ssoUrl && a.requireJti === b.requireJti && a.maxTokenAgeSeconds === b.maxTokenAgeSeconds;
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((value, index) => value === b[index]);
 
-/** The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13). */
-function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput): Checked<OidcSettings> {
-  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (input.issuer.trim() === GOOGLE_ISSUER ? Ok(GOOGLE_ISSUER) : invalid('issuer')) : tenantIssuerOf(input.issuer);
+/** The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13), its URLs under `rule` (§9: the organization's, or the installation's). */
+function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, rule: UrlRule = 'STRICT'): Checked<OidcSettings> {
+  const issuerOf = rule === 'STRICT' ? tenantIssuerOf : installationIssuerOf;
+  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (input.issuer.trim() === GOOGLE_ISSUER ? Ok(GOOGLE_ISSUER) : invalid('issuer')) : issuerOf(input.issuer);
   if (issuer.isErr()) return issuer;
   const clientId = clientIdOf(input.clientId);
   if (clientId.isErr()) return clientId;
   const { credentials } = input;
+  // The environment holds client secrets only (F38): a key Tasuke generated would have nobody to rotate it, the API refusing every change of the environment's providers.
+  if (rule === 'INSTALLATION' && credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
   // Google takes a client secret only: it does not support private_key_jwt.
   if (kind === ProviderKind.GOOGLE_WORKSPACE && credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
   if (credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT && credentials.keys.length === 0) return invalid('clientAuthMethod');
-  const redirectUris = redirectUrisOf(input.redirectUris);
+  const redirectUris = redirectUrisOf(input.redirectUris, rule);
   if (redirectUris.isErr()) return redirectUris;
   const allowedDomains = domainsOf(input.allowedDomains, 'allowedDomains');
   if (allowedDomains.isErr()) return allowedDomains;
@@ -209,7 +229,7 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput): Checked<OidcS
   if (typeof input.jit.enabled !== 'boolean' || (input.jit.enabled && jitDomains.unwrap().length === 0)) return invalid('jit');
   // A domain that can never sign in through Google cannot be provisioned through it either.
   if (kind === ProviderKind.GOOGLE_WORKSPACE && !jitDomains.unwrap().every((domain) => allowedDomains.unwrap().includes(domain))) return invalid('jit');
-  const endpoints = endpointsOf(input.endpoints);
+  const endpoints = endpointsOf(input.endpoints, rule);
   if (endpoints.isErr()) return endpoints;
   return Ok({
     kind,
@@ -283,6 +303,14 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return Ok(AgentIdentityProvider.created(input.slug, input.slug, ProviderManagement.ENVIRONMENT, settings.unwrap(), ctx));
   }
 
+  /** An OIDC or Google Workspace entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (F38, §10): enabled, with the installation's URL rule. */
+  static fromEnvironmentOidc(input: EnvironmentOidcInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
+    const checked = environmentOidcOf(input);
+    if (checked.isErr()) return checked;
+    const { displayName, settings } = checked.unwrap();
+    return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx));
+  }
+
   static fromSnapshot(snapshot: AgentIdentityProviderSnapshot): AgentIdentityProvider {
     return new AgentIdentityProvider({ ...snapshot, settings: { ...snapshot.settings } });
   }
@@ -307,6 +335,11 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   get kind(): ProviderKind {
     return this.state.settings.kind;
+  }
+
+  /** The URL rule of its settings, and the fetch policy of its URLs (ADR-0046 §9): the installation's for a provider of the environment, the strict one otherwise. */
+  urlRule(): UrlRule {
+    return this.state.managedBy === ProviderManagement.ENVIRONMENT ? 'INSTALLATION' : 'STRICT';
   }
 
   /** The audience its tokens must carry: per kind (ADR-0046 §2): `tasuke-agent` for a bridge, the client id for an OIDC provider. */
@@ -475,21 +508,43 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
    * Single mode at boot (§10): the environment still lists this provider. Its settings follow the entry and it is enabled again if the entry came back. `true` when
    * something changed (the caller saves only then). A provider the organization manages is never taken over: its slug is taken.
    */
-  syncFromEnvironment(input: EnvironmentProviderInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError | IdentityProviderSlugTakenError> {
+  syncFromEnvironment(input: EnvironmentProviderInput | EnvironmentOidcInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError | IdentityProviderSlugTakenError> {
     if (this.state.managedBy !== ProviderManagement.ENVIRONMENT) return Err(new IdentityProviderSlugTakenError(this.state.slug));
-    const settings = environmentSettingsOf(input);
-    if (settings.isErr()) return settings;
     const current = this.state.settings;
-    if (current.kind !== ProviderKind.BRIDGE) return Err(new IdentityProviderSlugTakenError(this.state.slug)); // unreachable: the environment only makes bridges
-    const changed = !sameSettings(settings.unwrap(), current);
-    if (changed) {
-      const fields = (['issuer', 'jwksUri', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings.unwrap()[field] !== current[field]);
-      this.state = { ...this.state, settings: settings.unwrap() };
-      this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
-    }
+    // The kind of a provider never changes (F38): the identities linked through a bridge are subjects of the product, those of an OIDC provider subjects of that issuer.
+    if ('kind' in input ? input.kind !== current.kind : current.kind !== ProviderKind.BRIDGE) return invalid('kind');
+    const fields = 'kind' in input ? this.followOidcEntry(input, ctx) : this.followBridgeEntry(input, ctx);
+    if (fields.isErr()) return fields;
+    const changed = fields.unwrap();
     const reenabled = !this.state.enabled;
     if (reenabled) this.setEnabled(true, ctx);
     return Ok(changed || reenabled);
+  }
+
+  /** The settings of a bridge entry: `true` when they changed (recorded). */
+  private followBridgeEntry(input: EnvironmentProviderInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
+    const settings = environmentSettingsOf(input);
+    if (settings.isErr()) return settings;
+    const current = this.state.settings;
+    if (sameSettings(settings.unwrap(), current) || current.kind !== ProviderKind.BRIDGE) return Ok(false);
+    const fields = (['issuer', 'jwksUri', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings.unwrap()[field] !== current[field]);
+    this.state = { ...this.state, settings: settings.unwrap() };
+    this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
+    return Ok(true);
+  }
+
+  /** The settings of an OIDC entry (F38): `true` when they changed (recorded, naming the fields). The issuer may change: the environment owns the provider. */
+  private followOidcEntry(input: EnvironmentOidcInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
+    const checked = environmentOidcOf(input);
+    if (checked.isErr()) return checked;
+    const { displayName, settings } = checked.unwrap();
+    const current = this.state.settings;
+    if (current.kind === ProviderKind.BRIDGE) return invalid('kind');
+    const fields = [...(displayName === this.state.displayName ? [] : ['displayName']), ...(settings.issuer === current.issuer ? [] : ['issuer']), ...changedOidcFields(current, settings)];
+    if (fields.length === 0) return Ok(false);
+    this.state = { ...this.state, displayName, settings };
+    this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
+    return Ok(true);
   }
 
   /** Single mode at boot (§10): the environment no longer lists this provider, so it is disabled. `true` when that changed something. Never touches an organization's provider. */

@@ -68,4 +68,16 @@ describe('JoseIdTokenVerifier (OIDC Core §3.1.3.7, ADR-0046 §3)', () => {
     const error = expectErr(await failing.verify(await token(), EXPECTED), IdentityProviderUnavailableError);
     expect(error.provider).toBe('acme-entra');
   });
+
+  it('resolves the key set of a provider of the installation apart from the same URL under the strict rule (F38)', async () => {
+    const asked: string[] = [];
+    const recording = new JoseIdTokenVerifier(clock, () => Promise.reject(new Error('no network')), (jwksUri, rule) => {
+      asked.push(`${rule} ${jwksUri}`);
+      return keys;
+    });
+    expectOk(await recording.verify(await token(), { ...EXPECTED, urlRule: 'INSTALLATION' }));
+    expectOk(await recording.verify(await token(), EXPECTED));
+    expectOk(await recording.verify(await token(), { ...EXPECTED, urlRule: 'INSTALLATION' }));
+    expect(asked).toEqual([`INSTALLATION ${ISSUER}/keys`, `STRICT ${ISSUER}/keys`]);
+  });
 });

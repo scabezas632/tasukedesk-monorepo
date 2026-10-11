@@ -1,6 +1,9 @@
 import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
 import type { GuardedFetch } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import type { UrlRule } from '../../domain/oidc-settings.js';
+import { oidcFetchesOf } from './oidc-fetches.js';
+import type { OidcFetches } from './oidc-fetches.js';
 import { jwksFetchFailureKind } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, jwksUnavailableReason } from '../../../shared/infrastructure/jose/jose-errors.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -32,18 +35,23 @@ function unavailableReason(error: unknown): ProviderUnavailableReason | undefine
 export class JoseIdTokenVerifier implements IdTokenVerifier {
   private readonly keySets = new Map<string, JWTVerifyGetKey>();
 
+  private readonly keyResolver: (jwksUri: string, rule: UrlRule) => JWTVerifyGetKey;
+
   constructor(
     private readonly clock: Clock,
-    fetch: GuardedFetch,
+    fetch: GuardedFetch | OidcFetches,
     /** Replaced in tests: a local key set, no network. */
-    private readonly keyResolver: (jwksUri: string) => JWTVerifyGetKey = (jwksUri) =>
-      createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: 3000, cooldownDuration: 30_000, cacheMaxAge: 600_000, [customFetch]: fetch }),
-  ) {}
+    keyResolver?: (jwksUri: string, rule: UrlRule) => JWTVerifyGetKey,
+  ) {
+    const fetches = oidcFetchesOf(fetch);
+    this.keyResolver =
+      keyResolver ?? ((jwksUri, rule) => createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: 3000, cooldownDuration: 30_000, cacheMaxAge: 600_000, [customFetch]: fetches[rule] }));
+  }
 
   async verify(idToken: string, expected: IdTokenExpectation): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
     const failed = (reason: ConstructorParameters<typeof AuthenticationFailedError>[0]): Result<never, AuthenticationFailedError> => Err(new AuthenticationFailedError(reason, expected.slug));
     try {
-      const { payload } = await jwtVerify(idToken, this.keysOf(expected.jwksUri), {
+      const { payload } = await jwtVerify(idToken, this.keysOf(expected.jwksUri, expected.urlRule ?? 'STRICT'), {
         issuer: [...expected.issuers],
         audience: expected.clientId,
         algorithms: [...EXTERNAL_TOKEN_ALGORITHMS],
@@ -79,15 +87,17 @@ export class JoseIdTokenVerifier implements IdTokenVerifier {
     }
   }
 
-  private keysOf(jwksUri: string): JWTVerifyGetKey {
-    const known = this.keySets.get(jwksUri);
+  /** Per (rule, URL): a URL of an organization is never fetched with the installation's looser fetch, even when an environment provider names the same one. */
+  private keysOf(jwksUri: string, rule: UrlRule): JWTVerifyGetKey {
+    const cacheKey = `${rule} ${jwksUri}`;
+    const known = this.keySets.get(cacheKey);
     if (known !== undefined) {
-      this.keySets.delete(jwksUri); // a use moves the entry to the end: the least recently used is first
-      this.keySets.set(jwksUri, known);
+      this.keySets.delete(cacheKey); // a use moves the entry to the end: the least recently used is first
+      this.keySets.set(cacheKey, known);
       return known;
     }
-    const created = this.keyResolver(jwksUri);
-    this.keySets.set(jwksUri, created);
+    const created = this.keyResolver(jwksUri, rule);
+    this.keySets.set(cacheKey, created);
     const oldest = this.keySets.keys().next().value;
     if (this.keySets.size > MAX_KEY_SETS && oldest !== undefined) this.keySets.delete(oldest);
     return created;

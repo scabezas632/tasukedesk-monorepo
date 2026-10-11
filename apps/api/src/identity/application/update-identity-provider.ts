@@ -5,14 +5,14 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { ProviderManagement } from '../domain/agent-identity-provider.js';
 import type { OidcProviderInput } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
-import { InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
+import { IdentityProviderManagedByEnvironmentError, InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
 import type {
   IdentityProviderDiscoveryFailedError,
   IdentityProviderIssuerImmutableError,
   IdentityProviderIssuerTakenError,
-  IdentityProviderManagedByEnvironmentError,
   IdentityProviderNotFoundError,
   IdentityProviderSlugTakenError,
 } from '../domain/identity-provider.errors.js';
@@ -68,6 +68,8 @@ export class UpdateIdentityProvider {
     const found = await loadIdentityProvider(this.providers, command.providerId);
     if (found.isErr()) return found;
     const before = found.unwrap();
+    // A provider of the environment is read-only (§10), whatever the request says: its URLs follow the installation's rule, never judged as an organization's (F38).
+    if (before.managedBy === ProviderManagement.ENVIRONMENT) return Err(new IdentityProviderManagedByEnvironmentError());
     const foreign = foreignField(before.kind, command as unknown as Readonly<Record<string, unknown>>);
     if (foreign !== undefined) return Err(new InvalidIdentityProviderDataError(foreign));
     const current = before.oidc();

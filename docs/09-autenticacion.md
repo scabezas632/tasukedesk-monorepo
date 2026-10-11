@@ -93,6 +93,48 @@ si la entrada vuelve. Un proveedor retirado así libera su emisor: renombrar una
 deshabilitado el anterior (las identidades vinculadas al nombre anterior hay que volver a vincularlas). Si el slug o el emisor de una entrada ya son de un proveedor que gestiona la organización, la API no arranca y el error nombra solo
 `AGENT_IDENTITY_PROVIDERS`. Las sesiones y el intercambio existen donde hay clave de firma (`AGENT_TOKEN_SIGNING_KEY`), aunque la variable esté vacía.
 
+**Proveedores OIDC y Google Workspace en el entorno (configuración como código).** Además de las entradas de puente (sin `kind`, como siempre, o con
+`"kind": "BRIDGE"`), `AGENT_IDENTITY_PROVIDERS` acepta entradas `OIDC` y `GOOGLE_WORKSPACE`, que se siembran igual: proveedores de la organización por
+defecto, gestionados por el entorno y de solo lectura por la API. Forma de cada entrada:
+
+| Campo | Obligatorio | Efecto |
+|---|---|---|
+| `kind` | sí | `OIDC` o `GOOGLE_WORKSPACE` |
+| `name` | sí | El slug del proveedor (con el que se vinculan las identidades) |
+| `displayName` | no | Nombre visible; por defecto, `name` |
+| `issuer` | solo `OIDC` | El emisor; su documento de descubrimiento se lee al arrancar. Google usa siempre `https://accounts.google.com` y no admite este campo |
+| `clientId` | sí | El id del cliente que la organización registró para Tasuke en su proveedor |
+| `clientSecretVariable` | sí | El **nombre** de otra variable de entorno que contiene el secreto del cliente. El secreto nunca va dentro del JSON; si esa variable falta o está vacía, la API no arranca y el error nombra solo esa variable |
+| `clientAuthMethod` | no | `client_secret_basic` (por defecto) o `client_secret_post`. El entorno no admite `private_key_jwt`: nadie podría rotar una clave que la API no deja tocar |
+| `redirectUris` | sí | Las URI de retorno registradas en el proveedor (de 1 a 10) |
+| `allowedDomains` | solo `GOOGLE_WORKSPACE` | Los dominios de Workspace permitidos (`hd`); en `OIDC` es opcional |
+| `jit` | no | `{ "enabled", "allowedDomains" }`, como en la administración por la API; por defecto, apagado |
+
+- El secreto se sella al arrancar con la clave maestra (`SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`). Si hay una entrada `OIDC` o
+  `GOOGLE_WORKSPACE` y no hay clave maestra, la API no arranca y el error nombra solo `AGENT_IDENTITY_PROVIDERS`, `SECRET_SEALING_KEYS` y
+  `SECRET_SEALING_ACTIVE_KEY_ID`. Si el secreto no cambió, el arranque conserva el valor sellado guardado y no escribe nada; uno nuevo se sella y se
+  audita como un cambio de `clientSecret` (el valor nunca).
+- Estas entradas usan la misma regla de URL que las de puente: `https`, o `http` solo en `localhost` o `127.0.0.1`, para el emisor, las URI de retorno y los
+  endpoints que publica el descubrimiento, siempre con la petición protegida (sin redirecciones, respuesta acotada). Así el desarrollo local llega al flujo
+  OIDC del proveedor de desarrollo.
+- Si el emisor no responde al arrancar, la API arranca igual: un proveedor ya guardado conserva los endpoints que tenía y uno nuevo espera al siguiente
+  arranque. El log dice `environment_identity_provider_discovery_failed slug=<name> reason=<motivo> kept=<true|false>` (nunca una URL ni un secreto).
+- El tipo de un proveedor no cambia: una entrada que cambia de `BRIDGE` a `OIDC` (o al revés) con el mismo `name` impide arrancar; se usa un `name` nuevo.
+- Dos entradas no pueden compartir emisor. El flujo OIDC del proveedor de desarrollo tiene por eso un emisor propio (`<emisor>/oidc`).
+
+Ejemplo para desarrollo local, con el proveedor de desarrollo (puente y OIDC a la vez; la URI de retorno es la que registrará el panel):
+
+```bash
+AGENT_IDENTITY_PROVIDERS='[
+  {"name":"dev-idp","issuer":"http://127.0.0.1:4010","jwksUri":"http://127.0.0.1:4010/.well-known/jwks.json","audience":"tasuke-agent"},
+  {"kind":"OIDC","name":"dev-oidc","displayName":"Dev OIDC","issuer":"http://127.0.0.1:4010/oidc","clientId":"tasuke-dev",
+   "clientSecretVariable":"DEV_OIDC_CLIENT_SECRET","redirectUris":["http://localhost:3001/auth/oidc/callback"]}
+]'
+DEV_OIDC_CLIENT_SECRET=<el mismo secreto que en DEV_IDP_OIDC_CLIENTS>
+# En el proveedor de desarrollo:
+DEV_IDP_OIDC_CLIENTS='[{"clientId":"tasuke-dev","secret":"<el mismo secreto>","redirectUris":["http://localhost:3001/auth/oidc/callback"]}]'
+```
+
 **Reglas del token por proveedor** (la API las hace cumplir; entrada de `AGENT_IDENTITY_PROVIDERS`):
 
 | Campo | Por defecto | Efecto |
@@ -194,11 +236,12 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del sel
 - Arranque: `corepack pnpm --filter dev-idp dev`. Escucha en `127.0.0.1:${DEV_IDP_PORT}` (por defecto 4010).
 - Variables (solo nombres): `DEV_IDP_PORT`, `DEV_IDP_ISSUER` (opcional; por defecto `http://127.0.0.1:<puerto>`), `DEV_IDP_IDENTITIES` (opcional; JSON `[{ label, subject, email }]` con
   identidades listas para elegir junto a la entrada libre), `DEV_IDP_OIDC_CLIENTS` (opcional; JSON `[{ clientId, secret?, jwksUri?, redirectUris }]`: los clientes del flujo OIDC).
-- **Flujo OIDC (ADR-0046 §3):** además del traspaso, sirve `/.well-known/openid-configuration`, `/oidc/authorize` (la misma página de elección; devuelve `code`, `state` e `iss` a una
+- **Flujo OIDC (ADR-0046 §3):** además del traspaso, sirve `/oidc/.well-known/openid-configuration` (emisor `<emisor>/oidc`, distinto del del traspaso), `/oidc/authorize` (la misma página de elección; devuelve `code`, `state` e `iss` a una
   `redirect_uri` registrada) y `/oidc/token` (PKCE `S256` obligatorio, códigos de un solo uso durante un minuto, `client_secret_basic`, `client_secret_post` o `private_key_jwt`
-  verificado con las claves públicas del cliente y de un solo uso). Firma los ID tokens con la misma clave ES256, con `nonce`, `email`, `email_verified` y `name`. Como la API
-  solo acepta proveedores de organización con `https` y un nombre DNS público, este flujo sirve para probar el contrato de un proveedor y no se conecta a la API local; las
-  pruebas e2e de la API usan un proveedor de prueba dentro del proceso (`apps/api/test/support/oidc-test-provider.ts`).
+  verificado con las claves públicas del cliente y de un solo uso). Firma los ID tokens con la misma clave ES256, con `nonce`, `email`, `email_verified` y `name`. Los
+  proveedores que configura una organización exigen `https` y un nombre DNS público, así que la API local llega a este flujo con una entrada `OIDC` de
+  `AGENT_IDENTITY_PROVIDERS` (ver el ejemplo de la sección de instalación propia). Las pruebas e2e de la API usan un proveedor de prueba dentro del proceso
+  (`apps/api/test/support/oidc-test-provider.ts`).
 - En la API: una entrada de `AGENT_IDENTITY_PROVIDERS` con `name` `dev-idp`, `issuer` igual al emisor, `jwksUri` `<emisor>/.well-known/jwks.json` y `audience` `tasuke-agent`. El agente que
   entra debe existir y tener vinculada la identidad (`dev-idp` + el `sub` elegido); para el administrador inicial, el propio arranque de la API (`BOOTSTRAP_ADMIN_*`) con proveedor
   `dev-idp` y el mismo `sub`.

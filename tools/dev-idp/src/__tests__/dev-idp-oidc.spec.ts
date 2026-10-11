@@ -67,11 +67,13 @@ const redeem = (idp: RunningDevIdp, fields: Record<string, string>, headers: Rec
 const basic = (id: string, secret: string): Record<string, string> => ({ authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}` });
 
 describe('the OpenID Connect flow of the dev identity provider (ADR-0046 §3)', () => {
-  it('publishes its discovery document: the code flow, PKCE S256 and the three client authentications', async () => {
+  // F38: the OIDC face has an issuer of its own (`<issuer>/oidc`), so the API's environment can name both the bridge and the OIDC provider (one issuer per provider).
+  it('publishes its discovery document under its own issuer: the code flow, PKCE S256 and the three client authentications', async () => {
     const idp = await start();
-    const doc = (await (await fetch(`${idp.origin}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+    expect(idp.oidcIssuer).toBe(`${idp.issuer}/oidc`);
+    const doc = (await (await fetch(`${idp.oidcIssuer}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
     expect(doc).toMatchObject({
-      issuer: idp.issuer, authorization_endpoint: `${idp.origin}/oidc/authorize`, token_endpoint: `${idp.origin}/oidc/token`, jwks_uri: `${idp.origin}/.well-known/jwks.json`,
+      issuer: idp.oidcIssuer, authorization_endpoint: `${idp.origin}/oidc/authorize`, token_endpoint: `${idp.origin}/oidc/token`, jwks_uri: `${idp.origin}/.well-known/jwks.json`,
       response_types_supported: ['code'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'],
     });
   });
@@ -91,13 +93,13 @@ describe('the OpenID Connect flow of the dev identity provider (ADR-0046 §3)', 
   ])('redeems a code with %s for an ID token bound to the nonce', async (method, fields) => {
     const idp = await start();
     const back = await signIn(idp, method === 'client_secret_basic' ? 'basic' : 'post');
-    expect([back.origin + back.pathname, back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual([CALLBACK, 'state-1', idp.issuer]);
+    expect([back.origin + back.pathname, back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual([CALLBACK, 'state-1', idp.oidcIssuer]);
     const [form, headers] = fields(back.searchParams.get('code') ?? '');
     const response = await redeem(idp, form, headers);
     expect(response.status).toBe(200);
     const { id_token: idToken } = (await response.json()) as { id_token: string };
     const { keys } = (await (await fetch(`${idp.origin}/.well-known/jwks.json`)).json()) as { keys: JWK[] };
-    const { payload } = await jwtVerify(idToken, createLocalJWKSet({ keys }), { issuer: idp.issuer, audience: method === 'client_secret_basic' ? 'basic' : 'post' });
+    const { payload } = await jwtVerify(idToken, createLocalJWKSet({ keys }), { issuer: idp.oidcIssuer, audience: method === 'client_secret_basic' ? 'basic' : 'post' });
     expect(payload).toMatchObject({ sub: 'dev-ada', nonce: 'nonce-1', email: 'ada@example.test', email_verified: true });
   });
 

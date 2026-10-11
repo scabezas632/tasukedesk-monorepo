@@ -34,6 +34,8 @@ export const AGENT_IDENTITY_PROVIDER_REPOSITORY = Symbol('AgentIdentityProviderR
 export const AGENT_ADMISSION = Symbol('AgentAdmission');
 /** The guarded fetch of everything an OIDC provider of an organization serves (discovery, token endpoint, key set): public addresses only, no redirect (ADR-0046 §9). Tests replace it. */
 export const OIDC_FETCH = Symbol('OidcFetch');
+/** The installation's guarded fetch (F38): what an OIDC provider of the environment serves, https or loopback http, no redirect. Tests replace it with `OIDC_FETCH`'s. */
+export const OIDC_INSTALLATION_FETCH = Symbol('OidcInstallationFetch');
 /** `GuardedProviderDiscovery`: reads the discovery document of an OIDC provider's issuer. */
 export const PROVIDER_DISCOVERY = Symbol('ProviderDiscovery');
 /** The model of the sign-ins through an OIDC provider in progress (`agent_sign_in_attempts`, directory database, TTL by their expiry). */

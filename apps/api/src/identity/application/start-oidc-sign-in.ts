@@ -1,12 +1,12 @@
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
 import type { SecretSealingNotConfiguredError } from '../../shared/domain/secret-sealing.errors.js';
-import { parsePublicHttpsUrl } from '../../shared/domain/public-https-url.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { ProviderKind } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
+import { urlUnder } from '../domain/oidc-settings.js';
 import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { SignInAttemptStore, SignInSecrets } from './ports/oidc-sign-in.js';
 
@@ -58,7 +58,8 @@ export class StartOidcSignIn {
     const provider = found.isSome() && found.unwrap().isUsable() ? found.unwrap() : undefined;
     const settings = provider?.oidc();
     if (provider === undefined || settings === undefined) return Err(new AuthenticationFailedError('UNKNOWN_PROVIDER'));
-    const redirectUri = parsePublicHttpsUrl(command.redirectUri);
+    // The provider's URL rule (ADR-0046 §9): https on a public name for an organization's, also loopback http for the installation's (F38: a panel on this machine).
+    const redirectUri = urlUnder(command.redirectUri, provider.urlRule());
     if (redirectUri === undefined || !settings.redirectUris.includes(redirectUri)) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
     const [state, nonce, verifier] = [this.secrets.random(), this.secrets.random(), this.secrets.random()];
     const stateHash = this.secrets.digestOf(state);

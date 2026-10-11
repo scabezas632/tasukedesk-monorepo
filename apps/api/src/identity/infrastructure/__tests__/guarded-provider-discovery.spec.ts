@@ -89,4 +89,24 @@ describe('GuardedProviderDiscovery (OpenID Connect Discovery through the SSRF gu
     const toLoopback = createGuardedFetch({ resolve: (_, __, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]) });
     expect(await reasonOf(toLoopback)).toBe('UNREACHABLE');
   });
+
+  // F38: a provider of the installation (single mode) may live on this machine: its document may name loopback http endpoints, fetched with the installation's fetch.
+  describe('under the installation\'s rule (F38)', () => {
+    const LOCAL = 'http://localhost:4010/oidc';
+    const local = { ...DOCUMENT, issuer: LOCAL, authorization_endpoint: 'http://localhost:4010/oidc/authorize', token_endpoint: 'http://localhost:4010/oidc/token', jwks_uri: 'http://localhost:4010/.well-known/jwks.json' };
+
+    it('accepts loopback http endpoints, read with the installation\'s fetch only', async () => {
+      const strict = serving(local);
+      const installation = serving(local);
+      const result = await new GuardedProviderDiscovery({ STRICT: strict.fetch, INSTALLATION: installation.fetch }).discover(LOCAL, 'client_secret_basic', 'INSTALLATION');
+      expect(result.unwrap()).toEqual({ authorizationEndpoint: 'http://localhost:4010/oidc/authorize', tokenEndpoint: 'http://localhost:4010/oidc/token', jwksUri: 'http://localhost:4010/.well-known/jwks.json' });
+      expect([strict.urls, installation.urls]).toEqual([[], ['http://localhost:4010/oidc/.well-known/openid-configuration']]);
+    });
+
+    it('still refuses an endpoint on plain http that is not this machine, and the same document under the strict rule', async () => {
+      const remote = serving({ ...local, token_endpoint: 'http://10.0.0.1/token' });
+      expect((await new GuardedProviderDiscovery({ STRICT: remote.fetch, INSTALLATION: remote.fetch }).discover(LOCAL, 'client_secret_basic', 'INSTALLATION')).unwrapErr().reason).toBe('UNSAFE_ENDPOINT');
+      expect(await reasonOf(serving(local).fetch, LOCAL)).toBe('UNSAFE_ENDPOINT');
+    });
+  });
 });
