@@ -242,7 +242,8 @@ La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual 
   aserción firmada con la clave nueva. Mientras dura la gracia firma la clave anterior. `DELETE /v1/identity-providers/{id}/client-keys/{kid}` deja de publicar una
   clave; la que firma en ese momento no se puede quitar (409 `CLIENT_KEY_IN_USE`): durante la gracia es la anterior y después, la nueva. Una clave que todavía está en
   su gracia se puede retirar (cancela la rotación). Hasta 3 claves publicadas a la vez (409 `CLIENT_KEY_LIMIT_REACHED`). La lista de proveedores muestra el `kid` y la fecha de
-  cada clave, nunca una clave privada.
+  cada clave, nunca una clave privada, y también `signsFrom` (desde cuándo firma: la más antigua desde que se publicó, cada una nueva al terminar su gracia) y
+  `signing` (si es la que firma ahora; solo una lo es).
 - **Certificado de cada clave (para Entra ID):** algunos proveedores (Entra ID) no leen una URL de claves sino que piden **subir un certificado**. Por eso cada clave
   lleva un certificado X.509 autofirmado sobre su propio par de claves: sujeto y emisor `O=Tasuke Desk, OU=<kid>, CN=<slug del proveedor>` (nada de una persona), número
   de serie aleatorio, solo firma digital para autenticar al cliente, firmado con SHA-256 y RSA. Es válido desde unos minutos antes de crear la clave y durante 730 días,

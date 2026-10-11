@@ -197,7 +197,9 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       expect([oldInUse.status, problemDetailsSchema.parse(oldInUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);
       clock.advance({ seconds: CLIENT_KEY_PUBLISH_GRACE_SECONDS });
       expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201); // the new key signs now
-      expect(identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys?.map((key) => key.kid)).toEqual([kid, first?.kid]);
+      const listed = identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys;
+      expect(listed?.map((key) => [key.kid, key.signing])).toEqual([[kid, true], [first?.kid, false]]); // F64: which key signs now
+      expect(listed?.[0]?.signsFrom).toBe(clock.now().toISOString()); // its grace ended just now
       const inUse = await http.delete(`/v1/identity-providers/${id}/client-keys/${kid}`).set(admin);
       expect([inUse.status, problemDetailsSchema.parse(inUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);
       await http.delete(`/v1/identity-providers/${id}/client-keys/${first?.kid ?? ''}`).set(admin).expect(204);

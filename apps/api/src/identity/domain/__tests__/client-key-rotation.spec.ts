@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { AgentIdentityProvider } from '../agent-identity-provider.js';
 import { ClientKeyInUseError } from '../identity-provider.errors.js';
-import { CLIENT_JWKS_MAX_AGE_SECONDS, CLIENT_KEY_PUBLISH_GRACE_SECONDS, NO_JIT, signingClientKey } from '../oidc-settings.js';
+import { CLIENT_JWKS_MAX_AGE_SECONDS, CLIENT_KEY_PUBLISH_GRACE_SECONDS, clientKeySchedule, NO_JIT, signingClientKey } from '../oidc-settings.js';
 import type { ClientKey } from '../oidc-settings.js';
 
 const ISSUER = 'https://login.acme.example.com';
@@ -55,6 +55,22 @@ describe('staged rotation of client keys (F50)', () => {
     expect(signingClientKey(keysOf(provider), clock.now())?.kid).toBe('k1');
     clock.advance({ seconds: 1 });
     expect(signingClientKey(keysOf(provider), clock.now())?.kid).toBe('k2');
+  });
+
+  // F64: what the panel shows of each key: when it starts signing and whether it is the one signing now, by the same rule the assertions are signed with.
+  it('says when each key starts signing and which one signs now', () => {
+    const provider = aProvider();
+    const first = clock.now();
+    clock.advance({ seconds: 3600 });
+    const published = clock.now();
+    expectOk(provider.addClientKey(key('k2', published), ctx()));
+    const signsAt = new Date(published.getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000);
+    expect(clientKeySchedule(keysOf(provider), clock.now())).toEqual([
+      { kid: 'k2', signsFrom: signsAt, signing: false },
+      { kid: 'k1', signsFrom: first, signing: true },
+    ]);
+    clock.advance({ seconds: CLIENT_KEY_PUBLISH_GRACE_SECONDS });
+    expect(clientKeySchedule(keysOf(provider), clock.now()).map(({ kid, signing }) => [kid, signing])).toEqual([['k2', true], ['k1', false]]);
   });
 
   it('keeps the previous key signing through two quick rotations', () => {

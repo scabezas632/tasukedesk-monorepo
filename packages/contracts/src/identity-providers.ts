@@ -111,6 +111,10 @@ export const identityProviderSchema = z
           createdAt: instant,
           /** F39: when the key's self-signed certificate stops being valid (download it at `GET /v1/identity-providers/{id}/client-keys/{kid}/certificate`). Absent for a key made before certificates. */
           certificateExpiresAt: instant.optional(),
+          /** F64: when the key starts signing client assertions: a rotated key after its publish grace, so providers that cached the key set have it. */
+          signsFrom: instant,
+          /** F64: whether this is the key signing client assertions now (exactly one of the list). */
+          signing: z.boolean(),
         }),
       )
       .optional(),

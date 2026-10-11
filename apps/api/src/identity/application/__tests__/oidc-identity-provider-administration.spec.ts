@@ -43,7 +43,7 @@ describe('the administration of OIDC and Google Workspace providers (ADR-0046 §
     const [policy, uow] = [new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork()];
     create = new CreateIdentityProvider(providers, new InMemoryAgentRepository(), policy, uow, contexts, { sealer, discovery, clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) });
     update = new UpdateIdentityProvider(providers, policy, uow, contexts, { sealer, discovery, clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) });
-    list = new ListIdentityProviders(providers, policy);
+    list = new ListIdentityProviders(providers, policy, new FakeClock(new Date('2026-06-01T12:00:00.000Z')));
   };
   beforeEach(() => build());
 

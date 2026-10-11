@@ -64,7 +64,7 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator());
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const [policy, uow] = [new IdentityProviderAdministrationPolicy(), new InMemoryUnitOfWork()];
-    const list = new ListIdentityProviders(providers, policy);
+    const list = new ListIdentityProviders(providers, policy, new FakeClock(new Date('2026-06-01T12:00:00.000Z')));
     const oidcPorts = { sealer: new FakeSecretSealer(), discovery: new FakeProviderDiscovery(), clientKeys: new FakeClientKeyFactory(), clock: new FakeClock(new Date('2026-06-01T12:00:00.000Z')) };
     const create = new CreateIdentityProvider(providers, agents, policy, uow, contexts, oidcPorts);
     const update = new UpdateIdentityProvider(providers, policy, uow, contexts, oidcPorts);

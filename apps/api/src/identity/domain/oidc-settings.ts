@@ -59,8 +59,27 @@ export const CLIENT_KEY_PUBLISH_GRACE_SECONDS = 2 * CLIENT_JWKS_MAX_AGE_SECONDS;
  * or, when none is, the oldest (a provider's first key signs at once: nobody cached anything of it yet). Until a rotated key's grace ends, the previous key keeps signing.
  */
 export function signingClientKey(keys: readonly ClientKey[], now: Date): ClientKey | undefined {
-  const ready = keys.find((key) => (key.publishedAt ?? key.createdAt).getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000 <= now.getTime());
+  const ready = keys.find((key) => graceEndOf(key).getTime() <= now.getTime());
   return ready ?? keys.at(-1);
+}
+
+const graceEndOf = (key: ClientKey): Date => new Date((key.publishedAt ?? key.createdAt).getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000);
+
+/** A published key as an administrator reads it (F64): when it signs from, and whether it is the key `signingClientKey` picks now. */
+export interface ClientKeyStatus {
+  readonly kid: string;
+  readonly signsFrom: Date;
+  readonly signing: boolean;
+}
+
+/**
+ * F64: when each published key (newest first) starts signing, by the rule of `signingClientKey`: the oldest signs from its publication (the fallback: a provider's first key
+ * signs at once), every newer one when its grace ends. `signing` marks the one key that signs at `now`.
+ */
+export function clientKeySchedule(keys: readonly ClientKey[], now: Date): ClientKeyStatus[] {
+  const signing = signingClientKey(keys, now);
+  const oldest = keys.at(-1);
+  return keys.map((key) => ({ kid: key.kid, signsFrom: key === oldest ? (key.publishedAt ?? key.createdAt) : graceEndOf(key), signing: key === signing }));
 }
 
 /**

@@ -2,7 +2,9 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ProviderKind, ProviderManagement } from '../domain/agent-identity-provider.js';
+import { clientKeySchedule } from '../domain/oidc-settings.js';
 import type { ClientAuthMethod, JitSettings } from '../domain/oidc-settings.js';
+import type { Clock } from '../../shared/kernel/clock.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { IdentityProviderAdministrationPolicy } from './identity-provider-administration.policy.js';
@@ -20,8 +22,11 @@ export interface OidcProviderRow {
   readonly jit: JitSettings;
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
-  /** `private_key_jwt`: the keys Tasuke publishes, the signing one first: their ids and ages, never a key. */
-  readonly clientKeys?: ReadonlyArray<{ readonly kid: string; readonly createdAt: Date; readonly certificateExpiresAt?: Date }>;
+  /**
+   * `private_key_jwt`: the keys Tasuke publishes, newest first: their ids and ages, never a key. `signsFrom` and `signing` (F64): when a key starts signing (after its
+   * publish grace, F50) and whether it is the one signing now.
+   */
+  readonly clientKeys?: ReadonlyArray<{ readonly kid: string; readonly createdAt: Date; readonly certificateExpiresAt?: Date; readonly signsFrom: Date; readonly signing: boolean }>;
 }
 
 /** What a TENANT_ADMIN reads of a provider: its configuration. A BRIDGE has no secret; an OIDC provider's is write-only and never here. */
@@ -49,18 +54,29 @@ export class ListIdentityProviders {
   constructor(
     private readonly providers: Pick<AgentIdentityProviderRepository, 'list'>,
     private readonly policy: IdentityProviderAdministrationPolicy,
+    private readonly clock: Clock,
   ) {}
 
   async execute(query: ListIdentityProvidersQuery): Promise<Result<IdentityProviderRow[], InsufficientRoleError>> {
     const allowed = this.policy.check(query.actor);
     if (allowed.isErr()) return allowed;
+    const now = this.clock.now();
     return Ok(
       (await this.providers.list()).map((provider): IdentityProviderRow => {
         const { id, slug, displayName, managedBy, enabled, settings, createdAt } = provider.toSnapshot();
         const common = { id, slug, kind: settings.kind, displayName, managedBy, enabled, issuer: settings.issuer, jwksUri: settings.jwksUri, createdAt };
         if (settings.kind === 'BRIDGE') return { ...common, ssoUrl: settings.ssoUrl };
         const { clientId, credentials, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint } = settings;
-        const clientKeys = credentials.method === 'private_key_jwt' ? { clientKeys: credentials.keys.map(({ kid, createdAt: keyCreatedAt, certificate }) => ({ kid, createdAt: keyCreatedAt, ...(certificate === undefined ? {} : { certificateExpiresAt: certificate.notAfter }) })) } : {};
+        const schedule = credentials.method === 'private_key_jwt' ? clientKeySchedule(credentials.keys, now) : [];
+        const clientKeys =
+          credentials.method === 'private_key_jwt'
+            ? {
+                clientKeys: credentials.keys.map(({ kid, createdAt: keyCreatedAt, certificate }, index) => ({
+                  kid, createdAt: keyCreatedAt, ...(certificate === undefined ? {} : { certificateExpiresAt: certificate.notAfter }),
+                  signsFrom: schedule[index]?.signsFrom ?? keyCreatedAt, signing: schedule[index]?.signing ?? false,
+                })),
+              }
+            : {};
         return { ...common, ssoUrl: null, oidc: { clientId, clientAuthMethod: credentials.method, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint, ...clientKeys } };
       }),
     );

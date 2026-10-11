@@ -21,6 +21,7 @@ import { CreateIdentityProvider } from '../create-identity-provider.js';
 import type { CreateIdentityProviderCommand } from '../create-identity-provider.js';
 import { IdentityProviderAdministrationPolicy } from '../identity-provider-administration.policy.js';
 import { UpdateIdentityProvider } from '../update-identity-provider.js';
+import { ListIdentityProviders } from '../list-identity-providers.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -34,6 +35,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
   let remove: RemoveIdentityProviderClientKey;
   let jwks: GetIdentityProviderClientJwks;
   let certificate: GetIdentityProviderClientKeyCertificate;
+  let list: ListIdentityProviders;
   let clock: FakeClock;
 
   const build = (keysAvailable = true): void => {
@@ -49,6 +51,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     remove = new RemoveIdentityProviderClientKey(providers, policy, uow, contexts);
     jwks = new GetIdentityProviderClientJwks(providers);
     certificate = new GetIdentityProviderClientKeyCertificate(providers, policy);
+    list = new ListIdentityProviders(providers, policy, clock);
   };
   beforeEach(() => build());
 
@@ -65,6 +68,21 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     const settings = (await providers.findById(providerId)).unwrap().oidc();
     expect(settings?.credentials).toEqual({ method: 'private_key_jwt', keys: [expect.objectContaining({ kid: 'key-1', privateKey: `sealed(${TEST_TENANT_ID}:acme-okta:key-1)`, createdAt: TTL_SAFE_EPOCH })] });
     expect(expectOk(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' }))).toEqual({ keys: [{ kty: 'RSA', n: 'n-1', e: 'AQAB', kid: 'key-1', alg: 'RS256', use: 'sig', x5c: [Buffer.from('cert-1').toString('base64')] }] });
+  });
+
+  // F64: the panel shows when each key starts signing and which one signs now, so an administrator knows when the old key can be removed.
+  it('lists each key with when it starts signing and whether it signs now', async () => {
+    expectOk(await create.execute(pkj()));
+    clock.advance({ seconds: 3600 });
+    const rotatedAt = clock.now();
+    expectOk(await rotate.execute({ actor: admin, providerId: (await providers.findBySlug('acme-okta')).unwrap().id }));
+    const keysListed = async () => expectOk(await list.execute({ actor: admin }))[0]?.oidc?.clientKeys?.map(({ kid, signsFrom, signing }) => ({ kid, signsFrom, signing }));
+    expect(await keysListed()).toEqual([
+      { kid: 'key-2', signsFrom: new Date(rotatedAt.getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000), signing: false },
+      { kid: 'key-1', signsFrom: TTL_SAFE_EPOCH, signing: true },
+    ]);
+    clock.advance({ seconds: CLIENT_KEY_PUBLISH_GRACE_SECONDS });
+    expect((await keysListed())?.map(({ signing }) => signing)).toEqual([true, false]);
   });
 
   it('refuses a client secret with private_key_jwt, and private_key_jwt on Google', async () => {

@@ -70,7 +70,7 @@ export class IdentityProvidersController {
               redirectUris: [...oidc.redirectUris],
               allowedDomains: [...oidc.allowedDomains],
               jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
-              ...(oidc.clientKeys === undefined ? {} : { clientKeys: oidc.clientKeys.map((key) => ({ kid: key.kid, createdAt: key.createdAt.toISOString(), ...(key.certificateExpiresAt === undefined ? {} : { certificateExpiresAt: key.certificateExpiresAt.toISOString() }) })) }),
+              ...(oidc.clientKeys === undefined ? {} : { clientKeys: oidc.clientKeys.map((key) => ({ kid: key.kid, createdAt: key.createdAt.toISOString(), ...(key.certificateExpiresAt === undefined ? {} : { certificateExpiresAt: key.certificateExpiresAt.toISOString() }), signsFrom: key.signsFrom.toISOString(), signing: key.signing })) }),
             }),
       })),
     };

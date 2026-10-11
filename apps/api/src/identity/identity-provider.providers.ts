@@ -67,8 +67,8 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
   { provide: IdentityProviderAdministrationPolicy, useFactory: () => new IdentityProviderAdministrationPolicy() },
   {
     provide: ListIdentityProviders,
-    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy) => new ListIdentityProviders(providers, policy),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy],
+    useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy, clock: Clock) => new ListIdentityProviders(providers, policy, clock),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, CLOCK],
   },
   // What an organization's OIDC provider serves is fetched with the strict rules of ADR-0046 §9 (https, public addresses, no redirect, a capped answer).
   { provide: OIDC_FETCH, useFactory: (): GuardedFetch => createGuardedFetch() },
