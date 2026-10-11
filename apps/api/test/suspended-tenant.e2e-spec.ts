@@ -11,7 +11,8 @@ import { twoTenantWorld } from './support/two-tenant-world.js';
  * TENANT_SUSPENDED on every authenticated route. Its customers and its API keys get the generic 401 of any credential that does not work, so nobody outside learns that
  * the organization exists. A sign-in that names it is the generic 401 of an unknown organization (S9, Q17) and a refresh of one of its sessions the generic 401 of any
  * refused refresh: suspension is never told to anybody who has not proved to be its agent. The sessions are not revoked here: that is the operator's suspend action (S10).
- * B is suspended and then reactivated as the operator would (S10), straight in the directory; A, in the same cluster, never notices.
+ * B is suspended and then reactivated as the operator would (S10), straight in the directory; A, in the same cluster, never notices. Each test sets the status of B it
+ * starts from, so none depends on what an earlier one left; B is ACTIVE again after every test, for the files that share the cluster.
  */
 describe('a suspended organization (F17, Q4)', () => {
   const world = twoTenantWorld();
@@ -25,11 +26,10 @@ describe('a suspended organization (F17, Q4)', () => {
     return problemDetailsSchema.parse(res.body);
   };
 
-  beforeEach(async () => {
+  beforeEach(() => {
     lines.length = 0;
     const record = (message: unknown): void => void lines.push(String(message));
     for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(record);
-    await setStatusOfB('SUSPENDED');
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -41,6 +41,7 @@ describe('a suspended organization (F17, Q4)', () => {
     ['GET', '/v1/products'],
     ['GET', '/v1/agents'],
   ] as const)('answers its agents %s %s with 403 TENANT_SUSPENDED, no challenge, and reads nothing of it', async (method, path) => {
+    await setStatusOfB('SUSPENDED');
     const before = await world.snapshotOf(world.b.tenantId);
     const res = await world.b.http[method === 'GET' ? 'get' : 'post'](path).set(world.b.boss);
     expect(problemOf(res, 403)).toMatchObject({ code: 'TENANT_SUSPENDED', title: 'Tenant suspended', type: expect.stringMatching(/\/tenant-suspended$/) });
@@ -50,6 +51,7 @@ describe('a suspended organization (F17, Q4)', () => {
   });
 
   it('answers its customers with the generic 401 of any customer credential that does not work', async () => {
+    await setStatusOfB('SUSPENDED');
     const res = await world.b.http.get('/v1/me/tickets').set(await world.b.customer());
     const problem = problemOf(res, 401);
     expect(problem).toMatchObject({ code: 'CUSTOMER_AUTHENTICATION_FAILED' });
@@ -57,6 +59,7 @@ describe('a suspended organization (F17, Q4)', () => {
   });
 
   it('answers its API keys with the generic 401 of any key that does not work', async () => {
+    await setStatusOfB('SUSPENDED');
     const res = await world.b.http.post('/v1/tickets').set(world.b.service).send({ body: 'Beta body', requester: { email: 'beta@customer.example.com' } });
     const problem = problemOf(res, 401);
     expect(problem).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
@@ -64,6 +67,7 @@ describe('a suspended organization (F17, Q4)', () => {
   });
 
   it('refuses a refresh of one of its sessions with the generic 401, says why only in the log, and keeps the session', async () => {
+    await setStatusOfB('SUSPENDED');
     const sessions = (): Promise<number> => world.directory().collection(DIRECTORY_COLLECTIONS.agentSessions).countDocuments({ tenantId: toBinary(world.b.tenantId), revokedAt: null });
     const open = await sessions();
     expect(problemOf(await world.b.http.post('/v1/auth/sessions/refresh').send({ refreshToken: world.b.refreshToken }), 401)).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
@@ -74,6 +78,7 @@ describe('a suspended organization (F17, Q4)', () => {
   it('answers the widget preflight from an origin only its products allow without CORS headers, as for any origin nobody allows (F84)', async () => {
     const preflight = () =>
       world.b.http.options('/v1/me/tickets').set('Origin', 'https://app.b.example.com').set('Access-Control-Request-Method', 'GET').set('Access-Control-Request-Headers', 'authorization,product-key');
+    await setStatusOfB('SUSPENDED');
     const refused = await preflight();
     expect([refused.headers['access-control-allow-origin'], refused.headers['access-control-allow-methods']]).toEqual([undefined, undefined]);
     expect(refused.headers['vary']).toMatch(/Origin/);
@@ -82,6 +87,7 @@ describe('a suspended organization (F17, Q4)', () => {
   });
 
   it('keeps every piece of its data, and lets its agents back in once it is ACTIVE again', async () => {
+    await setStatusOfB('SUSPENDED');
     const before = await world.snapshotOf(world.b.tenantId);
     await world.b.http.get('/v1/me').set(world.b.boss).expect(403);
     await setStatusOfB('ACTIVE');
@@ -90,6 +96,7 @@ describe('a suspended organization (F17, Q4)', () => {
   });
 
   it('changes nothing for another organization of the installation', async () => {
+    await setStatusOfB('SUSPENDED');
     await world.a.http.get('/v1/me').set(world.a.boss).expect(200);
     await world.a.http.get('/v1/me/tickets').set(await world.a.customer()).expect(200);
   });

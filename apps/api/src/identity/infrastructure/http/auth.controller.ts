@@ -53,6 +53,7 @@ import type { OpenedAgentSession } from '../../application/open-agent-session.js
 import { RefreshAgentSession } from '../../application/refresh-agent-session.js';
 import { RevokeAgentSession } from '../../application/revoke-agent-session.js';
 import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError } from '../../domain/identity.errors.js';
+import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
@@ -131,7 +132,15 @@ export class AuthController {
   private async signInTenantOf(slug: string | undefined, door: string): Promise<TenantId> {
     const tenant = slug === undefined ? this.tenant.stamp() : await this.organizations.stamp(slug);
     if (tenant.isSome()) return tenant.unwrap();
-    const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError(slug === undefined ? 'TENANT_REQUIRED' : 'UNKNOWN_TENANT'));
+    return this.refuseSignIn(door, slug === undefined ? 'TENANT_REQUIRED' : 'UNKNOWN_TENANT');
+  }
+
+  /**
+   * A sign-in the controller itself refuses before any use case runs: logged like a refusal of the use case (`<door>_failed reason=<reason>`) and answered with the
+   * same generic 401, so the caller cannot tell it from any other refused sign-in.
+   */
+  private refuseSignIn(door: string, reason: AuthenticationFailureReason): never {
+    const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError(reason));
     this.logOrThrowRefusal(refused, door, 'identity');
     return orProblem(refused);
   }
@@ -234,11 +243,7 @@ export class AuthController {
     // F82, hosted mode: the organization was named by its slug (required there), and only its own panel subdomain may receive the browser back. F84: an origin that cannot be
     // built refuses the sign-in like any other redirect URI, never skips the check.
     const rule = redirectOriginRuleOf(this.tenancy, body.tenant);
-    if (rule.kind === 'UNAVAILABLE') {
-      const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED'));
-      this.logOrThrowRefusal(refused, 'oidc_sign_in_start', 'identity');
-      return orProblem(refused);
-    }
+    if (rule.kind === 'UNAVAILABLE') return this.refuseSignIn('oidc_sign_in_start', 'REDIRECT_URI_NOT_ALLOWED'); // fail closed: the use case never runs
     const redirectOrigin = rule.kind === 'ORIGIN' ? rule.origin : undefined;
     const result = await this.startOidcSignIn.execute({ tenantId, provider: body.provider, redirectUri: body.redirectUri, ...(redirectOrigin !== undefined && { redirectOrigin }) });
     this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
