@@ -933,6 +933,34 @@
         ],
         "type": "object"
       },
+      "ConfigureReplySettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "customerLanguage": {
+            "$ref": "#/components/schemas/CustomerLanguage"
+          },
+          "senderName": {
+            "$ref": "#/components/schemas/SenderNameOption"
+          },
+          "signature": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
+          },
+          "undoWindowSeconds": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "undoWindowSeconds",
+          "senderName",
+          "signature",
+          "customerLanguage"
+        ],
+        "type": "object"
+      },
       "ContactMe": {
         "additionalProperties": false,
         "properties": {
@@ -1142,6 +1170,13 @@
           "level"
         ],
         "type": "object"
+      },
+      "CustomerLanguage": {
+        "enum": [
+          "es",
+          "en"
+        ],
+        "type": "string"
       },
       "CustomerMessageCreated": {
         "additionalProperties": false,
@@ -2374,6 +2409,33 @@
         ],
         "type": "object"
       },
+      "ReplySettings": {
+        "additionalProperties": false,
+        "properties": {
+          "customerLanguage": {
+            "$ref": "#/components/schemas/CustomerLanguage"
+          },
+          "senderName": {
+            "$ref": "#/components/schemas/SenderNameOption"
+          },
+          "signature": {
+            "nullable": true,
+            "type": "string"
+          },
+          "undoWindowSeconds": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "undoWindowSeconds",
+          "senderName",
+          "signature",
+          "customerLanguage"
+        ],
+        "type": "object"
+      },
       "RevokeSessionRequest": {
         "properties": {
           "refreshToken": {
@@ -2386,6 +2448,13 @@
           "refreshToken"
         ],
         "type": "object"
+      },
+      "SenderNameOption": {
+        "enum": [
+          "AGENT_AND_PRODUCT",
+          "PRODUCT_ONLY"
+        ],
+        "type": "string"
       },
       "SetDefaultNewStatusRequest": {
         "additionalProperties": false,
@@ -7267,6 +7336,171 @@
         },
         "tags": [
           "Statuses"
+        ]
+      }
+    },
+    "/v1/products/{productId}/reply-settings": {
+      "get": {
+        "operationId": "productsReplySettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplySettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      },
+      "put": {
+        "operationId": "productsConfigureReplies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureReplySettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The replies of the product leave as configured"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
         ]
       }
     },

@@ -47,7 +47,26 @@ export interface ProductDoc extends VersionedDoc {
   prefix: string;
   active: boolean;
   customerIdentity: CustomerIdentityDoc | null;
+  /** ADR-0048 §8: how the replies of the product leave; absent or `null` until a PRODUCT_ADMIN configures them (the defaults apply). Configuration, not personal data. */
+  replySettings?: ReplySettingsDoc | null;
 }
+
+export interface ReplySettingsDoc {
+  undoWindowSeconds: number;
+  senderName: string;
+  signature: string | null;
+  customerLanguage: string;
+}
+
+const ReplySettingsSchema = new Schema<ReplySettingsDoc>(
+  {
+    undoWindowSeconds: { type: Number, required: true },
+    senderName: { type: String, required: true },
+    signature: { type: String, required: false, default: null },
+    customerLanguage: { type: String, required: true },
+  },
+  { _id: false },
+);
 
 const CustomerIdentitySchema = new Schema<CustomerIdentityDoc>(
   {
@@ -69,6 +88,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     prefix: { type: String, required: true },
     active: { type: Boolean, required: true },
     customerIdentity: { type: CustomerIdentitySchema, required: false, default: null },
+    replySettings: { type: ReplySettingsSchema, required: false, default: null },
   },
   { collection: PRODUCTS_COLLECTION, versionKey: false, timestamps: false },
 );

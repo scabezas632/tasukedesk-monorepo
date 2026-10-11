@@ -32,6 +32,7 @@ import type {
   CompanyList,
   CompleteOidcSignInRequest,
   ConfigureCustomerIdentityRequest,
+  ConfigureReplySettingsRequest,
   CreateApiKeyRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
@@ -74,6 +75,7 @@ import type {
   ReplyCancelled,
   ReplyRequest,
   ReplyScheduled,
+  ReplySettings,
   RevokeSessionRequest,
   SetDefaultNewStatusRequest,
   SignInOptions,
@@ -1425,6 +1427,63 @@ return tasukeFetch<void>(getStatusesSetDefaultUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(setDefaultNewStatusRequest)
+  }
+);}
+
+
+
+export const getProductsReplySettingsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/reply-settings`
+}
+
+export const productsReplySettings = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReplySettings> => {
+
+  return tasukeFetch<ReplySettings>(getProductsReplySettingsUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureRepliesUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/reply-settings`
+}
+
+export const productsConfigureReplies = async (productId: string,
+    configureReplySettingsRequest: ConfigureReplySettingsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureRepliesUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureReplySettingsRequest)
   }
 );}
 

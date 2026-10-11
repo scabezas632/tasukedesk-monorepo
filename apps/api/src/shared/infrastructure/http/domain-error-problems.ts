@@ -52,6 +52,7 @@ import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, Contac
 import {
   CustomerIssuerTakenError,
   InvalidCustomerIdentityError,
+  InvalidReplySettingsError,
   InvalidProductDataError,
   ProductAdministrationNotAllowedError,
   ProductNotFoundError,
@@ -184,6 +185,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ProductNotFoundError, 404, 'Product not found'],
   [InvalidProductDataError, 422, 'Invalid product data'],
   [InvalidCustomerIdentityError, 422, 'Invalid customer identity'],
+  [InvalidReplySettingsError, 422, 'Invalid reply settings'],
   [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],
   [ProductOwnerUnavailableError, 409, 'Product owner unavailable'],

@@ -21,7 +21,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
   describe('create', () => {
     it('starts active and unversioned, with the trimmed name and the prefix as given', () => {
       const product = expectOk(Product.create({ name: '  iBuilder  ', prefix: 'IBU' }, ctx));
-      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null });
+      expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null, replySettings: null });
     });
 
     it('records one event with the id and the prefix, and never the name (golden rule 7)', () => {
@@ -71,7 +71,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
       [false, true, false],
       [false, false, false],
     ])('active=%s, has a help desk=%s gives %s', (active, hasHelpDesk, expected) => {
-      const product = Product.fromSnapshot({ id: 'p', version: 1, name: 'P', prefix: 'PP', active, customerIdentity: null });
+      const product = Product.fromSnapshot({ id: 'p', version: 1, name: 'P', prefix: 'PP', active, customerIdentity: null, replySettings: null });
       expect(product.canOpenTickets(hasHelpDesk)).toBe(expected);
     });
   });
@@ -163,8 +163,8 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
 
   it('rebuilds from a snapshot without recording events', () => {
     const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
-    const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
-    expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured });
+    const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null });
+    expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null });
     expect(product.peekEvents()).toEqual([]);
   });
 });

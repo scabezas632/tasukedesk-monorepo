@@ -559,6 +559,37 @@ export interface ConfigureCustomerIdentityRequest {
   publicKeys?: CustomerPublicKey[];
 }
 
+export type CustomerLanguage = typeof CustomerLanguage[keyof typeof CustomerLanguage];
+
+
+export const CustomerLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type SenderNameOption = typeof SenderNameOption[keyof typeof SenderNameOption];
+
+
+export const SenderNameOption = {
+  AGENT_AND_PRODUCT: 'AGENT_AND_PRODUCT',
+  PRODUCT_ONLY: 'PRODUCT_ONLY',
+} as const;
+
+export interface ConfigureReplySettingsRequest {
+  customerLanguage: CustomerLanguage;
+  senderName: SenderNameOption;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  signature: string | null;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  undoWindowSeconds: number;
+}
+
 export type ContactMeKind = typeof ContactMeKind[keyof typeof ContactMeKind];
 
 
@@ -1260,6 +1291,18 @@ export interface ReplyScheduled {
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   sendAt: string;
+}
+
+export interface ReplySettings {
+  customerLanguage: CustomerLanguage;
+  senderName: SenderNameOption;
+  /** @nullable */
+  signature: string | null;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  undoWindowSeconds: number;
 }
 
 export interface RevokeSessionRequest {

@@ -54,6 +54,20 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       });
     });
 
+    it('persists the reply settings of a product (ADR-0048 §8), replaces them, and keeps a product that never set them on the defaults', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      expectOk(configured.configureReplySettings({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en' }, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: '{{team.name}}\n{{ticket.number}}', customerLanguage: 'en' });
+      expect((await stored(plain)).toSnapshot().replySettings).toBeNull();
+
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configureReplySettings({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' });
+    });
+
     it('persists the allowed origins of the widget (ADR-0044) and empties them', async () => {
       const product = aProduct();
       expectOk(product.configureCustomerIdentity({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', allowedOrigins: ['https://app.acme.example.com', 'http://localhost:3523'] }, ctx));

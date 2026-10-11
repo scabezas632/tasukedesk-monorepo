@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
-import type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
+import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema } from '@tasuke/contracts';
+import type { ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -9,6 +9,7 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ConfigureCustomerIdentity } from '../../application/configure-customer-identity.js';
+import { ConfigureReplySettings, GetReplySettings } from '../../application/reply-settings.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
@@ -39,6 +40,8 @@ export class ProductsController {
     private readonly listProducts: ListProducts,
     private readonly getProduct: GetProduct,
     private readonly configureCustomerIdentity: ConfigureCustomerIdentity,
+    private readonly configureReplySettings: ConfigureReplySettings,
+    private readonly getReplySettings: GetReplySettings,
   ) {}
 
   /**
@@ -109,5 +112,30 @@ export class ProductsController {
         allowedOrigins: body.allowedOrigins,
       }),
     );
+  }
+
+  /** ADR-0008, ADR-0048 §8: how the replies of the product leave, read by every agent with a role in it (the defaults until configured). */
+  @Get(':productId/reply-settings')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(replySettingsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async replySettings(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ReplySettings> {
+    return orProblem(await this.getReplySettings.execute({ actor, productId: path.productId }));
+  }
+
+  /**
+   * The PRODUCT_ADMIN of the product replaces its reply settings (decisions P4 and P6): the undo window, the sender name, the signature with its smart fields and the customer's
+   * language. Audited without their content; a signature with an unknown smart field is 422 `INVALID_REPLY_SETTINGS` naming `signature`.
+   */
+  @Put(':productId/reply-settings')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The replies of the product leave as configured' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureReplies(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: configureReplySettingsRequestSchema }) body: ConfigureReplySettingsRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.configureReplySettings.execute({ actor, productId: path.productId, ...body }));
   }
 }

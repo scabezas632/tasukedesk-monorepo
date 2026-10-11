@@ -12,6 +12,7 @@ import type { StoredCustomerIdentity } from '../../domain/product.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
 import type { ProductDoc } from './product.schema.js';
+import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
 const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCustomerIdentity | null =>
@@ -42,6 +43,15 @@ export class MongoProductRepository implements ProductRepository {
       prefix: doc.prefix,
       active: doc.active,
       customerIdentity: identityOf(doc.customerIdentity),
+      replySettings:
+        doc.replySettings === null || doc.replySettings === undefined
+          ? null
+          : {
+              undoWindowSeconds: doc.replySettings.undoWindowSeconds,
+              senderName: doc.replySettings.senderName as SenderNameOption,
+              signature: doc.replySettings.signature ?? null,
+              customerLanguage: doc.replySettings.customerLanguage as CustomerLanguage,
+            },
     }));
   }
 
@@ -53,7 +63,7 @@ export class MongoProductRepository implements ProductRepository {
         const saved = await this.writer.saveAggregate(this.products, product, {
           aggregateType: 'Product',
           // jwksUri null and publicKeys [] are written, never left out: an update that left a field out would keep the other key source.
-          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) } },
+          document: { _id: toBinary(s.id), name: s.name, prefix: s.prefix, active: s.active, customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) }, replySettings: s.replySettings === null ? null : { ...s.replySettings } },
         });
         if (saved.isErr()) return saved;
         const recorded = await this.directory.recordProduct({

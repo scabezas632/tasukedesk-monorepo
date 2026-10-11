@@ -98,3 +98,30 @@ export const configureCustomerIdentityRequestSchema = z
   })
   .meta({ id: 'ConfigureCustomerIdentityRequest' });
 export type ConfigureCustomerIdentityRequest = z.infer<typeof configureCustomerIdentityRequestSchema>;
+
+/** How a reply leaves (ADR-0048 §8, decision P4): «agent · product» (default) or the owner team's name only. The address is always the product's mailbox. */
+const senderNameOption = z.enum(['AGENT_AND_PRODUCT', 'PRODUCT_ONLY']).meta({ id: 'SenderNameOption' });
+/** The language of the system texts the customer reads (ADR-0048 §8). */
+const customerLanguage = z.enum(['es', 'en']).meta({ id: 'CustomerLanguage' });
+/** The undo window (ADR-0008) in whole seconds: 0 disables it, a minute at most. */
+const undoWindowSeconds = z.number().int().min(0).max(60);
+/** The signature is plain text with smart fields (`{{agent.displayName}}`, `{{product.name}}`, `{{team.name}}`, `{{ticket.number}}`); the domain refuses any other field. */
+export const MAX_SIGNATURE_LENGTH = 1000;
+
+/**
+ * `GET /v1/products/:productId/reply-settings` (ADR-0008, ADR-0048 §8): how the replies of a product leave, read by every agent with a role in it: the undo window, the sender
+ * name option, the signature template (`null`: none) and the customer's language. The defaults until a PRODUCT_ADMIN configures them. Configuration, not personal data.
+ */
+export const replySettingsSchema = z
+  .object({ undoWindowSeconds, senderName: senderNameOption, signature: z.string().nullable(), customerLanguage })
+  .meta({ id: 'ReplySettings' });
+export type ReplySettings = z.infer<typeof replySettingsSchema>;
+
+/**
+ * `PUT /v1/products/:productId/reply-settings`: the PRODUCT_ADMIN replaces them, all at once. STRICT. The wire bounds the signature; whether its smart fields exist is the
+ * domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature`, never the text). An empty signature is none.
+ */
+export const configureReplySettingsRequestSchema = z
+  .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: z.string().max(MAX_SIGNATURE_LENGTH).nullable(), customerLanguage })
+  .meta({ id: 'ConfigureReplySettingsRequest' });
+export type ConfigureReplySettingsRequest = z.infer<typeof configureReplySettingsRequestSchema>;

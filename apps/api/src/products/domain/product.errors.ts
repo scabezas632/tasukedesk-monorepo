@@ -57,3 +57,17 @@ export class ProductOwnerUnavailableError extends DomainError {
     super('The agent creating the product cannot become its owner');
   }
 }
+
+/**
+ * ADR-0008, ADR-0048 §8: reply settings the product cannot keep. Names the field (and, for the signature, the kind of problem: an unknown smart field,
+ * a malformed template, one too long), never the value an admin typed.
+ */
+export class InvalidReplySettingsError extends DomainError {
+  readonly code = 'INVALID_REPLY_SETTINGS';
+  constructor(
+    readonly field: 'undoWindowSeconds' | 'senderName' | 'signature' | 'customerLanguage',
+    readonly reason?: 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
+  ) {
+    super(`Invalid reply settings: ${field}${reason === undefined ? '' : ` (${reason})`}`);
+  }
+}

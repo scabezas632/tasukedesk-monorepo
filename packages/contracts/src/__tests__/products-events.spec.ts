@@ -13,6 +13,7 @@ const valid = {
   'products.team-member-removed': { teamId: TEAM, productId: ID, agentId: AGENT },
   // The issuer and the key set URL a product configured are configuration, not the audit trail: the event says only that they changed.
   'products.customer-identity-configured': { productId: ID },
+  'products.reply-settings-configured': { productId: ID },
 } as const;
 
 describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
@@ -42,6 +43,7 @@ describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a fractional level', 'products.team-created', { teamId: TEAM, productId: ID, level: 1.5 }],
     ['an id that is not a UUID', 'products.team-member-added', { teamId: TEAM, productId: ID, agentId: 'ada' }],
     ['a level change with a bad target', 'products.team-level-changed', { teamId: TEAM, productId: ID, from: 1, to: 0 }],
+    ['a reply settings event with the signature in it', 'products.reply-settings-configured', { productId: ID, signature: '{{agent.displayName}}' }],
     ['a customer identity event with the issuer in it', 'products.customer-identity-configured', { productId: ID, issuer: 'https://auth.acme.example.com' }],
     ['a customer identity event with the key set URL in it', 'products.customer-identity-configured', { productId: ID, jwksUri: 'https://auth.acme.example.com/jwks.json' }],
   ] as const)('refuses %s', (_, type, payload) => {

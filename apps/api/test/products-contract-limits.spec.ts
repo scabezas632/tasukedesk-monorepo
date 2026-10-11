@@ -1,4 +1,6 @@
-import { configureCustomerIdentityRequestSchema, createProductRequestSchema } from '@tasuke/contracts';
+import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, MAX_SIGNATURE_LENGTH } from '@tasuke/contracts';
+import { MAX_SIGNATURE_LENGTH as DOMAIN_MAX_SIGNATURE_LENGTH } from '../src/shared/kernel/reply-signature.js';
+import { MAX_UNDO_WINDOW_SECONDS } from '../src/shared/kernel/reply-settings.js';
 import { describe, expect, it } from 'vitest';
 import { CUSTOMER_TOKEN_ALGORITHMS, parseCustomerIdentity } from '../src/products/domain/customer-identity.js';
 import { Product } from '../src/products/domain/product.js';
@@ -74,5 +76,17 @@ describe('the limits of the products contracts are the limits of the domain', ()
       expect(wireCatalog.sort()).toEqual([...CUSTOMER_TOKEN_ALGORITHMS].sort());
       for (const algorithm of CUSTOMER_TOKEN_ALGORITHMS) expect(parses({ algorithms: [algorithm] }), algorithm).toBe(true);
     });
+  });
+});
+
+describe('the limits of the reply settings contract are the limits of the domain (ADR-0048 §8)', () => {
+  const valid = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' };
+
+  it('bounds the signature and the undo window where the domain does', () => {
+    expect(MAX_SIGNATURE_LENGTH).toBe(DOMAIN_MAX_SIGNATURE_LENGTH);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...valid, signature: 'x'.repeat(MAX_SIGNATURE_LENGTH) }).success).toBe(true);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...valid, signature: 'x'.repeat(MAX_SIGNATURE_LENGTH + 1) }).success).toBe(false);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...valid, undoWindowSeconds: MAX_UNDO_WINDOW_SECONDS }).success).toBe(true);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...valid, undoWindowSeconds: MAX_UNDO_WINDOW_SECONDS + 1 }).success).toBe(false);
   });
 });
