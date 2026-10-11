@@ -1,0 +1,246 @@
+# Tasuke Desk chart values. Guide (Spanish): docs/15-despliegue-en-kubernetes.md.
+#
+# The chart never creates or stores secret values. Each workload reads its secrets from a Kubernetes Secret that
+# already exists in the namespace (api.existingSecret, panel.existingSecret), ideally synchronised from AWS Secrets
+# Manager by the External Secrets Operator. Do not put secrets anywhere in this file: values end up in the Helm
+# release record, readable by anyone who can read the namespace's Secrets of type helm.sh/release.v1.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Public names (required). Like the Compose kit: the panel and the API each have their own name. The panel's server
+# calls the API inside the cluster; the API name is for the embedded widget and the products' backends.
+hosts:
+  panel: ""   # e.g. desk.example.com
+  api: ""     # e.g. api.desk.example.com
+
+# Registry credentials, for a private registry (GHCR) or ECR without node IAM access: [{ name: <secret> }].
+imagePullSecrets: []
+
+# Applied to every pod of the chart (API, panel, migrations Job). The images run as the `node` user (uid 1000).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+# Applied to every container of the chart.
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  capabilities:
+    drop:
+      - ALL
+
+# The root filesystem is read-only; /tmp is a small writable emptyDir (the Compose kit mounts a tmpfs there).
+tmpVolume:
+  sizeLimit: 64Mi
+
+api:
+  image:
+    repository: ""   # required, e.g. <account>.dkr.ecr.<region>.amazonaws.com/tasuke-api or ghcr.io/<org>/tasuke-api
+    tag: ""          # defaults to the chart's appVersion
+    digest: ""       # optional sha256:...; when set it wins over the tag
+    pullPolicy: IfNotPresent
+
+  # Keep 1. The rate limits (the sign-in brake, the public lookups) are counted per process: N replicas let N times
+  # each limit through (docs/07). The outbox dispatcher and the scheduler claim their work atomically, so the short
+  # overlap of a rolling update is safe.
+  replicaCount: 1
+
+  # Required: the Secret with the API's secrets. Expected keys (docs/15): MONGODB_URI, AGENT_TOKEN_SIGNING_KEY,
+  # AGENT_TOKEN_KEY_ID, AGENT_SESSION_TOKEN_SECRET, SECRET_SEALING_KEYS, SECRET_SEALING_ACTIVE_KEY_ID and the
+  # client secret of each identity provider (the variable its clientSecretVariable names, e.g. GOOGLE_CLIENT_SECRET).
+  existingSecret: ""
+
+  # Required: who may report the visitor's address through X-Forwarded-For (TRUSTED_PROXIES, docs/07). Behind an ALB
+  # with target-type ip, the VPC CIDR (plus any secondary CIDR the pods use): it covers the ALB nodes and the panel's
+  # pods. Comma-separated; 0.0.0.0/0 is refused by the API.
+  trustedProxies: ""
+
+  # Non-secret settings, as plain strings (docs/09 and apps/api/.env.template list them), e.g.
+  #   AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google",...}]'
+  #   BOOTSTRAP_ADMIN_PROVIDER: google
+  # Set by the chart, not here: PORT, NO_COLOR, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES and
+  # MIGRATIONS_AUTO_RUN (see migrations). A name set here wins over the same key in the Secret.
+  env: {}
+  # Extra EnvVar entries (valueFrom...) and envFrom sources, as Kubernetes lists.
+  extraEnv: []
+  extraEnvFrom: []
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 768Mi
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  # Probe timings; the paths are fixed by the chart. Startup and liveness: GET /v1/health (no dependency).
+  # Readiness: GET /v1/health/ready (503 while MongoDB does not answer). Raise the startup budget when the API runs
+  # the migrations itself (migrations.enabled=false): it serves only after they finish.
+  startupProbe:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 60
+  livenessProbe:
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  # Seconds the container waits before it is stopped, so the ALB stops sending traffic to it first (target-type ip
+  # deregisters the pod while it shuts down). 0 disables the wait.
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 45
+
+  service:
+    port: 80
+    annotations: {}
+
+  # A budget with one replica blocks node drains (minAvailable: 1) or protects nothing (maxUnavailable: 1); it is
+  # useful only with more replicas. Set exactly one of minAvailable or maxUnavailable.
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: null
+    maxUnavailable: 1
+
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+panel:
+  image:
+    repository: ""   # required, e.g. <account>.dkr.ecr.<region>.amazonaws.com/tasuke-panel
+    tag: ""          # defaults to the chart's appVersion
+    digest: ""
+    pullPolicy: IfNotPresent
+
+  # The panel keeps no state (the session lives in a sealed cookie): more replicas are possible.
+  replicaCount: 1
+
+  # Required: the Secret with the panel's secrets. Expected key: NUXT_SESSION_PASSWORD.
+  existingSecret: ""
+
+  # How many proxies in front of the panel append to X-Forwarded-For (NUXT_TRUSTED_PROXY_HOPS): 1 for the ALB alone,
+  # 2 with CloudFront in front of the ALB.
+  trustedProxyHops: 1
+
+  # Non-secret settings, e.g. NUXT_AGENT_PROVIDERS. Set by the chart, not here: PORT, NUXT_TASUKE_API_URL,
+  # NUXT_PANEL_ORIGIN and NUXT_TRUSTED_PROXY_HOPS.
+  env: {}
+  extraEnv: []
+  extraEnvFrom: []
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 384Mi
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  # Every probe: GET /login (the panel has no health route; the Compose kit probes the same path).
+  startupProbe:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 24
+  livenessProbe:
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+  service:
+    port: 80
+    annotations: {}
+
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: null
+    maxUnavailable: 1
+
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+# The API's ServiceAccount. On EKS its IAM role (IRSA) gives the API access to the attachments bucket without static
+# keys (deploy/terraform/attachments-bucket creates both). The panel uses no AWS API and gets no AWS role.
+serviceAccount:
+  create: true
+  name: ""             # defaults to <fullname>-api
+  irsaRoleArn: ""      # sets eks.amazonaws.com/role-arn
+  annotations: {}
+
+# Data migrations (docs/14, "Actualizar"). Enabled: a Job with the image's `migrate` role runs as a Helm
+# pre-install/pre-upgrade hook, before any Deployment changes, and a failure stops the release. Give `helm` a timeout
+# longer than activeDeadlineSeconds (e.g. --timeout 20m). Disabled: the API runs the pending migrations at boot.
+migrations:
+  enabled: true
+  # MIGRATIONS_AUTO_RUN of the API while the Job is enabled. false: only the Job migrates, and a new pod never
+  # migrates on its own (for example after a node failure). With the Job disabled the API keeps its default (true).
+  apiAutoRun: false
+  backoffLimit: 0
+  # Longer than the 10 minutes another instance may hold the migrations lock.
+  activeDeadlineSeconds: 900
+  # The hook runs before the chart's own ServiceAccount exists on a first install; the namespace's `default` account
+  # is used unless a name is given here. Its token is never mounted.
+  serviceAccountName: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# One Ingress, two hosts, for the AWS Load Balancer Controller: one ALB that ends TLS with an ACM certificate.
+ingress:
+  enabled: true
+  className: alb
+  # internet-facing or internal.
+  scheme: internet-facing
+  # ACM certificate ARN(s), comma-separated, covering both hosts. Empty: the controller discovers a matching
+  # certificate from the Ingress tls hosts.
+  certificateArn: ""
+  sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+  # HTTP (80) answers only with a redirect to HTTPS (443).
+  sslRedirect: true
+  # Optional: share one ALB with other Ingresses of the same group (alb.ingress.kubernetes.io/group.name).
+  groupName: ""
+  groupOrder: null
+  # Optional: CIDRs allowed to reach the ALB (alb.ingress.kubernetes.io/inbound-cidrs). Empty: anyone.
+  inboundCidrs: ""
+  loadBalancerAttributes: routing.http.drop_invalid_header_fields.enabled=true
+  # Any other annotation (tags, WAF ACL, access logs...).
+  annotations: {}

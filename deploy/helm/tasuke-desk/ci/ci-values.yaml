@@ -1,0 +1,33 @@
+# Example values used by CI (helm lint, helm template, kubeconform). Placeholders only: no real names or secrets.
+hosts:
+  panel: desk.example.com
+  api: api.desk.example.com
+
+api:
+  image:
+    repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/tasuke-api
+    tag: ci
+  existingSecret: tasuke-api
+  trustedProxies: 10.0.0.0/16
+  env:
+    AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google","displayName":"Google Workspace","clientId":"example.apps.googleusercontent.com","clientSecretVariable":"GOOGLE_CLIENT_SECRET","redirectUris":["https://desk.example.com/auth/oidc/callback"],"allowedDomains":["example.com"]}]'
+    BOOTSTRAP_ADMIN_PROVIDER: google
+    BOOTSTRAP_ADMIN_SUBJECT: "100000000000000000000"
+    BOOTSTRAP_ADMIN_NAME: Example Admin
+  podDisruptionBudget:
+    enabled: true
+
+panel:
+  image:
+    repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/tasuke-panel
+    tag: ci
+  existingSecret: tasuke-panel
+  env:
+    NUXT_AGENT_PROVIDERS: '[{"name":"google","label":"Google Workspace","kind":"GOOGLE_WORKSPACE"}]'
+
+serviceAccount:
+  irsaRoleArn: arn:aws:iam::123456789012:role/tasuke-api-attachments
+
+ingress:
+  certificateArn: arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000
+  groupName: tasuke

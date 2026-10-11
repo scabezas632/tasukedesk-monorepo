@@ -1,0 +1,19 @@
+Tasuke Desk {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Panel: https://{{ include "tasuke.panelHost" . }}
+API:   https://{{ include "tasuke.apiHost" . }}  (GET /v1/health/ready answers {"status":"ready"})
+{{- if .Values.ingress.enabled }}
+
+Address of the ALB, for the two DNS records (CNAME, or an alias record in Route 53):
+  kubectl get ingress {{ include "tasuke.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+{{- end }}
+{{- if .Values.migrations.enabled }}
+
+Data migrations ran in the Job {{ include "tasuke.migrateName" . }} before this release:
+  kubectl logs job/{{ include "tasuke.migrateName" . }} -n {{ .Release.Namespace }}
+{{- end }}
+{{- if gt (int .Values.api.replicaCount) 1 }}
+
+WARNING: api.replicaCount is {{ .Values.api.replicaCount }}. The rate limits are counted per process, so each one lets
+{{ .Values.api.replicaCount }} times its limit through (docs/07).
+{{- end }}

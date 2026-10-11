@@ -1,0 +1,74 @@
+{{- if .Values.ingress.enabled }}
+{{- with .Values.ingress }}
+{{- if not (has .scheme (list "internet-facing" "internal")) }}
+{{- fail "ingress.scheme must be internet-facing or internal" }}
+{{- end }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "tasuke.fullname" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+  annotations:
+    # AWS Load Balancer Controller: one ALB that ends TLS and sends traffic straight to the pods' IPs.
+    alb.ingress.kubernetes.io/scheme: {{ .Values.ingress.scheme }}
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    {{- if .Values.ingress.sslRedirect }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    {{- else }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    {{- end }}
+    {{- with .Values.ingress.certificateArn }}
+    alb.ingress.kubernetes.io/certificate-arn: {{ . | quote }}
+    {{- end }}
+    {{- with .Values.ingress.sslPolicy }}
+    alb.ingress.kubernetes.io/ssl-policy: {{ . | quote }}
+    {{- end }}
+    {{- with .Values.ingress.groupName }}
+    alb.ingress.kubernetes.io/group.name: {{ . | quote }}
+    {{- end }}
+    {{- if not (kindIs "invalid" .Values.ingress.groupOrder) }}
+    alb.ingress.kubernetes.io/group.order: {{ .Values.ingress.groupOrder | int | toString | quote }}
+    {{- end }}
+    {{- with .Values.ingress.inboundCidrs }}
+    alb.ingress.kubernetes.io/inbound-cidrs: {{ . | quote }}
+    {{- end }}
+    {{- with .Values.ingress.loadBalancerAttributes }}
+    alb.ingress.kubernetes.io/load-balancer-attributes: {{ . | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  # No secretName: TLS ends at the ALB. The hosts also let the controller discover the ACM certificate when
+  # ingress.certificateArn is empty.
+  tls:
+    - hosts:
+        - {{ include "tasuke.panelHost" . | quote }}
+        - {{ include "tasuke.apiHost" . | quote }}
+  rules:
+    - host: {{ include "tasuke.panelHost" . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tasuke.panelName" . }}
+                port:
+                  name: http
+    - host: {{ include "tasuke.apiHost" . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tasuke.apiName" . }}
+                port:
+                  name: http
+{{- end }}

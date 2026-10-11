@@ -1,0 +1,88 @@
+# Example: Tasuke Desk on an existing EKS cluster with MongoDB Atlas (docs/15-despliegue-en-kubernetes.md).
+# Copy it into the company's Terraform and adapt it; it assumes, before the first apply:
+# - the AWS Load Balancer Controller in the cluster and an ACM certificate for both names;
+# - the namespace and two Secrets in it (the API's and the panel's), for example synchronised from AWS Secrets
+#   Manager by the External Secrets Operator. Terraform never sees a secret value here.
+
+provider "aws" {
+  region = var.region
+}
+
+data "aws_eks_cluster" "this" {
+  name = var.cluster_name
+}
+
+data "aws_iam_openid_connect_provider" "this" {
+  url = data.aws_eks_cluster.this.identity[0].oidc[0].issuer
+}
+
+locals {
+  # Named explicitly (serviceAccount.name below) so the IAM trust policy and the chart cannot drift apart.
+  api_service_account = "${var.release_name}-api"
+}
+
+module "attachments_bucket" {
+  source = "../attachments-bucket"
+
+  bucket_name          = var.attachments_bucket_name
+  prefix               = "attachments"
+  kms_key_arn          = var.attachments_kms_key_arn
+  versioning_enabled   = true
+  oidc_provider_arn    = data.aws_iam_openid_connect_provider.this.arn
+  oidc_provider_url    = data.aws_eks_cluster.this.identity[0].oidc[0].issuer
+  namespace            = var.namespace
+  service_account_name = local.api_service_account
+  tags                 = var.tags
+}
+
+provider "helm" {
+  kubernetes = {
+    host                   = data.aws_eks_cluster.this.endpoint
+    cluster_ca_certificate = base64decode(data.aws_eks_cluster.this.certificate_authority[0].data)
+    exec = {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", var.region]
+    }
+  }
+}
+
+resource "helm_release" "tasuke" {
+  name      = var.release_name
+  namespace = var.namespace
+  chart     = var.chart_path
+
+  # The migrations Job runs as a pre-install/pre-upgrade hook and may wait up to 15 minutes (its
+  # activeDeadlineSeconds): the release timeout must be longer.
+  timeout = 1200
+  wait    = true
+  # No automatic rollback: after a failed migration the previous version keeps running, and rolling back the release
+  # does not undo data migrations (docs/15, "Volver atrás").
+  atomic = false
+
+  values = [yamlencode({
+    hosts = {
+      panel = var.panel_host
+      api   = var.api_host
+    }
+    api = {
+      image          = { repository = var.api_image_repository, tag = var.image_tag }
+      existingSecret = var.api_secret_name
+      trustedProxies = var.vpc_cidr
+      env            = var.api_env
+    }
+    panel = {
+      image          = { repository = var.panel_image_repository, tag = var.image_tag }
+      existingSecret = var.panel_secret_name
+      env            = var.panel_env
+    }
+    serviceAccount = {
+      name        = local.api_service_account
+      irsaRoleArn = module.attachments_bucket.role_arn
+    }
+    ingress = {
+      scheme         = var.alb_scheme
+      certificateArn = var.acm_certificate_arn
+    }
+  })]
+}

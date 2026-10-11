@@ -1,0 +1,210 @@
+# Attachments bucket of a Tasuke Desk installation on AWS and the IAM role (IRSA) its API assumes.
+#
+# - Private: Block Public Access on, ACLs disabled, no bucket policy grants. Downloads always go through the API and
+#   the panel's server with the agent's or customer's authorization (ADR-0049); never presigned or public URLs.
+# - TLS only (aws:SecureTransport, TLS 1.2 or newer) and encrypted at rest (SSE-S3, or SSE-KMS with kms_key_arn).
+# - Lifecycle: the parts of uploads that never completed are deleted; with versioning, previous versions expire.
+#   Unlinked attachments are deleted by the API's own scheduler (ADR-0049 §1); S3 cannot tell an orphan apart.
+# - The role reaches only s3:PutObject, s3:GetObject and s3:DeleteObject on <bucket>/<prefix>/*, plus the KMS
+#   actions S3 needs when kms_key_arn is set, and only for the API's ServiceAccount.
+
+data "aws_partition" "current" {}
+data "aws_region" "current" {}
+
+locals {
+  role_name      = coalesce(var.role_name, "${var.bucket_name}-api")
+  oidc_issuer    = trimprefix(var.oidc_provider_url, "https://")
+  objects_arn    = "${aws_s3_bucket.this.arn}/${var.prefix}/*"
+  uses_kms       = var.kms_key_arn != null
+  s3_service_url = "s3.${data.aws_region.current.region}.amazonaws.com"
+}
+
+resource "aws_s3_bucket" "this" {
+  bucket        = var.bucket_name
+  force_destroy = var.force_destroy
+  tags          = var.tags
+}
+
+resource "aws_s3_bucket_public_access_block" "this" {
+  bucket                  = aws_s3_bucket.this.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = local.uses_kms ? "aws:kms" : "AES256"
+      kms_master_key_id = var.kms_key_arn
+    }
+    # Fewer KMS calls (and cost) with SSE-KMS; no effect with SSE-S3.
+    bucket_key_enabled = local.uses_kms
+  }
+}
+
+resource "aws_s3_bucket_versioning" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  versioning_configuration {
+    # "Disabled" keeps a new bucket unversioned. A bucket that was ever versioned can only be suspended: to stop
+    # versioning later, change "Disabled" to "Suspended" instead of setting versioning_enabled back to false.
+    status = var.versioning_enabled ? "Enabled" : "Disabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    id     = "abort-incomplete-multipart-uploads"
+    status = "Enabled"
+
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = var.abort_incomplete_multipart_upload_days
+    }
+  }
+
+  rule {
+    id     = "expire-previous-versions"
+    status = var.versioning_enabled ? "Enabled" : "Disabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = var.noncurrent_version_expiration_days
+    }
+
+    # Delete markers left alone once their previous versions expired.
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.this]
+}
+
+data "aws_iam_policy_document" "bucket" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.this.arn, "${aws_s3_bucket.this.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "DenyOutdatedTls"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.this.arn, "${aws_s3_bucket.this.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "NumericLessThan"
+      variable = "s3:TlsVersion"
+      values   = ["1.2"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "this" {
+  bucket = aws_s3_bucket.this.id
+  policy = data.aws_iam_policy_document.bucket.json
+
+  # The public access block must exist first, or a policy change could briefly be evaluated without it.
+  depends_on = [aws_s3_bucket_public_access_block.this]
+}
+
+# IRSA: only the API's ServiceAccount, in its namespace, can assume the role through the cluster's OIDC provider.
+data "aws_iam_policy_document" "assume_role" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [var.oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_issuer}:sub"
+      values   = ["system:serviceaccount:${var.namespace}:${var.service_account_name}"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_issuer}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "api" {
+  name                 = local.role_name
+  description          = "Tasuke Desk API: attachments in s3://${var.bucket_name}/${var.prefix}/"
+  assume_role_policy   = data.aws_iam_policy_document.assume_role.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.tags
+}
+
+data "aws_iam_policy_document" "api" {
+  statement {
+    sid       = "AttachmentObjects"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+    resources = [local.objects_arn]
+  }
+
+  dynamic "statement" {
+    for_each = local.uses_kms ? [var.kms_key_arn] : []
+
+    content {
+      sid       = "AttachmentEncryption"
+      effect    = "Allow"
+      actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
+      resources = [statement.value]
+
+      # Only through S3 in this region, never as a general-purpose use of the key.
+      condition {
+        test     = "StringEquals"
+        variable = "kms:ViaService"
+        values   = [local.s3_service_url]
+      }
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "api" {
+  name   = "attachments"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api.json
+}

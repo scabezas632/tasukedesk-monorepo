@@ -1,0 +1,8 @@
+# Provider downloads, local state and variable files with real values never enter the repository. These folders are
+# examples to copy into the company's own Terraform: its lock file and state live there.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

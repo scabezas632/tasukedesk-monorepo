@@ -1,0 +1,27 @@
+{{- range $component := list "api" "panel" }}
+{{- $values := index $.Values $component }}
+{{- with $values.podDisruptionBudget }}
+{{- if .enabled }}
+{{- if and (not (kindIs "invalid" .minAvailable)) (not (kindIs "invalid" .maxUnavailable)) }}
+{{- fail (printf "%s.podDisruptionBudget: set minAvailable or maxUnavailable, not both" $component) }}
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ printf "%s-%s" (include "tasuke.fullname" $) $component | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "tasuke.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  {{- if not (kindIs "invalid" .minAvailable) }}
+  minAvailable: {{ .minAvailable }}
+  {{- else }}
+  maxUnavailable: {{ required (printf "%s.podDisruptionBudget: set minAvailable or maxUnavailable" $component) .maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "tasuke.selectorLabels" (dict "ctx" $ "component" $component) | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}

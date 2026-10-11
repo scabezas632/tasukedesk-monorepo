@@ -1,0 +1,44 @@
+{{- /* The ALB health check of each target group is set on its Service (it takes precedence over the Ingress). */ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tasuke.apiName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /v1/health/ready
+    {{- with .Values.api.service.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "api") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.api.service.port }}
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tasuke.panelName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: panel
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /login
+    {{- with .Values.panel.service.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "panel") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.panel.service.port }}
+      targetPort: http
+      protocol: TCP

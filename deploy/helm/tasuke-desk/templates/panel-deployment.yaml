@@ -1,0 +1,116 @@
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.panel.env "key" "panel" "reserved" (list "PORT" "HOST" "NUXT_TASUKE_API_URL" "NUXT_PANEL_ORIGIN" "NUXT_TRUSTED_PROXY_HOPS")) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tasuke.panelName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: panel
+spec:
+  replicas: {{ .Values.panel.replicaCount }}
+  revisionHistoryLimit: 5
+  strategy:
+    {{- toYaml .Values.panel.strategy | nindent 4 }}
+  selector:
+    matchLabels:
+      {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "panel") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tasuke.labels" . | nindent 8 }}
+        app.kubernetes.io/component: panel
+        {{- with .Values.panel.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.panel.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      # The panel calls no AWS or Kubernetes API: the namespace's default account, without its token.
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.panel.terminationGracePeriodSeconds }}
+      containers:
+        - name: panel
+          image: {{ include "tasuke.image" (dict "ctx" . "image" .Values.panel.image "key" "panel") | quote }}
+          imagePullPolicy: {{ .Values.panel.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: {{ required "panel.existingSecret is required (the Secret with NUXT_SESSION_PASSWORD)" .Values.panel.existingSecret }}
+            {{- with .Values.panel.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          env:
+            {{- range $name, $value := .Values.panel.env }}
+            - name: {{ $name }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+            - name: PORT
+              value: "3000"
+            - name: HOST
+              value: "0.0.0.0"
+            # The panel's server calls the API inside the cluster, never through its public name.
+            - name: NUXT_TASUKE_API_URL
+              value: {{ printf "http://%s:%d" (include "tasuke.apiName" .) (int .Values.api.service.port) | quote }}
+            - name: NUXT_PANEL_ORIGIN
+              value: {{ printf "https://%s" (include "tasuke.panelHost" .) | quote }}
+            - name: NUXT_TRUSTED_PROXY_HOPS
+              value: {{ .Values.panel.trustedProxyHops | int | toString | quote }}
+            {{- with .Values.panel.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /login
+              port: http
+            {{- toYaml .Values.panel.startupProbe | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: http
+            {{- toYaml .Values.panel.livenessProbe | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+            {{- toYaml .Values.panel.readinessProbe | nindent 12 }}
+          {{- if gt (int .Values.panel.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", {{ .Values.panel.preStopSleepSeconds | int | toString | quote }}]
+          {{- end }}
+          resources:
+            {{- toYaml .Values.panel.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "tasuke.tmpMount" . | nindent 12 }}
+      volumes:
+        {{- include "tasuke.tmpVolume" . | nindent 8 }}
+      {{- with .Values.panel.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.panel.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.panel.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.panel.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
