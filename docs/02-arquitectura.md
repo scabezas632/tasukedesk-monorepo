@@ -239,8 +239,8 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
     organización, así que el inbox y los efectos de los manejadores quedan junto a ella; una fila fuera de esa ubicación, o
     de una organización que el directorio no conoce, falla sin reintentos. Una ubicación que no se puede servir (su base no
     responde, o tiene un nombre que el código rechaza) queda en el log, solo con el nombre y el código del error, y no
-    detiene la entrega en las demás. No hay programador de tareas (`scheduled_tasks`)
-    todavía: cuando exista, seguirá la misma regla.
+    detiene la entrega en las demás. El scheduler (`scheduled_tasks`, ver [Trabajo programado](#trabajo-programado)) sigue
+    la misma regla.
   - Una organización de la ubicación compartida, y el modo `single`, se comportan exactamente como antes.
 - **Resolución de la organización de cada petición.** Los guards la obtienen del directorio a partir de lo que trae la
   petición y la estampan antes de leer cualquier dato de una organización: el `product-key` del cliente (el middleware de
@@ -311,10 +311,45 @@ Quorum queues, publisher confirms, consumidores idempotentes (entrega al menos u
 
 ## Trabajo programado
 
-Todo lo temporal (envío diferido, timers de SLA, recordatorios, cierre automático) se
-modela como documentos en `scheduled_tasks` con `runAt`. Un scheduler consulta cada pocos
-segundos y reclama las tareas con una actualización condicional atómica, lo que permite
-varias réplicas sin duplicados. No se usan delays del broker (ver ADR-0006).
+Todo lo temporal (envío diferido, timers de SLA, recordatorios, cierre automático, reintentos de entrega, sondeo de casillas,
+limpieza de adjuntos huérfanos) se modela como documentos en `scheduled_tasks` con `runAt`. Un scheduler consulta cada pocos
+segundos y reclama las tareas con una actualización condicional atómica, lo que permite varias réplicas sin duplicados. No se
+usan delays del broker (ver ADR-0006).
+
+- **Puerto.** `Scheduler` (`shared/application`): `schedule({ type, payload, runAt, dedupeKey? })`, `cancel(id)` y
+  `cancelByKey(dedupeKey)`. La tarea pertenece a la organización en contexto (la estampa la compuerta, ADR-0030) y, dentro de
+  una unidad de trabajo, se une a su transacción: un mensaje y su tarea de entrega se confirman o se descartan juntos. El
+  `payload` lleva solo ids y hechos (regla de oro 7) y nunca se escribe en los logs. Cancelar solo afecta a una tarea pendiente;
+  una que ya está en ejecución sigue.
+- **Clave de deduplicación.** Mientras una tarea está pendiente o en ejecución, su `dedupeKey` es única en la organización
+  (índice único parcial que empieza por `tenantId`): programar otra con la misma clave devuelve la existente sin cambiarla. La
+  clave queda libre cuando la tarea termina, falla o se cancela.
+- **Manejadores.** Cada contexto registra el manejador de cada tipo de tarea (`<contexto>.<tarea>`) desde su `onModuleInit`; el
+  ejecutor sella el registro al arrancar, así que un registro tardío hace fallar el arranque. El manejador responde
+  `COMPLETED`; `RESCHEDULED` (tarea recurrente: vuelve a pendiente con otro `runAt`, los intentos en cero y la misma clave, por
+  ejemplo el sondeo de una casilla); `DEFERRED` (pausa: vuelve a pendiente sin gastar un intento, para una casilla desconectada,
+  ADR-0048) o `RETRY` (con un instante opcional, como un Retry-After). Lanzar un error equivale a `RETRY`;
+  `PermanentHandlerError` hace fallar la tarea en el acto.
+- **Reintentos.** Cada tipo declara su política (intentos y esperas); la predeterminada es de 4 intentos con esperas de 1, 5 y
+  15 minutos (ADR-0048 §9). Agotados los intentos, la tarea queda `FAILED`: se conserva, no se reintenta y queda en el log con
+  id, tipo, intento y nombre y código del error. Una tarea de un tipo sin manejador falla igual (`UnknownTaskType`).
+- **Ejecutor.** Cuando no hay nada vencido, espera `SCHEDULER_POLL_INTERVAL_MS` (2000 por defecto). Reclama con un
+  `findOneAndUpdate` atómico: una tarea `PENDING` vencida, o `RUNNING` con el lease vencido (su ejecutor murió), pasa a `RUNNING`
+  con `claimedBy`, `leaseUntil` y un intento más, de modo que dos ejecutores nunca corren la misma tarea a la vez. El lease dura
+  60 s y la ejecución en curso lo renueva cada 20 s; cada escritura posterior exige conservar ese mismo reclamo. Un reclamo que
+  supera los intentos permitidos (el ejecutor murió en el último) falla sin volver a correr. Corre hasta
+  `SCHEDULER_CONCURRENCY` tareas a la vez (4 por defecto). Recorre por turno cada ubicación de organización, como el despachador,
+  y ejecuta cada manejador dentro de la organización de su tarea; una tarea fuera de la ubicación de su organización falla sin
+  reintentos.
+- **Apagado.** Deja de reclamar, espera hasta 10 s a las ejecuciones en curso y devuelve el lease de las que siguen (quedan
+  pendientes, vencidas y con el intento devuelto) para que otro ejecutor las tome sin esperar el vencimiento.
+- **Dónde corre.** En el perfil liviano, dentro del proceso de la API (ADR-0031). `SCHEDULER_ENABLED=false` lo apaga en un
+  proceso (réplicas extra de la API, o cuando lo corra el rol `scheduler`). Apagarlo solo ahorra consultas: aun con varios
+  ejecutores no hay ejecuciones duplicadas.
+- **Retención.** Las tareas completadas y canceladas se borran a los 7 días (índice TTL sobre `purgeAt`); las fallidas se
+  conservan.
+- La ejecución es al menos una vez: si un ejecutor muere o pierde el lease, la tarea vuelve a correr. Los manejadores son
+  idempotentes.
 
 ## Auditoría
 

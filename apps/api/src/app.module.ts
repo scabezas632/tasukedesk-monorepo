@@ -14,6 +14,7 @@ import { MongoModule } from './shared/infrastructure/persistence/mongo.module.js
 import { SharedModule } from './shared/shared.module.js';
 import { TenantContextModule } from './shared/infrastructure/tenancy/tenant-context.module.js';
 import { DirectoryModule } from './shared/infrastructure/directory/directory.module.js';
+import { SchedulingModule } from './shared/infrastructure/scheduling/scheduling.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { ContactsModule } from './contacts/contacts.module.js';
 import { IdentityModule } from './identity/identity.module.js';
@@ -32,6 +33,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     MongoModule,
     DirectoryModule,
     EventingModule,
+    SchedulingModule,
     AuditModule,
     TenancyModule,
     IdentityModule,

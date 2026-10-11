@@ -49,6 +49,11 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"aggregateType":1,"aggregateId":1,"aggregateVersion":1}', reason: 'Replay and debugging by aggregate id, which is unique across tenants; no request reads it.' },
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
   { collection: 'migrations', key: ID_KEY, reason: 'The data migrations applied to this database (docs/14), keyed by the migration id: about the database, not about a tenant.' },
+  // The scheduler's queue (ADR-0006): one runner claims due tasks across tenants and runs each in the tenant of its task. The dedupe index leads with tenantId.
+  { collection: 'scheduled_tasks', key: ID_KEY, reason: 'Task ids are unique in the whole installation; the Scheduler port filters by them through the chokepoint.' },
+  { collection: 'scheduled_tasks', key: '{"status":1,"runAt":1}', reason: 'The claim of due tasks: one runner serves every tenant and runs each task in its own tenant.' },
+  { collection: 'scheduled_tasks', key: '{"status":1,"leaseUntil":1}', reason: 'The reclaim of expired leases: one runner serves every tenant, as for the claim.' },
+  { collection: 'scheduled_tasks', key: '{"purgeAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes completed and cancelled tasks after the retention.' },
   { collection: 'inbox', key: ID_KEY, reason: 'Keyed by consumer and event id, unique across tenants; written by the dispatcher inside the tenant of the event.' },
   { collection: 'inbox', key: '{"processedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets processed events after the retention.' },
   // The audit projection is written by the dispatcher inside the tenant of each event. NO route reads it yet: the first read that serves a tenant goes through the
