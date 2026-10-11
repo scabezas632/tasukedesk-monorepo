@@ -63,6 +63,7 @@ import type {
   ProductCreated,
   ProductList,
   ProductsListParams,
+  PublicTenant,
   PublishWorkflowVersionRequest,
   ReadinessStatus,
   RefreshSessionRequest,
@@ -1874,6 +1875,27 @@ export const teamsRemoveMember = async (teamId: string,
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getTenantsBySlugUrl = (slug: string,) => {
+
+
+
+
+  return `/v1/tenants/by-slug/${encodeURIComponent(String(slug))}`
+}
+
+export const tenantsBySlug = async (slug: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<PublicTenant> => {
+
+  return tasukeFetch<PublicTenant>(getTenantsBySlugUrl(slug),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

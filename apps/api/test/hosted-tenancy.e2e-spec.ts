@@ -156,4 +156,31 @@ describe('hosted mode: every sign-in names its organization (S9)', () => {
     expect(await options('?tenant=acme')).toEqual({ items: [{ slug: 'google', displayName: 'Staff of google', kind: 'BRIDGE', ssoUrl: `${ISSUER}/sso` }] });
     for (const query of ['', '?tenant=gone', '?tenant=legacy', '?tenant=default', '?tenant=nobody']) expect(await options(query)).toEqual({ items: [] });
   });
+
+  describe('GET /v1/tenants/by-slug/{slug}: the organization of a panel subdomain', () => {
+    const problemOf = async (slug: string): Promise<Record<string, unknown>> => {
+      const res = await http.get(`/v1/tenants/by-slug/${slug}`).expect(404);
+      expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+      return { ...problemDetailsSchema.parse(res.body), traceId: undefined, instance: undefined }; // the trace and the path are the request's own
+    };
+
+    it('answers an ACTIVE organization with its slug and name only, briefly cacheable', async () => {
+      const res = await http.get('/v1/tenants/by-slug/acme').expect(200);
+      expect(res.headers['cache-control']).toBe('public, max-age=60');
+      expect(res.body).toEqual({ slug: 'acme', name: 'Acme Corp' });
+    });
+
+    it('answers a suspended, reserved or unknown slug with the same 404, never naming it', async () => {
+      const unknown = await problemOf('nobody');
+      expect(unknown).toMatchObject({ status: 404, code: 'TENANT_NOT_FOUND' });
+      for (const slug of ['gone', 'legacy', 'default']) {
+        expect(await problemOf(slug)).toEqual(unknown);
+      }
+      expect(JSON.stringify(unknown)).not.toMatch(/nobody|gone|legacy/);
+    });
+
+    it('needs no credentials', async () => {
+      await http.get('/v1/tenants/by-slug/acme').set('Authorization', 'Bearer garbage').expect(200);
+    });
+  });
 });

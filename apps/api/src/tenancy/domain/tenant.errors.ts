@@ -16,3 +16,14 @@ export class TenantSlugTakenError extends DomainError {
     super('Another tenant has this slug');
   }
 }
+
+/**
+ * S9: no ACTIVE organization has this slug, or the slug is reserved. One answer for all of them (the panel's lookup of its subdomain), so nobody learns which organizations
+ * exist or are suspended. The message never repeats the slug.
+ */
+export class TenantNotFoundError extends DomainError {
+  readonly code = 'TENANT_NOT_FOUND';
+  constructor() {
+    super('No organization has this address');
+  }
+}

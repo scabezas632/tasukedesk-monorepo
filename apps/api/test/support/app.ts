@@ -39,6 +39,7 @@ import type { TenancyConfig } from '../../src/shared/infrastructure/tenancy/tena
 import { REQUEST_TENANT, TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
 import { inTestTenant } from './tenant.js';
+import { TENANT_LOOKUP_RATE_LIMITER } from '../../src/tenancy/tenancy.tokens.js';
 import { DEFAULT_TENANT_NAME } from '../../src/shared/kernel/default-tenant.js';
 
 export interface TestApp {
@@ -80,6 +81,8 @@ export interface TestAppOptions {
   readonly exchangeAddressRateLimiter?: RateLimiter;
   /** F67: the per-address limit of `GET /v1/auth/sign-in-options`. Left out: nobody is limited. */
   readonly signInOptionsRateLimiter?: RateLimiter;
+  /** S9: the per-address limit of `GET /v1/tenants/by-slug/{slug}`. Left out: nobody is limited. */
+  readonly tenantLookupRateLimiter?: RateLimiter;
   /** The per-verified-identity budget of `POST /v1/auth/exchange`. Left out: nobody is limited. */
   readonly exchangeIdentityRateLimiter?: RateLimiter;
   /** The life and the refresh budget of the panel sessions (ADR-0040). Left out: the defaults, with nobody limited. */
@@ -130,6 +133,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SIGN_IN_OPTIONS_RATE_LIMITER).useValue(options.signInOptionsRateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(TENANT_LOOKUP_RATE_LIMITER).useValue(options.tenantLookupRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
   builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
   builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });

@@ -1092,6 +1092,11 @@ export interface ProductList {
   nextCursor: string | null;
 }
 
+export interface PublicTenant {
+  name: string;
+  slug: string;
+}
+
 /**
  * @nullable
  */

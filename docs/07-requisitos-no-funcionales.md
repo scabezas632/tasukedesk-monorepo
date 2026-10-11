@@ -32,6 +32,12 @@
   una inundación desde muchas direcciones no hace crecer el proceso a costa de olvidar clientes; y tras un proxy inverso la
   dirección es la del proxy mientras la app no confíe en él (ver el siguiente punto). Ni la dirección ni el sujeto son datos que se repitan: deciden a quién se cuenta y no salen, ni en el problema ni en
   el log (un evento constante dice qué puerta se cerró).
+- **Consulta pública de una organización por su `slug`** (`GET /v1/tenants/by-slug/{slug}`, S9). El panel la usa para su
+  subdominio y guarda cada respuesta un minuto (`Cache-Control: public, max-age=60`). Tiene un límite propio por dirección,
+  aparte del freno del ingreso y del de las opciones de ingreso, solo contra quien recorra `slug` para descubrir
+  organizaciones: `TENANT_LOOKUP_RATE_LIMIT` y `TENANT_LOOKUP_RATE_LIMIT_WINDOW_SECONDS` (opcionales, 1200 y 60; un valor mal
+  formado falla el arranque nombrando la variable). Pasado el límite, 429 `RATE_LIMITED` con `Retry-After`. Un `slug`
+  desconocido, reservado o de una organización suspendida recibe el mismo 404 `TENANT_NOT_FOUND`.
 - **Proxies de confianza y dirección del usuario final** (`TRUSTED_PROXIES`). *Riesgo operativo:* sin proxies de confianza, el
   freno por dirección ve siempre la dirección del BFF, de modo que **todos los inicios de sesión del panel comparten un solo
   freno**: una caída del proveedor de identidad (cada intento fallido gasta una unidad) o unas pocas cuentas abusivas del
