@@ -34,7 +34,7 @@ export class MeController {
   @Get()
   @UseGuards(CallerGuard)
   @ApiOk(meSchema)
-  @ApiProblems(401, 500, 503) // 503: a customer's product whose key set cannot be fetched (retry later); an agent's route has none, as a store that fails is a 500
+  @ApiProblems(401, 403, 500, 503) // 403: an agent of a suspended organization (F17). 503: a customer's product whose key set cannot be fetched (retry later); an agent's route has none, as a store that fails is a 500
   async get(@Caller() actor: AgentActorRef | ContactActor): Promise<WireMe> {
     return toWire(orProblem(await this.getMe.execute({ actor })));
   }

@@ -81,6 +81,7 @@
     "CONTACT_NOT_FOUND": "No encontramos a ese cliente en este producto.",
     "INSUFFICIENT_ROLE": "No tienes el rol necesario para hacer esto.",
     "SELF_ADMINISTRATION_NOT_ALLOWED": "No puedes cambiar tu propia cuenta: pídeselo a otro administrador de la organización.",
+    "TENANT_SUSPENDED": "Tu organización está suspendida. Comunícate con el operador del servicio.",
     "AGENT_NOT_FOUND": "El agente ya no existe.",
     "INVALID_AGENT_DATA": "Los datos del agente no son válidos: el nombre va de 1 a 255 caracteres.",
     "IDENTITY_ALREADY_LINKED": "Esa identidad ya está vinculada a otro agente.",

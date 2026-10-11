@@ -39,7 +39,7 @@ import { CLIENT_JWKS_MAX_AGE_SECONDS } from '../../domain/oidc-settings.js';
 import { TENANT_SLUG_MAX_LENGTH } from '../../../shared/kernel/default-tenant.js';
 import { z } from 'zod';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
-import { Err } from '../../../shared/kernel/result.js';
+import { Err, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
@@ -107,12 +107,15 @@ export class AuthController {
    * The tenant of a refresh or a logout: that of the session holding the token, from the global directory, stamped before the session is read in it. A token no
    * session holds (or that is not shaped like one) belongs to no tenant: the request gets the tenant of the configured mode (single: the default one), where the use
    * case finds nothing and answers as it does for any unknown token (401, or 204 for a logout), so nothing tells a token of another tenant from garbage. Hosted mode
-   * has no such tenant (`None`): the route answers the same itself.
+   * has no such tenant (`None`): the route answers the same itself. A session of a suspended organization (F17, Q4) is `SUSPENDED`: nothing of it is read, a refresh
+   * is the generic 401 of any refused refresh and a logout the 204 (the session stays until it expires or the operator's suspension revokes it, S10).
    */
-  private async sessionTenantOf(refreshToken: string): Promise<Option<TenantId>> {
+  private async sessionTenantOf(refreshToken: string): Promise<Option<TenantId> | 'SUSPENDED'> {
     const hash = this.sessionTokens.hashOf(refreshToken);
     const tenant = hash === undefined ? undefined : await this.tenants.stampFromSessionToken(hash);
-    return tenant !== undefined && tenant.isSome() ? tenant : this.tenant.stamp();
+    if (tenant?.kind === 'ACTIVE') return Some(tenant.tenantId);
+    if (tenant?.kind === 'SUSPENDED') return 'SUSPENDED';
+    return this.tenant.stamp();
   }
 
   /**
@@ -182,9 +185,12 @@ export class AuthController {
   @ApiRateLimited()
   async refreshSession(@Body({ schema: refreshSessionRequestSchema }) body: RefreshSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
     const tenantId = await this.sessionTenantOf(body.refreshToken);
-    const result = tenantId.isSome()
-      ? await this.refreshAgentSession.execute({ tenantId: tenantId.unwrap(), refreshToken: body.refreshToken })
-      : Err(new AuthenticationFailedError('SESSION_INVALID')); // hosted mode: what the use case answers for a token no session holds
+    const result =
+      tenantId === 'SUSPENDED'
+        ? Err(new AuthenticationFailedError('TENANT_SUSPENDED'))
+        : tenantId.isSome()
+          ? await this.refreshAgentSession.execute({ tenantId: tenantId.unwrap(), refreshToken: body.refreshToken })
+          : Err(new AuthenticationFailedError('SESSION_INVALID')); // hosted mode: what the use case answers for a token no session holds
     this.logOrThrowRefusal(result, 'session_refresh', 'session');
     const refreshed = orProblem(result);
     await this.refundQuietly(request.ip);
@@ -203,7 +209,7 @@ export class AuthController {
   @ApiRateLimited()
   async revokeSession(@Body({ schema: revokeSessionRequestSchema }) body: RevokeSessionRequest): Promise<void> {
     const tenantId = await this.sessionTenantOf(body.refreshToken);
-    if (tenantId.isNone()) return; // hosted mode: a token no session holds ends nothing, as the use case answers it
+    if (tenantId === 'SUSPENDED' || tenantId.isNone()) return; // a suspended organization's session, or hosted mode's token no session holds: ends nothing, as the use case answers it
     orProblem(await this.revokeAgentSession.execute({ tenantId: tenantId.unwrap(), refreshToken: body.refreshToken }));
   }
 

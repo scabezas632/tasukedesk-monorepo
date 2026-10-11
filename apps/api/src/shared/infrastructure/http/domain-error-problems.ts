@@ -26,6 +26,7 @@ import {
   IdentityProviderUnavailableError,
   SignInMustRestartError,
   InsufficientRoleError,
+  TenantSuspendedError,
   InvalidAgentDataError,
   InvalidAgentSessionDataError,
   InvalidListQueryError,
@@ -143,6 +144,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ADR-0046 §11, agent side: the sibling of `LastAdminSignInProviderError`.
   [LastSigningInTenantAdminError, 409, 'Last signing in tenant admin'],
   [AuthenticationFailedError, 401, 'Authentication failed'],
+  // F17, Q4: an authenticated agent of a suspended organization.
+  [TenantSuspendedError, 403, 'Tenant suspended'],
   [TokenExchangeDisabledError, 404, 'Token exchange disabled'],
   // The session refresh (ADR-0040) answers `AuthenticationFailedError` for every refusal; these two are the aggregate's own and never reach a caller: a fault, and a 401.
   [SessionTokenRejectedError, 401, 'Session token rejected'],

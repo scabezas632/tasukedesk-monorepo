@@ -268,13 +268,19 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   });
 
   describe('tenants', () => {
-    it('knows a tenant once its document is in the directory database', async () => {
+    it('knows a tenant once its document is in the directory database, with its status (F17, Q4)', async () => {
       const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
       await collection.deleteMany({});
-      expect(await directory.isTenant(TEST_TENANT_ID)).toBe(false);
+      expect((await directory.statusOfTenant(TEST_TENANT_ID)).isNone()).toBe(true);
       await collection.insertOne({ _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } });
-      expect(await directory.isTenant(TEST_TENANT_ID)).toBe(true);
-      expect(await directory.isTenant(OTHER_TENANT_ID)).toBe(false);
+      expect((await directory.statusOfTenant(TEST_TENANT_ID)).unwrap()).toBe('ACTIVE');
+      expect((await directory.statusOfTenant(OTHER_TENANT_ID)).isNone()).toBe(true);
+      await collection.updateOne({ _id: toBinary(TEST_TENANT_ID) }, { $set: { status: 'SUSPENDED' } });
+      expect((await directory.statusOfTenant(TEST_TENANT_ID)).unwrap()).toBe('SUSPENDED');
+      // A status this code does not know is never taken for ACTIVE: it fails closed.
+      await collection.updateOne({ _id: toBinary(TEST_TENANT_ID) }, { $set: { status: 'ARCHIVED' } });
+      expect((await directory.statusOfTenant(TEST_TENANT_ID)).unwrap()).toBe('SUSPENDED');
+      expect((await directory.statusOfTenant('not-an-id' as TenantId)).isNone()).toBe(true);
     });
 
     it('finds a tenant by its slug (the organization a sign-in names, ADR-0046 §8), and nothing for a slug it does not know', async () => {

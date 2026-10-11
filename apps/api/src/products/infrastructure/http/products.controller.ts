@@ -60,7 +60,7 @@ export class ProductsController {
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(productListSchema)
-  @ApiProblems(401, 422, 500)
+  @ApiProblems(401, 403, 422, 500) // 403: an agent of a suspended organization (F17)
   async list(@Query({ schema: listProductsQuerySchema }) query: ListProductsQuery, @CurrentActor() actor: AgentActorRef): Promise<ProductList> {
     const page = orProblem(
       await this.listProducts.execute({

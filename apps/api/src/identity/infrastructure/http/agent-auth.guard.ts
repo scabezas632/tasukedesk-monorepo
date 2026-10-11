@@ -7,7 +7,7 @@ import { ActorRefAssembler } from '../../application/actor-ref.assembler.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import type { AgentTokenVerifier } from '../../application/ports/agent-tokens.js';
 import type { AgentRepository } from '../../domain/agent.repository.js';
-import { AuthenticationFailedError, AuthenticationNotConfiguredError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, AuthenticationNotConfiguredError, TenantSuspendedError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
 import { AGENT_REPOSITORY, AGENT_TOKENS } from '../../identity.tokens.js';
 import { AGENT_TOKEN_SIGNING_KEY_VARIABLE } from '../config/agent-auth.config.js';
@@ -32,7 +32,7 @@ const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
  * global directory (ADR-0030 §3) and stamps it, then loads the agent IN THAT TENANT on EVERY request: roles, memberships and activity come from Tasuke, never from the token, so a deactivation or a role
  * change applies at once. It only authenticates: authorization stays in the use case policies.
  *
- * Every authentication failure is the same 401 problem (with a `Bearer` challenge); the reason goes to the log as a
+ * An agent of a suspended organization (F17, Q4) is told so: 403 `TENANT_SUSPENDED`. Every authentication failure is the same 401 problem (with a `Bearer` challenge); the reason goes to the log as a
  * constant code, never the token or the `Authorization` header. A deployment without the signing key is not the
  * caller's failure: it answers a generic 500 and logs the missing variable, so nobody hunts for a bad credential.
  */
@@ -69,7 +69,12 @@ export class AgentAuthGuard implements CanActivate {
     // ADR-0030 §3, Q5: the token names the tenant it was issued in (`tid`). The request is stamped with it, if the directory still holds it, BEFORE the agent
     // is read, so the agent is loaded in that tenant only: an agent of another tenant is not found there. `tid` grants nothing (golden rule 9).
     const stamped = await this.tenants.stampFromAgentToken(tenantId);
-    if (stamped.isNone()) return this.reject('UNKNOWN_TENANT');
+    if (stamped.kind === 'UNKNOWN') return this.reject('UNKNOWN_TENANT');
+    if (stamped.kind === 'SUSPENDED') {
+      // F17, Q4: the token proves who the agent is, so the agent learns why: 403, no challenge (a new token would not help), and nothing of the tenant is read.
+      this.logger.warn('agent_auth_refused reason=TENANT_SUSPENDED');
+      throw new DomainProblemException(new TenantSuspendedError());
+    }
     const agent = await this.agents.findById(agentId);
     const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap(), tenantId) : undefined;
     if (actor === undefined || actor.isNone()) return this.reject('AGENT_UNAVAILABLE'); // unknown and inactive look alike

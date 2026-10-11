@@ -81,6 +81,7 @@
     "CONTACT_NOT_FOUND": "We could not find that customer in this product.",
     "INSUFFICIENT_ROLE": "You do not have the role needed to do this.",
     "SELF_ADMINISTRATION_NOT_ALLOWED": "You cannot change your own account: ask another organization administrator.",
+    "TENANT_SUSPENDED": "Your organization is suspended. Contact the service operator.",
     "AGENT_NOT_FOUND": "The agent no longer exists.",
     "INVALID_AGENT_DATA": "The agent data is not valid: the name has 1 to 255 characters.",
     "IDENTITY_ALREADY_LINKED": "That identity is already linked to another agent.",

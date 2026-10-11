@@ -12,7 +12,7 @@ import type { Binary } from '../persistence/uuid-binary.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 import { DIRECTORY_COLLECTIONS } from './directory.schema.js';
 import type { DirectoryModels } from './directory.schema.js';
-import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryOrganization, DirectoryProductEntry, GlobalDirectory, ProductRecording } from './global-directory.js';
+import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryOrganization, DirectoryProductEntry, DirectoryTenantStatus, GlobalDirectory, ProductRecording } from './global-directory.js';
 
 /** A tenant slug is a DNS label (ADR-0030 §7). */
 const MAX_SLUG = 63;
@@ -47,9 +47,12 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     return tenantOf(await this.models.apiKeys.findById(secretHash, { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
   }
 
-  async isTenant(tenantId: TenantId): Promise<boolean> {
-    if (!isCanonicalUuid(tenantId)) return false;
-    return (await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).countDocuments({ _id: toBinary(tenantId) as never }, { limit: 1 })) > 0;
+  async statusOfTenant(tenantId: TenantId): Promise<Option<DirectoryTenantStatus>> {
+    if (!isCanonicalUuid(tenantId)) return None;
+    // The status of the tenancy context's `Tenant`, read as stored: anything but ACTIVE is not worked in (fails closed).
+    const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ _id: toBinary(tenantId) }, { projection: { status: 1 } });
+    if (doc === null) return None;
+    return Some(doc['status'] === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED');
   }
 
   /** Read outside any transaction (a driver collection): the committed location, which the registry keeps for the life of the process. */

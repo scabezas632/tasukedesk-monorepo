@@ -37,6 +37,9 @@ export interface DirectoryAgentIdentities {
   readonly identities: ReadonlyArray<{ readonly provider: string; readonly subject: string }>;
 }
 
+/** The status of a tenant as the directory reads it (the tenancy context's `TenantStatus`, which the directory does not import): only an ACTIVE one is worked in (Q4). */
+export type DirectoryTenantStatus = 'ACTIVE' | 'SUSPENDED';
+
 /**
  * The questions asked before any tenant is known (ADR-0030 §3): which tenant a key that arrived with a request belongs to. `None` for a key the
  * directory does not know: the guards answer it with their usual generic failure, so no tenant can be told from another by asking.
@@ -44,8 +47,11 @@ export interface DirectoryAgentIdentities {
 export interface TenantDirectoryReader {
   tenantOfProduct(productId: string): Promise<Option<TenantId>>;
   tenantOfApiKey(secretHash: string): Promise<Option<TenantId>>;
-  /** Is there a tenant with this id (an agent token names one)? */
-  isTenant(tenantId: TenantId): Promise<boolean>;
+  /**
+   * The status of the tenant with this id (an agent token or a sign-in attempt names one, F17), or `None` when there is none. Any status but `ACTIVE`, stored or
+   * not yet known to this code, is `SUSPENDED`: it fails closed.
+   */
+  statusOfTenant(tenantId: TenantId): Promise<Option<DirectoryTenantStatus>>;
   /** The tenant of the panel session whose current or retired refresh token hashes to `tokenHash` (ADR-0040). */
   tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>>;
   /** The tenant whose slug is exactly `slug`: the organization a sign-in names (ADR-0046 §8). */

@@ -394,6 +394,13 @@ servidores: el refresh token vive en la sesión cifrada `httpOnly` del BFF y nun
 **Quién llama:** `GET /v1/me` dice quién es el agente (nombre, si está activo, marca de plataforma, roles por producto y equipos,
 todo cargado de Tasuke para esa petición) o el cliente (su nombre y el producto de su token). Una API key no es una persona: 401.
 
+**Organización suspendida** (F17, [ADR-0030](adr/0030-workspace-multi-tenant.md)): sus datos se conservan y nadie trabaja en ella. Un agente con un token de
+acceso de esa organización recibe 403 `TENANT_SUSPENDED` en toda ruta autenticada (ya probó quién es, así que sabe por qué); no se lee nada de la
+organización. Los tokens de sus clientes y sus API keys reciben el 401 genérico de cualquier credencial que no sirve, y un ingreso que la nombra, el 401
+genérico de una organización desconocida: la suspensión nunca se le dice a quien no probó ser su agente. Refrescar una sesión del panel de esa
+organización es el 401 genérico de cualquier refresco rechazado (razón en el log: `TENANT_SUSPENDED`) y cerrarla responde 204 sin cambiar nada; la sesión
+no se revoca: eso lo hará la acción de suspender del operador (S10). Al volver a `ACTIVE`, todo funciona como antes.
+
 **Administración:** crear agentes, vincular identidades, otorgar y revocar roles de producto, dar y quitar la marca de plataforma y
 desactivar agentes se hace por la API (`/v1/agents`, ver [04](04-casos-de-uso.md)), solo con el token de un `PLATFORM_ADMIN`;
 nadie administra sus propios roles ni se desactiva a sí mismo (ADR-0026).

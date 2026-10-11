@@ -32,11 +32,12 @@ describe('ApiKeyGuard and the tenant of a key (ADR-0030 §3)', () => {
   let stored: InMemoryApiKeyRepository;
   let tenants: TenantContext;
 
-  const guardOver = (known: boolean): ApiKeyGuard => {
+  /** `known`: the directory holds the key, in an ACTIVE tenant (`true`) or a SUSPENDED one. */
+  const guardOver = (known: boolean | 'SUSPENDED'): ApiKeyGuard => {
     const directory: TenantDirectoryReader = {
       tenantOfProduct: () => Promise.resolve(None),
-      tenantOfApiKey: (hash) => (directoryAsked.push(hash), Promise.resolve(known ? Some(OTHER_TENANT_ID) : None)),
-      isTenant: () => Promise.resolve(false),
+      tenantOfApiKey: (hash) => (directoryAsked.push(hash), Promise.resolve(known === false ? None : Some(OTHER_TENANT_ID))),
+      statusOfTenant: () => Promise.resolve(Some(known === 'SUSPENDED' ? ('SUSPENDED' as const) : ('ACTIVE' as const))),
       tenantOfSessionToken: () => Promise.resolve(None),
     tenantOfSlug: () => Promise.resolve(None),
     };
@@ -75,6 +76,13 @@ describe('ApiKeyGuard and the tenant of a key (ADR-0030 §3)', () => {
   it('answers the generic 401 for a key the directory does not know, without looking it up in any tenant', async () => {
     stored.findByPrefix = () => Promise.reject(new Error('the store must not be asked'));
     const failure = await run(guardOver(false), { 'x-api-key': generated.plaintext });
+    expect(failure).toBeInstanceOf(DomainProblemException);
+    expect((failure as DomainProblemException).domainError).toEqual(new AuthenticationFailedError('UNKNOWN_KEY'));
+  });
+
+  it('answers the same generic 401 for a key of a suspended tenant, without looking it up in it (F17, Q4)', async () => {
+    stored.findByPrefix = () => Promise.reject(new Error('the store must not be asked'));
+    const failure = await run(guardOver('SUSPENDED'), { 'x-api-key': generated.plaintext });
     expect(failure).toBeInstanceOf(DomainProblemException);
     expect((failure as DomainProblemException).domainError).toEqual(new AuthenticationFailedError('UNKNOWN_KEY'));
   });

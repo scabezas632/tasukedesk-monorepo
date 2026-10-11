@@ -127,7 +127,7 @@ describe('generateOpenApi', () => {
       // The door counts its callers (docs/07): a 429 with Retry-After, additive (oasdiff: a response added).
       ['/v1/auth/exchange', 'post', 'authExchange', '200', 'AccessToken', ['401', '404', '422', '429', '500', '503']],
       // A new path (ADR-0016): who is calling. 503 only because a customer's product whose key set cannot be fetched is one, as on every route of the customer.
-      ['/v1/me', 'get', 'meGet', '200', 'Me', ['401', '500', '503']],
+      ['/v1/me', 'get', 'meGet', '200', 'Me', ['401', '403', '500', '503']],
       ['/v1/agents', 'post', 'agentsRegister', '201', 'AgentCreated', ['401', '403', '422', '500']],
       ['/v1/agents/{id}/identities', 'post', 'agentsLinkIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/agents/{id}/roles/{productId}', 'put', 'agentsGrantRole', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -206,7 +206,7 @@ describe('generateOpenApi', () => {
 
     it.each<[string, string, string, string, string | null, string[]]>([
       ['/v1/products', 'post', 'productsCreate', '201', 'ProductCreated', ['401', '403', '409', '422', '500']],
-      ['/v1/products', 'get', 'productsList', '200', 'ProductList', ['401', '422', '500']],
+      ['/v1/products', 'get', 'productsList', '200', 'ProductList', ['401', '403', '422', '500']],
       ['/v1/products/{productId}', 'get', 'productsGet', '200', 'Product', ['401', '403', '404', '422', '500']],
       ['/v1/products/{productId}/customer-identity', 'put', 'productsConfigureIdentity', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/teams', 'post', 'teamsCreate', '201', 'TeamCreated', ['401', '403', '409', '422', '500']],

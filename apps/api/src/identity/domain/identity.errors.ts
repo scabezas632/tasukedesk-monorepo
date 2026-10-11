@@ -123,6 +123,8 @@ export type AuthenticationFailureReason =
   | 'UNKNOWN_TENANT'
   // S9, hosted mode: a sign-in that names no organization (there is no default one to sign in to).
   | 'TENANT_REQUIRED'
+  // F17, Q4: a refresh of a session of a suspended organization (the caller gets the generic 401, the reason is the log's).
+  | 'TENANT_SUSPENDED'
   | 'KEY_REVOKED'
   | 'BROWSER_ORIGIN'
   // The session refresh (ADR-0040): for the log only, the caller always gets the same 401.
@@ -153,6 +155,17 @@ export class AuthenticationFailedError extends DomainError {
     readonly provider?: string,
   ) {
     super('Authentication failed');
+  }
+}
+
+/**
+ * F17, Q4: the organization of an authenticated agent is suspended. 403 on every route an agent authenticates for: the agent proved who they are with a token Tasuke
+ * signed, so they learn why nothing works; customers, API keys and sign-ins of the organization get the generic 401 instead, so nobody else learns it. Its data is kept.
+ */
+export class TenantSuspendedError extends DomainError {
+  readonly code = 'TENANT_SUSPENDED';
+  constructor() {
+    super('The organization is suspended');
   }
 }
 

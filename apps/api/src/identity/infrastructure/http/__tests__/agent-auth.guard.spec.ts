@@ -10,9 +10,9 @@ import { AgentAuthGuard } from '../agent-auth.guard.js';
 import { TenantResolver } from '../../../../shared/infrastructure/tenancy/tenant-resolver.js';
 import type { TenantDirectoryReader } from '../../../../shared/infrastructure/directory/global-directory.js';
 import { Agent } from '../../../domain/agent.js';
-import { None, Ok } from '../../../../shared/kernel/result.js';
+import { None, Ok, Some } from '../../../../shared/kernel/result.js';
 import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
-import { AuthenticationFailedError } from '../../../domain/identity.errors.js';
+import { AuthenticationFailedError, TenantSuspendedError } from '../../../domain/identity.errors.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
@@ -28,7 +28,7 @@ describe('AgentAuthGuard in a deployment without the signing key', () => {
 
   beforeEach(() => {
     errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    guard = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { stampFromAgentToken: () => Promise.resolve(None) });
+    guard = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { stampFromAgentToken: () => Promise.resolve({ kind: 'UNKNOWN' as const }) });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -52,7 +52,7 @@ describe('AgentAuthGuard in a deployment without the signing key', () => {
 describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   /** An agent of OTHER_TENANT_ID, a directory that knows `known` tenants, and a verifier that answers a token naming the agent and `tokenTenant`. */
-  const make = async (tokenTenant: TenantId, known: readonly TenantId[] = [OTHER_TENANT_ID]) => {
+  const make = async (tokenTenant: TenantId, known: readonly TenantId[] = [OTHER_TENANT_ID], suspended: readonly TenantId[] = []) => {
     const agents = new InMemoryAgentRepository();
     const agent = expectOk(Agent.register({ displayName: 'Ada' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } })));
     await inTenant(OTHER_TENANT_ID, async () => expectOk(await agents.save(agent)));
@@ -60,7 +60,9 @@ describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () =
     const directory: TenantDirectoryReader = {
       tenantOfProduct: () => Promise.resolve(None),
       tenantOfApiKey: () => Promise.resolve(None),
-      isTenant: (tenantId) => (asked.push(tenantId), Promise.resolve(known.includes(tenantId))),
+      statusOfTenant: (tenantId) => (
+        asked.push(tenantId), Promise.resolve(known.includes(tenantId) ? Some('ACTIVE' as const) : suspended.includes(tenantId) ? Some('SUSPENDED' as const) : None)
+      ),
       tenantOfSessionToken: () => Promise.resolve(None),
     tenantOfSlug: () => Promise.resolve(None),
     };
@@ -99,6 +101,19 @@ describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () =
   it('refuses a token that names a tenant the directory does not hold, with the generic 401', async () => {
     const { guard } = await make(OTHER_TENANT_ID, []);
     expect(reasonOf(await run(guard))).toBe('UNKNOWN_TENANT');
+  });
+
+  // F17, Q4: the organization is suspended. The agent proved who they are (a token Tasuke signed), so they learn why: 403 TENANT_SUSPENDED, no challenge, and none
+  // of the tenant's data is read (the agent is not even loaded).
+  it('refuses an agent of a suspended tenant with 403 TENANT_SUSPENDED, reading nothing of it', async () => {
+    const { guard } = await make(OTHER_TENANT_ID, [], [OTHER_TENANT_ID]);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const failure = await run(guard);
+    expect(failure).toBeInstanceOf(DomainProblemException);
+    expect((failure as DomainProblemException).domainError).toBeInstanceOf(TenantSuspendedError);
+    expect((failure as DomainProblemException).domainError.code).toBe('TENANT_SUSPENDED');
+    expect((failure as DomainProblemException).headers).toEqual({});
+    expect(warn).toHaveBeenCalledWith('agent_auth_refused reason=TENANT_SUSPENDED');
   });
 
   it('refuses a token whose tenant is not the agent\'s: the agent is not found in it (Q5)', async () => {

@@ -2,20 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { None, Some } from '../../../kernel/result.js';
 import type { Option } from '../../../kernel/result.js';
-import type { TenantId } from '../../../kernel/tenant-id.js';
+import { TenantId } from '../../../kernel/tenant-id.js';
 import type { TenantDirectoryReader } from '../../directory/global-directory.js';
 import { TenantContext, TenantContextError } from '../tenant-context.js';
 import { TenantResolver } from '../tenant-resolver.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const HASH = 'ab'.repeat(32);
+/** A SUSPENDED tenant (Q4), with a product, an API key and a panel session of its own. */
+const SUSPENDED = TenantId('00000000-0000-7000-a000-0000000000c9');
+const SUSPENDED_PRODUCT = '00000000-0000-7000-8000-0000000000a2';
+const SUSPENDED_HASH = 'ef'.repeat(32);
 
-/** A directory that knows one product and one key of OTHER_TENANT_ID, and that tenant only. */
+/** A directory that knows one product and one key of OTHER_TENANT_ID (ACTIVE) and of SUSPENDED, and those tenants only. */
 const directory: TenantDirectoryReader = {
-  tenantOfProduct: (productId): Promise<Option<TenantId>> => Promise.resolve(productId === PRODUCT ? Some(OTHER_TENANT_ID) : None),
-  tenantOfApiKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : None),
-  isTenant: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID),
-  tenantOfSessionToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : None),
+  tenantOfProduct: (productId): Promise<Option<TenantId>> =>
+    Promise.resolve(productId === PRODUCT ? Some(OTHER_TENANT_ID) : productId === SUSPENDED_PRODUCT ? Some(SUSPENDED) : None),
+  tenantOfApiKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_HASH ? Some(SUSPENDED) : None),
+  statusOfTenant: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID ? Some('ACTIVE' as const) : tenantId === SUSPENDED ? Some('SUSPENDED' as const) : None),
+  tenantOfSessionToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_HASH ? Some(SUSPENDED) : None),
   tenantOfSlug: (slug): Promise<Option<TenantId>> => Promise.resolve(slug === 'acme' ? Some(OTHER_TENANT_ID) : None),
 };
 
@@ -37,8 +42,6 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
   it.each([
     ['a product key', (r: TenantResolver) => r.stampFromProduct(PRODUCT)],
     ['an API key (by the hash of its secret)', (r: TenantResolver) => r.stampFromApiKey(HASH)],
-    ['an agent token (by the tenant it names)', (r: TenantResolver) => r.stampFromAgentToken(OTHER_TENANT_ID)],
-    ['a refresh token (by the session that holds it)', (r: TenantResolver) => r.stampFromSessionToken(HASH)],
     ['a sign-in that names its organization (ADR-0046 §8)', (r: TenantResolver) => r.stampFromTenantSlug('acme')],
     ['the return of an OIDC sign-in (by the tenant of its attempt, ADR-0046 §3)', (r: TenantResolver) => r.stampFromSignInAttempt(OTHER_TENANT_ID)],
   ])('answers and stamps the tenant the directory holds for %s', async (_, ask) => {
@@ -50,14 +53,38 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
   it.each([
     ['an unknown product key', (r: TenantResolver) => r.stampFromProduct('00000000-0000-7000-8000-0000000000ff')],
     ['an unknown API key', (r: TenantResolver) => r.stampFromApiKey('cd'.repeat(32))],
-    ['an agent token that names a tenant the directory does not hold', (r: TenantResolver) => r.stampFromAgentToken(TEST_TENANT_ID)],
-    ['a refresh token no session holds', (r: TenantResolver) => r.stampFromSessionToken('cd'.repeat(32))],
+    ['a product key of a suspended tenant (Q4: its customers get the generic 401)', (r: TenantResolver) => r.stampFromProduct(SUSPENDED_PRODUCT)],
+    ['an API key of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromApiKey(SUSPENDED_HASH)],
+    ['the return of an OIDC sign-in whose tenant was suspended since it started', (r: TenantResolver) => r.stampFromSignInAttempt(SUSPENDED)],
     ['a sign-in that names an organization the directory does not know', (r: TenantResolver) => r.stampFromTenantSlug('globex')],
     ['the return of an OIDC sign-in whose tenant the directory no longer holds', (r: TenantResolver) => r.stampFromSignInAttempt(TEST_TENANT_ID)],
   ])('answers none and stamps nothing for %s', async (_, ask) => {
     const { result, stamped } = await resolve((resolver) => ask(resolver));
     expect(result.isNone()).toBe(true);
     expect(stamped).toBeUndefined();
+  });
+
+  describe.each([
+    ['an agent token (by the tenant it names)', (r: TenantResolver, tenant: TenantId, hash: string) => (void hash, r.stampFromAgentToken(tenant))],
+    ['a refresh token (by the session that holds it)', (r: TenantResolver, tenant: TenantId, hash: string) => (void tenant, r.stampFromSessionToken(hash))],
+  ])('the standing of the tenant of %s (F17, Q4)', (_, ask) => {
+    it('answers and stamps an ACTIVE tenant', async () => {
+      const { result, stamped } = await resolve((resolver) => ask(resolver, OTHER_TENANT_ID, HASH));
+      expect(result).toEqual({ kind: 'ACTIVE', tenantId: OTHER_TENANT_ID });
+      expect(stamped).toBe(OTHER_TENANT_ID);
+    });
+
+    it('answers a SUSPENDED tenant without stamping it: none of its data is read', async () => {
+      const { result, stamped } = await resolve((resolver) => ask(resolver, SUSPENDED, SUSPENDED_HASH));
+      expect(result).toEqual({ kind: 'SUSPENDED' });
+      expect(stamped).toBeUndefined();
+    });
+
+    it('answers UNKNOWN and stamps nothing for a tenant or a session the directory does not hold', async () => {
+      const { result, stamped } = await resolve((resolver) => ask(resolver, TEST_TENANT_ID, 'cd'.repeat(32)));
+      expect(result).toEqual({ kind: 'UNKNOWN' });
+      expect(stamped).toBeUndefined();
+    });
   });
 
   it('never moves a request to a second tenant: the stamp is write-once', async () => {
