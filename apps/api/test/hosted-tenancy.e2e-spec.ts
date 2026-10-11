@@ -1,12 +1,19 @@
 import { randomBytes, randomUUID, generateKeyPairSync } from 'node:crypto';
 import { Logger } from '@nestjs/common';
-import { accessTokenSchema, agentSessionSchema, problemDetailsSchema, signInOptionsSchema } from '@tasuke/contracts';
+import { accessTokenSchema, agentSessionSchema, oidcAuthorizationSchema, problemDetailsSchema, signInOptionsSchema } from '@tasuke/contracts';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import { AgentIdentityProvider } from '../src/identity/domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../src/identity/domain/agent-identity-provider.repository.js';
+import { NO_JIT } from '../src/identity/domain/oidc-settings.js';
+import { AGENT_IDENTITY_PROVIDER_REPOSITORY } from '../src/identity/identity.tokens.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import type { SealedSecret } from '../src/shared/kernel/sealed-secret.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
 import { DIRECTORY_COLLECTIONS } from '../src/shared/infrastructure/directory/directory.schema.js';
@@ -58,7 +65,8 @@ describe('hosted mode: every sign-in names its organization (S9)', () => {
     const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'idp-1', alg: 'ES256', use: 'sig' }] });
     testApp = await createTestApp({
       clock,
-      tenancy: { mode: TenancyMode.HOSTED, reservedSlugs: ['legacy'] },
+      tenancy: { mode: TenancyMode.HOSTED, reservedSlugs: ['legacy'], panelBaseUrl: 'https://desk.example.com' },
+      secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
       agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
       externalTokenVerifier: new JoseExternalTokenVerifier(clock, lazyUsedTokenStore(() => testApp), () => jwks),
     });
@@ -155,6 +163,38 @@ describe('hosted mode: every sign-in names its organization (S9)', () => {
     const options = async (query: string): Promise<unknown> => signInOptionsSchema.parse((await http.get(`/v1/auth/sign-in-options${query}`).expect(200)).body);
     expect(await options('?tenant=acme')).toEqual({ items: [{ slug: 'google', displayName: 'Staff of google', kind: 'BRIDGE', ssoUrl: `${ISSUER}/sso` }] });
     for (const query of ['', '?tenant=gone', '?tenant=legacy', '?tenant=default', '?tenant=nobody']) expect(await options(query)).toEqual({ items: [] });
+  });
+
+  // F82: an OIDC sign-in returns only to the panel subdomain of its own organization (`PANEL_BASE_URL`), even to a callback the provider also registered elsewhere.
+  describe('the redirect URI of an OIDC sign-in', () => {
+    const ACME_CALLBACK = 'https://acme.desk.example.com/auth/oidc/callback';
+    const GLOBEX_CALLBACK = 'https://globex.desk.example.com/auth/oidc/callback';
+
+    beforeAll(async () => {
+      await testApp.get<TenantContext>(TENANT_CONTEXT).run(ACME, async () => {
+        const ctx = testApp.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: ACME, reason: 'test' } });
+        const issuer = 'https://login.acme.example.com';
+        const provider = expectOk(AgentIdentityProvider.createOidc({
+          kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme', issuer, clientId: 'tasuke-staff', credentials: { method: 'client_secret_basic', secret: 'sealed' as SealedSecret },
+          redirectUris: [ACME_CALLBACK, GLOBEX_CALLBACK, 'https://desk.example.com/auth/oidc/callback'], allowedDomains: [], jit: NO_JIT,
+          endpoints: { authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUri: `${issuer}/keys` },
+        }, ctx));
+        expectOk(await testApp.get<AgentIdentityProviderRepository>(AGENT_IDENTITY_PROVIDER_REPOSITORY).save(provider));
+      });
+    });
+
+    it('starts with a registered redirect URI on the organization\'s own panel subdomain', async () => {
+      const res = await http.post('/v1/auth/oidc/authorizations').send({ provider: 'acme-entra', redirectUri: ACME_CALLBACK, tenant: 'acme' }).expect(201);
+      expect(new URL(oidcAuthorizationSchema.parse(res.body).authorizationUrl).searchParams.get('redirect_uri')).toBe(ACME_CALLBACK);
+    });
+
+    it.each([
+      ['another organization\'s panel', GLOBEX_CALLBACK],
+      ['the base domain', 'https://desk.example.com/auth/oidc/callback'],
+    ])('refuses a registered redirect URI on %s with the generic 401', async (_, redirectUri) => {
+      expect(await refused('/v1/auth/oidc/authorizations', { provider: 'acme-entra', redirectUri, tenant: 'acme' })).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
+      expect(lines).toContain('oidc_sign_in_start_failed reason=REDIRECT_URI_NOT_ALLOWED provider=acme-entra');
+    });
   });
 
   describe('GET /v1/tenants/by-slug/{slug}: the organization of a panel subdomain', () => {

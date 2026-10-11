@@ -193,6 +193,27 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect(attempts.attempts.size).toBe(0);
     });
 
+    // F82, hosted mode: the redirect URI must also be on the panel subdomain of the sign-in's organization, even when the provider registered others.
+    describe('with the origin of the organization\'s panel (hosted mode)', () => {
+      const GLOBEX_CALLBACK = 'https://globex.desk.example.com/auth/callback';
+
+      it('starts with a registered redirect URI on that origin', async () => {
+        await aProvider({ redirectUris: [CALLBACK, GLOBEX_CALLBACK] });
+        expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, redirectOrigin: 'https://acme.desk.example.com' }));
+      });
+
+      it.each([
+        ['another organization\'s panel', GLOBEX_CALLBACK, 'https://acme.desk.example.com'],
+        ['another port', CALLBACK, 'https://acme.desk.example.com:8443'],
+        ['another scheme', CALLBACK, 'http://acme.desk.example.com'],
+      ])('refuses a registered redirect URI on %s with the generic 401, keeping no attempt', async (_, redirectUri, redirectOrigin) => {
+        await aProvider({ redirectUris: [CALLBACK, GLOBEX_CALLBACK] });
+        const refused = expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri, redirectOrigin }), AuthenticationFailedError);
+        expect([refused.reason, refused.provider]).toEqual(['REDIRECT_URI_NOT_ALLOWED', 'acme-entra']);
+        expect(attempts.attempts.size).toBe(0);
+      });
+    });
+
     it('does not exist without a signing key (404, as the exchange)', async () => {
       await aProvider();
       build(false);

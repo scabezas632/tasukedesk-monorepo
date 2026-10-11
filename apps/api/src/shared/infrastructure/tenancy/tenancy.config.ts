@@ -22,9 +22,14 @@ export interface TenancyConfig {
    * "Default organization". Trimmed, 1 to 100 characters, like every tenant name; a default tenant that already exists keeps its name.
    */
   readonly defaultTenantName: string;
+  /**
+   * `PANEL_BASE_URL` (F82), hosted mode only and required there: the origin of the hosted panel's base domain (`https://desk.example.com`, no trailing slash). Each
+   * organization's panel is `<scheme>://<slug>.<base host>[:port]`, the only origin an OIDC sign-in of that organization may return to. Single mode does not read it.
+   */
+  readonly panelBaseUrl?: string;
 }
 
-const VARIABLE = { mode: 'TENANCY_MODE', reservedSlugs: 'TENANT_RESERVED_SLUGS', defaultTenantName: 'TENANT_DEFAULT_NAME' } as const;
+const VARIABLE = { mode: 'TENANCY_MODE', reservedSlugs: 'TENANT_RESERVED_SLUGS', defaultTenantName: 'TENANT_DEFAULT_NAME', panelBaseUrl: 'PANEL_BASE_URL' } as const;
 const MAX_TENANT_NAME = 100;
 /**
  * What single mode seeds into the default tenant from the environment (ADR-0046 §10, the first admin): hosted mode has no default tenant, so a deployment that sets
@@ -69,10 +74,35 @@ function refuseDefaultTenantVariables(env: NodeJS.ProcessEnv): void {
   if (set.length > 0) throw new InvalidEnvironmentError(set);
 }
 
+/**
+ * Hosted mode: required. An origin only (no path but `/`, no credentials, query or fragment), https or plain http on this machine (local development), the same rule as
+ * the panel's `NUXT_PANEL_BASE_URL`. Anything else fails the boot naming the variable only.
+ */
+function parsePanelBaseUrl(env: NodeJS.ProcessEnv): string {
+  const raw = env[VARIABLE.panelBaseUrl]?.trim() ?? '';
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new InvalidEnvironmentError([VARIABLE.panelBaseUrl]);
+  }
+  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'));
+  const originOnly = url.username === '' && url.password === '' && url.pathname === '/' && url.search === '' && url.hash === '' && !raw.includes('?') && !raw.includes('#');
+  if (!secure || !originOnly) throw new InvalidEnvironmentError([VARIABLE.panelBaseUrl]);
+  return url.origin;
+}
+
 export function parseTenancyEnv(env: NodeJS.ProcessEnv): TenancyConfig {
   const mode = parseMode(env);
   if (mode === TenancyMode.HOSTED) refuseDefaultTenantVariables(env);
-  return { mode, reservedSlugs: parseReservedSlugs(env), defaultTenantName: parseDefaultTenantName(env) };
+  const common = { mode, reservedSlugs: parseReservedSlugs(env), defaultTenantName: parseDefaultTenantName(env) };
+  return mode === TenancyMode.HOSTED ? { ...common, panelBaseUrl: parsePanelBaseUrl(env) } : common;
+}
+
+/** F82: the origin of an organization's hosted panel, `<scheme>://<slug>.<base host>[:port]`, built from the configured base and the slug, never from a request. */
+export function panelOriginOf(panelBaseUrl: string, slug: string): string {
+  const base = new URL(panelBaseUrl);
+  return `${base.protocol}//${slug}.${base.host}`;
 }
 
 /** Typed `tenancy` namespace. The factory runs when the app is created, so a bad value fails the boot. */

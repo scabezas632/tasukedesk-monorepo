@@ -58,6 +58,8 @@ import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
 import { SignInOptionsAddressGuard } from './sign-in-options-address.guard.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
+import { panelOriginOf, tenancyConfig, TenancyMode } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
+import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
 import type { OrganizationsBySlug } from '../../../shared/infrastructure/tenancy/organizations-by-slug.js';
@@ -97,6 +99,8 @@ export class AuthController {
     /** S9: the organization a sign-in names by its slug; reserved slugs and organizations that are not ACTIVE are never found. */
     @Inject(ORGANIZATIONS_BY_SLUG) private readonly organizations: Pick<OrganizationsBySlug, 'stamp'>,
     @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
+    /** F82: in hosted mode, the base of the organizations' panel subdomains (`PANEL_BASE_URL`). */
+    @Inject(tenancyConfig.KEY) private readonly tenancy: TenancyConfig,
     private readonly startOidcSignIn: StartOidcSignIn,
     private readonly completeOidcSignIn: CompleteOidcSignIn,
     private readonly clientJwks: GetIdentityProviderClientJwks,
@@ -215,7 +219,7 @@ export class AuthController {
 
   /**
    * ADR-0046 §3: starts a sign-in through an OIDC or Google Workspace provider of the organization (the body names it by its slug, as the exchange does): the API is the OIDC client,
-   * the BFF sends the browser to the URL this answers. The redirect URI must be one the provider registered, exactly. An unknown organization or provider, a bridge, a disabled
+   * the BFF sends the browser to the URL this answers. The redirect URI must be one the provider registered, exactly, and in hosted mode also on the organization's own panel subdomain (F82). An unknown organization or provider, a bridge, a disabled
    * provider or another redirect URI are the generic 401. Spends a unit of the address brake and gives none back: starting proves nothing, and each start keeps an attempt for ten
    * minutes. 404 without a signing key (no session could be opened at the end).
    */
@@ -227,7 +231,10 @@ export class AuthController {
   @ApiRateLimited()
   async startOidc(@Body({ schema: startOidcSignInRequestSchema }) body: StartOidcSignInRequest): Promise<OidcAuthorization> {
     const tenantId = await this.signInTenantOf(body.tenant, 'oidc_sign_in_start');
-    const result = await this.startOidcSignIn.execute({ tenantId, provider: body.provider, redirectUri: body.redirectUri });
+    // F82, hosted mode: the organization was named by its slug (required there), and only its own panel subdomain may receive the browser back.
+    const panelBase = this.tenancy.mode === TenancyMode.HOSTED ? this.tenancy.panelBaseUrl : undefined;
+    const redirectOrigin = panelBase !== undefined && body.tenant !== undefined ? panelOriginOf(panelBase, body.tenant) : undefined;
+    const result = await this.startOidcSignIn.execute({ tenantId, provider: body.provider, redirectUri: body.redirectUri, ...(redirectOrigin !== undefined && { redirectOrigin }) });
     this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
     const started = orProblem(result);
     return { authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt.toISOString() };

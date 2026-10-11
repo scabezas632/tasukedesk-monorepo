@@ -13,8 +13,8 @@ describe('TENANCY_MODE (ADR-0030)', () => {
   });
 
   it.each([
-    ['hosted', { TENANCY_MODE: 'hosted' }],
-    ['hosted with spaces', { TENANCY_MODE: ' hosted ' }],
+    ['hosted', { TENANCY_MODE: 'hosted', PANEL_BASE_URL: 'https://desk.example.com' }],
+    ['hosted with spaces', { TENANCY_MODE: ' hosted ', PANEL_BASE_URL: 'https://desk.example.com' }],
   ])('is hosted mode when %s: the organizations are named by the panel\u2019s subdomain (S9)', (_, env) => {
     expect(parseTenancyEnv(env).mode).toBe(TenancyMode.HOSTED);
   });
@@ -93,7 +93,7 @@ describe('hosted mode refuses the environment of the default tenant (S9)', () =>
   const refusal = (env: NodeJS.ProcessEnv): InvalidEnvironmentError => {
     let error: unknown;
     try {
-      parseTenancyEnv({ TENANCY_MODE: 'hosted', ...env });
+      parseTenancyEnv({ TENANCY_MODE: 'hosted', PANEL_BASE_URL: 'https://desk.example.com', ...env });
     } catch (caught) {
       error = caught;
     }
@@ -125,10 +125,55 @@ describe('hosted mode refuses the environment of the default tenant (S9)', () =>
     ['unset', {}],
     ['empty or blank', { AGENT_IDENTITY_PROVIDERS: '', BOOTSTRAP_ADMIN_PROVIDER: '  ', BOOTSTRAP_ADMIN_SUBJECT: '' }],
   ])('boots when they are %s', (_, env) => {
-    expect(parseTenancyEnv({ TENANCY_MODE: 'hosted', ...env }).mode).toBe(TenancyMode.HOSTED);
+    expect(parseTenancyEnv({ TENANCY_MODE: 'hosted', PANEL_BASE_URL: 'https://desk.example.com', ...env }).mode).toBe(TenancyMode.HOSTED);
   });
 
   it('leaves single mode free to use them', () => {
     expect(parseTenancyEnv({ AGENT_IDENTITY_PROVIDERS: '[]', BOOTSTRAP_ADMIN_PROVIDER: 'google' }).mode).toBe(TenancyMode.SINGLE);
+  });
+});
+
+/**
+ * F82: where the hosted panel lives (`<slug>.<base host>`), so the API can tell an organization's own OIDC redirect URIs from any other. Required in hosted mode, checked
+ * at boot like every URL setting (https, or plain http on this machine; an origin only), the error naming the variable only; single mode does not read it.
+ */
+describe('PANEL_BASE_URL (F82)', () => {
+  const hosted = (value: string | undefined): NodeJS.ProcessEnv => ({ TENANCY_MODE: 'hosted', ...(value !== undefined && { PANEL_BASE_URL: value }) });
+  const refusal = (env: NodeJS.ProcessEnv): InvalidEnvironmentError => {
+    let error: unknown;
+    try {
+      parseTenancyEnv(env);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(InvalidEnvironmentError);
+    return error as InvalidEnvironmentError;
+  };
+
+  it.each([
+    ['an https origin', 'https://desk.example.com', 'https://desk.example.com'],
+    ['an https origin with a trailing slash and spaces', ' https://Desk.Example.com/ ', 'https://desk.example.com'],
+    ['an https origin with a port', 'https://desk.example.com:8443', 'https://desk.example.com:8443'],
+    ['plain http on this machine', 'http://localhost:3001', 'http://localhost:3001'],
+  ])('reads %s in hosted mode', (_, value, expected) => {
+    expect(parseTenancyEnv(hosted(value)).panelBaseUrl).toBe(expected);
+  });
+
+  it.each([
+    ['unset', undefined],
+    ['blank', '  '],
+    ['plain http on a public name', 'http://desk.example.com'],
+    ['not a URL', 'desk.example.com'],
+    ['a path', 'https://desk.example.com/panel'],
+    ['a query', 'https://desk.example.com/?x=secret-canary'],
+    ['credentials', 'https://user:secret-canary@desk.example.com'],
+  ])('fails the boot in hosted mode when it is %s, naming the variable and never the value', (_, value) => {
+    const error = refusal(hosted(value));
+    expect(error.variables).toEqual(['PANEL_BASE_URL']);
+    expect(error.message).not.toMatch(/secret-canary|desk\.example/);
+  });
+
+  it('is not read in single mode', () => {
+    expect(parseTenancyEnv({ PANEL_BASE_URL: 'not a url' })).toEqual({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: 'Default organization' });
   });
 });

@@ -24,6 +24,11 @@ export interface StartOidcSignInCommand {
   readonly provider: string;
   /** Where the provider sends the browser back: one of the provider's registered redirect URIs, exactly. */
   readonly redirectUri: string;
+  /**
+   * F82, hosted mode: the only origin the redirect URI may have, that of the organization's own panel (`<scheme>://<slug>.<base host>[:port]`), so a provider that
+   * registered another organization's callback cannot send this one's sign-in there. Left out (single mode): the provider's registration alone decides.
+   */
+  readonly redirectOrigin?: string;
 }
 
 export interface StartedOidcSignIn {
@@ -67,6 +72,7 @@ export class StartOidcSignIn {
     // The provider's URL rule (ADR-0046 §9): https on a public name for an organization's, also loopback http for the installation's (F38: a panel on this machine).
     const redirectUri = urlUnder(command.redirectUri, provider.urlRule());
     if (redirectUri === undefined || !settings.redirectUris.includes(redirectUri)) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
+    if (command.redirectOrigin !== undefined && new URL(redirectUri).origin !== command.redirectOrigin) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
     const [state, nonce, verifier] = [this.secrets.random(), this.secrets.random(), this.secrets.random()];
     const stateHash = this.secrets.digestOf(state);
     const sealed = await this.sealer.seal(verifier, verifierContextOf(stateHash));
