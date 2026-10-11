@@ -20,7 +20,11 @@ await setup({
   setupTimeout: 240_000,
   env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
-    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: SSO_URL }]),
+    NUXT_AGENT_PROVIDERS: JSON.stringify([
+      { name: 'dev-idp', label: 'Development', ssoUrl: SSO_URL },
+      { name: 'dev-oidc', label: 'Dev OIDC', kind: 'OIDC' },
+      { name: 'rate-limited', label: 'Braked', kind: 'OIDC' },
+    ]),
   }),
 });
 
@@ -69,7 +73,7 @@ function navigate(path: string, cookie = ''): Promise<{ status: number; location
   return new Promise((resolve, reject) => {
     const target = new URL(url(path));
     const req = request(
-      { host: target.hostname, port: target.port, path: target.pathname, headers: { 'sec-fetch-mode': 'navigate', accept: 'text/html', ...(cookie === '' ? {} : { cookie }) } },
+      { host: target.hostname, port: target.port, path: target.pathname + target.search, headers: { 'sec-fetch-mode': 'navigate', accept: 'text/html', ...(cookie === '' ? {} : { cookie }) } },
       (response) => {
         const chunks: Buffer[] = [];
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -113,8 +117,106 @@ describe('the login page data', () => {
     const response = await fetch('/api/auth/providers');
     expect(response.status).toBe(200);
     const body = await response.text();
-    expect(JSON.parse(body)).toEqual([{ name: 'dev-idp', label: 'Development' }]);
+    expect(JSON.parse(body)).toEqual([
+      { name: 'dev-idp', label: 'Development' },
+      { name: 'dev-oidc', label: 'Dev OIDC' },
+      { name: 'rate-limited', label: 'Braked' },
+    ]);
     expect(body).not.toContain('4010');
+  });
+});
+
+/** Starts a code-flow sign-in (ADR-0046 §3) and returns the state of the API's attempt, as the browser carries it to the provider. */
+async function startOidc(jar: Jar): Promise<string> {
+  const response = await send(jar, '/api/auth/login/dev-oidc');
+  expect(response.status).toBe(302);
+  return new URL(response.headers.get('location') ?? '').searchParams.get('state') ?? '';
+}
+
+/** The provider sends the browser back to the panel with a top-level GET. */
+const oidcReturn = (jar: Jar, fields: Record<string, string>): Promise<Response> => send(jar, `/auth/oidc/callback?${new URLSearchParams(fields).toString()}`);
+
+describe('signing in through a provider of the code flow (ADR-0046 §3)', () => {
+  it('asks the API to open the attempt with the panel callback and no organization, and sends the browser to the URL the API built', async () => {
+    const response = await fetch('/api/auth/login/dev-oidc', { redirect: 'manual' });
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toMatch(/^http:\/\/127\.0\.0\.1:4010\/oidc\/authorize\?.*state=api-state-1/);
+    const start = api.calls.find((call) => call.path === '/v1/auth/oidc/authorizations');
+    expect(start?.body).toEqual({ provider: 'dev-oidc', redirectUri: `${panelOrigin()}/auth/oidc/callback` });
+  });
+
+  it('keeps the state of the attempt in a sealed cookie of the callback only, sent with the provider’s top-level return (SameSite=Lax; Secure; HttpOnly)', async () => {
+    const response = await fetch('/api/auth/login/dev-oidc', { redirect: 'manual' });
+    const cookie = response.headers.getSetCookie().find((line) => line.startsWith('tasuke-oidc=')) ?? '';
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    expect(cookie).toMatch(/Path=\/auth\/oidc(;|$)/i);
+    expect(cookie).not.toContain('api-state');
+  });
+
+  it('opens the panel session with the code the provider returned, as any sign-in does', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    const response = await oidcReturn(jar, { state, code: 'good', iss: 'http://127.0.0.1:4010/oidc' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/');
+    expect(api.calls.find((call) => call.path === '/v1/auth/oidc/sessions')?.body).toEqual({ state, code: 'good' });
+    expect((await send(jar, '/api/me')).status).toBe(200);
+  });
+
+  it('is reached without a session: the provider’s return is never sent to the login page first', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    const page = await navigate(`/auth/oidc/callback?${new URLSearchParams({ state, code: 'good' }).toString()}`, jar.header());
+    expect(page.status).toBe(303);
+    expect(page.location).toBe('/');
+  });
+
+  it('refuses a return in a browser that did not start the attempt, without asking the API (login CSRF)', async () => {
+    const victim = new Jar();
+    const state = await startOidc(new Jar());
+    const response = await oidcReturn(victim, { state, code: 'good' });
+    expect(response.headers.get('location')).toBe('/login?error=LOGIN_STATE_INVALID');
+    expect(api.count('/v1/auth/oidc/sessions')).toBe(0);
+  });
+
+  it('takes a return once: the state cookie is cleared on first use', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    await oidcReturn(jar, { state, code: 'good' });
+    const again = await oidcReturn(jar, { state, code: 'good' });
+    expect(again.headers.get('location')).toBe('/login?error=LOGIN_STATE_INVALID');
+    expect(api.count('/v1/auth/oidc/sessions')).toBe(1);
+  });
+
+  it('asks to start again when the API says the attempt is spent (SIGN_IN_RESTART_REQUIRED)', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    const response = await oidcReturn(jar, { state, code: 'restart' });
+    expect(response.headers.get('location')).toBe('/login?error=SIGN_IN_RESTART_REQUIRED');
+    expect((await send(jar, '/api/me')).status).toBe(401);
+  });
+
+  it('reads a code the provider or the API refused as the generic failure', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    expect((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
+  });
+
+  it('reads an error from the provider (the person cancelled) as a failed sign-in, without asking the API', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    const response = await oidcReturn(jar, { state, error: 'access_denied' });
+    expect(response.headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect(api.count('/v1/auth/oidc/sessions')).toBe(0);
+  });
+
+  it('sends the browser back with the wait when the API’s brake refuses the start', async () => {
+    const response = await fetch('/api/auth/login/rate-limited', { redirect: 'manual' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/login?error=RATE_LIMITED&retry=7');
+    expect(response.headers.getSetCookie().some((line) => line.startsWith('tasuke-oidc='))).toBe(false);
   });
 });
 

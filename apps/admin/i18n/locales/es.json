@@ -96,7 +96,8 @@
     "TOPIC_HAS_ACTIVE_CHILDREN": "Ese tema tiene subtemas activos: archívalos o muévelos antes.",
     "TOPIC_PARENT_ARCHIVED": "Su tema padre está archivado: restaura antes el padre.",
     "TOPIC_NOT_AVAILABLE": "Ese tema ya no está activo en este producto.",
-    "TOPIC_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket cambia su tema."
+    "TOPIC_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket cambia su tema.",
+    "SIGN_IN_RESTART_REQUIRED": "Tu proveedor de identidad no respondió a tiempo y este inicio de sesión ya no sirve. Vuelve a empezar."
   },
   "tickets": {
     "priority": {

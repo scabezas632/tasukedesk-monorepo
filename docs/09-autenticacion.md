@@ -145,6 +145,8 @@ AGENT_IDENTITY_PROVIDERS='[
 DEV_OIDC_CLIENT_SECRET=<el mismo secreto que en DEV_IDP_OIDC_CLIENTS>
 # En el proveedor de desarrollo:
 DEV_IDP_OIDC_CLIENTS='[{"clientId":"tasuke-dev","secret":"<el mismo secreto>","redirectUris":["http://localhost:3001/auth/oidc/callback"]}]'
+# En el panel (la página de inicio de sesión ofrece los dos):
+NUXT_AGENT_PROVIDERS='[{"name":"dev-idp","label":"Desarrollo","ssoUrl":"http://127.0.0.1:4010/tasuke/sso"},{"name":"dev-oidc","label":"Dev OIDC","kind":"OIDC"}]'
 ```
 
 **Reglas del token por proveedor** (la API las hace cumplir; entrada de `AGENT_IDENTITY_PROVIDERS`):
@@ -203,7 +205,8 @@ un secreto de la instalación: va en el gestor de secretos, nunca en el reposito
 
 ### Ingreso con el flujo de código de autorización (ADR-0046 §3)
 
-La API ya ofrece el flujo completo; el panel todavía no lo usa (sus pantallas de proveedores y su lista de ingreso llegan después).
+El panel lo usa para las entradas de `NUXT_AGENT_PROVIDERS` con `kind` (ver «Panel (Nuxt como BFF)» más abajo); su `redirectUri` es siempre
+`<origen del panel>/auth/oidc/callback`, que debe estar registrada en el proveedor y en `redirectUris`.
 
 **Opciones de ingreso (F63):** `GET /v1/auth/sign-in-options?tenant=<slug>` es público (nadie inició sesión todavía) y le dice a la página de ingreso qué
 botones mostrar: los proveedores habilitados de la organización, del más antiguo al más nuevo, con su `slug` (el que recibe `POST /v1/auth/oidc/authorizations`),
@@ -327,7 +330,7 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `TENANT_DEFAULT_NAME` | API | Opcional: el nombre con el que se crea la organización por defecto de la instalación propia (modo `single`), el que sus agentes ven en `GET /v1/me`. Sin valor, «Default organization». Se recorta y debe tener de 1 a 100 caracteres; uno inválido impide arrancar y el error nombra la variable, nunca el valor. Una organización por defecto que ya existe conserva su nombre |
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
-| `NUXT_AGENT_PROVIDERS` | panel | JSON `[{ "name", "label", "ssoUrl" }]`: los proveedores que ofrece la página de inicio de sesión; `name` coincide con el de `AGENT_IDENTITY_PROVIDERS` |
+| `NUXT_AGENT_PROVIDERS` | panel | JSON: los proveedores que ofrece la página de inicio de sesión (hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
 | `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
@@ -448,6 +451,20 @@ El servidor de Nuxt hace el login y guarda la sesión en una cookie cifrada `htt
 navegador no maneja tokens; las llamadas pasan por rutas del servidor de Nuxt que usan el SDK.
 El login abre una sesión de la API (`POST /v1/auth/sessions`) y guarda en esa cookie el token de acceso y el refresh token; antes de que el de acceso venza, el servidor
 lo refresca (un refresco a la vez por sesión) y reemplaza ambos tokens. Cerrar sesión revoca la de la API y borra la cookie.
+
+**Ingreso por el flujo de código (ADR-0046 §3).** Un botón de la página de inicio de sesión cuya entrada de `NUXT_AGENT_PROVIDERS` tiene `kind` lleva a
+`/api/auth/login/<name>`. El BFF pide a la API `POST /v1/auth/oidc/authorizations` con el slug y su `redirectUri` (`<origen del panel>/auth/oidc/callback`), sin
+organización (modo `single`: la organización por defecto), guarda el `state` del intento en una cookie sellada propia (`tasuke-oidc`: `HttpOnly`, `Secure`,
+`SameSite=Lax`, solo para `/auth/oidc`, 10 minutos) y lleva al navegador a la URL de autorización que armó la API. El proveedor devuelve al navegador a
+`/auth/oidc/callback` con `code` y `state`: el BFF exige que el `state` sea el de la cookie de ese navegador (así nadie puede hacer entrar a otra persona con
+un intento propio), borra la cookie al primer uso y envía `{ state, code }` a `POST /v1/auth/oidc/sessions`; la sesión que recibe se guarda igual que la del
+puente. Cualquier fallo vuelve a `/login` con un código: `LOGIN_STATE_INVALID` (otro navegador, un retorno repetido o vencido), `AUTHENTICATION_FAILED` (el proveedor
+o la API rechazaron el ingreso, o la persona lo canceló en el proveedor) y `SIGN_IN_RESTART_REQUIRED` (el proveedor no respondió y el intento ya se gastó); en
+todos, la página ofrece empezar de nuevo. El BFF nunca guarda en el log el `code` ni el `state`, solo una clave constante (`login_failed`, `login_start_failed`).
+
+Hasta que existan los subdominios del panel (S9), la lista de botones sale de `NUXT_AGENT_PROVIDERS` y no de la API: no hay una ruta pública que liste los
+proveedores de una organización antes de iniciar sesión. Un proveedor que la organización crea por la API necesita además su entrada en esa variable para tener
+botón.
 
 ## Clientes
 

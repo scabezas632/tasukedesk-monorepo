@@ -96,7 +96,8 @@
     "TOPIC_HAS_ACTIVE_CHILDREN": "That topic has active subtopics: archive or move them first.",
     "TOPIC_PARENT_ARCHIVED": "Its parent topic is archived: restore the parent first.",
     "TOPIC_NOT_AVAILABLE": "That topic is no longer active in this product.",
-    "TOPIC_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket changes its topic."
+    "TOPIC_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket changes its topic.",
+    "SIGN_IN_RESTART_REQUIRED": "Your identity provider did not answer in time and this sign-in can no longer be used. Start again."
   },
   "tickets": {
     "priority": {

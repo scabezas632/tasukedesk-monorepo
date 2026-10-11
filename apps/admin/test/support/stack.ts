@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { agent, ports, urls } from './ports';
+import { agent, oidcProvider, ports, urls } from './ports';
 
 /**
  * The stack of the browser test: a throwaway MongoDB, the Tasuke Desk API, the development identity provider and the panel, all built beforehand
@@ -75,13 +75,33 @@ export async function startStack(): Promise<Stack> {
     await Promise.all(children.map(stopProcess));
     await memory?.stop();
   };
+  // The code flow (ADR-0046 §3): the client the API is at the development provider, and the master key that seals its secret in the API (docs/09). Values of this run only.
+  const oidcSecret = randomBytes(32).toString('base64url');
+  const oidcCallback = `${urls.admin}/auth/oidc/callback`;
   try {
-    children.push(start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp) }));
+    children.push(start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp), DEV_IDP_OIDC_CLIENTS: JSON.stringify([{ clientId: oidcProvider.clientId, secret: oidcSecret, redirectUris: [oidcCallback] }]) }));
+    // The API reads the discovery document of an OIDC entry at boot and does not create the provider when it cannot (docs/09): the provider must answer first.
+    await waitFor('dev-idp', `${urls.idp}/oidc/.well-known/openid-configuration`);
     children.push(
       start('api', 'api', {
         PORT: String(ports.api),
         MONGODB_URI: mongoDatabaseUri,
-        AGENT_IDENTITY_PROVIDERS: JSON.stringify([{ name: agent.provider, issuer: urls.idp, jwksUri: `${urls.idp}/.well-known/jwks.json`, audience: 'tasuke-agent' }]),
+        AGENT_IDENTITY_PROVIDERS: JSON.stringify([
+          { name: agent.provider, issuer: urls.idp, jwksUri: `${urls.idp}/.well-known/jwks.json`, audience: 'tasuke-agent' },
+          {
+            kind: 'OIDC',
+            name: oidcProvider.name,
+            displayName: oidcProvider.label,
+            issuer: `${urls.idp}/oidc`,
+            clientId: oidcProvider.clientId,
+            clientSecretVariable: 'E2E_OIDC_CLIENT_SECRET',
+            redirectUris: [oidcCallback],
+            jit: { enabled: true, allowedDomains: [oidcProvider.jitDomain] },
+          },
+        ]),
+        E2E_OIDC_CLIENT_SECRET: oidcSecret,
+        SECRET_SEALING_KEYS: `e2e:${randomBytes(32).toString('base64')}`,
+        SECRET_SEALING_ACTIVE_KEY_ID: 'e2e',
         AGENT_TOKEN_SIGNING_KEY: signingKey,
         AGENT_TOKEN_KEY_ID: 'e2e-key',
         AGENT_SESSION_TOKEN_SECRET: randomBytes(32).toString('hex'), // required where sessions are served: the successor of a refresh token is derived from it
@@ -97,11 +117,13 @@ export async function startStack(): Promise<Stack> {
         NUXT_SESSION_PASSWORD: randomBytes(32).toString('hex'),
         NUXT_TASUKE_API_URL: urls.api,
         NUXT_PANEL_ORIGIN: urls.admin,
-        NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: agent.provider, label: 'Development', ssoUrl: `${urls.idp}/tasuke/sso` }]),
+        NUXT_AGENT_PROVIDERS: JSON.stringify([
+          { name: agent.provider, label: 'Development', ssoUrl: `${urls.idp}/tasuke/sso` },
+          { name: oidcProvider.name, label: oidcProvider.label, kind: 'OIDC' },
+        ]),
       }),
     );
     await Promise.all([
-      waitFor('dev-idp', `${urls.idp}/.well-known/jwks.json`),
       waitFor('api', `${urls.api}/v1/health`),
       waitFor('admin', `${urls.admin}/api/auth/providers`),
     ]);

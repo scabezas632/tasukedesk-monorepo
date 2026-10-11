@@ -9,6 +9,7 @@ describe('loginFailureCode', () => {
     ['a refused identity', apiError({ status: 401, code: 'AUTHENTICATION_FAILED' }), 'AUTHENTICATION_FAILED'],
     ['the brake', apiError({ status: 429, code: 'RATE_LIMITED', retryAfterSeconds: 12 }), 'RATE_LIMITED'],
     ['an unreachable identity provider', apiError({ status: 503, code: 'IDENTITY_PROVIDER_UNAVAILABLE' }), 'IDENTITY_PROVIDER_UNAVAILABLE'],
+    ['a code flow whose attempt is spent', apiError({ status: 503, code: 'SIGN_IN_RESTART_REQUIRED' }), 'SIGN_IN_RESTART_REQUIRED'],
     ['a deployment without agent login', apiError({ status: 404, code: 'AUTHENTICATION_NOT_CONFIGURED' }), 'AUTHENTICATION_NOT_CONFIGURED'],
     ['an unknown problem', apiError({ status: 500, code: 'SOMETHING_ELSE' }), 'UNKNOWN'],
     ['an answer without a problem body', apiError({ status: 502 }), 'UNKNOWN'],

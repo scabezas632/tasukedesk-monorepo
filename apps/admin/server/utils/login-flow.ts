@@ -18,3 +18,16 @@ export function statesMatch(expected: string, received: string | undefined): boo
   const b = Buffer.from(received);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** The page of the panel an identity provider of the code flow sends the browser back to (`redirectUri`): it must be registered at the provider and in the API exactly (docs/09). */
+export const oidcCallbackUrl = (panelOrigin: string): string => `${panelOrigin}/auth/oidc/callback`;
+
+/**
+ * The `state` of the sign-in attempt the API opened, read from the authorization URL it built. The panel keeps it in a sealed cookie of this browser, so the return is accepted
+ * only in the browser that started it (login CSRF); the API checks it again against its single-use attempt.
+ */
+export function authorizationState(authorizationUrl: string): string | undefined {
+  if (!URL.canParse(authorizationUrl)) return undefined;
+  const state = new URL(authorizationUrl).searchParams.get('state');
+  return state === null || state === '' ? undefined : state;
+}

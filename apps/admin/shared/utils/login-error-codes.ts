@@ -1,2 +1,2 @@
 /** The reasons a login can end on the login page, as the BFF puts them in the address (`?error=<code>`). The page has copy (`errors.<code>`) for exactly these; anything else reads as `UNKNOWN`. */
-export const LOGIN_ERROR_CODES: readonly string[] = ['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED', 'LOGIN_STATE_INVALID', 'API_UNREACHABLE', 'UNKNOWN'];
+export const LOGIN_ERROR_CODES: readonly string[] = ['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED', 'LOGIN_STATE_INVALID', 'API_UNREACHABLE', 'SIGN_IN_RESTART_REQUIRED', 'UNKNOWN'];

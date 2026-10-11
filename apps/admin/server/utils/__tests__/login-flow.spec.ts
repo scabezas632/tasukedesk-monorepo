@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newLoginState, ssoRedirectUrl, statesMatch } from '../login-flow';
+import { authorizationState, newLoginState, oidcCallbackUrl, ssoRedirectUrl, statesMatch } from '../login-flow';
 
 describe('newLoginState', () => {
   it('is URL-safe, at least 128 bits and different every time', () => {
@@ -27,5 +27,21 @@ describe('statesMatch', () => {
     expect(statesMatch('abc', '')).toBe(false);
     expect(statesMatch('', '')).toBe(false); // an empty state proves nothing
     expect(statesMatch('abc', undefined)).toBe(false);
+  });
+});
+
+describe('authorizationState', () => {
+  it('reads the state the API put in the authorization URL it built', () => {
+    expect(authorizationState('https://idp.example.com/authorize?response_type=code&state=s-42&nonce=n')).toBe('s-42');
+  });
+
+  it.each([['no state', 'https://idp.example.com/authorize?code_challenge=x'], ['an empty state', 'https://idp.example.com/authorize?state='], ['no URL at all', 'not a url']])('is undefined for %s', (_label, url) => {
+    expect(authorizationState(url)).toBeUndefined();
+  });
+});
+
+describe('oidcCallbackUrl', () => {
+  it('is the page of the panel the provider sends the browser back to (docs/09)', () => {
+    expect(oidcCallbackUrl('https://desk.example.com')).toBe('https://desk.example.com/auth/oidc/callback');
   });
 });

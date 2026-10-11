@@ -3,7 +3,8 @@
  * form POST (`/api/auth/callback`, cross-site by design and protected by its own `state`) and nuxt-auth-utils' report of the session (`/api/_auth/session`, which only says whether there is one).
  */
 const PUBLIC_API = [/^\/api\/auth\/providers$/, /^\/api\/auth\/login\/[^/]+$/, /^\/api\/auth\/callback$/, /^\/api\/_auth\/session$/];
-const PUBLIC_PAGES = new Set(['/login']);
+/** The login page, and the page a provider of the code flow sends the browser back to (a server route protected by its own sealed `state`). */
+const PUBLIC_PAGES = new Set(['/login', '/auth/oidc/callback']);
 
 /**
  * THIS is the check that protects the panel, on the server and not in the client router: an anonymous request for any /api route that is not in `PUBLIC_API` (a route that does not exist

@@ -19,3 +19,9 @@ export const urls = {
 
 /** The agent the API seeds from BOOTSTRAP_ADMIN_* and the identity the test types into the provider's page. */
 export const agent = { provider: 'dev-idp', subject: 'e2e-admin', displayName: 'Ada Playwright', email: 'ada@example.test' } as const;
+
+/**
+ * The provider of the code flow in the stack (ADR-0046 §3): the development provider's OpenID Connect side (issuer `<idp>/oidc`), configured in the API as an `OIDC` entry of
+ * `AGENT_IDENTITY_PROVIDERS` and offered on the login page by `NUXT_AGENT_PROVIDERS`. Its JIT admits verified addresses of `jitDomain` (ADR-0046 §13): they enter as agents without roles.
+ */
+export const oidcProvider = { name: 'dev-oidc', label: 'Dev OIDC', clientId: 'tasuke-e2e', jitDomain: 'jit.example.test' } as const;

@@ -1,7 +1,7 @@
 import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 
 /** Codes the login page has copy for (`errors.<code>`). Anything else shows as `UNKNOWN`: a code from outside is never reflected into a page. */
-const LOGIN_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED']);
+const LOGIN_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED', 'SIGN_IN_RESTART_REQUIRED']);
 
 export function loginFailureCode(error: unknown): string {
   if (error instanceof TasukeNetworkError) return 'API_UNREACHABLE';
