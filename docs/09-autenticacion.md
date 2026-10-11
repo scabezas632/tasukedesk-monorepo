@@ -338,8 +338,12 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
 | `E2E_API_PORT`, `E2E_ADMIN_PORT`, `E2E_IDP_PORT`, `E2E_MONGODB_URI` | prueba de navegador | Opcionales: cambian los puertos que usa la prueba (por defecto 3100 la API, 3101 el panel y 4110 el proveedor de desarrollo, distintos de los de desarrollo) o usan un MongoDB propio en vez del efímero |
 
-Pasos: con MongoDB en marcha (`docker compose up -d mongo`) y la API configurada con el proveedor `dev-idp` y un administrador inicial (`BOOTSTRAP_ADMIN_*`), arrancar
-`corepack pnpm --filter dev-idp dev`, `corepack pnpm --filter api dev` y `corepack pnpm --filter admin dev` (el panel escucha en el puerto 3001). En `NUXT_AGENT_PROVIDERS`
+Pasos: con la API configurada con el proveedor `dev-idp` y un administrador inicial (`BOOTSTRAP_ADMIN_*`), ejecutar `corepack pnpm dev` desde la raíz del repositorio:
+levanta MongoDB (`docker compose up -d --wait mongo`), arranca el proveedor de desarrollo, espera a que responda su documento de descubrimiento OIDC (como máximo 60 s) y
+después arranca la API y el panel (que escucha en el puerto 3001). Para esa espera solo usa `DEV_IDP_ISSUER` o `DEV_IDP_PORT` del entorno del proceso, no
+`tools/dev-idp/.env`: un puerto distinto de 4010 hay que exportarlo también. Ctrl+C detiene todo salvo MongoDB, que sigue en Docker (`docker compose stop mongo`).
+Alternativa, por separado: con MongoDB en marcha (`docker compose up -d mongo`), arrancar `corepack pnpm --filter dev-idp dev`, `corepack pnpm --filter api dev` y
+`corepack pnpm --filter admin dev`. En `NUXT_AGENT_PROVIDERS`
 la entrada es `{ "name": "dev-idp", "label": "Desarrollo", "ssoUrl": "http://127.0.0.1:4010/tasuke/sso" }`. Se abre `http://localhost:3001`, se elige el proveedor y se escribe
 el `sub` del administrador inicial y cualquier correo.
 

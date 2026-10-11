@@ -117,6 +117,7 @@ ignored silently. Never read or write `.env*` files from agents (real values sta
 ```bash
 corepack enable                      # once; then plain `pnpm` works
 pnpm install
+corepack pnpm dev                    # mongo + dev-idp + API + panel, in order (Ctrl+C stops all but mongo)
 docker compose up -d mongo           # single-node replica set on localhost:27017
 pnpm test                            # all unit + integration tests (turbo)
 pnpm test:e2e                        # API end-to-end tests
