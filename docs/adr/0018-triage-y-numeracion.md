@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización),
+  [ADR-0048](0048-canal-de-correo.md) (Propuesta; el número no va en el asunto de las respuestas por correo),
   [ADR-0050](0050-acuse-de-recibo-configurable.md) (Propuesta; no se envía acuse de recibo durante el triage)
 - Fecha: 2026-10-03
 
@@ -21,6 +22,8 @@ Cada ticket tiene dos identificadores:
   referencias entre agregados y eventos. ULID deja de usarse.
 - **Número humano:** `{PREFIJO}-{secuencia}` (ej. `IBU-1042`). Es inmutable una vez asignado y lo
   usan las personas: búsqueda, asunto del correo, hilo de Slack y conversaciones con el cliente.
+  > Modificado por [ADR-0048](0048-canal-de-correo.md) (Propuesta): el asunto de las respuestas por correo es el del
+  > cliente, sin el número; el número viaja en el `Message-ID`, en un `Reply-To` con subdirección y al pie.
   La API permite consultar un ticket por número.
 
 ### Prefijo y secuencia

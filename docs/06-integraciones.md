@@ -45,20 +45,23 @@ Propuesta). Lo que sigue es el resumen.
   de producto a la vez (ambiguo), crea un ticket en triage (`PENDING_TRIAGE`, número `TRI-`).
   El adaptador evalúa todos los destinatarios del mensaje, no cada casilla por separado
   (ADR-0018).
-- El número del ticket va en el asunto de las respuestas (ej. `[IBU-1042]`).
+- El asunto de las respuestas es el del cliente con `Re:`, sin el número del ticket: cambiar el asunto parte la
+  conversación en Gmail y Outlook. El número (ej. `IBU-1042`) viaja en el `Message-ID`, en un `Reply-To` con
+  subdirección (`soporte+IBU-1042@…`) y al pie de la respuesta; el asunto nunca une un correo a un ticket (ADR-0048).
 - Hilado por `Message-ID` / `In-Reply-To` / `References`.
 - `Reply-To` asociado al ticket, nunca la casilla personal de un agente.
 - Correo de un remitente interno que no es de la mesa de ayuda dentro de un hilo de
   cliente → se guarda como nota interna y no se reenvía.
 - Idempotencia por `Message-ID`.
-- **Transporte (ADR-0048):** puerto `Mailbox`; primer adaptador Gmail con una cuenta de servicio con delegación de
-  dominio (alcance `gmail.modify`, clave sellada), ingreso por sondeo del historial (15 s, sin endpoint público) y
-  salida en el hilo de Gmail. IMAP/SMTP llega después.
+- **Transporte (ADR-0048):** puerto `Mailbox`; primer adaptador Gmail, conectado desde el panel con el consentimiento
+  OAuth de la propia casilla (cliente OAuth interno de la instalación, alcance `gmail.modify`, refresh token sellado),
+  ingreso por sondeo del historial (15 s, sin endpoint público) y salida en el hilo de Gmail. Si Google revoca el
+  token, el panel pide reconectar y no se pierde correo. IMAP/SMTP llega después.
 - **Remitente autenticado para hilar (ADR-0048):** un correo que apunta a un ticket existente solo entra si pasó SPF o
   DKIM alineado con su `From` y es participante del ticket; si no, abre un ticket nuevo.
 - **Respuestas (ADR-0048):** sale de la casilla del producto con el nombre de remitente que elige el producto (agente y
   producto, o solo producto), la firma del producto con campos inteligentes y el idioma del cliente del producto. Un
-  fallo de entrega pasa a `FAILED` tras 3 reintentos y el panel ofrece reenviar.
+  fallo de entrega pasa a `FAILED` tras 3 reintentos (4 intentos en total) y el panel ofrece reenviar.
 - **Adjuntos (ADR-0049):** de entrada y de salida, con límites de tamaño y lista de tipos permitidos; se descargan solo
   a través de la API, con la autorización del mensaje.
 - **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo

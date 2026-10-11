@@ -20,7 +20,7 @@ sofisticado, sino en descuidar esos básicos.
 | Funcionalidad | Inspiración | Estado | Referencia / ajuste |
 |---|---|---|---|
 | Hilado por `Message-ID`, `In-Reply-To` y `References`, con `Reply-To` por ticket | Básico que falla en Zendesk, JSM y Freshdesk | Cubierto | [06](06-integraciones.md). Agregar test: una persona en copia que responde al correo original del cliente (no a la notificación) debe hilarse por `References` |
-| Correo "con cara de correo" para el cliente: sin número en el asunto, remitente "Nombre del agente, Producto X" y firma personal | Help Scout | Parcial | El número `{PREFIJO}-{secuencia}` (ej. `IBU-1042`) se mantiene en el asunto con formato fijo ([ADR-0018](adr/0018-triage-y-numeracion.md); C10 resuelto por [ADR-0048](adr/0048-canal-de-correo.md), Propuesta). El remitente «Nombre del agente · Producto X» es una opción por producto (la otra, solo el producto) y la firma es del producto con campos inteligentes, sin firmas personales ([ADR-0048](adr/0048-canal-de-correo.md)) |
+| Correo "con cara de correo" para el cliente: sin número en el asunto, remitente "Nombre del agente, Producto X" y firma personal | Help Scout | Backlog | Sin número en el asunto: la respuesta conserva el asunto del cliente con `Re:` y el número `{PREFIJO}-{secuencia}` (ej. `IBU-1042`) viaja en el `Message-ID`, en un `Reply-To` con subdirección y al pie (C10 resuelto por [ADR-0048](adr/0048-canal-de-correo.md), Propuesta, que modifica [ADR-0018](adr/0018-triage-y-numeracion.md)). El remitente «Nombre del agente · Producto X» es una opción por producto (la otra, solo el producto) y la firma es del producto con campos inteligentes, sin firmas personales ([ADR-0048](adr/0048-canal-de-correo.md)) |
 | Recorte de la cita del mensaje anterior al recibir respuestas | Help Scout | Backlog | Evita el "responda sobre esta línea". En Node existe `email-reply-parser`. Guardar siempre el original completo: [ADR-0048](adr/0048-canal-de-correo.md) §6 (Propuesta) oculta la cita al mostrarla y conserva el texto completo |
 | Presencia y detección de colisión, en panel y Slack | Help Scout, Front, Halp | Backlog | [08](08-roadmap.md) |
 | Notas internas con @menciones que notifican | Front | Parcial | Notas internas en [04](04-casos-de-uso.md); falta la @mención con notificación |
@@ -255,9 +255,11 @@ conserva la del análisis que originó esta sección.
   el asunto de las respuestas.
 - **Recomendación (pendiente de decisión):** mantener el número en el asunto; a lo sumo, un
   formato configurable.
-- **Resolución (2026-10-11, [ADR-0048](adr/0048-canal-de-correo.md), Propuesta):** el número se mantiene en
-  el asunto con el formato fijo `Re: <asunto> [IBU-1042]`; un formato configurable queda como extensión
-  futura.
+- **Resolución (decisión del usuario P7, 2026-10-11, [ADR-0048](adr/0048-canal-de-correo.md), Propuesta):**
+  como Help Scout, sin número en el asunto: la respuesta conserva el asunto del cliente con `Re:`, porque
+  Gmail y Outlook parten la conversación si el asunto cambia. El número viaja en el `Message-ID` generado
+  por Tasuke, en un `Reply-To` con subdirección (`soporte+IBU-1042@…`, opción por casilla) y al pie. El
+  asunto nunca une un correo a un ticket. ADR-0048 modifica ADR-0018 en ese punto.
 
 ### C11 — Tarjetas de contexto frente a ADR-0023
 

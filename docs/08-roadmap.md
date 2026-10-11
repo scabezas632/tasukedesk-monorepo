@@ -48,7 +48,8 @@ panel. El widget para clientes va después del correo. Las propuestas
 - Correo, de [11](11-oportunidades-y-paridad.md): recorte de la cita del mensaje anterior (se guarda
   siempre el original completo), nombre del remitente configurable por producto (agente y producto, o solo producto)
   y prueba de que una persona en copia que responde al correo original se hila por `References`
-  ([ADR-0048](adr/0048-canal-de-correo.md)). El número se mantiene en el asunto (conflicto C10 resuelto por ADR-0048).
+  ([ADR-0048](adr/0048-canal-de-correo.md)). El número sale del asunto de las respuestas y viaja en el `Message-ID`, en
+  un `Reply-To` con subdirección y al pie (conflicto C10 resuelto por ADR-0048, decisión del usuario 2026-10-11).
 - Adjuntos de entrada y de salida ([ADR-0049](adr/0049-adjuntos.md)).
 - Acuse de recibo configurable por producto, apagado por defecto
   ([ADR-0050](adr/0050-acuse-de-recibo-configurable.md)).

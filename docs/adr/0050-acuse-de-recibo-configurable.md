@@ -25,7 +25,9 @@ Un acuse mal hecho es peligroso: confirma la casilla a un spammer, arma bucles c
 - No aplica al widget (el cliente ve su ticket en pantalla) ni a la API (quien llama es el sistema del producto).
 
 ### 2. Plantilla del administrador, con campos permitidos
-- El texto lo escribe el administrador: asunto opcional y cuerpo en texto plano, de hasta 2.000 caracteres.
+- El texto lo escribe el administrador: cuerpo en texto plano, de hasta 2.000 caracteres. El asunto es siempre el del
+  correo original con `Re:` delante, como en las respuestas (ADR-0048 §8): cambiarlo partiría la conversación del
+  cliente.
 - Solo admite estos campos: `{{ticket.number}}`, `{{ticket.subject}}` y `{{product.name}}`. Nunca el cuerpo de un
   mensaje, el nombre del agente ni nada más del ticket. Un campo desconocido se rechaza al guardar.
 - `{{ticket.subject}}` repite lo que escribió el remitente: se recorta a 120 caracteres, sin saltos de línea, y solo
@@ -35,7 +37,8 @@ Un acuse mal hecho es peligroso: confirma la casilla a un spammer, arma bucles c
 ### 3. Editor guiado con vista previa
 - El panel ofrece un texto por defecto en el idioma del cliente del producto (ADR-0048 §8) que el administrador puede
   usar tal cual o editar, inserta los campos con un selector (no hace falta escribir las llaves) y muestra una vista
-  previa con datos de ejemplo, con el remitente y el asunto como los verá el cliente.
+  previa con datos de ejemplo, con el remitente y el asunto como los verá el cliente. El texto por defecto incluye el
+  número del ticket.
 - Encender el acuse exige una plantilla válida guardada.
 
 ### 4. Cuándo se envía
@@ -58,7 +61,8 @@ plantilla ni idioma. Modifica la línea de [ADR-0018](0018-triage-y-numeracion.m
   lo escribe una persona.
 - Sale por el **puerto de avisos del sistema** (`SystemNoticeChannel`, ADR-0035 §4), nunca por `CustomerReplyChannel`,
   en el hilo del correo original, desde la casilla del producto, con el remitente `PRODUCT_ONLY` de ADR-0048 §8 (no
-  representa a ningún agente) y el número en el asunto.
+  representa a ningún agente). Como una respuesta, lleva un `Message-ID` con el número del ticket y, si la casilla lo
+  tiene encendido, el `Reply-To` con subdirección (ADR-0048 §8); el número no va en el asunto.
 - Lleva `Auto-Submitted: auto-replied` (RFC 3834) y `X-Auto-Response-Suppress: All`, para que otros respondedores
   automáticos no contesten.
 - Un fallo de envío se reintenta como una respuesta (ADR-0048 §9) y después se abandona con un log y una métrica, sin

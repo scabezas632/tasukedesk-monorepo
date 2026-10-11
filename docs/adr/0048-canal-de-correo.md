@@ -1,10 +1,11 @@
 # ADR-0048: Canal de correo: casilla de Gmail, hilado, contenido entrante y respuestas al cliente
 
 - Estado: Propuesta (2026-10-11)
-- Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§3, el correo a un ticket
-  `DISCARDED` solo se hila con un remitente autenticado)
+- Modifica: [ADR-0018](0018-triage-y-numeracion.md) (el número del ticket deja de ir en el asunto de las respuestas),
+  [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§3, el correo a un ticket `DISCARDED` solo
+  se hila con un remitente autenticado)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (scheduler), [ADR-0008](0008-envio-diferido.md)
-  (envío diferido), [ADR-0018](0018-triage-y-numeracion.md) (triage y número en el asunto),
+  (envío diferido), [ADR-0018](0018-triage-y-numeracion.md) (triage y número del ticket),
   [ADR-0024](0024-descarte-de-tickets.md) (filtro de correo automático), [ADR-0030](0030-workspace-multi-tenant.md)
   (§3, directorio global), [ADR-0031](0031-perfiles-de-instalacion.md) (roles de la imagen),
   [ADR-0032](0032-contactos-resolucion-y-administracion.md) (contactos), [ADR-0034](0034-nucleo-de-tickets.md)
@@ -26,7 +27,8 @@ respuesta: remitente, firma, asunto, idioma y fallos de entrega.
 [12](../12-modelo-de-producto.md) pide además que la instalación propia no exija una URL pública ni webhooks entrantes
 (C9 de [11](../11-oportunidades-y-paridad.md)): un buzón IMAP no entrega el veredicto de spam que ADR-0024 lee, y
 [07](../07-requisitos-no-funcionales.md) exige firma en el correo entrante, pensada para un webhook. Por último, la
-paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (C10).
+paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (C10). Gmail y Outlook separan una
+conversación cuando cambia el asunto: agregar el número en la primera respuesta parte el hilo que ve el cliente.
 
 ## Decisión
 
@@ -40,17 +42,23 @@ paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (
   decide cuando se implemente.
 
 ### 2. Adaptador de Gmail
-- **Credencial:** una cuenta de servicio de Google con delegación de todo el dominio (domain-wide delegation), con el
-  único alcance `https://www.googleapis.com/auth/gmail.modify`. El adaptador solo suplanta las casillas que el
-  directorio tiene configuradas (punto 3). La clave JSON de la cuenta de servicio es un secreto de la organización: se
-  sella con la clave maestra existente (`SECRET_SEALING_KEYS`, como el secreto de cliente de ADR-0046), nunca se
-  devuelve por la API ni se registra, y una edición sin clave conserva la guardada.
-- **Límite conocido:** Google no permite acotar la delegación a una casilla: la cuenta de servicio puede suplantar a
-  cualquier usuario del dominio con ese alcance. La restricción a las casillas de soporte la impone Tasuke. Por eso la
-  conexión con Google y el mapa de casillas solo los configura el administrador de la organización (`TENANT_ADMIN`,
-  ADR-0030), con auditoría sin el secreto, y la guía de instalación recomienda un proyecto de Google Cloud y una
-  cuenta de servicio dedicados a Tasuke.
-- **Solo Google Workspace:** la delegación de dominio no existe para cuentas personales de Gmail. Una organización sin
+- **Credencial: consentimiento OAuth de la propia casilla.** La instalación tiene un cliente OAuth propio, de tipo
+  interno (*Internal*), creado en el proyecto de Google Cloud de la empresa; su id y su secreto son configuración de la
+  instalación. Un `TENANT_ADMIN`, o un `PRODUCT_ADMIN` del producto de la casilla, conecta la casilla desde el panel:
+  inicia sesión con la cuenta de la casilla de soporte y concede el único alcance
+  `https://www.googleapis.com/auth/gmail.modify`. Tasuke comprueba que la cuenta que consintió es la dirección
+  configurada (`users.getProfile`) y rechaza otra. El refresh token se sella con la clave maestra existente
+  (`SECRET_SEALING_KEYS`, como el secreto de cliente de ADR-0046), nunca se devuelve por la API ni se registra. Conectar
+  y desconectar se audita sin el token.
+- **Alcance real:** con ese token Tasuke solo llega a esa casilla; ninguna otra cuenta del dominio queda expuesta. El
+  regreso del consentimiento va al panel, que solo tiene que alcanzar el navegador del administrador: no hace falta una
+  URL pública.
+- **Desconexión:** Google revoca los refresh tokens con alcances de Gmail cuando cambia la contraseña de la casilla (y
+  cuando alguien revoca el acceso). El adaptador marca la casilla como **desconectada**, el panel lo muestra a los
+  administradores y pide reconectar. Mientras tanto el ingreso se pausa y las respuestas fallan como transitorias
+  (punto 9). No se pierde correo: al reconectar, el sondeo sigue desde el último `historyId` o hace la resincronización
+  acotada.
+- **Solo Google Workspace:** un cliente interno solo admite cuentas de la organización de Workspace. Una organización sin
   Workspace (ADR-0047) espera el adaptador IMAP/SMTP.
 - **Ingreso por sondeo:** `users.history.list` desde el último `historyId` guardado por casilla, cada 15 s por defecto
   (configurable). No hay endpoint público ni notificaciones push: funciona detrás de un firewall y no necesita
@@ -58,7 +66,8 @@ paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (
   Si Google ya no conserva el `historyId` (respuesta 404), el adaptador hace una resincronización acotada: lista los
   mensajes de la bandeja de entrada de los últimos 7 días que no tienen la etiqueta de Tasuke.
 - **Quién sondea:** una tarea recurrente del scheduler (ADR-0006) por casilla, reclamada con lease: con varias réplicas,
-  una sola sondea cada casilla. En el perfil liviano corre dentro del proceso de la API (ADR-0031).
+  una sola sondea cada casilla. En el perfil liviano corre dentro del proceso de la API (ADR-0031). No sondea una
+  casilla desconectada.
 - **Veredicto de spam (ADR-0024):** un mensaje con la etiqueta `SPAM` de Gmail es el veredicto del proveedor
   (`SPAM_VERDICT`) y se ignora. Si una persona lo saca del spam en Gmail, el historial lo informa y el adaptador lo
   procesa entonces: el falso positivo se recupera desde Gmail mientras Gmail lo conserve.
@@ -72,8 +81,9 @@ paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (
 
 ### 3. Casilla y producto
 - El directorio global (ADR-0030 §3) guarda cada casilla de ingreso: dirección normalizada (única en toda la
-  instalación), organización, producto y alias opcionales de la misma casilla. Una casilla pertenece a un producto; un
-  producto tiene a lo sumo una casilla. Una casilla puede configurarse sin producto: todo lo que recibe va a triage.
+  instalación), organización, producto, alias opcionales de la misma casilla y la opción de `Reply-To` con
+  subdirección (punto 8). Al comparar destinatarios con las casillas se ignora la subdirección (`+…`). Una casilla
+  pertenece a un producto; un producto tiene a lo sumo una casilla. Una casilla puede configurarse sin producto: todo lo que recibe va a triage.
 - **Los destinatarios deciden el producto:** el adaptador mira `To` y `Cc` completos (ADR-0018). Si nombran casillas de
   un solo producto, es ese producto. Si nombran casillas de varios productos, es triage (ambiguo). Si no nombran
   ninguna casilla configurada (copia oculta, reenvío, grupo de Google), decide la casilla en la que llegó.
@@ -84,10 +94,14 @@ paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (
 - **Idempotencia:** la clave de ingreso es `{ productId, EMAIL, Message-ID }` (ADR-0034 §1; `productId` nulo en triage).
   Un `Message-ID` ya visto no crea nada, tampoco al sondear dos veces o desde dos casillas. Un correo sin `Message-ID`
   recibe uno derivado del id de Gmail del mensaje.
-- **Cómo se encuentra el ticket:** primero por `In-Reply-To` y `References` contra los `Message-ID` guardados de los
-  mensajes del ticket (entrantes y salientes); si no hay coincidencia, por el número del ticket en el asunto
-  (`[IBU-1042]`). El ticket debe ser del producto que decidió el punto 3 (o de triage); un número de otro producto no
-  hila.
+- **Cómo se encuentra el ticket**, en este orden:
+  1. `In-Reply-To` y `References`: contra los `Message-ID` guardados de los mensajes del ticket (entrantes y
+     salientes), o el número incluido en un `Message-ID` generado por Tasuke (punto 8) con el dominio de la casilla.
+  2. Un destinatario con la subdirección del ticket (`soporte+IBU-1042@…`, punto 8).
+
+  El asunto **nunca** une un correo a un ticket: un número que aparezca en el asunto solo se muestra al agente como
+  posible ticket relacionado. El ticket debe ser del producto que decidió el punto 3 (o de triage); un número de otro
+  producto no hila.
 - **Autenticación del remitente para hilar:** un correo que apunta a un ticket existente solo se agrega a ese ticket si
   1. el remitente pasó SPF o DKIM **alineado** con el dominio de su `From` (el mismo criterio que DMARC, en modo
      relajado), según la cabecera `Authentication-Results` que agrega el servidor de Google al recibirlo (la de
@@ -96,7 +110,8 @@ paridad con Help Scout propone quitar el número del asunto, que ADR-0018 fija (
      cliente ya aceptado en el ticket. Los participantes se guardan bajo `pii` del ticket.
 
   Si falla cualquiera de las dos, el correo abre un **ticket nuevo** (con su propio contacto) en vez de entrar a uno
-  ajeno: nadie puede escribir en el ticket de otra persona falsificando su dirección. La alineación precisa la regla
+  ajeno: nadie puede escribir en el ticket de otra persona falsificando su dirección, aunque adivine el número o la
+  subdirección. La alineación precisa la regla
   «SPF o DKIM»: un SPF que pasa para el dominio del remitente del sobre, distinto del de `From`, no prueba nada sobre
   `From`.
 - **Ticket nuevo de un remitente no autenticado:** se abre igual (el filtro de spam es el de Gmail), pero el ticket y el
@@ -152,7 +167,7 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   del cliente con una línea de encabezado en el idioma del producto. Nunca una nota interna ni un adjunto de una nota
   interna (regla de oro 2): el adaptador arma el correo solo con el mensaje que entrega.
 - **Destinatarios:** `To`, el contacto del ticket; `Cc`, los participantes del ticket (punto 4). En el piloto el agente
-  no agrega destinatarios. `Reply-To` es la casilla del producto ([06](../06-integraciones.md)).
+  no agrega destinatarios.
 - **Remitente (`From`):** la dirección es siempre la casilla del producto. El nombre visible lo elige el
   `PRODUCT_ADMIN` por producto, y el panel muestra el compromiso de cada opción como texto de ayuda:
   - `AGENT_AND_PRODUCT` (por defecto): «Ana Pérez · Producto X». Más cercano: el cliente sabe quién lo atiende. A
@@ -166,20 +181,32 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   ticket. Un campo desconocido se rechaza al guardar. La firma se resuelve cuando `ReplyToCustomer` crea el mensaje y se
   guarda junto a él, aparte del cuerpo, para que lo que se ve en el panel sea lo que sale. Solo se aplica a respuestas
   al cliente, nunca a notas internas.
-- **Asunto:** `Re: <asunto del ticket> [IBU-1042]`. El número va siempre en el asunto, con ese formato fijo. Resuelve
-  C10: se mantiene ADR-0018; un formato configurable queda como posible extensión futura, no para el piloto.
+- **Asunto:** el asunto original del cliente con solo `Re:` delante (sin repetirlo si ya lo tiene), nunca el número
+  del ticket: Gmail y Outlook separan la conversación si el asunto cambia. Resuelve C10 como Help Scout y modifica
+  ADR-0018, que usaba el número en el asunto del correo.
+- **Dónde viaja el número del ticket** (decisión del usuario P7):
+  1. En el `Message-ID` que genera Tasuke: `<IBU-1042.<aleatorio>@<dominio de la casilla>>`. El cliente de correo lo
+     devuelve en `In-Reply-To` y `References`.
+  2. En un `Reply-To` con subdirección, `soporte+IBU-1042@<dominio>`: una opción por casilla, encendida por defecto en
+     Gmail (Google Workspace y Microsoft 365 entregan las subdirecciones a la casilla). Apagada, el `Reply-To` es la
+     casilla y el hilado depende del `Message-ID`. En ningún caso es la casilla personal de un agente
+     ([06](../06-integraciones.md)).
+  3. Visible al pie de la respuesta: una línea con el número en el idioma del cliente, además de lo que la firma
+     muestre con `{{ticket.number}}`.
 - **Idioma del cliente:** un ajuste del producto (`es` por defecto, `en`) fija los textos del sistema que ve el cliente:
   el encabezado de la cita, el texto por defecto del acuse (ADR-0050) y el aviso de ADR-0035. El cuerpo lo escribe el
   agente.
-- **`Message-ID`:** el adaptador genera el de cada respuesta, lo guarda en el mensaje antes de enviar y, después del
-  envío, guarda el que Gmail informa para el mensaje enviado. Es lo que permite hilar la respuesta del cliente.
+- **`Message-ID`:** el adaptador genera el de cada respuesta con el formato del punto anterior, lo guarda en el mensaje
+  antes de enviar y, después del envío, guarda el que Gmail informa para el mensaje enviado. La implementación (SP-4)
+  debe comprobar que `users.messages.send` conserva el `Message-ID` propio; si Gmail lo reemplaza, se guarda el que
+  Gmail asignó y el hilado se apoya en él y en la subdirección.
 
 ### 9. Fallos de entrega
-- **Transitorios** (red, 5xx, 429, cuota): hasta 3 reintentos con espera creciente (1, 5 y 15 minutos), cada uno como
-  tarea del scheduler. Antes de reintentar un intento de resultado incierto (timeout o lease vencido en `SENDING`), el
+- **Transitorios** (red, 5xx, 429, cuota, casilla desconectada): 3 reintentos después del primer intento, es decir, 4
+  intentos en total, con espera creciente (1, 5 y 15 minutos), cada uno como tarea del scheduler. Antes de reintentar un intento de resultado incierto (timeout o lease vencido en `SENDING`), el
   adaptador busca el `Message-ID` en los enviados de la casilla (`rfc822msgid:`); si está, el envío cuenta como hecho y
   no se duplica.
-- **Permanentes** (destinatario inválido, mensaje rechazado, credencial revocada) o reintentos agotados: el mensaje pasa
+- **Permanentes** (destinatario inválido, mensaje rechazado) o reintentos agotados: el mensaje pasa
   a `FAILED` y se emite `ReplyFailed`, con ids y un código de motivo de un conjunto cerrado, sin dirección ni contenido
   (regla de oro 7). No hay efectos secundarios: no hubo `ReplyDelivered`.
 - **Reenvío:** el panel muestra la respuesta fallida en el ticket y ofrece «Reenviar» a los miembros de la mesa de ayuda
@@ -193,9 +220,9 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
 - El piloto funciona con una casilla de Google Workspace, sin URL pública ni webhooks, y con el veredicto de spam de
   Gmail: C9 queda resuelto para el buzón de correo de este adaptador; los demás puntos de C9 (Socket Mode, migraciones,
   idiomas sembrados) siguen abiertos.
-- La cuenta de servicio con delegación de dominio es una credencial poderosa: su clave sellada, el alcance único y la
-  configuración solo de `TENANT_ADMIN` son las defensas; la guía de instalación debe decirlo. Algunas organizaciones de
-  Google Cloud prohíben crear claves de cuentas de servicio por política; la guía debe indicar cómo comprobarlo.
+- La credencial solo abre la casilla de soporte. A cambio, un cambio de contraseña de la casilla desconecta el canal
+  hasta que alguien reconecta: el panel debe hacerlo evidente, y la guía de instalación explica cómo crear el cliente
+  OAuth interno y conectar la casilla.
 - La latencia de ingreso es la del sondeo (15 s por defecto), aceptable para soporte por correo.
 - Un correo no autenticado nunca entra a un ticket existente: un cliente con un dominio mal configurado (sin SPF ni DKIM
   alineados) abre un ticket por cada respuesta. El panel lo marca como «remitente no verificado» y el agente puede
@@ -203,22 +230,26 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
 - `ticketing` gana: participantes del ticket bajo `pii`, `Message-ID` por mensaje, `quoteStart`, `senderAuthenticated`,
   la firma guardada con la respuesta, `FAILED → SCHEDULED` y `ReplyFailed`. [03](../03-modelo-de-dominio.md) debe
   sumar la transición nueva del estado de entrega cuando este ADR se acepte. `products` gana la casilla, el nombre del
-  remitente, la firma y el idioma del cliente.
-- El número en el asunto se mantiene (C10 resuelto) y el remitente con nombre del agente pasa a ser una opción por
-  producto; la firma es del producto, no personal.
+  remitente, la firma, el idioma del cliente, el estado de conexión de la casilla y la opción de subdirección.
+- El número sale del asunto (C10 resuelto como Help Scout) y viaja en el `Message-ID`, la subdirección y el pie; el
+  remitente con nombre del agente pasa a ser una opción por producto; la firma es del producto, no personal.
+- Un cliente que escribe un correo nuevo con el número en el asunto abre un ticket nuevo; el panel le muestra al agente
+  el posible ticket relacionado.
 
 ## Alternativas consideradas
 - **Notificaciones push de Gmail (Pub/Sub):** menos latencia, pero exige un endpoint público o una suscripción de
   Pub/Sub, otra pieza que configurar en una instalación propia.
-- **OAuth con el consentimiento de la propia casilla de soporte (refresh token):** acota el acceso a esa casilla, pero
-  el token depende de una cuenta de usuario y Google lo revoca, por ejemplo, al cambiar la contraseña; la integración se
-  cae sin aviso. Queda como opción si la delegación de dominio resulta inaceptable para una organización.
+- **Cuenta de servicio con delegación de todo el dominio:** no depende de la contraseña de la casilla, pero Google no
+  permite acotarla a una casilla (puede suplantar a cualquier usuario del dominio con ese alcance) y muchas
+  organizaciones de Google Cloud prohíben por política crear claves de cuentas de servicio.
 - **IMAP/SMTP primero:** sirve para cualquier proveedor, pero no trae veredicto de spam (C9) y Gmail exige contraseñas de
   aplicación u OAuth igualmente. Llega después.
 - **Hilar por `References` sin autenticar al remitente:** es lo habitual, pero permite escribir en el ticket de otra
   persona falsificando su dirección.
-- **Sacar el número del asunto (Help Scout):** el hilado por `References` falla en clientes de correo que no lo
-  conservan, y el número es el identificador que el cliente ve (ADR-0018).
+- **Mantener el número en el asunto (ADR-0018):** agregarlo en la primera respuesta cambia el asunto y Gmail y Outlook
+  separan la conversación del cliente; el `Message-ID`, la subdirección y el pie cubren lo mismo sin ese costo.
+- **Unir por el número en el asunto:** cualquiera que escriba un número ajeno en el asunto apuntaría a ese ticket; el
+  asunto queda solo como pista para el agente.
 - **Firmas personales por agente:** cada agente mantiene la suya, aparece el correo personal y se pierde la
   uniformidad; los campos inteligentes dan lo mismo sin esos riesgos.
 - **Remitente con el correo personal del agente:** las respuestas del cliente saldrían de Tasuke.
