@@ -1,6 +1,6 @@
 # ADR-0050: Acuse de recibo configurable para los tickets por correo
 
-- Estado: Propuesta (2026-10-11)
+- Estado: Aceptada (2026-10-11)
 - Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§4, el puerto de avisos del
   sistema y la excepción a la regla de oro 1), [ADR-0018](0018-triage-y-numeracion.md) (el acuse durante el triage)
 - Relacionada con: [ADR-0024](0024-descarte-de-tickets.md) (correo automático), [ADR-0048](0048-canal-de-correo.md)
@@ -73,8 +73,8 @@ plantilla ni idioma. Modifica la línea de [ADR-0018](0018-triage-y-numeracion.m
 ADR-0035 §4 decía que el puerto de avisos del sistema solo envía plantillas fijas y solo para el aviso de `NOT_SUPPORT`.
 Este ADR lo amplía: el puerto también envía el acuse, con la plantilla que escribe el administrador y solo con los campos
 del punto 2. Sigue sin llevar el contenido de los mensajes ni pasar por un agente, y cualquier otro aviso automático
-(por ejemplo, la encuesta CSAT de la Fase 4) sigue necesitando su propio ADR. Cuando este ADR se acepte, la regla de oro
-1 de `CLAUDE.md` debe nombrar las dos excepciones.
+(por ejemplo, la encuesta CSAT de la Fase 4) sigue necesitando su propio ADR. La regla de oro 1 de `CLAUDE.md` nombra las
+dos excepciones.
 
 ## Consecuencias
 - El cliente que escribe por correo recibe su número sin esperar a un agente, si el producto lo decide.

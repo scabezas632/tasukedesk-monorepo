@@ -5,7 +5,9 @@
 - La autorización vive en los casos de uso (políticas de dominio), no solo en la UI o en
   guards. Aplica igual para panel, Slack, correo, Linear y API.
 - Toda escritura tiene un actor identificado; los actores no mapeados se rechazan.
-- Verificación de firma en todos los webhooks (Slack, Linear, correo entrante).
+- Verificación de firma en todos los webhooks (Slack, Linear, correo entrante por webhook). El ingreso de correo por
+  sondeo de la casilla ([ADR-0048](adr/0048-canal-de-correo.md)) no recibe webhooks: lo autentica la llamada a la API
+  del proveedor con la credencial de la casilla.
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).
@@ -82,7 +84,9 @@
 - Diseñar desde el inicio considerando la Ley 21.719 de protección de datos personales
   (vigente desde diciembre de 2026): finalidad, minimización, derechos de los titulares
   (acceso, rectificación, supresión) y registro de terceros que procesan datos.
-- Adjuntos en almacenamiento privado con URLs prefirmadas y escaneo antivirus.
+- Adjuntos en almacenamiento privado, descargados solo a través de la API (y del BFF del panel) con la misma
+  autorización que el mensaje, nunca con URLs públicas ni prefirmadas; escaneo antivirus opcional detrás de un puerto
+  ([ADR-0049](adr/0049-adjuntos.md)).
 
 ## Auditoría
 

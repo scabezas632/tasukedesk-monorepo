@@ -20,8 +20,8 @@ sofisticado, sino en descuidar esos básicos.
 | Funcionalidad | Inspiración | Estado | Referencia / ajuste |
 |---|---|---|---|
 | Hilado por `Message-ID`, `In-Reply-To` y `References`, con `Reply-To` por ticket | Básico que falla en Zendesk, JSM y Freshdesk | Cubierto | [06](06-integraciones.md). Agregar test: una persona en copia que responde al correo original del cliente (no a la notificación) debe hilarse por `References` |
-| Correo "con cara de correo" para el cliente: sin número en el asunto, remitente "Nombre del agente, Producto X" y firma personal | Help Scout | Backlog | Sin número en el asunto: la respuesta conserva el asunto del cliente con `Re:` y el número `{PREFIJO}-{secuencia}` (ej. `IBU-1042`) viaja en el `Message-ID`, en un `Reply-To` con subdirección y al pie (C10 resuelto por [ADR-0048](adr/0048-canal-de-correo.md), Propuesta, que modifica [ADR-0018](adr/0018-triage-y-numeracion.md)). El remitente «Nombre del agente · Producto X» es una opción por producto (la otra, solo el producto) y la firma es del producto con campos inteligentes, sin firmas personales ([ADR-0048](adr/0048-canal-de-correo.md)) |
-| Recorte de la cita del mensaje anterior al recibir respuestas | Help Scout | Backlog | Evita el "responda sobre esta línea". En Node existe `email-reply-parser`. Guardar siempre el original completo: [ADR-0048](adr/0048-canal-de-correo.md) §6 (Propuesta) oculta la cita al mostrarla y conserva el texto completo |
+| Correo "con cara de correo" para el cliente: sin número en el asunto, remitente "Nombre del agente, Producto X" y firma personal | Help Scout | Backlog | Sin número en el asunto: la respuesta conserva el asunto del cliente con `Re:` y el número `{PREFIJO}-{secuencia}` (ej. `IBU-1042`) viaja en el `Message-ID`, en un `Reply-To` con subdirección y al pie (C10 resuelto por [ADR-0048](adr/0048-canal-de-correo.md), que modifica [ADR-0018](adr/0018-triage-y-numeracion.md)). El remitente «Nombre del agente · Producto X» es una opción por producto (la otra, solo el producto) y la firma es del producto con campos inteligentes, sin firmas personales ([ADR-0048](adr/0048-canal-de-correo.md)) |
+| Recorte de la cita del mensaje anterior al recibir respuestas | Help Scout | Backlog | Evita el "responda sobre esta línea". En Node existe `email-reply-parser`. Guardar siempre el original completo: [ADR-0048](adr/0048-canal-de-correo.md) §6 oculta la cita al mostrarla y conserva el texto completo |
 | Presencia y detección de colisión, en panel y Slack | Help Scout, Front, Halp | Backlog | [08](08-roadmap.md) |
 | Notas internas con @menciones que notifican | Front | Parcial | Notas internas en [04](04-casos-de-uso.md); falta la @mención con notificación |
 | Borradores compartidos: el especialista propone, la mesa revisa y envía | Front | Nuevo | Encaja con [ADR-0003](adr/0003-mesa-de-ayuda-duena-del-cliente.md): el especialista nunca envía; la mesa responde con `ReplyToCustomer` |
@@ -43,7 +43,7 @@ sofisticado, sino en descuidar esos básicos.
 | CSAT con un clic (pulgar en Slack, enlace en el correo) | Halp | Parcial | Fase 4 de [08](08-roadmap.md) (decisión del 2026-10-09). La encuesta llega al cliente: ADR pendiente con excepción de plantilla fija como el aviso de [ADR-0035](adr/0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (regla de oro 1), un clic y canal (correo en la Fase 2, widget en 8d) |
 | Emojis configurables que disparan acciones o webhooks | Unthread | Nuevo | Regla por producto: emoji → acción |
 | Vista kanban de la bandeja por estado (alternancia tabla/kanban) | Zendesk, Freshdesk, JSM | Nuevo | Fase 2 de [08](08-roadmap.md), en el panel. Columnas: estados del producto (categorías al ver varios). Arrastrar una tarjeta es una transición: solo aristas de la versión del flujo del ticket y con validadores (regla de oro 6) |
-| Firma de mensaje por producto y por agente | Help Scout, Zendesk | Backlog | Fase 2 de [08](08-roadmap.md), con `ReplyToCustomer`: solo en respuestas al cliente, nunca en notas internas. Decisión del dueño del producto (2026-10-11): una firma por producto con campos inteligentes, sin firmas personales ([ADR-0048](adr/0048-canal-de-correo.md), Propuesta) |
+| Firma de mensaje por producto y por agente | Help Scout, Zendesk | Backlog | Fase 2 de [08](08-roadmap.md), con `ReplyToCustomer`: solo en respuestas al cliente, nunca en notas internas. Decisión del dueño del producto (2026-10-11): una firma por producto con campos inteligentes, sin firmas personales ([ADR-0048](adr/0048-canal-de-correo.md)) |
 | Campos personalizados dependientes (según respuestas previas) | Zendesk, Jira | Backlog | Backlog de [08](08-roadmap.md). [ADR-0042](adr/0042-temas-jerarquicos.md) cubre el caso principal (servicio → problema); el resto, en un ADR propio con límite por producto, campos reutilizables y vista previa del formulario |
 | Importadores desde Zendesk, Freshdesk, Help Scout y Jira | Zammad | Nuevo | Bajan el costo de cambio; clave para el modelo abierto. Fase 6 de [08](08-roadmap.md); ADR pendiente: el historial importado no pasa por `ReplyToCustomer`, tickets mapeados a categorías de estado, reglas de datos personales. La exportación (Fase 4) sigue siendo la completa y genérica |
 | Búsqueda de texto completo | Zammad | Parcial | Búsqueda e historial en [04](04-casos-de-uso.md) (Consultas) y [ADR-0015](adr/0015-panel-exclusivo-de-tasuke.md); búsqueda por número en [ADR-0018](adr/0018-triage-y-numeracion.md). El texto completo detrás de un puerto es propuesta ([ADR-0031](adr/0031-perfiles-de-instalacion.md), Propuesta) |
@@ -90,6 +90,8 @@ Sugerencia para integrar en [08 Roadmap](08-roadmap.md):
 - **Con el adaptador de correo (Fase 2):** recorte de citas, remitente con nombre del
   agente y test de CC que responde al correo original. El número fuera del asunto no se
   incorpora: choca con [ADR-0018](adr/0018-triage-y-numeracion.md) (conflicto C10 en §5).
+  *Superado por [ADR-0048](adr/0048-canal-de-correo.md) (2026-10-11): el número sale del asunto de las
+  respuestas; ver la resolución de C10.*
 - **Fase 3 — Derivaciones:** borradores compartidos especialista → mesa; sugerencia de
   derivaciones similares al derivar.
 - **Fase 4 — Medición y automatización:** notificaciones con contexto, exportación
@@ -241,7 +243,7 @@ conserva la del análisis que originó esta sección.
 - **Recomendación (pendiente de decisión):** Socket Mode e IMAP como adaptadores alternativos,
   un ejecutor de migraciones antes del primer despliegue en producción y nombres sembrados
   según el idioma.
-- **Resolución parcial (2026-10-11, [ADR-0048](adr/0048-canal-de-correo.md), Propuesta):** el buzón de
+- **Resolución parcial (2026-10-11, [ADR-0048](adr/0048-canal-de-correo.md)):** el buzón de
   correo del piloto es una casilla de Gmail leída por sondeo, sin endpoint público ni webhooks que
   firmar; la etiqueta `SPAM` de Gmail es el veredicto del proveedor de ADR-0024. El adaptador IMAP/SMTP
   definirá su propia fuente de veredicto cuando llegue. Socket Mode, migraciones e idiomas sembrados
@@ -255,7 +257,7 @@ conserva la del análisis que originó esta sección.
   el asunto de las respuestas.
 - **Recomendación (pendiente de decisión):** mantener el número en el asunto; a lo sumo, un
   formato configurable.
-- **Resolución (decisión del usuario P7, 2026-10-11, [ADR-0048](adr/0048-canal-de-correo.md), Propuesta):**
+- **Resolución (decisión del usuario P7, 2026-10-11, [ADR-0048](adr/0048-canal-de-correo.md)):**
   como Help Scout, sin número en el asunto: la respuesta conserva el asunto del cliente con `Re:`, porque
   Gmail y Outlook parten la conversación si el asunto cambia. El número viaja en el `Message-ID` generado
   por Tasuke, en un `Reply-To` con subdirección (`soporte+IBU-1042@…`, opción por casilla) y al pie. El

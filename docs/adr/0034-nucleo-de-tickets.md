@@ -2,7 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-04
-- Modificada por: [ADR-0041](0041-vinculo-de-empresa-desde-el-ticket.md) (la empresa de la instantánea del contacto sigue un vínculo hecho desde el ticket; el resto de la instantánea no cambia)
+- Modificada por: [ADR-0041](0041-vinculo-de-empresa-desde-el-ticket.md) (la empresa de la instantánea del contacto sigue un vínculo hecho desde el ticket; el resto de la instantánea no cambia), [ADR-0049](0049-adjuntos.md) (un mensaje con adjuntos puede tener el cuerpo vacío)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0018](0018-triage-y-numeracion.md) (número), [ADR-0020](0020-valores-iniciales-de-un-producto.md) (producto listo, prioridad y tema), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría), [ADR-0024](0024-descarte-de-tickets.md) (estados de sistema), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md) (equipo dueño), [ADR-0032](0032-contactos-resolucion-y-administracion.md) (contactos)
 
 ## Contexto
@@ -49,6 +49,8 @@ no tiene asunto: docs/03 no lo define.
 (`PUBLIC`, autor contacto), el primero del ticket y la nota interna (`INTERNAL`, autor agente). Un mensaje
 público de un agente es `ReplyToCustomer` (Fase 2, regla de oro 1). El cuerpo se guarda tal cual lo escribió
 la persona (se rechaza solo el vacío, el que pasa de 20.000 caracteres y el NUL) bajo `pii.body`.
+
+> Modificado por [ADR-0049](0049-adjuntos.md): un mensaje con al menos un adjunto puede tener el cuerpo vacío.
 
 ### 5. Datos personales
 - El ticket guarda una instantánea del contacto al abrirlo: `contact.companyId` y, bajo `contact.pii`,

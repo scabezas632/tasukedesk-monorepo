@@ -1,6 +1,6 @@
 # ADR-0049: Adjuntos en los mensajes
 
-- Estado: Propuesta (2026-10-11)
+- Estado: Aceptada (2026-10-11)
 - Modifica: [ADR-0034](0034-nucleo-de-tickets.md) (§4, un mensaje con adjuntos puede no tener texto)
 - Relacionada con: [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (retención y anonimización),
   [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de instalación), [ADR-0048](0048-canal-de-correo.md) (canal de
@@ -92,7 +92,7 @@ cuerpo. El contenido de un ticket descartado se purga con la misma política.
 - Sin piezas nuevas en el perfil liviano; el respaldo de la base ya incluye los adjuntos, y la base crece con ellos: la
   guía de instalación debe dimensionar el disco de Mongo.
 - [07](../07-requisitos-no-funcionales.md) dice «URLs prefirmadas y escaneo antivirus»: este ADR lo reemplaza por
-  descarga autorizada a través de la API y escaneo opcional; 07 debe actualizarse cuando se acepte.
+  descarga autorizada a través de la API y escaneo opcional (07 ya lo refleja).
 - El panel gana la carga y descarga de adjuntos en la respuesta y en la nota interna; la API, la subida de pendientes y
   la descarga autorizada; el SDK, sus métodos.
 - Sin antivirus, la defensa es la lista de permitidos y la detección por contenido; el panel avisa que el archivo no se

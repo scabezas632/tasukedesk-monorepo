@@ -2,8 +2,8 @@
 
 - Estado: Aceptada
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización),
-  [ADR-0048](0048-canal-de-correo.md) (Propuesta; el número no va en el asunto de las respuestas por correo),
-  [ADR-0050](0050-acuse-de-recibo-configurable.md) (Propuesta; no se envía acuse de recibo durante el triage)
+  [ADR-0048](0048-canal-de-correo.md) (el número no va en el asunto de las respuestas por correo),
+  [ADR-0050](0050-acuse-de-recibo-configurable.md) (no se envía acuse de recibo durante el triage)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -22,7 +22,7 @@ Cada ticket tiene dos identificadores:
   referencias entre agregados y eventos. ULID deja de usarse.
 - **Número humano:** `{PREFIJO}-{secuencia}` (ej. `IBU-1042`). Es inmutable una vez asignado y lo
   usan las personas: búsqueda, asunto del correo, hilo de Slack y conversaciones con el cliente.
-  > Modificado por [ADR-0048](0048-canal-de-correo.md) (Propuesta): el asunto de las respuestas por correo es el del
+  > Modificado por [ADR-0048](0048-canal-de-correo.md): el asunto de las respuestas por correo es el del
   > cliente, sin el número; el número viaja en el `Message-ID`, en un `Reply-To` con subdirección y al pie.
   La API permite consultar un ticket por número.
 
@@ -58,7 +58,7 @@ Cada ticket tiene dos identificadores:
   o enlaza.
 - **Fase 2, correo:** el acuse de recibo al cliente puede enviarse durante el triage, con el número
   `TRI-`.
-  > Modificado por [ADR-0050](0050-acuse-de-recibo-configurable.md) (Propuesta): no se envía acuse durante el
+  > Modificado por [ADR-0050](0050-acuse-de-recibo-configurable.md): no se envía acuse durante el
   > triage; un ticket sin producto no tiene plantilla ni idioma.
 
 ## Consecuencias

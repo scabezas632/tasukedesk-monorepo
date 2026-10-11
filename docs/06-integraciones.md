@@ -37,8 +37,8 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 ## Correo
 
 Transporte, hilado, contenido y respuestas: [ADR-0048](adr/0048-canal-de-correo.md); adjuntos:
-[ADR-0049](adr/0049-adjuntos.md); acuse de recibo: [ADR-0050](adr/0050-acuse-de-recibo-configurable.md) (las tres en
-Propuesta). Lo que sigue es el resumen.
+[ADR-0049](adr/0049-adjuntos.md); acuse de recibo: [ADR-0050](adr/0050-acuse-de-recibo-configurable.md) (las tres
+Aceptadas el 2026-10-11). Lo que sigue es el resumen.
 
 - Una casilla por producto (el destinatario determina el producto).
 - Un correo a una dirección que no corresponde a ningún producto, o dirigido a varias casillas
@@ -124,7 +124,7 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
   API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.
 - **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y los adjuntos (su
-  regla de descarga está en [ADR-0049](adr/0049-adjuntos.md), en Propuesta).
+  regla de descarga está en [ADR-0049](adr/0049-adjuntos.md)).
 
 ## API externa
 

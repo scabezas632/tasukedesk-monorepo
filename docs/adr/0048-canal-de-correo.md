@@ -1,6 +1,6 @@
 # ADR-0048: Canal de correo: casilla de Gmail, hilado, contenido entrante y respuestas al cliente
 
-- Estado: Propuesta (2026-10-11)
+- Estado: Aceptada (2026-10-11)
 - Modifica: [ADR-0018](0018-triage-y-numeracion.md) (el número del ticket deja de ir en el asunto de las respuestas),
   [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§3, el correo a un ticket `DISCARDED` solo
   se hila con un remitente autenticado)
@@ -83,7 +83,9 @@ conversación cuando cambia el asunto: agregar el número en la primera respuest
 - El directorio global (ADR-0030 §3) guarda cada casilla de ingreso: dirección normalizada (única en toda la
   instalación), organización, producto, alias opcionales de la misma casilla y la opción de `Reply-To` con
   subdirección (punto 8). Al comparar destinatarios con las casillas se ignora la subdirección (`+…`). Una casilla
-  pertenece a un producto; un producto tiene a lo sumo una casilla. Una casilla puede configurarse sin producto: todo lo que recibe va a triage.
+  pertenece a un producto; un producto tiene a lo sumo una casilla.
+- **Casilla por defecto (decisión del usuario P8):** una casilla configurada sin producto es la casilla por defecto de
+  la organización; todo lo que recibe va a triage (ADR-0018), sin opción de enviarlo directo a un producto.
 - **Los destinatarios deciden el producto:** el adaptador mira `To` y `Cc` completos (ADR-0018). Si nombran casillas de
   un solo producto, es ese producto. Si nombran casillas de varios productos, es triage (ambiguo). Si no nombran
   ninguna casilla configurada (copia oculta, reenvío, grupo de Google), decide la casilla en la que llegó.
@@ -217,6 +219,8 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   (`DELIVERY_STATUS`). Correlacionarlo con la respuesta y avisar al agente es un trabajo posterior.
 
 ## Consecuencias
+- La casilla por defecto depende del triage de ADR-0018: el equipo de triage de la organización y el flujo
+  `TriageTicket` (tarea SP-9 del piloto) tienen que existir antes de configurarla.
 - El piloto funciona con una casilla de Google Workspace, sin URL pública ni webhooks, y con el veredicto de spam de
   Gmail: C9 queda resuelto para el buzón de correo de este adaptador; los demás puntos de C9 (Socket Mode, migraciones,
   idiomas sembrados) siguen abiertos.
@@ -228,8 +232,8 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   alineados) abre un ticket por cada respuesta. El panel lo marca como «remitente no verificado» y el agente puede
   unirlo a mano cuando exista esa acción; mientras tanto, lo divide o descarta.
 - `ticketing` gana: participantes del ticket bajo `pii`, `Message-ID` por mensaje, `quoteStart`, `senderAuthenticated`,
-  la firma guardada con la respuesta, `FAILED → SCHEDULED` y `ReplyFailed`. [03](../03-modelo-de-dominio.md) debe
-  sumar la transición nueva del estado de entrega cuando este ADR se acepte. `products` gana la casilla, el nombre del
+  la firma guardada con la respuesta, `FAILED → SCHEDULED` y `ReplyFailed`. [03](../03-modelo-de-dominio.md) ya
+  incluye la transición nueva del estado de entrega. `products` gana la casilla, el nombre del
   remitente, la firma, el idioma del cliente, el estado de conexión de la casilla y la opción de subdirección.
 - El número sale del asunto (C10 resuelto como Help Scout) y viaja en el `Message-ID`, la subdirección y el pie; el
   remitente con nombre del agente pasa a ser una opción por producto; la firma es del producto, no personal.

@@ -290,7 +290,8 @@ ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen
 - `PUBLIC`: visible para el cliente. Solo la mesa de ayuda dueña del ticket (`ownerTeamId`) puede crearlos.
 - `INTERNAL`: nota interna; nunca sale por un canal de cliente.
 - Estado de entrega de respuestas públicas:
-  `SCHEDULED → SENDING → SENT | FAILED`, o `SCHEDULED → CANCELLED`.
+  `SCHEDULED → SENDING → SENT | FAILED`, o `SCHEDULED → CANCELLED`. Una respuesta `FAILED` vuelve a `SCHEDULED`
+  cuando un miembro de la mesa de ayuda dueña la reenvía (`FAILED → SCHEDULED`, ADR-0048).
 
 ## Derivación
 

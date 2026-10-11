@@ -39,9 +39,9 @@ instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-
 **Prioridad del piloto autohospedado (decisión del dueño del producto, 2026-10-11):** primero lo que permite
 atender clientes reales por correo en una instalación propia de una organización: scheduler, `ReplyToCustomer`,
 adjuntos, casilla de Gmail, acuse de recibo, migraciones de datos, kit de despliegue y creación de productos desde el
-panel. El widget para clientes va después del correo. Las propuestas
+panel. El widget para clientes va después del correo. Lo rigen
 [ADR-0048](adr/0048-canal-de-correo.md), [ADR-0049](adr/0049-adjuntos.md) y
-[ADR-0050](adr/0050-acuse-de-recibo-configurable.md) esperan la confirmación del usuario.
+[ADR-0050](adr/0050-acuse-de-recibo-configurable.md), aceptadas el 2026-10-11.
 
 - Ingreso por correo con hilado y filtro de correo automático (ADR-0024), por una casilla de Gmail con sondeo y
   remitente autenticado para hilar ([ADR-0048](adr/0048-canal-de-correo.md)); IMAP/SMTP después.
