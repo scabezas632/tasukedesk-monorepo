@@ -1,7 +1,9 @@
 # 14 — Operación de la instalación autohospedada (piloto)
 
 Cómo actualizar, respaldar, restaurar y vigilar una instalación hecha con [13](13-instalacion.md). Todos los comandos
-se ejecutan en la carpeta del kit en el servidor (por ejemplo `/opt/tasuke`).
+se ejecutan en la carpeta del kit en el servidor (por ejemplo `/opt/tasuke`). Una instalación en Kubernetes
+(EKS con MongoDB Atlas) se actualiza, respalda y vigila como dice [15](15-despliegue-en-kubernetes.md); las reglas de
+las migraciones de datos de «Actualizar» valen para las dos.
 
 ## Qué hay que cuidar
 

@@ -3,7 +3,8 @@
 Guía para instalar Tasuke Desk en un servidor propio con Docker Compose, con el kit de `deploy/compose`. Es la
 instalación de referencia del perfil liviano ([ADR-0031](adr/0031-perfiles-de-instalacion.md)) para una sola
 organización (modo `single`, [ADR-0030](adr/0030-workspace-multi-tenant.md)). La operación diaria (actualizar,
-respaldar, restaurar, logs y salud) está en [14](14-operacion.md).
+respaldar, restaurar, logs y salud) está en [14](14-operacion.md). Para Kubernetes en AWS (EKS, MongoDB Atlas, ALB
+con ACM), con las mismas imágenes, ver [15](15-despliegue-en-kubernetes.md).
 
 ## Qué se instala
 

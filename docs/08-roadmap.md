@@ -140,7 +140,11 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   el rol `api`; `worker` y `scheduler` están reservados y se niegan a arrancar), la del panel, el Compose de
   producción del perfil liviano (`deploy/compose`: MongoDB con autenticación, Caddy con TLS automático, respaldo y
   restauración) y un job de CI que construye las dos imágenes; guías en [13](13-instalacion.md) y
-  [14](14-operacion.md). Faltan el perfil estándar, imágenes publicadas en un registro y las migraciones al iniciar.
+  [14](14-operacion.md). También existen las migraciones de datos versionadas (al arrancar la API o con el rol
+  `migrate`) y el kit de Kubernetes para AWS (`deploy/helm`: chart con la API, el panel, un Ingress para ALB con ACM y
+  las migraciones como Job previo a cada versión; `deploy/terraform`: bucket de adjuntos con su rol IRSA y un ejemplo
+  de `helm_release`; guía en [15](15-despliegue-en-kubernetes.md)). Faltan el perfil estándar y las imágenes
+  publicadas en un registro.
 - Operación del servicio gestionado sobre las organizaciones de la Fase 2
   ([ADR-0030](adr/0030-workspace-multi-tenant.md)): una API mínima del operador del servicio (crear y
   suspender organizaciones, designar un administrador cuando el único pierde el acceso), cuotas por

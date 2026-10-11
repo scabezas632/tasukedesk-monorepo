@@ -20,4 +20,5 @@ La documentación está en español; el código, comentarios, commits y PRs van 
 | [12 Modelo de producto](12-modelo-de-producto.md) | Producto open source autohospedable y servicio gestionado, licencia, requisitos de instalación, contrato de API |
 | [13 Instalación](13-instalacion.md) | Instalación autohospedada del piloto con Docker Compose: requisitos, DNS, Google Workspace, secretos, primer administrador, verificación |
 | [14 Operación](14-operacion.md) | Actualizaciones, respaldo y restauración, logs y monitoreo de una instalación autohospedada |
+| [15 Despliegue en Kubernetes](15-despliegue-en-kubernetes.md) | Instalación en EKS con MongoDB Atlas, ALB y ACM: chart de Helm, secretos en AWS Secrets Manager, bucket de adjuntos con Terraform, actualización, vuelta atrás y respaldo |
 | [ADRs](adr/) | Decisiones de arquitectura |
