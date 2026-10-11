@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Header, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
-import { ApiProduces, ApiResponse } from '@nestjs/swagger';
+import { ApiResponse } from '@nestjs/swagger';
 import { clientKeyCreatedSchema, createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderListSchema, updateIdentityProviderRequestSchema } from '@tasuke/contracts';
 import type { ClientKeyCreated, CreateIdentityProviderRequest, IdentityProviderCreated, IdentityProviderList, UpdateIdentityProviderRequest } from '@tasuke/contracts';
 import { GetIdentityProviderClientKeyCertificate, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from '../../application/client-key-administration.js';
@@ -147,7 +147,6 @@ export class IdentityProvidersController {
    */
   @Get(':id/client-keys/:kid/certificate')
   @Header('Cache-Control', 'no-store')
-  @ApiProduces('application/x-pem-file')
   @ApiResponse({ status: 200, description: 'The certificate, PEM (RFC 7468)', content: { 'application/x-pem-file': { schema: { type: 'string' } } } })
   @ApiProblems(401, 403, 404, 422, 500)
   async certificate(@Param({ schema: clientKeyPath }) path: ClientKeyPath, @CurrentActor() actor: AgentActorRef, @Res({ passthrough: true }) response: HeaderSink): Promise<string> {

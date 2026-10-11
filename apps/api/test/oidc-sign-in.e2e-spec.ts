@@ -201,7 +201,11 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       const listed = identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys?.[0];
       expect(listed?.certificateExpiresAt).toBe(new Date(fromKeySet.validTo).toISOString());
       const unknown = await http.get(`/v1/identity-providers/${id}/client-keys/nope/certificate`).set(admin);
-      expect([unknown.status, problemDetailsSchema.parse(unknown.body).code]).toEqual([404, 'CLIENT_KEY_NOT_FOUND']);
+      expect([unknown.status, unknown.headers['content-type'], problemDetailsSchema.parse(unknown.body).code]).toEqual([404, expect.stringMatching(/^application\/problem\+json/), 'CLIENT_KEY_NOT_FOUND']);
+      // F56: the document says what the route answers: the certificate as PEM, every failure as Problem Details.
+      const openapi = JSON.parse(readFileSync(new URL('../openapi.json', import.meta.url), 'utf8')) as { paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, unknown> }> }>> };
+      const documented = Object.entries(openapi.paths['/v1/identity-providers/{id}/client-keys/{kid}/certificate']?.['get']?.responses ?? {}).map(([status, response]) => [status, Object.keys(response.content ?? {})]);
+      expect(documented).toEqual(['200', '401', '403', '404', '422', '500'].map((status) => [status, [status === '200' ? 'application/x-pem-file' : 'application/problem+json']]));
       const ada = { Authorization: `Bearer ${(await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(adaId, TEST_TENANT_ID)).accessToken}` };
       const refused = await http.get(`/v1/identity-providers/${id}/client-keys/${key?.kid ?? ''}/certificate`).set(ada);
       expect(refused.status).toBe(403);

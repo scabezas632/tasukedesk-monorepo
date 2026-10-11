@@ -5945,7 +5945,7 @@
           },
           "401": {
             "content": {
-              "application/x-pem-file": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -5955,7 +5955,7 @@
           },
           "403": {
             "content": {
-              "application/x-pem-file": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -5965,7 +5965,7 @@
           },
           "404": {
             "content": {
-              "application/x-pem-file": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
@@ -5975,7 +5975,7 @@
           },
           "422": {
             "content": {
-              "application/x-pem-file": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblemDetails"
                 }
@@ -5985,7 +5985,7 @@
           },
           "500": {
             "content": {
-              "application/x-pem-file": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }

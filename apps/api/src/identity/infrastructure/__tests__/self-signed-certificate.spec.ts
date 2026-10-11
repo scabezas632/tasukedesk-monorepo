@@ -60,4 +60,14 @@ describe('RsaClientKeyFactory publishes a certificate with each key (F39)', () =
     expect(new Date(cert.validFrom).getTime()).toBeLessThanOrEqual(TTL_SAFE_EPOCH.getTime());
     expect(key.publicJwk['x5t#S256']).toBe(Buffer.from(cert.fingerprint256.replaceAll(':', ''), 'hex').toString('base64url'));
   });
+
+  // F56: DER times have whole seconds. A key made at a time with milliseconds must store the validity its certificate carries, not a few milliseconds more.
+  it('stores the validity its certificate carries, in whole seconds, for a key made at a time with milliseconds', async () => {
+    const createdAt = new Date(TTL_SAFE_EPOCH.getTime() + 1789);
+    const key = expectOk(await new RsaClientKeyFactory(new FakeSecretSealer()).create({ tenantId: TEST_TENANT_ID, slug: 'acme-entra' }, createdAt));
+    const cert = new X509Certificate(Buffer.from(key.certificate?.der ?? '', 'base64'));
+    expect([key.certificate?.notBefore.toISOString(), key.certificate?.notAfter.toISOString()]).toEqual([new Date(cert.validFrom).toISOString(), new Date(cert.validTo).toISOString()]);
+    expect([key.certificate?.notBefore.getMilliseconds(), key.certificate?.notAfter.getMilliseconds()]).toEqual([0, 0]);
+    expect(key.certificate?.notBefore.getTime()).toBeLessThanOrEqual(createdAt.getTime());
+  });
 });
