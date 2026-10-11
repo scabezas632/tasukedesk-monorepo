@@ -45,16 +45,25 @@ un cambio del kit con su propio procedimiento (compatibilidad de versión de la 
 ## Respaldo
 
 `scripts/backup.sh` deja una carpeta `backups/tasuke-<fecha UTC>/` con un archivo comprimido por base
-(`tasuke.archive.gz` y `tasuke_directory.archive.gz`, formato de `mongodump --archive --gzip`), legible solo por su
-dueño:
+(`tasuke.archive.gz` y `tasuke_directory.archive.gz`, formato de `mongodump --archive --gzip`) y un `MANIFEST`, legible
+solo por su dueño:
 
 ```bash
 sh scripts/backup.sh                     # o: sh scripts/backup.sh /ruta/de/la/carpeta
 ```
 
 - **Detiene la API mientras copia** (segundos en un piloto) para que las dos bases queden en el mismo punto, y la
-  vuelve a arrancar aunque la copia falle. Mientras tanto el panel muestra errores y el widget no responde.
-- Usa el usuario administrador de MongoDB con las variables del propio contenedor: la contraseña no se escribe en ningún archivo ni en el historial de la consola.
+  vuelve a arrancar siempre al terminar: con éxito, con error o interrumpido (Ctrl+C, `kill`, cierre de la sesión).
+  Mientras tanto el panel muestra errores y el widget no responde.
+- **Solo una carpeta con `MANIFEST` es un respaldo.** Cada archivo se escribe con un nombre temporal (`*.partial`), se
+  comprueba que el gzip esté completo (`gzip -t`) y recién entonces toma su nombre; el `MANIFEST` se escribe al final,
+  con la base, la fecha, la imagen de la API y el tamaño y el SHA-256 de cada archivo. Una copia que falla o se
+  interrumpe borra sus archivos parciales y avisa `backup: NOT completed`; el script termina con error y
+  `restore.sh` rechaza cualquier carpeta sin `MANIFEST` válido.
+- No escribe en una carpeta que ya tiene archivos.
+- Usa el usuario administrador de MongoDB con las variables del propio contenedor (`mongo/root-tool.sh`): la contraseña
+  llega a `mongodump` en un archivo temporal dentro del contenedor, nunca en una línea de comandos (la lista de
+  procesos del servidor las muestra) ni en el historial de la consola.
 - **Los respaldos tienen datos personales** (contactos, mensajes): cifrarlos antes de sacarlos del servidor (por
   ejemplo con `age` o `gpg`), guardarlos fuera del servidor y definir cuántos se conservan.
 - **Los secretos van aparte.** Un respaldo sin `SECRET_SEALING_KEYS` no permite abrir los secretos de cliente sellados
@@ -64,12 +73,14 @@ sh scripts/backup.sh                     # o: sh scripts/backup.sh /ruta/de/la/c
 - Programarlo, por ejemplo con cron del servidor:
   `0 3 * * * cd /opt/tasuke && sh scripts/backup.sh >> /var/log/tasuke-backup.log 2>&1`.
 
-Sin el script, el equivalente por base es:
+Sin el script, el equivalente por base es (sin `MANIFEST`: `restore.sh` no lo acepta, se restaura a mano con
+`mongorestore`):
 
 ```bash
 docker compose stop api
-docker compose exec -T mongo sh -c 'mongodump --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db tasuke --archive --gzip' > tasuke.archive.gz
-docker compose exec -T mongo sh -c 'mongodump --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db tasuke_directory --archive --gzip' > tasuke_directory.archive.gz
+docker compose exec -T mongo sh /etc/tasuke/mongo/root-tool.sh mongodump --quiet --db tasuke --archive --gzip > tasuke.archive.gz
+docker compose exec -T mongo sh /etc/tasuke/mongo/root-tool.sh mongodump --quiet --db tasuke_directory --archive --gzip > tasuke_directory.archive.gz
+gzip -t tasuke.archive.gz tasuke_directory.archive.gz
 docker compose start api
 ```
 
@@ -79,10 +90,21 @@ docker compose start api
 sh scripts/restore.sh backups/tasuke-20261011T221655Z
 ```
 
-El script arranca MongoDB si hace falta, comprueba que estén los dos archivos, detiene la API y el panel, reemplaza
-las dos bases (`mongorestore --drop`: las colecciones de esas bases que no están en el respaldo se conservan, las que
-están se reemplazan enteras) y vuelve a levantar todo esperando que esté sano. Los usuarios de MongoDB no se tocan:
-son los de la instalación donde se restaura.
+El script:
+
+1. Rechaza la carpeta si no tiene un `MANIFEST` completo, si el respaldo es de otro `TASUKE_DATABASE` o si algún
+   archivo no coincide con su tamaño y su SHA-256 del `MANIFEST` o no es un gzip completo (respaldo inconcluso,
+   dañado o modificado). En ese caso no toca nada.
+2. Arranca MongoDB si hace falta, detiene la API y el panel y reemplaza las dos bases, una después de la otra
+   (`mongorestore --drop --stopOnError`: las colecciones de esas bases que no están en el respaldo se conservan, las
+   que están se reemplazan enteras).
+3. Vuelve a levantar todo esperando que esté sano. Los usuarios de MongoDB no se tocan: son los de la instalación donde
+   se restaura.
+
+**No es atómico entre las dos bases.** Si la restauración de una base falla, el script se detiene con
+`restore: FAILED while restoring <base> (already restored: …)`, avisa que las bases pueden haber quedado inconsistentes
+entre sí y deja la API y el panel detenidos para que nada trabaje sobre datos mezclados. Corregir la causa (espacio en
+disco, MongoDB caído) y volver a ejecutar el mismo comando: es seguro repetirlo, cada colección se reemplaza entera.
 
 **En un servidor nuevo** (pérdida del servidor): instalar con [13](13-instalacion.md) usando **los mismos** `.env`,
 `api.env` y `panel.env` del gestor de secretos (el mismo `TASUKE_DATABASE` y las mismas claves), sin el paso 7
@@ -102,6 +124,18 @@ nombres `.localhost` y secretos generados para la prueba):
 5. `sh scripts/restore.sh backups/tasuke-…`: terminó en 23 s.
 6. Resultado: 1 marcador, 1 agente, 8 colecciones en el directorio, `/v1/health/ready` 200, el panel 200 en `/login` y
    la API registró `default_tenant_already_present` y `bootstrap_admin_already_present` (no creó datos nuevos).
+
+Segundo simulacro, el mismo día, con los scripts que escriben y comprueban el `MANIFEST` (contraseña de root con
+comilla y espacio):
+
+1. Respaldo completo: dos archivos y el `MANIFEST`; la API volvió a `healthy`.
+2. Respaldo interrumpido con `kill -TERM` a mitad del volcado (2,1 MB escritos de una base de 200 000 documentos):
+   el script terminó con 143, borró los parciales, la API volvió a arrancar y `restore.sh` rechazó la carpeta.
+3. Un archivo truncado en una copia del respaldo: `restore.sh` lo rechazó sin tocar nada.
+4. Un archivo del directorio que coincide con su `MANIFEST` pero no es un volcado: la primera base se restauró, la
+   segunda falló, el script avisó la posible inconsistencia y dejó la API y el panel detenidos.
+5. Restauración del respaldo bueno: 1 marcador, 8 colecciones en el directorio, `/v1/health/ready` 200.
+6. Durante un volcado, ninguna línea de la lista de procesos del servidor contenía la contraseña.
 
 Repetir el simulacro con un respaldo real en un servidor aparte al menos una vez por trimestre y después de cada
 cambio del procedimiento.

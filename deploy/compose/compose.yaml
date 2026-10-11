@@ -57,13 +57,10 @@ services:
       - ./mongo/init-app-user.js:/docker-entrypoint-initdb.d/10-app-user.js:ro
     networks:
       - backend
-    # Idempotent: initiates the replica set the first time and reports healthy only on the writable primary.
+    # Idempotent: initiates the replica set the first time and reports healthy only on the writable primary. The
+    # script reads the root credentials from the container's environment: no password on the command line.
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          mongosh --quiet --norc --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD"
-          --authenticationDatabase admin /etc/tasuke/mongo/init-replica-set.js
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--nodb", "/etc/tasuke/mongo/init-replica-set.js"]
       interval: 10s
       timeout: 10s
       retries: 30
