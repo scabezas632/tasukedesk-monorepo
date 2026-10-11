@@ -287,9 +287,18 @@ Paquete privado solo para desarrollo y CI: imita al producto del contrato anteri
 (`pnpm check:boundaries` lo comprueba) y por tanto no forma parte de sus builds. Genera sus claves ES256 en memoria en cada arranque, no lee la base de datos de Tasuke y
 solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del selector, el que firma, se acepta si el navegador declara que es del mismo origen (`Sec-Fetch-Site: same-origin`, válido aunque `Origin` sea `null`) o, sin esa cabecera, si trae un `Origin` propio (su puerto en `localhost`, `127.0.0.1` o `[::1]`, o el de su emisor); un `POST` que no dice de dónde viene se rechaza.
 
-- Arranque: `corepack pnpm --filter dev-idp dev`. Escucha en `127.0.0.1:${DEV_IDP_PORT}` (por defecto 4010).
+- Arranque: `corepack pnpm --filter dev-idp dev`. Escucha en `127.0.0.1:${DEV_IDP_PORT}` (por defecto 4010). Como la API, `dev` lee su propio archivo de entorno,
+  `tools/dev-idp/.env`, si existe (`node --env-file-if-exists=./.env`); `start`, el que usan las pilas e2e, no lo lee: recibe sus variables explícitas.
 - Variables (solo nombres): `DEV_IDP_PORT`, `DEV_IDP_ISSUER` (opcional; por defecto `http://127.0.0.1:<puerto>`), `DEV_IDP_IDENTITIES` (opcional; JSON `[{ label, subject, email }]` con
   identidades listas para elegir junto a la entrada libre), `DEV_IDP_OIDC_CLIENTS` (opcional; JSON `[{ clientId, secret?, jwksUri?, redirectUris }]`: los clientes del flujo OIDC).
+  Ejemplo de `tools/dev-idp/.env`, con valores de relleno:
+
+  ```
+  DEV_IDP_PORT=4010
+  DEV_IDP_ISSUER=http://127.0.0.1:4010
+  DEV_IDP_IDENTITIES=[{"label":"<nombre visible>","subject":"<sub>","email":"<correo>"}]
+  DEV_IDP_OIDC_CLIENTS=[{"clientId":"<client id>","secret":"<secreto>","redirectUris":["http://localhost:3001/auth/oidc/callback"]}]
+  ```
 - **Flujo OIDC (ADR-0046 §3):** además del traspaso, sirve `/oidc/.well-known/openid-configuration` (emisor `<emisor>/oidc`, distinto del del traspaso), `/oidc/authorize` (la misma página de elección; devuelve `code`, `state` e `iss` a una
   `redirect_uri` registrada) y `/oidc/token` (PKCE `S256` obligatorio, códigos de un solo uso durante un minuto, `client_secret_basic`, `client_secret_post` o `private_key_jwt`
   verificado con las claves públicas del cliente y de un solo uso). Firma los ID tokens con la misma clave ES256, con `nonce`, `email`, `email_verified` y `name`. Los
