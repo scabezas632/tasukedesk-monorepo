@@ -16,7 +16,8 @@ import type { IdTokenClaims } from '../ports/oidc-sign-in.js';
 import { jitAgentOf } from '../provision-agent-just-in-time.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { IdentityAlreadyLinkedError, InvalidAgentDataError } from '../../domain/identity.errors.js';
+import { IdentityAlreadyLinkedError } from '../../domain/identity.errors.js';
+import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const SUBJECT = 'subject-of-grace';
@@ -132,10 +133,24 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome: 'IDENTITY_TAKEN' } }]);
   });
 
-  it('lets a fault through instead of a refusal: invalid data of the new agent is an error, logged as one', async () => {
-    const failing = jitAgentOf(agents, { save: () => Promise.resolve(Err(new InvalidAgentDataError('displayName') as unknown as IdentityAlreadyLinkedError)) }, new InMemoryUnitOfWork(), contexts, logger);
-    await expect(failing({ provider: provider(), settings: provider().oidc() as OidcSettings, claims: claims(), tenantId: TEST_TENANT_ID })).rejects.toBeInstanceOf(InvalidAgentDataError);
-    expect(logger.errors).toEqual([{ event: 'jit_provisioning_failed', fields: { provider: 'acme-entra', code: 'INVALID_AGENT_DATA' } }]);
+  // F61: what the provider vouched for can still be data no agent can hold (an address with a space, one longer than an agent's): an expected refusal, the generic 401
+  // with a logged reason code, never a 500.
+  it.each<[string, Partial<IdTokenClaims>]>([
+    ['an address with a space in its local part', { email: 'grace hopper@acme.example.com' }],
+    ['an address longer than an agent holds', { email: `${'g'.repeat(300)}@acme.example.com` }],
+  ])('refuses %s with the generic answer, logging the reason and the field only', async (_, overrides) => {
+    expect(await signIn(provider(), claims(overrides))).toBeNull();
+    expect(stored()).toEqual([]);
+    expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome: 'INVALID_CLAIMS', field: 'email' } }]);
+    expect(logger.errors).toEqual([]);
+    expect(JSON.stringify(logger.lines())).not.toMatch(/grace|ggg/i);
+  });
+
+  it('lets a fault through instead of a refusal: an error the store did not promise is logged as one and thrown', async () => {
+    const fault = new SecretSealingNotConfiguredError();
+    const failing = jitAgentOf(agents, { save: () => Promise.resolve(Err(fault as unknown as IdentityAlreadyLinkedError)) }, new InMemoryUnitOfWork(), contexts, logger);
+    await expect(failing({ provider: provider(), settings: provider().oidc() as OidcSettings, claims: claims(), tenantId: TEST_TENANT_ID })).rejects.toBe(fault);
+    expect(logger.errors).toEqual([{ event: 'jit_provisioning_failed', fields: { provider: 'acme-entra', code: fault.code } }]);
   });
 
   it('lets a store that cannot answer fail the sign-in (it throws), never a refusal', async () => {

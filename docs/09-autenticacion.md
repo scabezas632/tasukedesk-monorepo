@@ -255,8 +255,9 @@ dominio de correo público (`gmail.com`, `googlemail.com`, `outlook.com`, `hotma
 lista del dominio; ADR-0047): cualquiera abre una cuenta ahí, así que no prueba pertenecer a la organización. Un agente con una de esas direcciones entra solo cuando un
 administrador vincula su identidad. El nombre del agente es el `name` del ID token o, si falta o está
 en blanco, la parte local del correo. Cada decisión queda en el log como `jit_provisioning provider=<slug> outcome=<motivo>` (`PROVISIONED`, `JOINED_CONCURRENT`,
-`DISABLED`, `EMAIL_NOT_VERIFIED`, `DOMAIN_NOT_ALLOWED`, `IDENTITY_TAKEN`; nunca el correo ni el nombre); los rechazos esperados siguen siendo el 401 genérico, y un
-error inesperado (datos que el agente no admite, la base de datos que no responde) es un error, no un rechazo. Si una persona entra dos veces a la vez por primera vez, se
+`DISABLED`, `EMAIL_NOT_VERIFIED`, `DOMAIN_NOT_ALLOWED`, `IDENTITY_TAKEN`, `INVALID_CLAIMS`; nunca el correo ni el nombre); los rechazos esperados siguen siendo el
+401 genérico. `INVALID_CLAIMS` es un dato del ID token que un agente no admite (un correo con un espacio o demasiado largo): se rechaza así y el log nombra solo el
+campo (`field=email`). Un error inesperado (la base de datos que no responde) es un error, no un rechazo. Si una persona entra dos veces a la vez por primera vez, se
 crea un solo agente y los dos ingresos entran como él. El alta queda auditada como hecha por el sistema (`identity.agent-registered`, `identity.identity-linked` e
 `identity.agent-provisioned`, con ids y el slug del proveedor; nunca el correo ni el nombre). Un agente desactivado que ya tiene la identidad nunca se reactiva por un
 ingreso: se rechaza. Un administrador de la organización le da después lo que necesite.
