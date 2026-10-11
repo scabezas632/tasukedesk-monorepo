@@ -112,6 +112,57 @@ async function login(token = 'good'): Promise<Jar> {
 
 beforeEach(() => api.reset());
 
+describe('the sign-in buttons from the API (F63)', () => {
+  const options = (items: unknown[]) => api.stub('GET', '/v1/auth/sign-in-options', { status: 200, body: { items } });
+
+  it('are the API’s enabled providers, by slug and display name, and no longer the panel’s own list', async () => {
+    options([
+      { slug: 'entra', displayName: 'Entra ID', kind: 'OIDC' },
+      { slug: 'backoffice', displayName: 'Backoffice', kind: 'BRIDGE', ssoUrl: 'https://app.example.com/tasuke/sso' },
+    ]);
+    const response = await fetch('/api/auth/providers');
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual([
+      { name: 'entra', label: 'Entra ID' },
+      { name: 'backoffice', label: 'Backoffice' },
+    ]);
+    expect(body).not.toContain('app.example.com');
+    expect(api.calls.find((call) => call.path === '/v1/auth/sign-in-options')?.headers.authorization).toBeUndefined();
+  });
+
+  it('show none when the organization has none', async () => {
+    options([]);
+    expect(await (await fetch('/api/auth/providers')).json()).toEqual([]);
+  });
+
+  it('fall back to NUXT_AGENT_PROVIDERS when the API cannot answer', async () => {
+    api.stub('GET', '/v1/auth/sign-in-options', { status: 503, code: 'UNKNOWN' });
+    const listed = (await (await fetch('/api/auth/providers')).json()) as Array<{ name: string }>;
+    expect(listed.map((provider) => provider.name)).toEqual(['dev-idp', 'dev-oidc', 'rate-limited']);
+  });
+
+  it('send a bridge’s browser to the ssoUrl the API gives', async () => {
+    options([{ slug: 'backoffice', displayName: 'Backoffice', kind: 'BRIDGE', ssoUrl: 'https://app.example.com/tasuke/sso' }]);
+    const response = await fetch('/api/auth/login/backoffice', { redirect: 'manual' });
+    expect(response.status).toBe(302);
+    const target = new URL(response.headers.get('location') ?? '');
+    expect(target.origin + target.pathname).toBe('https://app.example.com/tasuke/sso');
+    expect(target.searchParams.get('redirect_uri')).toBe(`${panelOrigin()}/api/auth/callback`);
+  });
+
+  it('start the code flow for a provider only the API knows', async () => {
+    options([{ slug: 'dev-oidc', displayName: 'Dev OIDC', kind: 'GOOGLE_WORKSPACE' }]);
+    const response = await fetch('/api/auth/login/dev-oidc', { redirect: 'manual' });
+    expect(response.status).toBe(302);
+    expect(api.calls.find((call) => call.path === '/v1/auth/oidc/authorizations')?.body).toMatchObject({ provider: 'dev-oidc' });
+  });
+
+  it('refuse to start a provider of the panel’s list that the API does not offer', async () => {
+    options([{ slug: 'entra', displayName: 'Entra ID', kind: 'OIDC' }]);
+    expect((await fetch('/api/auth/login/dev-idp', { redirect: 'manual' })).status).toBe(404);
+  });
+});
+
 describe('the login page data', () => {
   it('lists the providers by name and label, never where they live', async () => {
     const response = await fetch('/api/auth/providers');
@@ -204,11 +255,11 @@ describe('signing in through a provider of the code flow (ADR-0046 §3)', () => 
     expect((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
   });
 
-  it('reads an error from the provider (the person cancelled) as a failed sign-in, without asking the API', async () => {
+  it('says the sign-in was cancelled or refused at the provider when it returns an error, without asking the API', async () => {
     const jar = new Jar();
     const state = await startOidc(jar);
     const response = await oidcReturn(jar, { state, error: 'access_denied' });
-    expect(response.headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect(response.headers.get('location')).toBe('/login?error=SIGN_IN_CANCELLED');
     expect(api.count('/v1/auth/oidc/sessions')).toBe(0);
   });
 
@@ -298,7 +349,8 @@ describe('the callback of the identity provider', () => {
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe('/login?error=LOGIN_STATE_INVALID');
     expect(jar.has('nuxt-session')).toBe(false);
-    expect(api.calls).toHaveLength(0);
+    // Starting a login reads the sign-in options; nothing else reaches the API.
+    expect(api.calls.filter((call) => call.path !== '/v1/auth/sign-in-options')).toHaveLength(0);
   });
 
   it.each([

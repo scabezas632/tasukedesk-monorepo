@@ -111,7 +111,8 @@
     "SECRET_SEALING_NOT_CONFIGURED": "The installation has no master key to store encrypted secrets, so it does not accept OIDC or Google providers. Ask whoever runs Tasuke Desk to configure it.",
     "CLIENT_KEY_IN_USE": "That key is the one signing now and cannot be removed. Rotate first and remove it once the new one signs.",
     "CLIENT_KEY_LIMIT_REACHED": "There are already three published keys. Remove one that is no longer used before rotating.",
-    "CLIENT_KEY_NOT_FOUND": "That key is no longer published. Refresh the list."
+    "CLIENT_KEY_NOT_FOUND": "That key is no longer published. Refresh the list.",
+    "SIGN_IN_CANCELLED": "The sign-in was cancelled or your identity provider did not accept it. Start again; if it happens again, ask whoever manages your account."
   },
   "tickets": {
     "priority": {
@@ -966,7 +967,7 @@
     "providers": {
       "title": "Identity providers",
       "description": "Where the agents of the organization sign in: the organization's SSO (OIDC, Google Workspace), personal Google accounts or a product's bridge.",
-      "help": "Each provider also needs its button on the sign-in page, configured in the panel (NUXT_AGENT_PROVIDERS).",
+      "help": "Every enabled provider shows up at once as a button on the sign-in page.",
       "create": "Add provider",
       "empty": {
         "title": "No providers yet",

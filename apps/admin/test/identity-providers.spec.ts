@@ -10,7 +10,7 @@ const providerRow = (page: Page, slug: string): Locator => page.locator(`tbody t
 const tag = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 test.describe('the identity providers of the organization (ADR-0046)', () => {
-  test('the administrator adds a provider, edits it, disables and enables it, and deletes it @critical', async ({ page }) => {
+  test('the administrator adds a provider, edits it, disables and enables it, and deletes it @critical', async ({ page, browser }) => {
     const slug = `e2e-${tag()}`;
     const name = `Backoffice ${slug}`;
     await signIn(page, agent);
@@ -40,6 +40,14 @@ test.describe('the identity providers of the organization (ADR-0046)', () => {
       await expect(providerRow(page, slug).locator('[data-part="name"]')).toHaveText(name);
       await expect(providerRow(page, slug).locator('[data-part="kind"]')).toHaveText(message('platform.providers.kind.BRIDGE'));
       await expect(providerRow(page, slug).locator('[data-part="state"]')).toHaveText(message('platform.providers.enabled'));
+    });
+
+    await test.step('the login page offers it at once, from the API’s sign-in options (F63)', async () => {
+      const anonymous = await browser.newContext({ locale: 'es-ES' });
+      const login = await anonymous.newPage();
+      await login.goto('/login');
+      await expect(login.getByRole('link', { name: message('auth.login.continueWith', { provider: name }) })).toBeVisible();
+      await anonymous.close();
     });
 
     await test.step('edits its name; the issuer is shown and cannot change', async () => {

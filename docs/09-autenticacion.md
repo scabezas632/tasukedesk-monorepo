@@ -330,7 +330,7 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `TENANT_DEFAULT_NAME` | API | Opcional: el nombre con el que se crea la organización por defecto de la instalación propia (modo `single`), el que sus agentes ven en `GET /v1/me`. Sin valor, «Default organization». Se recorta y debe tener de 1 a 100 caracteres; uno inválido impide arrancar y el error nombra la variable, nunca el valor. Una organización por defecto que ya existe conserva su nombre |
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
-| `NUXT_AGENT_PROVIDERS` | panel | JSON: los proveedores que ofrece la página de inicio de sesión (hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
+| `NUXT_AGENT_PROVIDERS` | panel | JSON: la lista de respaldo de la página de inicio de sesión cuando la API no responde, y el texto del botón y el `ssoUrl` de un proveedor del mismo nombre (ver «Panel (Nuxt como BFF)»; hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
 | `NUXT_TASUKE_API_PUBLIC_URL` | panel | Opcional: la dirección pública de la API, la que alcanza el proveedor de una organización. La pantalla de proveedores la usa para mostrar la URL de claves públicas de `private_key_jwt`; sin ella muestra solo la ruta y nunca la dirección interna de `NUXT_TASUKE_API_URL` |
 | `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
@@ -459,13 +459,18 @@ organización (modo `single`: la organización por defecto), guarda el `state` d
 `SameSite=Lax`, solo para `/auth/oidc`, 10 minutos) y lleva al navegador a la URL de autorización que armó la API. El proveedor devuelve al navegador a
 `/auth/oidc/callback` con `code` y `state`: el BFF exige que el `state` sea el de la cookie de ese navegador (así nadie puede hacer entrar a otra persona con
 un intento propio), borra la cookie al primer uso y envía `{ state, code }` a `POST /v1/auth/oidc/sessions`; la sesión que recibe se guarda igual que la del
-puente. Cualquier fallo vuelve a `/login` con un código: `LOGIN_STATE_INVALID` (otro navegador, un retorno repetido o vencido), `AUTHENTICATION_FAILED` (el proveedor
-o la API rechazaron el ingreso, o la persona lo canceló en el proveedor) y `SIGN_IN_RESTART_REQUIRED` (el proveedor no respondió y el intento ya se gastó); en
-todos, la página ofrece empezar de nuevo. El BFF nunca guarda en el log el `code` ni el `state`, solo una clave constante (`login_failed`, `login_start_failed`).
+puente. Cualquier fallo vuelve a `/login` con un código: `LOGIN_STATE_INVALID` (otro navegador, un retorno repetido o vencido), `SIGN_IN_CANCELLED` (el proveedor
+devolvió un error: la persona canceló o el proveedor no aceptó el ingreso), `AUTHENTICATION_FAILED` (la API rechazó el código o la identidad) y
+`SIGN_IN_RESTART_REQUIRED` (el proveedor no respondió y el intento ya se gastó); en todos, la página ofrece empezar de nuevo. El BFF nunca guarda en el log el `code` ni el `state`, solo una clave constante (`login_failed`, `login_start_failed`).
 
-Hasta que existan los subdominios del panel (S9), la lista de botones sale de `NUXT_AGENT_PROVIDERS` y no de la API: no hay una ruta pública que liste los
-proveedores de una organización antes de iniciar sesión. Un proveedor que la organización crea por la API necesita además su entrada en esa variable para tener
-botón.
+**Botones de la página de inicio de sesión.** Salen de las opciones de ingreso de la API (`GET /v1/auth/sign-in-options`, sin organización en el modo
+`single`), que el BFF pide al mostrar la página y otra vez al iniciar un ingreso: solo se puede iniciar un proveedor que la API ofrece. Un proveedor que la
+organización crea o habilita por la pantalla de administración tiene botón al instante, y uno deshabilitado lo pierde. Un `BRIDGE` lleva al `ssoUrl` que da
+la API; si no da uno (las entradas de puente de `AGENT_IDENTITY_PROVIDERS` no lo tienen), al de la entrada de `NUXT_AGENT_PROVIDERS` con el mismo `name`, y sin
+ninguno no tiene botón. Un `ssoUrl` que no sea `https` (o `http` en esta máquina) o que lleve credenciales nunca se usa. Si hay una entrada de
+`NUXT_AGENT_PROVIDERS` con el mismo `name`, su `label` es el texto del botón (los proveedores del entorno no tienen nombre visible propio en la API); si no, el
+`displayName` de la API. `NUXT_AGENT_PROVIDERS` entera es la lista solo cuando la API no responde (sin conexión, un 5xx o su límite), con
+`sign_in_options_unavailable` en el log; una lista vacía de la API significa que la organización no tiene proveedores y no muestra botones.
 
 **Administración de proveedores (Organización › Proveedores de identidad).** Solo para el administrador de la organización (la marca `platformAdmin` de
 `GET /v1/me`); la API decide cada llamada. La lista muestra de cada proveedor su nombre, su identificador (`slug`), el tipo en palabras, si está habilitado, si
@@ -477,6 +482,7 @@ respondería 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`).
   sin JIT (ADR-0047). La dirección de retorno del panel (`<origen>/auth/oidc/callback`) viene escrita al crear. El emisor se escribe al crear y después solo se
   muestra (no cambia). El secreto del cliente es de solo escritura: el campo empieza vacío, al editar se llama «Reemplazar el secreto» y vacío conserva el
   guardado; con `private_key_jwt` no hay secreto.
+- Cada proveedor habilitado aparece al instante como botón en la página de inicio de sesión (opciones de ingreso de la API).
 - **Habilitar, deshabilitar y borrar** piden confirmación y dicen qué pasa: deshabilitar o borrar cierra en el acto las sesiones abiertas con ese proveedor, y
   el identificador de uno borrado queda reservado. Si es la última vía de entrada de un administrador, la API lo rechaza (409 `LAST_ADMIN_SIGN_IN_PROVIDER`) y el
   diálogo lo explica sin cerrarse.

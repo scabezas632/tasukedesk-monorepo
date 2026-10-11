@@ -111,7 +111,8 @@
     "SECRET_SEALING_NOT_CONFIGURED": "La instalación no tiene una clave maestra para guardar secretos cifrados, así que no admite proveedores OIDC ni de Google. Pide a quien opera Tasuke Desk que la configure.",
     "CLIENT_KEY_IN_USE": "Esa clave es la que firma ahora y no se puede quitar. Rota primero y quítala cuando la nueva empiece a firmar.",
     "CLIENT_KEY_LIMIT_REACHED": "Ya hay tres claves publicadas. Quita una que ya no se use antes de rotar.",
-    "CLIENT_KEY_NOT_FOUND": "Esa clave ya no está publicada. Actualiza la lista."
+    "CLIENT_KEY_NOT_FOUND": "Esa clave ya no está publicada. Actualiza la lista.",
+    "SIGN_IN_CANCELLED": "El inicio de sesión se canceló o tu proveedor de identidad no lo aceptó. Vuelve a empezar; si se repite, consulta a quien administra tu cuenta."
   },
   "tickets": {
     "priority": {
@@ -966,7 +967,7 @@
     "providers": {
       "title": "Proveedores de identidad",
       "description": "Por dónde inician sesión los agentes de la organización: el SSO de la organización (OIDC, Google Workspace), cuentas personales de Google o el puente de un producto.",
-      "help": "Cada proveedor necesita además su botón en la página de inicio de sesión, que se configura en el panel (NUXT_AGENT_PROVIDERS).",
+      "help": "Cada proveedor habilitado aparece al instante como botón en la página de inicio de sesión.",
       "create": "Agregar proveedor",
       "empty": {
         "title": "Todavía no hay proveedores",

@@ -3,7 +3,7 @@ import { z } from 'zod';
 const VARIABLE = 'NUXT_AGENT_PROVIDERS';
 
 /** HTTPS, or plain http for a provider on this machine (local development and CI). */
-const isAllowedSsoUrl = (value: string): boolean => {
+export const isAllowedSsoUrl = (value: string): boolean => {
   if (!URL.canParse(value)) return false;
   const { protocol, hostname, username, password } = new URL(value);
   if (username !== '' || password !== '') return false;

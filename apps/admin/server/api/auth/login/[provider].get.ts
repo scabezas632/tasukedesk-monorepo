@@ -3,15 +3,16 @@ import { isCodeFlow } from '../../../utils/agent-providers';
 import { authorizationState, newLoginState, oidcCallbackUrl, ssoRedirectUrl } from '../../../utils/login-flow';
 import { oidcStateSession } from '../../../utils/oidc-state';
 import { loginPage } from '../../../utils/panel-session';
+import { signInProviders } from '../../../utils/login-providers';
 
 /**
  * Starts a login. A bridge: remembers a fresh `state` in a sealed cookie and sends the browser to the provider, with the callback it must hand the token to. A provider of the code
  * flow (ADR-0046 §3): the API opens the attempt and builds the authorization URL (the panel never holds a client secret); the panel keeps the attempt's `state` in a sealed cookie of
- * this browser and sends it there. Single mode: no organization is named, the API uses the default one.
+ * this browser and sends it there. Single mode: no organization is named, the API uses the default one. Only a provider the login page offers may start (`signInProviders`).
  */
 export default defineEventHandler(async (event) => {
   const name = getRouterParam(event, 'provider');
-  const provider = loginProviders(event).find((candidate) => candidate.name === name);
+  const provider = (await signInProviders(event)).find((candidate) => candidate.name === name);
   if (provider === undefined) throw createError({ statusCode: 404, data: { code: 'UNKNOWN_PROVIDER' } });
   if (!isCodeFlow(provider)) {
     const state = newLoginState();

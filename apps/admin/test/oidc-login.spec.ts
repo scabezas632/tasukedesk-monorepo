@@ -3,28 +3,17 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
-import { oidcProvider, urls } from './support/ports';
+import { oidcProvider } from './support/ports';
 
-/**
- * Signs in through the code flow (ADR-0046 §3): the panel asks the API for the provider's authorization URL, the development provider identifies the person and sends the browser
- * back to the panel, which completes the sign-in. The provider's chooser page answers with `form-action 'self'`, which makes the browser refuse to follow its redirect back to
- * another origin, so its form is posted from the test (with this browser's cookies) and the browser then follows the return like any redirect: everything the panel does stays
- * in the browser.
- */
+/** Signs in through the code flow (ADR-0046 §3): the panel asks the API for the provider's authorization URL, the development provider identifies the person and sends the browser back. */
 async function signInWithOidc(page: Page, person: { subject: string; email: string }): Promise<void> {
   await page.goto('/login');
   await page.getByRole('link', { name: message('auth.login.continueWith', { provider: oidcProvider.label }) }).click();
   // The development provider's OpenID Connect page (tools/dev-idp): it stands in for the organization's own provider.
   await expect(page.getByRole('heading', { name: 'Development identity provider' })).toBeVisible();
-  const asked = new URL(page.url());
-  expect(`${asked.origin}${asked.pathname}`).toBe(`${urls.idp}/oidc/authorize`);
-  const chosen = await page.request.post(`${urls.idp}/oidc/authorize`, {
-    form: { ...Object.fromEntries(asked.searchParams), subject: person.subject, email: person.email },
-    headers: { origin: urls.idp },
-    maxRedirects: 0,
-  });
-  expect(chosen.status()).toBe(303);
-  await page.goto(chosen.headers().location ?? '');
+  await page.getByLabel('Subject').fill(person.subject);
+  await page.getByLabel('Email').fill(person.email);
+  await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
 const tag = (): string => randomBytes(4).toString('hex');
@@ -68,6 +57,12 @@ test.describe('signing in through a provider of the code flow (ADR-0046 §3)', (
     await signInWithOidc(page, { subject: `oidc-${tag()}`, email: `someone-${tag()}@elsewhere.example.test` });
     await expect(page).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED$/);
     await expect(page.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
+  });
+
+  test('says the sign-in was cancelled or refused at the provider, and offers to start again', async ({ page }) => {
+    await page.goto('/login?error=SIGN_IN_CANCELLED');
+    await expect(page.getByTestId('login-error')).toHaveText(message('errors.SIGN_IN_CANCELLED'));
+    await expect(page.getByRole('link', { name: message('auth.login.continueWith', { provider: oidcProvider.label }) })).toBeVisible();
   });
 
   test('says to start again when the sign-in cannot be completed', async ({ page }) => {
