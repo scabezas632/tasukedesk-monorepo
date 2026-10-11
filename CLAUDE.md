@@ -111,8 +111,8 @@ sits next to the app: `cp apps/api/.env.template apps/api/.env` and
 `cp apps/admin/.env.template apps/admin/.env` (and `tools/dev-idp/.env` from its template for
 `corepack pnpm --filter dev-idp dev`). The API reads `apps/api/.env` and the panel reads
 `apps/admin/.env`; there is no root `.env` or template, and a `.env` at the repository root is
-ignored silently. Never read or write `.env` files from agents; real values stay out of git.
-`.env.template` files hold placeholders only: agents may read and edit them, never with real values.
+ignored silently. Never read or write `.env*` files from agents (real values stay out of git), except
+`.env.template` files, which hold placeholders only: agents may read and edit them, never with real values.
 
 ```bash
 corepack enable                      # once; then plain `pnpm` works
