@@ -71,7 +71,6 @@ export type ClientCredentials =
   | { readonly method: ClientSecretMethod; readonly secret: SealedSecret }
   | { readonly method: typeof ClientAuthMethod.PRIVATE_KEY_JWT; readonly keys: readonly ClientKey[] };
 
-/** ADR-0046 §13: off by default. On, a verified sign-in with an allowed domain and no linked agent creates one with no roles and no teams. */
 /**
  * Which URL rule a provider's settings follow (ADR-0046 §9): `STRICT` for what an organization configures (https on public DNS names), `INSTALLATION` for the providers of
  * the installation's own configuration (single mode, §10): https, or plain http on this machine (the development identity provider). Also the fetch policy of its URLs.
@@ -101,6 +100,7 @@ export function urlUnder(raw: unknown, rule: UrlRule): string | undefined {
   return url.username !== '' || url.password !== '' || url.hash !== '' ? undefined : url.href;
 }
 
+/** ADR-0046 §13: off by default. On, a verified sign-in with an allowed domain and no linked agent creates one with no roles and no teams. */
 export interface JitSettings {
   readonly enabled: boolean;
   readonly allowedDomains: readonly string[];
