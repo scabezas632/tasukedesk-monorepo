@@ -178,10 +178,14 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome: 'JOINED_CONCURRENT' } }]);
   });
 
-  // F52: a GOOGLE (personal accounts) provider provisions by the verified e-mail's domain, which can never be a public one (gmail.com is refused in its JIT list).
-  it('provisions through GOOGLE by a verified e-mail of an allowed domain, and never a gmail.com account', async () => {
-    const personal = provider({ kind: 'GOOGLE', slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: [], jit: { enabled: true, allowedDomains: ['acme.example.com'] } });
-    expect(await signIn(personal, claims({ email: 'solo@gmail.com', subject: 'gmail-user' }))).toBeNull();
-    expect(await signIn(personal, claims({ email: 'grace@acme.example.com' }))).not.toBeNull();
+  // F60: JIT is not available on GOOGLE (personal accounts): a consumer account can be opened on a corporate address. The provider refuses `jit.enabled` for the kind, and
+  // the provisioning never runs for it either, whatever is stored.
+  it('never provisions through GOOGLE, even with JIT stored on for a corporate domain', async () => {
+    const created = provider({ kind: 'GOOGLE', slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: [], jit: { enabled: false, allowedDomains: [] } });
+    const snapshot = created.toSnapshot();
+    const personal = AgentIdentityProvider.fromSnapshot({ ...snapshot, settings: { ...snapshot.settings, jit: { enabled: true, allowedDomains: ['acme.example.com'] } } as typeof snapshot.settings });
+    expect(await signIn(personal, claims({ email: 'grace@acme.example.com' }))).toBeNull();
+    expect(stored()).toEqual([]);
+    expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'google', outcome: 'DISABLED' } }]);
   });
 });

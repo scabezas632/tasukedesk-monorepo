@@ -166,6 +166,7 @@ type Checked<T> = Result<T, InvalidIdentityProviderDataError>;
 
 export const GOOGLE_ISSUER_HINT = "Google's issuer takes the kind GOOGLE (personal accounts) or GOOGLE_WORKSPACE (a Workspace's accounts, restricted by hd)";
 const PUBLIC_DOMAIN_HINT = 'A public e-mail domain cannot provision agents: link such identities by hand';
+const GOOGLE_JIT_HINT = 'JIT is not available on GOOGLE (personal accounts): link such identities by hand, or use GOOGLE_WORKSPACE';
 const invalid = (field: IdentityProviderField): Checked<never> => Err(new InvalidIdentityProviderDataError(field));
 
 function displayNameOf(raw: string): Checked<string> {
@@ -242,6 +243,8 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
   // F52: a public consumer domain proves no membership: JIT never provisions by one, whatever the kind (ADR-0047). An admin links such people.
   if (jitDomains.unwrap().some((domain) => PUBLIC_EMAIL_DOMAINS.includes(domain))) return Err(new InvalidIdentityProviderDataError('jit', PUBLIC_DOMAIN_HINT));
   if (typeof input.jit.enabled !== 'boolean' || (input.jit.enabled && jitDomains.unwrap().length === 0)) return invalid('jit');
+  // F60, ADR-0047: anybody can open a personal Google account on a corporate address, and it keeps `email_verified` after they leave: its domain proves no membership.
+  if (kind === ProviderKind.GOOGLE && input.jit.enabled) return Err(new InvalidIdentityProviderDataError('jit', GOOGLE_JIT_HINT));
   // A domain that can never sign in through Google cannot be provisioned through it either.
   if (kind === ProviderKind.GOOGLE_WORKSPACE && !jitDomains.unwrap().every((domain) => allowedDomains.unwrap().includes(domain))) return invalid('jit');
   const endpoints = endpointsOf(input.endpoints, endpointRuleOf(issuer.unwrap(), rule));

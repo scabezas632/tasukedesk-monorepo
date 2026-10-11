@@ -27,7 +27,7 @@ export type JitOutcome = 'PROVISIONED' | 'JOINED_CONCURRENT' | 'DISABLED' | 'EMA
 /**
  * The verified domain of a sign-in that JIT may provision (ADR-0046 §13, F51), or why there is none. The e-mail must be verified by the provider whatever the kind, so an
  * unverified address is never stored: Google Workspace then answers its `hd` (the Workspace the account belongs to, checked against the provider's domains before this),
- * a generic OIDC provider the domain of the e-mail. Compared, never logged.
+ * a generic OIDC provider the domain of the e-mail. Compared, never logged. Never asked for GOOGLE (personal accounts), where JIT is not available (F60).
  */
 export function provisionableDomainOf(settings: OidcSettings, claims: IdTokenClaims): { readonly domain: string } | { readonly refused: 'EMAIL_NOT_VERIFIED' | 'DOMAIN_NOT_ALLOWED' } {
   if (!claims.emailVerified || claims.email === undefined) return { refused: 'EMAIL_NOT_VERIFIED' };
@@ -59,7 +59,8 @@ export function jitAgentOf(agents: AgentByIdentityQuery, store: Pick<AgentReposi
     if (existing.isSome()) return { ...existing.unwrap(), provider: provider.slug, subject: claims.subject, release: async () => Promise.resolve() };
     const decided = (outcome: JitOutcome, level: 'info' | 'warn' = 'warn', fields: Readonly<Record<string, string>> = {}): void =>
       logger[level]('jit_provisioning', { provider: provider.slug, outcome, ...fields });
-    if (!settings.jit.enabled) {
+    // F60: never on GOOGLE (personal accounts), whatever is stored: the kind refuses JIT, and a consumer account proves no membership of the organization.
+    if (!settings.jit.enabled || settings.kind === ProviderKind.GOOGLE) {
       decided('DISABLED', 'info');
       return null;
     }

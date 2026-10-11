@@ -27,10 +27,12 @@ puede abrir una cuenta.
    público. El dominio guarda una lista con nombre (`PUBLIC_EMAIL_DOMAINS`: al menos `gmail.com`, `googlemail.com`,
    `outlook.com`, `hotmail.com`, `live.com`, `yahoo.com`, `icloud.com`, `proton.me`, `protonmail.com`). Vale para todos los
    tipos. Un agente con una dirección de esos dominios entra solo cuando un administrador vincula su identidad.
+   Aclaración (F60): en el tipo `GOOGLE` no hay alta automática, ni siquiera con un dominio propio, porque cualquiera puede
+   abrir una cuenta personal de Google con una dirección corporativa y la conserva verificada después de irse.
 
 ## Consecuencias
 - Una organización sin Workspace entra con Gmail: el administrador crea el proveedor `GOOGLE` y vincula la identidad
-  de cada agente (o usa JIT con un dominio propio verificado en Google, si lo tiene).
+  de cada agente (F60: el tipo `GOOGLE` no admite JIT).
 - Ningún proveedor `OIDC` existente puede usar el emisor de Google; no hay datos desplegados que migrar.
 - El evento `identity.identity-provider-created` puede decir `kind: GOOGLE`; la respuesta ya declaraba `kind` como
   enumeración extensible.

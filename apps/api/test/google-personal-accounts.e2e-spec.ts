@@ -60,9 +60,11 @@ describe('personal Google accounts through the app (F52, ADR-0047)', () => {
     }
   });
 
-  it('refuses JIT by a public e-mail domain', async () => {
-    const res = await http.post('/v1/identity-providers').set(admin).send({ ...google, slug: 'google-jit', jit: { enabled: true, allowedDomains: ['gmail.com'] } });
-    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([422, 'INVALID_IDENTITY_PROVIDER_DATA']);
+  // F60: JIT is not available on GOOGLE at all, not even for a corporate domain: anybody can open a personal account on a corporate address.
+  it.each([['a public e-mail domain', 'gmail.com'], ['a corporate domain', 'acme.example.com']])('refuses JIT by %s', async (_, domain) => {
+    const res = await http.post('/v1/identity-providers').set(admin).send({ ...google, slug: 'google-jit', jit: { enabled: true, allowedDomains: [domain] } });
+    const problem = problemDetailsSchema.parse(res.body);
+    expect([res.status, problem.code, problem.detail]).toEqual([422, 'INVALID_IDENTITY_PROVIDER_DATA', expect.stringMatching(/^Invalid identity provider data: jit\./)]);
   });
 
   it('signs in a personal Google account once an admin linked it, with no hd anywhere', async () => {

@@ -54,8 +54,18 @@ describe('personal Google accounts and public e-mail domains (F52, ADR-0047)', (
     expect(PUBLIC_EMAIL_DOMAINS).toEqual(expect.arrayContaining(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com']));
   });
 
+  // F60: anybody can open a personal Google account on a corporate address, and it keeps `email_verified` after they leave: its domain proves no membership.
+  it('refuses JIT on a GOOGLE provider at all, even for a corporate domain, from the API and from the environment', () => {
+    const jit = { enabled: true, allowedDomains: ['acme.example.com'] };
+    const error = expectErr(AgentIdentityProvider.createOidc(input({ jit }), ctx), InvalidIdentityProviderDataError);
+    expect([error.field, error.message]).toEqual(['jit', expect.stringMatching(/GOOGLE/)]);
+    const entry: EnvironmentOidcInput = { ...input({ jit }), kind: 'GOOGLE', slug: 'google', displayName: 'Google' };
+    expect(expectErr(AgentIdentityProvider.fromEnvironmentOidc(entry, ctx), InvalidIdentityProviderDataError).field).toBe('jit');
+    const provider = expectOk(AgentIdentityProvider.createOidc(input(), ctx));
+    expect(expectErr(provider.updateOidc({ ...input({ jit }), displayName: 'Google' }, ctx), InvalidIdentityProviderDataError).field).toBe('jit');
+  });
+
   it.each<[string, Partial<CreateOidcProviderInput>]>([
-    ['GOOGLE', {}],
     ['OIDC', { kind: 'OIDC', issuer: 'https://login.acme.example.com', endpoints: { authorizationEndpoint: 'https://login.acme.example.com/a', tokenEndpoint: 'https://login.acme.example.com/t', jwksUri: 'https://login.acme.example.com/k' } }],
   ])('refuses JIT by a public e-mail domain on %s: such people enter only when an admin links them', (_, overrides) => {
     for (const domain of ['gmail.com', 'GMAIL.com', 'outlook.com', 'proton.me']) {

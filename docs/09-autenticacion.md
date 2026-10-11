@@ -247,10 +247,12 @@ La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual 
 
 ### Alta automática (JIT, ADR-0046 §13)
 
-Opcional por proveedor `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` y desactivada por defecto: `jit: { enabled, allowedDomains }`. Activada, un ingreso verificado cuya identidad no tiene
+Opcional por proveedor `OIDC` o `GOOGLE_WORKSPACE` y desactivada por defecto: `jit: { enabled, allowedDomains }`. Activada, un ingreso verificado cuya identidad no tiene
 agente crea uno en la organización, **sin roles, sin equipos y sin la marca de administrador** (ADR-0026), vinculado a esa identidad. En todos los tipos el proveedor
 debe decir `email_verified: true`: nunca se guarda un correo sin verificar. El dominio verificado es el `hd` en Google Workspace (y debe estar también en `allowedDomains`
-del proveedor) o, en un proveedor `OIDC` o `GOOGLE`, el dominio del correo. Un subdominio no cuenta como el dominio. La lista de dominios de JIT nunca puede tener un
+del proveedor) o, en un proveedor `OIDC`, el dominio del correo. Un proveedor `GOOGLE` (cuentas personales) no admite JIT: activarlo es un 422
+(ADR-0047), porque cualquiera puede abrir una cuenta personal de Google con una dirección corporativa; esas personas entran cuando un administrador vincula su
+identidad. Un subdominio no cuenta como el dominio. La lista de dominios de JIT nunca puede tener un
 dominio de correo público (`gmail.com`, `googlemail.com`, `outlook.com`, `hotmail.com`, `live.com`, `yahoo.com`, `icloud.com`, `proton.me`, `protonmail.com` y otros de la
 lista del dominio; ADR-0047): cualquiera abre una cuenta ahí, así que no prueba pertenecer a la organización. Un agente con una de esas direcciones entra solo cuando un
 administrador vincula su identidad. El nombre del agente es el `name` del ID token o, si falta o está
