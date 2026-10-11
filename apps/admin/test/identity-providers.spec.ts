@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
-import { agent, oidcProvider } from './support/ports';
+import { agent, oidcProvider, urls } from './support/ports';
 import { signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
@@ -75,6 +75,16 @@ test.describe('the identity providers of the organization (ADR-0046)', () => {
       await expect(toast(page, 'platform.toast.providerRemoved')).toBeVisible();
       await expect(providerRow(page, slug)).toHaveCount(0);
     });
+  });
+
+  test('a direct load of the screen fills in this panel’s return address, and the server sends only the shell of the SPA', async ({ page }) => {
+    await signIn(page, agent);
+    const shell = await (await page.request.get('/platform/identity-providers', { headers: { accept: 'text/html' } })).text();
+    expect(shell).not.toContain(message('platform.providers.title')); // ADR-0012: nothing of the page is rendered on the server
+    await page.goto('/platform/identity-providers');
+    await page.reload();
+    await page.getByRole('button', { name: message('platform.providers.create') }).click();
+    await expect(dialog(page).getByLabel(message('platform.providers.form.redirectUris'))).toHaveValue(`${urls.admin}/auth/oidc/callback`);
   });
 
   test('says in words why the API refuses a provider, and keeps what was typed', async ({ page }) => {

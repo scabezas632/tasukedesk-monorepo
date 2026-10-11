@@ -43,6 +43,8 @@ export interface ProviderDraft {
   readonly allowedDomains: string;
   readonly jitEnabled: boolean;
   readonly jitDomains: string;
+  /** How the stored provider authenticates (an edit), to tell whether there is a stored secret to keep. */
+  readonly storedClientAuthMethod?: ClientAuthMethod;
 }
 
 export function draftOf(provider: IdentityProvider | undefined, kind: ProviderKind = 'OIDC'): ProviderDraft {
@@ -60,6 +62,7 @@ export function draftOf(provider: IdentityProvider | undefined, kind: ProviderKi
     allowedDomains: (provider?.allowedDomains ?? []).join('\n'),
     jitEnabled: provider?.jit?.enabled ?? false,
     jitDomains: (provider?.jit?.allowedDomains ?? []).join('\n'),
+    ...(provider?.clientAuthMethod === undefined ? {} : { storedClientAuthMethod: provider.clientAuthMethod }),
   };
 }
 
@@ -115,7 +118,9 @@ export function providerRequest(draft: ProviderDraft, mode: 'create' | 'edit'): 
     value.clientId = clientId;
     value.clientAuthMethod = authMethodsOf(draft.kind).includes(draft.clientAuthMethod) ? draft.clientAuthMethod : 'client_secret_basic';
     if (value.clientAuthMethod !== 'private_key_jwt') {
-      if (draft.clientSecret.length > 1024 || (mode === 'create' && draft.clientSecret === '')) return fail('clientSecret');
+      // An empty secret keeps the stored one, so it is accepted only on an edit of a provider that has one: never at creation, and never when moving from private_key_jwt.
+      const keepsStored = mode === 'edit' && draft.storedClientAuthMethod !== undefined && draft.storedClientAuthMethod !== 'private_key_jwt';
+      if (draft.clientSecret.length > 1024 || (draft.clientSecret === '' && !keepsStored)) return fail('clientSecret');
       if (draft.clientSecret !== '') value.clientSecret = draft.clientSecret;
     }
   }
@@ -155,21 +160,21 @@ export interface ProviderRow {
   readonly managedByEnvironment: boolean;
   /** `none` for the kinds without JIT (BRIDGE, GOOGLE). */
   readonly jit: 'on' | 'off' | 'none';
-  /** The certificate of the newest client key, the one that signs or will: an older key is on its way out after a rotation. */
+  /** The certificate of the client key that signs now (`signing`): the one whose expiry stops the sign-in. `none` when no key signs. */
   readonly certificate: CertificateState;
 }
 
 export function providerRows(providers: readonly IdentityProvider[], now: number): ProviderRow[] {
   return providers.map((provider) => {
     const kind = knownKind(provider.kind);
-    const newest = [...(provider.clientKeys ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+    const signing = (provider.clientKeys ?? []).find((key) => key.signing);
     return {
       id: provider.id,
       provider,
       kind,
       managedByEnvironment: provider.managedBy === 'ENVIRONMENT',
       jit: kind !== undefined && fieldsOf(kind).includes('jit') ? (provider.jit?.enabled === true ? 'on' : 'off') : 'none',
-      certificate: provider.clientAuthMethod === 'private_key_jwt' ? certificateState(newest?.certificateExpiresAt, now) : 'none',
+      certificate: provider.clientAuthMethod === 'private_key_jwt' ? (signing === undefined ? 'none' : certificateState(signing.certificateExpiresAt, now)) : 'none',
     };
   });
 }

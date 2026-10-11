@@ -482,7 +482,8 @@ respondería 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`).
   direcciones de retorno, los dominios (opcionales) y JIT; `GOOGLE_WORKSPACE` lo mismo sin emisor y con al menos un dominio; `GOOGLE` sin emisor, sin dominios y
   sin JIT (ADR-0047). La dirección de retorno del panel (`<origen>/auth/oidc/callback`) viene escrita al crear. El emisor se escribe al crear y después solo se
   muestra (no cambia). El secreto del cliente es de solo escritura: el campo empieza vacío, al editar se llama «Reemplazar el secreto» y vacío conserva el
-  guardado; con `private_key_jwt` no hay secreto.
+  guardado; con `private_key_jwt` no hay secreto. Al pasar de `private_key_jwt` a un método de secreto no hay secreto guardado que conservar, así que el
+  formulario lo pide antes de enviar.
 - Cada proveedor habilitado aparece al instante como botón en la página de inicio de sesión (opciones de ingreso de la API).
 - **Habilitar, deshabilitar y borrar** piden confirmación y dicen qué pasa: deshabilitar o borrar cierra en el acto las sesiones abiertas con ese proveedor, y
   el identificador de uno borrado queda reservado. Si es la última vía de entrada de un administrador, la API lo rechaza (409 `LAST_ADMIN_SIGN_IN_PROVIDER`) y el
@@ -491,7 +492,7 @@ respondería 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`).
   la hay, y la pantalla lo dice y sugiere subir el certificado), cada clave con su `kid`, su fecha, el vencimiento de su certificado y si firma ahora, desde cuándo
   firmará (una clave nueva, durante su gracia) o que ya no firma (`signing`, `signsFrom`), la descarga del certificado en PEM (`<slug>-<kid>.pem`) y rotar. Quitar
   una clave pide confirmación y no se ofrece para la que firma (la API la rechazaría con 409 `CLIENT_KEY_IN_USE`). Un certificado que vence en 30 días o menos, o
-  ya venció, se avisa en la clave y, si es el de la clave más reciente, también en la fila del proveedor.
+  ya venció, se avisa en la clave y, si es el de la clave que firma ahora, también en la fila del proveedor.
 - Todo error de la API se muestra por su código (`errors.<código>` en los dos idiomas), nunca por su texto: `SECRET_SEALING_NOT_CONFIGURED`,
   `IDENTITY_PROVIDER_DISCOVERY_FAILED`, `IDENTITY_PROVIDER_ISSUER_IMMUTABLE`, `IDENTITY_PROVIDER_LIMIT_REACHED`, `CLIENT_KEY_IN_USE`, `CLIENT_KEY_LIMIT_REACHED`,
   `CLIENT_KEY_NOT_FOUND` y los demás.

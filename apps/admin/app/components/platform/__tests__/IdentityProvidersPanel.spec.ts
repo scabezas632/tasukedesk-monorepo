@@ -214,6 +214,17 @@ describe('creating and editing', () => {
     wrapper.unmount();
   });
 
+  it('asks for a secret, at its field, when an edit moves from private_key_jwt to a secret method', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'okta').get('[data-part="edit"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Editar Okta');
+    await field(dialog, 'clientAuthMethod').setValue('client_secret_post');
+    await submitForm(dialog);
+    expect(dialog.get('[data-part="clientSecret"]').text()).toContain(es.platform.providers.form.invalid.clientSecret);
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('replaces the secret when a new one is typed on an edit', async () => {
     const { wrapper, submit } = make();
     await row(wrapper, 'entra').get('[data-part="edit"]').trigger('click');

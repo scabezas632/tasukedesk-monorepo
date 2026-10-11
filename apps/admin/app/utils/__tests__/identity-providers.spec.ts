@@ -74,13 +74,26 @@ describe('the request a form makes', () => {
   });
 
   it('keeps the stored secret on an edit when the field is left empty, and sends the issuer as it is (it does not change; the API checks it)', () => {
-    const result = providerRequest({ ...oidc, clientSecret: '' }, 'edit');
+    const result = providerRequest({ ...oidc, clientSecret: '', storedClientAuthMethod: 'client_secret_basic' }, 'edit');
     expect(result.ok && result.value).toEqual({ displayName: 'Entra ID', issuer: 'https://login.example.com/v2.0', clientId: 'tasuke', clientAuthMethod: 'client_secret_basic', redirectUris: ['https://desk.example.com/auth/oidc/callback'], allowedDomains: [], jit: { enabled: false, allowedDomains: [] } });
   });
 
   it('edits a bridge with its issuer and its two addresses, as the API requires', () => {
     const bridge = { ...draftOf(undefined, 'BRIDGE'), slug: 'backoffice', displayName: 'Backoffice 2', issuer: 'https://app.example.com', jwksUri: 'https://app.example.com/jwks', ssoUrl: 'https://app.example.com/sso' };
     expect(providerRequest(bridge, 'edit')).toEqual({ ok: true, value: { displayName: 'Backoffice 2', issuer: 'https://app.example.com', jwksUri: 'https://app.example.com/jwks', ssoUrl: 'https://app.example.com/sso' } });
+  });
+
+  it('asks for a secret on an edit that moves from private_key_jwt to a secret: there is no stored one to keep', () => {
+    const stored = draftOf(provider({ clientId: 'tasuke', clientAuthMethod: 'private_key_jwt', redirectUris: ['https://desk.example.com/auth/oidc/callback'] }));
+    expect(providerRequest({ ...stored, clientAuthMethod: 'client_secret_post' }, 'edit')).toEqual({ ok: false, field: 'clientSecret' });
+    const typed = providerRequest({ ...stored, clientAuthMethod: 'client_secret_post', clientSecret: 's3cret' }, 'edit');
+    expect(typed.ok && typed.value).toMatchObject({ clientAuthMethod: 'client_secret_post', clientSecret: 's3cret' });
+  });
+
+  it('keeps the stored secret on an edit between the two secret methods', () => {
+    const stored = draftOf(provider({ clientId: 'tasuke', clientAuthMethod: 'client_secret_basic', redirectUris: ['https://desk.example.com/auth/oidc/callback'] }));
+    const result = providerRequest({ ...stored, clientAuthMethod: 'client_secret_post' }, 'edit');
+    expect(result.ok && 'clientSecret' in result.value).toBe(false);
   });
 
   it('replaces the secret on an edit when a new one is typed', () => {
@@ -133,21 +146,25 @@ describe('certificateState: the certificate of a client key (730 days, docs/09)'
 });
 
 describe('providerRows', () => {
-  it('says whether each one is the environment’s, its JIT, and warns when the newest key’s certificate expires within 30 days', () => {
+  it('says whether each one is the environment’s, its JIT, and warns when the certificate of the key that signs expires within 30 days', () => {
     const rows = providerRows(
       [
         provider({ id: 'env', managedBy: 'ENVIRONMENT', kind: 'BRIDGE', slug: 'dev-idp', displayName: 'Dev' }),
         provider({ id: 'jit', jit: { enabled: true, allowedDomains: ['example.com'] } }),
         provider({ id: 'old', clientAuthMethod: 'private_key_jwt', clientKeys: [{ kid: 'a', createdAt: at(-700), certificateExpiresAt: at(30), signing: true, signsFrom: at(-700) }, { kid: 'b', createdAt: at(-1), certificateExpiresAt: at(729), signing: false, signsFrom: at(0) }] }),
         provider({ id: 'due', clientAuthMethod: 'private_key_jwt', clientKeys: [{ kid: 'c', createdAt: at(-710), certificateExpiresAt: at(20), signing: true, signsFrom: at(-710) }] }),
+        provider({ id: 'fine', clientAuthMethod: 'private_key_jwt', clientKeys: [{ kid: 'd', createdAt: at(-1), certificateExpiresAt: at(10), signing: false, signsFrom: at(0) }, { kid: 'e', createdAt: at(-300), certificateExpiresAt: at(400), signing: true, signsFrom: at(-300) }] }),
+        provider({ id: 'none-signs', clientAuthMethod: 'private_key_jwt', clientKeys: [{ kid: 'f', createdAt: at(-1), certificateExpiresAt: at(10), signing: false, signsFrom: at(0) }] }),
       ],
       NOW,
     );
     expect(rows.map((row) => [row.id, row.managedByEnvironment, row.jit, row.certificate])).toEqual([
       ['env', true, 'none', 'none'],
       ['jit', false, 'on', 'none'],
-      ['old', false, 'off', 'ok'],
+      ['old', false, 'off', 'expiring'],
       ['due', false, 'off', 'expiring'],
+      ['fine', false, 'off', 'ok'],
+      ['none-signs', false, 'off', 'none'],
     ]);
   });
 });

@@ -30,8 +30,11 @@ const screen = computed(() =>
 );
 const submit = useConfigSubmit(() => providers.refresh());
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? providers.refresh() : undefined]);
-/** The return page of the code flow on this panel (docs/09): what the organization registers at its provider and in the provider's return addresses. */
-const callbackUrl = `${window.location.origin}/auth/oidc/callback`;
+/**
+ * The return page of the code flow on this panel (docs/09): what the organization registers at its provider and in the provider's return addresses. `useRequestURL` and not
+ * `window`: the panel is a SPA (ADR-0012) and this page never renders on the server, but the address must not depend on that.
+ */
+const callbackUrl = `${useRequestURL().origin}/auth/oidc/callback`;
 const now = Date.now();
 </script>
 
