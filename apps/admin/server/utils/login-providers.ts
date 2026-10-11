@@ -1,18 +1,18 @@
 import type { H3Event } from 'h3';
 import type { AgentProvider } from './agent-providers';
-import { signInButtons } from './sign-in-options';
+import { resolveSignInButtons } from './sign-in-options';
+
+/** How long the API has to give the sign-in options before the login page falls back to `NUXT_AGENT_PROVIDERS`. */
+const SIGN_IN_OPTIONS_TIMEOUT_MS = 3000;
 
 /**
  * The providers the login page offers and a login may start with, asked of the API each time (`GET /v1/auth/sign-in-options`, its own lenient limit; single mode: no organization
- * named). Any failure to ask (unreachable, a 5xx, its limit) falls back to `NUXT_AGENT_PROVIDERS` and logs a constant key: the login page never depends on that call alone.
+ * named), with a deadline. See `resolveSignInButtons` for the fallback to `NUXT_AGENT_PROVIDERS`, which is read only when needed.
  */
-export async function signInProviders(event: H3Event): Promise<readonly AgentProvider[]> {
-  const fallback = loginProviders(event);
-  let options;
-  try {
-    options = (await sessionClient().authSignInOptionsOf(undefined, forwardedFor(clientAddressOf(event)))).items;
-  } catch {
-    console.warn('sign_in_options_unavailable');
-  }
-  return signInButtons(options, fallback);
+export function signInProviders(event: H3Event): Promise<readonly AgentProvider[]> {
+  return resolveSignInButtons({
+    ask: async (signal) => (await sessionClient().authSignInOptionsOf(undefined, { ...forwardedFor(clientAddressOf(event)), signal })).items,
+    fallback: () => loginProviders(event),
+    timeoutMs: SIGN_IN_OPTIONS_TIMEOUT_MS,
+  });
 }

@@ -468,8 +468,10 @@ organización crea o habilita por la pantalla de administración tiene botón al
 la API; si no da uno (las entradas de puente de `AGENT_IDENTITY_PROVIDERS` no lo tienen), al de la entrada de `NUXT_AGENT_PROVIDERS` con el mismo `name`, y sin
 ninguno no tiene botón. Un `ssoUrl` que no sea `https` (o `http` en esta máquina) o que lleve credenciales nunca se usa. Si hay una entrada de
 `NUXT_AGENT_PROVIDERS` con el mismo `name`, su `label` es el texto del botón (los proveedores del entorno no tienen nombre visible propio en la API); si no, el
-`displayName` de la API. `NUXT_AGENT_PROVIDERS` entera es la lista solo cuando la API no responde (sin conexión, un 5xx o su límite), con
-`sign_in_options_unavailable` en el log; una lista vacía de la API significa que la organización no tiene proveedores y no muestra botones.
+`displayName` de la API. `NUXT_AGENT_PROVIDERS` entera es la lista solo cuando la API no responde (sin conexión, un 5xx, su límite o más de 3 segundos sin
+contestar: la llamada se cancela), con `sign_in_options_unavailable` en el log; una lista vacía de la API significa que la organización no tiene proveedores y no
+muestra botones. Mientras la API responde, una `NUXT_AGENT_PROVIDERS` mal formada no rompe la página ni el inicio del ingreso: se ignora y el log dice
+`agent_providers_invalid`; sin respuesta de la API, en cambio, el error nombra la variable.
 
 **Administración de proveedores (Organización › Proveedores de identidad).** Solo para el administrador de la organización (la marca `platformAdmin` de
 `GET /v1/me`); la API decide cada llamada. La lista muestra de cada proveedor su nombre, su identificador (`slug`), el tipo en palabras, si está habilitado, si

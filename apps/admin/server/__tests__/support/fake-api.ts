@@ -27,7 +27,7 @@ export interface FakeApi {
   /** The revocation answers 503 from now on. */
   failRevocation(): void;
   /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. With `contentType`, `body` is sent as text. */
-  stub(method: string, path: string, answer: { status: number; body?: unknown; code?: string; contentType?: string }): void;
+  stub(method: string, path: string, answer: { status: number; body?: unknown; code?: string; contentType?: string; delayMs?: number }): void;
   /** Makes `GET /v1/me` answer an agent with these fields over the default ones. */
   setMe(overrides: Record<string, unknown>): void;
   /** Forgets the recorded calls but keeps the sessions (what a test did before the part it asserts on). */
@@ -71,7 +71,7 @@ export async function startFakeApi(): Promise<FakeApi> {
   let meRejected = false;
   let meAsCustomer = false;
   let revocationFails = false;
-  const stubs = new Map<string, { status: number; body?: unknown; code?: string; contentType?: string }>();
+  const stubs = new Map<string, { status: number; body?: unknown; code?: string; contentType?: string; delayMs?: number }>();
   let meOverrides: Record<string, unknown> = {};
   const session = (expiresIn: number) => {
     counter += 1;
@@ -137,6 +137,8 @@ export async function startFakeApi(): Promise<FakeApi> {
       }
       const stubbed = stubs.get(`${request.method ?? ''} ${path}`);
       if (stubbed !== undefined) {
+        if (stubbed.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, stubbed.delayMs));
+        if (request.socket.destroyed) return undefined; // the BFF gave up on this call
         if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN');
         if (stubbed.body === undefined) {
           response.writeHead(stubbed.status);

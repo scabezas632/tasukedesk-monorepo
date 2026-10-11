@@ -141,6 +141,14 @@ describe('the sign-in buttons from the API (F63)', () => {
     expect(listed.map((provider) => provider.name)).toEqual(['dev-idp', 'dev-oidc', 'rate-limited']);
   });
 
+  it('fall back to NUXT_AGENT_PROVIDERS within seconds when the API hangs', async () => {
+    api.stub('GET', '/v1/auth/sign-in-options', { status: 200, body: { items: [] }, delayMs: 10_000 });
+    const started = Date.now();
+    const listed = (await (await fetch('/api/auth/providers')).json()) as Array<{ name: string }>;
+    expect(listed.map((provider) => provider.name)).toEqual(['dev-idp', 'dev-oidc', 'rate-limited']);
+    expect(Date.now() - started).toBeLessThan(6000);
+  });
+
   it('send a bridge’s browser to the ssoUrl the API gives', async () => {
     options([{ slug: 'backoffice', displayName: 'Backoffice', kind: 'BRIDGE', ssoUrl: 'https://app.example.com/tasuke/sso' }]);
     const response = await fetch('/api/auth/login/backoffice', { redirect: 'manual' });

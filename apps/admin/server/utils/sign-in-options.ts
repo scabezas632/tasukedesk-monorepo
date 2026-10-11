@@ -22,3 +22,38 @@ export function signInButtons(options: readonly SignInOptionsItemsItem[] | undef
     return ssoUrl === undefined ? [] : [{ name: option.slug, label, ssoUrl }];
   });
 }
+
+export interface SignInButtonSources {
+  /** Asks the API for the sign-in options; it must give up when `signal` aborts. */
+  readonly ask: (signal: AbortSignal) => Promise<readonly SignInOptionsItemsItem[]>;
+  /** Reads `NUXT_AGENT_PROVIDERS`; it throws, naming the variable, when the value is malformed. */
+  readonly fallback: () => readonly AgentProvider[];
+  /** How long the API has to answer before the login page falls back. */
+  readonly timeoutMs: number;
+}
+
+/**
+ * Asks the API for the buttons with a deadline: an API that does not answer in time, or fails, makes the login page fall back to `NUXT_AGENT_PROVIDERS` (logged by a constant key),
+ * and the call is cancelled. The panel's list is read only to complete an answer (labels, a bridge's `ssoUrl`) or as that fallback; while the API answers, a malformed list is
+ * ignored (logged) and never breaks the login page. Without an answer, a malformed list fails naming the variable: there is nothing else to show.
+ */
+export async function resolveSignInButtons({ ask, fallback, timeoutMs }: SignInButtonSources): Promise<AgentProvider[]> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), timeoutMs);
+  let options: readonly SignInOptionsItemsItem[] | undefined;
+  try {
+    options = await ask(deadline.signal);
+  } catch {
+    console.warn(deadline.signal.aborted ? 'sign_in_options_unavailable reason=timeout' : 'sign_in_options_unavailable');
+  } finally {
+    clearTimeout(timer);
+  }
+  if (options === undefined) return signInButtons(undefined, fallback());
+  let entries: readonly AgentProvider[] = [];
+  try {
+    entries = fallback();
+  } catch {
+    console.warn('agent_providers_invalid');
+  }
+  return signInButtons(options, entries);
+}

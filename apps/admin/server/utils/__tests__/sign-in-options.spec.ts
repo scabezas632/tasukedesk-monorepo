@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { signInButtons } from '../sign-in-options';
+import { describe, expect, it, vi } from 'vitest';
+import { resolveSignInButtons, signInButtons } from '../sign-in-options';
 
 const env = [
   { name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' },
@@ -59,5 +59,42 @@ describe('signInButtons: the providers the login page offers', () => {
 
   it('leave out a kind the panel does not know (the API’s kind is an extensible enumeration)', () => {
     expect(signInButtons([{ slug: 'saml', displayName: 'SAML', kind: 'SAML' }], env)).toEqual([]);
+  });
+});
+
+describe('resolveSignInButtons: asking the API, with NUXT_AGENT_PROVIDERS as the fallback', () => {
+  const answered = (items: unknown[]) => () => Promise.resolve(items as Parameters<typeof signInButtons>[0] & object);
+  const broken = (): never => {
+    throw new Error('Invalid configuration: NUXT_AGENT_PROVIDERS');
+  };
+
+  it('never lets a malformed panel list break the buttons while the API answers', async () => {
+    const buttons = await resolveSignInButtons({ ask: answered([{ slug: 'entra', displayName: 'Entra ID', kind: 'OIDC' }]), fallback: broken, timeoutMs: 1000 });
+    expect(buttons).toEqual([{ name: 'entra', label: 'Entra ID', kind: 'OIDC' }]);
+  });
+
+  it('reads the panel list only to complete the API’s answer, or when the API cannot be asked', async () => {
+    const fallback = vi.fn(() => env);
+    expect(await resolveSignInButtons({ ask: () => Promise.reject(new Error('down')), fallback, timeoutMs: 1000 })).toEqual(env);
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back when the API does not answer before the deadline, and cancels the call', async () => {
+    let aborted = false;
+    const hanging = (signal: AbortSignal) =>
+      new Promise<never>((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('aborted'));
+        });
+      });
+    const started = Date.now();
+    expect(await resolveSignInButtons({ ask: hanging, fallback: () => env, timeoutMs: 50 })).toEqual(env);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(aborted).toBe(true);
+  });
+
+  it('still fails with the variable’s name when the API cannot be asked and the panel list is malformed: there is nothing else to show', async () => {
+    await expect(resolveSignInButtons({ ask: () => Promise.reject(new Error('down')), fallback: broken, timeoutMs: 1000 })).rejects.toThrow(/NUXT_AGENT_PROVIDERS/);
   });
 });
