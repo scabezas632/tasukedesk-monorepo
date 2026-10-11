@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
           : { mode: 'HOSTED', base, host: 'ORGANIZATION', organization, origin: organizationOrigin(base, host.slug) };
     } catch (error) {
       if (!(error instanceof OrganizationUnavailableError)) throw error;
-      console.warn('organization_lookup_unavailable'); // never the slug: it is the visitor's text
+      console.warn(`organization_lookup_unavailable cause=${error.cause}`); // never the slug: it is the visitor's text; the cause is a constant word (F83b)
       panel = { mode: 'HOSTED', base, host: 'REFUSED', status: 503, code: 'ORGANIZATION_UNAVAILABLE' };
     }
   } else if (host.kind === 'BASE') {

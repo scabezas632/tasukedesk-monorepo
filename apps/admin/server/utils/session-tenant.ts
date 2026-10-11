@@ -33,6 +33,24 @@ export function sessionBelongsHere(panel: PanelContext, tenant: SessionTenant | 
 }
 
 /**
+ * The cookies of the panel by their plain names (F83d: the one place they are written), each with the path it has on local http. On an https panel each one is named with
+ * the `__Host-` prefix and lives on `/` (`panelCookieName`).
+ */
+export const PANEL_COOKIES = {
+  /** nuxt-auth-utils' sealed session. */
+  session: { name: 'nuxt-session', path: '/' },
+  /** The state of a bridge sign-in (`loginStateSession`). */
+  loginState: { name: 'tasuke-login', path: '/api/auth' },
+  /** The state of a code-flow sign-in (`oidcStateSession`). */
+  oidcState: { name: 'tasuke-oidc', path: '/auth/oidc' },
+} as const;
+
+/** The name of the panel's session cookie for this configuration: what the session plugin gives nuxt-auth-utils and what the auth gate takes out of a request. */
+export function panelSessionCookieName(config: { readonly panelBaseUrl: unknown; readonly panelOrigin: unknown }): string {
+  return panelCookieName(PANEL_COOKIES.session.name, config);
+}
+
+/**
  * The name of a cookie of the panel (S9): with the `__Host-` prefix whenever the configured public address is https (the cookie is then Secure, on `/`, without a Domain, so no
  * other subdomain can set or read it); today's name otherwise (local http development, or no address configured).
  */

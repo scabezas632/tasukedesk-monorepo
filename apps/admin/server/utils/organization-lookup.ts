@@ -4,11 +4,33 @@ export interface FoundOrganization {
   readonly name: string;
 }
 
+/**
+ * Why the API could not answer, in a few constant words (F83b): `timeout` (the lookup's own time limit, or an abort), `network` (no usable answer), `status:<n>` (an error
+ * status of the API) or the name of anything else. Never the slug, a URL or the message of the error: a log line may carry it.
+ */
+export type OrganizationLookupCause = string;
+
+const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+/** The cause of a failed lookup. Recognized by name and shape, so this file stays free of the SDK (its errors are `TasukeNetworkError` and `TasukeApiError`). */
+export function lookupCauseOf(error: unknown): OrganizationLookupCause {
+  if (!(error instanceof Error)) return 'unknown';
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return 'timeout';
+  if (error.name === 'TasukeNetworkError') return 'network';
+  const status = (error as { status?: unknown }).status;
+  if (error.name === 'TasukeApiError' && typeof status === 'number' && Number.isInteger(status)) return `status:${status}`;
+  return IDENTIFIER.test(error.name) ? error.name : 'unknown';
+}
+
 /** The API could not say whether the organization exists (unreachable, a 5xx, a timeout). The panel fails closed: a 503, never «not found». */
 export class OrganizationUnavailableError extends Error {
-  constructor() {
+  /** Safe to log (see `OrganizationLookupCause`). */
+  override readonly cause: OrganizationLookupCause;
+
+  constructor(cause: OrganizationLookupCause) {
     super('The organization lookup is unavailable');
     this.name = 'OrganizationUnavailableError';
+    this.cause = cause;
   }
 }
 
@@ -58,8 +80,8 @@ export function createOrganizationLookup(options: OrganizationLookupOptions): (s
       let organization: FoundOrganization | undefined;
       try {
         organization = await options.find(slug);
-      } catch {
-        throw new OrganizationUnavailableError();
+      } catch (error) {
+        throw new OrganizationUnavailableError(lookupCauseOf(error));
       }
       remember(slug, organization);
       return organization;

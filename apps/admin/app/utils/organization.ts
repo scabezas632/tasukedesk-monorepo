@@ -1,3 +1,4 @@
+import { isOrganizationSlug } from '../../shared/utils/organization-slug';
 import { problemCode } from './problem';
 
 /**
@@ -26,8 +27,6 @@ export function panelScreen(answer: unknown, error: unknown): PanelScreen {
   return { kind: 'APP' };
 }
 
-/** A lowercase DNS label, as an organization's slug is; `xn--` labels are not slugs. */
-const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
  * Q16: where the base domain's form sends a person: `<slug>.<base>/login`. They may type the slug or the whole address of their organization; anything that is not one
@@ -38,6 +37,6 @@ export function organizationLoginUrl(baseUrl: string, input: string): string | u
   let text = input.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/(login)?$/, '');
   const suffix = `.${base.host}`;
   if (text.endsWith(suffix)) text = text.slice(0, -suffix.length);
-  if (!SLUG.test(text) || text.slice(2, 4) === '--') return undefined;
+  if (!isOrganizationSlug(text)) return undefined;
   return `${base.protocol}//${text}.${base.host}/login`;
 }

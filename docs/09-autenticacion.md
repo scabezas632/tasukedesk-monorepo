@@ -519,6 +519,10 @@ subdominio (`<slug>.<base>`), y la API corre con `TENANCY_MODE=hosted`. Sin esa 
 - **Cookies.** Si la dirección pública configurada (`NUXT_PANEL_BASE_URL` o `NUXT_PANEL_ORIGIN`) es `https`, la sesión y las cookies de estado del
   puente y del flujo de código se llaman `__Host-nuxt-session`, `__Host-tasuke-login` y `__Host-tasuke-oidc` (`Secure`, `Path=/`, sin `Domain`):
   ningún otro subdominio puede leerlas ni fijarlas. En `http` local conservan sus nombres y rutas.
+- **Actualización de un panel `https` anterior a S9.** Con los nombres `__Host-` activos, el BFF hace vencer las cookies viejas
+  (`nuxt-session`, `tasuke-login` y `tasuke-oidc`, cada una en su ruta) cuando un navegador todavía las envía y, si la sesión vieja
+  se puede abrir con la misma `NUXT_SESSION_PASSWORD`, cierra también su sesión de la API (si no, esa sesión vence sola en la API).
+  Por eso cada agente vuelve a ingresar una vez después de actualizar.
 - **Pendiente.** No hay prueba de navegador con dos organizaciones ni soporte de `*.localhost` en `tools/dev-idp`: llegan cuando se puedan crear
   organizaciones fuera de las pruebas de la API (ver [08](08-roadmap.md)). Hoy lo cubren las pruebas de extremo a extremo de la API con dos
   organizaciones y las del BFF con distintos `Host`.

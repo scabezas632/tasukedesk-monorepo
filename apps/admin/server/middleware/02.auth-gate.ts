@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3';
-import { sessionBelongsHere } from '../utils/session-tenant';
+import { panelSessionCookieName, sessionBelongsHere } from '../utils/session-tenant';
 
 /**
  * The only /api routes that answer without a session, each for a reason: the login page's data (`/api/auth/providers`), the start of a login (`/api/auth/login/<provider>`), the provider's
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
 
 /** Takes the session cookie out of this request's `Cookie` header, so every later reader of the session (the routes, nuxt-auth-utils' report) sees none. */
 function forgetSessionCookie(event: H3Event): void {
-  const name = (useRuntimeConfig(event).session as { name?: string }).name ?? 'nuxt-session';
+  const name = panelSessionCookieName(useRuntimeConfig(event));
   const header = event.node.req.headers.cookie;
   if (header === undefined) return;
   event.node.req.headers.cookie = header

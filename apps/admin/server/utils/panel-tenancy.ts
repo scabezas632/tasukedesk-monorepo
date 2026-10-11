@@ -1,3 +1,4 @@
+import { isOrganizationSlug } from '../../shared/utils/organization-slug';
 import { parsePanelOrigin } from './config-values';
 
 /**
@@ -9,9 +10,6 @@ import { parsePanelOrigin } from './config-values';
 const BASE_URL_RULE =
   'Invalid configuration: NUXT_PANEL_BASE_URL must be an https URL of a domain without a path, query or credentials (http only on localhost or 127.0.0.1), for example https://desk.example.com';
 
-/** A lowercase DNS label (RFC 1123), the shape of an organization's slug; `xn--` labels (IDNA) are not slugs. */
-const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const isSlug = (label: string): boolean => DNS_LABEL.test(label) && label.slice(2, 4) !== '--';
 const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
@@ -62,7 +60,7 @@ export function parsePanelHost(host: string | undefined, base: URL): PanelHost {
   const suffix = `.${base.hostname}`;
   if (!name.endsWith(suffix)) return FOREIGN;
   const label = name.slice(0, -suffix.length);
-  return isSlug(label) ? { kind: 'ORGANIZATION', slug: label } : FOREIGN;
+  return isOrganizationSlug(label) ? { kind: 'ORGANIZATION', slug: label } : FOREIGN;
 }
 
 /** The public origin of an organization's panel, rebuilt from the configuration and the slug: never the `Host` the request brought. */

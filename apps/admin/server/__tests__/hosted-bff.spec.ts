@@ -260,6 +260,31 @@ describe('a session bound to its organization (S9)', () => {
     expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
   });
 
+  // F83c: the cookies of before the __Host- names (an https panel upgraded to S9) are expired, and the API session of an old session cookie that still unseals is ended.
+  it('expires the cookies of before the __Host- names, ending the API session the old session cookie held', async () => {
+    api.setMe({ tenant: ACME_TENANT });
+    const jar = new Jar();
+    await signIn(jar, 'acme.desk.test');
+    const sealed = /__Host-nuxt-session=([^;]+)/.exec(jar.header().cookie ?? '')?.[1] ?? '';
+    expect(sealed).not.toBe('');
+    api.clearCalls();
+    const answer = await hit('acme.desk.test', '/api/organization', { headers: { cookie: `nuxt-session=${sealed}; tasuke-login=old; tasuke-oidc=old` } });
+    expect(answer.status).toBe(200);
+    const lines = cookieLines(answer);
+    for (const [name, path] of [['nuxt-session', '/'], ['tasuke-login', '/api/auth'], ['tasuke-oidc', '/auth/oidc']] as const) {
+      const line = lines.find((candidate) => candidate.startsWith(`${name}=;`));
+      expect(line, name).toMatch(/Max-Age=0/i);
+      expect(line, name).toMatch(new RegExp(`Path=${path.replaceAll('/', '\\/')}(;|$)`, 'i'));
+    }
+    expect(api.calls.filter((call) => call.path === '/v1/auth/sessions/revocation').map((call) => call.body)).toEqual([{ refreshToken: expect.stringMatching(/^rt-/) }]);
+  });
+
+  it('expires an old session cookie it cannot unseal without asking the API anything', async () => {
+    const answer = await hit('acme.desk.test', '/api/organization', { headers: { cookie: 'nuxt-session=not-sealed-by-this-panel' } });
+    expect(cookieLines(answer).some((line) => /^nuxt-session=;.*Max-Age=0/i.test(line))).toBe(true);
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/auth/'))).toEqual([]);
+  });
+
   it('clears a session presented on another organization\u2019s subdomain: it is that organization\u2019s anonymous visitor', async () => {
     api.setMe({ tenant: ACME_TENANT });
     const jar = new Jar();

@@ -1,7 +1,5 @@
 import type { H3Event } from 'h3';
-import { securePanel } from '../utils/session-tenant';
-
-const SESSION_COOKIE = 'nuxt-session';
+import { panelSessionCookieName, securePanel } from '../utils/session-tenant';
 
 /**
  * S9: on an https panel the session cookie is `__Host-nuxt-session` (Secure, on `/`, no Domain), so no other subdomain of the base domain can set or read it; local http keeps
@@ -12,7 +10,7 @@ export default defineNitroPlugin((nitroApp) => {
   const apply = (config: ReturnType<typeof useRuntimeConfig>): void => {
     if (!securePanel(config)) return;
     const session = config.session as { name?: string; cookie?: Record<string, unknown> };
-    session.name = `__Host-${SESSION_COOKIE}`;
+    session.name = panelSessionCookieName(config);
     session.cookie = { ...session.cookie, secure: true, path: '/', domain: undefined }; // a __Host- cookie has no Domain
   };
   nitroApp.hooks.hook('request', (event: H3Event) => apply(useRuntimeConfig(event)));

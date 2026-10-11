@@ -60,6 +60,27 @@ describe('the organization lookup of the BFF (S9): a bounded cache over the API'
     expect(w.asked).toEqual(['acme', 'acme']);
   });
 
+  // F83b: the log of an unavailable lookup says why in a few constant words, never the slug, a URL or a message of the error.
+  it.each<[string, unknown, string]>([
+    ['a timeout', new DOMException('The operation timed out.', 'TimeoutError'), 'timeout'],
+    ['an abort', new DOMException('aborted', 'AbortError'), 'timeout'],
+    ['no answer at all', Object.assign(new Error('fetch failed acme.desk.test'), { name: 'TasukeNetworkError' }), 'network'],
+    ['an error status', Object.assign(new Error('Service Unavailable'), { name: 'TasukeApiError', status: 503 }), 'status:503'],
+    ['anything else, by its name', new TypeError('cannot read acme'), 'TypeError'],
+    ['a name that is not a plain identifier', Object.assign(new Error('x'), { name: 'acme.desk.test is down' }), 'unknown'],
+    ['a value that is not an error', 'acme', 'unknown'],
+  ])('keeps a non-sensitive cause for %s', async (_, failure, cause) => {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a rejection that is not an Error is one of the cases under test
+    const lookup = createOrganizationLookup({ find: () => Promise.reject(failure), now: () => 0 });
+    const error = await lookup('acme').then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(OrganizationUnavailableError);
+    expect((error as OrganizationUnavailableError).cause).toBe(cause);
+    expect((error as Error).message).not.toContain('acme');
+  });
+
   it('asks once for concurrent lookups of the same slug', async () => {
     const w = world();
     expect(await Promise.all([w.lookup('acme'), w.lookup('acme'), w.lookup('acme')])).toEqual([ACME, ACME, ACME]);
