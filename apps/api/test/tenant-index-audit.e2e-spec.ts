@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MONGO_CONNECTION, TENANT_MODELS } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../src/shared/infrastructure/persistence/tenant-models.js';
 import { TENANT_FIELD } from '../src/shared/infrastructure/persistence/tenant-scoped-collection.js';
+import type { MigrationRunner } from '../src/shared/infrastructure/migrations/migration-runner.js';
+import { MIGRATION_RUNNER } from '../src/shared/infrastructure/migrations/migrations.tokens.js';
 import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import { Tenant } from '../src/tenancy/domain/tenant.js';
@@ -46,6 +48,7 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"status":1,"leaseExpiresAt":1}', reason: 'The reclaim of expired leases: one dispatcher (relay) serves every tenant, as for the claim.' },
   { collection: 'outbox', key: '{"aggregateType":1,"aggregateId":1,"aggregateVersion":1}', reason: 'Replay and debugging by aggregate id, which is unique across tenants; no request reads it.' },
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
+  { collection: 'migrations', key: ID_KEY, reason: 'The data migrations applied to this database (docs/14), keyed by the migration id: about the database, not about a tenant.' },
   { collection: 'inbox', key: ID_KEY, reason: 'Keyed by consumer and event id, unique across tenants; written by the dispatcher inside the tenant of the event.' },
   { collection: 'inbox', key: '{"processedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets processed events after the retention.' },
   // The audit projection is written by the dispatcher inside the tenant of each event. NO route reads it yet: the first read that serves a tenant goes through the
@@ -96,6 +99,8 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
     const database = `${testApp.dbName}_own`;
     expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'own', name: 'Own Database', database }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
     await testApp.app.get<TenantContext>(TENANT_CONTEXT, { strict: false }).run(OTHER_TENANT_ID, () => testApp.app.get<TenantModels>(TENANT_MODELS, { strict: false }).ready());
+    // The next boot migrates it like every organization location (docs/14): its `migrations` collection is audited too.
+    await testApp.app.get<MigrationRunner>(MIGRATION_RUNNER, { strict: false }).run();
     stored = await indexesOf(connection.useDb(database, { useCache: true }));
   });
   afterAll(async () => {

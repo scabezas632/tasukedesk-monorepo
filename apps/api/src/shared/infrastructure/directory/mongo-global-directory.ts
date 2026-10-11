@@ -26,6 +26,15 @@ const tenantOf = (doc: { tenantId: Binary } | null): Option<TenantId> => (doc ==
 const identityKey = (tenantId: TenantId, provider: string, subject: string): string => JSON.stringify([tenantId, provider, subject]);
 
 /**
+ * Every database of its own any tenant lives in (ADR-0030 §2), each once, as the `tenants` collection of the directory records them. Shared by the
+ * directory and the migration runner, which runs before any tenant is in context.
+ */
+export async function databaseLocationsIn(directory: Connection): Promise<DataLocation[]> {
+  const databases = await directory.collection(DIRECTORY_COLLECTIONS.tenants).distinct('location.database', { 'location.kind': 'DATABASE' });
+  return databases.map((database: unknown) => storedLocationOf({ kind: 'DATABASE', database }));
+}
+
+/**
  * The global directory over its own database (ADR-0030 §3). Writes go through the models of the directory connection, which share the client and the
  * ambient transaction of the tenants' data (Mongoose's AsyncLocalStorage), so an entry commits or rolls back with the aggregate it describes. Reads are
  * by key, with the tenant as the only answer.
@@ -63,8 +72,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   }
 
   async databaseLocations(): Promise<DataLocation[]> {
-    const databases = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).distinct('location.database', { 'location.kind': 'DATABASE' });
-    return databases.map((database: unknown) => storedLocationOf({ kind: 'DATABASE', database }));
+    return databaseLocationsIn(this.connection);
   }
 
   async tenantOfSessionToken(tokenHash: string): Promise<Option<TenantId>> {

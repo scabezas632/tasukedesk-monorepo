@@ -41,6 +41,10 @@ import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tena
 import { inTestTenant } from './tenant.js';
 import { TENANT_LOOKUP_RATE_LIMITER } from '../../src/tenancy/tenancy.tokens.js';
 import { DEFAULT_TENANT_NAME } from '../../src/shared/kernel/default-tenant.js';
+import type { Migration } from '../../src/shared/infrastructure/migrations/migration.js';
+import { migrationsConfig } from '../../src/shared/infrastructure/migrations/migrations.config.js';
+import type { MigrationsConfig } from '../../src/shared/infrastructure/migrations/migrations.config.js';
+import { MIGRATION_LIST } from '../../src/shared/infrastructure/migrations/migrations.tokens.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
@@ -108,6 +112,13 @@ export interface TestAppOptions {
   readonly oidcFetch?: GuardedFetch;
   /** The API's own public URL (`API_PUBLIC_URL`, F65). Left out: none, whatever the process environment holds. */
   readonly apiPublicUrl?: string;
+  /** The database of this app (an existing one, for a test that prepares it before the boot). Left out: a new one. */
+  readonly dbName?: string;
+  /**
+   * The data migrations of the boot: `list` replaces the build's registry, `config` the settings. Left out: the build's migrations run at boot, no downgrade
+   * allowed, no version recorded, whatever the process environment holds.
+   */
+  readonly migrations?: { readonly list?: readonly Migration[]; readonly config?: Partial<MigrationsConfig> };
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -118,7 +129,7 @@ export const uriFor = (dbName: string): string => uriForDatabase(inject('mongoUr
  * typed provider, so the test never touches the process environment.
  */
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
-  const dbName = `e2e_${randomUUID().replaceAll('-', '')}`;
+  const dbName = options.dbName ?? `e2e_${randomUUID().replaceAll('-', '')}`;
   let builder = Test.createTestingModule({ imports: [AppModule, ...(options.imports ?? [])], controllers: options.controllers ?? [] })
     .overrideProvider(mongoConfig.KEY)
     .useValue({ uri: options.uri ?? uriFor(dbName), serverSelectionTimeoutMs: options.serverSelectionTimeoutMs ?? 5000 })
@@ -135,6 +146,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(SIGN_IN_OPTIONS_RATE_LIMITER).useValue(options.signInOptionsRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(TENANT_LOOKUP_RATE_LIMITER).useValue(options.tenantLookupRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(tenancyConfig.KEY).useValue({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: DEFAULT_TENANT_NAME, ...options.tenancy } satisfies TenancyConfig);
+  builder = builder.overrideProvider(migrationsConfig.KEY).useValue({ autoRun: true, allowDowngrade: false, ...options.migrations?.config } satisfies MigrationsConfig);
+  if (options.migrations?.list !== undefined) builder = builder.overrideProvider(MIGRATION_LIST).useValue(options.migrations.list);
   builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
   builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });
   // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
