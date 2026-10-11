@@ -2,6 +2,7 @@ import { TasukeApiError, createClient } from '@tasuke/sdk';
 import type { TasukeClient } from '@tasuke/sdk';
 import type { H3Event } from 'h3';
 import { clientAddressOf } from './admin-config';
+import { TENANT_SUSPENDED } from '../../shared/utils/login-error-codes';
 import { SessionEndedError, createTokenManager } from './token-manager';
 
 /** Every call the BFF makes for a user tells the API who that user is (docs/07, `TRUSTED_PROXIES` on the API): the API's brake counts the end user, not the panel. */
@@ -37,6 +38,19 @@ export async function endSession(event: H3Event): Promise<void> {
 async function sessionEnded(event: H3Event): Promise<never> {
   await endSession(event);
   throw createError({ statusCode: 401, data: { code: 'SESSION_ENDED' } });
+}
+
+/**
+ * F84: the API says the agent's organization is suspended (403 TENANT_SUSPENDED, Q4: they proved who they are, so they learn why). Nobody works in it, so the panel session
+ * ends here: the API session is revoked best effort (the refresh token is gone with the cookie), the cookie cleared, and the 401 carries the reason so that the SPA sends the
+ * browser to the login page that says it.
+ */
+async function tenantSuspended(event: H3Event): Promise<never> {
+  const refreshToken = (await getUserSession(event)).secure?.refreshToken;
+  if (refreshToken !== undefined) await revokeQuietly(refreshToken, clientAddressOf(event));
+  await endSession(event);
+  console.warn('session_cleared reason=TENANT_SUSPENDED');
+  throw createError({ statusCode: 401, data: { code: TENANT_SUSPENDED } });
 }
 
 /**
@@ -85,6 +99,7 @@ export async function callApi<T>(event: H3Event, call: (client: TasukeClient, op
     }
   } catch (error) {
     if (error instanceof TasukeApiError && error.status === 401) return sessionEnded(event);
+    if (error instanceof TasukeApiError && error.status === 403 && error.code === TENANT_SUSPENDED) return tenantSuspended(event);
     return throwProblem(event, error);
   }
 }

@@ -571,6 +571,52 @@ describe('recovering a session the API stopped honoring', () => {
   });
 });
 
+// F84: the agent of a suspended organization proved who they are, so they learn why (Q4); the panel session ends.
+describe('an organization the API says is suspended', () => {
+  it('ends the panel session, revokes the API session and answers the 401 that sends the SPA to the login page with the reason', async () => {
+    const jar = await login();
+    api.clearCalls();
+    api.failNextMe({ status: 403, code: 'TENANT_SUSPENDED' });
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ data: { code: 'TENANT_SUSPENDED' } });
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
+    expect(api.count('/v1/auth/sessions/refresh')).toBe(0); // not a token problem: nothing to refresh
+  });
+
+  it('still ends the panel session when the revocation fails (best effort)', async () => {
+    const jar = await login();
+    api.failRevocation();
+    api.failNextMe({ status: 403, code: 'TENANT_SUSPENDED' });
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ data: { code: 'TENANT_SUSPENDED' } });
+    expect(jar.has('nuxt-session')).toBe(false);
+  });
+
+  it('forwards any other 403 as it is and keeps the session', async () => {
+    const jar = await login();
+    api.failNextMe({ status: 403, code: 'INSUFFICIENT_ROLE' });
+    const response = await send(jar, '/api/me');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
+    expect(jar.has('nuxt-session')).toBe(true);
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(0);
+  });
+
+  it('sends a sign-in whose agent belongs to a suspended organization back to the login page with the reason, ending the session it opened', async () => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    api.failNextMe({ status: 403, code: 'TENANT_SUSPENDED' });
+    const response = await callback(jar, { state, subject_token: 'good' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/login?error=TENANT_SUSPENDED');
+    expect(jar.has('nuxt-session')).toBe(false);
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
+  });
+});
+
 // F35: a login that fails after the API session was opened must not leave that session alive.
 describe('a login that fails after the API opened a session', () => {
   const failedLogin = async (): Promise<{ jar: Jar; response: Response }> => {

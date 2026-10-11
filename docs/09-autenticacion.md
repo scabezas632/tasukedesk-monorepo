@@ -401,7 +401,9 @@ acceso de esa organización recibe 403 `TENANT_SUSPENDED` en toda ruta autentica
 organización. Los tokens de sus clientes y sus API keys reciben el 401 genérico de cualquier credencial que no sirve, y un ingreso que la nombra, el 401
 genérico de una organización desconocida: la suspensión nunca se le dice a quien no probó ser su agente. Refrescar una sesión del panel de esa
 organización es el 401 genérico de cualquier refresco rechazado (razón en el log: `TENANT_SUSPENDED`) y cerrarla responde 204 sin cambiar nada; la sesión
-no se revoca: eso lo hará la acción de suspender del operador (S10). Al volver a `ACTIVE`, todo funciona como antes.
+no se revoca: eso lo hará la acción de suspender del operador (S10). Al volver a `ACTIVE`, todo funciona como antes. El panel (F84), ante ese 403
+en cualquier llamada que hace por el agente (también `GET /v1/me` al ingresar), cierra la sesión del panel, revoca la de la API (sin garantía) y
+lleva al navegador a `/login?error=TENANT_SUSPENDED`, que muestra `errors.TENANT_SUSPENDED`; a un visitante anónimo nunca se le dice.
 
 **Administración:** crear agentes, vincular identidades, otorgar y revocar roles de producto, dar y quitar la marca de plataforma y
 desactivar agentes se hace por la API (`/v1/agents`, ver [04](04-casos-de-uso.md)), solo con el token de un `PLATFORM_ADMIN`;

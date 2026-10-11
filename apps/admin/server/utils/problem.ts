@@ -1,10 +1,18 @@
 import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
+import { TENANT_SUSPENDED } from '../../shared/utils/login-error-codes';
 
 /** Codes the login page has copy for (`errors.<code>`). Anything else shows as `UNKNOWN`: a code from outside is never reflected into a page. */
 const LOGIN_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_FAILED', 'RATE_LIMITED', 'IDENTITY_PROVIDER_UNAVAILABLE', 'AUTHENTICATION_NOT_CONFIGURED', 'SIGN_IN_RESTART_REQUIRED']);
 
+/**
+ * F84: the API answers 403 TENANT_SUSPENDED only to a token Tasuke signed for the agent (Q4), so at sign-in it comes from `GET /v1/me` once the session opened: the agent proved
+ * who they are. A sign-in that merely names a suspended organization is refused by the API as an unknown one (the generic 401) and never reaches this.
+ */
+const isTenantSuspended = (error: unknown): boolean => error instanceof TasukeApiError && error.status === 403 && error.code === TENANT_SUSPENDED;
+
 export function loginFailureCode(error: unknown): string {
   if (error instanceof TasukeNetworkError) return 'API_UNREACHABLE';
+  if (isTenantSuspended(error)) return TENANT_SUSPENDED;
   if (error instanceof TasukeApiError && LOGIN_CODES.has(error.code)) return error.code;
   return 'UNKNOWN';
 }
