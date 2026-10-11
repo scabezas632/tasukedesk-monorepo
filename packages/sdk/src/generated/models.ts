@@ -1210,6 +1210,16 @@ export interface SetDefaultNewStatusRequest {
   statusId: string;
 }
 
+export type SignInOptionsItemsItem = {
+  displayName: string;
+  kind: string;
+  slug: string;
+};
+
+export interface SignInOptions {
+  items: SignInOptionsItemsItem[];
+}
+
 export interface StartOidcSignInRequest {
   /** @pattern ^[a-z][a-z0-9-]{1,31}$ */
   provider: string;
@@ -1702,6 +1712,14 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type AuthSignInOptionsOfParams = {
+/**
+ * @minLength 1
+ * @maxLength 63
+ */
+tenant?: string;
 };
 
 export type CompaniesListParams = {

@@ -91,6 +91,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/identity-providers/{id}/client-keys/{kid}': (_, b) => [probe('attacker', 'DELETE', `/v1/identity-providers/${b.providerId}/client-keys/any-kid`, NOT_FOUND)],
   'GET /v1/identity-providers/{id}/client-keys/{kid}/certificate': (_, b) => [probe('attacker', 'GET', `/v1/identity-providers/${b.providerId}/client-keys/any-kid/certificate`, NOT_FOUND)],
   'GET /v1/auth/oidc/{tenant}/{provider}/jwks': () => [probe('anonymous', 'GET', '/v1/auth/oidc/tenant-b/canary-b/jwks', NOT_FOUND)],
+  // F63: the sign-in options of the organization of the configured mode (A's here) never show B's providers. Naming B by its slug is public by design: its login page.
+  'GET /v1/auth/sign-in-options': () => [probe('anonymous', 'GET', '/v1/auth/sign-in-options', 200)],
   // Health: no tenant data at all.
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],

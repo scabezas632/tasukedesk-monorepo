@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Logger, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Logger, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import {
   problemDetailsSchema,
@@ -11,6 +11,8 @@ import {
   openSessionRequestSchema,
   refreshSessionRequestSchema,
   revokeSessionRequestSchema,
+  signInOptionsQuerySchema,
+  signInOptionsSchema,
   startOidcSignInRequestSchema,
 } from '@tasuke/contracts';
 import type {
@@ -23,18 +25,21 @@ import type {
   OpenSessionRequest,
   RefreshSessionRequest,
   RevokeSessionRequest,
+  SignInOptions,
+  SignInOptionsQuery,
   StartOidcSignInRequest,
 } from '@tasuke/contracts';
 import { CompleteOidcSignIn } from '../../application/complete-oidc-sign-in.js';
 import { StartOidcSignIn } from '../../application/start-oidc-sign-in.js';
 import { GetIdentityProviderClientJwks } from '../../application/client-key-administration.js';
+import { ListSignInOptions } from '../../application/list-sign-in-options.js';
 import { IdentityProviderNotFoundError } from '../../domain/identity-provider.errors.js';
 import { PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
 import { CLIENT_JWKS_MAX_AGE_SECONDS } from '../../domain/oidc-settings.js';
 import { TENANT_SLUG_MAX_LENGTH } from '../../../shared/kernel/default-tenant.js';
 import { z } from 'zod';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
-import { Err } from '../../../shared/kernel/result.js';
+import { Err, Some } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
@@ -58,6 +63,9 @@ import type { TenantResolver } from '../../../shared/infrastructure/tenancy/tena
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { SessionTokens } from '../../application/ports/session-tokens.js';
 import { SESSION_TOKENS } from '../../identity.tokens.js';
+
+/** F63: how long a browser or a proxy may keep the sign-in options: a provider enabled or disabled shows on the login page within a minute. */
+const SIGN_IN_OPTIONS_MAX_AGE_SECONDS = 60;
 
 /** The organization and the provider of a client key set, by their slugs. */
 const clientJwksPath = z.object({ tenant: z.string().min(1).max(TENANT_SLUG_MAX_LENGTH), provider: z.string().regex(PROVIDER_SLUG) });
@@ -88,6 +96,7 @@ export class AuthController {
     private readonly startOidcSignIn: StartOidcSignIn,
     private readonly completeOidcSignIn: CompleteOidcSignIn,
     private readonly clientJwks: GetIdentityProviderClientJwks,
+    private readonly signInOptions: ListSignInOptions,
   ) {}
 
   /**
@@ -239,6 +248,24 @@ export class AuthController {
    * registers there). Public, unauthenticated and cacheable; public keys only. An organization or a provider that does not exist, or one that does not use `private_key_jwt`,
    * is 404.
    */
+  /**
+   * F63: the ways to sign in to an organization, for its login page: the enabled providers by slug, display name and kind, never their configuration. Public (nobody is
+   * signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one). One the directory
+   * does not know answers 200 with the same empty list as one without providers, never 404, so nobody learns which organizations exist. Counted per address like the
+   * other public doors of sign-in.
+   */
+  @Get('sign-in-options')
+  @UseGuards(ExchangeAddressGuard)
+  @Header('Cache-Control', `public, max-age=${SIGN_IN_OPTIONS_MAX_AGE_SECONDS}`)
+  @ApiOk(signInOptionsSchema, { description: 'The enabled providers of the organization, oldest first: slug, display name and kind' })
+  @ApiProblems(422, 500)
+  @ApiRateLimited()
+  async signInOptionsOf(@Query({ schema: signInOptionsQuerySchema }) query: SignInOptionsQuery): Promise<SignInOptions> {
+    const tenant = query.tenant === undefined ? Some(this.tenant.stamp()) : await this.tenants.stampFromTenantSlug(query.tenant);
+    if (tenant.isNone()) return { items: [] };
+    return { items: [...(await this.signInOptions.execute({ tenantId: tenant.unwrap() }))] };
+  }
+
   @Get('oidc/:tenant/:provider/jwks')
   @Header('Cache-Control', `public, max-age=${CLIENT_JWKS_MAX_AGE_SECONDS}`) // F50: the rotation grace is derived from it
   @ApiOk(clientJwksSchema, { description: 'The JSON Web Key Set of the client keys (RFC 7517)' })

@@ -199,6 +199,13 @@ un secreto de la instalación: va en el gestor de secretos, nunca en el reposito
 
 La API ya ofrece el flujo completo; el panel todavía no lo usa (sus pantallas de proveedores y su lista de ingreso llegan después).
 
+**Opciones de ingreso (F63):** `GET /v1/auth/sign-in-options?tenant=<slug>` es público (nadie inició sesión todavía) y le dice a la página de ingreso qué
+botones mostrar: los proveedores habilitados de la organización, del más antiguo al más nuevo, con su `slug` (el que recibe `POST /v1/auth/oidc/authorizations`),
+su `displayName` y su `kind`. Nunca el emisor, el client id, una URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
+por defecto). Una organización que no existe responde 200 con la misma lista vacía que una sin proveedores, nunca 404, para no revelar qué organizaciones existen.
+Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`) y cuenta en el freno por dirección como las demás puertas públicas del ingreso (429 con
+`Retry-After`).
+
 1. El BFF pide `POST /v1/auth/oidc/authorizations` con `{ provider, redirectUri, tenant? }` (`tenant` como en el intercambio). La API responde 201
    `{ authorizationUrl, expiresAt }`: el endpoint de autorización del proveedor con `response_type=code`, `client_id`, `redirect_uri`, `scope=openid email profile`, un
    `state` y un `nonce` nuevos y el desafío PKCE `S256` (también para el cliente confidencial, RFC 9700). En Google se añade `hd` como pista.

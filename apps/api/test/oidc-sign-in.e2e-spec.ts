@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, randomBytes, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { agentSessionSchema, clientJwksSchema, clientKeyCreatedSchema, identityProviderCreatedSchema, identityProviderListSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import { agentSessionSchema, clientJwksSchema, signInOptionsSchema, clientKeyCreatedSchema, identityProviderCreatedSchema, identityProviderListSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
 import type { ClientJwks } from '@tasuke/contracts';
 import type { JSONWebKeySet } from 'jose';
 import type { Connection } from 'mongoose';
@@ -146,6 +146,21 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect((await signIn({ subject: 'subject-of-ada' })).status).toBe(201);
     const openapi = JSON.parse(readFileSync(new URL('../openapi.json', import.meta.url), 'utf8')) as { paths: Record<string, Record<string, { responses: Record<string, { description: string }> }>> };
     expect(openapi.paths['/v1/auth/oidc/sessions']?.['post']?.responses['503']?.description).toMatch(/start a new sign-in/);
+  });
+
+  // F63: what the login page offers before anybody signs in, public: the enabled providers by slug, name and kind, never their configuration. An organization nobody
+  // knows answers the same empty list as one without providers.
+  it('offers the login page the enabled providers of an organization by slug, name and kind only, the same empty list for an unknown one', async () => {
+    await configure('client_secret_basic');
+    const old = { kind: 'BRIDGE', slug: 'acme-old', displayName: 'Old SSO', issuer: 'https://old.acme.example.com', jwksUri: 'https://old.acme.example.com/jwks', ssoUrl: 'https://old.acme.example.com/sso' };
+    const disabledId = identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send(old).expect(201)).body).id;
+    await http.delete(`/v1/identity-providers/${disabledId}/enabled`).set(admin).expect(204);
+    const offered = await http.get('/v1/auth/sign-in-options').expect(200);
+    expect(offered.headers['cache-control']).toBe('public, max-age=60');
+    expect(signInOptionsSchema.parse(offered.body)).toEqual({ items: [{ slug: 'acme-entra', displayName: 'Acme staff', kind: 'OIDC' }] });
+    expect(JSON.stringify(offered.body)).not.toMatch(/login\.acme|tasuke-acme|callback|jit|Domains/);
+    expect((await http.get('/v1/auth/sign-in-options?tenant=default').expect(200)).body).toEqual(offered.body);
+    expect((await http.get('/v1/auth/sign-in-options?tenant=nobody').expect(200)).body).toEqual({ items: [] });
   });
 
   describe('private_key_jwt (RFC 7523)', () => {

@@ -19,6 +19,7 @@ import type {
   ApiKeyList,
   ApiKeysListParams,
   AssignTicketRequest,
+  AuthSignInOptionsOfParams,
   ChangeTeamLevelRequest,
   ChangeTicketPriorityRequest,
   ChangeTicketSubjectRequest,
@@ -71,6 +72,7 @@ import type {
   RenameTopicRequest,
   RevokeSessionRequest,
   SetDefaultNewStatusRequest,
+  SignInOptions,
   StartOidcSignInRequest,
   StatusCatalog,
   StatusCreated,
@@ -654,6 +656,34 @@ return tasukeFetch<void>(getAuthRevokeSessionUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(revokeSessionRequest)
+  }
+);}
+
+
+
+export const getAuthSignInOptionsOfUrl = (params?: AuthSignInOptionsOfParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/auth/sign-in-options?${stringifiedParams}` : `/v1/auth/sign-in-options`
+}
+
+export const authSignInOptionsOf = async (params?: AuthSignInOptionsOfParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<SignInOptions> => {
+
+  return tasukeFetch<SignInOptions>(getAuthSignInOptionsOfUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

@@ -152,3 +152,17 @@ export const clientJwksSchema = z
   })
   .meta({ id: 'ClientJwks' });
 export type ClientJwks = z.infer<typeof clientJwksSchema>;
+
+/** `GET /v1/auth/sign-in-options?tenant=<slug>` (F63): the organization by its slug; absent, the one of the configured mode (single: the default one). */
+export const signInOptionsQuerySchema = z.strictObject({ tenant: z.string().min(1).max(63).optional() }); // no component of its own: the document expands it into parameters
+export type SignInOptionsQuery = z.infer<typeof signInOptionsQuerySchema>;
+
+/**
+ * `GET /v1/auth/sign-in-options` (F63): the ways to sign in to an organization, for its login page, before anybody is signed in. Public and briefly cacheable. The enabled
+ * providers only, oldest first, by slug (what `POST /v1/auth/oidc/authorizations` takes), display name and kind: never their configuration. An organization nobody knows
+ * answers the same empty list as one without providers.
+ */
+export const signInOptionsSchema = z
+  .object({ items: z.array(z.object({ slug: z.string(), displayName: z.string(), kind: identityProviderKindOutSchema })) })
+  .meta({ id: 'SignInOptions' });
+export type SignInOptions = z.infer<typeof signInOptionsSchema>;

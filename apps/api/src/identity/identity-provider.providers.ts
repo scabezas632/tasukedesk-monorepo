@@ -26,6 +26,7 @@ import { AGENT_IDENTITY_PROVIDER_MODEL, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGEN
 import { createInstallationFetch } from './infrastructure/oidc/oidc-fetches.js';
 import type { ClientKeyFactory } from './application/ports/client-keys.js';
 import { GetIdentityProviderClientJwks, GetIdentityProviderClientKeyCertificate, RemoveIdentityProviderClientKey, RotateIdentityProviderClientKey } from './application/client-key-administration.js';
+import { ListSignInOptions } from './application/list-sign-in-options.js';
 import { RsaClientKeyFactory } from './infrastructure/oidc/rsa-client-key-factory.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
@@ -117,6 +118,7 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
     inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, IdentityProviderAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
   { provide: GetIdentityProviderClientJwks, useFactory: (providers: AgentIdentityProviderRepository) => new GetIdentityProviderClientJwks(providers), inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY] },
+  { provide: ListSignInOptions, useFactory: (providers: AgentIdentityProviderRepository) => new ListSignInOptions(providers), inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY] },
   {
     provide: GetIdentityProviderClientKeyCertificate,
     useFactory: (providers: AgentIdentityProviderRepository, policy: IdentityProviderAdministrationPolicy) => new GetIdentityProviderClientKeyCertificate(providers, policy),
