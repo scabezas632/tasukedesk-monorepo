@@ -79,6 +79,8 @@ beforeEach(() => {
   api.stub('GET', '/v1/tenants/by-slug/acme', { status: 200, body: { slug: 'acme', name: 'Acme Corp' } });
   api.stub('GET', '/v1/tenants/by-slug/down', { status: 503, code: 'UNKNOWN' });
   signInOptions('acme');
+  api.stub('GET', '/v1/tenants/by-slug/globex9', { status: 200, body: { slug: 'globex9', name: 'Globex' } });
+  signInOptions('globex9');
 });
 
 describe('the organization of a subdomain (S9)', () => {
@@ -203,5 +205,73 @@ describe('signing in on an organization\u2019s subdomain (S9)', () => {
     expect(json(await send('https://globex.desk.test'))).toMatchObject({ data: { code: 'CROSS_ORIGIN_REJECTED' } });
     expect(json(await send('https://desk.test'))).toMatchObject({ data: { code: 'CROSS_ORIGIN_REJECTED' } });
     expect((await send('https://acme.desk.test')).status).not.toBe(403);
+  });
+});
+
+describe('a session bound to its organization (S9)', () => {
+  const ACME_TENANT = { id: '00000000-0000-7000-a000-0000000000d1', slug: 'acme', name: 'Acme Corp' };
+  /** A bridge sign-in on `host`, through to the redirect the BFF answers. */
+  async function signIn(jar: Jar, host: string): Promise<Answer> {
+    const start = await browse(jar, host, '/api/auth/login/backoffice');
+    const state = new URL(String(start.headers.location)).searchParams.get('state') ?? '';
+    return browse(jar, host, '/api/auth/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://sso.acme.example' },
+      body: new URLSearchParams({ state, subject_token: 'good' }).toString(),
+    });
+  }
+  const cookieLines = (answer: Answer): string[] => {
+    const lines = answer.headers['set-cookie'] ?? [];
+    return Array.isArray(lines) ? lines : [lines];
+  };
+
+  it('opens on the subdomain of the agent\u2019s own organization, in __Host- cookies', async () => {
+    api.setMe({ tenant: ACME_TENANT });
+    const jar = new Jar();
+    const start = await browse(jar, 'acme.desk.test', '/api/auth/login/backoffice');
+    expect(cookieLines(start).find((line) => line.startsWith('__Host-tasuke-login='))).toMatch(/Path=\/;.*Secure/i);
+    const state = new URL(String(start.headers.location)).searchParams.get('state') ?? '';
+    const done = await browse(jar, 'acme.desk.test', '/api/auth/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://sso.acme.example' },
+      body: new URLSearchParams({ state, subject_token: 'good' }).toString(),
+    });
+    expect(done.headers.location).toBe('/');
+    const session = cookieLines(done).find((line) => line.startsWith('__Host-nuxt-session='));
+    expect(session).toMatch(/Path=\/;/i);
+    expect(session).toMatch(/Secure/i);
+    expect(session).not.toMatch(/Domain=/i);
+    expect(cookieLines(done).some((line) => /^nuxt-session=/.test(line))).toBe(false);
+    expect((await browse(jar, 'acme.desk.test', '/api/me')).status).toBe(200);
+  });
+
+  it('refuses a sign-in whose agent belongs to another organization, and ends the API session it opened', async () => {
+    api.setMe({ tenant: { ...ACME_TENANT, slug: 'globex' } });
+    const jar = new Jar();
+    const done = await signIn(jar, 'acme.desk.test');
+    expect(done.headers.location).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
+    expect((await browse(jar, 'acme.desk.test', '/api/me')).status).toBe(401);
+  });
+
+  it('refuses a sign-in when the API names no organization for the agent', async () => {
+    const done = await signIn(new Jar(), 'acme.desk.test'); // the stand-in's /v1/me without tenant
+    expect(done.headers.location).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
+  });
+
+  it('clears a session presented on another organization\u2019s subdomain: it is that organization\u2019s anonymous visitor', async () => {
+    api.setMe({ tenant: ACME_TENANT });
+    const jar = new Jar();
+    await signIn(jar, 'acme.desk.test');
+    const visitor = new Jar();
+    const elsewhere = await hit('globex9.desk.test', '/api/me', { headers: jar.header() });
+    expect(elsewhere.status).toBe(401);
+    visitor.absorb(elsewhere); // what the browser keeps for globex9: the session it brought is replaced
+    const report = await hit('globex9.desk.test', '/api/_auth/session', { headers: visitor.header() });
+    expect(JSON.parse(report.body)).not.toHaveProperty('user');
+    expect(await hit('globex9.desk.test', '/api/_auth/session', { headers: jar.header() }).then((answer) => JSON.parse(answer.body) as unknown)).not.toHaveProperty('user'); // and never served there
+    const page = await hit('globex9.desk.test', '/', { headers: { ...jar.header(), accept: 'text/html', 'sec-fetch-mode': 'navigate' } });
+    expect(page.headers.location).toBe('/login');
   });
 });

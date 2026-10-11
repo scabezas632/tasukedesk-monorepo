@@ -1,6 +1,8 @@
 import { TasukeApiError, createClient } from '@tasuke/sdk';
 import type { AgentSession } from '@tasuke/sdk';
 import type { H3Event } from 'h3';
+import { panelContextOf } from './panel-context';
+import { sessionBelongsHere, sessionTenantOf } from './session-tenant';
 
 /** Where the browser lands when a sign-in fails: the login page, with the reason as a code the page has copy for. */
 export function loginPage(code: string, retryAfterSeconds?: number): string {
@@ -30,7 +32,14 @@ export async function finishSignIn(event: H3Event, open: () => Promise<AgentSess
     };
     const me = await createClient({ baseUrl: useRuntimeConfig(event).tasukeApiUrl, auth: { type: 'bearer', getToken: () => tokens.accessToken } }).meGet(forwardedFor(address));
     if (me.kind !== 'AGENT') throw new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' });
-    await replaceUserSession(event, { user: { id: me.id, displayName: me.displayName }, secure: tokens });
+    // S9: the session belongs to the agent's organization. A hosted panel opens it only on that organization's subdomain (the API was asked for this one, so another answer is
+    // a fault somewhere): it fails like any refused sign-in, and the API session it opened is ended below.
+    const tenant = sessionTenantOf(me);
+    if (!sessionBelongsHere(panelContextOf(event), tenant)) {
+      console.warn('login_failed reason=organization_mismatch');
+      throw new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' });
+    }
+    await replaceUserSession(event, { user: { id: me.id, displayName: me.displayName }, secure: { ...tokens, ...(tenant === undefined ? {} : { tenant }) } });
     await sendRedirect(event, '/', 303);
   } catch (error) {
     // The API session exists from the moment it was opened. If anything after that failed, nobody holds its refresh token any more: end it now instead of leaving it alive until it

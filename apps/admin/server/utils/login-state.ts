@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3';
+import { panelCookieName, securePanel } from './session-tenant';
 
 /**
  * The sealed, short-lived cookie that ties a callback to the login this browser started. `SameSite=None; Secure`: the identity provider hands the token over
@@ -7,8 +8,9 @@ import type { H3Event } from 'h3';
  */
 export const loginStateSession = (event: H3Event) =>
   useSession<{ state?: string }>(event, {
-    name: 'tasuke-login',
+    // S9: `__Host-tasuke-login` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
+    name: panelCookieName('tasuke-login', useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,
     maxAge: 600,
-    cookie: { httpOnly: true, secure: true, sameSite: 'none', path: '/api/auth' },
+    cookie: { httpOnly: true, secure: true, sameSite: 'none', path: securePanel(useRuntimeConfig(event)) ? '/' : '/api/auth' },
   });

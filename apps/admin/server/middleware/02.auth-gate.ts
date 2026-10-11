@@ -1,3 +1,6 @@
+import type { H3Event } from 'h3';
+import { sessionBelongsHere } from '../utils/session-tenant';
+
 /**
  * The only /api routes that answer without a session, each for a reason: the login page's data (`/api/auth/providers`), the start of a login (`/api/auth/login/<provider>`), the provider's
  * form POST (`/api/auth/callback`, cross-site by design and protected by its own `state`), nuxt-auth-utils' report of the session (`/api/_auth/session`, which only says whether there is one)
@@ -18,6 +21,15 @@ export default defineEventHandler(async (event) => {
   // page that says why instead of a login.
   const panel = panelContextOf(event);
   if (panel.mode === 'HOSTED' && panel.host !== 'ORGANIZATION') return;
+  // S9: a session is this subdomain's only when it belongs to its organization (and carries one); any other is cleared here, and the request goes on as an anonymous one.
+  if (panel.mode === 'HOSTED') {
+    const current = await getUserSession(event);
+    if (current.user !== undefined && !sessionBelongsHere(panel, current.secure?.tenant)) {
+      console.warn('session_cleared reason=organization_mismatch');
+      await endSession(event);
+      forgetSessionCookie(event); // h3 would read the cleared session again from the request's own cookie
+    }
+  }
   const { pathname } = getRequestURL(event);
   if (pathname.startsWith('/api/')) {
     if (PUBLIC_API.some((pattern) => pattern.test(pathname))) return;
@@ -29,3 +41,15 @@ export default defineEventHandler(async (event) => {
   if (!navigation || PUBLIC_PAGES.has(pathname)) return;
   if ((await getUserSession(event)).user === undefined) return sendRedirect(event, '/login', 302);
 });
+
+/** Takes the session cookie out of this request's `Cookie` header, so every later reader of the session (the routes, nuxt-auth-utils' report) sees none. */
+function forgetSessionCookie(event: H3Event): void {
+  const name = (useRuntimeConfig(event).session as { name?: string }).name ?? 'nuxt-session';
+  const header = event.node.req.headers.cookie;
+  if (header === undefined) return;
+  event.node.req.headers.cookie = header
+    .split(';')
+    .map((pair) => pair.trim())
+    .filter((pair) => pair !== '' && !pair.startsWith(`${name}=`))
+    .join('; ');
+}

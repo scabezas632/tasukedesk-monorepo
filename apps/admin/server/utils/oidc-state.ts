@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3';
+import { panelCookieName, securePanel } from './session-tenant';
 
 /**
  * The sealed, short-lived cookie that ties the return of a code-flow sign-in to the browser that started it: it holds the `state` of the API's attempt and nothing else, and it is
@@ -7,8 +8,9 @@ import type { H3Event } from 'h3';
  */
 export const oidcStateSession = (event: H3Event) =>
   useSession<{ state?: string }>(event, {
-    name: 'tasuke-oidc',
+    // S9: `__Host-tasuke-oidc` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
+    name: panelCookieName('tasuke-oidc', useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,
     maxAge: 600,
-    cookie: { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth/oidc' },
+    cookie: { httpOnly: true, secure: true, sameSite: 'lax', path: securePanel(useRuntimeConfig(event)) ? '/' : '/auth/oidc' },
   });
