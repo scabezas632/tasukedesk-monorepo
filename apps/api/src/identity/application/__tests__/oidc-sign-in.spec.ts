@@ -336,6 +336,17 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect(idTokens.expected.map((expected) => expected.urlRule)).toEqual(['INSTALLATION']);
     });
 
+    // F53: a public issuer of the environment keeps the installation's rule for its redirect URIs (a panel on this machine), never for the endpoints its document names.
+    it('fetches the token and the key set of a public issuer of the environment under the strict rule, its loopback redirect URI still allowed', async () => {
+      expectOk(await providers.save(expectOk(AgentIdentityProvider.fromEnvironmentOidc({
+        kind: 'OIDC', slug: 'acme-env', displayName: 'Acme', issuer: ISSUER, clientId: 'tasuke-staff', credentials: { method: 'client_secret_basic', secret: 'sealed' as SealedSecret },
+        redirectUris: [LOCAL_CALLBACK], allowedDomains: [], jit: NO_JIT, endpoints: { authorizationEndpoint: `${ISSUER}/authorize`, tokenEndpoint: `${ISSUER}/token`, jwksUri: `${ISSUER}/keys` },
+      }, ctx))));
+      await anAgent('acme-env');
+      expectOk(await complete.execute({ state: stateOf(await started('acme-env', LOCAL_CALLBACK)), code: 'the-code' }));
+      expect([tokenClient.redeemed.map((r) => r.urlRule), idTokens.expected.map((e) => e.urlRule)]).toEqual([['STRICT'], ['STRICT']]);
+    });
+
     it('still refuses a loopback redirect URI for a provider of the organization, and fetches its URLs under the strict rule', async () => {
       await aProvider({ redirectUris: [CALLBACK] });
       expect(expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: LOCAL_CALLBACK }), AuthenticationFailedError).reason).toBe('REDIRECT_URI_NOT_ALLOWED');

@@ -90,6 +90,25 @@ export function isSecureOrLoopbackUrl(value: string): boolean {
   }
 }
 
+/** Whether `value` names this machine (`localhost` or `127.0.0.1`), on any scheme. */
+function isLoopbackUrl(value: string): boolean {
+  try {
+    const { hostname } = new URL(value.trim());
+    return hostname === 'localhost' || hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The URL rule of the endpoints a provider's discovery document names, and the fetch policy of those endpoints (F53, ADR-0046 §9). The installation's relaxed rule is the
+ * operator's choice for a provider on this machine (the development identity provider), so it holds only when the configured issuer itself is loopback. A public issuer's
+ * document is remote content: were its endpoints read under the relaxed rule, whoever controls that document could point Tasuke at a loopback or internal host (SSRF).
+ */
+export function endpointRuleOf(issuer: string, rule: UrlRule): UrlRule {
+  return rule === 'INSTALLATION' && isLoopbackUrl(issuer) ? 'INSTALLATION' : 'STRICT';
+}
+
 /** A URL under `rule`, in its normalized form, or `undefined`. The installation's rule refuses credentials and fragments too: nothing of the kind belongs in these URLs. */
 export function urlUnder(raw: unknown, rule: UrlRule): string | undefined {
   if (typeof raw !== 'string') return undefined;

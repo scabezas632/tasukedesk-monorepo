@@ -126,5 +126,24 @@ describe('GuardedProviderDiscovery (OpenID Connect Discovery through the SSRF gu
       expect((await new GuardedProviderDiscovery({ STRICT: remote.fetch, INSTALLATION: remote.fetch }).discover(LOCAL, 'client_secret_basic', 'INSTALLATION')).unwrapErr().reason).toBe('UNSAFE_ENDPOINT');
       expect(await reasonOf(serving(local).fetch, LOCAL)).toBe('UNSAFE_ENDPOINT');
     });
+
+    // F53: the relaxed rule is the operator's for a provider on this machine. A public issuer's document is remote content: if it could name loopback or plain-http
+    // endpoints, whoever controls that document would point Tasuke at its own host (SSRF), so its endpoints follow the strict rule and it is read with the strict fetch.
+    it.each([
+      ['a loopback https endpoint', { token_endpoint: 'https://127.0.0.1/token' }],
+      ['a localhost http endpoint', { jwks_uri: 'http://localhost:4010/.well-known/jwks.json' }],
+      ['an endpoint on an internal name', { authorization_endpoint: 'https://idp.internal/authorize' }],
+    ])('refuses %s named by the document of a public issuer', async (_, endpoint) => {
+      const remote = serving({ ...DOCUMENT, ...endpoint });
+      expect((await new GuardedProviderDiscovery({ STRICT: remote.fetch, INSTALLATION: remote.fetch }).discover(ISSUER, 'client_secret_basic', 'INSTALLATION')).unwrapErr().reason).toBe('UNSAFE_ENDPOINT');
+    });
+
+    it('reads the document of a public issuer with the strict fetch (public addresses only), and accepts its public endpoints', async () => {
+      const strict = serving(DOCUMENT);
+      const installation = serving(DOCUMENT);
+      const result = await new GuardedProviderDiscovery({ STRICT: strict.fetch, INSTALLATION: installation.fetch }).discover(ISSUER, 'client_secret_basic', 'INSTALLATION');
+      expect(result.unwrap()).toEqual({ authorizationEndpoint: `${ISSUER}/authorize`, tokenEndpoint: `${ISSUER}/token`, jwksUri: `${ISSUER}/keys` });
+      expect([strict.urls, installation.urls]).toEqual([[`${ISSUER}/.well-known/openid-configuration`], []]);
+    });
   });
 });

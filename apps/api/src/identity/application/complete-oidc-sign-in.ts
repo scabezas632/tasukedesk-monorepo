@@ -103,7 +103,7 @@ export class CompleteOidcSignIn {
 
   private async verifiedIdentity(attempt: SignInAttempt, provider: AgentIdentityProvider, settings: OidcSettings, code: string): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
     const codeVerifier = await this.sealer.unseal(attempt.codeVerifier, verifierContextOf(attempt.stateHash));
-    const urlRule = provider.urlRule();
+    const urlRule = provider.endpointRule(); // F53: the issuer's endpoints, never the relaxed rule of a remote document
     const redeemed = await this.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier, urlRule });
     if (redeemed.isErr()) return redeemed;
     const google = isGoogleKind(settings.kind); // both Google kinds: Google's issuer in either spelling (F52)

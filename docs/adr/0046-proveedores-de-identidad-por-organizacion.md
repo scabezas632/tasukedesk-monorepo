@@ -106,6 +106,10 @@ configuración de la instalación a configuración por organización, sin decidi
   tamaño de la respuesta.
 - Los proveedores de la configuración de la instalación conservan la regla de URL de hoy (`http` en loopback para
   desarrollo), pero también se descargan con la protección contra SSRF.
+- Aclaración (F53): esa regla amplia vale solo cuando el emisor configurado está en la propia máquina (`localhost` o
+  `127.0.0.1`). Los endpoints que publica el documento de discovery de un emisor público son contenido remoto: aunque el
+  proveedor sea de la instalación, siguen la regla estricta (`https`, nombre DNS público, dirección pública al
+  conectar), y ese documento y esos endpoints se descargan con la protección estricta.
 
 ### 10. Instalación propia (modo `single`)
 - Los proveedores de `AGENT_IDENTITY_PROVIDERS` se insertan o actualizan al arrancar, marcados como gestionados por

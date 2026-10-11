@@ -88,7 +88,9 @@ Cada organización tiene sus propios proveedores de identidad de agentes, de tre
 
 **Instalación propia (modo `single`):** las entradas de `AGENT_IDENTITY_PROVIDERS` se insertan o actualizan al arrancar como proveedores de la organización
 por defecto, gestionados por el entorno: se listan, pero cambiarlos por la API es 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`. Conservan la regla de URL
-de hoy (`http` solo en loopback) y sus `requireJti` y `maxTokenAgeSeconds`. Una entrada que se quita de la variable queda deshabilitada (no borrada) y vuelve
+de hoy (`http` solo en loopback) y sus `requireJti` y `maxTokenAgeSeconds`. La regla amplia solo alcanza a los endpoints de un emisor que está en la
+propia máquina: los endpoints que publica el documento de discovery de un emisor público (Google, un OIDC externo) siguen la regla estricta y se
+descargan solo hacia direcciones públicas. Una entrada que se quita de la variable queda deshabilitada (no borrada) y vuelve
 si la entrada vuelve. Un proveedor retirado así libera su emisor: renombrar una entrada sin cambiar su emisor crea el proveedor nuevo y deja
 deshabilitado el anterior (las identidades vinculadas al nombre anterior hay que volver a vincularlas). Si el slug o el emisor de una entrada ya son de un proveedor que gestiona la organización, la API no arranca y el error nombra solo
 `AGENT_IDENTITY_PROVIDERS`. Las sesiones y el intercambio existen donde hay clave de firma (`AGENT_TOKEN_SIGNING_KEY`), aunque la variable esté vacía.

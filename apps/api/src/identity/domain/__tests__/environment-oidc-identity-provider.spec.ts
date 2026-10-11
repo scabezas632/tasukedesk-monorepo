@@ -42,6 +42,13 @@ describe('AgentIdentityProvider of the OIDC kinds from the environment (ADR-0046
     expect(provider.pullEvents().map((event) => [event.type, event.payload])).toEqual([['identity.identity-provider-created', { providerId: provider.id, slug: 'dev-oidc', kind: 'OIDC', managedBy: 'ENVIRONMENT' }]]);
   });
 
+  // F53: a public issuer's endpoints come from a remote document: they are fetched under the strict rule even for a provider of the environment.
+  it('fetches the endpoints of a public issuer under the strict rule, and those of an issuer on this machine under the installation\'s', () => {
+    const local = expectOk(AgentIdentityProvider.fromEnvironmentOidc(entry(), ctx));
+    const remote = expectOk(AgentIdentityProvider.fromEnvironmentOidc(entry({ slug: 'acme', issuer: 'https://login.acme.example.com', endpoints: { authorizationEndpoint: 'https://login.acme.example.com/a', tokenEndpoint: 'https://login.acme.example.com/t', jwksUri: 'https://login.acme.example.com/k' } }), ctx));
+    expect([local.urlRule(), local.endpointRule(), remote.urlRule(), remote.endpointRule()]).toEqual(['INSTALLATION', 'INSTALLATION', 'INSTALLATION', 'STRICT']);
+  });
+
   it('keeps the strict rule for the organization\'s providers', () => {
     const own = expectOk(AgentIdentityProvider.create({ slug: 'acme', displayName: 'Acme', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso' }, ctx));
     expect(own.urlRule()).toBe('STRICT');
@@ -51,6 +58,8 @@ describe('AgentIdentityProvider of the OIDC kinds from the environment (ADR-0046
     ['an issuer on plain http that is not this machine', { issuer: 'http://login.acme.example.com' }, 'issuer'],
     ['a redirect URI on plain http that is not this machine', { redirectUris: ['http://panel.example.com/callback'] }, 'redirectUris'],
     ['an endpoint on plain http that is not this machine', { endpoints: { ...entry().endpoints, tokenEndpoint: 'http://10.0.0.1/token' } }, 'issuer'],
+    // F53: the relaxed rule is for a provider on this machine; a public issuer's endpoints (read from its document) follow the strict rule.
+    ['a loopback endpoint of a public issuer', { issuer: 'https://login.acme.example.com' }, 'issuer'],
     ['private_key_jwt (the environment holds secrets only)', { credentials: { method: 'private_key_jwt', keys: [] } }, 'clientAuthMethod'],
     ['a Google entry without a domain', { kind: 'GOOGLE_WORKSPACE', issuer: GOOGLE_ISSUER }, 'allowedDomains'],
     ['a bad slug', { slug: 'Dev OIDC' }, 'slug'],

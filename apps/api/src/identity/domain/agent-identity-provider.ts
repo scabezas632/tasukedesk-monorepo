@@ -14,7 +14,7 @@ import {
   IdentityProviderSlugTakenError,
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
-import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isGoogleIssuer, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, PUBLIC_EMAIL_DOMAINS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointRuleOf, endpointsOf, GOOGLE_ISSUER, isGoogleIssuer, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, PUBLIC_EMAIL_DOMAINS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
 import type { ClientCredentials, ClientKey, ClientKeyCertificate, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
 
 export { isSecureOrLoopbackUrl } from './oidc-settings.js';
@@ -244,7 +244,7 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
   if (typeof input.jit.enabled !== 'boolean' || (input.jit.enabled && jitDomains.unwrap().length === 0)) return invalid('jit');
   // A domain that can never sign in through Google cannot be provisioned through it either.
   if (kind === ProviderKind.GOOGLE_WORKSPACE && !jitDomains.unwrap().every((domain) => allowedDomains.unwrap().includes(domain))) return invalid('jit');
-  const endpoints = endpointsOf(input.endpoints, rule);
+  const endpoints = endpointsOf(input.endpoints, endpointRuleOf(issuer.unwrap(), rule));
   if (endpoints.isErr()) return endpoints;
   return Ok({
     kind,
@@ -356,6 +356,15 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   /** The URL rule of its settings, and the fetch policy of its URLs (ADR-0046 §9): the installation's for a provider of the environment, the strict one otherwise. */
   urlRule(): UrlRule {
     return this.state.managedBy === ProviderManagement.ENVIRONMENT ? 'INSTALLATION' : 'STRICT';
+  }
+
+  /**
+   * The URL rule of its discovered endpoints, and the fetch policy of its token endpoint and key set (F53): the installation's only for a provider of the environment
+   * whose issuer is on this machine, the strict one otherwise. Its redirect URIs keep `urlRule()`: they are the operator's, not the issuer's document.
+   */
+  endpointRule(): UrlRule {
+    const { settings } = this.state;
+    return settings.kind === ProviderKind.BRIDGE ? this.urlRule() : endpointRuleOf(settings.issuer, this.urlRule());
   }
 
   /** The audience its tokens must carry: per kind (ADR-0046 §2): `tasuke-agent` for a bridge, the client id for an OIDC provider. */
@@ -519,7 +528,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   refreshDiscovery(endpoints: ProviderEndpoints, at: Date, ctx: DomainContext): Result<readonly string[], InvalidIdentityProviderDataError> {
     const current = this.state.settings;
     if (current.kind === ProviderKind.BRIDGE || this.isDeleted()) return Ok([]);
-    const checked = endpointsOf(endpoints, this.urlRule());
+    const checked = endpointsOf(endpoints, this.endpointRule());
     if (checked.isErr()) return checked;
     const next: OidcSettings = { ...current, ...checked.unwrap(), discoveredAt: at };
     const fields = (['authorizationEndpoint', 'tokenEndpoint', 'jwksUri'] as const).filter((field) => next[field] !== current[field]);
