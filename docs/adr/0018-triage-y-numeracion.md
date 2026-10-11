@@ -1,7 +1,8 @@
 # ADR-0018: Cola de triage y numeración de tickets
 
 - Estado: Aceptada
-- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización)
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización),
+  [ADR-0050](0050-acuse-de-recibo-configurable.md) (Propuesta; no se envía acuse de recibo durante el triage)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -54,6 +55,8 @@ Cada ticket tiene dos identificadores:
   o enlaza.
 - **Fase 2, correo:** el acuse de recibo al cliente puede enviarse durante el triage, con el número
   `TRI-`.
+  > Modificado por [ADR-0050](0050-acuse-de-recibo-configurable.md) (Propuesta): no se envía acuse durante el
+  > triage; un ticket sin producto no tiene plantilla ni idioma.
 
 ## Consecuencias
 - Hay un identificador estable para máquinas y otro legible para personas; el id nunca se muestra

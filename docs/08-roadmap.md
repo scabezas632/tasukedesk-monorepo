@@ -35,12 +35,25 @@ mensajes públicos entrantes del cliente.
 instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-oportunidades-y-paridad.md).
 
 ## Fase 2 — Operación diaria
-- Ingreso por correo con hilado y filtro de correo automático (ADR-0024).
+
+**Prioridad del piloto autohospedado (decisión del dueño del producto, 2026-10-11):** primero lo que permite
+atender clientes reales por correo en una instalación propia de una organización: scheduler, `ReplyToCustomer`,
+adjuntos, casilla de Gmail, acuse de recibo, migraciones de datos, kit de despliegue y creación de productos desde el
+panel. El widget para clientes va después del correo. Las propuestas
+[ADR-0048](adr/0048-canal-de-correo.md), [ADR-0049](adr/0049-adjuntos.md) y
+[ADR-0050](adr/0050-acuse-de-recibo-configurable.md) esperan la confirmación del usuario.
+
+- Ingreso por correo con hilado y filtro de correo automático (ADR-0024), por una casilla de Gmail con sondeo y
+  remitente autenticado para hilar ([ADR-0048](adr/0048-canal-de-correo.md)); IMAP/SMTP después.
 - Correo, de [11](11-oportunidades-y-paridad.md): recorte de la cita del mensaje anterior (se guarda
-  siempre el original completo), remitente con el nombre del agente y prueba de que una persona en
-  copia que responde al correo original se hila por `References`. El número fuera del asunto no se
-  incorpora: ver conflicto C10 en [11 §5](11-oportunidades-y-paridad.md).
-- `ReplyToCustomer` con envío diferido y scheduler, disponible **en el panel y en Slack** (ADR-0037).
+  siempre el original completo), nombre del remitente configurable por producto (agente y producto, o solo producto)
+  y prueba de que una persona en copia que responde al correo original se hila por `References`
+  ([ADR-0048](adr/0048-canal-de-correo.md)). El número se mantiene en el asunto (conflicto C10 resuelto por ADR-0048).
+- Adjuntos de entrada y de salida ([ADR-0049](adr/0049-adjuntos.md)).
+- Acuse de recibo configurable por producto, apagado por defecto
+  ([ADR-0050](adr/0050-acuse-de-recibo-configurable.md)).
+- `ReplyToCustomer` con envío diferido y scheduler, disponible **en el panel y en Slack** (ADR-0037); fallos de
+  entrega con reintentos, `FAILED` y reenvío desde el panel ([ADR-0048](adr/0048-canal-de-correo.md)).
 - Notificaciones dentro del panel (tickets nuevos y asignados) para los agentes que no usan Slack;
   las notificaciones push de una PWA vienen después (Fase 6).
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
@@ -50,7 +63,8 @@ instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-
   del producto (las categorías cuando se ven varios productos). Arrastrar una tarjeta **es** una
   transición del flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla
   de oro 6).
-- Firma de mensaje por producto y por agente, junto con `ReplyToCustomer`: se aplica solo a las
+- Firma de mensaje por producto, con campos inteligentes (nombre del agente, producto, equipo y número de ticket; sin
+  firmas personales), junto con `ReplyToCustomer` ([ADR-0048](adr/0048-canal-de-correo.md)): se aplica solo a las
   respuestas al cliente, nunca a las notas internas.
 - Mecanismo de migraciones de datos antes del primer despliegue: hasta la Fase 1 no hay entornos con
   datos, por lo que los cambios de esquema (por ejemplo, `statusCategory` en el ticket y el rol `REOPEN`

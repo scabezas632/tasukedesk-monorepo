@@ -1,0 +1,110 @@
+# ADR-0049: Adjuntos en los mensajes
+
+- Estado: Propuesta (2026-10-11)
+- Modifica: [ADR-0034](0034-nucleo-de-tickets.md) (§4, un mensaje con adjuntos puede no tener texto)
+- Relacionada con: [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (retención y anonimización),
+  [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de instalación), [ADR-0048](0048-canal-de-correo.md) (canal de
+  correo)
+- Fecha: 2026-10-11
+
+## Contexto
+El piloto necesita adjuntos desde el inicio, de entrada (lo que manda el cliente) y de salida (lo que adjunta el
+agente). Hoy un mensaje es solo texto (ADR-0034 §4). [07](../07-requisitos-no-funcionales.md) pide almacenamiento
+privado y escaneo antivirus, pero no hay un almacén elegido, ni límites, ni reglas de acceso. Un adjunto es contenido del
+ticket, así que lo alcanzan las reglas de oro 2 (visibilidad) y 7 (datos mínimos hacia las integraciones), y la
+instalación propia debe seguir siendo liviana (ADR-0031).
+
+## Decisión
+
+### 1. Puerto `AttachmentStore`
+- Un puerto de `ticketing` guarda y lee el contenido: guardar un flujo de bytes (devuelve id, tamaño y SHA-256), leerlo
+  como flujo y borrarlo. Los metadatos viven en la colección `attachments`: `tenantId`, ticket, mensaje, quién lo subió,
+  tipo detectado, tamaño, SHA-256, estado del escaneo y, bajo `pii`, el nombre del archivo (un nombre puede ser un dato
+  personal).
+- **Primer adaptador: GridFS** en la base de la organización. No agrega infraestructura y el respaldo de Mongo
+  (`mongodump`) lo cubre sin pasos extra. Un adaptador compatible con S3 llega después, para volumen o para la versión
+  alojada; los dos pasan los mismos tests de contrato.
+- GridFS no entra bien en una transacción (límites de tamaño y de tiempo), así que subir y vincular son pasos separados:
+  el archivo se sube primero como **pendiente**, ligado a quien lo subió y al ticket, y el caso de uso que crea el
+  mensaje lo vincula en su transacción. Una tarea del scheduler borra los pendientes sin vincular después de 24 horas.
+
+### 2. Límites
+Valores por defecto de la instalación, configurables por variable de entorno; un producto no los puede subir:
+
+| Límite | Valor |
+|---|---|
+| Por archivo | 10 MB |
+| Por mensaje entrante (suma) | 25 MB |
+| Por respuesta saliente (suma) | 18 MB |
+| Archivos por mensaje | 10 |
+
+Gmail acepta como máximo 25 MB por correo enviado, contando la codificación base64, que agrega alrededor de un tercio;
+18 MB de adjuntos caben con margen. Lo que excede un límite de entrada se rechaza archivo por archivo (ADR-0048 §6); en
+la salida, el panel no deja enviar.
+
+### 3. Tipos permitidos
+- **Lista de permitidos**, no de prohibidos: imágenes (`png`, `jpeg`, `gif`, `webp`, `heic`), PDF, texto (`txt`,
+  `csv`, `log`), documentos de Office y OpenDocument sin macros (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`) y correo
+  adjunto (`eml`). La instalación puede agregar tipos (por ejemplo `zip`), bajo su responsabilidad.
+- Siempre prohibidos, aunque la instalación los agregue: ejecutables y scripts (`exe`, `msi`, `bat`, `cmd`, `com`,
+  `scr`, `ps1`, `vbs`, `js`, `jar`, `apk`, `dmg`, `sh`), documentos con macros (`docm`, `xlsm`, `pptm`), `html` y `svg`
+  (pueden ejecutar código en un navegador).
+- El tipo se detecta por el contenido (firma de bytes), no por la extensión ni por el tipo declarado; si no coinciden,
+  se rechaza.
+- Los adjuntos derivados de ADR-0048 (HTML original, texto completo) los genera Tasuke, no pasan por esta lista y se
+  sirven siempre como `text/plain`.
+
+### 4. Descarga solo a través de la API y del BFF
+- Nunca hay URLs públicas ni prefirmadas: un enlace que se reenvía o queda en un historial abriría el archivo sin
+  autorización. El panel descarga por su BFF, que llama a la API con la sesión del agente; el widget, por la API con el
+  token del cliente.
+- La API autoriza la descarga con la **misma política que leer el mensaje** (ADR-0034 §6 y §7): el cliente solo los
+  adjuntos de sus mensajes `PUBLIC` y de las respuestas `SENT` de su ticket, nunca los derivados; el agente, los de
+  los tickets que ve. Quien no ve el mensaje recibe 404.
+- Respuesta con `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` y `Content-Security-Policy:
+  sandbox`. Solo las imágenes raster se pueden mostrar en línea, para la vista previa del panel.
+
+### 5. Antivirus opcional
+- Un puerto `MalwareScanner` analiza cada archivo antes de que se pueda descargar o enviar. El adaptador por defecto no
+  hace nada y marca el archivo `NOT_SCANNED`; el panel lo indica. Un adaptador ClamAV (u otro) llega después, como
+  pieza opcional de la instalación.
+- Con un escáner configurado, el archivo queda `PENDING` hasta el resultado; uno `INFECTED` no se descarga ni se envía,
+  y el panel lo muestra bloqueado.
+
+### 6. Visibilidad y datos mínimos
+- Un adjunto hereda la visibilidad de su mensaje (regla de oro 2): el de una nota interna nunca sale por un canal del
+  cliente ni por un canal Slack `external`. Una respuesta al cliente solo envía sus propios adjuntos; reutilizar el de
+  una nota exige subirlo de nuevo a la respuesta.
+- Las integraciones no reciben archivos ni nombres de archivo (regla de oro 7): Slack, Linear y las notificaciones
+  internas como mucho dicen cuántos adjuntos hay. Los eventos llevan ids, tamaño y tipo, nunca el nombre ni el
+  contenido; los logs, lo mismo.
+
+### 7. Mensajes con adjuntos y sin texto
+Un mensaje con al menos un adjunto puede tener el cuerpo vacío: un correo que solo trae una captura, o una respuesta
+del agente que solo envía un archivo. Modifica ADR-0034 §4, que rechazaba siempre el cuerpo vacío; un mensaje sin texto
+y sin adjuntos se sigue rechazando.
+
+### 8. Retención
+Los adjuntos siguen al mensaje: el anonimizador de la Fase 4 (ADR-0021) borra su contenido y su nombre junto con el
+cuerpo. El contenido de un ticket descartado se purga con la misma política.
+
+## Consecuencias
+- Sin piezas nuevas en el perfil liviano; el respaldo de la base ya incluye los adjuntos, y la base crece con ellos: la
+  guía de instalación debe dimensionar el disco de Mongo.
+- [07](../07-requisitos-no-funcionales.md) dice «URLs prefirmadas y escaneo antivirus»: este ADR lo reemplaza por
+  descarga autorizada a través de la API y escaneo opcional; 07 debe actualizarse cuando se acepte.
+- El panel gana la carga y descarga de adjuntos en la respuesta y en la nota interna; la API, la subida de pendientes y
+  la descarga autorizada; el SDK, sus métodos.
+- Sin antivirus, la defensa es la lista de permitidos y la detección por contenido; el panel avisa que el archivo no se
+  analizó.
+- Descargar por la API consume ancho de banda del proceso de la API; con volumen, el adaptador S3 puede servir el
+  contenido por un flujo interno sin cambiar la regla de autorización.
+
+## Alternativas consideradas
+- **S3 compatible primero (MinIO en la instalación propia):** escala mejor, pero agrega un servicio, credenciales y un
+  respaldo aparte.
+- **Disco local:** no sobrevive a reemplazar el contenedor, no lo cubre `mongodump` y no sirve con varias réplicas.
+- **URLs prefirmadas:** descargan sin pasar por la API, pero cualquiera que tenga el enlace descarga mientras dure, sin
+  la autorización del mensaje.
+- **Lista de prohibidos:** cada tipo nuevo peligroso pasa hasta que alguien lo agrega.
+- **Antivirus obligatorio:** ClamAV pide más de 1 GB de memoria; contradice el perfil liviano.

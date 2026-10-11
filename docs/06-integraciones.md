@@ -36,6 +36,10 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 
 ## Correo
 
+Transporte, hilado, contenido y respuestas: [ADR-0048](adr/0048-canal-de-correo.md); adjuntos:
+[ADR-0049](adr/0049-adjuntos.md); acuse de recibo: [ADR-0050](adr/0050-acuse-de-recibo-configurable.md) (las tres en
+Propuesta). Lo que sigue es el resumen.
+
 - Una casilla por producto (el destinatario determina el producto).
 - Un correo a una dirección que no corresponde a ningún producto, o dirigido a varias casillas
   de producto a la vez (ambiguo), crea un ticket en triage (`PENDING_TRIAGE`, número `TRI-`).
@@ -47,6 +51,18 @@ Slack es un adaptador opcional: el panel es el espacio de trabajo completo y nin
 - Correo de un remitente interno que no es de la mesa de ayuda dentro de un hilo de
   cliente → se guarda como nota interna y no se reenvía.
 - Idempotencia por `Message-ID`.
+- **Transporte (ADR-0048):** puerto `Mailbox`; primer adaptador Gmail con una cuenta de servicio con delegación de
+  dominio (alcance `gmail.modify`, clave sellada), ingreso por sondeo del historial (15 s, sin endpoint público) y
+  salida en el hilo de Gmail. IMAP/SMTP llega después.
+- **Remitente autenticado para hilar (ADR-0048):** un correo que apunta a un ticket existente solo entra si pasó SPF o
+  DKIM alineado con su `From` y es participante del ticket; si no, abre un ticket nuevo.
+- **Respuestas (ADR-0048):** sale de la casilla del producto con el nombre de remitente que elige el producto (agente y
+  producto, o solo producto), la firma del producto con campos inteligentes y el idioma del cliente del producto. Un
+  fallo de entrega pasa a `FAILED` tras 3 reintentos y el panel ofrece reenviar.
+- **Adjuntos (ADR-0049):** de entrada y de salida, con límites de tamaño y lista de tipos permitidos; se descargan solo
+  a través de la API, con la autorización del mensaje.
+- **Acuse de recibo (ADR-0050):** opcional por producto, apagado por defecto, solo a remitentes autenticados y a lo
+  sumo uno por ticket.
 - **Filtro previo (ADR-0024):** se ignoran, sin almacenar, los mensajes con `Auto-Submitted` distinto
   de `no` (RFC 3834), `Precedence: bulk|list|junk`, rebotes (`multipart/report` con
   `report-type=delivery-status`) y los marcados como spam por el proveedor, tanto para tickets
@@ -104,7 +120,8 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
   `brand="off"`. Español por defecto, inglés con `lang="en"`.
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
   API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.
-- **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y los adjuntos.
+- **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y los adjuntos (su
+  regla de descarga está en [ADR-0049](adr/0049-adjuntos.md), en Propuesta).
 
 ## API externa
 

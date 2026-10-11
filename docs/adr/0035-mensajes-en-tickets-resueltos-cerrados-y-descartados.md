@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Fecha: 2026-10-05
+- Modificada por: [ADR-0048](0048-canal-de-correo.md) (Propuesta; §3: el correo solo se hila a un `DISCARDED` con un remitente autenticado), [ADR-0050](0050-acuse-de-recibo-configurable.md) (Propuesta; §4: el puerto de avisos del sistema también envía el acuse de recibo configurable)
 - Relacionada con: [ADR-0020](0020-valores-iniciales-de-un-producto.md) (estados y flujo por defecto), [ADR-0024](0024-descarte-de-tickets.md) (descarte), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md) (equipo dueño), [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (estados y flujos), [ADR-0034](0034-nucleo-de-tickets.md) (núcleo de tickets; sustituye su §8)
 
 ## Contexto
