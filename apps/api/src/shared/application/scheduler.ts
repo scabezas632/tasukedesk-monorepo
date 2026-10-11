@@ -1,0 +1,36 @@
+/** What a task carries: ids and facts only, never customer personal data or message bodies (golden rule 7). It is stored as given and never logged. */
+export type TaskPayload = Readonly<Record<string, unknown>>;
+
+/** `<context>.<task-in-kebab>`: lowercase dotted kebab segments, up to 100 characters. The only shape a type is stored or logged with. */
+export const isTaskType = (value: unknown): value is string => typeof value === 'string' && value.length <= 100 && /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/.test(value);
+
+export interface ScheduleTask {
+  /** The handler that runs it (`<context>.<task-in-kebab>`, e.g. `ticketing.deliver-reply`). */
+  readonly type: string;
+  readonly payload: TaskPayload;
+  /** When it is due; the runner starts it within a poll interval after that. */
+  readonly runAt: Date;
+  /**
+   * At most one task with this key is pending or running in the tenant (one poller per mailbox, one delivery per message). Scheduling again while one is
+   * there changes nothing and answers that one. A key is free again once its task completes, fails or is cancelled.
+   */
+  readonly dedupeKey?: string;
+}
+
+export interface ScheduledTaskRef {
+  readonly id: string;
+  /** False when a task with the same dedupe key was already pending or running: `id` is that one's. */
+  readonly created: boolean;
+}
+
+/**
+ * Application port of the scheduler (ADR-0006): one-shot work in the future, in the tenant of the work in progress (ADR-0030). Called inside a unit of work,
+ * it joins that transaction, so a task commits or rolls back with the change that needs it (a reply and its delivery). Implemented over `scheduled_tasks`.
+ */
+export interface Scheduler {
+  schedule(task: ScheduleTask): Promise<ScheduledTaskRef>;
+  /** Cancels a pending task of the tenant. False when it is not pending: unknown, already running, or finished. */
+  cancel(id: string): Promise<boolean>;
+  /** Cancels the pending task of the tenant that holds `dedupeKey`. False when none is pending under it (also when it is running). */
+  cancelByKey(dedupeKey: string): Promise<boolean>;
+}

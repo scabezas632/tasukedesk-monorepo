@@ -1,0 +1,101 @@
+import { isTaskType } from '../../application/scheduler.js';
+import type { ScheduledTaskRef, Scheduler, ScheduleTask, TaskPayload } from '../../application/scheduler.js';
+import type { Clock } from '../../kernel/clock.js';
+import type { IdGenerator } from '../../kernel/id-generator.js';
+import { canonicalUuid } from '../../kernel/uuid.js';
+import { isDuplicateKey } from '../persistence/mongo-errors.js';
+import type { TenantScopedCollection, UnscopedDoc } from '../persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../persistence/uuid-binary.js';
+import { FINISHED_TASK_RETENTION_MS, ScheduledTaskStatus } from './scheduled-task.schema.js';
+import type { ScheduledTaskDoc } from './scheduled-task.schema.js';
+
+const MAX_DEDUPE_KEY_LENGTH = 200;
+
+const isPlainObject = (value: unknown): value is TaskPayload => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+/** A bug in the caller, never input: a task the runner could not run or the store could not keep. */
+function assertTask(task: ScheduleTask): void {
+  if (!isTaskType(task.type)) throw new RangeError('A task type is a lowercase dotted kebab name');
+  if (!(task.runAt instanceof Date) || Number.isNaN(task.runAt.getTime())) throw new RangeError('A task is due at a valid date');
+  if (!isPlainObject(task.payload)) throw new RangeError('A task payload is a plain object');
+  if (task.dedupeKey !== undefined && (task.dedupeKey.length === 0 || task.dedupeKey.length > MAX_DEDUPE_KEY_LENGTH)) {
+    throw new RangeError(`A dedupe key has 1 to ${MAX_DEDUPE_KEY_LENGTH} characters`);
+  }
+}
+
+/**
+ * The `Scheduler` port over `scheduled_tasks` (ADR-0006), through the tenant chokepoint: a task belongs to the tenant of the context, and every write joins
+ * the ambient unit of work (Mongoose's transaction storage), so a task commits or rolls back with the change that scheduled it.
+ */
+export class MongoScheduler implements Scheduler {
+  constructor(
+    private readonly tasks: TenantScopedCollection<ScheduledTaskDoc>,
+    private readonly clock: Clock,
+    private readonly ids: IdGenerator,
+  ) {}
+
+  async schedule(task: ScheduleTask): Promise<ScheduledTaskRef> {
+    assertTask(task);
+    const id = this.ids.next();
+    const doc: UnscopedDoc<ScheduledTaskDoc> = {
+      _id: toBinary(id),
+      type: task.type,
+      payload: { ...task.payload },
+      runAt: task.runAt,
+      status: ScheduledTaskStatus.PENDING,
+      attempts: 0,
+      claimedBy: null,
+      leaseUntil: null,
+      lastError: null,
+      createdAt: this.clock.now(),
+      finishedAt: null,
+    };
+    if (task.dedupeKey === undefined) {
+      await this.tasks.create([doc]);
+      return { id, created: true };
+    }
+    return this.scheduleOnce(task.dedupeKey, id, doc);
+  }
+
+  /**
+   * Inserts `doc` under `dedupeKey` unless a task holds the key (it exists only on active tasks). An upsert, so the answer is one atomic step; two callers
+   * that race both upsert, and the one the unique index refuses reads the winner on its second try.
+   */
+  private async scheduleOnce(dedupeKey: string, id: string, doc: UnscopedDoc<ScheduledTaskDoc>): Promise<ScheduledTaskRef> {
+    const upsert = () => this.tasks.findOneAndUpdate({ dedupeKey }, { $setOnInsert: doc }, { upsert: true });
+    let found: ScheduledTaskDoc | null;
+    try {
+      found = await upsert();
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+      found = await upsert();
+    }
+    if (found === null) throw new Error('An upsert answered no document');
+    const foundId = fromBinary(found._id);
+    return { id: foundId, created: foundId === id };
+  }
+
+  cancel(id: string): Promise<boolean> {
+    const canonical = canonicalUuid(id);
+    if (canonical === undefined) return Promise.resolve(false);
+    return this.cancelPending({ _id: toBinary(canonical) });
+  }
+
+  cancelByKey(dedupeKey: string): Promise<boolean> {
+    return this.cancelPending({ dedupeKey });
+  }
+
+  /** Only a PENDING task: a running one is already doing its work, and a finished one has nothing left to cancel. */
+  private async cancelPending(filter: Record<string, unknown>): Promise<boolean> {
+    const now = this.clock.now();
+    const { matchedCount } = await this.tasks.updateOne(
+      { ...filter, status: ScheduledTaskStatus.PENDING },
+      { $set: { status: ScheduledTaskStatus.CANCELLED, finishedAt: now, purgeAt: new Date(now.getTime() + FINISHED_TASK_RETENTION_MS) }, $unset: { dedupeKey: '' } },
+    );
+    return matchedCount === 1;
+  }
+}
