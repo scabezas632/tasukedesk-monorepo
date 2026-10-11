@@ -11,7 +11,7 @@ import { MongoTransactionRunner } from '../../persistence/mongo-transaction-runn
 import { TenantScopedCollection } from '../../persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../persistence/uuid-binary.js';
 import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
-import { MongoScheduler } from '../mongo-scheduler.js';
+import { MongoScheduler, ScheduledTaskConflictError } from '../mongo-scheduler.js';
 import { FINISHED_TASK_RETENTION_MS, ScheduledTaskSchema, ScheduledTaskStatus } from '../scheduled-task.schema.js';
 import type { ScheduledTaskDoc } from '../scheduled-task.schema.js';
 
@@ -123,6 +123,64 @@ describe('MongoScheduler', () => {
       );
 
       expect(await model.countDocuments()).toBe(0);
+    });
+
+    it('creates exactly one task when several units of work race for the same key, and every one of them commits', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 6 }, () => inA(() => tx.run(async () => Ok(await scheduler.schedule(task({ dedupeKey: 'deliver:r-1' })))))),
+      );
+
+      const refs = results.map((result) => (result.isOk() ? result.unwrap() : undefined));
+      expect(refs.every((ref) => ref !== undefined)).toBe(true);
+      expect(new Set(refs.map((ref) => ref?.id)).size).toBe(1);
+      expect(refs.filter((ref) => ref?.created)).toHaveLength(1);
+      expect(await model.countDocuments()).toBe(1);
+    });
+
+    it('answers the task another caller committed under the key after the unit of work began, and the work still commits', async () => {
+      let other: string | undefined;
+      const result = await inA(() =>
+        tx.run(async () => {
+          await scheduler.schedule(task()); // the transaction has its snapshot now
+          // Committed by somebody else meanwhile (outside this transaction), the first time only: a re-run must see it.
+          other ??= (await tenants.run(TEST_TENANT_ID, () => db.connection.transaction(() => scheduler.schedule(task({ dedupeKey: 'deliver:r-1' }))))).id;
+          return Ok(await scheduler.schedule(task({ dedupeKey: 'deliver:r-1' })));
+        }),
+      );
+
+      expect(result.isOk()).toBe(true);
+      expect(result.unwrap()).toEqual({ id: other, created: false });
+      expect(await model.countDocuments({ dedupeKey: 'deliver:r-1' })).toBe(1);
+      expect(await model.countDocuments()).toBe(2);
+    });
+
+    it('never retries a duplicate key inside the unit of work (the transaction is aborted): it fails it with a clear error', async () => {
+      const duplicate = Object.assign(new Error('E11000 duplicate key'), { name: 'MongoServerError', code: 11000 });
+      let calls = 0;
+      const refusing = {
+        findOneAndUpdate: () => {
+          calls += 1;
+          return Promise.reject(duplicate);
+        },
+      } as unknown as TenantScopedCollection<ScheduledTaskDoc>;
+      const racing = new MongoScheduler(refusing, clock, new FakeIdGenerator());
+
+      await expect(inA(() => tx.run(async () => Ok(await racing.schedule(task({ dedupeKey: 'deliver:r-1' })))))).rejects.toThrow(ScheduledTaskConflictError);
+      expect(calls).toBe(1);
+    });
+
+    it('retries a duplicate key once outside a unit of work, where the winner can be read', async () => {
+      const duplicate = Object.assign(new Error('E11000 duplicate key'), { name: 'MongoServerError', code: 11000 });
+      const winner = { _id: toBinary('0190a000-0000-7000-8000-000000000001') } as ScheduledTaskDoc;
+      let calls = 0;
+      const racing = new MongoScheduler(
+        { findOneAndUpdate: () => (++calls === 1 ? Promise.reject(duplicate) : Promise.resolve(winner)) } as unknown as TenantScopedCollection<ScheduledTaskDoc>,
+        clock,
+        new FakeIdGenerator(),
+      );
+
+      expect(await inA(() => racing.schedule(task({ dedupeKey: 'deliver:r-1' })))).toEqual({ id: '0190a000-0000-7000-8000-000000000001', created: false });
+      expect(calls).toBe(2);
     });
 
     it('rolls a cancellation back with the work that made it', async () => {

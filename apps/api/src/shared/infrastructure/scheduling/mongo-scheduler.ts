@@ -4,6 +4,7 @@ import type { Clock } from '../../kernel/clock.js';
 import type { IdGenerator } from '../../kernel/id-generator.js';
 import { canonicalUuid } from '../../kernel/uuid.js';
 import { isDuplicateKey } from '../persistence/mongo-errors.js';
+import { inAmbientTransaction } from '../persistence/mongo.setup.js';
 import type { TenantScopedCollection, UnscopedDoc } from '../persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../persistence/uuid-binary.js';
 import { FINISHED_TASK_RETENTION_MS, ScheduledTaskStatus } from './scheduled-task.schema.js';
@@ -24,6 +25,17 @@ function assertTask(task: ScheduleTask): void {
   if (!isPlainObject(task.payload)) throw new RangeError('A task payload is a plain object');
   if (task.dedupeKey !== undefined && (task.dedupeKey.length === 0 || task.dedupeKey.length > MAX_DEDUPE_KEY_LENGTH)) {
     throw new RangeError(`A dedupe key has 1 to ${MAX_DEDUPE_KEY_LENGTH} characters`);
+  }
+}
+
+/**
+ * A task under the same dedupe key was created concurrently and the unit of work in progress cannot read it: the refused write aborted its transaction.
+ * A fault (the unit of work fails); MongoDB reports such a race inside a transaction as a transient write conflict, which the driver re-runs instead.
+ */
+export class ScheduledTaskConflictError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('A scheduled task with the same dedupe key was created concurrently inside a unit of work', options);
+    this.name = 'ScheduledTaskConflictError';
   }
 }
 
@@ -62,8 +74,10 @@ export class MongoScheduler implements Scheduler {
   }
 
   /**
-   * Inserts `doc` under `dedupeKey` unless a task holds the key (it exists only on active tasks). An upsert, so the answer is one atomic step; two callers
-   * that race both upsert, and the one the unique index refuses reads the winner on its second try.
+   * Inserts `doc` under `dedupeKey` unless a task holds the key (it exists only on active tasks). An upsert, so the answer is one atomic step.
+   * - Outside a unit of work, two callers that race both upsert, and the one the unique index refuses reads the winner on its second try.
+   * - Inside one, the race is a transient write conflict that the driver answers by re-running the whole unit of work, which then reads the winner. A
+   *   duplicate key there has already aborted the transaction, so it is never retried in it: it fails the unit of work as a `ScheduledTaskConflictError`.
    */
   private async scheduleOnce(dedupeKey: string, id: string, doc: UnscopedDoc<ScheduledTaskDoc>): Promise<ScheduledTaskRef> {
     const upsert = () => this.tasks.findOneAndUpdate({ dedupeKey }, { $setOnInsert: doc }, { upsert: true });
@@ -72,6 +86,7 @@ export class MongoScheduler implements Scheduler {
       found = await upsert();
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
+      if (inAmbientTransaction()) throw new ScheduledTaskConflictError({ cause: error });
       found = await upsert();
     }
     if (found === null) throw new Error('An upsert answered no document');

@@ -77,6 +77,9 @@ interface Claimed {
   readonly doc: ScheduledTaskDoc;
 }
 
+/** How long a task waits when the directory could not say where its tenant lives (a transient fault, not an attempt). */
+export const LOCATION_RETRY_MS = 30_000;
+
 const LEASE_EXHAUSTED: ScheduledTaskError = { name: 'LeaseExpired', code: 'MAX_ATTEMPTS_EXHAUSTED' };
 const UNKNOWN_TYPE: ScheduledTaskError = { name: 'UnknownTaskType' };
 const RETRY_REQUESTED: ScheduledTaskError = { name: 'RetryRequested' };
@@ -110,7 +113,8 @@ function isReadable(outcome: unknown): outcome is TaskOutcome {
  *   one `findOneAndUpdate`: two runners (replicas, or the API and a `scheduler` role) never hold the same task. A live run renews its lease every
  *   `heartbeatMs`; every later write is guarded by this very claim (runner and attempt), so a runner that lost its lease changes nothing.
  * - Outcomes: see `TaskOutcome`. A thrown error retries by the type's policy; a `PermanentHandlerError`, a type with no handler, a reclaim past the last
- *   attempt and a task outside its tenant's location fail at once. `FAILED` is kept and never retried.
+ *   attempt, a tenant the directory does not know and a task outside its tenant's location fail at once. A directory that cannot answer for now pauses
+ *   the task without spending an attempt. A store that cannot record an outcome leaves the claim to its lease. `FAILED` is kept and never retried.
  * - Concurrency: up to `concurrency` runs at once, each lane claiming its next task as soon as it is free.
  * - Shutdown: `stop()` stops claiming, waits up to `shutdownGraceMs` for the runs in flight, then gives the lease of each one still running back (`PENDING`,
  *   due now, its attempt returned) so another runner takes it at once instead of after the lease.
@@ -249,27 +253,47 @@ export class ScheduledTaskRunner {
     const policy = handler.retry ?? DEFAULT_RETRY_POLICY;
     if (doc.attempts > policy.maxAttempts) return this.fail(claimed, LEASE_EXHAUSTED); // its runner died on the last attempt allowed
     let tenantId: TenantId;
+    let location: string;
     try {
       tenantId = fromBinary<TenantId>(doc.tenantId);
-      // ADR-0030 §2: a task runs only from the location its tenant lives in, so whatever the handler writes lands next to it.
-      if ((await this.locations.locationOf(tenantId)) !== claimed.location) throw new TenantIsolationError('A scheduled task outside the location of its tenant');
     } catch (error) {
-      return this.fail(claimed, classifyError(error)); // a task without a tenant, of an unknown tenant or in the wrong place: no retry repairs it
+      return this.fail(claimed, classifyError(error)); // a task without a tenant: no retry repairs it
     }
+    try {
+      location = await this.locations.locationOf(tenantId);
+    } catch (error) {
+      // A tenant the directory does not know (or a location this code cannot serve) is for good. Anything else is the directory that could not answer
+      // now: the task waits, its attempt given back, so that a blip never loses the work (a reply delivery).
+      if (error instanceof TenantLocationError) return this.fail(claimed, classifyError(error));
+      return this.pauseUnlocated(claimed, classifyError(error));
+    }
+    // ADR-0030 §2: a task runs only from the location its tenant lives in, so whatever the handler writes lands next to it.
+    if (location !== claimed.location) return this.fail(claimed, classifyError(new TenantIsolationError('A scheduled task outside the location of its tenant')));
 
     const id = idOf(doc);
     this.inFlight.set(id, claimed);
     const heartbeat = setInterval(() => void this.renewLease(claimed), this.config.heartbeatMs);
+    let ran: { readonly outcome: unknown } | { readonly failure: unknown };
     try {
-      const outcome = await this.tenants.run(tenantId, () => handler.handle({ id, type: doc.type, tenantId, payload: doc.payload, attempt: doc.attempts, runAt: doc.runAt }));
-      await this.record(claimed, policy, outcome);
+      ran = { outcome: await this.tenants.run(tenantId, () => handler.handle({ id, type: doc.type, tenantId, payload: doc.payload, attempt: doc.attempts, runAt: doc.runAt })) };
     } catch (error) {
-      if (error instanceof PermanentHandlerError) await this.fail(claimed, classifyError(error));
-      else await this.retryOrFail(claimed, policy, classifyError(error));
+      ran = { failure: error };
     } finally {
       clearInterval(heartbeat);
       this.inFlight.delete(id);
     }
+    // Recording is apart from the run: a store that cannot record the outcome throws to `runDue` (`scheduled_task_record_failed`), and the claim is left to
+    // its lease, never written down as a failed run of the handler.
+    if ('outcome' in ran) return this.record(claimed, policy, ran.outcome);
+    if (ran.failure instanceof PermanentHandlerError) return this.fail(claimed, classifyError(ran.failure));
+    return this.retryOrFail(claimed, policy, classifyError(ran.failure));
+  }
+
+  /** The tenant's location could not be looked up for now: the task waits `LOCATION_RETRY_MS`, its attempt given back (like `DEFERRED`), and keeps its key. */
+  private async pauseUnlocated(claimed: Claimed, error: ScheduledTaskError): Promise<void> {
+    const until = new Date(this.clock.now().getTime() + LOCATION_RETRY_MS);
+    await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: until, claimedBy: null, leaseUntil: null }, $inc: { attempts: -1 } });
+    this.logger.warn(`scheduled_task_location_unavailable ${this.describe(claimed)} ${errorSuffix(error)}`);
   }
 
   private async record(claimed: Claimed, policy: RetryPolicy, outcome: unknown): Promise<void> {

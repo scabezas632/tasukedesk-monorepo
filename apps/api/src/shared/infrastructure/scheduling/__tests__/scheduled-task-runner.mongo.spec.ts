@@ -11,6 +11,7 @@ import { TaskOutcome } from '../../../application/scheduled-task-handler.js';
 import type { ScheduledTaskHandler, ScheduledTaskRun } from '../../../application/scheduled-task-handler.js';
 import type { ScheduleTask } from '../../../application/scheduler.js';
 import type { TenantId } from '../../../kernel/tenant-id.js';
+import { TenantLocationError } from '../../persistence/tenant-models.js';
 import { TenantScopedCollection } from '../../persistence/tenant-scoped-collection.js';
 import { toBinary } from '../../persistence/uuid-binary.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
@@ -336,9 +337,13 @@ describe('ScheduledTaskRunner', () => {
     it('runs at most `concurrency` tasks at once', async () => {
       let active = 0;
       let peak = 0;
+      let started = 0;
       register(async () => {
         active += 1;
+        started += 1;
         peak = Math.max(peak, active);
+        // Each run holds until a second one runs beside it (or none is left to start): the peak never depends on how fast the store answers a claim.
+        await vi.waitFor(() => expect(active >= 2 || started === 8).toBe(true), EVENTUALLY);
         await new Promise((resolve) => setTimeout(resolve, 5));
         active -= 1;
         return TaskOutcome.completed();
@@ -349,6 +354,23 @@ describe('ScheduledTaskRunner', () => {
 
       expect(peak).toBe(2);
     });
+  });
+
+  it('tells a store that could not record the outcome apart from a failed run: the run is not counted as a failure nor retried by it', async () => {
+    const handle = vi.fn(() => Promise.resolve(TaskOutcome.completed()));
+    register(handle);
+    const id = await due();
+    const original = model.updateOne.bind(model);
+    vi.spyOn(model, 'updateOne').mockImplementationOnce((() => ({ exec: () => Promise.reject(Object.assign(new Error('primary stepped down'), { name: 'MongoNetworkError' })) })) as never);
+
+    await makeRunner().runDue();
+
+    expect(handle).toHaveBeenCalledOnce();
+    expect(logs).toContainEqual(expect.stringMatching(/^scheduled_task_record_failed .*error=MongoNetworkError/));
+    expect(logs.some((line) => line.startsWith('scheduled_task_retry_scheduled'))).toBe(false);
+    // The claim is left as it was: its lease runs out and the task runs again (at least once), never as a failed run.
+    expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.RUNNING, attempts: 1, lastError: null });
+    void original;
   });
 
   describe('tenant locations (ADR-0030 §2)', () => {
@@ -393,6 +415,44 @@ describe('ScheduledTaskRunner', () => {
 
       expect(handle).not.toHaveBeenCalled();
       expect(await own.findById(toBinary(stray)).lean()).toMatchObject({ status: ScheduledTaskStatus.FAILED, lastError: { name: 'TenantIsolationError' } });
+    });
+
+    it('pauses, without spending an attempt or running it, a task whose tenant location cannot be looked up for now, and runs it once it can', async () => {
+      const handle = vi.fn(() => Promise.resolve(TaskOutcome.completed()));
+      register(handle);
+      const id = await due({}, TEST_TENANT_ID);
+      let directoryDown = true;
+      const blipping: TaskLocations = {
+        ...located(),
+        locationOf: () => (directoryDown ? Promise.reject(Object.assign(new Error('connection reset'), { name: 'MongoNetworkError' })) : Promise.resolve('SHARED')),
+      };
+
+      await makeRunner('worker-1', {}, blipping).runDue();
+
+      expect(handle).not.toHaveBeenCalled();
+      const paused = await stored(id);
+      expect(paused).toMatchObject({ status: ScheduledTaskStatus.PENDING, attempts: 0, claimedBy: null, leaseUntil: null });
+      expect(paused.runAt.getTime()).toBeGreaterThan(clock.now().getTime());
+      expect(logs).toContainEqual(expect.stringMatching(/^scheduled_task_location_unavailable .*error=MongoNetworkError/));
+
+      directoryDown = false;
+      clock.advance({ minutes: 5 });
+      await makeRunner('worker-1', {}, blipping).runDue();
+
+      expect(handle).toHaveBeenCalledOnce();
+      expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED, attempts: 1 });
+    });
+
+    it('fails, without running it, a task whose tenant the directory does not know', async () => {
+      const handle = vi.fn(() => Promise.resolve(TaskOutcome.completed()));
+      register(handle);
+      const id = await due({}, TEST_TENANT_ID);
+      const unknown: TaskLocations = { ...located(), locationOf: () => Promise.reject(new TenantLocationError('The tenant in context has no data location in the directory')) };
+
+      await makeRunner('worker-1', {}, unknown).runDue();
+
+      expect(handle).not.toHaveBeenCalled();
+      expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.FAILED, lastError: { name: 'TenantLocationError' } });
     });
 
     it('keeps serving the other locations when one cannot be served', async () => {
