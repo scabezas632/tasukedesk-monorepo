@@ -9,8 +9,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
-import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
-import { CLIENT_KEY_PUBLISH_GRACE_SECONDS } from '../src/identity/domain/oidc-settings.js';
+import { AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_TOKENS, CLIENT_KEY_FACTORY } from '../src/identity/identity.tokens.js';
+import type { ClientKeyFactory } from '../src/identity/application/ports/client-keys.js';
+import { AgentIdentityProvider } from '../src/identity/domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../src/identity/domain/agent-identity-provider.repository.js';
+import { CLIENT_KEY_PUBLISH_GRACE_SECONDS, NO_JIT } from '../src/identity/domain/oidc-settings.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
@@ -219,16 +226,24 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       }
     });
 
-    // F49: the URL's organization decides, even when another organization has a provider with the same slug and published keys.
-    it('answers 404 for a URL that names another organization than the one whose provider has that slug', async () => {
-      await configurePkj();
-      await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200);
-      const globex = await testApp.get<TenantRepository>(TENANT_REPOSITORY).findBySlug('globex');
-      if (globex.isNone()) expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'globex', name: 'Globex' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
-      for (const path of ['/v1/auth/oidc/globex/acme-okta/jwks']) {
-        const res = await http.get(path);
-        expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([404, 'IDENTITY_PROVIDER_NOT_FOUND']);
-      }
+    // F49: the URL's organization decides. Only Globex has a provider with this slug and published keys: a lookup that ignored the organization would serve them under
+    // the default organization's URL, so that URL answering 404 while Globex's answers 200 is what tells the two apart.
+    it('serves a provider\'s keys under its own organization\'s URL only, never under another organization\'s', async () => {
+      const tenants = testApp.get<TenantRepository>(TENANT_REPOSITORY);
+      if ((await tenants.findBySlug('globex')).isNone()) expectOk(await tenants.save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'globex', name: 'Globex' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
+      await testApp.get<TenantContext>(TENANT_CONTEXT).run(OTHER_TENANT_ID, async () => {
+        const ctx = testApp.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } });
+        const key = expectOk(await testApp.get<ClientKeyFactory>(CLIENT_KEY_FACTORY).create({ tenantId: OTHER_TENANT_ID, slug: 'acme-okta' }, ctx.now));
+        const provider = expectOk(AgentIdentityProvider.createOidc({
+          kind: 'OIDC', slug: 'acme-okta', displayName: 'Globex', issuer: ISSUER, clientId: 'globex-okta', credentials: { method: 'private_key_jwt', keys: [key] }, redirectUris: [CALLBACK],
+          allowedDomains: [], jit: NO_JIT, endpoints: { authorizationEndpoint: `${ISSUER}/authorize`, tokenEndpoint: `${ISSUER}/token`, jwksUri: `${ISSUER}/keys` },
+        }, ctx));
+        expectOk(await testApp.get<AgentIdentityProviderRepository>(AGENT_IDENTITY_PROVIDER_REPOSITORY).save(provider));
+      });
+      const elsewhere = await http.get('/v1/auth/oidc/default/acme-okta/jwks');
+      expect([elsewhere.status, problemDetailsSchema.parse(elsewhere.body).code]).toEqual([404, 'IDENTITY_PROVIDER_NOT_FOUND']);
+      const own = await http.get('/v1/auth/oidc/globex/acme-okta/jwks').expect(200);
+      expect(clientJwksSchema.parse(own.body).keys).toHaveLength(1);
     });
   });
 
