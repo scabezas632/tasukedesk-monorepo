@@ -9,7 +9,7 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/application/secret-sealer.js';
 import { AgentIdentityProvider, ProviderKind } from '../../domain/agent-identity-provider.js';
-import type { OidcKind, ProviderManagement, ProviderSettings } from '../../domain/agent-identity-provider.js';
+import type { ProviderManagement, ProviderSettings } from '../../domain/agent-identity-provider.js';
 import { ClientAuthMethod } from '../../domain/oidc-settings.js';
 import type { ClientCredentials, ClientSecretMethod } from '../../domain/oidc-settings.js';
 import type { AgentIdentityProviderRepository } from '../../domain/agent-identity-provider.repository.js';
@@ -26,17 +26,28 @@ function credentialsOf(oidc: OidcProviderDoc): ClientCredentials {
       })),
     };
   }
-  if (oidc.clientSecret === null) throw new Error('A stored OIDC provider with a client secret method has no secret'); // a bug of the writer: never made up
+  if (oidc.clientSecret === null) throw new Error('The stored identity provider is corrupt: a client secret method without a secret'); // a bug of the writer: never made up
   return { method: oidc.clientAuthMethod as ClientSecretMethod, secret: oidc.clientSecret as SealedSecret };
 }
 
+/**
+ * A stored document the writer could never have made (F44): a fault of the storage, never read with made-up values. Thrown like the neighbouring mappers do (the read
+ * fails, the request is a 500); the message names the slug only (configuration), never a URL or a secret.
+ */
+const corrupt = (doc: AgentIdentityProviderDoc, what: string): Error => new Error(`The stored identity provider ${doc.slug} is corrupt: ${what}`);
+
 function settingsOf(doc: AgentIdentityProviderDoc): ProviderSettings {
-  if (doc.kind === ProviderKind.BRIDGE || doc.oidc === null) {
-    return { kind: ProviderKind.BRIDGE, issuer: doc.issuer, jwksUri: doc.jwksUri, ssoUrl: doc.ssoUrl, requireJti: doc.requireJti ?? true, maxTokenAgeSeconds: doc.maxTokenAgeSeconds ?? 60 };
+  if (doc.kind === ProviderKind.BRIDGE) {
+    // Fail closed: a bridge without its token rules is not given defaults (they decide what the token exchange lets in).
+    if (typeof doc.requireJti !== 'boolean' || typeof doc.maxTokenAgeSeconds !== 'number') throw corrupt(doc, 'a bridge without its token rules');
+    return { kind: ProviderKind.BRIDGE, issuer: doc.issuer, jwksUri: doc.jwksUri, ssoUrl: doc.ssoUrl, requireJti: doc.requireJti, maxTokenAgeSeconds: doc.maxTokenAgeSeconds };
   }
+  if (doc.kind !== ProviderKind.OIDC && doc.kind !== ProviderKind.GOOGLE_WORKSPACE) throw corrupt(doc, 'a kind the model does not have');
+  // Never a bridge with default token rules: that would let an OIDC provider's tokens into the token exchange.
+  if (doc.oidc === null || doc.oidc === undefined) throw corrupt(doc, 'an OIDC kind without its OIDC settings');
   const { oidc } = doc;
   return {
-    kind: doc.kind as OidcKind,
+    kind: doc.kind,
     issuer: doc.issuer,
     jwksUri: doc.jwksUri,
     clientId: oidc.clientId,

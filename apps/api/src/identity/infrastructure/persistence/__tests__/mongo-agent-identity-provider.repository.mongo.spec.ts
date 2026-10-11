@@ -15,6 +15,8 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { AgentIdentityProvider } from '../../../domain/agent-identity-provider.js';
+import { NO_JIT } from '../../../domain/oidc-settings.js';
+import type { SealedSecret } from '../../../../shared/kernel/sealed-secret.js';
 import { AgentIdentityProviderSchema } from '../agent-identity-provider.schema.js';
 import type { AgentIdentityProviderDoc } from '../agent-identity-provider.schema.js';
 import { MongoAgentIdentityProviderRepository } from '../mongo-agent-identity-provider.repository.js';
@@ -52,6 +54,26 @@ describe('MongoAgentIdentityProviderRepository', () => {
     const rows = await outbox.find().lean();
     expect(rows.map((row) => row.type)).toEqual(['identity.identity-provider-created']);
     expect(JSON.stringify(rows)).not.toMatch(/example\.com/);
+  });
+
+  // F44: a stored document the writer could never have made is a fault, never read with made-up values. An OIDC kind without its settings must not become a bridge
+  // with default token rules (that would let it into the token exchange): reading it fails, loudly, without echoing what it holds.
+  it.each<[string, Record<string, unknown>]>([
+    ['an OIDC kind without its OIDC settings', { oidc: null }],
+    ['a kind the model does not have', { kind: 'SAML' }],
+  ])('refuses to read %s, whichever way it is looked up', async (_, corruption) => {
+    await clear();
+    const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    const provider = expectOk(AgentIdentityProvider.createOidc({
+      kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme', issuer: 'https://login.acme.example.com', clientId: 'tasuke', credentials: { method: 'client_secret_basic', secret: 'v1.k.sealed' as SealedSecret },
+      redirectUris: ['https://acme.desk.example.com/cb'], allowedDomains: [], jit: NO_JIT,
+      endpoints: { authorizationEndpoint: 'https://login.acme.example.com/a', tokenEndpoint: 'https://login.acme.example.com/t', jwksUri: 'https://login.acme.example.com/k' },
+    }, ctx));
+    expectOk(await repository.save(provider));
+    await providers.collection.updateOne({ slug: 'acme-entra' }, { $set: corruption }, { bypassDocumentValidation: true });
+    for (const read of [() => repository.findBySlug('acme-entra'), () => repository.findById(provider.id), () => repository.list(), () => repository.findEnabled()]) {
+      await expect(read()).rejects.toThrow(/stored identity provider/);
+    }
   });
 
   it('has its unique indexes lead with the tenant: the slug for ever, the issuer while the provider holds it (not deleted, not retired by the environment)', async () => {
