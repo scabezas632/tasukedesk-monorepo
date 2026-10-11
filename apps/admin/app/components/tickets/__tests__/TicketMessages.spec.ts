@@ -68,3 +68,47 @@ describe('splitting a message into a new ticket', () => {
     expect(make({ canSplit: false }).find('[data-part="split"]').exists()).toBe(false);
   });
 });
+
+describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
+  const NOW = Date.parse('2026-10-08T10:00:03.000Z');
+  type Reply = NonNullable<ReturnType<typeof ticket>['messages'][number]['reply']>;
+  const withReply = (reply: Partial<Reply>, authorId = 'a2') => {
+    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, ...reply } } : m));
+    return make({ messages, now: NOW, meId: 'a2', canReply: true });
+  };
+  const replyOf = (wrapper: ReturnType<typeof make>) => wrapper.findAll('article')[2]!;
+
+  it('counts down a scheduled reply and offers its author the undo', async () => {
+    const wrapper = withReply({ status: 'SCHEDULED' });
+    expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('Se envía en 7 s');
+    await replyOf(wrapper).get('[data-part="undo"]').trigger('click');
+    expect(wrapper.emitted('undo')).toEqual([['m3']]);
+  });
+
+  it('never offers the undo to somebody else, nor once the window is over', () => {
+    expect(replyOf(withReply({ status: 'SCHEDULED' }, 'a1')).find('[data-part="undo"]').exists()).toBe(false);
+    expect(replyOf(withReply({ status: 'SCHEDULED', sendAt: '2026-10-08T10:00:01.000Z' })).find('[data-part="undo"]').exists()).toBe(false);
+  });
+
+  it('says a reply was sent, and shows the signature it left with', () => {
+    const reply = replyOf(withReply({ status: 'SENT', signature: 'Ana · Acme' }));
+    expect(reply.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
+    expect(reply.get('[data-part="delivery"]').text()).toContain('Enviada');
+    expect(reply.get('[data-part="signature"]').text()).toBe('Ana · Acme');
+  });
+
+  it('says why a reply failed and offers the resend to the owner team only', async () => {
+    const wrapper = withReply({ status: 'FAILED', failureReason: 'RETRIES_EXHAUSTED' });
+    expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('No se pudo enviar: se agotaron los reintentos');
+    await replyOf(wrapper).get('[data-part="resend"]').trigger('click');
+    expect(wrapper.emitted('resend')).toEqual([['m3']]);
+    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, reply: { status: 'FAILED' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null } } : m));
+    expect(make({ messages, canReply: false }).findAll('article')[2]!.find('[data-part="resend"]').exists()).toBe(false);
+  });
+
+  it('shows no delivery for a customer message or a note', () => {
+    const [customer, note] = withReply({ status: 'SENT' }).findAll('article');
+    expect(customer!.find('[data-part="delivery"]').exists()).toBe(false);
+    expect(note!.find('[data-part="delivery"]').exists()).toBe(false);
+  });
+});

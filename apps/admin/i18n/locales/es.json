@@ -113,7 +113,12 @@
     "CLIENT_KEY_IN_USE": "Esa clave es la que firma ahora y no se puede quitar. Rota primero y quítala cuando la nueva empiece a firmar.",
     "CLIENT_KEY_LIMIT_REACHED": "Ya hay tres claves publicadas. Quita una que ya no se use antes de rotar.",
     "CLIENT_KEY_NOT_FOUND": "Esa clave ya no está publicada. Actualiza la lista.",
-    "SIGN_IN_CANCELLED": "El inicio de sesión se canceló o tu proveedor de identidad no lo aceptó. Vuelve a empezar; si se repite, consulta a quien administra tu cuenta."
+    "SIGN_IN_CANCELLED": "El inicio de sesión se canceló o tu proveedor de identidad no lo aceptó. Vuelve a empezar; si se repite, consulta a quien administra tu cuenta.",
+    "REPLY_NOT_ALLOWED": "Solo el equipo dueño del ticket puede responder al cliente.",
+    "REPLY_CANCEL_NOT_ALLOWED": "Solo quien escribió la respuesta puede deshacerla.",
+    "REPLY_DELIVERY_STATE_CONFLICT": "La respuesta ya no está en ese estado: puede que ya se haya enviado.",
+    "REPLY_SETTINGS_UNAVAILABLE": "El producto del ticket no puede recibir respuestas ahora.",
+    "INVALID_REPLY_SETTINGS": "Revisa la configuración de respuestas: la firma solo admite los campos de la lista."
   },
   "tickets": {
     "priority": {
@@ -235,7 +240,10 @@
       "discarded": "Ticket descartado",
       "restored": "Ticket restaurado",
       "split": "Se creó el ticket {number}",
-      "topicChanged": "Tema cambiado."
+      "topicChanged": "Tema cambiado.",
+      "replyScheduled": "Respuesta programada: puedes deshacerla durante unos segundos",
+      "replyCancelled": "Respuesta deshecha: el texto volvió al editor",
+      "replyResent": "Respuesta reenviada"
     },
     "company": {
       "title": "Empresa de {name}",
@@ -265,6 +273,27 @@
       "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece.",
       "change": "Cambiar",
       "changeOf": "Cambiar el tema del ticket"
+    },
+    "replyComposer": {
+      "heading": "Responder al cliente · lo verá el cliente",
+      "hint": "Ctrl+Enter para enviar. Podrás deshacerla durante unos segundos.",
+      "submit": "Enviar respuesta"
+    },
+    "delivery": {
+      "SCHEDULED": "Se envía en {seconds} s",
+      "SCHEDULED_DUE": "Enviando…",
+      "SENDING": "Enviando…",
+      "SENT": "Enviada",
+      "FAILED": "No se pudo enviar",
+      "CANCELLED": "Deshecha",
+      "undo": "Deshacer",
+      "resend": "Reenviar",
+      "signature": "Firma",
+      "failure": {
+        "RECIPIENT_REJECTED": "el destinatario la rechazó",
+        "MESSAGE_REJECTED": "el servidor de correo la rechazó",
+        "RETRIES_EXHAUSTED": "se agotaron los reintentos"
+      }
     }
   },
   "common": {
@@ -294,7 +323,8 @@
       "statuses": "Estados",
       "workflow": "Flujo",
       "topics": "Temas",
-      "identity": "Identidad de clientes"
+      "identity": "Identidad de clientes",
+      "replies": "Respuestas"
     },
     "platform": {
       "title": "Organización",
@@ -596,7 +626,8 @@
       "companyRenamed": "Empresa renombrada.",
       "domainRemoved": "Dominio quitado.",
       "topicMoved": "Tema movido.",
-      "topicRestored": "Tema restaurado."
+      "topicRestored": "Tema restaurado.",
+      "repliesConfigured": "Configuración de respuestas guardada"
     },
     "roles": {
       "AGENT": "Agente",
@@ -788,7 +819,42 @@
       "title": "Solo para quienes trabajan en un producto",
       "text": "Para ver esta pantalla hace falta un rol en algún producto. Pídele a un administrador de la organización que te dé uno."
     },
-    "breadcrumb": "Ruta de navegación"
+    "breadcrumb": "Ruta de navegación",
+    "replies": {
+      "title": "Respuestas al cliente",
+      "description": "Cómo salen las respuestas de este producto: el tiempo para deshacer, el nombre del remitente, la firma y el idioma de los textos del sistema. La dirección siempre es la casilla del producto.",
+      "window": "Tiempo para deshacer (segundos)",
+      "windowHint": "De 0 a 60. Con 0 la respuesta sale de inmediato y no se puede deshacer.",
+      "windowInvalid": "Escribe un número entero entre 0 y 60.",
+      "sender": "Nombre del remitente",
+      "senderOption": {
+        "AGENT_AND_PRODUCT": {
+          "label": "Agente y producto («Ana Pérez · Producto»)",
+          "tradeoff": "Más cercano: el cliente sabe quién lo atiende. A cambio, muestra el nombre del agente fuera de la organización y el cliente puede esperar que siempre le responda la misma persona."
+        },
+        "PRODUCT_ONLY": {
+          "label": "Solo el equipo o el producto («Soporte Producto»)",
+          "tradeoff": "Uniforme y sin exponer a las personas. A cambio, se siente menos personal."
+        }
+      },
+      "senderPreview": "El cliente verá: {name}",
+      "signature": "Firma",
+      "signatureHint": "Una sola firma para todo el producto, en texto plano. Campos que puedes usar: {fields}. Nunca incluye el correo del agente.",
+      "signatureUnknown": "Estos campos no existen: {fields}",
+      "preview": "Vista previa",
+      "noSignature": "Sin firma",
+      "sample": {
+        "agent": "Ana Pérez",
+        "team": "Mesa de ayuda",
+        "ticket": "ABC-1042"
+      },
+      "languageLabel": "Idioma del cliente",
+      "language": {
+        "es": "Español",
+        "en": "Inglés"
+      },
+      "save": "Guardar"
+    }
   },
   "platform": {
     "toast": {

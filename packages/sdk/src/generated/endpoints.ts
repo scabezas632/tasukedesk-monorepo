@@ -2309,7 +2309,7 @@ return tasukeFetch<void>(getTicketsChangePriorityUrl(id),
 
 
 
-export const getRepliesReplyUrl = (id: string,) => {
+export const getRepliesCreateUrl = (id: string,) => {
 
 
 
@@ -2317,7 +2317,7 @@ export const getRepliesReplyUrl = (id: string,) => {
   return `/v1/tickets/${encodeURIComponent(String(id))}/replies`
 }
 
-export const repliesReply = async (id: string,
+export const repliesCreate = async (id: string,
     replyRequest: ReplyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReplyScheduled> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
@@ -2334,7 +2334,7 @@ export const repliesReply = async (id: string,
     }
     return headers;
   };
-return tasukeFetch<ReplyScheduled>(getRepliesReplyUrl(id),
+return tasukeFetch<ReplyScheduled>(getRepliesCreateUrl(id),
   {
     ...options,
     method: 'POST',

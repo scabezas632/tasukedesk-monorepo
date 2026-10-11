@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTopicBody, companyBody, nameBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
+import { addTopicBody, companyBody, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -97,5 +97,26 @@ describe('the length of a name or a subject, in characters', () => {
     expect(accepts('\u{1F600}'.repeat(max))).toBe(true);
     expect(accepts('e\u0301'.repeat(max))).toBe(true);
     expect(accepts('\u{1F600}'.repeat(max + 1))).toBe(false);
+  });
+});
+
+describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () => {
+  const ID = '0191f1c2-3b4a-7c5d-8e6f-0123456789ab';
+
+  it('takes the text of a reply only, and names a reply by ticket and message ids', () => {
+    expect(replyBody.parse({ body: 'Hola' })).toEqual({ body: 'Hola' });
+    expect(() => replyBody.parse({ body: 'Hola', visibility: 'INTERNAL' })).toThrow(ZodError);
+    expect(() => replyBody.parse({ body: '' })).toThrow(ZodError);
+    expect(replyParams.parse({ id: ID, messageId: ID })).toEqual({ id: ID, messageId: ID });
+    expect(() => replyParams.parse({ id: ID, messageId: 'm-1' })).toThrow(ZodError);
+  });
+
+  it('takes the reply settings the API takes, and nothing else', () => {
+    const settings = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: '{{agent.displayName}}', customerLanguage: 'es' };
+    expect(replySettingsBody.parse(settings)).toEqual(settings);
+    expect(replySettingsBody.parse({ ...settings, signature: null })).toEqual({ ...settings, signature: null });
+    for (const change of [{ undoWindowSeconds: 61 }, { undoWindowSeconds: 1.5 }, { senderName: 'AGENT' }, { customerLanguage: 'pt' }, { signature: 'x'.repeat(1001) }, { replyTo: 'x' }]) {
+      expect(() => replySettingsBody.parse({ ...settings, ...change })).toThrow(ZodError);
+    }
   });
 });

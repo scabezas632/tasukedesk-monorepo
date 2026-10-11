@@ -33,6 +33,17 @@ export const ticketListQuery = z
   .strict();
 
 export const noteBody = z.object({ body: z.string().min(1).max(20_000) }).strict();
+/** A reply to the customer (ADR-0008): its text only. The visibility, the author and the signature are the API's. */
+export const replyBody = noteBody;
+/** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */
+export const replySettingsBody = z
+  .object({
+    undoWindowSeconds: z.number().int().min(0).max(60),
+    senderName: z.enum(['AGENT_AND_PRODUCT', 'PRODUCT_ONLY']),
+    signature: z.string().max(1000).nullable(),
+    customerLanguage: z.enum(['es', 'en']),
+  })
+  .strict();
 export const priorityBody = z.object({ priority: z.enum(PRIORITIES) }).strict();
 /** ADR-0042: any topic of the product's tree; a change never takes it out (product decision, 2026-10-09). Whether it is an active topic of the ticket's product is the API's. */
 export const topicBody = z.object({ topicId: uuid }).strict();
@@ -141,6 +152,7 @@ export const topicParams = z.object({ topicId: uuid });
 
 export const ticketParams = z.object({ id: uuid });
 export const splitParams = z.object({ id: uuid, messageId: uuid });
+export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
 

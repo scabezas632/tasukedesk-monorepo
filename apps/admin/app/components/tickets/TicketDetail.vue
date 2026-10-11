@@ -16,12 +16,16 @@ import UiState from '../ui/UiState.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
 import TopicDialog from './TopicDialog.vue';
 import NoteComposer from './NoteComposer.vue';
+import ReplyComposer from './ReplyComposer.vue';
+import { awaitsDelivery } from '../../utils/delivery';
+import { useNow } from '../../composables/useNow';
+import { usePolling } from '../../composables/usePolling';
 import TicketActions from './TicketActions.vue';
 import TicketHeader from './TicketHeader.vue';
 import TicketMessages from './TicketMessages.vue';
 
 /**
- * The open ticket: header with its band, the actions, the conversation and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
+ * The open ticket: header with its band, the actions, the conversation, the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
  * of the ticket, what happens comes from the store, and the API decides. Swipes and the previous and next buttons ask the page for the neighbouring ticket.
  */
 const props = defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean }>();
@@ -132,6 +136,31 @@ async function changeSubject(subject: string | null): Promise<void> {
 async function addNote(body: string): Promise<void> {
   if (await store.addNote(body)) composer.value?.clear();
 }
+
+/**
+ * Replies (ADR-0008): a reply is scheduled until the end of the product's undo window; its author undoes it from the thread and gets the text back in the composer. While one is
+ * on its way the countdown moves every second and the ticket is read again every two, so the agent sees it leave (or fail, with a resend for the owner team).
+ */
+const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string) => void }>('replyComposer');
+const replyBusy = ref<string>();
+async function reply(body: string): Promise<void> {
+  if ((await store.reply(body)) !== undefined) replyComposer.value?.clear();
+}
+async function undoReply(messageId: string): Promise<void> {
+  replyBusy.value = messageId;
+  const text = await store.cancelReply(messageId);
+  replyBusy.value = undefined;
+  if (text !== undefined) replyComposer.value?.restore(text);
+}
+async function resendReply(messageId: string): Promise<void> {
+  replyBusy.value = messageId;
+  await store.resendReply(messageId);
+  replyBusy.value = undefined;
+}
+const clock = useNow(1000);
+usePolling(() => {
+  if (ticket.value !== undefined && awaitsDelivery(ticket.value.messages)) void store.refresh();
+}, 2000);
 
 let swipeStart: Point | undefined;
 const onTouchStart = (event: TouchEvent): void => {
@@ -268,7 +297,20 @@ const onTouchEnd = (event: TouchEvent): void => {
           :lookup="lookup"
           :can-split="capabilities.split"
           :splitting="store.state.busy ? splitting : undefined"
+          :now="clock"
+          :me-id="me.id"
+          :can-reply="capabilities.reply"
+          :reply-busy="replyBusy"
           @split="askSplit"
+          @undo="undoReply"
+          @resend="resendReply"
+        />
+        <ReplyComposer
+          v-if="capabilities.reply"
+          :key="`reply-${ticketId}`"
+          ref="replyComposer"
+          :busy="store.state.busy"
+          @submit="reply"
         />
         <NoteComposer
           v-if="capabilities.note"

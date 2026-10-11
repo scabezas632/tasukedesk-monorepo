@@ -10192,7 +10192,7 @@
     },
     "/v1/tickets/{id}/replies": {
       "post": {
-        "operationId": "repliesReply",
+        "operationId": "repliesCreate",
         "parameters": [
           {
             "in": "path",

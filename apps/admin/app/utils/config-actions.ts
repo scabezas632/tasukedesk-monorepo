@@ -1,4 +1,5 @@
 import type { IdentityRequest } from './product-config';
+import type { ReplySettings } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
 import type { StatusCategory } from '@tasuke/sdk';
 import { problemCode } from './problem';
@@ -36,7 +37,8 @@ export type ConfigAction =
   | { readonly kind: 'provider.remove'; readonly providerId: string }
   | { readonly kind: 'provider.rotateKey'; readonly providerId: string }
   | { readonly kind: 'provider.removeKey'; readonly providerId: string; readonly kid: string }
-  | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest);
+  | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest)
+  | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ReplySettings };
 
 export interface ConfigRequest {
   readonly method: 'POST' | 'PUT' | 'DELETE';
@@ -125,6 +127,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/identity-providers/${id(action.providerId)}/client-keys`, successKey: 'platform.toast.keyRotated' };
     case 'provider.removeKey':
       return { method: 'DELETE', url: `/api/identity-providers/${id(action.providerId)}/client-keys/${id(action.kid)}`, successKey: 'platform.toast.clientKeyRemoved' };
+    case 'replies.configure':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/reply-settings`, body: { ...action.settings }, successKey: 'config.toast.repliesConfigured' };
     case 'identity.configure':
       return {
         method: 'PUT',

@@ -113,7 +113,12 @@
     "CLIENT_KEY_IN_USE": "That key is the one signing now and cannot be removed. Rotate first and remove it once the new one signs.",
     "CLIENT_KEY_LIMIT_REACHED": "There are already three published keys. Remove one that is no longer used before rotating.",
     "CLIENT_KEY_NOT_FOUND": "That key is no longer published. Refresh the list.",
-    "SIGN_IN_CANCELLED": "The sign-in was cancelled or your identity provider did not accept it. Start again; if it happens again, ask whoever manages your account."
+    "SIGN_IN_CANCELLED": "The sign-in was cancelled or your identity provider did not accept it. Start again; if it happens again, ask whoever manages your account.",
+    "REPLY_NOT_ALLOWED": "Only the team that owns the ticket can reply to the customer.",
+    "REPLY_CANCEL_NOT_ALLOWED": "Only the author of a reply can undo it.",
+    "REPLY_DELIVERY_STATE_CONFLICT": "The reply is no longer in that state: it may have been sent already.",
+    "REPLY_SETTINGS_UNAVAILABLE": "The product of the ticket cannot take replies now.",
+    "INVALID_REPLY_SETTINGS": "Check the reply settings: the signature only takes the listed fields."
   },
   "tickets": {
     "priority": {
@@ -235,7 +240,10 @@
       "discarded": "Ticket discarded",
       "restored": "Ticket restored",
       "split": "Ticket {number} created",
-      "topicChanged": "Topic changed."
+      "topicChanged": "Topic changed.",
+      "replyScheduled": "Reply scheduled: you can undo it for a few seconds",
+      "replyCancelled": "Reply undone: the text is back in the editor",
+      "replyResent": "Reply resent"
     },
     "company": {
       "title": "Company of {name}",
@@ -265,6 +273,27 @@
       "archivedCurrent": "The current topic, {path}, is archived and no longer offered.",
       "change": "Change",
       "changeOf": "Change the topic of the ticket"
+    },
+    "replyComposer": {
+      "heading": "Reply to the customer · the customer will read it",
+      "hint": "Ctrl+Enter to send. You can undo it for a few seconds.",
+      "submit": "Send reply"
+    },
+    "delivery": {
+      "SCHEDULED": "Sends in {seconds} s",
+      "SCHEDULED_DUE": "Sending…",
+      "SENDING": "Sending…",
+      "SENT": "Sent",
+      "FAILED": "Could not be sent",
+      "CANCELLED": "Undone",
+      "undo": "Undo",
+      "resend": "Resend",
+      "signature": "Signature",
+      "failure": {
+        "RECIPIENT_REJECTED": "the recipient rejected it",
+        "MESSAGE_REJECTED": "the mail server rejected it",
+        "RETRIES_EXHAUSTED": "every retry failed"
+      }
     }
   },
   "common": {
@@ -294,7 +323,8 @@
       "statuses": "Statuses",
       "workflow": "Workflow",
       "topics": "Topics",
-      "identity": "Customer identity"
+      "identity": "Customer identity",
+      "replies": "Replies"
     },
     "platform": {
       "title": "Organization",
@@ -596,7 +626,8 @@
       "companyRenamed": "Company renamed.",
       "domainRemoved": "Domain removed.",
       "topicMoved": "Topic moved.",
-      "topicRestored": "Topic restored."
+      "topicRestored": "Topic restored.",
+      "repliesConfigured": "Reply settings saved"
     },
     "roles": {
       "AGENT": "Agent",
@@ -788,7 +819,42 @@
       "title": "Only for people who work in a product",
       "text": "You need a role in some product to see this screen. Ask an organization administrator to give you one."
     },
-    "breadcrumb": "Breadcrumb"
+    "breadcrumb": "Breadcrumb",
+    "replies": {
+      "title": "Replies to the customer",
+      "description": "How the replies of this product leave: the time to undo, the sender name, the signature and the language of the system texts. The address is always the product mailbox.",
+      "window": "Time to undo (seconds)",
+      "windowHint": "From 0 to 60. With 0 the reply leaves at once and cannot be undone.",
+      "windowInvalid": "Type a whole number between 0 and 60.",
+      "sender": "Sender name",
+      "senderOption": {
+        "AGENT_AND_PRODUCT": {
+          "label": "Agent and product (\"Ana Pérez · Product\")",
+          "tradeoff": "Closer: the customer knows who is helping them. On the other hand, it shows the agent name outside the organization and the customer may expect the same person to always answer."
+        },
+        "PRODUCT_ONLY": {
+          "label": "Team or product only (\"Product Support\")",
+          "tradeoff": "Uniform and keeps people out of view. On the other hand, it feels less personal."
+        }
+      },
+      "senderPreview": "The customer will see: {name}",
+      "signature": "Signature",
+      "signatureHint": "One signature for the whole product, in plain text. Fields you can use: {fields}. It never includes the agent e-mail.",
+      "signatureUnknown": "These fields do not exist: {fields}",
+      "preview": "Preview",
+      "noSignature": "No signature",
+      "sample": {
+        "agent": "Ana Pérez",
+        "team": "Help desk",
+        "ticket": "ABC-1042"
+      },
+      "languageLabel": "Customer language",
+      "language": {
+        "es": "Spanish",
+        "en": "English"
+      },
+      "save": "Save"
+    }
   },
   "platform": {
     "toast": {

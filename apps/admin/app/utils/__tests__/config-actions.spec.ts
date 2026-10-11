@@ -62,6 +62,11 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
     { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks' },
     { method: 'PUT', url: `/api/products/${P}/customer-identity`, body: { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks' }, successKey: 'config.toast.identityConfigured' },
   ],
+  [
+    'configures the replies of the product (ADR-0048 §8)',
+    { kind: 'replies.configure', productId: P, settings: { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' } },
+    { method: 'PUT', url: `/api/products/${P}/reply-settings`, body: { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }, successKey: 'config.toast.repliesConfigured' },
+  ],
 ];
 
 describe('the request of each configuration action', () => {

@@ -36,7 +36,7 @@ export class RepliesController {
   @Post(':id/replies')
   @ApiOk(replyScheduledSchema, { status: 201 })
   @ApiProblems(401, 403, 404, 409, 422, 500)
-  async reply(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: replyRequestSchema }) body: ReplyRequest, @CurrentActor() actor: AgentActorRef): Promise<ReplyScheduled> {
+  async create(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: replyRequestSchema }) body: ReplyRequest, @CurrentActor() actor: AgentActorRef): Promise<ReplyScheduled> {
     const { messageId, sendAt } = orProblem(await this.replyToCustomer.execute({ actor, ticketId: path.id, body: body.body }));
     return { id: messageId, sendAt: sendAt.toISOString() };
   }

@@ -33,6 +33,13 @@ describe('what the panel offers on a ticket', () => {
     expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' }))).toMatchObject({ edit: false, note: false, split: false, transition: false });
   });
 
+  it('offers the reply to the customer to the owner team only, never on a closed or discarded ticket (golden rule 1)', () => {
+    expect(capabilitiesOf(me(), ticket()).reply).toBe(true);
+    expect(capabilitiesOf({ ...me(), teamIds: [] }, ticket()).reply).toBe(false);
+    expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' })).reply).toBe(false);
+    expect(capabilitiesOf(me(), ticket({ statusCategory: 'SOLVED' })).reply).toBe(true);
+  });
+
   it('offers to link the customer to a company to the administrator of the ticket\'s product only, whatever the state of the ticket', () => {
     const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] });
     expect(capabilitiesOf(admin, ticket()).linkCompany).toBe(true);

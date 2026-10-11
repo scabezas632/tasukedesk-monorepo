@@ -2,6 +2,7 @@
 import type { AgentTicketView } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
+import { secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -11,11 +12,34 @@ import InternalNote from './InternalNote.vue';
  * The conversation. What the customer can read (a public message) and what only the team reads (an internal note) are drawn so that they cannot be mistaken for each other: a note
  * is a pale amber card pinned by an amber tape that says it does not reach the customer; a public message is a plain white one that says it is public.
  */
-defineProps<{ messages: AgentTicketView['messages']; contactName: string; lookup: Lookup; canSplit: boolean; splitting?: string }>();
-defineEmits<{ split: [messageId: string] }>();
+withDefaults(
+  defineProps<{
+    messages: AgentTicketView['messages'];
+    contactName: string;
+    lookup: Lookup;
+    canSplit: boolean;
+    splitting?: string;
+    /** For the countdown of a scheduled reply (ADR-0008): the time it is now, in milliseconds. */
+    now?: number;
+    /** The agent at the panel: only the author of a scheduled reply undoes it. */
+    meId?: string;
+    /** May the agent resend a failed reply (the owner team, golden rule 1)? */
+    canReply?: boolean;
+    /** The reply being undone or resent. */
+    replyBusy?: string;
+  }>(),
+  { splitting: undefined, now: () => Date.now(), meId: undefined, canReply: false, replyBusy: undefined },
+);
+defineEmits<{ split: [messageId: string]; undo: [messageId: string]; resend: [messageId: string] }>();
 const { t, locale } = useI18n();
 
 type Message = AgentTicketView['messages'][number];
+/** The words of a delivery state; a scheduled reply whose time has come is already being sent, whatever the last read said. */
+const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string => {
+  if (reply.status !== 'SCHEDULED') return t(`tickets.delivery.${reply.status}`);
+  const seconds = secondsUntil(reply.sendAt, now);
+  return seconds === 0 ? t('tickets.delivery.SCHEDULED_DUE') : t('tickets.delivery.SCHEDULED', { seconds });
+};
 const author = (message: Message, contactName: string, lookup: Lookup): string => (message.author.type === 'CONTACT' ? contactName : cellText(message.author.id, lookup.agentName(message.author.id)));
 </script>
 
@@ -55,6 +79,40 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
           class="message__body"
           data-part="body"
         >{{ message.body }}</p>
+        <p
+          v-if="message.reply?.signature"
+          class="message__signature"
+          data-part="signature"
+          :aria-label="t('tickets.delivery.signature')"
+        >{{ message.reply.signature }}</p>
+        <div
+          v-if="message.reply"
+          class="delivery"
+          :class="`delivery--${message.reply.status.toLowerCase()}`"
+          data-part="delivery"
+          :data-status="message.reply.status"
+          role="status"
+        >
+          <span class="delivery__state">{{ deliveryText(message.reply, now) }}<template v-if="message.reply.status === 'FAILED' && message.reply.failureReason">: {{ t(`tickets.delivery.failure.${message.reply.failureReason}`) }}</template></span>
+          <UiButton
+            v-if="message.reply.status === 'SCHEDULED' && message.author.id === meId && secondsUntil(message.reply.sendAt, now) > 0"
+            variant="quiet"
+            data-part="undo"
+            :busy="replyBusy === message.id"
+            @click="$emit('undo', message.id)"
+          >
+            {{ t('tickets.delivery.undo') }}
+          </UiButton>
+          <UiButton
+            v-if="message.reply.status === 'FAILED' && canReply"
+            variant="quiet"
+            data-part="resend"
+            :busy="replyBusy === message.id"
+            @click="$emit('resend', message.id)"
+          >
+            {{ t('tickets.delivery.resend') }}
+          </UiButton>
+        </div>
         <footer class="message__foot">
           <span data-part="author">{{ author(message, contactName, lookup) }}</span>
           <time :datetime="message.createdAt">{{ formatDateTime(message.createdAt, locale) }}</time>
@@ -92,6 +150,38 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
+}
+
+/* The signature that leaves with a reply (ADR-0048 §8), set apart from what the agent wrote. */
+.message__signature {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px dashed var(--color-line);
+  white-space: pre-wrap;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+/* Where a reply is on its way to the customer: a state with its colour and, while it can be, the undo or the resend. */
+.delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 3px solid var(--color-line-strong);
+  font-size: var(--text-sm);
+}
+
+.delivery--scheduled { border-color: var(--seal-waiting); }
+.delivery--sending { border-color: var(--seal-open); }
+.delivery--sent { border-color: var(--seal-solved); }
+.delivery--failed { border-color: var(--triage-urgent); }
+.delivery--cancelled { border-color: var(--color-line); color: var(--color-ink-muted); }
+
+.delivery__state {
+  font-weight: 600;
 }
 
 /* What the help desk said to the customer is set a little in, so the two voices have their own column. */

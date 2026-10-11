@@ -460,3 +460,49 @@ describe('the other changes', () => {
     expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'TICKET_NOT_DISCARDABLE' });
   });
 });
+
+describe('replying to the customer (ADR-0008)', () => {
+  it('schedules a reply through the BFF, says when it leaves, and reads the ticket again', async () => {
+    const { store, api, notify } = setup();
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', sendAt: '2026-10-08T10:00:10.000Z' } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    expect(await store.reply('Hola')).toEqual({ id: 'r1', sendAt: '2026-10-08T10:00:10.000Z' });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Hola' } });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.replyScheduled' });
+  });
+
+  it('answers undefined when the API refuses, and says why', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('REPLY_NOT_ALLOWED'));
+    expect(await store.reply('Hola')).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'REPLY_NOT_ALLOWED' });
+  });
+
+  it('undoes a reply and hands its text back to edit', async () => {
+    const { store, api } = setup();
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: 'Hola' } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    expect(await store.cancelReply('r1')).toBe('Hola');
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies/r1/cancel', { method: 'POST' });
+  });
+
+  it('resends a failed reply', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    expect(await store.resendReply('r1')).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies/r1/resend', { method: 'POST' });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.replyResent' });
+  });
+
+  it('reads the ticket again quietly while a reply is on its way, to see it leave', async () => {
+    const { store, api, serve } = setup();
+    await store.open('t1');
+    serve(view({ number: 'IBU-2' }));
+    await store.refresh();
+    expect(store.state.ticket?.number).toBe('IBU-2');
+    expect(calls(api, 'POST')).toEqual([]);
+  });
+});

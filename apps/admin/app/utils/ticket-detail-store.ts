@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import type { AgentTicketView, MessageCreated, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentTicketView, MessageCreated, ReplyCancelled, ReplyScheduled, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
 import { problemCode } from './problem';
 import type { createTicketCache } from './ticket-cache';
 import type { PriorityName } from './ticket-query';
@@ -175,9 +175,37 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     }
   }
 
+  /** A reply to the customer (ADR-0008): scheduled until the end of the undo window. Answers when it leaves, or `undefined` when the API refused (and said why). */
+  async function reply(body: string): Promise<ReplyScheduled | undefined> {
+    let scheduled: ReplyScheduled | undefined;
+    const done = await change(
+      async (id) => (scheduled = (await send(id, 'replies', 'POST', { body })) as ReplyScheduled),
+      () => ok('tickets.toast.replyScheduled'),
+    );
+    return done ? scheduled : undefined;
+  }
+
+  /** The undo by its author while the reply is scheduled: answers its text, to write again, or `undefined` when it had already left. */
+  async function cancelReply(messageId: string): Promise<string | undefined> {
+    let text: string | undefined;
+    const done = await change(
+      async (id) => (text = ((await send(id, `replies/${messageId}/cancel`, 'POST')) as ReplyCancelled).body),
+      () => ok('tickets.toast.replyCancelled'),
+    );
+    return done ? text : undefined;
+  }
+
   return {
     state,
     open,
+    reply,
+    cancelReply,
+    /** ADR-0048 §9: a failed reply sent again, at once. */
+    resendReply: (messageId: string) => change((id) => send(id, `replies/${messageId}/resend`, 'POST'), () => ok('tickets.toast.replyResent')),
+    /** Reads the open ticket again without a word: the panel follows a reply on its way until it leaves. */
+    refresh: async (): Promise<void> => {
+      if (state.id !== undefined && !state.busy) await reload(state.id);
+    },
     linkCompany,
     countOtherOpenTickets,
     addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),

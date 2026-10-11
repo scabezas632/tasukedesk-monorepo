@@ -22,6 +22,8 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   const ownerTeam = me.teamIds.includes(ticket.ownerTeamId);
   return {
     edit: modifiable && ownerTeam,
+    /** Golden rule 1: only the members of the owner help desk team write to the customer, whatever their role. The API decides; this hides what it would refuse. */
+    reply: modifiable && ownerTeam,
     note: modifiable,
     split: modifiable,
     transition: modifiable,
