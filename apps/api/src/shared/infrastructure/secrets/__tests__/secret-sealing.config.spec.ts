@@ -36,6 +36,7 @@ describe('parseSecretSealingEnv (SECRET_SEALING_KEYS, SECRET_SEALING_ACTIVE_KEY_
     ['a duplicated id', { SECRET_SEALING_KEYS: `a:${A.toString('base64')},a:${B.toString('base64')}`, SECRET_SEALING_ACTIVE_KEY_ID: 'a' }, ['SECRET_SEALING_KEYS']],
     ['an id with a dot', { SECRET_SEALING_KEYS: `a.b:${A.toString('base64')}`, SECRET_SEALING_ACTIVE_KEY_ID: 'a.b' }, ['SECRET_SEALING_KEYS']],
     ['a key that is not base64', { SECRET_SEALING_KEYS: 'a:not*base64', SECRET_SEALING_ACTIVE_KEY_ID: 'a' }, ['SECRET_SEALING_KEYS']],
+    ['a key still holding the placeholder of a copied template', { SECRET_SEALING_KEYS: `a:${A.toString('base64')}, dev:<base64 of 32 random bytes>`, SECRET_SEALING_ACTIVE_KEY_ID: 'a' }, ['SECRET_SEALING_KEYS']],
   ])('fails the boot with %s, naming the variable and never a key', (_, env, variables) => {
     const error = failure(env);
     expect(error.variables).toEqual(variables);

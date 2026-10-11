@@ -1,5 +1,6 @@
 import { registerAs } from '@nestjs/config';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { isTemplatePlaceholder } from '../../../config/template-placeholder.js';
 import { KEY_ID } from './local-keyring.js';
 import type { KeyringConfig } from './local-keyring.js';
 
@@ -26,7 +27,7 @@ function parseKeys(raw: string): KeyringConfig['keys'] {
     const separator = entry.indexOf(':');
     const id = entry.slice(0, separator).trim();
     const encoded = entry.slice(separator + 1).trim();
-    if (separator < 0 || !KEY_ID.test(id) || !BASE64.test(encoded) || keys.some((key) => key.id === id)) throw new InvalidEnvironmentError([SECRET_SEALING_KEYS_VARIABLE]);
+    if (separator < 0 || !KEY_ID.test(id) || isTemplatePlaceholder(encoded) || !BASE64.test(encoded) || keys.some((key) => key.id === id)) throw new InvalidEnvironmentError([SECRET_SEALING_KEYS_VARIABLE]);
     const key = Buffer.from(encoded.replaceAll('-', '+').replaceAll('_', '/'), 'base64');
     if (key.length !== KEY_BYTES) throw new InvalidEnvironmentError([SECRET_SEALING_KEYS_VARIABLE]);
     keys.push({ id, key });

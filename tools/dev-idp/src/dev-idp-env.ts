@@ -27,6 +27,12 @@ function parseIdentities(raw: string | undefined): readonly IdentityChoice[] {
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
+/** F81: a value still holding the placeholder of a copied template (`<shared dev OIDC client secret>`), which fails at start instead of at the first sign-in. */
+const isTemplatePlaceholder = (value: string): boolean => {
+  const trimmed = value.trim();
+  return trimmed.length >= 2 && trimmed.startsWith('<') && trimmed.endsWith('>');
+};
+
 function parseOidcClients(raw: string | undefined): readonly OidcClient[] {
   if (raw === undefined || raw.trim() === '') return [];
   let json: unknown;
@@ -40,7 +46,7 @@ function parseOidcClients(raw: string | undefined): readonly OidcClient[] {
     const { clientId, secret, jwksUri, redirectUris } = (entry ?? {}) as Record<string, unknown>;
     const uris = Array.isArray(redirectUris) ? redirectUris : [];
     if (!isText(clientId) || uris.length === 0 || !uris.every((uri) => isText(uri) && URL.canParse(uri))) return invalid('DEV_IDP_OIDC_CLIENTS');
-    if ((secret !== undefined && !isText(secret)) || (jwksUri !== undefined && !(isText(jwksUri) && URL.canParse(jwksUri))) || (secret === undefined && jwksUri === undefined)) return invalid('DEV_IDP_OIDC_CLIENTS');
+    if ((secret !== undefined && (!isText(secret) || isTemplatePlaceholder(secret))) || (jwksUri !== undefined && !(isText(jwksUri) && URL.canParse(jwksUri))) || (secret === undefined && jwksUri === undefined)) return invalid('DEV_IDP_OIDC_CLIENTS');
     return { clientId, redirectUris: uris as string[], ...(secret === undefined ? {} : { secret }), ...(jwksUri === undefined ? {} : { jwksUri }) };
   });
 }

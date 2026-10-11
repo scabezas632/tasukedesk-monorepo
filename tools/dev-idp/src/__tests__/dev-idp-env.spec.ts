@@ -37,6 +37,7 @@ describe('parseDevIdpEnv', () => {
     ['a client without redirect URIs', JSON.stringify([{ clientId: 'c', secret: 's', redirectUris: [] }])],
     ['a client with neither a secret nor keys', JSON.stringify([{ clientId: 'c', redirectUris: ['https://a.example.com/cb'] }])],
     ['a redirect URI that is not a URL', JSON.stringify([{ clientId: 'c', secret: 's', redirectUris: ['nope'] }])],
+    ['a secret still holding the placeholder of a copied template', JSON.stringify([{ clientId: 'c', secret: ' <shared dev OIDC client secret> ', redirectUris: ['http://localhost:3001/cb'] }])],
   ])('refuses DEV_IDP_OIDC_CLIENTS that is %s, naming the variable only', (_, raw) => {
     expect(() => parseDevIdpEnv({ DEV_IDP_OIDC_CLIENTS: raw })).toThrow('Invalid environment: DEV_IDP_OIDC_CLIENTS');
   });

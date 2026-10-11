@@ -67,6 +67,7 @@ describe('AGENT_SESSION_TOKEN_SECRET', () => {
     ['fewer than 32 bytes in base64url', Buffer.alloc(31, 9).toString('base64url')],
     ['text that is neither', 'a secret with spaces and ! symbols that is long enough to look right'],
     ['a short run of hex digits of odd length', 'a'.repeat(33)],
+    ['the placeholder of a copied template', '<generated secret>'],
   ])('fails the boot naming only the variable for %s, never the value', (_, value) => {
     let thrown: unknown;
     try {

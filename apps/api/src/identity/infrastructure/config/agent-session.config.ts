@@ -1,6 +1,7 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { isTemplatePlaceholder } from '../../../config/template-placeholder.js';
 import type { AgentSessionPolicy } from '../../domain/agent-session.js';
 import type { ExchangeRateLimit } from './exchange-rate-limit.config.js';
 
@@ -63,7 +64,7 @@ export function parseAgentSessionEnv(env: NodeJS.ProcessEnv): AgentSessionConfig
   };
   const { policy, refreshBudget } = DEFAULT_AGENT_SESSION_CONFIG;
   const rawSecret = read(env, VARIABLE.secret);
-  const tokenSecret = rawSecret === undefined ? undefined : decodeSecret(rawSecret);
+  const tokenSecret = rawSecret === undefined || isTemplatePlaceholder(rawSecret) ? undefined : decodeSecret(rawSecret);
   if (rawSecret !== undefined && tokenSecret === undefined) invalid.push(VARIABLE.secret);
   const config: AgentSessionConfig = {
     policy: { maxSeconds: number(VARIABLE.max, lifetime, policy.maxSeconds), idleSeconds: number(VARIABLE.idle, lifetime, policy.idleSeconds) },

@@ -1,6 +1,7 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { isTemplatePlaceholder } from '../../../config/template-placeholder.js';
 import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isOidcKind, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
 import type { OidcKind } from '../../domain/agent-identity-provider.js';
 import { GOOGLE_ISSUER, isGoogleIssuer, MAX_DOMAINS, MAX_REDIRECT_URIS } from '../../domain/oidc-settings.js';
@@ -125,11 +126,11 @@ const read = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
 /** The variable names whose flag is set, in order. */
 const named = (...flags: ReadonlyArray<readonly [boolean, string]>): string[] => flags.filter(([flag]) => flag).map(([, name]) => name);
 
-/** An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing or blank secret fails naming its variable only). */
+/** An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing, blank or placeholder secret fails naming its variable only). */
 function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProviderConfig {
   if (!isOidcEntry(entry)) return entry;
   const clientSecret = read(env, entry.clientSecretVariable);
-  if (clientSecret === undefined) throw new InvalidEnvironmentError([entry.clientSecretVariable]);
+  if (clientSecret === undefined || isTemplatePlaceholder(clientSecret)) throw new InvalidEnvironmentError([entry.clientSecretVariable]);
   return {
     kind: entry.kind,
     name: entry.name,
@@ -175,7 +176,7 @@ export function parseAgentAuthEnv(env: NodeJS.ProcessEnv): AgentAuthConfig {
   if (missing.length === 2 && providers.length === 0) return { providers };
   if (missing.length > 0) throw new InvalidEnvironmentError(missing);
   if (pem === undefined || keyId === undefined) throw new InvalidEnvironmentError(missing); // narrows for the compiler
-  const invalid = named([!PKCS8_PEM.test(pem) || ed25519PrivateKeyOf(pem) === undefined, VARIABLE.signingKey], [!keyIdSchema.safeParse(keyId).success, VARIABLE.keyId]);
+  const invalid = named([isTemplatePlaceholder(pem) || !PKCS8_PEM.test(pem) || ed25519PrivateKeyOf(pem) === undefined, VARIABLE.signingKey], [!keyIdSchema.safeParse(keyId).success, VARIABLE.keyId]);
   if (invalid.length > 0) throw new InvalidEnvironmentError(invalid);
   return { providers, tokenKey: { privateKeyPem: pem, keyId } };
 }

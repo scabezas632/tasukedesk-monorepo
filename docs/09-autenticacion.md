@@ -324,6 +324,10 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del sel
 
 ### Panel en local (`apps/admin`)
 
+Un secreto copiado de una plantilla sin reemplazar (un valor que, sin espacios alrededor, empieza con `<` y termina con `>`) hace fallar el arranque nombrando la
+variable, nunca su valor: en la API, `AGENT_TOKEN_SIGNING_KEY`, `AGENT_SESSION_TOKEN_SECRET`, cada clave de `SECRET_SEALING_KEYS` y la variable que nombra el
+`clientSecretVariable` de un proveedor del entorno; en `tools/dev-idp`, el `secret` de un cliente de `DEV_IDP_OIDC_CLIENTS`.
+
 Variables (solo nombres; los valores van en el `.env` de cada app, que no se versiona; cada app trae su plantilla al lado: `apps/api/.env.template` y `apps/admin/.env.template`; la API lee `apps/api/.env`, el panel lee `apps/admin/.env`, y un `.env` en la raíz del repositorio se ignora sin avisar):
 
 | Variable | Dónde | Para qué |

@@ -181,6 +181,18 @@ describe('provider names: the configuration and the agent session agree', () => 
       expect(failure({ ...providers(OIDC_ENTRY), DEV_OIDC_CLIENT_SECRET: '  ', ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);
     });
 
+    it('fails naming the secret variable (never its value) when it still holds the placeholder of a copied template', () => {
+      const error = failure({ ...providers(OIDC_ENTRY), DEV_OIDC_CLIENT_SECRET: ' <shared dev OIDC client secret> ', ...KEY });
+      expect(error.variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);
+      expect(error.message).not.toContain('shared dev');
+    });
+
+    it('fails naming the signing key (never its value) when it still holds the placeholder of a copied template', () => {
+      const error = failure({ ...providers(OIDC_ENTRY), ...SECRETS, ...KEY, AGENT_TOKEN_SIGNING_KEY: '<generated PEM>' });
+      expect(error.variables).toEqual(['AGENT_TOKEN_SIGNING_KEY']);
+      expect(error.message).not.toContain('generated');
+    });
+
     it.each([
       ['a secret written in the JSON', { ...OIDC_ENTRY, clientSecret: 'inline' }],
       ['private_key_jwt', { ...OIDC_ENTRY, clientAuthMethod: 'private_key_jwt' }],
