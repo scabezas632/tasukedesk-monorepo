@@ -1,13 +1,33 @@
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import { ApplyReplyDeliveredEffects } from './application/apply-reply-delivered-effects.js';
+import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
+import { DeliverReply } from './application/deliver-reply.js';
+import { ReplyToCustomer } from './application/reply-to-customer.js';
+import { ResendReply } from './application/resend-reply.js';
+import type { AgentDirectory } from './application/ports/agent.directory.js';
+import type { CustomerReplyChannel } from './application/ports/customer-reply.channel.js';
+import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
+import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
+import { NotConfiguredReplyChannel } from './infrastructure/delivery/not-configured-reply-channel.js';
+import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered.handler.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
-import { TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -21,7 +41,7 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
 import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
@@ -64,7 +84,26 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { CUSTOMER_REPLY_CHANNEL, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+
+/**
+ * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
+ * effects follow the delivery only (golden rule 4). Both before the runner and the dispatcher start.
+ */
+@Injectable()
+class TicketingHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
+    @Inject(DeliverReply) private readonly deliver: DeliverReply,
+    @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
+  ) {}
+
+  onModuleInit(): void {
+    this.tasks.register(new DeliverReplyTaskHandler(this.deliver));
+    this.events.register(new ReplyDeliveredHandler(this.effects));
+  }
+}
 
 /**
  * Ticketing context (docs/03, docs/04, ADR-0018, ADR-0025): tickets and their messages, and the use cases of the first slice of the
@@ -80,7 +119,7 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
   controllers: [TicketsController, MyTicketsController],
   providers: [
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
@@ -227,12 +266,54 @@ import { MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUN
       useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy) => new GetTicket(tickets, messages, statuses, policy),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy],
     },
+    // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
+    { provide: CUSTOMER_REPLY_CHANNEL, useFactory: (clock: Clock) => new NotConfiguredReplyChannel(clock), inject: [CLOCK] },
+    {
+      provide: ReplyToCustomer,
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        statuses: StatusDirectory,
+        access: TicketAccessPolicy,
+        settings: ReplySettingsDirectory,
+        teams: TeamDirectory,
+        agents: AgentDirectory,
+        scheduler: Scheduler,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: CancelReplyDelivery,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ResendReply,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new ResendReply({ tickets, messages, statuses, access, scheduler, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: DeliverReply,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, channel: CustomerReplyChannel, contexts: DomainContextFactory) =>
+        new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name) }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ApplyReplyDeliveredEffects,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, unitOfWork: UnitOfWork) => new ApplyReplyDeliveredEffects({ tickets, statuses, unitOfWork }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK],
+    },
+    TicketingHandlerRegistration,
     ApiKeyGuard,
     ContactAuthGuard,
     AgentAuthGuard,
     ServiceOrContactGuard,
     ContactOrAgentGuard,
   ],
-  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

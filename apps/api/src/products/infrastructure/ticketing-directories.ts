@@ -1,3 +1,4 @@
+import type { ProductReplySettings, ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
@@ -165,5 +166,19 @@ export class ProductsTeamDirectory implements TeamDirectory {
     const team = canonicalUuid(teamId);
     if (team === undefined) return None; // BSON UUIDs would throw on it
     return (await this.teams.findById(team)).map((found) => found.toSnapshot().name);
+  }
+}
+
+/**
+ * Implements the ticketing port `ReplySettingsDirectory` (ADR-0048 §8): the product's name and how its replies leave. A product that never configured them
+ * answers `DEFAULT_REPLY_SETTINGS`. `None` for a product that does not exist.
+ */
+export class ProductsReplySettingsDirectory implements ReplySettingsDirectory {
+  constructor(private readonly products: ProductRepository) {}
+
+  async replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return None; // BSON UUIDs would throw on it
+    return (await this.products.findById(id)).map((product) => ({ ...product.replySettings, productName: product.toSnapshot().name }));
   }
 }

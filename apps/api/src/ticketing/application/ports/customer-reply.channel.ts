@@ -1,0 +1,51 @@
+import type { TicketSource } from '../../domain/ticket-vocabulary.js';
+
+/**
+ * One reply handed to the customer channel. Only the PUBLIC message being delivered is ever here (golden rule 2): its body, its signature and its sender
+ * name, never another message of the thread nor a note. The address is the ticket's contact, the one personal datum an e-mail cannot leave without.
+ */
+export interface OutboundReply {
+  /**
+   * Stable across every attempt of this reply: the message id. A channel that cannot tell whether an earlier attempt left (a timeout, a lease that expired
+   * while SENDING) finds it by this id before sending again (the e-mail adapter: the `Message-ID` it derives from it, ADR-0048 §9), so a reply is never sent twice.
+   */
+  readonly deliveryId: string;
+  readonly ticketId: string;
+  /** `IBU-1042`: the e-mail adapter puts it in the `Message-ID`, the `Reply-To` and the footer (ADR-0048 §8), never in the subject. */
+  readonly ticketNumber: string;
+  readonly productId: string;
+  readonly source: TicketSource;
+  /** What the customer called the ticket (ADR-0043), for the `Re:` subject; `null` when they gave none. */
+  readonly customerSubject: string | null;
+  readonly body: string;
+  readonly signature: string | null;
+  readonly senderName: string;
+  readonly to: { readonly displayName: string; readonly email: string };
+  /** True when an earlier attempt of this delivery may have reached the channel: look it up by `deliveryId` before sending. */
+  readonly previousAttemptUncertain: boolean;
+}
+
+/** Why a channel refused a reply for good: the closed set of `ReplyFailed` (ADR-0048 §9). */
+export type PermanentReplyFailure = 'RECIPIENT_REJECTED' | 'MESSAGE_REJECTED';
+
+/**
+ * What the channel did with a reply:
+ * - `SENT`: it reached the channel (or an earlier uncertain attempt is found to have reached it).
+ * - `TRANSIENT_FAILURE`: try again later (network, 5xx, 429, quota), at `retryAt` when the provider said so; it spends an attempt.
+ * - `PERMANENT_FAILURE`: never (invalid recipient, rejected message).
+ * - `UNAVAILABLE`: the channel cannot be used now (no mailbox configured, a mailbox disconnected): wait until `until` WITHOUT spending an attempt.
+ */
+export type ReplyDeliveryOutcome =
+  | { readonly kind: 'SENT' }
+  | { readonly kind: 'TRANSIENT_FAILURE'; readonly retryAt?: Date }
+  | { readonly kind: 'PERMANENT_FAILURE'; readonly reason: PermanentReplyFailure }
+  | { readonly kind: 'UNAVAILABLE'; readonly until?: Date };
+
+/**
+ * The outbound customer port (ADR-0048 §8, golden rule 1): the only way a reply leaves for the customer. Only `DeliverReply`, the delivery half of
+ * `ReplyToCustomer`, holds it (an architecture test checks the imports). Implemented by the e-mail adapter (SP-4); until a mailbox exists, by
+ * `NotConfiguredReplyChannel`, which keeps replies waiting.
+ */
+export interface CustomerReplyChannel {
+  deliver(reply: OutboundReply): Promise<ReplyDeliveryOutcome>;
+}

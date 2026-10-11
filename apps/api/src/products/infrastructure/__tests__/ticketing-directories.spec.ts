@@ -14,7 +14,7 @@ import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
-import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -358,6 +358,20 @@ describe('what the products context offers ticketing', () => {
       expect((await directory.nameOf((helpDeskId as string).toUpperCase())).unwrap()).toBe(name);
       expect((await directory.nameOf(GHOST)).isNone()).toBe(true);
       expect((await directory.nameOf('help-desk')).isNone()).toBe(true);
+    });
+  });
+
+  describe('ProductsReplySettingsDirectory (ReplyToCustomer: how the replies of a product leave, ADR-0048 §8)', () => {
+    it('answers the name of the product and the default settings of a product that never set them', async () => {
+      const { productId } = await seedProduct();
+      const settings = (await new ProductsReplySettingsDirectory(products).replySettingsFor(productId.toUpperCase())).unwrap();
+      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' });
+    });
+
+    it('answers nothing for an unknown product or a value that is not an id', async () => {
+      const directory = new ProductsReplySettingsDirectory(products);
+      expect((await directory.replySettingsFor(GHOST)).isNone()).toBe(true);
+      expect((await directory.replySettingsFor('acme')).isNone()).toBe(true);
     });
   });
 });

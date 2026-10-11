@@ -1,0 +1,143 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
+import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
+import type { RetryPolicy } from '../../shared/application/scheduled-task-handler.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { DeliveryStatus, ReplyFailureReason } from '../domain/message.js';
+import type { Message } from '../domain/message.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { TicketSource } from '../domain/ticket-vocabulary.js';
+import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
+import { moveReply } from './load-reply.js';
+import type { CustomerReplyChannel, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+
+/** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
+export const REPLY_DELIVERY_ATTEMPTS = 4;
+
+/**
+ * The scheduler's policy for the task: the four attempts above, plus one run that never calls the channel. A runner that dies during the fourth attempt
+ * leaves the reply SENDING; that extra run (at once, after the lease) marks it FAILED instead of leaving it stuck, since the runner fails a task past its
+ * last attempt without asking the handler.
+ */
+export const DELIVER_REPLY_RETRY_POLICY: RetryPolicy = { maxAttempts: REPLY_DELIVERY_ATTEMPTS + 1, delaysMs: [60_000, 300_000, 900_000, 0] };
+
+/** How long a reply waits when the channel says it is unavailable without saying until when. */
+export const UNAVAILABLE_CHANNEL_WAIT_MS = 60_000;
+
+export interface DeliverReplyRun {
+  readonly tenantId: TenantId;
+  readonly messageId: string;
+  /** This run's number (1-based), as the scheduler counts it: a pause of an unavailable channel is not one. */
+  readonly attempt: number;
+}
+
+export interface DeliverReplyDeps {
+  readonly tickets: TicketRepository;
+  readonly messages: MessageRepository;
+  readonly channel: CustomerReplyChannel;
+  readonly contexts: DomainContextFactory;
+  readonly logger: AppLogger;
+}
+
+/**
+ * The delivery half of `ReplyToCustomer` (ADR-0008, ADR-0048 §8-9), run by the scheduler task the reply scheduled: the only holder of the outbound customer
+ * port (golden rule 1), and it hands that port the one PUBLIC message it delivers (golden rule 2).
+ *
+ * - It claims the reply first (`SCHEDULED → SENDING`, saved): the claim races the author's cancel on the message version and exactly one wins. A reply
+ *   that is CANCELLED, SENT or FAILED is left alone, so a task that runs again never sends twice.
+ * - A reply found SENDING was handed to the channel by an earlier run that may have reached it: the channel is told (`previousAttemptUncertain`) and looks
+ *   it up by its delivery id before sending again.
+ * - A ticket that came by the widget or the API has no outbound channel: the customer reads the reply where they wrote (ADR-0034), so the reply is
+ *   delivered as soon as it is claimed. Only an e-mail ticket goes through the channel.
+ * - Outcomes: SENT records `ReplyDelivered`, which every side effect follows (golden rule 4); a permanent failure, or a fourth transient one, records
+ *   `ReplyFailed`; a transient failure retries; an unavailable channel waits without spending an attempt.
+ */
+export class DeliverReply {
+  constructor(private readonly deps: DeliverReplyDeps) {}
+
+  async execute(run: DeliverReplyRun): Promise<TaskOutcome> {
+    const { messages, logger } = this.deps;
+    const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: run.tenantId, reason: 'reply-delivery' } });
+    const found = await messages.findById(run.messageId);
+    if (found.isNone() || found.unwrap().deliveryStatus === undefined) {
+      logger.warn('reply_delivery_message_missing', { messageId: run.messageId });
+      return TaskOutcome.completed();
+    }
+    const status = found.unwrap().deliveryStatus;
+    if (status !== DeliveryStatus.SCHEDULED && status !== DeliveryStatus.SENDING) return TaskOutcome.completed();
+
+    const previousAttemptUncertain = status === DeliveryStatus.SENDING;
+    const reply = previousAttemptUncertain ? found.unwrap() : await this.claim(run.messageId);
+    if (reply === undefined) return TaskOutcome.completed(); // the author cancelled it first
+    if (run.attempt > REPLY_DELIVERY_ATTEMPTS) return this.fail(reply, ReplyFailureReason.RETRIES_EXHAUSTED, ctx);
+
+    const loaded = await this.deps.tickets.findById(reply.ticketId);
+    if (loaded.isNone()) throw new Error('A reply of a ticket that does not exist'); // a broken store, not an outcome: the runner retries, then fails the task
+    const ticket = loaded.unwrap().toSnapshot();
+    if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx);
+
+    const { body, reply: details } = reply.toSnapshot();
+    const outbound: OutboundReply = {
+      deliveryId: reply.id,
+      ticketId: ticket.id,
+      ticketNumber: ticket.number,
+      productId: details?.productId ?? (ticket.productId as string),
+      source: ticket.source,
+      customerSubject: ticket.originalSubject,
+      body,
+      signature: details?.signature ?? null,
+      senderName: details?.senderName ?? '',
+      to: { displayName: ticket.contact.displayName, email: ticket.contact.email },
+      previousAttemptUncertain,
+    };
+    const outcome = await this.handOver(outbound);
+    switch (outcome.kind) {
+      case 'SENT':
+        return this.delivered(reply, ctx);
+      case 'PERMANENT_FAILURE':
+        logger.warn('reply_delivery_rejected', { messageId: reply.id, reason: outcome.reason });
+        return this.fail(reply, outcome.reason, ctx);
+      case 'UNAVAILABLE':
+        logger.info('reply_delivery_channel_unavailable', { messageId: reply.id });
+        return TaskOutcome.deferred(outcome.until ?? new Date(ctx.now.getTime() + UNAVAILABLE_CHANNEL_WAIT_MS));
+      case 'TRANSIENT_FAILURE':
+        logger.warn('reply_delivery_transient_failure', { messageId: reply.id, attempt: run.attempt });
+        return run.attempt >= REPLY_DELIVERY_ATTEMPTS ? this.fail(reply, ReplyFailureReason.RETRIES_EXHAUSTED, ctx) : TaskOutcome.retry(outcome.retryAt);
+    }
+  }
+
+  /** `SCHEDULED → SENDING`, saved before the channel is called. `undefined` when the reply is no longer SCHEDULED (a cancel won the race). */
+  private async claim(messageId: string): Promise<Message | undefined> {
+    const claimed = await moveReply(this.deps.messages, messageId, (message) => Promise.resolve(message.startSending()));
+    if (claimed.isOk()) return claimed.unwrap();
+    const error = claimed.unwrapErr();
+    if (error instanceof ReplyDeliveryStateError) return undefined;
+    throw error; // the version kept moving, or the message vanished: a fault, the runner retries
+  }
+
+  /** A channel that throws said nothing: as a transient failure (the reply may have left, which the next attempt checks). Never logs the error's text. */
+  private async handOver(reply: OutboundReply): Promise<ReplyDeliveryOutcome> {
+    try {
+      return await this.deps.channel.deliver(reply);
+    } catch {
+      return { kind: 'TRANSIENT_FAILURE' };
+    }
+  }
+
+  private async delivered(reply: Message, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.move(reply.id, (message) => message.markDelivered(ctx));
+    return TaskOutcome.completed();
+  }
+
+  private async fail(reply: Message, reason: ReplyFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.move(reply.id, (message) => message.markFailed(reason, ctx));
+    return TaskOutcome.completed();
+  }
+
+  /** A move of a SENDING reply that nobody else moves: a conflict or a state error here is a fault, and the runner retries the run. */
+  private async move(messageId: string, change: (message: Message) => ReturnType<Message['markDelivered']>): Promise<void> {
+    const moved = await moveReply(this.deps.messages, messageId, (message) => Promise.resolve(change(message)));
+    if (moved.isErr()) throw moved.unwrapErr();
+  }
+}

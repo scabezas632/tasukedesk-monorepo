@@ -4,6 +4,8 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
+import { DEFAULT_REPLY_SETTINGS } from '../../shared/kernel/reply-settings.js';
+import type { ReplySettings } from '../../shared/kernel/reply-settings.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidCustomerIdentityError, InvalidProductDataError } from './product.errors.js';
@@ -78,6 +80,11 @@ export class Product extends AggregateRoot<string> {
   /** ADR-0020: an inactive product, or one without its level-1 team, rejects `OpenTicket` and `TriageTicket`. */
   canOpenTickets(hasHelpDesk: boolean): boolean {
     return this.state.active && hasHelpDesk;
+  }
+
+  /** How the replies of the product leave (ADR-0048 §8); the defaults until a PRODUCT_ADMIN configures them. */
+  get replySettings(): ReplySettings {
+    return DEFAULT_REPLY_SETTINGS;
   }
 
   get customerIdentity(): CustomerIdentity | null {
