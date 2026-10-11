@@ -171,6 +171,8 @@ del botón cuando la API no da un `displayName` propio y el `ssoUrl` de un puent
 
 ### Proveedores OIDC y Google Workspace (ADR-0046 §1-§4)
 
+Cómo crear el cliente OAuth de Google Workspace y configurarlo en una instalación propia: [13](13-instalacion.md#3-cliente-oauth-de-google-workspace).
+
 Además de `BRIDGE`, una organización puede configurar proveedores `OIDC` (cualquier proveedor OpenID Connect: Entra ID, Okta, Keycloak), `GOOGLE_WORKSPACE` (cuentas de un
 Workspace, restringidas por `hd`) y `GOOGLE` (cuentas personales de Google, por ejemplo `@gmail.com`, sin `hd`; ADR-0047). En todos la API es el único cliente OIDC
 (confidencial): el panel nunca ve un secreto ni canjea un `code`. Un proveedor `OIDC` no puede usar el emisor de Google, en ninguna forma de escribirlo: es 422

@@ -1,0 +1,193 @@
+# 13 — Instalación autohospedada (piloto)
+
+Guía para instalar Tasuke Desk en un servidor propio con Docker Compose, con el kit de `deploy/compose`. Es la
+instalación de referencia del perfil liviano ([ADR-0031](adr/0031-perfiles-de-instalacion.md)) para una sola
+organización (modo `single`, [ADR-0030](adr/0030-workspace-multi-tenant.md)). La operación diaria (actualizar,
+respaldar, restaurar, logs y salud) está en [14](14-operacion.md).
+
+## Qué se instala
+
+| Servicio | Imagen | Para qué |
+|---|---|---|
+| `mongo` | `mongo:8.2` | MongoDB como replica set (`rs0`) de un miembro, con autenticación y archivo de clave entre miembros. Red interna, sin puertos publicados |
+| `api` | `tasuke-api` (se construye desde el repositorio) | La API con el rol `api`. Una sola réplica: los límites de uso se cuentan por proceso |
+| `panel` | `tasuke-panel` (se construye desde el repositorio) | El panel de administración (Nuxt y su BFF) |
+| `caddy` | `caddy:2.11-alpine` | Proxy inverso con TLS automático (Let's Encrypt). Es lo único que publica puertos (80 y 443) |
+
+**Dos nombres públicos.** `desk.example.com` sirve el panel y `api.desk.example.com` sirve la API:
+
+- El navegador de un agente solo habla con el panel. El servidor del panel (BFF) llama a la API dentro de la red de
+  Compose (`http://api:3000`), nunca por la dirección pública, y no expone tokens al navegador
+  ([09](09-autenticacion.md#panel-nuxt-como-bff)).
+- La API necesita un nombre público propio porque la llaman directamente el widget que los productos incrustan en sus
+  páginas (desde el navegador de sus clientes, con CORS: [09](09-autenticacion.md#clientes)) y los backends de los
+  productos con API keys. Separar los nombres evita mezclar las cookies y las rutas del panel con las de la API.
+
+Caddy conserva el encabezado `Host` y agrega `X-Forwarded-For` con la dirección del visitante. La API confía en la
+subred interna `edge` (Caddy y el panel) como proxies (`TRUSTED_PROXIES`, [07](07-requisitos-no-funcionales.md)), y
+el panel confía en un salto (`NUXT_TRUSTED_PROXY_HOPS=1`): así los frenos por dirección cuentan a cada visitante y no
+al proxy. El Compose lo configura solo.
+
+**Roles de la imagen de la API.** Una sola imagen con el rol como argumento o en `TASUKE_ROLE` (ADR-0031):
+
+| Rol | Estado | Qué corre |
+|---|---|---|
+| `api` | Disponible (por defecto) | La API HTTP y el despachador del outbox en el mismo proceso (perfil liviano) |
+| `worker` | Reservado | Todavía no existe: la imagen se niega a arrancar con código de salida 64 |
+| `scheduler` | Reservado | Igual que `worker` |
+
+El perfil estándar (RabbitMQ y los roles `worker` y `scheduler` por separado) todavía no está construido.
+
+## Requisitos
+
+- Un servidor Linux x86_64 con 2 vCPU, 4 GB de RAM y 20 GB de disco como mínimo. Los límites de memoria del Compose
+  suman unos 3 GB: MongoDB 1,5 GB (con 0,5 GB de caché), la API 768 MB, el panel 384 MB y Caddy 256 MB.
+- Docker Engine con el plugin Compose v2 (probado con Docker 29.8 y Compose 5.5).
+- Los puertos 80/TCP y 443/TCP abiertos desde internet (80 para el desafío ACME y la redirección a `https`; 443/UDP
+  opcional, para HTTP/3).
+- Salida a internet desde el servidor: Caddy pide los certificados y la API lee el documento de descubrimiento y las
+  claves de Google.
+- Dos registros DNS (A o AAAA) que apunten al servidor: el del panel y el de la API.
+- Una cuenta de administración de Google Workspace para crear el cliente OAuth.
+- Git y el repositorio, para construir las imágenes (todavía no hay imágenes publicadas en un registro).
+
+## 1. Construir las imágenes
+
+En una máquina con Docker (puede ser el mismo servidor), desde la raíz del repositorio y en la versión a instalar:
+
+```bash
+git clone <url del repositorio> tasukedesk && cd tasukedesk
+git checkout <etiqueta o commit de la versión>
+version="$(git rev-parse --short HEAD)"
+docker build -f apps/api/Dockerfile -t "tasuke-api:$version" .
+docker build -f apps/admin/Dockerfile -t "tasuke-panel:$version" .
+```
+
+Las imágenes usan Node 24 (`node:24-trixie-slim`), corren con el usuario sin privilegios `node` y solo llevan las
+dependencias de producción. Si se construyen en otra máquina, se llevan al servidor con
+`docker save tasuke-api:$version tasuke-panel:$version | gzip > tasuke-images.tar.gz` y, en el servidor,
+`docker load < tasuke-images.tar.gz`.
+
+## 2. DNS
+
+Crear los dos registros y esperar a que resuelvan (`dig +short desk.example.com`, `dig +short api.desk.example.com`)
+antes del primer arranque: Caddy pide los certificados al arrancar y Let's Encrypt limita los intentos fallidos.
+
+## 3. Cliente OAuth de Google Workspace
+
+Los agentes entran con su cuenta de Google Workspace (proveedor `GOOGLE_WORKSPACE`, detalle en
+[09](09-autenticacion.md#proveedores-oidc-y-google-workspace-adr-0046-1-4)). En la consola de Google Cloud, con una
+cuenta de administración del Workspace:
+
+1. Crear (o elegir) un proyecto.
+2. **Pantalla de consentimiento de OAuth:** tipo de usuario **Interno** (solo cuentas del Workspace), nombre de la
+   aplicación y correo de soporte. Alcances: `openid`, `email` y `profile`.
+3. **Credenciales › Crear credenciales › ID de cliente de OAuth**, tipo **Aplicación web**. En **URI de
+   redireccionamiento autorizados**, exactamente `https://desk.example.com/auth/oidc/callback` (el nombre del panel).
+4. Guardar el **ID de cliente** (`….apps.googleusercontent.com`) y el **secreto del cliente**.
+
+**El `sub` del primer administrador.** El administrador inicial se identifica por su identificador de cuenta de
+Google (el claim `sub`, solo dígitos), no por su correo. Para leerlo, con esa cuenta, en el
+[OAuth 2.0 Playground](https://developers.google.com/oauthplayground): en el paso 1 escribir el alcance
+`openid email` y autorizar; en el paso 2, **Exchange authorization code for tokens**; copiar el `id_token` de la
+respuesta y abrir `https://oauth2.googleapis.com/tokeninfo?id_token=<id_token>`: el campo `sub` es el valor buscado
+(y `email` confirma la cuenta). El token es de esa persona y vence en una hora; no hace falta guardarlo.
+
+## 4. Copiar el kit y crear la configuración
+
+Copiar la carpeta `deploy/compose` del repositorio (de la misma versión que las imágenes) al servidor, por ejemplo a
+`/opt/tasuke`, y crear los tres archivos de configuración a partir de sus ejemplos:
+
+```bash
+cd /opt/tasuke
+cp .env.example .env              # lo lee Compose: imágenes, nombres, MongoDB
+cp api.env.example api.env        # la API
+cp panel.env.example panel.env    # el panel
+chmod 600 .env api.env panel.env
+```
+
+Los tres tienen solo valores de ejemplo entre `<` y `>`: hay que reemplazarlos **todos**. La API se niega a arrancar
+si un secreto conserva el valor de ejemplo, y el error nombra la variable (nunca el valor). Ninguno de los tres se
+guarda en git (el `.gitignore` del kit los excluye).
+
+- `.env`: `TASUKE_API_IMAGE` y `TASUKE_PANEL_IMAGE` con las etiquetas del paso 1, `PANEL_DOMAIN`, `API_DOMAIN`,
+  `ACME_EMAIL` y los valores de MongoDB.
+- `api.env`: en `AGENT_IDENTITY_PROVIDERS`, el `clientId` del paso 3, la dirección de retorno con el nombre del panel
+  y el dominio del Workspace en `allowedDomains`; en `GOOGLE_CLIENT_SECRET`, el secreto del cliente; los secretos de la
+  sección siguiente y el administrador inicial.
+- `panel.env`: `NUXT_SESSION_PASSWORD`. `NUXT_AGENT_PROVIDERS` ya trae el botón de respaldo de Google.
+
+El Compose arma lo que depende de la topología: `MONGODB_URI` (con el usuario propio de la API), `API_PUBLIC_URL`,
+`PROBLEM_TYPE_BASE_URI`, `TRUSTED_PROXIES`, `NUXT_TASUKE_API_URL`, `NUXT_PANEL_ORIGIN` y `NUXT_TRUSTED_PROXY_HOPS`.
+No se escriben en los archivos.
+
+## 5. Generar los secretos
+
+Cada valor en una sola línea. `openssl` está en casi cualquier Linux; la clave de firma se genera con Node dentro de
+un contenedor, así que no hace falta instalarlo.
+
+| Variable | Archivo | Cómo generarla | Si se pierde o cambia |
+|---|---|---|---|
+| `MONGO_ROOT_PASSWORD` | `.env` | `openssl rand -hex 24` | Solo se lee con el volumen vacío (ver «Solución de problemas») |
+| `MONGO_APP_PASSWORD` | `.env` | `openssl rand -hex 24` (hexadecimal: va dentro de la cadena de conexión) | Igual que la anterior |
+| `MONGO_REPLICA_SET_KEY` | `.env` | `openssl rand -base64 756 \| tr -d '\n'` | Debe ser la misma en todos los miembros del replica set |
+| `SECRET_SEALING_KEYS` | `api.env` | `echo "k1:$(openssl rand -base64 32)"` (y `SECRET_SEALING_ACTIVE_KEY_ID=k1`) | **Irrecuperable:** sin ella no se abren los secretos de cliente sellados en la base; hay que volver a cargarlos |
+| `AGENT_TOKEN_SIGNING_KEY` | `api.env` | El comando de abajo; el valor va **entre comillas simples** | Cambiarla invalida los tokens emitidos: los agentes vuelven a ingresar |
+| `AGENT_SESSION_TOKEN_SECRET` | `api.env` | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='` | Cambiarlo solo rompe un refresco en vuelo |
+| `NUXT_SESSION_PASSWORD` | `panel.env` | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='` | Cambiarla cierra todas las sesiones del panel |
+| `GOOGLE_CLIENT_SECRET` | `api.env` | El secreto del cliente OAuth (paso 3) | Se regenera en la consola de Google |
+
+Clave de firma de los tokens de agente (Ed25519, PEM en una línea con `\n`):
+
+```bash
+docker run --rm node:24-trixie-slim node -e 'const {privateKey}=require("node:crypto").generateKeyPairSync("ed25519");console.log(privateKey.export({type:"pkcs8",format:"pem"}).trim().replace(/\n/g,"\\n"))'
+```
+
+y en `api.env`: `AGENT_TOKEN_SIGNING_KEY='-----BEGIN PRIVATE KEY-----\nMC4C…\n-----END PRIVATE KEY-----'`.
+
+Guardar una copia de `.env`, `api.env` y `panel.env` en el gestor de secretos de la organización, aparte de los
+respaldos de la base ([14](14-operacion.md#respaldo)).
+
+## 6. Primer administrador
+
+En `api.env`, `BOOTSTRAP_ADMIN_PROVIDER=google` (el `name` de la entrada de `AGENT_IDENTITY_PROVIDERS`),
+`BOOTSTRAP_ADMIN_SUBJECT` con el `sub` del paso 3 y `BOOTSTRAP_ADMIN_NAME` con su nombre (`BOOTSTRAP_ADMIN_EMAIL` es
+opcional). La API crea ese agente, con la marca de administrador de la organización, la primera vez que arranca sin
+ninguno; en los arranques siguientes no hace nada (`bootstrap_admin_already_present` en el log), así que las variables
+pueden quedar. Si esa identidad ya pertenece a un agente que no es administrador activo, la API no arranca y lo dice
+(`bootstrap_admin_identity_taken`). Los demás agentes se dan de alta desde el panel.
+
+## 7. Primer arranque
+
+```bash
+cd /opt/tasuke
+docker compose up -d --wait
+```
+
+El orden lo decide el Compose: MongoDB inicia el replica set y crea el usuario de la API, la API arranca cuando
+MongoDB es primario, el panel cuando la API está lista, y Caddy pide los certificados. La primera vez tarda alrededor
+de un minuto.
+
+## 8. Verificación
+
+- [ ] `docker compose ps`: `mongo`, `api` y `panel` en `healthy`; `caddy` en `Up` (no tiene healthcheck).
+- [ ] `curl -fsS https://api.desk.example.com/v1/health/ready` responde `{"status":"ready"}`.
+- [ ] `curl -fsS https://api.desk.example.com/v1/auth/sign-in-options` lista el proveedor `google`.
+- [ ] `https://desk.example.com` abre la página de ingreso con un certificado válido y el botón de Google Workspace.
+- [ ] El administrador inicial entra con Google y ve la administración de la organización.
+- [ ] `docker compose logs api | grep bootstrap_admin` muestra `bootstrap_admin_created` una sola vez.
+- [ ] Un primer respaldo y su copia fuera del servidor ([14](14-operacion.md#respaldo)).
+
+## Solución de problemas
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| `api` no llega a `healthy` | Configuración inválida o un valor de ejemplo sin reemplazar | `docker compose logs api`: el error de arranque nombra la variable (`Invalid environment configuration: …`), nunca el valor |
+| `mongo` queda `unhealthy` después de cambiar contraseñas en `.env` | Los usuarios se crean solo con el volumen vacío: el cambio en `.env` no cambia la base | Volver al valor anterior, o cambiar la contraseña en la base con `docker compose exec mongo mongosh -u root -p` (`db.getSiblingDB("admin").changeUserPassword(…)`) y después en `.env` |
+| `mongo` no arranca: `MONGO_REPLICA_SET_KEY is not set` | Falta la clave del replica set en `.env` | Generarla (paso 5) |
+| Caddy no obtiene el certificado | El DNS no apunta al servidor, el puerto 80 está cerrado o se alcanzó el límite de Let's Encrypt | `docker compose logs caddy`; corregir el DNS o el firewall y `docker compose restart caddy` |
+| `Pool overlaps with other one on this address space` al arrancar | La subred interna `172.30.70.0/24` choca con otra red del servidor | Definir `TASUKE_EDGE_SUBNET` en `.env` con una subred libre (por ejemplo `172.31.70.0/24`) |
+| Google responde `redirect_uri_mismatch` | La dirección de retorno no coincide | La misma URI, exacta, en la consola de Google y en `redirectUris` de `AGENT_IDENTITY_PROVIDERS` |
+| El ingreso vuelve a `/login` con `AUTHENTICATION_FAILED` | La cuenta no es del dominio de `allowedDomains`, o su `sub` no es el de `BOOTSTRAP_ADMIN_SUBJECT` y no tiene agente | Revisar el dominio y el `sub` (paso 3). El motivo está en el log de la API (`oidc_sign_in_failed reason=…`) |
+| `environment_identity_provider_discovery_failed` en el log | La API no pudo leer el descubrimiento de Google (sin salida a internet) | Permitir la salida HTTPS del servidor y reiniciar la API |
+| El panel muestra el botón pero no responde la API | El panel usa su lista de respaldo (`NUXT_AGENT_PROVIDERS`) porque la API no contesta | `docker compose ps` y `docker compose logs api` |

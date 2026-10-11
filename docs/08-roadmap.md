@@ -136,7 +136,11 @@ Origen: [11 §4](11-oportunidades-y-paridad.md); modelo en [12](12-modelo-de-pro
 que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Empaquetado de los perfiles liviano y estándar ([ADR-0031](adr/0031-perfiles-de-instalacion.md)): una
   sola imagen de la API con roles (`api`, `worker`, `scheduler`), un Compose de producción con un perfil por
-  modo y el CI que verifica los dos perfiles.
+  modo y el CI que verifica los dos perfiles. **Kit del piloto (2026-10-11):** ya existen la imagen de la API (solo
+  el rol `api`; `worker` y `scheduler` están reservados y se niegan a arrancar), la del panel, el Compose de
+  producción del perfil liviano (`deploy/compose`: MongoDB con autenticación, Caddy con TLS automático, respaldo y
+  restauración) y un job de CI que construye las dos imágenes; guías en [13](13-instalacion.md) y
+  [14](14-operacion.md). Faltan el perfil estándar, imágenes publicadas en un registro y las migraciones al iniciar.
 - Operación del servicio gestionado sobre las organizaciones de la Fase 2
   ([ADR-0030](adr/0030-workspace-multi-tenant.md)): una API mínima del operador del servicio (crear y
   suspender organizaciones, designar un administrador cuando el único pierde el acceso), cuotas por

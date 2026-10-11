@@ -84,6 +84,10 @@ AGPL.
 
 ## Requisitos del modo autohospedado
 
+El kit del piloto (perfil liviano, rol `api`) está en `deploy/compose`: instalación en [13](13-instalacion.md),
+actualización, respaldo y restauración en [14](14-operacion.md). Lo que todavía falta de esta lista está en
+[08](08-roadmap.md).
+
 - `docker compose up` como instalación de referencia, con perfiles liviano y estándar
   ([ADR-0031](adr/0031-perfiles-de-instalacion.md)).
 - MongoDB como replica set de un nodo en el perfil liviano, porque las transacciones del

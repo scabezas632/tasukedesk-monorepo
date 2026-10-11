@@ -18,4 +18,6 @@ La documentación está en español; el código, comentarios, commits y PRs van 
 | [10 Análisis competitivo](10-analisis-competitivo.md) | Qué gusta y qué duele de las principales mesas de ayuda y de los helpdesks open source |
 | [11 Oportunidades y paridad](11-oportunidades-y-paridad.md) | Qué igualar, qué resolver mejor, anti-patrones, conflictos pendientes y propuesta para el roadmap |
 | [12 Modelo de producto](12-modelo-de-producto.md) | Producto open source autohospedable y servicio gestionado, licencia, requisitos de instalación, contrato de API |
+| [13 Instalación](13-instalacion.md) | Instalación autohospedada del piloto con Docker Compose: requisitos, DNS, Google Workspace, secretos, primer administrador, verificación |
+| [14 Operación](14-operacion.md) | Actualizaciones, respaldo y restauración, logs y monitoreo de una instalación autohospedada |
 | [ADRs](adr/) | Decisiones de arquitectura |
