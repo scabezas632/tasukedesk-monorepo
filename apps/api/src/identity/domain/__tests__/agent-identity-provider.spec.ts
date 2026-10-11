@@ -172,6 +172,30 @@ describe('AgentIdentityProvider (ADR-0046)', () => {
       });
     });
 
+    // F77: the entry may name what the login page shows and where the button sends the browser; without them, the slug and no sso url, as before.
+    it('takes the display name and the sso url of its entry, and follows them when they change', () => {
+      const provider = expectOk(AgentIdentityProvider.fromEnvironment(env({ displayName: ' Desarrollo ', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }), ctx));
+      expect(provider.toSnapshot()).toMatchObject({ displayName: 'Desarrollo', settings: { kind: 'BRIDGE', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' } });
+      provider.pullEvents();
+      expect(expectOk(provider.syncFromEnvironment(env({ displayName: 'Desarrollo', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }), ctx))).toBe(false);
+      expect(expectOk(provider.syncFromEnvironment(env({ displayName: 'Dev', ssoUrl: 'https://sso.acme.example.com/go' }), ctx))).toBe(true);
+      expect(provider.toSnapshot()).toMatchObject({ displayName: 'Dev', settings: { ssoUrl: 'https://sso.acme.example.com/go' } });
+      expect(expectOk(provider.syncFromEnvironment(env(), ctx))).toBe(true);
+      expect(provider.toSnapshot()).toMatchObject({ displayName: 'dev-idp', settings: { ssoUrl: null } });
+      expect(provider.pullEvents().map((event) => event.payload)).toEqual([
+        expect.objectContaining({ fields: ['displayName', 'ssoUrl'] }),
+        expect.objectContaining({ fields: ['displayName', 'ssoUrl'] }),
+      ]);
+    });
+
+    it('refuses a display name or an sso url its entry could not have had', () => {
+      expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ displayName: ' ' }), ctx), InvalidIdentityProviderDataError).field).toBe('displayName');
+      expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ displayName: 'x'.repeat(101) }), ctx), InvalidIdentityProviderDataError).field).toBe('displayName');
+      expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ ssoUrl: 'http://sso.acme.example.com/go' }), ctx), InvalidIdentityProviderDataError).field).toBe('ssoUrl');
+      const provider = expectOk(AgentIdentityProvider.fromEnvironment(env(), ctx));
+      expect(expectErr(provider.syncFromEnvironment(env({ ssoUrl: 'ftp://localhost/sso' }), ctx), InvalidIdentityProviderDataError).field).toBe('ssoUrl');
+    });
+
     it('is read-only for the organization', () => {
       const provider = expectOk(AgentIdentityProvider.fromEnvironment(env(), ctx));
       expectErr(provider.update({ displayName: 'Mine' }, ctx), IdentityProviderManagedByEnvironmentError);

@@ -7,7 +7,7 @@ export interface SignInOption {
   readonly slug: string;
   readonly displayName: string;
   readonly kind: ProviderKind;
-  /** F68, a bridge only: where its users are sent to sign in (public by nature). Absent for the OIDC kinds and for a bridge of the environment, which has none. */
+  /** F68, a bridge only: where its users are sent to sign in (public by nature). Absent for the OIDC kinds and for a bridge of the environment whose entry names none (F77). */
   readonly ssoUrl?: string;
 }
 

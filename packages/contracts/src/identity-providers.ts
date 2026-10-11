@@ -178,7 +178,7 @@ export const signInOptionsSchema = z
         slug: z.string(),
         displayName: z.string(),
         kind: identityProviderKindOutSchema,
-        /** F68, BRIDGE only: where its users are sent to sign in (public by nature). Absent for the OIDC kinds and for a bridge of the environment. */
+        /** F68, BRIDGE only: where its users are sent to sign in (public by nature). Absent for the OIDC kinds and for a bridge of the environment whose entry names none (F77). */
         ssoUrl: z.string().optional(),
       }),
     ),

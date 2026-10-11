@@ -148,8 +148,12 @@ export interface UpdateBridgeProviderInput {
 /** A BRIDGE entry of `AGENT_IDENTITY_PROVIDERS`, with the defaults applied. */
 export interface EnvironmentProviderInput {
   readonly slug: string;
+  /** F77: what the login page shows. Absent: the slug. */
+  readonly displayName?: string | undefined;
   readonly issuer: string;
   readonly jwksUri: string;
+  /** F77: where the login page sends the browser to sign in (the installation's URL rule). Absent: none. */
+  readonly ssoUrl?: string | undefined;
   readonly requireJti: boolean;
   readonly maxTokenAgeSeconds: number;
 }
@@ -206,14 +210,21 @@ function strictUrlOf(raw: string, field: 'jwksUri' | 'ssoUrl'): Checked<string> 
   return url === undefined ? invalid(field) : Ok(url);
 }
 
-function environmentSettingsOf(input: EnvironmentProviderInput): Checked<BridgeSettings> {
+/** A bridge entry of the environment, every rule checked under the installation's URL rule: its display name (F77: the slug when the entry names none) and its settings. */
+function environmentBridgeOf(input: EnvironmentProviderInput): Checked<{ readonly displayName: string; readonly settings: BridgeSettings }> {
   if (!PROVIDER_SLUG.test(input.slug)) return invalid('slug');
+  const displayName = input.displayName === undefined ? Ok(input.slug) : displayNameOf(input.displayName);
+  if (displayName.isErr()) return displayName;
   if (!isSecureOrLoopbackUrl(input.issuer)) return invalid('issuer');
   if (!isSecureOrLoopbackUrl(input.jwksUri)) return invalid('jwksUri');
+  if (input.ssoUrl !== undefined && !isSecureOrLoopbackUrl(input.ssoUrl)) return invalid('ssoUrl');
   if (typeof input.requireJti !== 'boolean') return invalid('requireJti');
   const age = input.maxTokenAgeSeconds;
   if (!Number.isInteger(age) || age < 1 || age > MAX_ENVIRONMENT_TOKEN_AGE_SECONDS) return invalid('maxTokenAgeSeconds');
-  return Ok({ kind: ProviderKind.BRIDGE, issuer: input.issuer, jwksUri: input.jwksUri, ssoUrl: null, requireJti: input.requireJti, maxTokenAgeSeconds: age });
+  return Ok({
+    displayName: displayName.unwrap(),
+    settings: { kind: ProviderKind.BRIDGE, issuer: input.issuer, jwksUri: input.jwksUri, ssoUrl: input.ssoUrl ?? null, requireJti: input.requireJti, maxTokenAgeSeconds: age },
+  });
 }
 
 /** An OIDC entry of the environment, every rule checked under the installation's URL rule (F38). */
@@ -335,9 +346,10 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   /** An entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (§10): enabled, named by its slug, with the installation's URL and token rules. */
   static fromEnvironment(input: EnvironmentProviderInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
-    const settings = environmentSettingsOf(input);
-    if (settings.isErr()) return settings;
-    return Ok(AgentIdentityProvider.created(input.slug, input.slug, ProviderManagement.ENVIRONMENT, settings.unwrap(), ctx));
+    const checked = environmentBridgeOf(input);
+    if (checked.isErr()) return checked;
+    const { displayName, settings } = checked.unwrap();
+    return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx));
   }
 
   /** An OIDC or Google Workspace entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (F38, §10): enabled, with the installation's URL rule. */
@@ -599,14 +611,18 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return Ok(changed || reenabled);
   }
 
-  /** The settings of a bridge entry: `true` when they changed (recorded). */
+  /** The display name and the settings of a bridge entry: `true` when they changed (recorded, naming the fields). */
   private followBridgeEntry(input: EnvironmentProviderInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
-    const settings = environmentSettingsOf(input);
-    if (settings.isErr()) return settings;
+    const checked = environmentBridgeOf(input);
+    if (checked.isErr()) return checked;
+    const { displayName, settings } = checked.unwrap();
     const current = this.state.settings;
-    if (sameSettings(settings.unwrap(), current) || current.kind !== ProviderKind.BRIDGE) return Ok(false);
-    const fields = (['issuer', 'jwksUri', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings.unwrap()[field] !== current[field]);
-    this.state = { ...this.state, settings: settings.unwrap() };
+    if (current.kind !== ProviderKind.BRIDGE || (displayName === this.state.displayName && sameSettings(settings, current))) return Ok(false);
+    const fields = [
+      ...(displayName === this.state.displayName ? [] : ['displayName']),
+      ...(['issuer', 'jwksUri', 'ssoUrl', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings[field] !== current[field]),
+    ];
+    this.state = { ...this.state, displayName, settings };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(true);
   }

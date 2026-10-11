@@ -58,7 +58,16 @@ describe('EnvironmentIdentityProvidersSeeder (ADR-0046 §10)', () => {
     expect(lines).toEqual(['environment_identity_providers_synced created=2 updated=0 disabled=1']);
   });
 
-  it('runs with an empty list too: the providers the environment no longer names are disabled', async () => {
+  it('hands a bridge entry\'s display name and sso url over when the entry names them (F77)', async () => {
+    const sync = new FakeSync(Ok({ created: 1, updated: 0, disabled: 0, undiscovered: [] }));
+    const named = { name: 'dev-idp', displayName: 'Desarrollo', issuer: 'http://127.0.0.1:4010', jwksUri: 'http://127.0.0.1:4010/jwks', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso', audience: 'tasuke-agent' as const };
+    await seeder(sync, [named]).onApplicationBootstrap();
+    expect(sync.calls.map((call) => call.entries)).toEqual([[
+      { slug: 'dev-idp', displayName: 'Desarrollo', issuer: 'http://127.0.0.1:4010', jwksUri: 'http://127.0.0.1:4010/jwks', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso', requireJti: true, maxTokenAgeSeconds: 60 },
+    ]]);
+  });
+
+  it('runs with an empty list too:the providers the environment no longer names are disabled', async () => {
     const sync = new FakeSync(Ok({ created: 0, updated: 0, disabled: 1, undiscovered: [] }));
     await seeder(sync, []).onApplicationBootstrap();
     expect(sync.calls.map((call) => call.entries)).toEqual([[]]);

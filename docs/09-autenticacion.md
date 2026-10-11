@@ -127,12 +127,18 @@ defecto, gestionados por el entorno y de solo lectura por la API. Forma de cada 
   `environment_identity_provider_discovery_failed slug=<name> reason=<motivo> kept=<true|false> disabled=<true|false>` (nunca una URL ni un secreto).
 - El tipo de un proveedor no cambia: una entrada que cambia de `BRIDGE` a `OIDC` (o al revés) con el mismo `name` impide arrancar; se usa un `name` nuevo.
 - Dos entradas no pueden compartir emisor. El flujo OIDC del proveedor de desarrollo tiene por eso un emisor propio (`<emisor>/oidc`).
+- Una entrada puente (sin `kind` o `"kind": "BRIDGE"`) acepta además, opcionales, `displayName` (de 1 a 100 caracteres, se recorta) y `ssoUrl` (la misma regla de URL
+  que el resto de la entrada: `https`, o `http` solo en `localhost` o `127.0.0.1`), F77. Se guardan en el proveedor y las opciones de ingreso los devuelven: el
+  nombre que muestra la página de ingreso y adónde envía al navegador su botón. Sin `displayName`, el proveedor se llama como su `name`; sin `ssoUrl`, las opciones
+  de ingreso no traen `ssoUrl` para él. Las entradas que no los nombran se leen igual que antes. Cambiarlos o quitarlos en la entrada actualiza el proveedor en el
+  siguiente arranque. Un valor inválido impide arrancar y el error nombra solo la variable.
 
 Ejemplo para desarrollo local, con el proveedor de desarrollo (puente y OIDC a la vez; la URI de retorno es la que registrará el panel):
 
 ```bash
 AGENT_IDENTITY_PROVIDERS='[
-  {"name":"dev-idp","issuer":"http://127.0.0.1:4010","jwksUri":"http://127.0.0.1:4010/.well-known/jwks.json","audience":"tasuke-agent"},
+  {"name":"dev-idp","displayName":"Desarrollo","ssoUrl":"http://127.0.0.1:4010/tasuke/sso","issuer":"http://127.0.0.1:4010",
+   "jwksUri":"http://127.0.0.1:4010/.well-known/jwks.json","audience":"tasuke-agent"},
   {"kind":"OIDC","name":"dev-oidc","displayName":"Dev OIDC","issuer":"http://127.0.0.1:4010/oidc","clientId":"tasuke-dev",
    "clientSecretVariable":"DEV_OIDC_CLIENT_SECRET","redirectUris":["http://localhost:3001/auth/oidc/callback"]}
 ]'
@@ -157,7 +163,7 @@ su vida corta es la única defensa contra el reuso (si el token lleva `jti`, tam
 usuarios de un producto, que firma `jti` y vive 60 segundos como máximo, no necesita cambios. Un rechazo por esta razón aparece en el log como `INVALID_CLAIMS` o `TOKEN_TOO_LONG_LIVED`, con el proveedor.
 
 Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }` (más `requireJti` y `maxTokenAgeSeconds` si no
-son los valores por defecto), y una entrada en la lista de proveedores del panel (nombre, etiqueta y `ssoUrl`).
+son los valores por defecto, y `displayName` y `ssoUrl` para su botón en la página de ingreso), y una entrada en la lista de proveedores del panel (nombre, etiqueta y `ssoUrl`).
 
 ### Proveedores OIDC y Google Workspace (ADR-0046 §1-§4)
 
@@ -202,7 +208,8 @@ La API ya ofrece el flujo completo; el panel todavía no lo usa (sus pantallas d
 **Opciones de ingreso (F63):** `GET /v1/auth/sign-in-options?tenant=<slug>` es público (nadie inició sesión todavía) y le dice a la página de ingreso qué
 botones mostrar: los proveedores habilitados de la organización, del más antiguo al más nuevo, con su `slug` (el que recibe `POST /v1/auth/oidc/authorizations`),
 su `displayName` y su `kind`, y en un proveedor `BRIDGE` su `ssoUrl` (adonde se envía a sus usuarios para ingresar: pública por naturaleza; así el panel no
-necesita una lista propia para sus botones). Nunca el emisor, el client id, otra URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
+necesita una lista propia para sus botones). Un `BRIDGE` de `AGENT_IDENTITY_PROVIDERS` trae el `displayName` y la `ssoUrl` de su entrada, y no trae `ssoUrl`
+cuando su entrada no la nombra (F77). Nunca el emisor, el client id, otra URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
 por defecto). Una organización que no existe responde 200 con la misma lista vacía que una sin proveedores, nunca 404, para no revelar qué organizaciones existen.
 Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`). Tiene un límite propio por dirección (429 con `Retry-After`) y nunca gasta el freno
 por dirección del ingreso: la página de ingreso se lee a través del servidor del panel, la misma dirección de todos los ingresos, y cargarla muchas veces no puede
@@ -305,7 +312,8 @@ solo entrega a direcciones `localhost`, `127.0.0.1` o `[::1]`. El `POST` del sel
   proveedores que configura una organización exigen `https` y un nombre DNS público, así que la API local llega a este flujo con una entrada `OIDC` de
   `AGENT_IDENTITY_PROVIDERS` (ver el ejemplo de la sección de instalación propia). Las pruebas e2e de la API usan un proveedor de prueba dentro del proceso
   (`apps/api/test/support/oidc-test-provider.ts`).
-- En la API: una entrada de `AGENT_IDENTITY_PROVIDERS` con `name` `dev-idp`, `issuer` igual al emisor, `jwksUri` `<emisor>/.well-known/jwks.json` y `audience` `tasuke-agent`. El agente que
+- En la API: una entrada de `AGENT_IDENTITY_PROVIDERS` con `name` `dev-idp`, `issuer` igual al emisor, `jwksUri` `<emisor>/.well-known/jwks.json` y `audience` `tasuke-agent`, y
+  para su botón `"displayName":"Desarrollo"` y `"ssoUrl":"http://127.0.0.1:4010/tasuke/sso"` (ver el ejemplo de la sección de instalación propia). El agente que
   entra debe existir y tener vinculada la identidad (`dev-idp` + el `sub` elegido); para el administrador inicial, el propio arranque de la API (`BOOTSTRAP_ADMIN_*`) con proveedor
   `dev-idp` y el mismo `sub`.
 

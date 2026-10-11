@@ -40,6 +40,10 @@ const providerSchema = z.strictObject({
   requireJti: z.boolean().optional(),
   /** Default 60. The most a token may live (`exp - iat`); an OIDC ID token of about an hour is configured with 3600. A token without `iat` is refused. */
   maxTokenAgeSeconds: z.number().int().min(1).max(MAX_CONFIGURABLE_TOKEN_AGE_SECONDS).optional(),
+  /** F77, optional: what the login page shows for it. Absent: its name. */
+  displayName: z.string().trim().min(1).max(100).optional(),
+  /** F77, optional: where the login page sends the browser to sign in through it (public by nature). Absent: no button, as before. */
+  ssoUrl: secureUrl.optional(),
 });
 /** The name of the variable that holds an entry's client secret: the JSON names it, the secret itself never is in it (F38). */
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;

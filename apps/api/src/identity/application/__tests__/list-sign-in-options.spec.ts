@@ -47,6 +47,16 @@ describe('ListSignInOptions (F63)', () => {
     ]);
   });
 
+  // F77: a bridge of the environment shows the name its entry gives, and its button only when the entry names where to send the browser.
+  it('lists a bridge of the environment with the name and the sso url of its entry, and without an sso url when the entry has none', async () => {
+    await save(expectOk(AgentIdentityProvider.fromEnvironment({ slug: 'dev-idp', displayName: 'Desarrollo', issuer: 'http://127.0.0.1:4010', jwksUri: 'http://127.0.0.1:4010/jwks', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso', requireJti: true, maxTokenAgeSeconds: 60 }, ctx)));
+    await save(expectOk(AgentIdentityProvider.fromEnvironment({ slug: 'plain-idp', issuer: 'http://localhost:4011', jwksUri: 'http://localhost:4011/jwks', requireJti: true, maxTokenAgeSeconds: 60 }, ctx)));
+    expect(await options.execute({ tenantId: TEST_TENANT_ID })).toEqual([
+      { slug: 'dev-idp', displayName: 'Desarrollo', kind: 'BRIDGE', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' },
+      { slug: 'plain-idp', displayName: 'plain-idp', kind: 'BRIDGE' },
+    ]);
+  });
+
   it('lists nothing for an organization without enabled providers', async () => {
     expect(await options.execute({ tenantId: TEST_TENANT_ID })).toEqual([]);
   });

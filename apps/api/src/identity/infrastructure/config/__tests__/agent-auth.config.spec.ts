@@ -96,6 +96,27 @@ describe('parseAgentAuthEnv', () => {
     });
   });
 
+  // F77: what the login page shows for a bridge of the environment, and where its button sends the browser. Optional: every stack written before reads the same.
+  describe('the display name and the sso url of a bridge entry (F77)', () => {
+    it('reads them when given, the name trimmed, under the URL rule of the installation', () => {
+      const named = { ...PROVIDER, issuer: 'http://127.0.0.1:4010', jwksUri: 'http://127.0.0.1:4010/jwks', displayName: '  Desarrollo ', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' };
+      expect(parseAgentAuthEnv({ ...providers(named), ...KEY }).providers).toEqual([{ ...named, displayName: 'Desarrollo' }]);
+      expect(parseAgentAuthEnv({ ...providers({ ...PROVIDER, ssoUrl: 'https://sso.example.test/go' }), ...KEY }).providers).toEqual([{ ...PROVIDER, ssoUrl: 'https://sso.example.test/go' }]);
+    });
+
+    it.each([
+      ['a blank display name', { displayName: '   ' }],
+      ['a display name over 100 characters', { displayName: 'x'.repeat(101) }],
+      ['a display name that is not text', { displayName: 7 }],
+      ['an sso url over plain http on another host', { ssoUrl: 'http://sso.example.test/go' }],
+      ['an sso url that is not a URL', { ssoUrl: 'sso.example.test' }],
+    ])('fails the boot naming only the variable for %s', (_, extra) => {
+      const error = failure({ ...providers({ ...PROVIDER, ...extra }), ...KEY });
+      expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+      expect(error.message).not.toMatch(/example\.test/);
+    });
+  });
+
   it('allows http for a local provider only', () => {
     const local = { ...PROVIDER, issuer: 'http://localhost:9000', jwksUri: 'http://localhost:9000/jwks' };
     expect(parseAgentAuthEnv({ ...providers(local), ...KEY }).providers).toEqual([local]);

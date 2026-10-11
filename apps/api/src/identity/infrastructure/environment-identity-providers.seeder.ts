@@ -38,7 +38,10 @@ export class EnvironmentIdentityProvidersSeeder implements OnApplicationBootstra
   async onApplicationBootstrap(): Promise<void> {
     await this.tenant.seed();
     const entries = this.providers.map((provider): EnvironmentEntry => {
-      if (!isOidcProviderConfig(provider)) return { slug: provider.name, issuer: provider.issuer, jwksUri: provider.jwksUri, ...providerSettings(provider) };
+      if (!isOidcProviderConfig(provider)) {
+        const { name, displayName, issuer, jwksUri, ssoUrl } = provider;
+        return { slug: name, ...(displayName === undefined ? {} : { displayName }), issuer, jwksUri, ...(ssoUrl === undefined ? {} : { ssoUrl }), ...providerSettings(provider) };
+      }
       const { name, ...settings } = provider;
       return { slug: name, ...settings };
     });
