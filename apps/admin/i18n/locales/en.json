@@ -987,6 +987,7 @@
       "readOnly": "Changed in the configuration of the installation.",
       "edit": "Edit",
       "editOf": "Edit {name}",
+      "keysOf": "Client keys of {name}",
       "enable": "Enable",
       "enableOf": "Enable {name}",
       "disable": "Disable",
@@ -1066,6 +1067,29 @@
           "allowedDomains": "Type at least one domain and no more than 20.",
           "jitDomains": "Type 20 domains at most."
         }
+      },
+      "keys": {
+        "open": "Client keys",
+        "title": "Client keys of {name}",
+        "intro": "Tasuke Desk authenticates to the provider by signing with these keys. Register the address of the public keys at the provider or, if it asks for a certificate (Entra ID), upload the newest key's.",
+        "keySetUrl": "Address of the public keys",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "It could not be copied. Select the address and copy it by hand.",
+        "keySetUrlPath": "The installation does not state the public address of the API (NUXT_TASUKE_API_PUBLIC_URL): put that address before the path.",
+        "none": "This provider has no published keys yet.",
+        "list": "Published keys",
+        "createdOn": "Created on {date}",
+        "expiresOn": "Certificate valid until {date}",
+        "certificate": {
+          "expiring": "The certificate expires soon",
+          "expired": "The certificate expired"
+        },
+        "download": "Download certificate",
+        "remove": "Remove",
+        "removeOf": "Remove the key {kid}",
+        "rotationHelp": "Rotating publishes a new key at once, which starts signing a few minutes later. Rotate before the certificate expires and remove the previous key once the new one signs.",
+        "rotate": "Rotate key"
       }
     }
   },

@@ -47,6 +47,8 @@ const now = Date.now();
   >
     <IdentityProvidersPanel
       :providers="providers.data.value?.items ?? []"
+      :api-public-url="providers.data.value?.apiPublicUrl ?? null"
+      :tenant-slug="agent?.tenant.slug ?? ''"
       :callback-url="callbackUrl"
       :submit="submit"
       :now="now"

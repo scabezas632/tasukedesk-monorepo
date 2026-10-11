@@ -987,6 +987,7 @@
       "readOnly": "Se cambia en la configuración de la instalación.",
       "edit": "Editar",
       "editOf": "Editar {name}",
+      "keysOf": "Claves de cliente de {name}",
       "enable": "Habilitar",
       "enableOf": "Habilitar {name}",
       "disable": "Deshabilitar",
@@ -1066,6 +1067,29 @@
           "allowedDomains": "Escribe al menos un dominio y no más de 20.",
           "jitDomains": "Escribe 20 dominios como máximo."
         }
+      },
+      "keys": {
+        "open": "Claves de cliente",
+        "title": "Claves de cliente de {name}",
+        "intro": "Tasuke Desk se autentica ante el proveedor firmando con estas claves. Registra en el proveedor la dirección de las claves públicas o, si pide un certificado (Entra ID), sube el de la clave más reciente.",
+        "keySetUrl": "Dirección de las claves públicas",
+        "copy": "Copiar",
+        "copied": "Copiada",
+        "copyFailed": "No se pudo copiar. Selecciona la dirección y cópiala a mano.",
+        "keySetUrlPath": "La instalación no indica la dirección pública de la API (NUXT_TASUKE_API_PUBLIC_URL): antepón esa dirección a la ruta.",
+        "none": "Este proveedor todavía no tiene claves publicadas.",
+        "list": "Claves publicadas",
+        "createdOn": "Creada el {date}",
+        "expiresOn": "Certificado válido hasta el {date}",
+        "certificate": {
+          "expiring": "El certificado vence pronto",
+          "expired": "El certificado venció"
+        },
+        "download": "Descargar certificado",
+        "remove": "Quitar",
+        "removeOf": "Quitar la clave {kid}",
+        "rotationHelp": "Rotar publica una clave nueva al instante, que empieza a firmar unos minutos después. Rota antes de que venza el certificado y quita la clave anterior cuando la nueva firme.",
+        "rotate": "Rotar clave"
       }
     }
   },

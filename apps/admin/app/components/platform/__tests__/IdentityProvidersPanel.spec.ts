@@ -33,10 +33,10 @@ const providers: IdentityProvider[] = [
   provider({ id: 'p-off', slug: 'gmail', kind: 'GOOGLE', displayName: 'Gmail', enabled: false, issuer: 'https://accounts.google.com', jit: undefined }),
 ];
 
-function make(options: { list?: IdentityProvider[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome> } = {}) {
+function make(options: { list?: IdentityProvider[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; apiPublicUrl?: string | null } = {}) {
   const submit = vi.fn(options.submit ?? (() => Promise.resolve<ConfigOutcome>({ ok: true })));
   const wrapper = mount(IdentityProvidersPanel, {
-    props: { providers: options.list ?? providers, submit, callbackUrl: 'https://desk.example.com/auth/oidc/callback', now: NOW },
+    props: { providers: options.list ?? providers, submit, apiPublicUrl: options.apiPublicUrl === undefined ? 'https://api.example.com' : options.apiPublicUrl, tenantSlug: 'default', callbackUrl: 'https://desk.example.com/auth/oidc/callback', now: NOW },
     attachTo: document.body,
   });
   return { wrapper, submit };
@@ -80,6 +80,12 @@ describe('the identity providers of the organization', () => {
     wrapper.unmount();
   });
 
+  it('warns on the row when the certificate of the newest client key expires within 30 days', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'okta').get('[data-part="certificate-warning"]').text()).toBe(es.platform.providers.keys.certificate.expiring);
+    expect(row(wrapper, 'entra').find('[data-part="certificate-warning"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 
   it('labels every cell for the phone layout', () => {
     const { wrapper } = make();
@@ -213,6 +219,50 @@ describe('creating and editing', () => {
     const dialog = dialogOf(wrapper, 'Editar Entra ID');
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.SECRET_SEALING_NOT_CONFIGURED);
+    wrapper.unmount();
+  });
+});
+
+describe('the client keys of private_key_jwt', () => {
+  it('are offered only for a provider that signs with them', () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'okta').find('[data-part="keys"]').exists()).toBe(true);
+    expect(row(wrapper, 'entra').find('[data-part="keys"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('name the public key set at the API’s public address, list each key with its certificate, and rotate', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Claves de cliente de Okta');
+    expect((dialog.get('[data-part="key-set-url"]').element as HTMLInputElement).value).toBe('https://api.example.com/v1/auth/oidc/default/okta/jwks');
+    const key = dialog.get('[data-part="key"][data-kid="k-old"]');
+    expect(key.get('[data-part="certificate-warning"]').text()).toBe(es.platform.providers.keys.certificate.expiring);
+    expect(key.get('[data-part="download-certificate"]').attributes('href')).toBe('/api/identity-providers/p-key/client-keys/k-old/certificate');
+    expect(key.get('[data-part="download-certificate"]').attributes('download')).toBe('okta-k-old.pem');
+    await dialog.get('[data-part="rotate"]').trigger('click');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'provider.rotateKey', providerId: 'p-key' });
+    wrapper.unmount();
+  });
+
+  it('say the path alone, and why, when the public address of the API is not configured', async () => {
+    const { wrapper } = make({ apiPublicUrl: null });
+    await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Claves de cliente de Okta');
+    expect((dialog.get('[data-part="key-set-url"]').element as HTMLInputElement).value).toBe('/v1/auth/oidc/default/okta/jwks');
+    expect(dialog.find('[data-part="key-set-url-path"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('say in words that the key that signs cannot be removed', async () => {
+    const { wrapper, submit } = make({ submit: () => Promise.resolve({ ok: false, code: 'CLIENT_KEY_IN_USE' }) });
+    await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Claves de cliente de Okta');
+    await dialog.get('[data-part="remove-key"]').trigger('click');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'provider.removeKey', providerId: 'p-key', kid: 'k-old' });
+    expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.CLIENT_KEY_IN_USE);
     wrapper.unmount();
   });
 });

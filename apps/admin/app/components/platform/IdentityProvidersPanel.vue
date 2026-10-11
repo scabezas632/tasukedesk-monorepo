@@ -3,19 +3,20 @@ import { computed, ref } from 'vue';
 import type { IdentityProvider } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { providerRows } from '../../utils/identity-providers';
+import { keySetUrl, providerRows } from '../../utils/identity-providers';
 import type { ProviderRow } from '../../utils/identity-providers';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
+import ClientKeysDialog from './ClientKeysDialog.vue';
 import IdentityProviderDialog from './IdentityProviderDialog.vue';
 
 /**
  * The identity providers agents of the organization sign in with (ADR-0046, ADR-0047): kind, name and slug, whether it is enabled, whether the installation's configuration owns it
- * (then it is read-only here), and its JIT. The administrator creates, edits, enables, disables (its open sessions are
- * revoked) and deletes them. Which of these the API accepts is the API's: the last way in of an administrator, for one, is refused with a reason said in words.
+ * (then it is read-only here), its JIT and, for `private_key_jwt`, the state of its newest certificate. The administrator creates, edits, enables, disables (its open sessions are
+ * revoked) and deletes them, and manages the client keys. Which of these the API accepts is the API's: the last way in of an administrator, for one, is refused with a reason said in words.
  */
-const props = defineProps<{ providers: readonly IdentityProvider[]; submit: SubmitAction; callbackUrl: string; now: number }>();
+const props = defineProps<{ providers: readonly IdentityProvider[]; submit: SubmitAction; apiPublicUrl: string | null; tenantSlug: string; callbackUrl: string; now: number }>();
 const { t } = useI18n();
 
 const rows = computed(() => providerRows(props.providers, props.now));
@@ -57,6 +58,10 @@ async function remove(): Promise<void> {
   if (row !== undefined && (await removeAction.run({ kind: 'provider.remove', providerId: row.id }))) removing.value = undefined;
 }
 
+// The client keys of one provider. The provider is read from the list each time, so a rotation shows its new key.
+const keysOf = ref<string>();
+const keysProvider = computed(() => props.providers.find((provider) => provider.id === keysOf.value));
+const keysUrl = computed(() => (keysProvider.value === undefined ? '' : keySetUrl(props.apiPublicUrl, props.tenantSlug, keysProvider.value.slug)));
 </script>
 
 <template>
@@ -141,6 +146,11 @@ async function remove(): Promise<void> {
               class="cfg-tag"
               data-part="jit"
             >{{ t(row.jit === 'on' ? 'platform.providers.jitOn' : 'platform.providers.jitOff') }}</span>
+            <span
+              v-if="row.certificate === 'expiring' || row.certificate === 'expired'"
+              class="cfg-tag cfg-tag--archived"
+              data-part="certificate-warning"
+            >{{ t(`platform.providers.keys.certificate.${row.certificate}`) }}</span>
           </td>
           <td role="cell" :data-label="t('config.actions')">
             <p
@@ -161,6 +171,15 @@ async function remove(): Promise<void> {
                 @click="openEdit(row)"
               >
                 {{ t('platform.providers.edit') }}
+              </UiButton>
+              <UiButton
+                v-if="row.provider.clientAuthMethod === 'private_key_jwt'"
+                variant="quiet"
+                data-part="keys"
+                :aria-label="t('platform.providers.keysOf', { name: row.provider.displayName })"
+                @click="keysOf = row.id"
+              >
+                {{ t('platform.providers.keys.open') }}
               </UiButton>
               <UiButton
                 variant="quiet"
@@ -219,6 +238,16 @@ async function remove(): Promise<void> {
         {{ t('platform.providers.removeText', { slug: removing?.provider.slug ?? '' }) }}
       </p>
     </ConfigDialog>
+
+    <ClientKeysDialog
+      :open="keysProvider !== undefined"
+      :provider="keysProvider"
+      :submit="submit"
+      :key-set-url="keysUrl"
+      :key-set-url-is-path="apiPublicUrl === null"
+      :now="now"
+      @close="keysOf = undefined"
+    />
   </div>
 </template>
 

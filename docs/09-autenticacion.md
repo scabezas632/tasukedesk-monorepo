@@ -480,6 +480,9 @@ respondería 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`).
 - **Habilitar, deshabilitar y borrar** piden confirmación y dicen qué pasa: deshabilitar o borrar cierra en el acto las sesiones abiertas con ese proveedor, y
   el identificador de uno borrado queda reservado. Si es la última vía de entrada de un administrador, la API lo rechaza (409 `LAST_ADMIN_SIGN_IN_PROVIDER`) y el
   diálogo lo explica sin cerrarse.
+- **Claves de cliente** (`private_key_jwt`): la URL de claves públicas para copiar (con `NUXT_TASUKE_API_PUBLIC_URL`; si falta, solo la ruta y un aviso), cada
+  clave con su `kid`, su fecha y el vencimiento de su certificado, la descarga del certificado en PEM (`<slug>-<kid>.pem`), rotar y quitar. Un certificado que vence
+  en 30 días o menos, o ya venció, se avisa en la clave y, si es el de la clave más reciente, también en la fila del proveedor.
 - Todo error de la API se muestra por su código (`errors.<código>` en los dos idiomas), nunca por su texto: `SECRET_SEALING_NOT_CONFIGURED`,
   `IDENTITY_PROVIDER_DISCOVERY_FAILED`, `IDENTITY_PROVIDER_ISSUER_IMMUTABLE`, `IDENTITY_PROVIDER_LIMIT_REACHED`, `CLIENT_KEY_IN_USE`, `CLIENT_KEY_LIMIT_REACHED`,
   `CLIENT_KEY_NOT_FOUND` y los demás.
