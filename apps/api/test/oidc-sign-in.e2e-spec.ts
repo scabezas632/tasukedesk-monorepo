@@ -1,4 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { agentSessionSchema, clientJwksSchema, clientKeyCreatedSchema, identityProviderCreatedSchema, identityProviderListSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
 import type { ClientJwks } from '@tasuke/contracts';
 import type { JSONWebKeySet } from 'jose';
@@ -113,6 +114,26 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(count()).toBe(before + 1);
     const stored = await connection().collection('agent_identity_providers').findOne({ slug: 'acme-entra' });
     expect(stored?.['oidc']?.discoveredAt).toEqual(clock.now());
+  });
+
+  // F48: the attempt is single use and spent before the provider is asked, so a 503 means "start a new sign-in", never "retry the same return".
+  it('answers a 503 that says to start the sign-in again when the provider cannot answer; the same return then is a 401, a new sign-in works', async () => {
+    await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    const { authorizationUrl } = oidcAuthorizationSchema.parse((await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(authorizationUrl, { subject: 'subject-of-ada' });
+    idp.tokenEndpointDown = true;
+    try {
+      const down = await http.post('/v1/auth/oidc/sessions').send({ state, code });
+      const problem = problemDetailsSchema.parse(down.body);
+      expect([down.status, problem.code, problem.title]).toEqual([503, 'SIGN_IN_RESTART_REQUIRED', 'Sign in must be started again']);
+    } finally {
+      idp.tokenEndpointDown = false;
+    }
+    generic401(await http.post('/v1/auth/oidc/sessions').send({ state, code }));
+    expect((await signIn({ subject: 'subject-of-ada' })).status).toBe(201);
+    const openapi = JSON.parse(readFileSync(new URL('../openapi.json', import.meta.url), 'utf8')) as { paths: Record<string, Record<string, { responses: Record<string, { description: string }> }>> };
+    expect(openapi.paths['/v1/auth/oidc/sessions']?.['post']?.responses['503']?.description).toMatch(/start a new sign-in/);
   });
 
   describe('private_key_jwt (RFC 7523)', () => {

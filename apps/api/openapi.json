@@ -4468,7 +4468,7 @@
                 }
               }
             },
-            "description": "Service Unavailable"
+            "description": "SIGN_IN_RESTART_REQUIRED: the identity provider could not answer. The sign-in attempt is spent (single use, like the code at the provider): start a new sign-in with POST /v1/auth/oidc/authorizations; repeating this request with the same state and code always fails (401)"
           }
         },
         "tags": [

@@ -9,7 +9,7 @@ import { ProviderKind } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProvider, OidcSettings } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
-import { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
+import { IdentityProviderUnavailableError, SignInMustRestartError } from '../domain/identity.errors.js';
 import type { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
 import type { AdmittedAgent } from './admit-agent-identity.js';
@@ -26,7 +26,7 @@ export interface CompleteOidcSignInCommand {
   readonly code: string;
 }
 
-export type CompleteOidcSignInError = AuthenticationFailedError | IdentityProviderUnavailableError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
+export type CompleteOidcSignInError = AuthenticationFailedError | SignInMustRestartError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
 
 const refused = (reason: ConstructorParameters<typeof AuthenticationFailedError>[0], provider?: string): Result<never, AuthenticationFailedError> => Err(new AuthenticationFailedError(reason, provider));
 
@@ -53,7 +53,8 @@ export function linkedAgentOf(agents: AgentByIdentityQuery): AgentOfIdentity {
  * 4. The ID token is verified (signature with the provider's keys, issuer, audience = client id, `azp`, expiry, issued after the attempt started) and must carry the attempt's nonce.
  * 5. Google Workspace: its `hd` must be one of the provider's domains.
  * 6. The verified identity spends its budget (organization, provider, subject: the exchange's), and an ACTIVE agent of the organization must hold it (or JIT creates one).
- * Every refusal is the generic 401 with a reason for the log; a provider that cannot answer is a 503. The code is single use at the provider and the attempt here, so the ID token
+ * Every refusal is the generic 401 with a reason for the log; a provider that cannot answer is a 503 `SIGN_IN_RESTART_REQUIRED` (F48: the attempt is spent, so the sign-in
+ * must be started again; the same return is then the 401). The code is single use at the provider and the attempt here, so the ID token
  * needs no `jti` (§5).
  */
 export class CompleteOidcSignIn {
@@ -88,7 +89,9 @@ export class CompleteOidcSignIn {
       const error = verified.unwrapErr();
       // The endpoints or the keys may have moved: the next attempt starts from the document read again. A refusal of the person or of the token says nothing of that.
       if (error instanceof IdentityProviderUnavailableError || error.reason === 'UNKNOWN_KEY') await this.discovery.refreshAfterFailure(provider, attempt.tenantId);
-      return verified;
+      // F48: the attempt is spent (consumed first; the code is single use at the provider anyway): an outage means a new sign-in, never a retry of this return.
+      if (error instanceof IdentityProviderUnavailableError) return Err(new SignInMustRestartError(error.provider, error.reason));
+      return Err(error);
     }
     const claims = verified.unwrap();
     const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);

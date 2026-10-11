@@ -194,6 +194,20 @@ export class IdentityProviderUnavailableError extends DomainError {
 }
 
 /**
+ * F48: the OIDC provider could not answer while a sign-in was being completed (its token endpoint, its key set). The attempt was already spent (it is single use, and so is
+ * the code at the provider), so the same return can never succeed: the sign-in must be STARTED AGAIN, never retried. A 503, because nothing is wrong with the caller.
+ */
+export class SignInMustRestartError extends DomainError {
+  readonly code = 'SIGN_IN_RESTART_REQUIRED';
+  constructor(
+    readonly provider: string,
+    readonly reason: ProviderUnavailableReason,
+  ) {
+    super('The identity provider could not complete the sign-in: start a new sign-in');
+  }
+}
+
+/**
  * A route that needs agent authentication was reached in a deployment without the signing key: an operator problem,
  * not a caller problem, so it is a 500 and never the 401 that would send the caller looking for a bad credential.
  * `variable` names the missing environment variable for the log; it never reaches the response.

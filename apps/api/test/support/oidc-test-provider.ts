@@ -38,6 +38,8 @@ const json = (status: number, body: unknown): Response => new Response(JSON.stri
  */
 export class OidcTestProvider {
   readonly requests: string[] = [];
+  /** Plays a token endpoint that cannot answer (a 500), until set back. */
+  tokenEndpointDown = false;
   private readonly codes = new Map<string, IssuedCode>();
   private readonly clients = new Map<string, TestClient>();
   private readonly assertionIds = new Set<string>();
@@ -95,6 +97,10 @@ export class OidcTestProvider {
       });
     }
     if (url === `${this.origin}/keys`) return json(200, this.jwks);
+    if (url === `${this.origin}/token` && init.method === 'POST' && this.tokenEndpointDown) {
+      this.codes.delete(new URLSearchParams(init.body ?? '').get('code') ?? ''); // a provider spends the code even when it then fails
+      return json(500, { error: 'server_error' });
+    }
     if (url === `${this.origin}/token` && init.method === 'POST') return this.token(new URLSearchParams(init.body ?? ''), new Headers(init.headers));
     return json(404, { error: 'not_found' });
   };

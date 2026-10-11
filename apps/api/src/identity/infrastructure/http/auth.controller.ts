@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Logger, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { ApiResponse } from '@nestjs/swagger';
 import {
+  problemDetailsSchema,
   accessTokenSchema,
   agentSessionSchema,
   clientJwksSchema,
@@ -42,7 +44,7 @@ import { OpenAgentSession } from '../../application/open-agent-session.js';
 import type { OpenedAgentSession } from '../../application/open-agent-session.js';
 import { RefreshAgentSession } from '../../application/refresh-agent-session.js';
 import { RevokeAgentSession } from '../../application/revoke-agent-session.js';
-import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError } from '../../domain/identity.errors.js';
 import { AGENT_TOKEN_TTL_SECONDS } from '../jose-agent-tokens.js';
 import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
@@ -206,13 +208,20 @@ export class AuthController {
   /**
    * ADR-0046 §3, ADR-0040: finishes the sign-in with what the provider sent the browser back with, and opens the usual panel session (the same answer as `POST /v1/auth/sessions`).
    * The attempt is used once and names the organization. Every refusal is the generic 401 (an unknown, used or expired state; a code the provider refused; an ID token that does
-   * not verify or lacks the attempt's nonce; an identity no active agent holds); 503 when the provider cannot answer. The address brake gives its unit back on a success.
+   * not verify or lacks the attempt's nonce; an identity no active agent holds); 503 `SIGN_IN_RESTART_REQUIRED` when the provider cannot answer (F48): the attempt is spent,
+   * so the BFF starts a new sign-in, never repeats this one. The address brake gives its unit back on a success.
    */
   @Post('oidc/sessions')
   @UseGuards(ExchangeAddressGuard)
   @Header('Cache-Control', 'no-store')
   @ApiOk(agentSessionSchema, { status: 201, description: 'A session, as POST /v1/auth/sessions answers it' })
-  @ApiProblems(401, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 404, 409, 422, 500)
+  @ApiResponse({
+    status: 503,
+    description:
+      'SIGN_IN_RESTART_REQUIRED: the identity provider could not answer. The sign-in attempt is spent (single use, like the code at the provider): start a new sign-in with POST /v1/auth/oidc/authorizations; repeating this request with the same state and code always fails (401)',
+    standardSchema: problemDetailsSchema,
+  })
   @ApiRateLimited()
   async completeOidc(@Body({ schema: completeOidcSignInRequestSchema }) body: CompleteOidcSignInRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
     const result = await this.completeOidcSignIn.execute({ state: body.state, code: body.code });
@@ -252,7 +261,7 @@ export class AuthController {
       throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });
     }
     // The configured provider slug and a constant reason: enough to page the right team, nothing about the token.
-    if (error instanceof IdentityProviderUnavailableError) this.logger.warn(`${door}_provider_unavailable provider=${error.provider} reason=${error.reason}`);
+    if (error instanceof IdentityProviderUnavailableError || error instanceof SignInMustRestartError) this.logger.warn(`${door}_provider_unavailable provider=${error.provider} reason=${error.reason}`);
   }
 
   /**

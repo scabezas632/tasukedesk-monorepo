@@ -24,6 +24,7 @@ import {
   IdentityAlreadyLinkedError,
   IdentityNotLinkedError,
   IdentityProviderUnavailableError,
+  SignInMustRestartError,
   InsufficientRoleError,
   InvalidAgentDataError,
   InvalidAgentSessionDataError,
@@ -148,6 +149,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidAgentSessionDataError, 500, 'Invalid agent session data'],
   [RateLimitedError, 429, 'Too many requests'],
   [IdentityProviderUnavailableError, 503, 'Identity provider unavailable'],
+  // F48: the OIDC code flow's 503: the attempt is spent, a new sign-in is the only way on.
+  [SignInMustRestartError, 503, 'Sign in must be started again'],
   [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],
   [ApiKeyNotFoundError, 404, 'API key not found'],
   [InvalidApiKeyDataError, 422, 'Invalid API key data'],

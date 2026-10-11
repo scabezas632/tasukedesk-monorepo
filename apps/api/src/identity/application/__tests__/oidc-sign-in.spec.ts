@@ -20,7 +20,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { Agent } from '../../domain/agent.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import type { CreateOidcProviderInput } from '../../domain/agent-identity-provider.js';
-import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
+import { AuthenticationFailedError, IdentityProviderUnavailableError, RateLimitedError, SignInMustRestartError, TokenExchangeDisabledError } from '../../domain/identity.errors.js';
 import { GOOGLE_ISSUER, NO_JIT } from '../../domain/oidc-settings.js';
 import { AgentSessionOpener } from '../agent-session-opener.js';
 import { CompleteOidcSignIn, linkedAgentOf } from '../complete-oidc-sign-in.js';
@@ -247,13 +247,6 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect(sessions.snapshots()).toEqual([]);
     });
 
-    it('answers a provider that cannot be reached as unavailable (503): retry later', async () => {
-      await aProvider();
-      const url = await started();
-      tokenClient.outcome = Err(new IdentityProviderUnavailableError('acme-entra', 'TOKEN_ENDPOINT_FAILED'));
-      expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), IdentityProviderUnavailableError);
-    });
-
     it('refuses an identity no active agent holds: unknown, or deactivated (never revived)', async () => {
       await aProvider();
       let url = await started();
@@ -391,5 +384,19 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     await aProvider();
     attempts.save = () => Promise.resolve(Err(new ConcurrencyError('SignInAttempt', 'digest(random-1)')));
     expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK }), ConcurrencyError);
+  });
+
+  // F48: the attempt is consumed before the provider is asked (the code is single use at the provider anyway), so a provider that cannot answer ends this attempt:
+  // the answer says to start a new sign-in, and a retry of the same state and code is the generic 401.
+  it('answers that the sign-in must start again when the provider cannot answer, and refuses a retry of the same return', async () => {
+    await aProvider();
+    await anAgent();
+    const url = await started();
+    tokenClient.outcome = Err(new IdentityProviderUnavailableError('acme-entra', 'TOKEN_ENDPOINT_FAILED'));
+    const error = expectErr(await complete.execute({ state: stateOf(url), code: 'the-code' }), SignInMustRestartError);
+    expect([error.code, error.provider, error.reason]).toEqual(['SIGN_IN_RESTART_REQUIRED', 'acme-entra', 'TOKEN_ENDPOINT_FAILED']);
+    tokenClient.outcome = Ok({ idToken: 'the-id-token' });
+    expect(expectErr(await complete.execute({ state: stateOf(url), code: 'the-code' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+    expectOk(await complete.execute({ state: stateOf(await started()), code: 'the-code' }));
   });
 });

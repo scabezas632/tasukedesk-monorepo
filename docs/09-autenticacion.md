@@ -203,7 +203,7 @@ Lo que la API comprueba:
   solo como resumen SHA-256 y el verificador PKCE sellado. El retorno lo consume de forma atómica: un `state` desconocido, usado o vencido es el 401 genérico. El intento
   dice a qué organización pertenece; el retorno no la nombra.
 - **Canje del código:** en el endpoint de token descubierto, con el `redirect_uri` exacto, el verificador PKCE y la autenticación del cliente configurada, a través de la
-  protección contra SSRF. Un código que el proveedor rechaza es el 401 genérico; un proveedor que no responde, 503 `IDENTITY_PROVIDER_UNAVAILABLE`.
+  protección contra SSRF. Un código que el proveedor rechaza es el 401 genérico; un proveedor que no responde, 503 `SIGN_IN_RESTART_REQUIRED`: el intento ya se gastó (es de un solo uso, igual que el código en el proveedor), así que el BFF debe **iniciar un ingreso nuevo**; repetir la misma vuelta con el mismo `state` y `code` siempre es el 401.
 - **ID token:** firma con el key set del proveedor (descarga protegida), `iss` del proveedor (Google: `https://accounts.google.com` o `accounts.google.com`), `aud` con el
   `clientId` (con varias audiencias, `azp` igual al `clientId`), `exp` futuro, `iat` no futuro ni anterior al inicio del intento, y el `nonce` del intento. En
   `GOOGLE_WORKSPACE`, el `hd` debe estar en `allowedDomains`. El ID token no necesita `jti`: el código es de un solo uso en el proveedor y el intento en Tasuke (§5).
