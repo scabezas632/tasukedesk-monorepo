@@ -9,13 +9,15 @@ import { ProviderKind } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProvider, OidcSettings } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
-import type { IdentityProviderUnavailableError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
+import { IdentityProviderUnavailableError } from '../domain/identity.errors.js';
+import type { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
 import type { AdmittedAgent } from './admit-agent-identity.js';
 import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { IdTokenClaims, IdTokenVerifier, OidcTokenClient, SignInAttempt, SignInAttemptStore, SignInSecrets, SignInTenant } from './ports/oidc-sign-in.js';
 import { verifierContextOf } from './start-oidc-sign-in.js';
+import type { ProviderDiscoveryRefresher } from './provider-discovery-refresher.js';
 
 export interface CompleteOidcSignInCommand {
   /** As the provider sent it back. Never logged. */
@@ -67,6 +69,8 @@ export class CompleteOidcSignIn {
     private readonly agentOf: AgentOfIdentity,
     private readonly opener: AgentSessionOpener,
     private readonly clock: Clock,
+    /** F41: a failure of the provider's token endpoint or key set has its discovery document read again (bounded), for the next sign-in. */
+    private readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshAfterFailure'>,
   ) {}
 
   async execute(command: CompleteOidcSignInCommand): Promise<Result<OpenedAgentSession, CompleteOidcSignInError>> {
@@ -80,7 +84,12 @@ export class CompleteOidcSignIn {
     if (provider === undefined || settings === undefined) return refused('PROVIDER_DISABLED');
     if (!settings.redirectUris.includes(attempt.redirectUri)) return refused('REDIRECT_URI_NOT_ALLOWED', provider.slug);
     const verified = await this.verifiedIdentity(attempt, provider, settings, command.code);
-    if (verified.isErr()) return verified;
+    if (verified.isErr()) {
+      const error = verified.unwrapErr();
+      // The endpoints or the keys may have moved: the next attempt starts from the document read again. A refusal of the person or of the token says nothing of that.
+      if (error instanceof IdentityProviderUnavailableError || error.reason === 'UNKNOWN_KEY') await this.discovery.refreshAfterFailure(provider, attempt.tenantId);
+      return verified;
+    }
     const claims = verified.unwrap();
     const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));

@@ -121,4 +121,39 @@ describe('AgentIdentityProvider of the OIDC kinds (ADR-0046 §1-§4, §13)', () 
       expectErr(provider.updateOidc({ ...oidc(), issuer: 'https://login.other.example.com' }, ctx), IdentityProviderIssuerImmutableError);
     });
   });
+
+  // F41: the discovery metadata is read again when stale or after a failure; what changed is recorded like any edit (by the system), and the refresh time always.
+  describe('refreshDiscovery (F41)', () => {
+    const at = new Date('2026-06-02T12:00:00.000Z');
+
+    it('keeps the time it was discovered at creation, the time of the creation when none is given', () => {
+      const provider = expectOk(AgentIdentityProvider.createOidc(oidc({ discoveredAt: new Date('2026-06-01T11:59:00.000Z') }), ctx));
+      expect(provider.oidc()?.discoveredAt).toEqual(new Date('2026-06-01T11:59:00.000Z'));
+      expect(expectOk(AgentIdentityProvider.createOidc(oidc(), ctx)).oidc()?.discoveredAt).toEqual(ctx.now);
+    });
+
+    it('records the refresh time and nothing else when the endpoints did not move', () => {
+      const provider = expectOk(AgentIdentityProvider.createOidc(oidc(), ctx));
+      provider.pullEvents();
+      expect(expectOk(provider.refreshDiscovery(ENDPOINTS, at, ctx))).toEqual([]);
+      expect([provider.oidc()?.discoveredAt, provider.pullEvents()]).toEqual([at, []]);
+    });
+
+    it('takes moved endpoints and records an update naming them (never the URLs)', () => {
+      const provider = expectOk(AgentIdentityProvider.createOidc(oidc(), ctx));
+      provider.pullEvents();
+      const moved = { ...ENDPOINTS, tokenEndpoint: `${ISSUER}/oauth2/token`, jwksUri: `${ISSUER}/oauth2/keys` };
+      expect(expectOk(provider.refreshDiscovery(moved, at, ctx))).toEqual(['tokenEndpoint', 'jwksUri']);
+      expect(provider.oidc()).toEqual(expect.objectContaining({ tokenEndpoint: `${ISSUER}/oauth2/token`, jwksUri: `${ISSUER}/oauth2/keys`, discoveredAt: at }));
+      const events = provider.pullEvents();
+      expect(events.map((event) => [event.type, event.payload['fields']])).toEqual([[IDENTITY_PROVIDER_UPDATED, ['tokenEndpoint', 'jwksUri']]]);
+      expect(JSON.stringify(events)).not.toContain('oauth2');
+    });
+
+    it('refuses endpoints its URL rule refuses, and changes nothing', () => {
+      const provider = expectOk(AgentIdentityProvider.createOidc(oidc(), ctx));
+      expect(expectErr(provider.refreshDiscovery({ ...ENDPOINTS, tokenEndpoint: 'http://localhost:4010/token' }, at, ctx), InvalidIdentityProviderDataError).field).toBe('issuer');
+      expect(provider.oidc()?.tokenEndpoint).toBe(`${ISSUER}/token`);
+    });
+  });
 });

@@ -27,6 +27,8 @@ export interface OidcProviderDoc {
   jit: { enabled: boolean; allowedDomains: string[] };
   authorizationEndpoint: string;
   tokenEndpoint: string;
+  /** When the endpoints were last read from the discovery document (F41); absent or `null` on a document stored before: stale, read again at the next sign-in. */
+  discoveredAt?: Date | null;
 }
 
 /** An agent identity provider of an organization (ADR-0046). Configuration, and for an OIDC provider its credentials SEALED (§4); nothing of a person. */
@@ -83,6 +85,7 @@ export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
           jit: { type: new Schema({ enabled: { type: Boolean, required: true }, allowedDomains: { type: [String], default: [] } }, { _id: false }), required: true },
           authorizationEndpoint: { type: String, required: true },
           tokenEndpoint: { type: String, required: true },
+          discoveredAt: { type: Date, default: null },
         },
         { _id: false },
       ),

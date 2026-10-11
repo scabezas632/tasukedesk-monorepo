@@ -22,6 +22,9 @@ import type { AgentTokenIssuer } from './application/ports/agent-tokens.js';
 import type { IdTokenVerifier, OidcTokenClient, SignInAttemptStore, SignInSecrets, SignInTenant } from './application/ports/oidc-sign-in.js';
 import type { SessionTokens } from './application/ports/session-tokens.js';
 import { StartOidcSignIn } from './application/start-oidc-sign-in.js';
+import { ProviderDiscoveryRefresher } from './application/provider-discovery-refresher.js';
+import type { ProviderDiscovery } from './application/ports/provider-discovery.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import {
@@ -35,6 +38,7 @@ import {
   OIDC_FETCH,
   OIDC_INSTALLATION_FETCH,
   OIDC_TOKEN_CLIENT,
+  PROVIDER_DISCOVERY,
   SESSION_TOKENS,
   SIGN_IN_ATTEMPT_MODEL,
   SIGN_IN_ATTEMPT_STORE,
@@ -78,11 +82,18 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       new AgentSessionOpener(tokens, sessions, secrets, contexts, config.policy),
     inject: [AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY],
   },
+  // F41: one refresher for both doors, so its single flight and its interval hold across them (per process).
+  {
+    provide: ProviderDiscoveryRefresher,
+    useFactory: (providers: AgentIdentityProviderRepository, discovery: ProviderDiscovery, unitOfWork: UnitOfWork, contexts: DomainContextFactory, clock: Clock) =>
+      new ProviderDiscoveryRefresher(providers, discovery, unitOfWork, contexts, clock, new NestAppLogger('ProviderDiscoveryRefresher')),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, PROVIDER_DISCOVERY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+  },
   {
     provide: StartOidcSignIn,
-    useFactory: (providers: AgentIdentityProviderRepository, attempts: SignInAttemptStore, secrets: SignInSecrets, sealer: SecretSealer, clock: Clock, opener: AgentSessionOpener) =>
-      new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled),
-    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener],
+    useFactory: (providers: AgentIdentityProviderRepository, attempts: SignInAttemptStore, secrets: SignInSecrets, sealer: SecretSealer, clock: Clock, opener: AgentSessionOpener, refresher: ProviderDiscoveryRefresher) =>
+      new StartOidcSignIn(providers, attempts, secrets, sealer, clock, opener.enabled, refresher),
+    inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener, ProviderDiscoveryRefresher],
   },
   {
     provide: CompleteOidcSignIn,
@@ -101,10 +112,11 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       store: AgentRepository,
       unitOfWork: UnitOfWork,
       contexts: DomainContextFactory,
-    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, jitAgentOf(agents, store, unitOfWork, contexts), opener, clock),
+      refresher: ProviderDiscoveryRefresher,
+    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, jitAgentOf(agents, store, unitOfWork, contexts), opener, clock, refresher),
     inject: [
       SIGN_IN_ATTEMPT_STORE, SIGN_IN_TENANT, AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_SECRETS, SECRET_SEALER, OIDC_TOKEN_CLIENT, ID_TOKEN_VERIFIER, EXCHANGE_IDENTITY_RATE_LIMITER,
-      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
+      AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ProviderDiscoveryRefresher,
     ],
   },
 ];

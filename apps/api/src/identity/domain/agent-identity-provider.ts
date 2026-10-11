@@ -66,6 +66,8 @@ export interface OidcSettings {
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
   readonly jwksUri: string;
+  /** When the endpoints were last read from the discovery document (F41); `null` when unknown (stored before it was kept): stale. */
+  readonly discoveredAt: Date | null;
 }
 
 /** Discriminated by `kind`: each kind brings its own settings. */
@@ -80,6 +82,8 @@ export interface OidcProviderInput {
   readonly allowedDomains: readonly string[];
   readonly jit: JitSettings;
   readonly endpoints: ProviderEndpoints;
+  /** When `endpoints` were discovered (F41). Left out: now (creation), or the time already kept (an edit that did not read the document again). */
+  readonly discoveredAt?: Date | undefined;
 }
 
 export interface CreateOidcProviderInput extends OidcProviderInput {
@@ -190,12 +194,12 @@ function environmentSettingsOf(input: EnvironmentProviderInput): Checked<BridgeS
 }
 
 /** An OIDC entry of the environment, every rule checked under the installation's URL rule (F38). */
-function environmentOidcOf(input: EnvironmentOidcInput): Checked<{ readonly displayName: string; readonly settings: OidcSettings }> {
+function environmentOidcOf(input: EnvironmentOidcInput, discoveredAt: Date | null): Checked<{ readonly displayName: string; readonly settings: OidcSettings }> {
   if (input.kind !== ProviderKind.OIDC && input.kind !== ProviderKind.GOOGLE_WORKSPACE) return invalid('kind');
   if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
   const displayName = displayNameOf(input.displayName);
   if (displayName.isErr()) return displayName;
-  const settings = oidcSettingsOf(input.kind, input, 'INSTALLATION');
+  const settings = oidcSettingsOf(input.kind, input, discoveredAt, 'INSTALLATION');
   if (settings.isErr()) return settings;
   return Ok({ displayName: displayName.unwrap(), settings: settings.unwrap() });
 }
@@ -206,7 +210,7 @@ const sameSettings = (a: BridgeSettings, b: ProviderSettings): boolean =>
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((value, index) => value === b[index]);
 
 /** The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13), its URLs under `rule` (§9: the organization's, or the installation's). */
-function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, rule: UrlRule = 'STRICT'): Checked<OidcSettings> {
+function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: Date | null, rule: UrlRule = 'STRICT'): Checked<OidcSettings> {
   const issuerOf = rule === 'STRICT' ? tenantIssuerOf : installationIssuerOf;
   const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (input.issuer.trim() === GOOGLE_ISSUER ? Ok(GOOGLE_ISSUER) : invalid('issuer')) : issuerOf(input.issuer);
   if (issuer.isErr()) return issuer;
@@ -240,6 +244,7 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, rule: UrlRule 
     allowedDomains: allowedDomains.unwrap(),
     jit: { enabled: input.jit.enabled, allowedDomains: jitDomains.unwrap() },
     ...endpoints.unwrap(),
+    discoveredAt: input.discoveredAt ?? discoveredAt,
   });
 }
 
@@ -291,7 +296,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
     const displayName = displayNameOf(input.displayName);
     if (displayName.isErr()) return displayName;
-    const settings = oidcSettingsOf(input.kind, input);
+    const settings = oidcSettingsOf(input.kind, input, ctx.now);
     if (settings.isErr()) return settings;
     return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, settings.unwrap(), ctx));
   }
@@ -305,7 +310,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   /** An OIDC or Google Workspace entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (F38, §10): enabled, with the installation's URL rule. */
   static fromEnvironmentOidc(input: EnvironmentOidcInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
-    const checked = environmentOidcOf(input);
+    const checked = environmentOidcOf(input, ctx.now);
     if (checked.isErr()) return checked;
     const { displayName, settings } = checked.unwrap();
     return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx));
@@ -424,7 +429,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (sameIssuer.isErr()) return sameIssuer;
     const displayName = displayNameOf(input.displayName);
     if (displayName.isErr()) return displayName;
-    const settings = oidcSettingsOf(current.kind, input);
+    const settings = oidcSettingsOf(current.kind, input, current.discoveredAt);
     if (settings.isErr()) return settings;
     const fields = [...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']), ...changedOidcFields(current, settings.unwrap())];
     if (fields.length === 0) return Ok(undefined);
@@ -492,6 +497,23 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     return settings.credentials.keys;
   }
 
+  /**
+   * F41: the issuer's discovery document was read again (stale, or after an endpoint or key failure). The endpoints follow it under the provider's URL rule and the time is
+   * kept; endpoints that moved are recorded as an update naming them (by whoever refreshed: the system), never their URLs. Works for a provider of the environment too: the
+   * document is the issuer's, not the organization's configuration. Answers the names of the endpoints that moved.
+   */
+  refreshDiscovery(endpoints: ProviderEndpoints, at: Date, ctx: DomainContext): Result<readonly string[], InvalidIdentityProviderDataError> {
+    const current = this.state.settings;
+    if (current.kind === ProviderKind.BRIDGE || this.isDeleted()) return Ok([]);
+    const checked = endpointsOf(endpoints, this.urlRule());
+    if (checked.isErr()) return checked;
+    const next: OidcSettings = { ...current, ...checked.unwrap(), discoveredAt: at };
+    const fields = (['authorizationEndpoint', 'tokenEndpoint', 'jwksUri'] as const).filter((field) => next[field] !== current[field]);
+    this.state = { ...this.state, settings: next };
+    if (fields.length > 0) this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
+    return Ok(fields);
+  }
+
   /** Idempotent. Its tokens stop signing anybody in; the sessions opened through it are revoked by the use case (§12). */
   disable(ctx: DomainContext): Result<void, IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
     const editable = this.editable();
@@ -547,13 +569,16 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   /** The settings of an OIDC entry (F38): `true` when they changed (recorded, naming the fields). The issuer may change: the environment owns the provider. */
   private followOidcEntry(input: EnvironmentOidcInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
-    const checked = environmentOidcOf(input);
-    if (checked.isErr()) return checked;
-    const { displayName, settings } = checked.unwrap();
     const current = this.state.settings;
     if (current.kind === ProviderKind.BRIDGE) return invalid('kind');
+    const checked = environmentOidcOf(input, current.discoveredAt);
+    if (checked.isErr()) return checked;
+    const { displayName, settings } = checked.unwrap();
     const fields = [...(displayName === this.state.displayName ? [] : ['displayName']), ...(settings.issuer === current.issuer ? [] : ['issuer']), ...changedOidcFields(current, settings)];
-    if (fields.length === 0) return Ok(false);
+    if (fields.length === 0) {
+      this.state = { ...this.state, settings: { ...current, discoveredAt: settings.discoveredAt } }; // a boot that read the document again: when, without an event
+      return Ok(false);
+    }
     this.state = { ...this.state, displayName, settings };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(true);

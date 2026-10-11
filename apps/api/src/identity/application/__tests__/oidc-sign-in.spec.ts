@@ -25,6 +25,9 @@ import { AgentSessionOpener } from '../agent-session-opener.js';
 import { CompleteOidcSignIn, linkedAgentOf } from '../complete-oidc-sign-in.js';
 import type { CodeRedemption, IdTokenClaims, IdTokenExpectation, IdTokenVerifier, OidcTokenClient, SignInSecrets } from '../ports/oidc-sign-in.js';
 import { SIGN_IN_ATTEMPT_TTL_SECONDS, StartOidcSignIn } from '../start-oidc-sign-in.js';
+import { ProviderDiscoveryRefresher } from '../provider-discovery-refresher.js';
+import { FakeProviderDiscovery } from '../../../../test/fakes/fake-provider-discovery.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const CALLBACK = 'https://acme.desk.example.com/auth/callback';
@@ -85,14 +88,16 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
   let complete: CompleteOidcSignIn;
   /** The nonce the last authorization URL asked for: what an honest provider signs. */
   let lastNonce: string | undefined;
+  let discovery: FakeProviderDiscovery;
 
   const build = (sessionsEnabled = true): void => {
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     const secrets = new CountingSecrets();
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
     const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
-    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled);
-    complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock);
+    const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, { warn: () => undefined });
+    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher);
+    complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock, refresher);
   };
 
   beforeEach(() => {
@@ -109,6 +114,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     limiter = new BudgetRateLimiter(5);
     entered = [];
     knownTenants = new Set([TEST_TENANT_ID]);
+    discovery = new FakeProviderDiscovery();
     build();
   });
 
@@ -270,7 +276,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       provider = await reloaded(provider);
       const settings = provider.oidc();
       if (settings === undefined) throw new Error('an OIDC provider');
-      expectOk(provider.updateOidc({ ...settings, displayName: 'Acme', endpoints: settings, redirectUris: ['https://acme.desk.example.com/other'] }, ctx));
+      expectOk(provider.updateOidc({ ...settings, discoveredAt: undefined, displayName: 'Acme', endpoints: settings, redirectUris: ['https://acme.desk.example.com/other'] }, ctx));
       expectOk(await providers.save(provider));
       expect(expectErr(await complete.execute({ state: stateOf(url), code: 'c' }), AuthenticationFailedError).reason).toBe('REDIRECT_URI_NOT_ALLOWED');
     });
@@ -341,6 +347,41 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       await anAgent();
       expectOk(await complete.execute({ state: stateOf(await started()), code: 'the-code' }));
       expect([tokenClient.redeemed.map((r) => r.urlRule), idTokens.expected.map((e) => e.urlRule)]).toEqual([['STRICT'], ['STRICT']]);
+    });
+  });
+
+  // F41: the discovery metadata is read again when it is a day old (at the start of a sign-in) or after the provider's token endpoint or key set failed (at its end).
+  describe('the discovery metadata kept fresh (F41)', () => {
+    it('starts with the endpoints read again when they are more than a day old, and with the stored ones when they are not', async () => {
+      await aProvider();
+      expect((await started()).searchParams.get('tenant')).toBe('acme');
+      expect(discovery.asked).toEqual([]);
+      clock.advance({ seconds: 24 * 3600 + 1 });
+      const url = await started();
+      expect([`${url.origin}${url.pathname}`, url.searchParams.get('tenant')]).toEqual([`${ISSUER}/authorize`, null]);
+      expect(discovery.asked).toEqual([{ issuer: ISSUER, method: 'client_secret_basic' }]);
+    });
+
+    it.each<[string, () => void]>([
+      ['a token endpoint that cannot answer', () => { tokenClient.outcome = Err(new IdentityProviderUnavailableError('acme-entra', 'TOKEN_ENDPOINT_FAILED')); }],
+      ['a key set that cannot be read', () => { idTokens.failure = new IdentityProviderUnavailableError('acme-entra', 'JWKS_FETCH_FAILED'); }],
+      ['a key the key set does not know', () => { idTokens.failure = new AuthenticationFailedError('UNKNOWN_KEY', 'acme-entra'); }],
+    ])('reads the document again after %s, and still refuses that sign-in', async (_, fail) => {
+      await aProvider();
+      await anAgent();
+      const url = await started();
+      fail();
+      expect((await complete.execute({ state: stateOf(url), code: 'the-code' })).isErr()).toBe(true);
+      expect(discovery.asked).toEqual([{ issuer: ISSUER, method: 'client_secret_basic' }]);
+    });
+
+    it('does not read it again after a refusal that says nothing of the provider (a nonce that does not match)', async () => {
+      await aProvider();
+      await anAgent();
+      const url = await started();
+      lastNonce = 'another';
+      expect(expectErr(await complete.execute({ state: stateOf(url), code: 'the-code' }), AuthenticationFailedError).reason).toBe('NONCE_MISMATCH');
+      expect(discovery.asked).toEqual([]);
     });
   });
 });

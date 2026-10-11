@@ -46,6 +46,7 @@ function settingsOf(doc: AgentIdentityProviderDoc): ProviderSettings {
     jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
     authorizationEndpoint: oidc.authorizationEndpoint,
     tokenEndpoint: oidc.tokenEndpoint,
+    discoveredAt: oidc.discoveredAt ?? null, // unknown: stale, so the next sign-in reads the document again (F41)
   };
 }
 
@@ -72,6 +73,7 @@ function settingsDoc(settings: ProviderSettings): Pick<AgentIdentityProviderDoc,
       jit: { enabled: settings.jit.enabled, allowedDomains: [...settings.jit.allowedDomains] },
       authorizationEndpoint: settings.authorizationEndpoint,
       tokenEndpoint: settings.tokenEndpoint,
+      discoveredAt: settings.discoveredAt,
     },
   };
 }

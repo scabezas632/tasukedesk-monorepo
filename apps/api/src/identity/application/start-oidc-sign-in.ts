@@ -9,6 +9,7 @@ import type { AgentIdentityProviderRepository } from '../domain/agent-identity-p
 import { urlUnder } from '../domain/oidc-settings.js';
 import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { SignInAttemptStore, SignInSecrets } from './ports/oidc-sign-in.js';
+import type { ProviderDiscoveryRefresher } from './provider-discovery-refresher.js';
 
 /** How long a started sign-in waits for the browser to come back (ADR-0046 §3): the time to sign in at the provider, not more. */
 export const SIGN_IN_ATTEMPT_TTL_SECONDS = 600;
@@ -50,14 +51,18 @@ export class StartOidcSignIn {
     private readonly clock: Clock,
     /** Without a signing key no session can be opened at the end: the flow does not exist here (404, as for the exchange). */
     private readonly sessionsEnabled: boolean,
+    /** F41: the provider's discovery metadata is read again first when it is a day old. */
+    private readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshIfStale'>,
   ) {}
 
   async execute(command: StartOidcSignInCommand): Promise<Result<StartedOidcSignIn, StartOidcSignInError>> {
     if (!this.sessionsEnabled) return Err(new TokenExchangeDisabledError());
     const found = await this.providers.findBySlug(command.provider);
-    const provider = found.isSome() && found.unwrap().isUsable() ? found.unwrap() : undefined;
-    const settings = provider?.oidc();
-    if (provider === undefined || settings === undefined) return Err(new AuthenticationFailedError('UNKNOWN_PROVIDER'));
+    const usable = found.isSome() && found.unwrap().isUsable() && found.unwrap().oidc() !== undefined ? found.unwrap() : undefined;
+    if (usable === undefined) return Err(new AuthenticationFailedError('UNKNOWN_PROVIDER'));
+    const provider = await this.discovery.refreshIfStale(usable, command.tenantId);
+    const settings = provider.oidc();
+    if (settings === undefined) return Err(new AuthenticationFailedError('UNKNOWN_PROVIDER'));
     // The provider's URL rule (ADR-0046 §9): https on a public name for an organization's, also loopback http for the installation's (F38: a panel on this machine).
     const redirectUri = urlUnder(command.redirectUri, provider.urlRule());
     if (redirectUri === undefined || !settings.redirectUris.includes(redirectUri)) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));

@@ -167,6 +167,12 @@ es el único cliente OIDC (confidencial): el panel nunca ve un secreto ni canjea
   redirecciones, 64 KiB, 5 s). El documento debe nombrar exactamente el mismo `issuer`, sus endpoints deben ser `https` con nombre DNS público y, si los declara, admitir
   `code`, PKCE `S256`, el método de autenticación elegido y una firma asimétrica del ID token. Si no, 422 `IDENTITY_PROVIDER_DISCOVERY_FAILED` con un motivo constante
   (`UNREACHABLE`, `INVALID_DOCUMENT`, `ISSUER_MISMATCH`, `UNSAFE_ENDPOINT`, `UNSUPPORTED`). Los endpoints descubiertos se guardan con el proveedor y se listan.
+- **Descubrimiento al día:** la API guarda cuándo leyó el documento. Al iniciar un ingreso, si pasaron más de 24 horas (o no se sabe), lo vuelve a leer antes de
+  armar la URL de autorización; y si al terminar un ingreso el endpoint de token o el conjunto de claves fallan (también una clave que el conjunto no conoce), lo
+  vuelve a leer para el siguiente intento. Siempre con la misma protección contra SSRF y la regla de URL del proveedor, y acotado: una sola lectura a la vez por
+  proveedor y no otra antes de 5 minutos desde la anterior, haya salido bien o mal. Si los endpoints cambiaron se guardan y se audita una edición del sistema
+  (`identity.identity-provider-updated` con los nombres de los campos, nunca las URL); el log dice `provider_discovery_changed`. Si la lectura falla, se siguen usando
+  los endpoints guardados y el log dice `provider_discovery_refresh_failed` con el motivo. Esto no reemplaza el arranque: el ingreso sigue con lo que hay.
 - **Secretos guardados cifrados (§4):** el `clientSecret` se sella antes de cualquier otra cosa con cifrado de sobre (una clave de datos aleatoria de 256 bits por secreto,
   AES-256-GCM, envuelta por la clave maestra activa) y nunca se devuelve ni se registra; una edición sin `clientSecret` conserva el guardado. El valor sellado está ligado a
   su organización y a su proveedor: copiado a otra fila no se abre. Sin clave maestra, crear o editar un proveedor `OIDC` o `GOOGLE_WORKSPACE` es 409

@@ -99,6 +99,22 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(idp.requests).toContain('POST https://login.acme.example.com/token');
   });
 
+  // F41: a sign-in that starts more than a day after the issuer was last discovered reads its document again (through the guarded fetch) and keeps the time.
+  it('reads the discovery document again when it is a day old, at the start of a sign-in', async () => {
+    await configure('client_secret_basic');
+    await link('acme-entra', 'subject-of-ada');
+    const discovery = `GET ${ISSUER}/.well-known/openid-configuration`;
+    const count = (): number => idp.requests.filter((line) => line === discovery).length;
+    const before = count();
+    expect((await signIn({ subject: 'subject-of-ada' })).status).toBe(201);
+    expect(count()).toBe(before);
+    clock.advance({ seconds: 24 * 3600 + 60 });
+    expect((await signIn({ subject: 'subject-of-ada' })).status).toBe(201);
+    expect(count()).toBe(before + 1);
+    const stored = await connection().collection('agent_identity_providers').findOne({ slug: 'acme-entra' });
+    expect(stored?.['oidc']?.discoveredAt).toEqual(clock.now());
+  });
+
   describe('private_key_jwt (RFC 7523)', () => {
     /** What the provider fetches: Tasuke's public client keys, at the public URL of the organization (single mode: `default`) and the provider. */
     const published = async (): Promise<ClientJwks> => clientJwksSchema.parse((await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200)).body);

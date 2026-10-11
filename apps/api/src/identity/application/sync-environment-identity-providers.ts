@@ -90,8 +90,9 @@ export class SyncEnvironmentIdentityProviders {
     if (oidcEntries.length > 0 && !this.sealer.available) return Err(new SecretSealingNotConfiguredError());
     const prepared: PreparedEntry[] = command.entries.filter((entry): entry is EnvironmentProviderInput => !('kind' in entry));
     const undiscovered: UndiscoveredEntry[] = [];
+    const now = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'environment-identity-providers' } }).now;
     for (const entry of oidcEntries) {
-      const input = await this.prepare(command.tenantId, entry);
+      const input = await this.prepare(command.tenantId, entry, now);
       if (input.isErr()) return input;
       const { ready, missing } = input.unwrap();
       if (missing !== undefined) undiscovered.push(missing);
@@ -110,7 +111,7 @@ export class SyncEnvironmentIdentityProviders {
   }
 
   /** The input of an OIDC entry: its secret sealed (or the stored one kept) and its endpoints discovered (or the stored ones kept); `ready` absent when it must wait. */
-  private async prepare(tenantId: TenantId, entry: EnvironmentOidcEntry): Promise<Result<{ readonly ready?: EnvironmentOidcInput; readonly missing?: UndiscoveredEntry }, SecretSealingNotConfiguredError>> {
+  private async prepare(tenantId: TenantId, entry: EnvironmentOidcEntry, now: Date): Promise<Result<{ readonly ready?: EnvironmentOidcInput; readonly missing?: UndiscoveredEntry }, SecretSealingNotConfiguredError>> {
     const stored = await this.providers.findBySlug(entry.slug);
     const current = stored.isSome() && stored.unwrap().managedBy === 'ENVIRONMENT' ? stored.unwrap().oidc() : undefined;
     const context = providerSecretContext(tenantId, entry.slug, 'client-secret');
@@ -121,10 +122,12 @@ export class SyncEnvironmentIdentityProviders {
       secret = sealed.unwrap();
     }
     let endpoints: ProviderEndpoints | undefined;
+    let discoveredAt: Date | undefined; // kept endpoints keep the time they were discovered (F41)
     let missing: UndiscoveredEntry | undefined;
     const discovered = await this.discovery.discover(entry.issuer.trim(), entry.clientAuthMethod, 'INSTALLATION');
     if (discovered.isOk()) {
       endpoints = discovered.unwrap();
+      discoveredAt = now;
     } else {
       const kept = current !== undefined && current.issuer === entry.issuer.trim();
       missing = { slug: entry.slug, reason: discovered.unwrapErr().reason, kept };
@@ -134,7 +137,7 @@ export class SyncEnvironmentIdentityProviders {
     // Everything but the secret in the clear, which goes no further than its sealing.
     const ready: EnvironmentOidcInput = {
       kind: entry.kind, slug: entry.slug, displayName: entry.displayName, issuer: entry.issuer, clientId: entry.clientId, credentials: { method: entry.clientAuthMethod, secret },
-      redirectUris: entry.redirectUris, allowedDomains: entry.allowedDomains, jit: entry.jit, endpoints,
+      redirectUris: entry.redirectUris, allowedDomains: entry.allowedDomains, jit: entry.jit, endpoints, discoveredAt,
     };
     return Ok(missing === undefined ? { ready } : { ready, missing });
   }

@@ -14,7 +14,7 @@ import { GuardedOidcTokenClient } from '../oidc/guarded-oidc-token-client.js';
 const CONTEXT = `identity-provider:${TEST_TENANT_ID}:acme-entra:client-secret`;
 const settings = (credentials: ClientCredentials): OidcSettings => ({
   kind: 'OIDC', issuer: 'https://login.acme.example.com', clientId: 'tasuke staff', credentials, redirectUris: ['https://acme.desk.example.com/cb'], allowedDomains: [], jit: NO_JIT,
-  authorizationEndpoint: 'https://login.acme.example.com/authorize', tokenEndpoint: 'https://login.acme.example.com/token', jwksUri: 'https://login.acme.example.com/keys',
+  authorizationEndpoint: 'https://login.acme.example.com/authorize', tokenEndpoint: 'https://login.acme.example.com/token', jwksUri: 'https://login.acme.example.com/keys', discoveredAt: null,
 });
 const redemption = (credentials: ClientCredentials): CodeRedemption => ({
   provider: settings(credentials), tenantId: TEST_TENANT_ID, slug: 'acme-entra', code: 'the-code', redirectUri: 'https://acme.desk.example.com/cb', codeVerifier: 'the-verifier',

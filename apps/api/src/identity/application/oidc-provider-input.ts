@@ -76,7 +76,10 @@ export async function oidcInputOf(
   if (credentials.isErr()) return credentials;
   const endpoints = await parts.discovery.discover(issuer.trim(), method);
   if (endpoints.isErr()) return endpoints;
-  return Ok({ issuer, clientId: request.clientId, credentials: credentials.unwrap(), redirectUris: request.redirectUris, allowedDomains: request.allowedDomains ?? [], jit: request.jit ?? NO_JIT, endpoints: endpoints.unwrap() });
+  return Ok({
+    issuer, clientId: request.clientId, credentials: credentials.unwrap(), redirectUris: request.redirectUris, allowedDomains: request.allowedDomains ?? [], jit: request.jit ?? NO_JIT,
+    endpoints: endpoints.unwrap(), discoveredAt: parts.clock.now(),
+  });
 }
 
 async function credentialsOf(method: ClientAuthMethod, secret: string | undefined, parts: OidcInputParts): Promise<Result<ClientCredentials, InvalidIdentityProviderDataError | SecretSealingNotConfiguredError>> {

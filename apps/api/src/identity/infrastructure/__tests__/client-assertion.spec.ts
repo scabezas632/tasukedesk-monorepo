@@ -30,7 +30,7 @@ describe('the client keys and assertions of private_key_jwt (RFC 7523)', () => {
     const redemption: CodeRedemption = {
       provider: {
         kind: 'OIDC', issuer: 'https://login.acme.example.com', clientId: 'tasuke', credentials: { method: 'private_key_jwt', keys: [key] }, redirectUris: [], allowedDomains: [], jit: NO_JIT,
-        authorizationEndpoint: 'https://login.acme.example.com/authorize', tokenEndpoint: 'https://login.acme.example.com/token', jwksUri: 'https://login.acme.example.com/keys',
+        authorizationEndpoint: 'https://login.acme.example.com/authorize', tokenEndpoint: 'https://login.acme.example.com/token', jwksUri: 'https://login.acme.example.com/keys', discoveredAt: null,
       },
       tenantId: TEST_TENANT_ID, slug: 'acme-okta', code: 'c', redirectUri: 'https://acme.desk.example.com/cb', codeVerifier: 'v',
     };
