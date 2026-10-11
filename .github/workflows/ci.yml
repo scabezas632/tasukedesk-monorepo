@@ -87,8 +87,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # TASUKE_VERSION is recorded with every data migration the image applies (docs/14).
       - name: Build the API image
-        run: docker build -f apps/api/Dockerfile -t tasuke-api:ci .
+        run: docker build -f apps/api/Dockerfile --build-arg TASUKE_VERSION="${GITHUB_SHA::7}" -t tasuke-api:ci .
+
+      - name: The API image carries its version
+        run: test "$(docker run --rm --entrypoint printenv tasuke-api:ci TASUKE_VERSION)" = "${GITHUB_SHA::7}"
 
       - name: Build the panel image
         run: docker build -f apps/admin/Dockerfile -t tasuke-panel:ci .
@@ -106,6 +110,50 @@ jobs:
           cp api.env.example api.env
           cp panel.env.example panel.env
           docker compose config --quiet
+
+  # The Kubernetes chart (deploy/helm, docs/15) must lint and render, and what it renders must be valid Kubernetes
+  # objects. No cluster is involved. Tools are pinned by version and checksum.
+  helm-chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HELM_VERSION: v4.2.3
+      HELM_SHA256: e9b88b4ee95b18c706839c28d3a0220e5bc470e9cd9262410c90793c45ff8b7c
+      KUBECONFORM_VERSION: v0.8.0
+      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+      # The oldest Kubernetes minor the chart is validated against (Chart.yaml kubeVersion allows 1.30+).
+      KUBERNETES_VERSION: 1.33.0
+      CHART: deploy/helm/tasuke-desk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install helm and kubeconform
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo helm.tar.gz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tar.gz" | sha256sum -c -
+          tar -xzf helm.tar.gz --strip-components=1 -C bin linux-amd64/helm
+          curl -fsSLo kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf kubeconform.tar.gz -C bin kubeconform
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Lint the chart
+        run: helm lint --strict "$CHART" -f "$CHART/ci/ci-values.yaml"
+
+      - name: Render the chart and validate the manifests
+        run: |
+          helm template tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/ci-values.yaml" > rendered.yaml
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" rendered.yaml
+
+      # The chart never renders a secret value: secrets are only referenced by Secret name.
+      - name: No Secret objects are rendered
+        run: |
+          if grep -nE '^kind: Secret$' rendered.yaml; then
+            echo "::error::The chart must not render Secret objects (docs/15)"
+            exit 1
+          fi
 
   # ADR-0016: inside a major version (/v1) the API only grows. This compares the committed OpenAPI document
   # with the one of the base commit and fails on ERR-level breaking changes (removed paths or fields, new
