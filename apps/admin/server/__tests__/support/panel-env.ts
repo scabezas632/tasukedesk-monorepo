@@ -5,7 +5,6 @@
  */
 const NEUTRAL: Readonly<Record<string, string>> = {
   NUXT_TASUKE_API_URL: 'http://127.0.0.1:1',
-  NUXT_TASUKE_API_PUBLIC_URL: '',
   NUXT_AGENT_PROVIDERS: '',
   NUXT_PANEL_ORIGIN: '',
   NUXT_TRUSTED_PROXY_HOPS: '0',

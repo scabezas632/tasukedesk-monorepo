@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IdentityProvider } from '@tasuke/sdk';
-import { authMethodsOf, certificateState, draftOf, fieldsOf, keySetUrl, providerRequest, providerRows } from '../identity-providers';
+import { authMethodsOf, certificateState, draftOf, fieldsOf, providerRequest, providerRows } from '../identity-providers';
 
 const NOW = Date.parse('2026-10-10T12:00:00.000Z');
 const day = 86_400_000;
@@ -129,16 +129,6 @@ describe('certificateState: the certificate of a client key (730 days, docs/09)'
     ['expired', at(-3)],
   ] as const)('is %s when it expires at %s', (state, expiresAt) => {
     expect(certificateState(expiresAt, NOW)).toBe(state);
-  });
-});
-
-describe('keySetUrl: where a provider reads the public keys of private_key_jwt', () => {
-  it('is the public address of the API plus the route of the organization and the provider', () => {
-    expect(keySetUrl('https://api.example.com', 'default', 'entra')).toBe('https://api.example.com/v1/auth/oidc/default/entra/jwks');
-  });
-
-  it('is the path alone when the public address of the API is not configured', () => {
-    expect(keySetUrl(null, 'default', 'entra')).toBe('/v1/auth/oidc/default/entra/jwks');
   });
 });
 

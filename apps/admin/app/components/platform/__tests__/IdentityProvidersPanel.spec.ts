@@ -29,14 +29,25 @@ const provider = (overrides: Partial<IdentityProvider>): IdentityProvider => ({
 const providers: IdentityProvider[] = [
   provider({ id: 'p-env', slug: 'dev-idp', kind: 'BRIDGE', displayName: 'Desarrollo', managedBy: 'ENVIRONMENT', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso', clientId: undefined, clientAuthMethod: undefined, jit: undefined }),
   provider({}),
-  provider({ id: 'p-key', slug: 'okta', displayName: 'Okta', clientAuthMethod: 'private_key_jwt', jit: { enabled: false, allowedDomains: [] }, clientKeys: [{ kid: 'k-old', createdAt: at(-710), certificateExpiresAt: at(20), signing: true, signsFrom: at(-710) }] }),
+  provider({
+    id: 'p-key',
+    slug: 'okta',
+    displayName: 'Okta',
+    clientAuthMethod: 'private_key_jwt',
+    keySetUrl: 'https://api.example.com/v1/auth/oidc/default/okta/jwks',
+    jit: { enabled: false, allowedDomains: [] },
+    clientKeys: [
+      { kid: 'k-retired', createdAt: at(-720), certificateExpiresAt: at(10), signing: false, signsFrom: at(-720) },
+      { kid: 'k-old', createdAt: at(-710), certificateExpiresAt: at(20), signing: true, signsFrom: at(-710) },
+    ],
+  }),
   provider({ id: 'p-off', slug: 'gmail', kind: 'GOOGLE', displayName: 'Gmail', enabled: false, issuer: 'https://accounts.google.com', jit: undefined }),
 ];
 
-function make(options: { list?: IdentityProvider[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; apiPublicUrl?: string | null } = {}) {
+function make(options: { list?: IdentityProvider[]; submit?: (action: ConfigAction) => Promise<ConfigOutcome> } = {}) {
   const submit = vi.fn(options.submit ?? (() => Promise.resolve<ConfigOutcome>({ ok: true })));
   const wrapper = mount(IdentityProvidersPanel, {
-    props: { providers: options.list ?? providers, submit, apiPublicUrl: options.apiPublicUrl === undefined ? 'https://api.example.com' : options.apiPublicUrl, tenantSlug: 'default', callbackUrl: 'https://desk.example.com/auth/oidc/callback', now: NOW },
+    props: { providers: options.list ?? providers, submit, callbackUrl: 'https://desk.example.com/auth/oidc/callback', now: NOW },
     attachTo: document.body,
   });
   return { wrapper, submit };
@@ -231,10 +242,14 @@ describe('the client keys of private_key_jwt', () => {
     wrapper.unmount();
   });
 
-  it('name the public key set at the API’s public address, list each key with its certificate, and rotate', async () => {
-    const { wrapper, submit } = make();
+  const openKeys = async (wrapper: W) => {
     await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
-    const dialog = dialogOf(wrapper, 'Claves de cliente de Okta');
+    return dialogOf(wrapper, 'Claves de cliente de Okta');
+  };
+
+  it('name the public key set at the URL the API gives, list each key with its certificate, and rotate', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await openKeys(wrapper);
     expect((dialog.get('[data-part="key-set-url"]').element as HTMLInputElement).value).toBe('https://api.example.com/v1/auth/oidc/default/okta/jwks');
     const key = dialog.get('[data-part="key"][data-kid="k-old"]');
     expect(key.get('[data-part="certificate-warning"]').text()).toBe(es.platform.providers.keys.certificate.expiring);
@@ -246,22 +261,53 @@ describe('the client keys of private_key_jwt', () => {
     wrapper.unmount();
   });
 
-  it('say the path alone, and why, when the public address of the API is not configured', async () => {
-    const { wrapper } = make({ apiPublicUrl: null });
-    await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
-    const dialog = dialogOf(wrapper, 'Claves de cliente de Okta');
-    expect((dialog.get('[data-part="key-set-url"]').element as HTMLInputElement).value).toBe('/v1/auth/oidc/default/okta/jwks');
-    expect(dialog.find('[data-part="key-set-url-path"]').exists()).toBe(true);
+  it('say why there is no key set URL when the API does not know its public address', async () => {
+    const { wrapper } = make({ list: providers.map((p) => (p.id === 'p-key' ? { ...p, keySetUrl: undefined } : p)) });
+    const dialog = await openKeys(wrapper);
+    expect(dialog.find('[data-part="key-set-url"]').exists()).toBe(false);
+    expect(dialog.get('[data-part="key-set-url-missing"]').text()).toBe(es.platform.providers.keys.keySetUrlMissing);
     wrapper.unmount();
   });
 
-  it('say in words that the key that signs cannot be removed', async () => {
-    const { wrapper, submit } = make({ submit: () => Promise.resolve({ ok: false, code: 'CLIENT_KEY_IN_USE' }) });
-    await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
-    const dialog = dialogOf(wrapper, 'Claves de cliente de Okta');
-    await dialog.get('[data-part="remove-key"]').trigger('click');
+  it('say which key signs now, from when a new one will sign, and which no longer does', async () => {
+    const pending = { kid: 'k-new', createdAt: at(0), certificateExpiresAt: at(730), signing: false, signsFrom: new Date(NOW + 600_000).toISOString() };
+    const { wrapper } = make({ list: providers.map((p) => (p.id === 'p-key' ? { ...p, clientKeys: [...(p.clientKeys ?? []), pending] } : p)) });
+    const dialog = await openKeys(wrapper);
+    expect(dialog.get('[data-kid="k-old"] [data-part="signing"]').text()).toBe(es.platform.providers.keys.signing);
+    expect(dialog.get('[data-kid="k-new"] [data-part="signing"]').text()).toContain(es.platform.providers.keys.signsFrom.split('{')[0] ?? '');
+    expect(dialog.get('[data-kid="k-retired"] [data-part="signing"]').text()).toBe(es.platform.providers.keys.notSigning);
+    wrapper.unmount();
+  });
+
+  it('offer no removal of the key that signs: the API would refuse it', async () => {
+    const { wrapper } = make();
+    const dialog = await openKeys(wrapper);
+    expect(dialog.find('[data-kid="k-old"] [data-part="remove-key"]').exists()).toBe(false);
+    expect(dialog.find('[data-kid="k-retired"] [data-part="remove-key"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('ask before removing a key, and remove it only once confirmed', async () => {
+    const { wrapper, submit } = make();
+    const dialog = await openKeys(wrapper);
+    await dialog.get('[data-kid="k-retired"] [data-part="remove-key"]').trigger('click');
+    expect(dialog.get('[data-kid="k-retired"] [data-part="remove-confirm-text"]').text()).toBe(es.platform.providers.keys.removeConfirm);
+    await dialog.get('[data-kid="k-retired"] [data-part="remove-cancel"]').trigger('click');
+    expect(dialog.find('[data-kid="k-retired"] [data-part="remove-confirm-text"]').exists()).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    await dialog.get('[data-kid="k-retired"] [data-part="remove-key"]').trigger('click');
+    await dialog.get('[data-kid="k-retired"] [data-part="remove-confirm"]').trigger('click');
     await flushPromises();
-    expect(submit).toHaveBeenCalledWith({ kind: 'provider.removeKey', providerId: 'p-key', kid: 'k-old' });
+    expect(submit).toHaveBeenCalledWith({ kind: 'provider.removeKey', providerId: 'p-key', kid: 'k-retired' });
+    wrapper.unmount();
+  });
+
+  it('say in words why the API refused to remove a key', async () => {
+    const { wrapper } = make({ submit: () => Promise.resolve({ ok: false, code: 'CLIENT_KEY_IN_USE' }) });
+    const dialog = await openKeys(wrapper);
+    await dialog.get('[data-kid="k-retired"] [data-part="remove-key"]').trigger('click');
+    await dialog.get('[data-kid="k-retired"] [data-part="remove-confirm"]').trigger('click');
+    await flushPromises();
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.CLIENT_KEY_IN_USE);
     wrapper.unmount();
   });

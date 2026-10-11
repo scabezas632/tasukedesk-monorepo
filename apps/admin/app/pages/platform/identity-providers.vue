@@ -15,7 +15,7 @@ const { me, agent } = useWorkspace();
 const entitled = computed(() => agent.value?.platformAdmin === true);
 const providers = useAsyncData(
   'identity-providers',
-  () => (entitled.value ? api<{ items: IdentityProvider[]; apiPublicUrl: string | null }>('/api/identity-providers') : Promise.resolve(null)),
+  () => (entitled.value ? api<{ items: IdentityProvider[] }>('/api/identity-providers') : Promise.resolve(null)),
   { watch: [entitled] },
 );
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
@@ -47,8 +47,6 @@ const now = Date.now();
   >
     <IdentityProvidersPanel
       :providers="providers.data.value?.items ?? []"
-      :api-public-url="providers.data.value?.apiPublicUrl ?? null"
-      :tenant-slug="agent?.tenant.slug ?? ''"
       :callback-url="callbackUrl"
       :submit="submit"
       :now="now"

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { IdentityProvider } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { keySetUrl, providerRows } from '../../utils/identity-providers';
+import { providerRows } from '../../utils/identity-providers';
 import type { ProviderRow } from '../../utils/identity-providers';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -16,7 +16,7 @@ import IdentityProviderDialog from './IdentityProviderDialog.vue';
  * (then it is read-only here), its JIT and, for `private_key_jwt`, the state of its newest certificate. The administrator creates, edits, enables, disables (its open sessions are
  * revoked) and deletes them, and manages the client keys. Which of these the API accepts is the API's: the last way in of an administrator, for one, is refused with a reason said in words.
  */
-const props = defineProps<{ providers: readonly IdentityProvider[]; submit: SubmitAction; apiPublicUrl: string | null; tenantSlug: string; callbackUrl: string; now: number }>();
+const props = defineProps<{ providers: readonly IdentityProvider[]; submit: SubmitAction; callbackUrl: string; now: number }>();
 const { t } = useI18n();
 
 const rows = computed(() => providerRows(props.providers, props.now));
@@ -61,7 +61,6 @@ async function remove(): Promise<void> {
 // The client keys of one provider. The provider is read from the list each time, so a rotation shows its new key.
 const keysOf = ref<string>();
 const keysProvider = computed(() => props.providers.find((provider) => provider.id === keysOf.value));
-const keysUrl = computed(() => (keysProvider.value === undefined ? '' : keySetUrl(props.apiPublicUrl, props.tenantSlug, keysProvider.value.slug)));
 </script>
 
 <template>
@@ -243,8 +242,6 @@ const keysUrl = computed(() => (keysProvider.value === undefined ? '' : keySetUr
       :open="keysProvider !== undefined"
       :provider="keysProvider"
       :submit="submit"
-      :key-set-url="keysUrl"
-      :key-set-url-is-path="apiPublicUrl === null"
       :now="now"
       @close="keysOf = undefined"
     />

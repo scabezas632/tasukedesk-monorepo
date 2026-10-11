@@ -331,7 +331,6 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
 | `NUXT_AGENT_PROVIDERS` | panel | JSON: la lista de respaldo de la página de inicio de sesión cuando la API no responde, y el texto del botón y el `ssoUrl` de un proveedor del mismo nombre (ver «Panel (Nuxt como BFF)»; hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
-| `NUXT_TASUKE_API_PUBLIC_URL` | panel | Opcional: la dirección pública de la API, la que alcanza el proveedor de una organización. La pantalla de proveedores la usa para mostrar la URL de claves públicas de `private_key_jwt`; sin ella muestra solo la ruta y nunca la dirección interna de `NUXT_TASUKE_API_URL` |
 | `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
@@ -486,9 +485,11 @@ respondería 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`).
 - **Habilitar, deshabilitar y borrar** piden confirmación y dicen qué pasa: deshabilitar o borrar cierra en el acto las sesiones abiertas con ese proveedor, y
   el identificador de uno borrado queda reservado. Si es la última vía de entrada de un administrador, la API lo rechaza (409 `LAST_ADMIN_SIGN_IN_PROVIDER`) y el
   diálogo lo explica sin cerrarse.
-- **Claves de cliente** (`private_key_jwt`): la URL de claves públicas para copiar (con `NUXT_TASUKE_API_PUBLIC_URL`; si falta, solo la ruta y un aviso), cada
-  clave con su `kid`, su fecha y el vencimiento de su certificado, la descarga del certificado en PEM (`<slug>-<kid>.pem`), rotar y quitar. Un certificado que vence
-  en 30 días o menos, o ya venció, se avisa en la clave y, si es el de la clave más reciente, también en la fila del proveedor.
+- **Claves de cliente** (`private_key_jwt`): la URL de claves públicas para copiar, tal como la da la API (`keySetUrl`; sin `API_PUBLIC_URL` en la API no
+  la hay, y la pantalla lo dice y sugiere subir el certificado), cada clave con su `kid`, su fecha, el vencimiento de su certificado y si firma ahora, desde cuándo
+  firmará (una clave nueva, durante su gracia) o que ya no firma (`signing`, `signsFrom`), la descarga del certificado en PEM (`<slug>-<kid>.pem`) y rotar. Quitar
+  una clave pide confirmación y no se ofrece para la que firma (la API la rechazaría con 409 `CLIENT_KEY_IN_USE`). Un certificado que vence en 30 días o menos, o
+  ya venció, se avisa en la clave y, si es el de la clave más reciente, también en la fila del proveedor.
 - Todo error de la API se muestra por su código (`errors.<código>` en los dos idiomas), nunca por su texto: `SECRET_SEALING_NOT_CONFIGURED`,
   `IDENTITY_PROVIDER_DISCOVERY_FAILED`, `IDENTITY_PROVIDER_ISSUER_IMMUTABLE`, `IDENTITY_PROVIDER_LIMIT_REACHED`, `CLIENT_KEY_IN_USE`, `CLIENT_KEY_LIMIT_REACHED`,
   `CLIENT_KEY_NOT_FOUND` y los demás.

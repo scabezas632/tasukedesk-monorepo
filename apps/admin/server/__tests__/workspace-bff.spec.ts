@@ -20,7 +20,6 @@ await setup({
   setupTimeout: 240_000,
   env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
-    NUXT_TASUKE_API_PUBLIC_URL: 'https://api.example.com/',
     NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
   }),
 });
@@ -715,14 +714,15 @@ describe('the identity providers of the organization (ADR-0046)', () => {
     ssoUrl: null,
     createdAt: '2026-10-10T10:00:00.000Z',
     clientAuthMethod: 'private_key_jwt',
+    keySetUrl: 'https://api.example.com/v1/auth/oidc/default/entra/jwks',
     clientKeys: [{ kid: KID, createdAt: '2026-10-10T10:00:00.000Z', certificateExpiresAt: '2028-10-09T10:00:00.000Z', signing: true, signsFrom: '2026-10-10T10:00:00.000Z' }],
   };
 
-  it('lists them as the API does, with where the API is reached from outside so the screen can name the public key set', async () => {
+  it('lists them as the API does (the public key set URL included, from the API)', async () => {
     api.stub('GET', '/v1/identity-providers', { status: 200, body: { items: [provider] } });
     const response = await send(jar, '/api/identity-providers');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ items: [provider], apiPublicUrl: 'https://api.example.com' });
+    expect(await response.json()).toEqual({ items: [provider] });
     expect(callTo('GET', '/v1/identity-providers')?.headers.authorization).toMatch(/^Bearer /);
   });
 

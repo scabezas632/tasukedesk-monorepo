@@ -49,8 +49,6 @@ export default defineNuxtConfig({
     // Private (server only). Environment overrides use the NUXT_ prefix, for example NUXT_TASUKE_API_URL.
     /** Base URL of the Tasuke Desk API that the BFF calls. */
     tasukeApiUrl: 'http://localhost:3000',
-    /** Public address of the API, as an organization's identity provider reaches it (it reads its public key set there, `private_key_jwt`). Blank: the panel shows the path only. */
-    tasukeApiPublicUrl: '',
     /** JSON `[{ name, label, ssoUrl }]` (bridge) or `[{ name, label, kind }]` (code flow through the API): the identity providers the login page offers (server/utils/agent-providers.ts). */
     agentProviders: '',
     /** Public origin of the panel (for example https://desk.example.com). Blank derives it from the request, which is right only without a reverse proxy. */

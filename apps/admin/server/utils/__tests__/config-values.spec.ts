@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cachedProviders, parsePanelOrigin, parsePublicApiUrl, parseTrustedProxyHops } from '../config-values';
+import { cachedProviders, parsePanelOrigin, parseTrustedProxyHops } from '../config-values';
 
 const PROVIDERS = JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]);
 
@@ -39,25 +39,6 @@ describe('parsePanelOrigin (NUXT_PANEL_ORIGIN)', () => {
       message = (error as Error).message;
     }
     expect(message).toBe('Invalid configuration: NUXT_PANEL_ORIGIN must be an absolute http(s) URL without credentials, for example https://desk.example.com');
-  });
-});
-
-describe('parsePublicApiUrl (NUXT_TASUKE_API_PUBLIC_URL)', () => {
-  it.each([[undefined], [null], [''], ['  ']])('is undefined when it is %j: the panel then names no public address of the API', (raw) => {
-    expect(parsePublicApiUrl(raw)).toBeUndefined();
-  });
-
-  it.each([
-    ['https://api.example.com', 'https://api.example.com'],
-    ['https://api.example.com/', 'https://api.example.com'],
-    ['https://example.com/tasuke/', 'https://example.com/tasuke'],
-    ['http://127.0.0.1:3000', 'http://127.0.0.1:3000'],
-  ])('reads %s as %s', (raw, url) => {
-    expect(parsePublicApiUrl(raw)).toBe(url);
-  });
-
-  it.each([['api.example.com'], ['ftp://api.example.com'], ['https://user:pw@api.example.com'], ['https://api.example.com/?q=1'], ['https://api.example.com/#x'], [42]])('refuses %j, naming only the variable', (raw) => {
-    expect(() => parsePublicApiUrl(raw)).toThrow(/^Invalid configuration: NUXT_TASUKE_API_PUBLIC_URL must be an absolute http\(s\) URL without credentials, query or fragment$/);
   });
 });
 

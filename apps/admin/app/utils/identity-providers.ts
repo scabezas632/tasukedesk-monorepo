@@ -148,10 +148,6 @@ export function certificateState(expiresAt: string | undefined, now: number): Ce
   return left <= WARNING_DAYS * 86_400_000 ? 'expiring' : 'ok';
 }
 
-/** The public key set of a `private_key_jwt` provider (`GET /v1/auth/oidc/{tenant}/{provider}/jwks`), the URL registered at the provider. Without the public address of the API, the path. */
-export const keySetUrl = (apiPublicUrl: string | null, tenantSlug: string, providerSlug: string): string =>
-  `${apiPublicUrl ?? ''}/v1/auth/oidc/${encodeURIComponent(tenantSlug)}/${encodeURIComponent(providerSlug)}/jwks`;
-
 export interface ProviderRow {
   readonly id: string;
   readonly provider: IdentityProvider;

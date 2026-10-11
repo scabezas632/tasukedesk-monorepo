@@ -1077,7 +1077,6 @@
         "copy": "Copy",
         "copied": "Copied",
         "copyFailed": "It could not be copied. Select the address and copy it by hand.",
-        "keySetUrlPath": "The installation does not state the public address of the API (NUXT_TASUKE_API_PUBLIC_URL): put that address before the path.",
         "none": "This provider has no published keys yet.",
         "list": "Published keys",
         "createdOn": "Created on {date}",
@@ -1090,7 +1089,12 @@
         "remove": "Remove",
         "removeOf": "Remove the key {kid}",
         "rotationHelp": "Rotating publishes a new key at once, which starts signing a few minutes later. Rotate before the certificate expires and remove the previous key once the new one signs.",
-        "rotate": "Rotate key"
+        "rotate": "Rotate key",
+        "keySetUrlMissing": "The API does not know its public address, so it cannot give the address of the public keys. Ask whoever runs Tasuke Desk to configure it (API_PUBLIC_URL) or upload the key's certificate.",
+        "signing": "Signs now",
+        "signsFrom": "Will sign from {date}",
+        "notSigning": "No longer signs",
+        "removeConfirm": "Remove this key? The provider will no longer be able to verify what it signed."
       }
     }
   },

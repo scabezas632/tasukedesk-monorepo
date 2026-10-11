@@ -1077,7 +1077,6 @@
         "copy": "Copiar",
         "copied": "Copiada",
         "copyFailed": "No se pudo copiar. Selecciona la dirección y cópiala a mano.",
-        "keySetUrlPath": "La instalación no indica la dirección pública de la API (NUXT_TASUKE_API_PUBLIC_URL): antepón esa dirección a la ruta.",
         "none": "Este proveedor todavía no tiene claves publicadas.",
         "list": "Claves publicadas",
         "createdOn": "Creada el {date}",
@@ -1090,7 +1089,12 @@
         "remove": "Quitar",
         "removeOf": "Quitar la clave {kid}",
         "rotationHelp": "Rotar publica una clave nueva al instante, que empieza a firmar unos minutos después. Rota antes de que venza el certificado y quita la clave anterior cuando la nueva firme.",
-        "rotate": "Rotar clave"
+        "rotate": "Rotar clave",
+        "keySetUrlMissing": "La API no conoce su dirección pública, así que no puede dar la dirección de las claves públicas. Pide a quien opera Tasuke Desk que la configure (API_PUBLIC_URL) o sube el certificado de la clave.",
+        "signing": "Firma ahora",
+        "signsFrom": "Firmará desde el {date}",
+        "notSigning": "Ya no firma",
+        "removeConfirm": "¿Quitar esta clave? El proveedor ya no podrá verificar lo que firmó."
       }
     }
   },
