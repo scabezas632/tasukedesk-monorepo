@@ -1,5 +1,31 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { composeEnv, devIdpDiscoveryUrl, labelLines, waitUntilReady } from '../dev.mjs';
+import { composeEnv, devIdpDiscoveryUrl, labelLines, unsupportedPlatformMessage, waitUntilReady } from '../dev.mjs';
+
+// F80: dev.mjs stops its processes through POSIX process groups, which Windows does not have: it would leave them running.
+describe('unsupportedPlatformMessage', () => {
+  it('refuses Windows, pointing to the commands that start the stack one by one', () => {
+    const message = unsupportedPlatformMessage('win32');
+    expect(message).toMatch(/Windows/);
+    for (const command of ['docker compose up -d mongo', 'corepack pnpm --filter dev-idp dev', 'corepack pnpm --filter api dev', 'corepack pnpm --filter admin dev']) {
+      expect(message).toContain(command);
+    }
+  });
+
+  it.each(['linux', 'darwin', 'freebsd'])('lets %s run', (platform) => {
+    expect(unsupportedPlatformMessage(platform)).toBeUndefined();
+  });
+
+  it('exits non-zero on Windows with that message before it starts anything', () => {
+    const script = fileURLToPath(new URL('../dev.mjs', import.meta.url));
+    const asWindows = 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})';
+    const run = spawnSync(process.execPath, ['--import', asWindows, script], { encoding: 'utf8', env: { ...process.env, PATH: '' }, timeout: 20_000 });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(unsupportedPlatformMessage('win32'));
+    expect(run.stdout).not.toMatch(/starting MongoDB/);
+  });
+});
 
 describe('devIdpDiscoveryUrl', () => {
   it.each([

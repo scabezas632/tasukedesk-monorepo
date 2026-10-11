@@ -27,6 +27,18 @@ export const devIdpDiscoveryUrl = (env) => {
  */
 export const composeEnv = (env) => ({ ...env, COMPOSE_PROJECT_NAME: env.COMPOSE_PROJECT_NAME || 'tasukedesk-monorepo' });
 
+/**
+ * F80: this script stops what it started through POSIX process groups (detached children, signals to the
+ * group), which Windows does not have: there it would leave the API and the panel running after Ctrl+C.
+ * Answers why it refuses to start on `platform`, or `undefined` when it runs there.
+ */
+export const unsupportedPlatformMessage = (platform) =>
+  platform === 'win32'
+    ? 'corepack pnpm dev does not run on Windows: it stops its processes through POSIX process groups. ' +
+      'Start the stack one by one instead (docs/09): `docker compose up -d mongo`, then `corepack pnpm --filter dev-idp dev`, ' +
+      '`corepack pnpm --filter api dev` and `corepack pnpm --filter admin dev`, each in its own terminal.'
+    : undefined;
+
 /** Prefixes every complete line of `chunk` with `label`; the unfinished tail comes back as `rest`. */
 export const labelLines = (label, previousRest, chunk) => {
   const lines = (previousRest + chunk).split('\n');
@@ -87,6 +99,11 @@ const startMongo = () => new Promise((resolve, reject) => {
 });
 
 const main = async () => {
+  const unsupported = unsupportedPlatformMessage(process.platform);
+  if (unsupported !== undefined) {
+    process.stderr.write(`${unsupported}\n`); // before anything is spawned
+    process.exit(1);
+  }
   const children = new Map();
   const stopping = new AbortController();
   let mongoStarted = false;

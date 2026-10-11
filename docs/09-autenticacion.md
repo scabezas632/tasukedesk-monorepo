@@ -352,7 +352,8 @@ después arranca la API y el panel (que escucha en el puerto 3001). Para esa esp
 `tools/dev-idp/.env`: un puerto distinto de 4010 hay que exportarlo también. Ctrl+C detiene todo salvo MongoDB, que sigue en Docker (`docker compose stop mongo`).
 Si `COMPOSE_PROJECT_NAME` no está definida, usa `tasukedesk-monorepo`, así un worktree reutiliza el contenedor y el volumen de MongoDB del repositorio principal.
 Alternativa, por separado: con MongoDB en marcha (`docker compose up -d mongo`), arrancar `corepack pnpm --filter dev-idp dev`, `corepack pnpm --filter api dev` y
-`corepack pnpm --filter admin dev`. En `NUXT_AGENT_PROVIDERS`
+`corepack pnpm --filter admin dev`. En Windows es la única forma: `corepack pnpm dev` detiene sus procesos por grupos de procesos POSIX, así que allí se
+niega a arrancar (sale con error antes de lanzar nada) y remite a estos comandos. En `NUXT_AGENT_PROVIDERS`
 la entrada es `{ "name": "dev-idp", "label": "Desarrollo", "ssoUrl": "http://127.0.0.1:4010/tasuke/sso" }`. Se abre `http://localhost:3001`, se elige el proveedor y se escribe
 el `sub` del administrador inicial y cualquier correo.
 
