@@ -8,7 +8,7 @@ import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-mem
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -63,7 +63,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     const { providerId } = expectOk(await create.execute(pkj()));
     const settings = (await providers.findById(providerId)).unwrap().oidc();
     expect(settings?.credentials).toEqual({ method: 'private_key_jwt', keys: [expect.objectContaining({ kid: 'key-1', privateKey: `sealed(${TEST_TENANT_ID}:acme-okta:key-1)`, createdAt: TTL_SAFE_EPOCH })] });
-    expect(expectOk(await jwks.execute({ provider: 'acme-okta' }))).toEqual({ keys: [{ kty: 'RSA', n: 'n-1', e: 'AQAB', kid: 'key-1', alg: 'RS256', use: 'sig', x5c: [Buffer.from('cert-1').toString('base64')] }] });
+    expect(expectOk(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' }))).toEqual({ keys: [{ kty: 'RSA', n: 'n-1', e: 'AQAB', kid: 'key-1', alg: 'RS256', use: 'sig', x5c: [Buffer.from('cert-1').toString('base64')] }] });
   });
 
   it('refuses a client secret with private_key_jwt, and private_key_jwt on Google', async () => {
@@ -89,7 +89,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     const { providerId } = expectOk(await create.execute(pkj()));
     expect(expectOk(await rotate.execute({ actor: admin, providerId }))).toEqual({ kid: 'key-2' });
     expect(await keysOf(providerId)).toEqual(['key-2', 'key-1']);
-    expect(expectOk(await jwks.execute({ provider: 'acme-okta' })).keys.map((key) => key['kid'])).toEqual(['key-2', 'key-1']);
+    expect(expectOk(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' })).keys.map((key) => key['kid'])).toEqual(['key-2', 'key-1']);
     expectErr(await remove.execute({ actor: admin, providerId, kid: 'key-2' }), ClientKeyInUseError);
     expectOk(await remove.execute({ actor: admin, providerId, kid: 'key-1' }));
     expect(await keysOf(providerId)).toEqual(['key-2']);
@@ -107,7 +107,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     const { providerId } = expectOk(await create.execute(pkj({ clientAuthMethod: 'client_secret_post', clientSecret: 's' })));
     expect(expectErr(await rotate.execute({ actor: admin, providerId }), InvalidIdentityProviderDataError).field).toBe('clientAuthMethod');
     expectErr(await rotate.execute({ actor: admin, providerId: '00000000-0000-7000-8000-0000000000ff' }), IdentityProviderNotFoundError);
-    expectErr(await jwks.execute({ provider: 'acme-okta' }), IdentityProviderNotFoundError);
+    expectErr(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' }), IdentityProviderNotFoundError);
   });
 
   it('is the tenant admin\'s only', async () => {
@@ -143,11 +143,17 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
       const legacy = { kid: key.kid, publicJwk: key.publicJwk, privateKey: key.privateKey, createdAt: key.createdAt }; // made before certificates
       expectOk(await providers.save(AgentIdentityProvider.fromSnapshot({ ...provider.toSnapshot(), settings: { ...settings, credentials: { method: 'private_key_jwt', keys: [legacy] } } })));
       expectErr(await certificate.execute({ actor: admin, providerId, kid: 'key-1' }), ClientKeyNotFoundError);
-      expect(expectOk(await jwks.execute({ provider: 'acme-okta' })).keys[0]).not.toHaveProperty('x5c');
+      expect(expectOk(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' })).keys[0]).not.toHaveProperty('x5c');
     });
 
     it('answers "not found" for a provider that does not exist', async () => {
       expectErr(await certificate.execute({ actor: admin, providerId: '00000000-0000-7000-8000-000000000999', kid: 'key-1' }), IdentityProviderNotFoundError);
     });
+  });
+
+  // F49: the public key set is read in the organization the URL named, passed explicitly; one that is not the organization of the work in progress fails closed.
+  it('reads the key set only in the organization it is given, failing closed for any other', async () => {
+    expectOk(await create.execute(pkj()));
+    await expect(jwks.execute({ tenantId: OTHER_TENANT_ID, provider: 'acme-okta' })).rejects.toThrow(/another tenant than the work in progress/);
   });
 });

@@ -19,7 +19,11 @@ import { clearDirectory } from './support/directory.js';
 import { OidcTestProvider } from './support/oidc-test-provider.js';
 import type { TestSignIn } from './support/oidc-test-provider.js';
 import { expectOk } from './support/result.js';
-import { TEST_TENANT_ID } from './support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from './support/tenant.js';
+import { Tenant } from '../src/tenancy/domain/tenant.js';
+import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
+import type { TenantRepository } from '../src/tenancy/domain/tenant.repository.js';
+import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy.tokens.js';
 
 type Headers = Record<string, string>;
 
@@ -200,7 +204,19 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
 
     it('publishes nothing for an organization, a provider or a method that has no client keys: 404', async () => {
       await configure('client_secret_basic');
-      for (const path of ['/v1/auth/oidc/globex/acme-okta/jwks', '/v1/auth/oidc/default/acme-okta/jwks', '/v1/auth/oidc/default/acme-entra/jwks']) {
+      for (const path of ['/v1/auth/oidc/nobody/acme-okta/jwks', '/v1/auth/oidc/default/acme-okta/jwks', '/v1/auth/oidc/default/acme-entra/jwks']) {
+        const res = await http.get(path);
+        expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([404, 'IDENTITY_PROVIDER_NOT_FOUND']);
+      }
+    });
+
+    // F49: the URL's organization decides, even when another organization has a provider with the same slug and published keys.
+    it('answers 404 for a URL that names another organization than the one whose provider has that slug', async () => {
+      await configurePkj();
+      await http.get('/v1/auth/oidc/default/acme-okta/jwks').expect(200);
+      const globex = await testApp.get<TenantRepository>(TENANT_REPOSITORY).findBySlug('globex');
+      if (globex.isNone()) expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'globex', name: 'Globex' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
+      for (const path of ['/v1/auth/oidc/globex/acme-okta/jwks']) {
         const res = await http.get(path);
         expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([404, 'IDENTITY_PROVIDER_NOT_FOUND']);
       }

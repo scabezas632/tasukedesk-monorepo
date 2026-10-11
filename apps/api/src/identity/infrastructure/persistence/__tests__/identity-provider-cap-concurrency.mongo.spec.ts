@@ -94,6 +94,7 @@ describe('the provider cap of an organization under concurrency', () => {
         findBySlug: (slug) => providerRepository.findBySlug(slug),
         findEnabled: () => providerRepository.findEnabled(),
         findEnabledOf: (tenantId) => providerRepository.findEnabledOf(tenantId),
+        findBySlugOf: (tenantId, slug) => providerRepository.findBySlugOf(tenantId, slug),
         save: (provider) => providerRepository.save(provider),
         list: async () => {
           const listed = await providerRepository.list();

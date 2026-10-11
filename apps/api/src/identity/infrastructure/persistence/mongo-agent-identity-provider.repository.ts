@@ -133,6 +133,11 @@ export class MongoAgentIdentityProviderRepository implements AgentIdentityProvid
     return this.findEnabled();
   }
 
+  async findBySlugOf(tenantId: TenantId, slug: string): Promise<Option<AgentIdentityProvider>> {
+    if (this.providers.tenantId() !== tenantId) throw new TenantIsolationError('A provider of another tenant than the work in progress cannot be read');
+    return this.findBySlug(slug);
+  }
+
   async save(provider: AgentIdentityProvider): Promise<Result<void, ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError>> {
     const s = provider.toSnapshot();
     const document: Omit<AgentIdentityProviderDoc, 'version' | 'tenantId'> = {

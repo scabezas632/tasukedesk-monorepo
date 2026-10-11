@@ -20,6 +20,7 @@ import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { IdentityProviderAdministrationPolicy } from './identity-provider-administration.policy.js';
 import { loadIdentityProvider } from './load-identity-provider.js';
 import type { ClientKeyFactory } from './ports/client-keys.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 
 type SaveError = ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError;
 
@@ -146,10 +147,11 @@ export class GetIdentityProviderClientKeyCertificate {
  * A provider that does not exist, is deleted or does not use `private_key_jwt` is "not found".
  */
 export class GetIdentityProviderClientJwks {
-  constructor(private readonly providers: Pick<AgentIdentityProviderRepository, 'findBySlug'>) {}
+  constructor(private readonly providers: Pick<AgentIdentityProviderRepository, 'findBySlugOf'>) {}
 
-  async execute(query: { readonly provider: string }): Promise<Result<{ readonly keys: ReadonlyArray<Readonly<Record<string, string | readonly string[]>>> }, IdentityProviderNotFoundError>> {
-    const found = await this.providers.findBySlug(query.provider);
+  /** `tenantId` is the organization the URL named, resolved by the caller (F49): read there only, never from the ambient stamp alone. */
+  async execute(query: { readonly tenantId: TenantId; readonly provider: string }): Promise<Result<{ readonly keys: ReadonlyArray<Readonly<Record<string, string | readonly string[]>>> }, IdentityProviderNotFoundError>> {
+    const found = await this.providers.findBySlugOf(query.tenantId, query.provider);
     const keys = found.isSome() ? found.unwrap().publishedClientKeys() : [];
     return keys.length === 0 ? Err(new IdentityProviderNotFoundError()) : Ok({ keys });
   }

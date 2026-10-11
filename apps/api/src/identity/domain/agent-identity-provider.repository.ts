@@ -20,6 +20,8 @@ export interface AgentIdentityProviderRepository {
    * other is a bug and fails closed (it throws), so the providers read and the tenant used can never disagree (F28).
    */
   findEnabledOf(tenantId: TenantId): Promise<AgentIdentityProvider[]>;
+  /** `findBySlug` for a tenant the caller names (F49: the organization a public URL names); any other than the tenant of the work in progress fails closed (it throws). */
+  findBySlugOf(tenantId: TenantId, slug: string): Promise<Option<AgentIdentityProvider>>;
   /**
    * Aggregate + outbox rows, one transaction, on the version it was loaded with. The slug is unique in the organization for ever (deleted providers keep it) and the
    * issuer among the providers that hold one (`holdsIssuer`: not deleted, not retired by the environment): the unique indexes decide, so two concurrent writers cannot both win.

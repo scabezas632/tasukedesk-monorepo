@@ -29,6 +29,8 @@ import { CompleteOidcSignIn } from '../../application/complete-oidc-sign-in.js';
 import { StartOidcSignIn } from '../../application/start-oidc-sign-in.js';
 import { GetIdentityProviderClientJwks } from '../../application/client-key-administration.js';
 import { IdentityProviderNotFoundError } from '../../domain/identity-provider.errors.js';
+import { PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
+import { TENANT_SLUG_MAX_LENGTH } from '../../../shared/kernel/default-tenant.js';
 import { z } from 'zod';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
@@ -57,7 +59,7 @@ import type { SessionTokens } from '../../application/ports/session-tokens.js';
 import { SESSION_TOKENS } from '../../identity.tokens.js';
 
 /** The organization and the provider of a client key set, by their slugs. */
-const clientJwksPath = z.object({ tenant: z.string().min(1).max(63), provider: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/) });
+const clientJwksPath = z.object({ tenant: z.string().min(1).max(TENANT_SLUG_MAX_LENGTH), provider: z.string().regex(PROVIDER_SLUG) });
 type ClientJwksPath = z.infer<typeof clientJwksPath>;
 
 /**
@@ -243,7 +245,7 @@ export class AuthController {
   async clientKeys(@Param({ schema: clientJwksPath }) path: ClientJwksPath): Promise<ClientJwks> {
     const tenant = await this.tenants.stampFromTenantSlug(path.tenant);
     if (tenant.isNone()) return orProblem(Err(new IdentityProviderNotFoundError()));
-    const { keys } = orProblem(await this.clientJwks.execute({ provider: path.provider }));
+    const { keys } = orProblem(await this.clientJwks.execute({ tenantId: tenant.unwrap(), provider: path.provider }));
     return clientJwksSchema.parse({ keys });
   }
 

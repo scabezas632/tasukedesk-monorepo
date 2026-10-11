@@ -155,6 +155,9 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
         expect((await world.repository.findEnabledOf(TEST_TENANT_ID)).map((p) => p.slug)).toEqual(['acme-sso']);
         await expect(world.repository.findEnabledOf(OTHER_TENANT_ID)).rejects.toBeInstanceOf(TenantIsolationError);
         await expect(inTenant(OTHER_TENANT_ID, () => world.repository.findEnabledOf(TEST_TENANT_ID))).rejects.toBeInstanceOf(TenantIsolationError);
+        // F49: the same rule for one provider by its slug (the public key set of a URL that names its organization).
+        expect((await world.repository.findBySlugOf(TEST_TENANT_ID, 'acme-sso')).isSome()).toBe(true);
+        await expect(world.repository.findBySlugOf(OTHER_TENANT_ID, 'acme-sso')).rejects.toBeInstanceOf(TenantIsolationError);
       });
 
       it('never finds, lists or updates a provider of another tenant, which may use the same slug and issuer (Q2)', async () => {

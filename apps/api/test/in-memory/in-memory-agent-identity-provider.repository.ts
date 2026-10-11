@@ -39,6 +39,11 @@ export class InMemoryAgentIdentityProviderRepository implements AgentIdentityPro
     return this.findEnabled();
   }
 
+  findBySlugOf(tenantId: TenantId, slug: string): Promise<Option<AgentIdentityProvider>> {
+    if (testTenants.current() !== tenantId) return Promise.reject(new TenantIsolationError('A provider of another tenant than the work in progress cannot be read'));
+    return this.findBySlug(slug);
+  }
+
   save(provider: AgentIdentityProvider): Promise<Result<void, ConcurrencyError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError>> {
     const snapshot = provider.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('AgentIdentityProvider', snapshot.id)));
