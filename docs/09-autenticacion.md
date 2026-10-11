@@ -167,7 +167,7 @@ usuarios de un producto, que firma `jti` y vive 60 segundos como máximo, no nec
 Configuración del lado de Tasuke: una entrada de `AGENT_IDENTITY_PROVIDERS` por producto, `{ "name", "issuer", "jwksUri", "audience": "tasuke-agent" }` (más `requireJti` y `maxTokenAgeSeconds` si no
 son los valores por defecto, y `displayName` y `ssoUrl` para su botón en la página de ingreso). El botón sale de las opciones de ingreso de la API (ver «Panel (Nuxt
 como BFF)»). La lista del panel (`NUXT_AGENT_PROVIDERS`) es solo un respaldo para cuando la API no responde y un complemento: una entrada con el mismo `name` da la etiqueta
-del botón (antes que el `displayName` de la API) y el `ssoUrl` de un puente al que la API no le da uno.
+del botón cuando la API no da un `displayName` propio y el `ssoUrl` de un puente al que la API no le da uno.
 
 ### Proveedores OIDC y Google Workspace (ADR-0046 §1-§4)
 
@@ -332,7 +332,7 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `TENANT_DEFAULT_NAME` | API | Opcional: el nombre con el que se crea la organización por defecto de la instalación propia (modo `single`), el que sus agentes ven en `GET /v1/me`. Sin valor, «Default organization». Se recorta y debe tener de 1 a 100 caracteres; uno inválido impide arrancar y el error nombra la variable, nunca el valor. Una organización por defecto que ya existe conserva su nombre |
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
-| `NUXT_AGENT_PROVIDERS` | panel | Opcional. JSON: no decide los botones (salen de las opciones de ingreso de la API); es la lista de respaldo cuando la API no responde y el complemento de un proveedor del mismo nombre (texto del botón y `ssoUrl` de un puente que la API no da; ver «Panel (Nuxt como BFF)»; hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
+| `NUXT_AGENT_PROVIDERS` | panel | Opcional. JSON: no decide los botones (salen de las opciones de ingreso de la API); es la lista de respaldo cuando la API no responde y el complemento de un proveedor del mismo nombre (texto del botón cuando la API no da un `displayName` propio y `ssoUrl` de un puente que la API no da; ver «Panel (Nuxt como BFF)»; hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
 | `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
@@ -473,9 +473,9 @@ devolvió un error: la persona canceló o el proveedor no aceptó el ingreso), `
 `single`), que el BFF pide al mostrar la página y otra vez al iniciar un ingreso: solo se puede iniciar un proveedor que la API ofrece. Un proveedor que la
 organización crea o habilita por la pantalla de administración tiene botón al instante, y uno deshabilitado lo pierde. Un `BRIDGE` lleva al `ssoUrl` que da
 la API; si no da uno (una entrada de puente de `AGENT_IDENTITY_PROVIDERS` sin `ssoUrl`), al de la entrada de `NUXT_AGENT_PROVIDERS` con el mismo `name`, y sin
-ninguno no tiene botón. Un `ssoUrl` que no sea `https` (o `http` en esta máquina) o que lleve credenciales nunca se usa. Si hay una entrada de
-`NUXT_AGENT_PROVIDERS` con el mismo `name`, su `label` es el texto del botón (antes que el `displayName` de la API, que en una entrada del entorno sin
-`displayName` es su `name`); si no, el `displayName` de la API. `NUXT_AGENT_PROVIDERS` entera es la lista solo cuando la API no responde (sin conexión, un 5xx, su límite o más de 3 segundos sin
+ninguno no tiene botón. Un `ssoUrl` que no sea `https` (o `http` en esta máquina) o que lleve credenciales nunca se usa. El texto del botón es el
+`displayName` de la API cuando tiene uno propio. Solo cuando no lo tiene (una entrada del entorno sin `displayName` se llama como su `name`), lo da el `label`
+de la entrada de `NUXT_AGENT_PROVIDERS` con el mismo `name`, y sin esa entrada queda el `name`. `NUXT_AGENT_PROVIDERS` entera es la lista solo cuando la API no responde (sin conexión, un 5xx, su límite o más de 3 segundos sin
 contestar: la llamada se cancela), con `sign_in_options_unavailable` en el log; una lista vacía de la API significa que la organización no tiene proveedores y no
 muestra botones. Mientras la API responde, una `NUXT_AGENT_PROVIDERS` mal formada no rompe la página ni el inicio del ingreso: se ignora y el log dice
 `agent_providers_invalid`; sin respuesta de la API, en cambio, el error nombra la variable.

@@ -39,11 +39,30 @@ describe('signInButtons: the providers the login page offers', () => {
       ],
       env,
     );
-    expect(buttons).toEqual([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]);
+    expect(buttons).toEqual([{ name: 'dev-idp', label: 'Desarrollo', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]);
   });
 
-  it('take the label of the panel’s entry of the same name: an environment provider of the API has no display name of its own', () => {
+  it('are labelled with the API’s display name when it sets one, even when the panel has an entry of the same name', () => {
+    const buttons = signInButtons(
+      [
+        { slug: 'dev-idp', displayName: 'Desarrollo', kind: 'BRIDGE', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' },
+        { slug: 'dev-oidc', displayName: 'Desarrollo OIDC', kind: 'OIDC' },
+      ],
+      env,
+    );
+    expect(buttons).toEqual([
+      { name: 'dev-idp', label: 'Desarrollo', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' },
+      { name: 'dev-oidc', label: 'Desarrollo OIDC', kind: 'OIDC' },
+    ]);
+  });
+
+  it('take the label of the panel’s entry of the same name only when the API gives no display name of its own (an environment entry without one is named by its slug)', () => {
     expect(signInButtons([{ slug: 'dev-oidc', displayName: 'dev-oidc', kind: 'OIDC' }], env)).toEqual([{ name: 'dev-oidc', label: 'Dev OIDC', kind: 'OIDC' }]);
+    expect(signInButtons([{ slug: 'dev-oidc', displayName: ' ', kind: 'OIDC' }], env)).toEqual([{ name: 'dev-oidc', label: 'Dev OIDC', kind: 'OIDC' }]);
+  });
+
+  it('are labelled with the slug the API gives as display name when the panel has no entry of that name', () => {
+    expect(signInButtons([{ slug: 'acme', displayName: 'acme', kind: 'OIDC' }], env)).toEqual([{ name: 'acme', label: 'acme', kind: 'OIDC' }]);
   });
 
   it('never send a browser to an ssoUrl the panel would refuse (plain http away from this machine, credentials)', () => {
