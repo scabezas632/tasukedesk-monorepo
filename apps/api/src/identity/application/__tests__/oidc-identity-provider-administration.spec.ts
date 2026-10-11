@@ -159,6 +159,24 @@ describe('the administration of OIDC and Google Workspace providers (ADR-0046 §
       else expect(outcome.unwrapErr()).toBeInstanceOf(ConcurrencyError);
     });
 
+    // F57: the conflict names the aggregate by its id, as every ConcurrencyError does, never by the provider's client id.
+    it('answers a conflict naming the provider by its id when another edit changed the client authentication meanwhile', async () => {
+      const { providerId } = expectOk(await create.execute(oidc()));
+      const findById = providers.findById.bind(providers);
+      let raced = false;
+      providers.findById = async (id) => {
+        const found = await findById(id);
+        if (!raced) {
+          raced = true;
+          expectOk(await update.execute(replace(providerId, { clientAuthMethod: 'client_secret_post' })));
+        }
+        return found;
+      };
+      const conflict = expectErr(await update.execute(replace(providerId, { displayName: 'Acme people' })), ConcurrencyError);
+      providers.findById = findById;
+      expect(conflict.message).toBe(`AgentIdentityProvider ${providerId} was modified concurrently`);
+    });
+
     // F45: an edit never depends on the discovery. The issuer never changes, so the document is read again only when what it must allow changes (the client
     // authentication method); its staleness is the sign-in's business (F41). An outage of the issuer blocks no other edit.
     it.each<[string, Partial<UpdateIdentityProviderCommand>]>([

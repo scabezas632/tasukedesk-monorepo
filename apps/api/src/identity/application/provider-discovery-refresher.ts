@@ -20,7 +20,8 @@ export const DISCOVERY_MIN_INTERVAL_MS = 5 * 60_000;
  * key set failed (asked when a sign-in completes), always through the guarded `ProviderDiscovery` (the SSRF guard, the provider's URL rule). Bounded: one refresh per
  * provider at a time in this process (concurrent callers share it) and none again before `DISCOVERY_MIN_INTERVAL_MS` from the last attempt, success or not. A refresh that
  * worked persists the endpoints and the time (endpoints that moved are audited as an update by the system and logged by name); one that failed keeps what is stored and is
- * logged with its reason. Never fails the caller: the sign-in goes on with what it has. The memory of attempts holds one number per provider of the installation.
+ * logged with its reason. Never fails the caller: the sign-in goes on with what it has, even when something throws (F57: the discovery, the unit of work, a read or a
+ * write of the provider), which is logged by a closed code, never by the error's text. The memory of attempts holds one number per provider of the installation.
  */
 export class ProviderDiscoveryRefresher {
   private readonly inFlight = new Map<string, Promise<AgentIdentityProvider>>();
@@ -56,9 +57,19 @@ export class ProviderDiscoveryRefresher {
     const last = this.lastAttempt.get(provider.id);
     if (last !== undefined && now - last < DISCOVERY_MIN_INTERVAL_MS) return provider;
     this.lastAttempt.set(provider.id, now);
-    const run = this.read(provider, tenantId).finally(() => this.inFlight.delete(provider.id));
+    const run = this.guardedRead(provider, tenantId).finally(() => this.inFlight.delete(provider.id));
     this.inFlight.set(provider.id, run);
     return run;
+  }
+
+  /** `read`, never rejecting (F57): whatever throws keeps the stored metadata and is logged by a code; its message may carry a URL or a person, so it is never logged. */
+  private async guardedRead(provider: AgentIdentityProvider, tenantId: TenantId): Promise<AgentIdentityProvider> {
+    try {
+      return await this.read(provider, tenantId);
+    } catch {
+      this.logger.error('provider_discovery_refresh_failed', { provider: provider.slug, reason: 'UNEXPECTED_ERROR' });
+      return provider;
+    }
   }
 
   private async read(provider: AgentIdentityProvider, tenantId: TenantId): Promise<AgentIdentityProvider> {

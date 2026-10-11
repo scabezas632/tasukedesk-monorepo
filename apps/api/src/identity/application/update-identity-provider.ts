@@ -95,7 +95,7 @@ export class UpdateIdentityProvider {
         updated = provider.update({ displayName: command.displayName, issuer: command.issuer, jwksUri: command.jwksUri, ssoUrl: command.ssoUrl }, ctx);
       } else {
         // F43: the credentials kept are the ones this transaction read: a secret rotated meanwhile by another edit is never reverted.
-        const input = oidcEditInputOf(prepared, current);
+        const input = oidcEditInputOf(prepared, current, provider.id);
         if (input.isErr()) return input;
         updated = provider.updateOidc({ displayName: command.displayName, ...input.unwrap() }, ctx);
       }

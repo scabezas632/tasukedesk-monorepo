@@ -23,11 +23,14 @@ const HOUR_MS = 3_600_000;
 
 class RecordingLogger implements AppLogger {
   readonly lines: Array<[string, LogFields | undefined]> = [];
+  readonly errors: Array<[string, LogFields | undefined]> = [];
   info(): void {}
   warn(event: string, fields?: LogFields): void {
     this.lines.push([event, fields]);
   }
-  error(): void {}
+  error(event: string, fields?: LogFields): void {
+    this.errors.push([event, fields]);
+  }
 }
 
 /** A discovery that answers when the test says so: what lets two refreshes overlap. */
@@ -159,6 +162,41 @@ describe('ProviderDiscoveryRefresher (F41)', () => {
     const legacy = AgentIdentityProvider.fromSnapshot({ ...provider.toSnapshot(), settings: { ...settings, discoveredAt: null } });
     await refresher.refreshIfStale(legacy, TEST_TENANT_ID);
     expect(discovery.asked).toHaveLength(1);
+  });
+
+  // F57: "never fails the caller" holds for what throws too (the discovery, the unit of work, a read of a corrupt document, a write): the sign-in goes on with what it
+  // has, the failure is logged by a closed code (never the error's text, which may name a URL or a person), and the single flight is released.
+  describe('when something throws', () => {
+    const CORRUPT = 'a stored document that cannot be read (a corrupt document) at user ada@acme.example.com';
+    it.each<[string, () => void]>([
+      ['the discovery', () => {
+        discovery = new (class extends FakeProviderDiscovery {
+          override async discover(issuer: string, method: ClientAuthMethod, rule?: UrlRule): Promise<Result<ProviderEndpoints, IdentityProviderDiscoveryFailedError>> {
+            await super.discover(issuer, method, rule);
+            throw new TypeError(`fetch failed for ${issuer}`);
+          }
+        })();
+      }],
+      ['the read of the provider', () => {
+        providers.findById = () => Promise.reject(new Error(CORRUPT));
+      }],
+      ['the write of the provider', () => {
+        providers.save = () => Promise.reject(new Error('connection lost'));
+      }],
+    ])('keeps what is stored and answers the provider when %s throws, logging a code only, and frees the single flight', async (_, breakIt) => {
+      const provider = await aProvider();
+      clock.advance({ seconds: DISCOVERY_MAX_AGE_MS / 1000 + 1 });
+      breakIt();
+      build();
+      const answers = await Promise.all([refresher.refreshIfStale(provider, TEST_TENANT_ID), refresher.refreshIfStale(provider, TEST_TENANT_ID)]);
+      expect(answers).toEqual([provider, provider]);
+      await expect(refresher.refreshAfterFailure(provider, TEST_TENANT_ID)).resolves.toBeUndefined();
+      expect(logger.errors).toEqual([['provider_discovery_refresh_failed', { provider: 'acme-entra', reason: 'UNEXPECTED_ERROR' }]]);
+      expect(JSON.stringify(logger.errors)).not.toMatch(/ada@|login\.acme|connection lost/);
+      clock.advance({ seconds: DISCOVERY_MIN_INTERVAL_MS / 1000 });
+      expect(await refresher.refreshIfStale(provider, TEST_TENANT_ID)).toBe(provider); // a new attempt runs: nothing is left in flight
+      expect(logger.errors).toHaveLength(2);
+    });
   });
 
   it('never refreshes a bridge', async () => {
