@@ -93,6 +93,7 @@ describe('the request a form makes', () => {
   it('keeps the stored secret on an edit between the two secret methods', () => {
     const stored = draftOf(provider({ clientId: 'tasuke', clientAuthMethod: 'client_secret_basic', redirectUris: ['https://desk.example.com/auth/oidc/callback'] }));
     const result = providerRequest({ ...stored, clientAuthMethod: 'client_secret_post' }, 'edit');
+    expect(result.ok, 'the request is built, not refused').toBe(true);
     expect(result.ok && 'clientSecret' in result.value).toBe(false);
   });
 
@@ -103,6 +104,7 @@ describe('the request a form makes', () => {
 
   it('sends no secret for private_key_jwt: Tasuke signs with its own key', () => {
     const result = providerRequest({ ...oidc, clientAuthMethod: 'private_key_jwt' }, 'create');
+    expect(result.ok, 'the request is built, not refused').toBe(true);
     expect(result.ok && 'clientSecret' in result.value).toBe(false);
   });
 
