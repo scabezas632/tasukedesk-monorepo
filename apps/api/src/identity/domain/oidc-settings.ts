@@ -112,6 +112,26 @@ export const NO_JIT: JitSettings = Object.freeze({ enabled: false, allowedDomain
 export const GOOGLE_ISSUER = 'https://accounts.google.com';
 export const GOOGLE_ISSUER_ALIASES: readonly string[] = [GOOGLE_ISSUER, 'accounts.google.com'];
 
+/** Whether `raw` names Google's issuer in any spelling (with or without the scheme, a trailing slash, any letter case): what only the Google kinds may name (F52). */
+export function isGoogleIssuer(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const typed = raw.trim();
+  try {
+    return new URL(typed.includes('://') ? typed : `https://${typed}`).hostname === 'accounts.google.com';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Public consumer e-mail domains (F52, ADR-0047): anybody can open an account there, so a domain of them proves no membership of an organization. JIT never provisions by
+ * one of them, whatever the kind: such people enter only when an admin links their identity.
+ */
+export const PUBLIC_EMAIL_DOMAINS: readonly string[] = Object.freeze([
+  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com',
+  'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'mail.com', 'yandex.com', 'zoho.com', 'hey.com', 'fastmail.com', 'tutanota.com', 'qq.com',
+]);
+
 export const MAX_REDIRECT_URIS = 10;
 export const MAX_DOMAINS = 20;
 /** A client may keep at most this many keys published at once: the signing one and those being retired. */

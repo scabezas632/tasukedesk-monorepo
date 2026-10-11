@@ -3,12 +3,12 @@ import { SecretSealingNotConfiguredError } from '../../shared/domain/secret-seal
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { ProviderKind } from '../domain/agent-identity-provider.js';
+import { GOOGLE_ISSUER_HINT, isGoogleKind, ProviderKind } from '../domain/agent-identity-provider.js';
 import type { OidcKind, OidcProviderInput, OidcSettings } from '../domain/agent-identity-provider.js';
 import type { IdentityProviderDiscoveryFailedError } from '../domain/identity-provider.errors.js';
 import { InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
 import type { IdentityProviderField } from '../domain/identity-provider.errors.js';
-import { ClientAuthMethod, GOOGLE_ISSUER, isClientAuthMethod, NO_JIT } from '../domain/oidc-settings.js';
+import { ClientAuthMethod, GOOGLE_ISSUER, isClientAuthMethod, isGoogleIssuer, NO_JIT } from '../domain/oidc-settings.js';
 import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints, UrlRule } from '../domain/oidc-settings.js';
 import type { SealedSecret } from '../../shared/application/secret-sealer.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -68,8 +68,10 @@ export async function oidcInputOf(
 ): Promise<Result<OidcProviderInput, OidcInputError>> {
   // No master key, no OIDC provider (ADR-0046 §4): refused before anything is checked or asked, so the answer does not depend on the network.
   if (!parts.sealer.available) return Err(new SecretSealingNotConfiguredError());
-  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (request.issuer ?? GOOGLE_ISSUER) : request.issuer;
+  const issuer = isGoogleKind(kind) ? (request.issuer ?? GOOGLE_ISSUER) : request.issuer;
   if (issuer === undefined) return invalid('issuer');
+  // F52: refused before anything is fetched, so the answer is the pointer to the Google kinds, never a discovery failure of some spelling of Google's issuer.
+  if (kind === ProviderKind.OIDC && isGoogleIssuer(issuer)) return Err(new InvalidIdentityProviderDataError('issuer', GOOGLE_ISSUER_HINT));
   if (request.clientId === undefined) return invalid('clientId');
   if (request.redirectUris === undefined) return invalid('redirectUris');
   const method = request.clientAuthMethod ?? parts.current?.credentials.method ?? ClientAuthMethod.CLIENT_SECRET_BASIC;
@@ -130,7 +132,7 @@ export async function prepareOidcEdit(
   parts: OidcInputParts & { readonly current: OidcSettings; readonly urlRule?: UrlRule },
 ): Promise<Result<PreparedOidcEdit, OidcInputError>> {
   if (!parts.sealer.available) return Err(new SecretSealingNotConfiguredError());
-  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (request.issuer ?? GOOGLE_ISSUER) : request.issuer;
+  const issuer = isGoogleKind(kind) ? (request.issuer ?? GOOGLE_ISSUER) : request.issuer;
   if (issuer === undefined) return invalid('issuer');
   if (request.clientId === undefined) return invalid('clientId');
   if (request.redirectUris === undefined) return invalid('redirectUris');

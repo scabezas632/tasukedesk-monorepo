@@ -588,6 +588,7 @@ export const CreateIdentityProviderRequestKind = {
   BRIDGE: 'BRIDGE',
   OIDC: 'OIDC',
   GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE',
+  GOOGLE: 'GOOGLE',
 } as const;
 
 export interface IdentityProviderJit {

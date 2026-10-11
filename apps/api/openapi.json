@@ -1059,7 +1059,8 @@
             "enum": [
               "BRIDGE",
               "OIDC",
-              "GOOGLE_WORKSPACE"
+              "GOOGLE_WORKSPACE",
+              "GOOGLE"
             ],
             "type": "string"
           },
@@ -1584,7 +1585,8 @@
             "x-extensible-enum": [
               "BRIDGE",
               "OIDC",
-              "GOOGLE_WORKSPACE"
+              "GOOGLE_WORKSPACE",
+              "GOOGLE"
             ]
           },
           "managedBy": {

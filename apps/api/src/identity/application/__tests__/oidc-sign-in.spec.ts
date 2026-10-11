@@ -400,4 +400,15 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     expect(expectErr(await complete.execute({ state: stateOf(url), code: 'the-code' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
     expectOk(await complete.execute({ state: stateOf(await started()), code: 'the-code' }));
   });
+
+  // F52, ADR-0047: personal Google accounts: Google's issuer in either spelling, no `hd` asked for nor checked.
+  it('signs a personal Google account in through the GOOGLE kind: no hd in the authorization request, none required in the ID token', async () => {
+    await aProvider({ kind: 'GOOGLE', slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: [] });
+    await anAgent('google');
+    const url = await started('google');
+    expect(url.searchParams.has('hd')).toBe(false);
+    idTokens.claims = { email: 'solo@gmail.com', emailVerified: true, hostedDomain: undefined };
+    expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
+    expect(idTokens.expected[0]?.issuers).toEqual(['https://accounts.google.com', 'accounts.google.com']);
+  });
 });

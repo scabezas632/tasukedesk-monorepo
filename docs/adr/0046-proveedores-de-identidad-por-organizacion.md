@@ -5,6 +5,8 @@
   [ADR-0030](0030-workspace-multi-tenant.md) (§7 y la consecuencia sobre los proveedores de identidad),
   [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md) (el refresco también comprueba que el proveedor
   siga habilitado)
+- Modificada por: [ADR-0047](0047-cuentas-personales-de-google.md) (el tipo `GOOGLE` para cuentas personales; `OIDC` no
+  admite el emisor de Google; JIT nunca por un dominio de correo público)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (los roles se leen de Tasuke),
   [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (emisores de los clientes),
   [ADR-0026](0026-sin-autoadministracion-de-roles.md) (nadie se otorga permisos),

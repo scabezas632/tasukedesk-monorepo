@@ -169,6 +169,7 @@ describe('provider names: the configuration and the agent session agree', () => 
       ['a Google entry naming an issuer', { ...GOOGLE_ENTRY, issuer: 'https://accounts.google.com' }],
       ['a bad variable name', { ...OIDC_ENTRY, clientSecretVariable: 'lower case' }],
       ['an unknown kind', { ...OIDC_ENTRY, kind: 'SAML' }],
+      ['Google\'s issuer on an OIDC entry (F52: GOOGLE or GOOGLE_WORKSPACE)', { ...OIDC_ENTRY, issuer: 'https://accounts.google.com' }],
       ['a bridge field on an OIDC entry', { ...OIDC_ENTRY, jwksUri: 'http://localhost:4010/jwks' }],
     ])('refuses %s, naming the variable only', (_, entry) => {
       const error = failure({ ...providers(entry), ...SECRETS, ...KEY });
@@ -183,5 +184,13 @@ describe('provider names: the configuration and the agent session agree', () => 
     it('requires the signing key like any provider', () => {
       expect(failure({ ...providers(OIDC_ENTRY), ...SECRETS }).variables).toEqual(['AGENT_TOKEN_SIGNING_KEY', 'AGENT_TOKEN_KEY_ID']);
     });
+  });
+
+  // F52: personal Google accounts as config-as-code.
+  it('reads a GOOGLE entry on Google\'s issuer with no domain restriction, and refuses one that names an issuer or domains', () => {
+    const entry = { kind: 'GOOGLE', name: 'google', clientId: '1.apps.googleusercontent.com', clientSecretVariable: 'GOOGLE_SECRET', redirectUris: ['http://localhost:3001/auth/oidc/callback'] };
+    expect(parseAgentAuthEnv({ ...providers(entry), GOOGLE_SECRET: 's', ...KEY }).providers).toEqual([expect.objectContaining({ kind: 'GOOGLE', issuer: 'https://accounts.google.com', allowedDomains: [] })]);
+    expect(failure({ ...providers({ ...entry, issuer: 'https://accounts.google.com' }), GOOGLE_SECRET: 's', ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    expect(failure({ ...providers({ ...entry, allowedDomains: ['acme.example.com'] }), GOOGLE_SECRET: 's', ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
   });
 });

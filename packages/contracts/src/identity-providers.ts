@@ -10,9 +10,10 @@ const displayName = z.string().trim().min(1).max(100);
 
 /**
  * The kinds of ADR-0046 §1: `BRIDGE` (the signed handoff of the product users' bridge), `OIDC` (any OpenID Connect provider, through the discovery of its issuer) and
- * `GOOGLE_WORKSPACE` (Google's issuer, the `hd` of every sign-in among `allowedDomains`). The OIDC kinds sign agents in through the authorization code flow the API runs.
+ * `GOOGLE_WORKSPACE` (Google's issuer, the `hd` of every sign-in among `allowedDomains`) and `GOOGLE` (personal Google accounts, Google's issuer with no `hd`, ADR-0047; an
+ * `OIDC` provider cannot take Google's issuer). The OIDC kinds sign agents in through the authorization code flow the API runs.
  */
-export const IDENTITY_PROVIDER_KINDS = ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE'] as const;
+export const IDENTITY_PROVIDER_KINDS = ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE'] as const;
 export const identityProviderKindSchema = z.enum(IDENTITY_PROVIDER_KINDS);
 /**
  * The kind of a provider in an ANSWER: one of `IDENTITY_PROVIDER_KINDS` today, declared extensible (`x-extensible-enum`) because the list grows (ADR-0046 §1: SAML is out of
@@ -42,7 +43,7 @@ const oidcFields = {
   clientSecret: z.string().min(1).max(1024).optional(),
   /** The callback pages registered at the provider: a sign-in must name one of them exactly. https on public DNS names; 1 to 10. */
   redirectUris: z.array(url).min(1).max(10).optional(),
-  /** GOOGLE_WORKSPACE: the Workspace domains (`hd`) that may sign in; required there, not taken by OIDC. */
+  /** GOOGLE_WORKSPACE: the Workspace domains (`hd`) that may sign in; required there, not taken by OIDC or GOOGLE. A JIT domain is never a public e-mail domain (gmail.com, ...). */
   allowedDomains: domains.optional(),
   jit: jitSchema.optional(),
 };
@@ -56,7 +57,7 @@ export const createIdentityProviderRequestSchema = z
     kind: identityProviderKindSchema,
     slug,
     displayName,
-    /** Required for BRIDGE and OIDC; GOOGLE_WORKSPACE has Google's (`https://accounts.google.com`). */
+    /** Required for BRIDGE and OIDC (never Google's issuer); GOOGLE_WORKSPACE and GOOGLE have Google's (`https://accounts.google.com`). */
     issuer: url.optional(),
     /** BRIDGE only, required there. */
     jwksUri: url.optional(),

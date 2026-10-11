@@ -2,7 +2,7 @@ import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
-import { GOOGLE_ISSUER, MAX_DOMAINS, MAX_REDIRECT_URIS } from '../../domain/oidc-settings.js';
+import { GOOGLE_ISSUER, isGoogleIssuer, MAX_DOMAINS, MAX_REDIRECT_URIS } from '../../domain/oidc-settings.js';
 import type { ClientSecretMethod } from '../../domain/oidc-settings.js';
 import { ed25519PrivateKeyOf } from '../jose-shared.js';
 
@@ -54,12 +54,15 @@ const oidcFields = {
   redirectUris: z.array(secureUrl).min(1).max(MAX_REDIRECT_URIS),
   jit: jitSchema.optional(),
 };
-const oidcEntrySchema = z.strictObject({ kind: z.literal('OIDC'), issuer: secureUrl, ...oidcFields, allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional() });
+/** F52: never Google's issuer: that is the kind GOOGLE or GOOGLE_WORKSPACE (ADR-0047). */
+const oidcEntrySchema = z.strictObject({ kind: z.literal('OIDC'), issuer: secureUrl.refine((issuer) => !isGoogleIssuer(issuer)), ...oidcFields, allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional() });
 /** Google's issuer is fixed (not configurable) and its `hd` restriction is required. */
 const googleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE_WORKSPACE'), ...oidcFields, allowedDomains: z.array(z.string().max(253)).min(1).max(MAX_DOMAINS) });
-const entrySchema = z.union([providerSchema, oidcEntrySchema, googleEntrySchema]);
+/** F52, ADR-0047: personal Google accounts: Google's issuer, no Workspace restriction. */
+const personalGoogleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE'), ...oidcFields });
+const entrySchema = z.union([providerSchema, oidcEntrySchema, googleEntrySchema, personalGoogleEntrySchema]);
 type RawEntry = z.infer<typeof entrySchema>;
-const issuerOfEntry = (entry: RawEntry): string => (entry.kind === 'GOOGLE_WORKSPACE' ? GOOGLE_ISSUER : entry.issuer);
+const issuerOfEntry = (entry: RawEntry): string => (entry.kind === 'GOOGLE_WORKSPACE' || entry.kind === 'GOOGLE' ? GOOGLE_ISSUER : entry.issuer);
 const providersSchema = z
   .array(entrySchema)
   .max(10)
@@ -73,7 +76,7 @@ export type BridgeProviderConfig = z.infer<typeof providerSchema>;
 
 /** An OIDC or Google Workspace entry (F38), with its defaults applied and its client secret read from the variable it names. The secret is never logged. */
 export interface OidcProviderConfig {
-  readonly kind: 'OIDC' | 'GOOGLE_WORKSPACE';
+  readonly kind: 'OIDC' | 'GOOGLE_WORKSPACE' | 'GOOGLE';
   readonly name: string;
   readonly displayName: string;
   readonly issuer: string;
@@ -87,7 +90,7 @@ export interface OidcProviderConfig {
 
 export type AgentIdentityProviderConfig = BridgeProviderConfig | OidcProviderConfig;
 
-export const isOidcProviderConfig = (provider: AgentIdentityProviderConfig): provider is OidcProviderConfig => provider.kind === 'OIDC' || provider.kind === 'GOOGLE_WORKSPACE';
+export const isOidcProviderConfig = (provider: AgentIdentityProviderConfig): provider is OidcProviderConfig => provider.kind === 'OIDC' || provider.kind === 'GOOGLE_WORKSPACE' || provider.kind === 'GOOGLE';
 
 /** The token rules of a provider with the defaults applied. */
 export function providerSettings(provider: BridgeProviderConfig): { readonly requireJti: boolean; readonly maxTokenAgeSeconds: number } {
@@ -111,7 +114,7 @@ const named = (...flags: ReadonlyArray<readonly [boolean, string]>): string[] =>
 
 /** An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing or blank secret fails naming its variable only). */
 function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProviderConfig {
-  if (entry.kind !== 'OIDC' && entry.kind !== 'GOOGLE_WORKSPACE') return entry;
+  if (entry.kind !== 'OIDC' && entry.kind !== 'GOOGLE_WORKSPACE' && entry.kind !== 'GOOGLE') return entry;
   const clientSecret = read(env, entry.clientSecretVariable);
   if (clientSecret === undefined) throw new InvalidEnvironmentError([entry.clientSecretVariable]);
   return {
@@ -123,7 +126,7 @@ function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProvide
     clientSecret,
     clientAuthMethod: entry.clientAuthMethod ?? 'client_secret_basic',
     redirectUris: entry.redirectUris,
-    allowedDomains: entry.allowedDomains ?? [],
+    allowedDomains: entry.kind === 'GOOGLE' ? [] : (entry.allowedDomains ?? []),
     jit: entry.jit ?? { enabled: false, allowedDomains: [] },
   };
 }

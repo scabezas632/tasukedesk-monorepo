@@ -14,7 +14,7 @@ import {
   IdentityProviderSlugTakenError,
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
-import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isGoogleIssuer, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, PUBLIC_EMAIL_DOMAINS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
 import type { ClientCredentials, ClientKey, ClientKeyCertificate, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
 
 export { isSecureOrLoopbackUrl } from './oidc-settings.js';
@@ -35,8 +35,12 @@ export type ProviderManagement = (typeof ProviderManagement)[keyof typeof Provid
  * The kinds of ADR-0046 §1: the signed handoff of the product users' bridge, a generic OIDC provider (issuer discovery) and Google Workspace (Google's issuer, `hd` required).
  * The two OIDC kinds sign people in only through the authorization code flow the API runs (§3): their ID tokens are never accepted by the token exchange.
  */
-export const ProviderKind = { BRIDGE: 'BRIDGE', OIDC: 'OIDC', GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE' } as const;
-export type OidcKind = typeof ProviderKind.OIDC | typeof ProviderKind.GOOGLE_WORKSPACE;
+export const ProviderKind = { BRIDGE: 'BRIDGE', OIDC: 'OIDC', GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE', GOOGLE: 'GOOGLE' } as const;
+export type OidcKind = typeof ProviderKind.OIDC | typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE;
+/** The kinds on Google's issuer (F52): Workspace accounts (`hd` restricted) and personal accounts (ADR-0047). */
+export const isGoogleKind = (kind: ProviderKind): kind is typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE =>
+  kind === ProviderKind.GOOGLE_WORKSPACE || kind === ProviderKind.GOOGLE;
+const isOidcKind = (kind: unknown): kind is OidcKind => kind === ProviderKind.OIDC || kind === ProviderKind.GOOGLE_WORKSPACE || kind === ProviderKind.GOOGLE;
 export type ProviderKind = (typeof ProviderKind)[keyof typeof ProviderKind];
 
 /** The signed handoff of the product users' bridge (docs/09): the panel sends the browser to `ssoUrl`, the product signs a token with `iss` = `issuer`, verified with `jwksUri`. */
@@ -159,6 +163,9 @@ const MAX_DISPLAY_NAME = 100;
 const MAX_ISSUER = 255;
 
 type Checked<T> = Result<T, InvalidIdentityProviderDataError>;
+
+export const GOOGLE_ISSUER_HINT = "Google's issuer takes the kind GOOGLE (personal accounts) or GOOGLE_WORKSPACE (a Workspace's accounts, restricted by hd)";
+const PUBLIC_DOMAIN_HINT = 'A public e-mail domain cannot provision agents: link such identities by hand';
 const invalid = (field: IdentityProviderField): Checked<never> => Err(new InvalidIdentityProviderDataError(field));
 
 function displayNameOf(raw: string): Checked<string> {
@@ -195,7 +202,7 @@ function environmentSettingsOf(input: EnvironmentProviderInput): Checked<BridgeS
 
 /** An OIDC entry of the environment, every rule checked under the installation's URL rule (F38). */
 function environmentOidcOf(input: EnvironmentOidcInput, discoveredAt: Date | null): Checked<{ readonly displayName: string; readonly settings: OidcSettings }> {
-  if (input.kind !== ProviderKind.OIDC && input.kind !== ProviderKind.GOOGLE_WORKSPACE) return invalid('kind');
+  if (!isOidcKind(input.kind)) return invalid('kind');
   if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
   const displayName = displayNameOf(input.displayName);
   if (displayName.isErr()) return displayName;
@@ -212,7 +219,9 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean => a.leng
 /** The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13), its URLs under `rule` (§9: the organization's, or the installation's). */
 function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: Date | null, rule: UrlRule = 'STRICT'): Checked<OidcSettings> {
   const issuerOf = rule === 'STRICT' ? tenantIssuerOf : installationIssuerOf;
-  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (input.issuer.trim() === GOOGLE_ISSUER ? Ok(GOOGLE_ISSUER) : invalid('issuer')) : issuerOf(input.issuer);
+  // F52: Google's issuer belongs to the Google kinds only, so a generic OIDC provider cannot sign Google accounts in without the Workspace's `hd` (ADR-0047).
+  if (kind === ProviderKind.OIDC && isGoogleIssuer(input.issuer)) return Err(new InvalidIdentityProviderDataError('issuer', GOOGLE_ISSUER_HINT));
+  const issuer = isGoogleKind(kind) ? (input.issuer.trim() === GOOGLE_ISSUER ? Ok(GOOGLE_ISSUER) : invalid('issuer')) : issuerOf(input.issuer);
   if (issuer.isErr()) return issuer;
   const clientId = clientIdOf(input.clientId);
   if (clientId.isErr()) return clientId;
@@ -220,7 +229,7 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
   // The environment holds client secrets only (F38): a key Tasuke generated would have nobody to rotate it, the API refusing every change of the environment's providers.
   if (rule === 'INSTALLATION' && credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
   // Google takes a client secret only: it does not support private_key_jwt.
-  if (kind === ProviderKind.GOOGLE_WORKSPACE && credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
+  if (isGoogleKind(kind) && credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
   if (credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT && credentials.keys.length === 0) return invalid('clientAuthMethod');
   const redirectUris = redirectUrisOf(input.redirectUris, rule);
   if (redirectUris.isErr()) return redirectUris;
@@ -230,6 +239,8 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
   if ((kind === ProviderKind.GOOGLE_WORKSPACE) !== (allowedDomains.unwrap().length > 0)) return invalid('allowedDomains');
   const jitDomains = domainsOf(input.jit.allowedDomains, 'jit');
   if (jitDomains.isErr()) return jitDomains;
+  // F52: a public consumer domain proves no membership: JIT never provisions by one, whatever the kind (ADR-0047). An admin links such people.
+  if (jitDomains.unwrap().some((domain) => PUBLIC_EMAIL_DOMAINS.includes(domain))) return Err(new InvalidIdentityProviderDataError('jit', PUBLIC_DOMAIN_HINT));
   if (typeof input.jit.enabled !== 'boolean' || (input.jit.enabled && jitDomains.unwrap().length === 0)) return invalid('jit');
   // A domain that can never sign in through Google cannot be provisioned through it either.
   if (kind === ProviderKind.GOOGLE_WORKSPACE && !jitDomains.unwrap().every((domain) => allowedDomains.unwrap().includes(domain))) return invalid('jit');
@@ -292,7 +303,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   /** ADR-0046 §1: an OIDC or Google Workspace provider of the organization, enabled at once. Its secret arrives sealed, its endpoints discovered. */
   static createOidc(input: CreateOidcProviderInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
-    if (input.kind !== ProviderKind.OIDC && input.kind !== ProviderKind.GOOGLE_WORKSPACE) return invalid('kind');
+    if (!isOidcKind(input.kind)) return invalid('kind');
     if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
     const displayName = displayNameOf(input.displayName);
     if (displayName.isErr()) return displayName;
@@ -444,7 +455,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
    */
   keepsIssuer(raw: string): Result<void, InvalidIdentityProviderDataError | IdentityProviderIssuerImmutableError> {
     const { settings } = this.state;
-    const issuer = settings.kind === ProviderKind.GOOGLE_WORKSPACE ? (typeof raw === 'string' ? Ok(raw.trim()) : invalid('issuer')) : tenantIssuerOf(raw);
+    const issuer = isGoogleKind(settings.kind) ? (typeof raw === 'string' ? Ok(raw.trim()) : invalid('issuer')) : tenantIssuerOf(raw);
     if (issuer.isErr()) return issuer;
     return issuer.unwrap() === settings.issuer ? Ok(undefined) : Err(new IdentityProviderIssuerImmutableError());
   }

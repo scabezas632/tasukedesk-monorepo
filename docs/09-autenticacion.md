@@ -94,20 +94,20 @@ deshabilitado el anterior (las identidades vinculadas al nombre anterior hay que
 `AGENT_IDENTITY_PROVIDERS`. Las sesiones y el intercambio existen donde hay clave de firma (`AGENT_TOKEN_SIGNING_KEY`), aunque la variable esté vacía.
 
 **Proveedores OIDC y Google Workspace en el entorno (configuración como código).** Además de las entradas de puente (sin `kind`, como siempre, o con
-`"kind": "BRIDGE"`), `AGENT_IDENTITY_PROVIDERS` acepta entradas `OIDC` y `GOOGLE_WORKSPACE`, que se siembran igual: proveedores de la organización por
+`"kind": "BRIDGE"`), `AGENT_IDENTITY_PROVIDERS` acepta entradas `OIDC`, `GOOGLE_WORKSPACE` y `GOOGLE`, que se siembran igual: proveedores de la organización por
 defecto, gestionados por el entorno y de solo lectura por la API. Forma de cada entrada:
 
 | Campo | Obligatorio | Efecto |
 |---|---|---|
-| `kind` | sí | `OIDC` o `GOOGLE_WORKSPACE` |
+| `kind` | sí | `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` (cuentas personales de Google, ADR-0047) |
 | `name` | sí | El slug del proveedor (con el que se vinculan las identidades) |
 | `displayName` | no | Nombre visible; por defecto, `name` |
-| `issuer` | solo `OIDC` | El emisor; su documento de descubrimiento se lee al arrancar. Google usa siempre `https://accounts.google.com` y no admite este campo |
+| `issuer` | solo `OIDC` | El emisor (nunca el de Google); su documento de descubrimiento se lee al arrancar. Los tipos de Google usan siempre `https://accounts.google.com` y no admiten este campo |
 | `clientId` | sí | El id del cliente que la organización registró para Tasuke en su proveedor |
 | `clientSecretVariable` | sí | El **nombre** de otra variable de entorno que contiene el secreto del cliente. El secreto nunca va dentro del JSON; si esa variable falta o está vacía, la API no arranca y el error nombra solo esa variable |
 | `clientAuthMethod` | no | `client_secret_basic` (por defecto) o `client_secret_post`. El entorno no admite `private_key_jwt`: nadie podría rotar una clave que la API no deja tocar |
 | `redirectUris` | sí | Las URI de retorno registradas en el proveedor (de 1 a 10) |
-| `allowedDomains` | solo `GOOGLE_WORKSPACE` | Los dominios de Workspace permitidos (`hd`); en `OIDC` es opcional |
+| `allowedDomains` | solo `GOOGLE_WORKSPACE` | Los dominios de Workspace permitidos (`hd`); en `OIDC` es opcional y `GOOGLE` no lo admite |
 | `jit` | no | `{ "enabled", "allowedDomains" }`, como en la administración por la API; por defecto, apagado |
 
 - El secreto se sella al arrancar con la clave maestra (`SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`). Si hay una entrada `OIDC` o
@@ -155,13 +155,15 @@ son los valores por defecto), y una entrada en la lista de proveedores del panel
 
 ### Proveedores OIDC y Google Workspace (ADR-0046 §1-§4)
 
-Además de `BRIDGE`, una organización puede configurar proveedores `OIDC` (cualquier proveedor OpenID Connect: Entra ID, Okta, Keycloak) y `GOOGLE_WORKSPACE`. En los dos la API
-es el único cliente OIDC (confidencial): el panel nunca ve un secreto ni canjea un `code`.
+Además de `BRIDGE`, una organización puede configurar proveedores `OIDC` (cualquier proveedor OpenID Connect: Entra ID, Okta, Keycloak), `GOOGLE_WORKSPACE` (cuentas de un
+Workspace, restringidas por `hd`) y `GOOGLE` (cuentas personales de Google, por ejemplo `@gmail.com`, sin `hd`; ADR-0047). En todos la API es el único cliente OIDC
+(confidencial): el panel nunca ve un secreto ni canjea un `code`. Un proveedor `OIDC` no puede usar el emisor de Google, en ninguna forma de escribirlo: es 422
+`INVALID_IDENTITY_PROVIDER_DATA` en `issuer`, con un detalle que indica usar `GOOGLE` o `GOOGLE_WORKSPACE`, para que nadie pueda saltarse `hd`.
 
-- **Qué se configura** (`POST`/`PUT /v1/identity-providers`): `issuer` (en `GOOGLE_WORKSPACE` es siempre `https://accounts.google.com` y puede omitirse), `clientId` (la
+- **Qué se configura** (`POST`/`PUT /v1/identity-providers`): `issuer` (en `GOOGLE_WORKSPACE` y `GOOGLE` es siempre `https://accounts.google.com` y puede omitirse), `clientId` (la
   audiencia de los ID tokens, §2), `clientAuthMethod` (`client_secret_basic`, `client_secret_post` o `private_key_jwt`; Google solo admite los dos primeros), `clientSecret`
   (con los métodos de secreto), `redirectUris` (de 1 a 10 páginas de retorno registradas en el proveedor: `https` con nombre DNS público; el ingreso debe nombrar una de ellas
-  exactamente), `allowedDomains` (solo `GOOGLE_WORKSPACE`, obligatorio: los dominios de Workspace cuyo `hd` puede entrar) y `jit` (más abajo). Los campos de otro tipo se
+  exactamente), `allowedDomains` (solo `GOOGLE_WORKSPACE`, obligatorio: los dominios de Workspace cuyo `hd` puede entrar; `GOOGLE` no lo admite) y `jit` (más abajo). Los campos de otro tipo se
   rechazan con 422 nombrando el campo (`jwksUri` y `ssoUrl` son solo de `BRIDGE`).
 - **Descubrimiento:** al crear (y al editar solo si cambia `clientAuthMethod`, porque el documento debe admitirlo), la API lee `<issuer>/.well-known/openid-configuration` con la protección contra SSRF (solo direcciones públicas, sin
   redirecciones, 64 KiB, 5 s). El documento debe nombrar exactamente el mismo `issuer`, sus endpoints deben ser `https` con nombre DNS público y, si los declara, admitir
@@ -177,7 +179,7 @@ es el único cliente OIDC (confidencial): el panel nunca ve un secreto ni canjea
   los endpoints guardados y el log dice `provider_discovery_refresh_failed` con el motivo. Esto no reemplaza el arranque: el ingreso sigue con lo que hay.
 - **Secretos guardados cifrados (§4):** el `clientSecret` se sella antes de cualquier otra cosa con cifrado de sobre (una clave de datos aleatoria de 256 bits por secreto,
   AES-256-GCM, envuelta por la clave maestra activa) y nunca se devuelve ni se registra; una edición sin `clientSecret` conserva el guardado. El valor sellado está ligado a
-  su organización y a su proveedor: copiado a otra fila no se abre. Sin clave maestra, crear o editar un proveedor `OIDC` o `GOOGLE_WORKSPACE` es 409
+  su organización y a su proveedor: copiado a otra fila no se abre. Sin clave maestra, crear o editar un proveedor `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` es 409
   `SECRET_SEALING_NOT_CONFIGURED`; los `BRIDGE` y todo lo demás siguen funcionando igual.
 - **Los ID tokens de estos tipos nunca se aceptan en `POST /v1/auth/exchange` ni en `POST /v1/auth/sessions`:** solo entran por el flujo de código, porque cada ID token está
   atado a un intento de ingreso por su `nonce`.
@@ -239,10 +241,13 @@ La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual 
 
 ### Alta automática (JIT, ADR-0046 §13)
 
-Opcional por proveedor `OIDC` o `GOOGLE_WORKSPACE` y desactivada por defecto: `jit: { enabled, allowedDomains }`. Activada, un ingreso verificado cuya identidad no tiene
+Opcional por proveedor `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` y desactivada por defecto: `jit: { enabled, allowedDomains }`. Activada, un ingreso verificado cuya identidad no tiene
 agente crea uno en la organización, **sin roles, sin equipos y sin la marca de administrador** (ADR-0026), vinculado a esa identidad. En todos los tipos el proveedor
 debe decir `email_verified: true`: nunca se guarda un correo sin verificar. El dominio verificado es el `hd` en Google Workspace (y debe estar también en `allowedDomains`
-del proveedor) o, en un proveedor `OIDC`, el dominio del correo. Un subdominio no cuenta como el dominio. El nombre del agente es el `name` del ID token o, si falta o está
+del proveedor) o, en un proveedor `OIDC` o `GOOGLE`, el dominio del correo. Un subdominio no cuenta como el dominio. La lista de dominios de JIT nunca puede tener un
+dominio de correo público (`gmail.com`, `googlemail.com`, `outlook.com`, `hotmail.com`, `live.com`, `yahoo.com`, `icloud.com`, `proton.me`, `protonmail.com` y otros de la
+lista del dominio; ADR-0047): cualquiera abre una cuenta ahí, así que no prueba pertenecer a la organización. Un agente con una de esas direcciones entra solo cuando un
+administrador vincula su identidad. El nombre del agente es el `name` del ID token o, si falta o está
 en blanco, la parte local del correo. Cada decisión queda en el log como `jit_provisioning provider=<slug> outcome=<motivo>` (`PROVISIONED`, `JOINED_CONCURRENT`,
 `DISABLED`, `EMAIL_NOT_VERIFIED`, `DOMAIN_NOT_ALLOWED`, `IDENTITY_TAKEN`; nunca el correo ni el nombre); los rechazos esperados siguen siendo el 401 genérico, y un
 error inesperado (datos que el agente no admite, la base de datos que no responde) es un error, no un rechazo. Si una persona entra dos veces a la vez por primera vez, se

@@ -43,7 +43,7 @@ function settingsOf(doc: AgentIdentityProviderDoc): ProviderSettings {
     if (typeof doc.requireJti !== 'boolean' || typeof doc.maxTokenAgeSeconds !== 'number') throw corrupt(doc, 'a bridge without its token rules');
     return { kind: ProviderKind.BRIDGE, issuer: doc.issuer, jwksUri: doc.jwksUri, ssoUrl: doc.ssoUrl, requireJti: doc.requireJti, maxTokenAgeSeconds: doc.maxTokenAgeSeconds };
   }
-  if (doc.kind !== ProviderKind.OIDC && doc.kind !== ProviderKind.GOOGLE_WORKSPACE) throw corrupt(doc, 'a kind the model does not have');
+  if (doc.kind !== ProviderKind.OIDC && doc.kind !== ProviderKind.GOOGLE_WORKSPACE && doc.kind !== ProviderKind.GOOGLE) throw corrupt(doc, 'a kind the model does not have');
   // Never a bridge with default token rules: that would let an OIDC provider's tokens into the token exchange.
   if (doc.oidc === null || doc.oidc === undefined) throw corrupt(doc, 'an OIDC kind without its OIDC settings');
   const { oidc } = doc;

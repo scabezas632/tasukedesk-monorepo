@@ -8,8 +8,12 @@ export type IdentityProviderField =
 
 export class InvalidIdentityProviderDataError extends DomainError {
   readonly code = 'INVALID_IDENTITY_PROVIDER_DATA';
-  constructor(readonly field: IdentityProviderField) {
-    super(`Invalid identity provider data: ${field}`);
+  /** `hint`: a constant sentence that says what to do instead (never a value of the request). */
+  constructor(
+    readonly field: IdentityProviderField,
+    hint?: string,
+  ) {
+    super(`Invalid identity provider data: ${field}${hint === undefined ? '' : `. ${hint}`}`);
   }
 }
 

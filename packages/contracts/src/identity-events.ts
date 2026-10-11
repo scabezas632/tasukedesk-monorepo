@@ -51,7 +51,7 @@ export const identityEventSchemas = {
    * The agent identity providers of an organization (ADR-0046 §11): created by its TENANT_ADMIN or, in single mode, from the installation's configuration (`managedBy`).
    * The id, the slug and facts only: never a URL, a secret or anything of a person.
    */
-  'identity.identity-provider-created': z.strictObject({ providerId, slug: provider, kind: z.enum(['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE']), managedBy: z.enum(['ENVIRONMENT', 'TENANT']) }),
+  'identity.identity-provider-created': z.strictObject({ providerId, slug: provider, kind: z.enum(['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE']), managedBy: z.enum(['ENVIRONMENT', 'TENANT']) }),
   /** Which fields changed, never their values. */
   'identity.identity-provider-updated': z.strictObject({ providerId, slug: provider, fields: z.array(providerField).min(1) }),
   'identity.identity-provider-enabled': z.strictObject({ providerId, slug: provider }),

@@ -162,4 +162,11 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect([admitted?.agentId, stored().length]).toEqual([winner.id, 1]);
     expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome: 'JOINED_CONCURRENT' } }]);
   });
+
+  // F52: a GOOGLE (personal accounts) provider provisions by the verified e-mail's domain, which can never be a public one (gmail.com is refused in its JIT list).
+  it('provisions through GOOGLE by a verified e-mail of an allowed domain, and never a gmail.com account', async () => {
+    const personal = provider({ kind: 'GOOGLE', slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: [], jit: { enabled: true, allowedDomains: ['acme.example.com'] } });
+    expect(await signIn(personal, claims({ email: 'solo@gmail.com', subject: 'gmail-user' }))).toBeNull();
+    expect(await signIn(personal, claims({ email: 'grace@acme.example.com' }))).not.toBeNull();
+  });
 });

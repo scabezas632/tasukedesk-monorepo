@@ -66,7 +66,7 @@ export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
     slug: { type: String, required: true },
     displayName: { type: String, required: true },
     managedBy: { type: String, required: true, enum: ['ENVIRONMENT', 'TENANT'] },
-    kind: { type: String, required: true, enum: ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE'] },
+    kind: { type: String, required: true, enum: ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE'] },
     issuer: { type: String, required: true },
     jwksUri: { type: String, required: true },
     ssoUrl: { type: String, default: null },

@@ -5,7 +5,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { ProviderKind } from '../domain/agent-identity-provider.js';
+import { isGoogleKind, ProviderKind } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProvider, OidcSettings } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
@@ -106,7 +106,8 @@ export class CompleteOidcSignIn {
     const urlRule = provider.urlRule();
     const redeemed = await this.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier, urlRule });
     if (redeemed.isErr()) return redeemed;
-    const google = settings.kind === ProviderKind.GOOGLE_WORKSPACE;
+    const google = isGoogleKind(settings.kind); // both Google kinds: Google's issuer in either spelling (F52)
+    const workspace = settings.kind === ProviderKind.GOOGLE_WORKSPACE;
     const verified = await this.idTokens.verify(redeemed.unwrap().idToken, {
       slug: provider.slug,
       issuers: google ? GOOGLE_ISSUER_ALIASES : [settings.issuer],
@@ -118,7 +119,7 @@ export class CompleteOidcSignIn {
     if (verified.isErr()) return verified;
     const claims = verified.unwrap();
     if (claims.nonce === undefined || this.secrets.digestOf(claims.nonce) !== attempt.nonceHash) return refused('NONCE_MISMATCH', provider.slug);
-    if (google && (claims.hostedDomain === undefined || !settings.allowedDomains.includes(claims.hostedDomain.toLowerCase()))) return refused('DOMAIN_NOT_ALLOWED', provider.slug);
+    if (workspace && (claims.hostedDomain === undefined || !settings.allowedDomains.includes(claims.hostedDomain.toLowerCase()))) return refused('DOMAIN_NOT_ALLOWED', provider.slug);
     return verified;
   }
 }
