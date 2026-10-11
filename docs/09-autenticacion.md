@@ -342,6 +342,7 @@ Pasos: con la API configurada con el proveedor `dev-idp` y un administrador inic
 levanta MongoDB (`docker compose up -d --wait mongo`), arranca el proveedor de desarrollo, espera a que responda su documento de descubrimiento OIDC (como máximo 60 s) y
 después arranca la API y el panel (que escucha en el puerto 3001). Para esa espera solo usa `DEV_IDP_ISSUER` o `DEV_IDP_PORT` del entorno del proceso, no
 `tools/dev-idp/.env`: un puerto distinto de 4010 hay que exportarlo también. Ctrl+C detiene todo salvo MongoDB, que sigue en Docker (`docker compose stop mongo`).
+Si `COMPOSE_PROJECT_NAME` no está definida, usa `tasukedesk-monorepo`, así un worktree reutiliza el contenedor y el volumen de MongoDB del repositorio principal.
 Alternativa, por separado: con MongoDB en marcha (`docker compose up -d mongo`), arrancar `corepack pnpm --filter dev-idp dev`, `corepack pnpm --filter api dev` y
 `corepack pnpm --filter admin dev`. En `NUXT_AGENT_PROVIDERS`
 la entrada es `{ "name": "dev-idp", "label": "Desarrollo", "ssoUrl": "http://127.0.0.1:4010/tasuke/sso" }`. Se abre `http://localhost:3001`, se elige el proveedor y se escribe

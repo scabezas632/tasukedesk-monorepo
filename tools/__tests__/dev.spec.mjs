@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { devIdpDiscoveryUrl, labelLines, waitUntilReady } from '../dev.mjs';
+import { composeEnv, devIdpDiscoveryUrl, labelLines, waitUntilReady } from '../dev.mjs';
 
 describe('devIdpDiscoveryUrl', () => {
   it.each([
@@ -57,5 +57,15 @@ describe('waitUntilReady', () => {
 
     await expect(waitUntilReady({ name: 'dev-idp', url, fetch, ...fakeClock(), timeoutMs: 10_000, intervalMs: 500, signal: controller.signal }))
       .rejects.toThrow('stopped waiting for dev-idp');
+  });
+});
+
+describe('composeEnv', () => {
+  it('names the compose project after the main checkout when it is not set, so worktrees share its mongo', () => {
+    expect(composeEnv({ PATH: '/bin' })).toEqual({ PATH: '/bin', COMPOSE_PROJECT_NAME: 'tasukedesk-monorepo' });
+  });
+
+  it('keeps a compose project name that is already set', () => {
+    expect(composeEnv({ COMPOSE_PROJECT_NAME: 'mine' })).toEqual({ COMPOSE_PROJECT_NAME: 'mine' });
   });
 });

@@ -19,6 +19,14 @@ export const devIdpDiscoveryUrl = (env) => {
   return `${issuer.replace(/\/$/, '')}/oidc/.well-known/openid-configuration`;
 };
 
+/**
+ * The environment of the `docker compose` call. Compose names its project after the folder, so a git
+ * worktree would start a second mongo that collides on 27017; defaulting to the main checkout's project
+ * name makes every worktree reuse the same container and volume. Never change this name: the existing
+ * volume `tasukedesk-monorepo_mongo-data` would be orphaned.
+ */
+export const composeEnv = (env) => ({ ...env, COMPOSE_PROJECT_NAME: env.COMPOSE_PROJECT_NAME || 'tasukedesk-monorepo' });
+
 /** Prefixes every complete line of `chunk` with `label`; the unfinished tail comes back as `rest`. */
 export const labelLines = (label, previousRest, chunk) => {
   const lines = (previousRest + chunk).split('\n');
@@ -64,7 +72,11 @@ const pipeLabelled = (stream, name, target) => {
 
 /** Runs `docker compose up -d --wait mongo`; rejects with a clear message when docker is missing or fails. */
 const startMongo = () => new Promise((resolve, reject) => {
-  const child = spawn('docker', ['compose', 'up', '-d', '--wait', 'mongo'], { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('docker', ['compose', 'up', '-d', '--wait', 'mongo'], {
+    cwd: REPO_ROOT,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: composeEnv(process.env),
+  });
   pipeLabelled(child.stdout, 'mongo', process.stdout);
   pipeLabelled(child.stderr, 'mongo', process.stderr);
   child.on('error', (error) => reject(new Error(error.code === 'ENOENT'
