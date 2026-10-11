@@ -113,7 +113,7 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       unitOfWork: UnitOfWork,
       contexts: DomainContextFactory,
       refresher: ProviderDiscoveryRefresher,
-    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, jitAgentOf(agents, store, unitOfWork, contexts), opener, clock, refresher),
+    ) => new CompleteOidcSignIn(attempts, tenant, providers, secrets, sealer, tokenClient, idTokens, identityLimiter, jitAgentOf(agents, store, unitOfWork, contexts, new NestAppLogger('JitProvisioning')), opener, clock, refresher),
     inject: [
       SIGN_IN_ATTEMPT_STORE, SIGN_IN_TENANT, AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_SECRETS, SECRET_SEALER, OIDC_TOKEN_CLIENT, ID_TOKEN_VERIFIER, EXCHANGE_IDENTITY_RATE_LIMITER,
       AGENT_BY_IDENTITY_QUERY, AgentSessionOpener, CLOCK, AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ProviderDiscoveryRefresher,

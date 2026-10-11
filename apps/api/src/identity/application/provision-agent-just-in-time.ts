@@ -1,7 +1,9 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
-import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { IdentityAlreadyLinkedError, InvalidAgentDataError } from '../domain/identity.errors.js';
+import { IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
+import type { InvalidAgentDataError } from '../domain/identity.errors.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Agent } from '../domain/agent.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
@@ -16,13 +18,26 @@ import type { IdTokenClaims } from './ports/oidc-sign-in.js';
 /** Who records a provisioning: the system, on behalf of the organization's own configuration (ADR-0046 §13). Never the person who signed in: nobody grants themselves an account. */
 export const JIT_PROVISIONING_REASON = 'jit-provisioning';
 
+/** Why JIT decided what it did (F51): a constant for the log, with the provider slug. Never the e-mail, the name or the subject. */
+export type JitOutcome = 'PROVISIONED' | 'JOINED_CONCURRENT' | 'DISABLED' | 'EMAIL_NOT_VERIFIED' | 'DOMAIN_NOT_ALLOWED' | 'IDENTITY_TAKEN';
+
 /**
- * The verified domain of a sign-in that JIT may provision (ADR-0046 §13), or `undefined`: Google Workspace's `hd` (the Workspace the account belongs to, checked against the
- * provider's domains before this), a generic OIDC provider's e-mail domain only when the provider says the e-mail is verified. Compared, never logged.
+ * The verified domain of a sign-in that JIT may provision (ADR-0046 §13, F51), or why there is none. The e-mail must be verified by the provider whatever the kind, so an
+ * unverified address is never stored: Google Workspace then answers its `hd` (the Workspace the account belongs to, checked against the provider's domains before this),
+ * a generic OIDC provider the domain of the e-mail. Compared, never logged.
  */
-export function provisionableDomainOf(settings: OidcSettings, claims: IdTokenClaims): string | undefined {
-  if (settings.kind === ProviderKind.GOOGLE_WORKSPACE) return claims.hostedDomain?.toLowerCase();
-  return claims.emailVerified && claims.email !== undefined ? emailDomainOf(claims.email) : undefined;
+export function provisionableDomainOf(settings: OidcSettings, claims: IdTokenClaims): { readonly domain: string } | { readonly refused: 'EMAIL_NOT_VERIFIED' | 'DOMAIN_NOT_ALLOWED' } {
+  if (!claims.emailVerified || claims.email === undefined) return { refused: 'EMAIL_NOT_VERIFIED' };
+  const domain = settings.kind === ProviderKind.GOOGLE_WORKSPACE ? claims.hostedDomain?.toLowerCase() : emailDomainOf(claims.email);
+  return domain === undefined ? { refused: 'DOMAIN_NOT_ALLOWED' } : { domain };
+}
+
+/** The name of a provisioned agent (F51): the `name` claim unless blank, else the local part of the e-mail, else the provider. */
+export function displayNameOf(claims: IdTokenClaims, provider: string): string {
+  const name = claims.name?.trim();
+  if (name !== undefined && name !== '') return name;
+  const local = claims.email?.split('@')[0]?.trim();
+  return local !== undefined && local !== '' ? local : provider;
 }
 
 const admittedOf = (agentId: string, provider: string, subject: string): AdmittedAgent => ({ agentId, tenantAdmin: false, memberships: [], provider, subject, release: async () => Promise.resolve() });
@@ -31,26 +46,53 @@ const admittedOf = (agentId: string, provider: string, subject: string): Admitte
  * ADR-0046 §13: the ACTIVE agent of the organization that holds the identity or, when the provider has JIT on and the verified domain is allowed, a new agent with NO roles and
  * NO teams linked to it, recorded by the system in one unit of work. An identity some agent already holds (a DEACTIVATED one included) is never provisioned again: the
  * directory keeps the identity unique in the organization, so the agent is not revived and the sign-in is refused. Of two first sign-ins of one person at once, one creates
- * the agent and the other finds it.
+ * the agent and the other finds it. F51: every decision of JIT is logged with its outcome (a constant) and the provider only; the expected refusals stay the generic 401,
+ * while what is not expected (invalid data of the new agent, a store that cannot answer) fails the sign-in as the fault it is.
  */
-export function jitAgentOf(agents: AgentByIdentityQuery, store: Pick<AgentRepository, 'save'>, unitOfWork: UnitOfWork, contexts: DomainContextFactory): AgentOfIdentity {
+export function jitAgentOf(agents: AgentByIdentityQuery, store: Pick<AgentRepository, 'save'>, unitOfWork: UnitOfWork, contexts: DomainContextFactory, logger: AppLogger): AgentOfIdentity {
   return async ({ provider, settings, claims, tenantId }) => {
     const existing = await agents.findActive(provider.slug, claims.subject);
     if (existing.isSome()) return { ...existing.unwrap(), provider: provider.slug, subject: claims.subject, release: async () => Promise.resolve() };
-    const domain = provisionableDomainOf(settings, claims);
-    if (!settings.jit.enabled || domain === undefined || !settings.jit.allowedDomains.includes(domain)) return null;
+    const decided = (outcome: JitOutcome, level: 'info' | 'warn' = 'warn'): void => logger[level]('jit_provisioning', { provider: provider.slug, outcome });
+    if (!settings.jit.enabled) {
+      decided('DISABLED', 'info');
+      return null;
+    }
+    const verified = provisionableDomainOf(settings, claims);
+    if ('refused' in verified) {
+      decided(verified.refused);
+      return null;
+    }
+    if (!settings.jit.allowedDomains.includes(verified.domain)) {
+      decided('DOMAIN_NOT_ALLOWED');
+      return null;
+    }
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: JIT_PROVISIONING_REASON } });
     const identity = { provider: provider.slug, subject: claims.subject };
     const created = await unitOfWork.run(async (): Promise<Result<Agent, InvalidAgentDataError | IdentityAlreadyLinkedError | ConcurrencyError>> => {
-      const agent = Agent.provision({ displayName: claims.name ?? claims.email?.split('@')[0] ?? provider.slug, email: claims.email, identity }, ctx);
+      const agent = Agent.provision({ displayName: displayNameOf(claims, provider.slug), email: claims.email, identity }, ctx);
       if (agent.isErr()) return agent;
       const saved = await store.save(agent.unwrap());
       if (saved.isErr()) return saved;
       return agent;
     });
-    if (created.isOk()) return admittedOf(created.unwrap().id, provider.slug, claims.subject);
+    if (created.isOk()) {
+      decided('PROVISIONED', 'info');
+      return admittedOf(created.unwrap().id, provider.slug, claims.subject);
+    }
+    const error = created.unwrapErr();
+    if (!(error instanceof IdentityAlreadyLinkedError) && !(error instanceof ConcurrencyError)) {
+      // Not a refusal: data the claims made that the agent cannot hold. A fault of this sign-in, never hidden behind the generic 401.
+      logger.error('jit_provisioning_failed', { provider: provider.slug, code: error.code });
+      throw error;
+    }
     // The identity is held after all: by an agent another sign-in just created (then it is active and found) or by a deactivated one (never revived).
     const winner = await agents.findActive(provider.slug, claims.subject);
-    return winner.isSome() ? { ...winner.unwrap(), provider: provider.slug, subject: claims.subject, release: async () => Promise.resolve() } : null;
+    if (winner.isNone()) {
+      decided('IDENTITY_TAKEN');
+      return null;
+    }
+    decided('JOINED_CONCURRENT', 'info');
+    return { ...winner.unwrap(), provider: provider.slug, subject: claims.subject, release: async () => Promise.resolve() };
   };
 }

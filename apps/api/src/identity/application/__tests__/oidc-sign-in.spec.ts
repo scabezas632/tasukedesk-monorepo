@@ -29,6 +29,7 @@ import { SIGN_IN_ATTEMPT_TTL_SECONDS, StartOidcSignIn } from '../start-oidc-sign
 import { ProviderDiscoveryRefresher } from '../provider-discovery-refresher.js';
 import { FakeProviderDiscovery } from '../../../../test/fakes/fake-provider-discovery.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const CALLBACK = 'https://acme.desk.example.com/auth/callback';
@@ -96,7 +97,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     const secrets = new CountingSecrets();
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
     const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
-    const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, { warn: () => undefined });
+    const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
     start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher);
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock, refresher);
   };

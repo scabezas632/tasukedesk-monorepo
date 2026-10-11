@@ -7,6 +7,10 @@ export type LogFields = Readonly<Record<string, string | number | boolean>>;
  * personal can slip into the message. The adapter writes it; a test records it.
  */
 export interface AppLogger {
+  /** An outcome worth a line in normal operation (what a decision decided). */
+  info(event: string, fields?: LogFields): void;
   /** Something that did not stop the work but that somebody should know happened: an anomaly or a rejected input. */
   warn(event: string, fields?: LogFields): void;
+  /** A fault: what was not expected and fails the work. */
+  error(event: string, fields?: LogFields): void;
 }

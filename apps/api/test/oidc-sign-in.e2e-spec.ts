@@ -250,6 +250,21 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       expect(JSON.stringify(await connection().collection('outbox').find({}).toArray())).not.toContain('grace@');
     });
 
+    // F51 (d): on the real replica set, two first sign-ins of one person at once create one agent and both open a session for it.
+    it('creates one agent for two concurrent first sign-ins, and both sign in as it', async () => {
+      await withJit(true);
+      const returns = [];
+      for (let n = 0; n < 2; n += 1) {
+        const { authorizationUrl } = oidcAuthorizationSchema.parse((await startSignIn({ provider: 'acme-jit', redirectUri: CALLBACK }).expect(201)).body);
+        returns.push(idp.authorize(authorizationUrl, grace));
+      }
+      const results = await Promise.all(returns.map(({ state, code }) => http.post('/v1/auth/oidc/sessions').send({ state, code })));
+      expect(results.map((res) => res.status)).toEqual([201, 201]);
+      const ids = await Promise.all(results.map(async (res) => (await http.get('/v1/me').set({ Authorization: `Bearer ${agentSessionSchema.parse(res.body).accessToken}` }).expect(200)).body.id as string));
+      expect(ids[0]).toBe(ids[1]);
+      expect(await connection().collection('agents').countDocuments({ displayName: 'Grace Hopper' })).toBe(1);
+    });
+
     it('creates nobody when JIT is off (the default)', async () => {
       await withJit(false);
       generic401(await signIn(grace, 'acme-jit'));

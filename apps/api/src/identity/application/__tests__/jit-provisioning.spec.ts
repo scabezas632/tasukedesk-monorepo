@@ -14,6 +14,9 @@ import type { CreateOidcProviderInput, OidcSettings } from '../../domain/agent-i
 import { GOOGLE_ISSUER } from '../../domain/oidc-settings.js';
 import type { IdTokenClaims } from '../ports/oidc-sign-in.js';
 import { jitAgentOf } from '../provision-agent-just-in-time.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { Err } from '../../../shared/kernel/result.js';
+import { IdentityAlreadyLinkedError, InvalidAgentDataError } from '../../domain/identity.errors.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const SUBJECT = 'subject-of-grace';
@@ -22,12 +25,15 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
   let ctx: DomainContext;
   let agents: InMemoryAgentRepository;
   let agentOf: ReturnType<typeof jitAgentOf>;
+  let logger: FakeAppLogger;
+  let contexts: DefaultDomainContextFactory;
 
   beforeEach(() => {
-    const contexts = new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator());
+    contexts = new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator());
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     agents = new InMemoryAgentRepository();
-    agentOf = jitAgentOf(agents, agents, new InMemoryUnitOfWork(), contexts);
+    logger = new FakeAppLogger();
+    agentOf = jitAgentOf(agents, agents, new InMemoryUnitOfWork(), contexts, logger);
   });
 
   const provider = (overrides: Partial<CreateOidcProviderInput> = {}): AgentIdentityProvider =>
@@ -79,8 +85,8 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(stored()).toEqual([]);
   });
 
-  it('takes Google\'s `hd`, not the e-mail, and only a JIT domain among the Workspace\'s', async () => {
-    expect(await signIn(google(), claims({ hostedDomain: 'acme.example.com', email: 'grace@personal.example.com', emailVerified: false }))).not.toBeNull();
+  it('takes Google\'s `hd`, not the e-mail\'s domain, and only a JIT domain among the Workspace\'s', async () => {
+    expect(await signIn(google(), claims({ hostedDomain: 'acme.example.com', email: 'grace@personal.example.com' }))).not.toBeNull();
     expect(await signIn(google(), claims({ subject: 'other', hostedDomain: 'acme.example.org' }))).toBeNull(); // a Workspace domain that may sign in, not be provisioned
   });
 
@@ -91,5 +97,69 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expectOk(await agents.save(agent));
     expect(await signIn(provider(), claims())).toBeNull();
     expect(stored()).toEqual([expect.objectContaining({ id: agent.id, active: false })]);
+  });
+
+  // F51 (a): JIT stores only a verified address, whatever the kind: Google Workspace needs its `hd` allowed AND `email_verified`.
+  it('creates nobody through Google Workspace when the provider did not verify the e-mail, even with an allowed `hd`', async () => {
+    expect(await signIn(google(), claims({ hostedDomain: 'acme.example.com', emailVerified: false }))).toBeNull();
+    expect(stored()).toEqual([]);
+  });
+
+  // F51 (b): a blank name is no name.
+  it.each(['', '   '])('names the agent after the local part of the e-mail when the name is blank (%j)', async (name) => {
+    await signIn(provider(), claims({ name }));
+    expect(stored()[0]?.displayName).toBe('grace');
+  });
+
+  // F51 (c): every outcome of JIT says why in the log, a constant and the provider only (never the e-mail or the name); what is not expected is no refusal.
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['a provisioning', () => signIn(provider(), claims()), 'PROVISIONED'],
+    ['JIT off', () => signIn(provider({ jit: { enabled: false, allowedDomains: ['acme.example.com'] } }), claims()), 'DISABLED'],
+    ['an e-mail not verified', () => signIn(provider(), claims({ emailVerified: false })), 'EMAIL_NOT_VERIFIED'],
+    ['a domain not allowed', () => signIn(provider(), claims({ email: 'grace@other.example.com' })), 'DOMAIN_NOT_ALLOWED'],
+  ])('logs %s with its reason code and nothing personal', async (_, run, outcome) => {
+    await run();
+    expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome } }]);
+    expect(JSON.stringify(logger.lines())).not.toMatch(/grace|Hopper/i);
+  });
+
+  it('logs the identity held by a deactivated agent as a refusal (the generic 401)', async () => {
+    const agent = expectOk(Agent.register({ displayName: 'Grace' }, ctx));
+    expectOk(agent.linkIdentity({ provider: 'acme-entra', subject: SUBJECT }, ctx));
+    expectOk(agent.deactivate(ctx));
+    expectOk(await agents.save(agent));
+    expect(await signIn(provider(), claims())).toBeNull();
+    expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome: 'IDENTITY_TAKEN' } }]);
+  });
+
+  it('lets a fault through instead of a refusal: invalid data of the new agent is an error, logged as one', async () => {
+    const failing = jitAgentOf(agents, { save: () => Promise.resolve(Err(new InvalidAgentDataError('displayName') as unknown as IdentityAlreadyLinkedError)) }, new InMemoryUnitOfWork(), contexts, logger);
+    await expect(failing({ provider: provider(), settings: provider().oidc() as OidcSettings, claims: claims(), tenantId: TEST_TENANT_ID })).rejects.toBeInstanceOf(InvalidAgentDataError);
+    expect(logger.errors).toEqual([{ event: 'jit_provisioning_failed', fields: { provider: 'acme-entra', code: 'INVALID_AGENT_DATA' } }]);
+  });
+
+  it('lets a store that cannot answer fail the sign-in (it throws), never a refusal', async () => {
+    const down = jitAgentOf(agents, { save: () => Promise.reject(new Error('database down')) }, new InMemoryUnitOfWork(), contexts, logger);
+    await expect(down({ provider: provider(), settings: provider().oidc() as OidcSettings, claims: claims(), tenantId: TEST_TENANT_ID })).rejects.toThrow('database down');
+  });
+
+  // F51 (d): two first sign-ins of one person at once: exactly one agent is created and both resolve to it.
+  it('resolves two concurrent first sign-ins to the one agent created', async () => {
+    const [first, second] = await Promise.all([signIn(provider(), claims()), signIn(provider(), claims())]);
+    expect(stored()).toHaveLength(1);
+    expect([first?.agentId, second?.agentId]).toEqual([stored()[0]?.id, stored()[0]?.id]);
+  });
+
+  it('joins the agent another sign-in created when its own save loses the race', async () => {
+    const winner = expectOk(Agent.provision({ displayName: 'Grace', email: 'grace@acme.example.com', identity: { provider: 'acme-entra', subject: SUBJECT } }, ctx));
+    const losing = jitAgentOf(agents, {
+      save: async () => {
+        expectOk(await agents.save(winner)); // the other sign-in commits first
+        return Err(new IdentityAlreadyLinkedError('acme-entra'));
+      },
+    }, new InMemoryUnitOfWork(), contexts, logger);
+    const admitted = await losing({ provider: provider(), settings: provider().oidc() as OidcSettings, claims: claims(), tenantId: TEST_TENANT_ID });
+    expect([admitted?.agentId, stored().length]).toEqual([winner.id, 1]);
+    expect(logger.lines()).toEqual([{ event: 'jit_provisioning', fields: { provider: 'acme-entra', outcome: 'JOINED_CONCURRENT' } }]);
   });
 });

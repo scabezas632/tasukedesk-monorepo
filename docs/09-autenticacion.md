@@ -240,9 +240,13 @@ La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual 
 ### Alta automática (JIT, ADR-0046 §13)
 
 Opcional por proveedor `OIDC` o `GOOGLE_WORKSPACE` y desactivada por defecto: `jit: { enabled, allowedDomains }`. Activada, un ingreso verificado cuya identidad no tiene
-agente crea uno en la organización, **sin roles, sin equipos y sin la marca de administrador** (ADR-0026), vinculado a esa identidad. El dominio verificado es el `hd` en
-Google (y debe estar también en `allowedDomains` del proveedor) o, en un proveedor `OIDC`, el dominio del correo solo si el proveedor dice `email_verified: true`. Un
-subdominio no cuenta como el dominio. El alta queda auditada como hecha por el sistema (`identity.agent-registered`, `identity.identity-linked` e
+agente crea uno en la organización, **sin roles, sin equipos y sin la marca de administrador** (ADR-0026), vinculado a esa identidad. En todos los tipos el proveedor
+debe decir `email_verified: true`: nunca se guarda un correo sin verificar. El dominio verificado es el `hd` en Google Workspace (y debe estar también en `allowedDomains`
+del proveedor) o, en un proveedor `OIDC`, el dominio del correo. Un subdominio no cuenta como el dominio. El nombre del agente es el `name` del ID token o, si falta o está
+en blanco, la parte local del correo. Cada decisión queda en el log como `jit_provisioning provider=<slug> outcome=<motivo>` (`PROVISIONED`, `JOINED_CONCURRENT`,
+`DISABLED`, `EMAIL_NOT_VERIFIED`, `DOMAIN_NOT_ALLOWED`, `IDENTITY_TAKEN`; nunca el correo ni el nombre); los rechazos esperados siguen siendo el 401 genérico, y un
+error inesperado (datos que el agente no admite, la base de datos que no responde) es un error, no un rechazo. Si una persona entra dos veces a la vez por primera vez, se
+crea un solo agente y los dos ingresos entran como él. El alta queda auditada como hecha por el sistema (`identity.agent-registered`, `identity.identity-linked` e
 `identity.agent-provisioned`, con ids y el slug del proveedor; nunca el correo ni el nombre). Un agente desactivado que ya tiene la identidad nunca se reactiva por un
 ingreso: se rechaza. Un administrador de la organización le da después lo que necesite.
 

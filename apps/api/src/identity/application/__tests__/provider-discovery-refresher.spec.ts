@@ -23,9 +23,11 @@ const HOUR_MS = 3_600_000;
 
 class RecordingLogger implements AppLogger {
   readonly lines: Array<[string, LogFields | undefined]> = [];
+  info(): void {}
   warn(event: string, fields?: LogFields): void {
     this.lines.push([event, fields]);
   }
+  error(): void {}
 }
 
 /** A discovery that answers when the test says so: what lets two refreshes overlap. */
