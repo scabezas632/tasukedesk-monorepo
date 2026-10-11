@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [vue()],
   test: {
-    include: ['server/**/*.spec.ts', 'app/**/*.spec.ts', 'shared/**/*.spec.ts'],
+    include: ['server/**/*.spec.ts', 'app/**/*.spec.ts', 'shared/**/*.spec.ts', 'test/support/**/*.test.ts'], // test/support: the helpers of the browser stack (*.test.ts, which Playwright does not collect)
     setupFiles: ['app/test-support/setup.ts'],
     testTimeout: 30_000,
     hookTimeout: 180_000, // the BFF integration tests build the Nuxt app once

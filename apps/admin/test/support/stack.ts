@@ -60,20 +60,24 @@ export async function startStack(): Promise<Stack> {
   const { privateKey } = generateKeyPairSync('ed25519');
   const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 
-  const children: ChildProcess[] = [];
+  const children: Array<{ readonly child: ChildProcess; readonly name: string; readonly port: number }> = [];
   const stop = async (): Promise<void> => {
-    await Promise.all(children.map((child) => stopGroup(child)));
+    const stopped = await Promise.allSettled(children.map(({ child, name, port }) => stopGroup(child, { name, port })));
     await memory?.stop();
+    const failures = stopped.flatMap((result) => (result.status === 'rejected' ? [String(result.reason instanceof Error ? result.reason.message : result.reason)] : []));
+    if (failures.length > 0) throw new Error(`the browser test stack did not stop: ${failures.join('; ')}`);
   };
   // The code flow (ADR-0046 §3): the client the API is at the development provider, and the master key that seals its secret in the API (docs/09). Values of this run only.
   const oidcSecret = randomBytes(32).toString('base64url');
   const oidcCallback = `${urls.admin}/auth/oidc/callback`;
   try {
-    children.push(start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp), DEV_IDP_OIDC_CLIENTS: JSON.stringify([{ clientId: oidcProvider.clientId, secret: oidcSecret, redirectUris: [oidcCallback] }]) }));
+    children.push({ name: 'dev-idp', port: ports.idp, child: start('dev-idp', 'dev-idp', { DEV_IDP_PORT: String(ports.idp), DEV_IDP_OIDC_CLIENTS: JSON.stringify([{ clientId: oidcProvider.clientId, secret: oidcSecret, redirectUris: [oidcCallback] }]) }) });
     // The API reads the discovery document of an OIDC entry at boot and does not create the provider when it cannot (docs/09): the provider must answer first.
     await waitFor('dev-idp', `${urls.idp}/oidc/.well-known/openid-configuration`);
-    children.push(
-      start('api', 'api', {
+    children.push({
+      name: 'api',
+      port: ports.api,
+      child: start('api', 'api', {
         PORT: String(ports.api),
         MONGODB_URI: mongoDatabaseUri,
         AGENT_IDENTITY_PROVIDERS: JSON.stringify([
@@ -100,9 +104,11 @@ export async function startStack(): Promise<Stack> {
         BOOTSTRAP_ADMIN_NAME: agent.displayName,
         TRUSTED_PROXIES: 'loopback', // the panel runs on this machine: its X-Forwarded-For is honored
       }),
-    );
-    children.push(
-      start('admin', 'admin', {
+    });
+    children.push({
+      name: 'admin',
+      port: ports.admin,
+      child: start('admin', 'admin', {
         PORT: String(ports.admin),
         NUXT_SESSION_PASSWORD: randomBytes(32).toString('hex'),
         NUXT_TASUKE_API_URL: urls.api,
@@ -112,13 +118,13 @@ export async function startStack(): Promise<Stack> {
           { name: oidcProvider.name, label: oidcProvider.label, kind: 'OIDC' },
         ]),
       }),
-    );
+    });
     await Promise.all([
       waitFor('api', `${urls.api}/v1/health`),
       waitFor('admin', `${urls.admin}/api/auth/providers`),
     ]);
   } catch (error) {
-    await stop();
+    await stop().catch((stopError: unknown) => console.error(stopError instanceof Error ? stopError.message : stopError)); // the start's error is the one to report
     throw error;
   }
   return { stop };

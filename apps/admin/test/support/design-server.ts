@@ -33,7 +33,7 @@ export async function startDesignServer(port: number, origin: string): Promise<D
       NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: agent.provider, label: 'Development', ssoUrl: `${urls.idp}/tasuke/sso` }]),
     },
   });
-  const stop = (): Promise<void> => stopGroup(child);
+  const stop = (): Promise<void> => stopGroup(child, { name: 'the development panel', port });
   const deadline = Date.now() + 120_000;
   for (;;) {
     try {
