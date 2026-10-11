@@ -141,14 +141,39 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(expectOk(await get.execute({ actor: customer(), ticketId: ticketId.toUpperCase() })).viewer).toBe('CONTACT');
     });
 
-    // No factory makes a PUBLIC message of an agent yet (that is `ReplyToCustomer`, Phase 2, golden rule 1), but the model has the shape and
-    // the view has the branch: such a reply reaches the customer as SUPPORT, and never says which agent wrote it.
-    it('sees a public message of an agent as SUPPORT, without who wrote it', async () => {
-      const reply = Message.fromSnapshot({ id: ids.next(), version: 1, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: 'We fixed it', createdAt: new Date('2026-06-01T12:15:00.000Z') });
-      expectOk(await messages.save(Message.fromSnapshot({ ...reply.toSnapshot(), version: 0 })));
+    /** A reply of ADA on the ticket, moved through its delivery up to `status`, saved. */
+    const replyIn = async (status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELLED', body: string): Promise<Message> => {
+      const ctx = contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) });
+      const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body, signature: 'Ada · Acme', senderName: 'Ada · Acme', sendAt: clock.now() }, ctx));
+      if (status === 'CANCELLED') expectOk(reply.cancelDelivery(ADA, ctx));
+      if (status !== 'SCHEDULED' && status !== 'CANCELLED') expectOk(reply.startSending());
+      if (status === 'SENT') expectOk(reply.markDelivered(ctx));
+      if (status === 'FAILED') expectOk(reply.markFailed('RECIPIENT_REJECTED', ctx));
+      expectOk(await messages.save(reply));
+      return reply;
+    };
+
+    it('sees a reply that was SENT as SUPPORT, without who wrote it', async () => {
+      await replyIn('SENT', 'We fixed it');
       const view = expectOk(await get.execute({ actor: customer(), ticketId }));
       expect(view.viewer === 'CONTACT' && view.messages.map((m) => [m.author, m.body])).toEqual([['CUSTOMER', 'My invoice is wrong'], ['CUSTOMER', 'Any news?'], ['SUPPORT', 'We fixed it']]);
       expect(JSON.stringify(view)).not.toContain(ADA);
+    });
+
+    it.each(['SCHEDULED', 'SENDING', 'FAILED', 'CANCELLED'] as const)('never sees a reply that is %s: it has not reached them (golden rule 4)', async (status) => {
+      await replyIn(status, 'Not yet for you');
+      const text = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
+      expect(text).not.toContain('Not yet for you');
+    });
+
+    it('lets the agents read every reply with its delivery, the signature it leaves with included', async () => {
+      const reply = await replyIn('FAILED', 'Bounced');
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.messages.find((m) => m.id === reply.id)).toMatchObject({
+        visibility: 'PUBLIC',
+        author: { type: 'AGENT', id: ADA },
+        reply: { status: 'FAILED', sendAt: clock.now(), sentAt: null, failureReason: 'RECIPIENT_REJECTED', signature: 'Ada · Acme' },
+      });
     });
   });
 
@@ -181,9 +206,9 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         excerpt: 'My invoice is wrong',
         discard: null,
         messages: [
-          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z') },
-          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z') },
-          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z') },
+          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null },
+          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null },
+          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null },
         ],
       });
       expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // not even the agent reads the address here: golden rule 7, minimal personal data

@@ -1,3 +1,7 @@
+import type { AgentDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
+import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
+import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
+import type { ReplySettings } from '../../src/shared/kernel/reply-settings.js';
 import type { ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
@@ -101,6 +105,45 @@ export class FakeTeamDirectory implements TeamDirectory {
 
   hasMember(teamId: string, agentId: string): Promise<boolean> {
     return Promise.resolve(this.members.has(`${teamId}|${agentId}`));
+  }
+
+  private readonly names = new Map<string, string>();
+
+  name(teamId: string, name: string): void {
+    this.names.set(teamId, name);
+  }
+
+  nameOf(teamId: string): Promise<Option<string>> {
+    const found = this.names.get(teamId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+/** Reply settings per product, set by the test; a product it was not told about does not exist. */
+export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
+  private readonly settings = new Map<string, ProductReplySettings>();
+
+  set(productId: string, productName: string, overrides: Partial<ReplySettings> = {}): void {
+    this.settings.set(productId, { ...DEFAULT_REPLY_SETTINGS, ...overrides, productName });
+  }
+
+  replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {
+    const found = this.settings.get(productId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+/** Display names of agents, set by the test. */
+export class FakeAgentDirectory implements AgentDirectory {
+  private readonly names = new Map<string, string>();
+
+  set(agentId: string, displayName: string): void {
+    this.names.set(agentId, displayName);
+  }
+
+  displayNameOf(agentId: string): Promise<Option<string>> {
+    const found = this.names.get(agentId);
+    return Promise.resolve(found === undefined ? None : Some(found));
   }
 }
 

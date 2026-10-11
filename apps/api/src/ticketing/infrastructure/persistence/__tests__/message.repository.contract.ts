@@ -35,6 +35,19 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
   });
   const customer = (body: string, ticketId = TICKET): Message => expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: CONTACT, body }, ctx()));
   const note = (body: string, ticketId = TICKET): Message => expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: AGENT, body }, ctx()));
+  const reply = (body: string, ticketId = TICKET): Message =>
+    expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: AGENT, body, signature: 'Ada · Acme', senderName: 'Ada · Acme', sendAt: new Date(clock.now().getTime() + 10_000) }, ctx()));
+  /** Saves `message`, then each change in turn, each one on the version the store answered; answers the last state it read back. */
+  const savedThrough = async (message: Message, ...changes: Array<(m: Message) => void>): Promise<Message> => {
+    expectOk(await world.repository.save(message));
+    let current = (await world.repository.findById(message.id)).unwrap();
+    for (const change of changes) {
+      change(current);
+      expectOk(await world.repository.save(current));
+      current = (await world.repository.findById(message.id)).unwrap();
+    }
+    return current;
+  };
 
   describe('MessageRepository contract', () => {
     it('persists and reloads every field, the body included, with the version', async () => {
@@ -115,11 +128,9 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       }
     });
 
-    // ADR-0024: a ticket that ever had a public answer from an agent, in any delivery state, is not spam. No factory makes such a message
-    // before `ReplyToCustomer` (Phase 2, golden rule 1), so the tests store the shape it will have.
+    // ADR-0024: a ticket that ever had a public answer from an agent, in any delivery state, is not spam.
     describe('hasPublicAgentMessage (a ticket that an agent answered in public)', () => {
-      const agentPublic = (ticketId = TICKET): Message =>
-        Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now() });
+      const agentPublic = (ticketId = TICKET): Message => reply('We looked into it', ticketId);
 
       it('is true when an agent wrote a public message on the ticket, whatever came after it', async () => {
         expectOk(await world.repository.save(agentPublic()));
@@ -143,6 +154,73 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       });
     });
 
+    describe('replies to the customer (ADR-0008, ADR-0048 §9)', () => {
+      it('persists and reloads a reply with its delivery, its signature and its sender name', async () => {
+        const message = reply('Refunded, see you');
+        expectOk(await world.repository.save(message));
+        expect((await world.repository.findById(message.id)).unwrap().toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
+      });
+
+      it('keeps every move of the delivery, each on the version it was loaded with', async () => {
+        const sent = await savedThrough(
+          reply('x'),
+          (m) => expectOk(m.startSending()),
+          (m) => expectOk(m.markDelivered(ctx())),
+        );
+        expect(sent.toSnapshot()).toMatchObject({ version: 3, reply: { status: 'SENT', sentAt: clock.now(), failureReason: null } });
+
+        const resent = await savedThrough(
+          reply('y'),
+          (m) => expectOk(m.startSending()),
+          (m) => expectOk(m.markFailed('RECIPIENT_REJECTED', ctx())),
+          (m) => expectOk(m.resend(ctx())),
+        );
+        expect(resent.toSnapshot()).toMatchObject({ version: 4, reply: { status: 'SCHEDULED', failureReason: null } });
+      });
+
+      it('lets exactly one of a cancel and a send of the same scheduled reply win: they race on one conditional update', async () => {
+        const message = reply('race');
+        expectOk(await world.repository.save(message));
+        const toCancel = (await world.repository.findById(message.id)).unwrap();
+        const toSend = (await world.repository.findById(message.id)).unwrap();
+        expectOk(toCancel.cancelDelivery(AGENT, ctx()));
+        expectOk(toSend.startSending());
+
+        const [cancelled, sending] = await Promise.all([world.repository.save(toCancel), world.repository.save(toSend)]);
+
+        expect([cancelled.isOk(), sending.isOk()].filter(Boolean)).toHaveLength(1);
+        const loser = cancelled.isOk() ? sending : cancelled;
+        expectErr(loser, ConcurrencyError);
+        const stored = (await world.repository.findById(message.id)).unwrap();
+        expect(stored.deliveryStatus).toBe(cancelled.isOk() ? 'CANCELLED' : 'SENDING');
+      });
+
+      it('hands the customer only their own messages and the replies that were SENT, never a note nor a reply that has not left (golden rules 2 and 4)', async () => {
+        const asked = customer('help');
+        const internal = note('internal');
+        const scheduled = reply('scheduled');
+        const cancelled = await savedThrough(reply('cancelled'), (m) => expectOk(m.cancelDelivery(AGENT, ctx())));
+        const failed = await savedThrough(
+          reply('failed'),
+          (m) => expectOk(m.startSending()),
+          (m) => expectOk(m.markFailed('MESSAGE_REJECTED', ctx())),
+        );
+        const sending = await savedThrough(reply('sending'), (m) => expectOk(m.startSending()));
+        const sent = await savedThrough(
+          reply('sent'),
+          (m) => expectOk(m.startSending()),
+          (m) => expectOk(m.markDelivered(ctx())),
+        );
+        for (const message of [asked, internal, scheduled]) expectOk(await world.repository.save(message));
+        void [cancelled, failed, sending];
+
+        const visible = await world.repository.findCustomerVisibleByTicket(TICKET.toUpperCase());
+
+        expect(visible.map((m) => m.id).sort()).toEqual([asked.id, sent.id].sort());
+        expect(await world.repository.findCustomerVisibleByTicket('not-an-id')).toEqual([]);
+      });
+    });
+
     it('records the event of the message with it, once', async () => {
       expectOk(await world.repository.save(customer('x')));
       expect(await world.outboxRows()).toBe(1); // customer-message-added
@@ -163,7 +241,7 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
   describe('MessageRepository isolation between tenants (ADR-0030)', () => {
     it('never reads a message of another tenant, by id or in the thread of its ticket', async () => {
       // The shape `ReplyToCustomer` will store (see hasPublicAgentMessage above): a public message of an agent.
-      const message = Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now() });
+      const message = Message.fromSnapshot({ id: ctx().nextId(), version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'AGENT', id: AGENT }, body: 'We looked into it', createdAt: clock.now(), reply: null });
       expectOk(await world.repository.save(message));
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await world.repository.findById(message.id)).isNone()).toBe(true);

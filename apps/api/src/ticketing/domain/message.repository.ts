@@ -21,9 +21,14 @@ export interface MessageRepository {
    */
   findByTicket(ticketId: string, options?: { readonly visibility?: MessageVisibility }): Promise<readonly Message[]>;
   /**
+   * What the customer reads of the thread, in the order it was written: the PUBLIC messages, but of the agents' replies only those that were SENT (golden
+   * rules 2 and 4: a reply that is scheduled, being sent, failed or cancelled never reached the customer). Asked at the query, never filtered after reading.
+   */
+  findCustomerVisibleByTicket(ticketId: string): Promise<readonly Message[]>;
+  /**
    * Whether an AGENT wrote a PUBLIC message on the ticket, in any delivery state (a cancelled reply counts: ADR-0024). Such a ticket has been
    * answered and is not spam. Any spelling of a valid ticket id finds them; a value that is not an id has none. Nothing creates such a
-   * message before `ReplyToCustomer` (Phase 2, golden rule 1); the question is asked now so that the rule holds the day it can be true.
+   * message but `ReplyToCustomer` (golden rule 1).
    */
   hasPublicAgentMessage(ticketId: string): Promise<boolean>;
 }

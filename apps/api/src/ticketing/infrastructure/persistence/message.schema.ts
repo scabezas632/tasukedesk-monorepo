@@ -18,7 +18,19 @@ export interface MessageDoc extends VersionedDoc {
   visibility: string;
   author: { type: string; id: Binary };
   createdAt: Date;
-  pii: { body: string };
+  /** The delivery of a reply to the customer (ADR-0008, ADR-0048 §9): ids, a state and instants. `null` for any other message. */
+  reply: ReplyDoc | null;
+  /** `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. */
+  pii: { body: string; signature?: string | null; senderName?: string };
+}
+
+export interface ReplyDoc {
+  productId: Binary;
+  /** `SCHEDULED`, `SENDING`, `SENT`, `FAILED` or `CANCELLED`: the one field cancel and send race on (a conditional update on the version). */
+  status: string;
+  sendAt: Date;
+  sentAt: Date | null;
+  failureReason: string | null;
 }
 
 const AuthorSchema = new Schema<MessageDoc['author']>(
@@ -29,7 +41,25 @@ const AuthorSchema = new Schema<MessageDoc['author']>(
   { _id: false },
 );
 
-const PiiSchema = new Schema<MessageDoc['pii']>({ body: { type: String, required: true } }, { _id: false });
+const PiiSchema = new Schema<MessageDoc['pii']>(
+  {
+    body: { type: String, required: true },
+    signature: { type: String, required: false },
+    senderName: { type: String, required: false },
+  },
+  { _id: false },
+);
+
+const ReplySchema = new Schema<ReplyDoc>(
+  {
+    productId: { type: Schema.Types.UUID, required: true },
+    status: { type: String, required: true },
+    sendAt: { type: Date, required: true },
+    sentAt: { type: Date, required: false, default: null },
+    failureReason: { type: String, required: false, default: null },
+  },
+  { _id: false },
+);
 
 export const MessageSchema = new Schema<MessageDoc>(
   {
@@ -40,6 +70,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     visibility: { type: String, required: true },
     author: { type: AuthorSchema, required: true },
     createdAt: { type: Date, required: true },
+    reply: { type: ReplySchema, required: false, default: null },
     pii: { type: PiiSchema, required: true },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },

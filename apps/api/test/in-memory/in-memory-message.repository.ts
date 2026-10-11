@@ -38,6 +38,11 @@ export class InMemoryMessageRepository implements MessageRepository {
     return Promise.resolve(found.map((row) => Message.fromSnapshot(row)));
   }
 
+  async findCustomerVisibleByTicket(ticketId: string): Promise<readonly Message[]> {
+    const thread = await this.findByTicket(ticketId, { visibility: 'PUBLIC' });
+    return thread.filter((message) => message.deliveryStatus === undefined || message.deliveryStatus === 'SENT');
+  }
+
   hasPublicAgentMessage(ticketId: string): Promise<boolean> {
     const id = canonicalUuid(ticketId);
     return Promise.resolve(id !== undefined && [...this.rows.values()].some((row) => row.ticketId === id && row.visibility === 'PUBLIC' && row.author.type === 'AGENT'));

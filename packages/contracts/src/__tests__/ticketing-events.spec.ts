@@ -25,10 +25,25 @@ const valid = {
   'ticketing.ticket-company-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY },
   'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
+  'ticketing.reply-scheduled': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' },
+  'ticketing.reply-cancelled': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE },
+  'ticketing.reply-delivered': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT },
+  'ticketing.reply-failed': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, reason: 'RETRIES_EXHAUSTED' },
+  'ticketing.reply-resent': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
 describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
+  // ADR-0008, ADR-0048 §9: the events of a reply carry ids and a closed reason, never the body, the signature, the sender name or an address.
+  it.each([
+    ['a reply that is not public', 'ticketing.reply-scheduled', { visibility: 'INTERNAL' }],
+    ['a body', 'ticketing.reply-scheduled', { body: 'Your refund is on its way' }],
+    ['a reason outside the closed set', 'ticketing.reply-failed', { reason: 'mailbox said: jane@acme.example.com unknown' }],
+    ['an address', 'ticketing.reply-delivered', { to: 'jane@acme.example.com' }],
+  ] as const)('refuses a reply event with %s', (_, type, extra) => {
+    expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
+  });
+
   it('declares exactly the events the ticketing context records', () => {
     expect(Object.keys(ticketingEventSchemas).sort()).toEqual([...types].sort());
   });

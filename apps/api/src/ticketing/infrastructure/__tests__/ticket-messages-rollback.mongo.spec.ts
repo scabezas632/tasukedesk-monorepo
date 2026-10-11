@@ -66,6 +66,10 @@ class FailingMessages implements MessageRepository {
     return this.inner.findByTicket(ticketId, options);
   }
 
+  findCustomerVisibleByTicket(ticketId: string) {
+    return this.inner.findCustomerVisibleByTicket(ticketId);
+  }
+
   hasPublicAgentMessage(ticketId: string) {
     return this.inner.hasPublicAgentMessage(ticketId);
   }

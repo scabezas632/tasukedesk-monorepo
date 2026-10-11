@@ -11,6 +11,8 @@ const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SO
 /** Why a ticket was discarded (ADR-0024): a closed set, so that the audit trail can keep it. */
 const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 const workflowVersion = z.number().int().min(1);
+/** Why a reply to the customer failed for good (ADR-0048 §9): a closed set, never an address or a provider message. */
+const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED']);
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 
@@ -77,4 +79,15 @@ export const ticketingEventSchemas = {
    * and the customer message that caused it, by id: never a word of it. The actor of the event is `SYSTEM`; the message's own event has the customer.
    */
   'ticketing.ticket-reopened': z.strictObject({ ticketId: id, productId: id, fromStatusId: id, toStatusId: id, from: z.literal('SOLVED'), to: z.literal('OPEN'), workflowVersion, messageId: id }),
+  /**
+   * The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9, golden rules 1 and 4), by ids. `reply-scheduled`: written, inside its undo window;
+   * `reply-cancelled`: undone by its author; `reply-delivered`: it reached the customer channel, the ONE event every side effect of a reply follows (SLA first
+   * response, notifications); `reply-failed`: it never will, with a reason of a closed set; `reply-resent`: a failed reply scheduled again. Never the body, the
+   * signature, the sender name or an address.
+   */
+  'ticketing.reply-scheduled': z.strictObject({ ticketId: id, productId: id, messageId: id, visibility: z.literal('PUBLIC') }),
+  'ticketing.reply-cancelled': z.strictObject({ ticketId: id, productId: id, messageId: id }),
+  'ticketing.reply-delivered': z.strictObject({ ticketId: id, productId: id, messageId: id, authorId: id }),
+  'ticketing.reply-failed': z.strictObject({ ticketId: id, productId: id, messageId: id, reason: replyFailureReason }),
+  'ticketing.reply-resent': z.strictObject({ ticketId: id, productId: id, messageId: id }),
 } as const;

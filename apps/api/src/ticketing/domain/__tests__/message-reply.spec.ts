@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { DeliveryStatus, Message } from '../message.js';
+import type { ScheduleReplyInput } from '../message.js';
+import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError } from '../ticketing.errors.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000a1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const SECRET_BODY = 'Your card ending 4242 was refunded, jane@acme.example.com';
+
+const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const asAgent = (agentId = ADA): DomainContext =>
+  contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] }, correlationId: 'corr-1' });
+const asSystem = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'reply-delivery' } });
+const inSeconds = (seconds: number): Date => new Date(clock.now().getTime() + seconds * 1000);
+
+const input = (overrides: Partial<ScheduleReplyInput> = {}): ScheduleReplyInput => ({
+  ticketId: TICKET,
+  productId: PRODUCT,
+  agentId: ADA,
+  body: SECRET_BODY,
+  signature: 'Ada Lovelace · Acme',
+  senderName: 'Ada Lovelace · Acme',
+  sendAt: inSeconds(10),
+  ...overrides,
+});
+const scheduled = (overrides: Partial<ScheduleReplyInput> = {}): Message => {
+  const message = expectOk(Message.scheduleReply(input(overrides), asAgent()));
+  message.acknowledgeEvents(message.peekEvents());
+  return message;
+};
+const sending = (): Message => {
+  const message = scheduled();
+  expectOk(message.startSending());
+  return message;
+};
+const types = (message: Message) => message.peekEvents().map((event) => event.type);
+
+describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message with a delivery state)', () => {
+  it('is created SCHEDULED, PUBLIC, written by the agent, with the signature and sender name kept apart from the body', () => {
+    const message = expectOk(Message.scheduleReply(input(), asAgent()));
+
+    expect(message.toSnapshot()).toEqual({
+      id: message.id,
+      version: 0,
+      ticketId: TICKET,
+      visibility: 'PUBLIC',
+      author: { type: 'AGENT', id: ADA },
+      body: SECRET_BODY,
+      createdAt: clock.now(),
+      reply: { productId: PRODUCT, status: 'SCHEDULED', sendAt: inSeconds(10), sentAt: null, failureReason: null, signature: 'Ada Lovelace · Acme', senderName: 'Ada Lovelace · Acme' },
+    });
+    expect(message.deliveryStatus).toBe(DeliveryStatus.SCHEDULED);
+  });
+
+  it('announces itself with ids only: never the body, the signature or the sender name (golden rule 7)', () => {
+    const message = expectOk(Message.scheduleReply(input(), asAgent()));
+
+    expect(message.peekEvents().map((event) => [event.type, event.payload])).toEqual([
+      ['ticketing.reply-scheduled', { ticketId: TICKET, productId: PRODUCT, messageId: message.id, visibility: 'PUBLIC' }],
+    ]);
+    expect(JSON.stringify(message.peekEvents())).not.toMatch(/4242|acme\.example|Lovelace/);
+  });
+
+  it.each([
+    ['an empty body', { body: '  ' }, 'body'],
+    ['a ticket that is not an id', { ticketId: 'IBU-1' }, 'ticketId'],
+    ['a product that is not an id', { productId: 'acme' }, 'productId'],
+    ['an author that is not an id', { agentId: 'ada' }, 'authorId'],
+    ['an invalid send instant', { sendAt: new Date(Number.NaN) }, 'sendAt'],
+  ] as const)('refuses %s', (_, overrides, field) => {
+    const refused = expectErr(Message.scheduleReply(input(overrides), asAgent()), InvalidMessageDataError);
+    expect(refused.field).toBe(field);
+  });
+
+  it('is the only kind of message with a delivery: a customer message and an internal note have none', () => {
+    const note = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: ADA, body: 'x' }, asAgent()));
+    expect(note.toSnapshot().reply).toBeNull();
+    expect(note.deliveryStatus).toBeUndefined();
+  });
+
+  describe('cancelling (only the author, only while SCHEDULED)', () => {
+    it('moves a scheduled reply to CANCELLED and records it with ids', () => {
+      const message = scheduled();
+      expectOk(message.cancelDelivery(ADA, asAgent()));
+
+      expect(message.deliveryStatus).toBe('CANCELLED');
+      expect(message.peekEvents().map((event) => [event.type, event.payload])).toEqual([
+        ['ticketing.reply-cancelled', { ticketId: TICKET, productId: PRODUCT, messageId: message.id }],
+      ]);
+    });
+
+    it('refuses anybody but the author', () => {
+      const message = scheduled();
+      expectErr(message.cancelDelivery(GRACE, asAgent(GRACE)), ReplyCancelNotAllowedError);
+      expect(message.deliveryStatus).toBe('SCHEDULED');
+      expect(message.peekEvents()).toEqual([]);
+    });
+
+    it.each(['SENDING', 'SENT', 'FAILED', 'CANCELLED'] as const)('refuses a reply that is %s: it already left, or never will', (status) => {
+      const message = inStatus(status);
+      const refused = expectErr(message.cancelDelivery(ADA, asAgent()), ReplyDeliveryStateError);
+      expect(refused.status).toBe(status);
+    });
+
+    it('refuses a message that is not a reply', () => {
+      const note = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: ADA, body: 'x' }, asAgent()));
+      expectErr(note.cancelDelivery(ADA, asAgent()), ReplyDeliveryStateError);
+    });
+  });
+
+  describe('delivering (the scheduler claims it: SCHEDULED → SENDING → SENT | FAILED)', () => {
+    it('claims a scheduled reply silently: sending is no fact yet', () => {
+      const message = scheduled();
+      expectOk(message.startSending());
+
+      expect(message.deliveryStatus).toBe('SENDING');
+      expect(message.peekEvents()).toEqual([]);
+    });
+
+    it('refuses to claim a reply that is not SCHEDULED (a cancelled one never leaves)', () => {
+      const message = inStatus('CANCELLED');
+      expectErr(message.startSending(), ReplyDeliveryStateError);
+    });
+
+    it('marks a reply SENT at the instant it was delivered and records ReplyDelivered, the only trigger of side effects (golden rule 4)', () => {
+      const message = sending();
+      clock.advance({ seconds: 3 });
+      expectOk(message.markDelivered(asSystem()));
+
+      expect(message.toSnapshot().reply).toMatchObject({ status: 'SENT', sentAt: clock.now(), failureReason: null });
+      expect(message.peekEvents().map((event) => [event.type, event.payload])).toEqual([
+        ['ticketing.reply-delivered', { ticketId: TICKET, productId: PRODUCT, messageId: message.id, authorId: ADA }],
+      ]);
+    });
+
+    it('marks a reply FAILED with a reason of a closed set, and records ReplyFailed', () => {
+      const message = sending();
+      expectOk(message.markFailed('RETRIES_EXHAUSTED', asSystem()));
+
+      expect(message.toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'RETRIES_EXHAUSTED', sentAt: null });
+      expect(message.peekEvents().map((event) => [event.type, event.payload])).toEqual([
+        ['ticketing.reply-failed', { ticketId: TICKET, productId: PRODUCT, messageId: message.id, reason: 'RETRIES_EXHAUSTED' }],
+      ]);
+    });
+
+    it.each(['SCHEDULED', 'SENT', 'FAILED', 'CANCELLED'] as const)('delivers or fails only a reply that is SENDING, not one %s', (status) => {
+      expectErr(inStatus(status).markDelivered(asSystem()), ReplyDeliveryStateError);
+      expectErr(inStatus(status).markFailed('MESSAGE_REJECTED', asSystem()), ReplyDeliveryStateError);
+    });
+  });
+
+  describe('resending (FAILED → SCHEDULED, ADR-0048 §9)', () => {
+    it('schedules a failed reply again, at once, forgetting why it failed', () => {
+      const message = inStatus('FAILED');
+      clock.advance({ minutes: 30 });
+      expectOk(message.resend(asAgent(GRACE)));
+
+      expect(message.toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt: clock.now(), failureReason: null });
+      expect(message.peekEvents().map((event) => [event.type, event.payload])).toEqual([['ticketing.reply-resent', { ticketId: TICKET, productId: PRODUCT, messageId: message.id }]]);
+    });
+
+    it.each(['SCHEDULED', 'SENDING', 'SENT', 'CANCELLED'] as const)('refuses a reply that is %s', (status) => {
+      expectErr(inStatus(status).resend(asAgent()), ReplyDeliveryStateError);
+    });
+  });
+
+  it('survives a round trip through its snapshot, delivery included', () => {
+    const message = inStatus('FAILED');
+    const copy = Message.fromSnapshot(message.toSnapshot());
+    expect(copy.toSnapshot()).toEqual(message.toSnapshot());
+    expect(types(copy)).toEqual([]);
+  });
+});
+
+/** A reply that reached `status` through the state machine itself, its events acknowledged. */
+function inStatus(status: DeliveryStatus): Message {
+  const message = scheduled();
+  if (status === 'CANCELLED') expectOk(message.cancelDelivery(ADA, asAgent()));
+  if (status === 'SENDING' || status === 'SENT' || status === 'FAILED') expectOk(message.startSending());
+  if (status === 'SENT') expectOk(message.markDelivered(asSystem()));
+  if (status === 'FAILED') expectOk(message.markFailed('RECIPIENT_REJECTED', asSystem()));
+  message.acknowledgeEvents(message.peekEvents());
+  return message;
+}

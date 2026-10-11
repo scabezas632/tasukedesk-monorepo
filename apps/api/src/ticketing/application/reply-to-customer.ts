@@ -1,0 +1,99 @@
+import type { Scheduler } from '../../shared/application/scheduler.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { renderSignature } from '../../shared/kernel/reply-signature.js';
+import { SenderNameOption } from '../../shared/kernel/reply-settings.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { Message } from '../domain/message.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import type { Ticket } from '../domain/ticket.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { AgentDirectory } from './ports/agent.directory.js';
+import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
+import type { StatusDirectory } from './ports/status.directory.js';
+import type { TeamDirectory } from './ports/team.directory.js';
+import { deliveryTaskOf } from './reply-delivery-task.js';
+import type { TicketAccessPolicy } from './ticket-access.policy.js';
+
+export interface ReplyToCustomerCommand {
+  /** An agent, authenticated with a Tasuke access token. */
+  readonly actor: ActorRef;
+  readonly ticketId: string;
+  /** What the agent wrote. Personal data: it only reaches the message. */
+  readonly body: string;
+  readonly correlationId?: string;
+}
+
+export interface ReplyToCustomerDeps {
+  readonly tickets: TicketRepository;
+  readonly messages: MessageRepository;
+  readonly statuses: StatusDirectory;
+  readonly access: TicketAccessPolicy;
+  readonly settings: ReplySettingsDirectory;
+  readonly teams: TeamDirectory;
+  readonly agents: AgentDirectory;
+  readonly scheduler: Scheduler;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+}
+
+export type ReplyToCustomerError = TicketNotFoundError | ReplyNotAllowedError | TicketNotModifiableError | InvalidMessageDataError | ReplySettingsUnavailableError | ConcurrencyError;
+
+/**
+ * Golden rule 1: the ONLY way an agent writes to the customer. The actor must be a member of the ticket's owner help desk team (`canReplyToCustomer`;
+ * no role replaces it), the ticket must take a reply (not CLOSED, DISCARDED or in triage) and the body is a message body. The reply is created PUBLIC
+ * and `SCHEDULED` until the end of the product's undo window (ADR-0008; 0 sends at once), with the product's signature resolved now and kept with it
+ * (ADR-0048 §8), and its delivery task is scheduled in the SAME unit of work: both commit or neither does. Nothing else happens here: the status, the SLA
+ * first response and the notifications follow `ReplyDelivered` (golden rule 4).
+ */
+export class ReplyToCustomer {
+  constructor(private readonly deps: ReplyToCustomerDeps) {}
+
+  async execute(command: ReplyToCustomerCommand): Promise<Result<{ messageId: string; sendAt: Date }, ReplyToCustomerError>> {
+    const { tickets, messages, statuses, access, settings, scheduler, unitOfWork, contexts } = this.deps;
+    const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const loaded = await loadTicket(tickets, command.ticketId);
+    if (loaded.isErr()) return loaded;
+    const ticket = loaded.unwrap();
+    if (access.viewerOf(command.actor, ticket).isNone()) return Err(new TicketNotFoundError());
+    if (command.actor.type !== 'AGENT' || !access.canReplyToCustomer(command.actor, ticket)) return Err(new ReplyNotAllowedError());
+    const repliable = ticket.ensureRepliable(await categoryOfTicket(statuses, ticket));
+    if (repliable.isErr()) return repliable;
+
+    const productId = ticket.productId as string; // a ticket the policy lets an agent reply on is a product ticket
+    const found = await settings.replySettingsFor(productId);
+    if (found.isNone()) return Err(new ReplySettingsUnavailableError());
+    const product = found.unwrap();
+    const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId);
+    const sendAt = new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000);
+
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt }, ctx);
+    if (created.isErr()) return created;
+    const message = created.unwrap();
+    return unitOfWork.run(async (): Promise<Result<{ messageId: string; sendAt: Date }, ReplyToCustomerError>> => {
+      const saved = await messages.save(message);
+      if (saved.isErr()) return saved;
+      await scheduler.schedule(deliveryTaskOf(message.id, sendAt));
+      return Ok({ messageId: message.id, sendAt });
+    });
+  }
+
+  /** The signature and the sender name the reply leaves with (ADR-0048 §8), from the smart fields only: never the agent's e-mail. */
+  private async signatureOf(ticket: Ticket, product: ProductReplySettings, agentId: string): Promise<{ signature: string | null; senderName: string }> {
+    const [agentName, teamName] = await Promise.all([this.deps.agents.displayNameOf(agentId), this.deps.teams.nameOf(ticket.ownerTeamId as string)]);
+    // The guard loaded this agent and the ticket's owner team is a team of the product: either missing is a broken directory, a fault and not an outcome.
+    if (agentName.isNone()) throw new Error('The agent replying is not in the directory');
+    if (teamName.isNone()) throw new Error('The owner team of the ticket is not in the directory');
+    const values = { agentDisplayName: agentName.unwrap(), productName: product.productName, teamName: teamName.unwrap(), ticketNumber: ticket.number };
+    return {
+      signature: product.signature === null ? null : renderSignature(product.signature, values),
+      senderName: product.senderName === SenderNameOption.PRODUCT_ONLY ? values.teamName : `${values.agentDisplayName} · ${values.productName}`,
+    };
+  }
+}

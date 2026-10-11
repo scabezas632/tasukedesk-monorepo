@@ -2,13 +2,13 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
-import type { Message } from '../domain/message.js';
+import type { DeliveryStatus, Message, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { customerSubjectOf } from '../domain/ticket.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
-import { MessageVisibility } from '../domain/ticket-vocabulary.js';
+import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -20,7 +20,7 @@ export interface GetTicketQuery {
 }
 
 /**
- * What the customer who owns a ticket sees: the ticket and its PUBLIC messages, and nothing more. Its subject in the customer's own words and the category of its
+ * What the customer who owns a ticket sees: the ticket and its PUBLIC messages (of the agents' replies, only those that were SENT), and nothing more. Its subject in the customer's own words and the category of its
  * status (ADR-0043), never the status's name or id; no assignee, no team, no counters (they would tell the customer how many internal notes there are) and no time of
  * the last activity (it moves when a note is added). `author` says who wrote it, not who.
  */
@@ -71,7 +71,17 @@ export interface AgentTicketView {
     readonly author: { readonly type: 'CONTACT' | 'AGENT'; readonly id: string };
     readonly body: string;
     readonly createdAt: Date;
+    /** The delivery of a reply to the customer, with the signature it leaves with (ADR-0048 §8); `null` for any other message. */
+    readonly reply: AgentReplyView | null;
   }>;
+}
+
+export interface AgentReplyView {
+  readonly status: DeliveryStatus;
+  readonly sendAt: Date;
+  readonly sentAt: Date | null;
+  readonly failureReason: ReplyFailureReason | null;
+  readonly signature: string | null;
 }
 
 export type TicketView = CustomerTicketView | AgentTicketView;
@@ -104,7 +114,7 @@ export class GetTicket {
 
   /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */
   private async customerView(ticket: Ticket): Promise<CustomerTicketView | undefined> {
-    const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC }), categoryOfTicket(this.statuses, ticket)]);
+    const [thread, category] = await Promise.all([this.messages.findCustomerVisibleByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     const statusCategory = snapshot.state.type === 'DISCARDED' ? snapshot.state.previous.statusCategory : category;
     if (statusCategory === undefined) return undefined;
@@ -152,8 +162,15 @@ export class GetTicket {
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, createdAt } = message.toSnapshot();
-        return { id, visibility, author, body, createdAt };
+        const { id, visibility, author, body, createdAt, reply } = message.toSnapshot();
+        return {
+          id,
+          visibility,
+          author,
+          body,
+          createdAt,
+          reply: reply === null ? null : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature },
+        };
       }),
     };
   }

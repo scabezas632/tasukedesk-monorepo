@@ -160,4 +160,10 @@ export class ProductsTeamDirectory implements TeamDirectory {
     const found = await this.teams.findById(team);
     return found.isSome() && found.unwrap().hasMember(agent);
   }
+
+  async nameOf(teamId: string): Promise<Option<string>> {
+    const team = canonicalUuid(teamId);
+    if (team === undefined) return None; // BSON UUIDs would throw on it
+    return (await this.teams.findById(team)).map((found) => found.toSnapshot().name);
+  }
 }

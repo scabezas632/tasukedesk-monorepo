@@ -43,7 +43,7 @@ export interface TicketSnapshot {
   contactId: string;
   contact: TicketContactSnapshot;
   createdAt: Date;
-  /** Set when a public agent reply is delivered (Phase 2): never by anything in this context yet. */
+  /** Set when the first public agent reply is delivered (`replyDelivered`, golden rule 4): the first response of the SLA. */
   firstResponseAt: Date | null;
   lastMessageAt: Date;
   /** Messages of both visibilities. A customer never sees this number: it would tell them how many internal notes there are. */
@@ -323,6 +323,28 @@ export class Ticket extends AggregateRoot<string> {
     if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
     this.state = { ...this.state, messageCount: this.state.messageCount + 1, lastMessageAt: ctx.now };
     return Ok(undefined);
+  }
+
+  /**
+   * Whether the help desk may write to the customer now (ADR-0008): not on a CLOSED ticket (immutable), a DISCARDED one (ADR-0024) or one in triage, which
+   * has no owner team yet (ADR-0018). It changes nothing: a reply that is only scheduled is no activity of the ticket; its effects come with `ReplyDelivered`.
+   */
+  ensureRepliable(category: StatusCategory | undefined): Result<void, TicketNotModifiableError> {
+    if (this.state.state.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    const blocked = this.blockedBy(category);
+    return blocked === undefined ? Ok(undefined) : Err(new TicketNotModifiableError(blocked));
+  }
+
+  /**
+   * The effects of a reply that reached the customer (golden rule 4, run by the consumer of `ReplyDelivered`): the first response of the SLA, kept once
+   * (ADR-0008: measured at the real delivery), one more message and the last activity, which never moves backwards. A CLOSED or DISCARDED ticket is not
+   * touched (`false`): it is immutable, and the reply that left before it closed already says it all. No event: the reply announced its delivery.
+   */
+  replyDelivered(deliveredAt: Date, category: StatusCategory | undefined): boolean {
+    if (this.state.state.type === TicketStateType.PENDING_TRIAGE || this.blockedBy(category) !== undefined) return false;
+    const lastMessageAt = deliveredAt > this.state.lastMessageAt ? new Date(deliveredAt) : this.state.lastMessageAt;
+    this.state = { ...this.state, firstResponseAt: this.state.firstResponseAt ?? new Date(deliveredAt), lastMessageAt, messageCount: this.state.messageCount + 1 };
+    return true;
   }
 
   /**

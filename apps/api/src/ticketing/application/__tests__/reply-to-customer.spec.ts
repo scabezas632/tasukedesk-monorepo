@@ -1,0 +1,281 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Message } from '../../domain/message.js';
+import { Ticket } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import {
+  InvalidMessageDataError,
+  MessageNotFoundError,
+  ReplyCancelNotAllowedError,
+  ReplyDeliveryStateError,
+  ReplyNotAllowedError,
+  ReplySettingsUnavailableError,
+  TicketNotFoundError,
+  TicketNotModifiableError,
+} from '../../domain/ticketing.errors.js';
+import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { DELIVER_REPLY_TASK, deliveryKeyOf } from '../reply-delivery-task.js';
+import { ReplyToCustomer } from '../reply-to-customer.js';
+import { ResendReply } from '../resend-reply.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const LINUS = '00000000-0000-7000-8000-0000000000e3';
+const SECRET_BODY = 'We refunded the card ending 4242, jane@acme.example.com';
+
+const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
+  type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
+  agentId,
+  tenantAdmin: options.tenantAdmin ?? false,
+  memberships: role === null ? [] : [{ productId: options.productId ?? PRODUCT, role }],
+  teamIds,
+});
+const ada = agent(ADA, 'AGENT', [TEAM]);
+const grace = agent(GRACE, 'AGENT', [TEAM]);
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
+
+describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', () => {
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let statuses: FakeStatusDirectory;
+  let settings: FakeReplySettingsDirectory;
+  let teams: FakeTeamDirectory;
+  let agents: FakeAgentDirectory;
+  let scheduler: InMemoryScheduler;
+  let reply: ReplyToCustomer;
+  let cancel: CancelReplyDelivery;
+  let resend: ResendReply;
+  let ticketId: string;
+  const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+  const ids = new FakeIdGenerator();
+  const contexts = new DefaultDomainContextFactory(clock, ids);
+  const inSeconds = (seconds: number): Date => new Date(clock.now().getTime() + seconds * 1000);
+
+  beforeEach(async () => {
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    settings = new FakeReplySettingsDirectory();
+    settings.set(PRODUCT, 'Acme Billing', { signature: '{{agent.displayName}}\n{{team.name}} · {{product.name}} · {{ticket.number}}' });
+    teams = new FakeTeamDirectory();
+    teams.name(TEAM, 'Soporte Acme');
+    agents = new FakeAgentDirectory();
+    agents.set(ADA, 'Ada Lovelace');
+    agents.set(GRACE, 'Grace Hopper');
+    agents.set(LINUS, 'Linus Torvalds');
+    scheduler = new InMemoryScheduler(ids);
+    const uow = new InMemoryUnitOfWork();
+    const access = new TicketAccessPolicy();
+    reply = new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork: uow, contexts });
+    cancel = new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork: uow, contexts });
+    resend = new ResendReply({ tickets, messages, statuses, access, scheduler, unitOfWork: uow, contexts });
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1042)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'EMAIL',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: ids.next(),
+          firstMessageBody: 'Duplicate charge',
+        },
+        contexts.create({ actor: customer }),
+      ),
+    );
+    expectOk(await tickets.save(opened));
+    ticketId = opened.id;
+    messages.clear();
+  });
+
+  const stored = async (messageId: string): Promise<Message> => (await messages.findById(messageId)).unwrap();
+
+  describe('ReplyToCustomer', () => {
+    it('creates a PUBLIC reply of the agent, SCHEDULED until the end of the product window, and its delivery task, together', async () => {
+      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY }));
+
+      expect(created).toEqual({ messageId: expect.any(String), sendAt: inSeconds(10) });
+      const message = await stored(created.messageId);
+      expect(message.toSnapshot()).toMatchObject({ visibility: 'PUBLIC', author: { type: 'AGENT', id: ADA }, body: SECRET_BODY, reply: { status: 'SCHEDULED', sendAt: inSeconds(10) } });
+      expect(scheduler.pending()).toEqual([
+        { id: expect.any(String), type: DELIVER_REPLY_TASK, payload: { messageId: created.messageId }, runAt: inSeconds(10), dedupeKey: deliveryKeyOf(created.messageId), status: 'PENDING' },
+      ]);
+      expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
+    });
+
+    it('puts nothing personal in the task: the message id only (golden rule 7)', async () => {
+      expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY }));
+      expect(JSON.stringify(scheduler.tasks)).not.toMatch(/4242|acme\.example|Ada/);
+    });
+
+    it.each([
+      [0, 0],
+      [30, 30],
+      [60, 60],
+    ])('uses the product window of %i s (0 sends at once)', async (window, seconds) => {
+      settings.set(PRODUCT, 'Acme Billing', { undoWindowSeconds: window });
+      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      expect(created.sendAt).toEqual(inSeconds(seconds));
+      expect(scheduler.pending()[0]?.runAt).toEqual(inSeconds(seconds));
+    });
+
+    it('resolves the product signature when the reply is written and keeps it with the reply (ADR-0048 §8)', async () => {
+      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      expect((await stored(created.messageId)).toSnapshot().reply).toMatchObject({
+        signature: 'Ada Lovelace\nSoporte Acme · Acme Billing · IBU-1042',
+        senderName: 'Ada Lovelace · Acme Billing',
+      });
+    });
+
+    it('leaves with the owner team name only, and no signature, when the product says so', async () => {
+      settings.set(PRODUCT, 'Acme Billing', { senderName: 'PRODUCT_ONLY', signature: null });
+      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      expect((await stored(created.messageId)).toSnapshot().reply).toMatchObject({ signature: null, senderName: 'Soporte Acme' });
+    });
+
+    // Golden rule 1 and ADR-0017: membership of the ticket's OWNER team, whatever the role; nobody else.
+    it.each<[string, ActorRef, abstract new (...args: never[]) => DomainError]>([
+      ['a SUPERVISOR outside the owner team', agent(LINUS, 'SUPERVISOR', []), ReplyNotAllowedError],
+      ['a PRODUCT_ADMIN outside the owner team', agent(LINUS, 'PRODUCT_ADMIN', [SPECIALISTS]), ReplyNotAllowedError],
+      ['the customer who owns the ticket', customer, ReplyNotAllowedError],
+      ['a specialist', agent(LINUS, 'AGENT', [SPECIALISTS]), TicketNotFoundError],
+      ['a tenant admin without a membership', agent(LINUS, null, [], { tenantAdmin: true }), TicketNotFoundError],
+      ['an agent of another product', agent(LINUS, 'PRODUCT_ADMIN', [TEAM], { productId: OTHER_PRODUCT }), TicketNotFoundError],
+    ])('refuses %s, and writes nothing', async (_, actor, error) => {
+      expectErr(await reply.execute({ actor, ticketId, body: 'hi' }), error);
+      expect(messages.outbox).toEqual([]);
+      expect(scheduler.tasks).toEqual([]);
+    });
+
+    it('lets a PRODUCT_ADMIN who is a member of the owner team reply', async () => {
+      expectOk(await reply.execute({ actor: agent(LINUS, 'PRODUCT_ADMIN', [TEAM]), ticketId, body: 'hi' }));
+    });
+
+    it('refuses a CLOSED ticket and writes nothing', async () => {
+      statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
+      expect(expectErr(await reply.execute({ actor: ada, ticketId, body: 'hi' }), TicketNotModifiableError).reason).toBe('CLOSED');
+      expect(scheduler.tasks).toEqual([]);
+    });
+
+    it('replies on a SOLVED ticket: it is not closed', async () => {
+      statuses.set(PRODUCT, STATUS, StatusCategory.SOLVED);
+      expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+    });
+
+    it('refuses an empty body', async () => {
+      expect(expectErr(await reply.execute({ actor: ada, ticketId, body: '  ' }), InvalidMessageDataError).field).toBe('body');
+      expect(scheduler.tasks).toEqual([]);
+    });
+
+    it('answers "not found" for an unknown ticket or a value that is not an id', async () => {
+      expectErr(await reply.execute({ actor: ada, ticketId: '00000000-0000-7000-8000-000000000999', body: 'hi' }), TicketNotFoundError);
+      expectErr(await reply.execute({ actor: ada, ticketId: 'IBU-1042', body: 'hi' }), TicketNotFoundError);
+    });
+
+    it('refuses when the product of the ticket has no reply settings to read', async () => {
+      settings = new FakeReplySettingsDirectory();
+      reply = new ReplyToCustomer({ tickets, messages, statuses, access: new TicketAccessPolicy(), settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts });
+      expectErr(await reply.execute({ actor: ada, ticketId, body: 'hi' }), ReplySettingsUnavailableError);
+    });
+  });
+
+  describe('CancelReplyDelivery (the undo: the author, while SCHEDULED)', () => {
+    const scheduledBy = async (actor: ActorRef = ada): Promise<string> => expectOk(await reply.execute({ actor, ticketId, body: SECRET_BODY })).messageId;
+
+    it('cancels the reply and its delivery task, and hands the text back for editing', async () => {
+      const messageId = await scheduledBy();
+      const cancelled = expectOk(await cancel.execute({ actor: ada, ticketId, messageId }));
+
+      expect(cancelled).toEqual({ messageId, body: SECRET_BODY });
+      expect((await stored(messageId)).deliveryStatus).toBe('CANCELLED');
+      expect(scheduler.pending()).toEqual([]);
+      expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled', 'ticketing.reply-cancelled']);
+    });
+
+    it('refuses another member of the team: only the author undoes', async () => {
+      const messageId = await scheduledBy();
+      expectErr(await cancel.execute({ actor: grace, ticketId, messageId }), ReplyCancelNotAllowedError);
+      expect((await stored(messageId)).deliveryStatus).toBe('SCHEDULED');
+      expect(scheduler.pending()).toHaveLength(1);
+    });
+
+    it('refuses a reply the scheduler already claimed: it left (the race was lost)', async () => {
+      const messageId = await scheduledBy();
+      const claimed = await stored(messageId);
+      expectOk(claimed.startSending());
+      expectOk(await messages.save(claimed));
+
+      expect(expectErr(await cancel.execute({ actor: ada, ticketId, messageId }), ReplyDeliveryStateError).status).toBe('SENDING');
+    });
+
+    it('answers "not found" for a message of another ticket, a note or an unknown id, and for whoever does not see the ticket', async () => {
+      const messageId = await scheduledBy();
+      expectErr(await cancel.execute({ actor: ada, ticketId, messageId: '00000000-0000-7000-8000-000000000999' }), MessageNotFoundError);
+      expectErr(await cancel.execute({ actor: ada, ticketId, messageId: 'nope' }), MessageNotFoundError);
+      expectErr(await cancel.execute({ actor: agent(ADA, 'AGENT', [SPECIALISTS]), ticketId, messageId }), TicketNotFoundError);
+      const note = expectOk(Message.internalNote({ ticketId: '00000000-0000-7000-8000-0000000000f9', productId: PRODUCT, agentId: ADA, body: 'x' }, contexts.create({ actor: ada })));
+      expectOk(await messages.save(note));
+      expectErr(await cancel.execute({ actor: ada, ticketId, messageId: note.id }), MessageNotFoundError);
+    });
+  });
+
+  describe('ResendReply (FAILED → SCHEDULED, ADR-0048 §9)', () => {
+    const failedReply = async (): Promise<string> => {
+      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      scheduler.complete(deliveryKeyOf(messageId));
+      const message = await stored(messageId);
+      const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      expectOk(message.startSending());
+      expectOk(message.markFailed('RETRIES_EXHAUSTED', ctx));
+      expectOk(await messages.save(message));
+      return messageId;
+    };
+
+    it('lets any member of the owner team send a failed reply again, at once, with a new delivery task', async () => {
+      const messageId = await failedReply();
+      clock.advance({ minutes: 20 });
+      const resent = expectOk(await resend.execute({ actor: grace, ticketId, messageId }));
+
+      expect(resent).toEqual({ messageId, sendAt: clock.now() });
+      expect((await stored(messageId)).deliveryStatus).toBe('SCHEDULED');
+      expect(scheduler.pending()).toEqual([expect.objectContaining({ type: DELIVER_REPLY_TASK, payload: { messageId }, runAt: clock.now(), dedupeKey: deliveryKeyOf(messageId) })]);
+    });
+
+    it('refuses whoever may not reply, and a reply that is not FAILED', async () => {
+      const messageId = await failedReply();
+      expectErr(await resend.execute({ actor: agent(LINUS, 'SUPERVISOR', []), ticketId, messageId }), ReplyNotAllowedError);
+      const { messageId: scheduled } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'again' }));
+      expect(expectErr(await resend.execute({ actor: ada, ticketId, messageId: scheduled }), ReplyDeliveryStateError).status).toBe('SCHEDULED');
+    });
+
+    it('refuses on a CLOSED ticket', async () => {
+      const messageId = await failedReply();
+      statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
+      expectErr(await resend.execute({ actor: ada, ticketId, messageId }), TicketNotModifiableError);
+    });
+  });
+});

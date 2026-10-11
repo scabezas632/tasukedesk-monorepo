@@ -34,6 +34,7 @@ describe('Message (docs/03: public or internal; the body is personal data and ne
         author: { type: 'CONTACT', id: CONTACT },
         body: SECRET_BODY,
         createdAt: clock.now(),
+        reply: null,
       });
     });
 

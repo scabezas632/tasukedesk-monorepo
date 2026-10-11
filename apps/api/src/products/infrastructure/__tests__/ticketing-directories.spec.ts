@@ -350,5 +350,14 @@ describe('what the products context offers ticketing', () => {
       const { helpDeskId } = await seedProduct();
       expect(await new ProductsTeamDirectory(teams).hasMember((helpDeskId as string).toUpperCase(), ADA.toUpperCase())).toBe(true);
     });
+
+    it('names a team (ReplyToCustomer: the signature and the PRODUCT_ONLY sender, ADR-0048 §8), and nothing for an unknown team or a value that is not an id', async () => {
+      const { helpDeskId } = await seedProduct();
+      const directory = new ProductsTeamDirectory(teams);
+      const name = (await teams.findById(helpDeskId as string)).unwrap().toSnapshot().name;
+      expect((await directory.nameOf((helpDeskId as string).toUpperCase())).unwrap()).toBe(name);
+      expect((await directory.nameOf(GHOST)).isNone()).toBe(true);
+      expect((await directory.nameOf('help-desk')).isNone()).toBe(true);
+    });
   });
 });

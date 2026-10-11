@@ -29,7 +29,7 @@ export class TicketAlreadyExistsError extends DomainError {
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
-  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId') {
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt') {
     super(`Invalid message data: ${field}`);
   }
 }
@@ -295,5 +295,43 @@ export class TicketNotModifiableError extends DomainError {
   readonly code = 'TICKET_NOT_MODIFIABLE';
   constructor(readonly reason: 'CLOSED' | 'DISCARDED' | 'PENDING_TRIAGE') {
     super(`The ticket cannot be changed: ${reason}`);
+  }
+}
+
+/**
+ * Golden rule 1: replying to the customer is for the members of the ticket's OWNER help desk team (ADR-0025), whatever their role. Somebody who sees the
+ * ticket and is not one of them (a SUPERVISOR of another team, the customer) gets this one; whoever does not see it is told "not found".
+ */
+export class ReplyNotAllowedError extends DomainError {
+  readonly code = 'REPLY_NOT_ALLOWED';
+  constructor() {
+    super('The actor cannot reply to the customer on this ticket');
+  }
+}
+
+/** Only the author of a reply undoes it (ADR-0008). */
+export class ReplyCancelNotAllowedError extends DomainError {
+  readonly code = 'REPLY_CANCEL_NOT_ALLOWED';
+  constructor() {
+    super('Only the author of a reply can cancel its delivery');
+  }
+}
+
+/**
+ * The delivery state of the reply does not allow the move (ADR-0008, ADR-0048 §9): a reply is cancelled only while SCHEDULED, resent only when FAILED, and
+ * a message that is not a reply has no delivery. `status` is the state it is in, `undefined` for a message that is not a reply.
+ */
+export class ReplyDeliveryStateError extends DomainError {
+  readonly code = 'REPLY_DELIVERY_STATE_CONFLICT';
+  constructor(readonly status: string | undefined) {
+    super(status === undefined ? 'The message is not a reply to the customer' : `The reply is ${status}`);
+  }
+}
+
+/** A product without its reply settings (it does not exist, or is not ready): no reply can be scheduled in it. */
+export class ReplySettingsUnavailableError extends DomainError {
+  readonly code = 'REPLY_SETTINGS_UNAVAILABLE';
+  constructor() {
+    super('The product of the ticket cannot take replies');
   }
 }

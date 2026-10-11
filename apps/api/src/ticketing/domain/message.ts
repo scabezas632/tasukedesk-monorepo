@@ -5,10 +5,10 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { MessageVisibility } from './ticket-vocabulary.js';
-import { InvalidMessageDataError } from './ticketing.errors.js';
+import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError } from './ticketing.errors.js';
 
 export interface MessageAuthor {
-  /** Customers write public messages and agents write internal notes: there is no other pair (golden rules 1 and 2). */
+  /** Customers write public messages; agents write internal notes and, through `ReplyToCustomer` only, replies (golden rules 1 and 2). */
   type: 'CONTACT' | 'AGENT';
   id: string;
 }
@@ -22,10 +22,66 @@ export interface MessageSnapshot {
   /** PERSONAL DATA: whatever a person typed. Never in an event, a log line or a span; stored apart under `pii` so it can be anonymized. */
   body: string;
   createdAt: Date;
+  /** The delivery of a reply to the customer (a PUBLIC message an agent wrote); `null` for every other message. */
+  reply: ReplyDetails | null;
+}
+
+/** ADR-0008, ADR-0048 §9: `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED` (resend). */
+export const DeliveryStatus = {
+  SCHEDULED: 'SCHEDULED',
+  SENDING: 'SENDING',
+  SENT: 'SENT',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+} as const;
+export type DeliveryStatus = (typeof DeliveryStatus)[keyof typeof DeliveryStatus];
+export const DELIVERY_STATUSES: readonly DeliveryStatus[] = Object.freeze(Object.values(DeliveryStatus));
+
+/** Why a reply failed for good (ADR-0048 §9): a closed set, so that an event and the audit trail can carry it (never an address or a provider message). */
+export const ReplyFailureReason = {
+  RECIPIENT_REJECTED: 'RECIPIENT_REJECTED',
+  MESSAGE_REJECTED: 'MESSAGE_REJECTED',
+  RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
+} as const;
+export type ReplyFailureReason = (typeof ReplyFailureReason)[keyof typeof ReplyFailureReason];
+export const REPLY_FAILURE_REASONS: readonly ReplyFailureReason[] = Object.freeze(Object.values(ReplyFailureReason));
+
+export interface ReplyDetails {
+  /** The product of the ticket, which every event of the reply names. */
+  productId: string;
+  status: DeliveryStatus;
+  /** When the scheduler may deliver it: the end of the undo window (ADR-0008), or the instant of a resend. */
+  sendAt: Date;
+  /** When it was delivered; `null` until it is SENT. */
+  sentAt: Date | null;
+  /** Why it failed; `null` unless it is FAILED. */
+  failureReason: ReplyFailureReason | null;
+  /**
+   * PERSONAL DATA (the agent's name may be in it): the product's signature resolved when the reply was written (ADR-0048 §8), kept apart from the body so
+   * that what the panel shows is what leaves; `null` when the product has none. Never in an event or a log.
+   */
+  signature: string | null;
+  /** PERSONAL DATA, like the signature: the display name the reply leaves with (ADR-0048 §8, `AGENT_AND_PRODUCT` or `PRODUCT_ONLY`). */
+  senderName: string;
+}
+
+export interface ScheduleReplyInput {
+  readonly ticketId: string;
+  readonly productId: string;
+  readonly agentId: string;
+  readonly body: string;
+  readonly signature: string | null;
+  readonly senderName: string;
+  readonly sendAt: Date;
 }
 
 export const CUSTOMER_MESSAGE_ADDED = 'ticketing.customer-message-added';
 export const INTERNAL_NOTE_ADDED = 'ticketing.internal-note-added';
+export const REPLY_SCHEDULED = 'ticketing.reply-scheduled';
+export const REPLY_CANCELLED = 'ticketing.reply-cancelled';
+export const REPLY_DELIVERED = 'ticketing.reply-delivered';
+export const REPLY_FAILED = 'ticketing.reply-failed';
+export const REPLY_RESENT = 'ticketing.reply-resent';
 
 /** Generous for an e-mail, small enough that a request cannot be used to fill the store. A limit of the model, not of a channel. */
 export const MAX_MESSAGE_BODY = 20_000;
@@ -37,12 +93,11 @@ export const isAcceptableMessageBody = (body: string): boolean => body.trim() !=
 
 /**
  * A message of a ticket (docs/03): `PUBLIC` is what the customer sees, `INTERNAL` is a note that never leaves through a
- * customer channel (golden rule 2). Its own aggregate in its own collection, created once and never edited here. This slice
- * has the two messages that exist before replying to the customer does: the customer's own (always public) and an agent's
- * internal note. A public message written by an agent is `ReplyToCustomer`, which is not built yet and is the only way to
- * reach the customer (golden rule 1), so no factory here makes one.
+ * customer channel (golden rule 2). Its own aggregate in its own collection; its body is never edited. Three kinds: the
+ * customer's own message (always public), an agent's internal note, and an agent's reply to the customer (`scheduleReply`,
+ * built by `ReplyToCustomer` only, golden rule 1), the one message with a delivery state (ADR-0008, ADR-0048 §9).
  *
- * The body is personal data. The events it records carry ids and the visibility, never a character of it.
+ * The body is personal data. The events it records carry ids, the visibility and closed sets, never a character of it.
  */
 export class Message extends AggregateRoot<string> {
   private constructor(private readonly state: MessageSnapshot) {
@@ -77,6 +132,20 @@ export class Message extends AggregateRoot<string> {
     return Ok(created);
   }
 
+  /**
+   * An agent's reply to the customer, created `SCHEDULED` until `sendAt` (ADR-0008: the undo window). Whether this agent may reply on the ticket, the
+   * window and the resolved signature are the use case's (`ReplyToCustomer`, golden rule 1); nothing else builds one.
+   */
+  static scheduleReply(input: ScheduleReplyInput, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (!(input.sendAt instanceof Date) || Number.isNaN(input.sendAt.getTime())) return invalid('sendAt');
+    const message = Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'AGENT', authorId: input.agentId }, ctx.nextId(), ctx);
+    if (message.isErr()) return message;
+    const created = message.unwrap();
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, signature: input.signature, senderName: input.senderName };
+    created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
+    return Ok(created);
+  }
+
   static fromSnapshot(snapshot: MessageSnapshot): Message {
     return new Message(copy(snapshot));
   }
@@ -89,8 +158,78 @@ export class Message extends AggregateRoot<string> {
     return this.state.visibility;
   }
 
+  get authorId(): string {
+    return this.state.author.id;
+  }
+
+  /** The delivery state of a reply; `undefined` for a message that is not one. */
+  get deliveryStatus(): DeliveryStatus | undefined {
+    return this.state.reply?.status;
+  }
+
+  /** The undo: only the author, only while `SCHEDULED` (ADR-0008). The text stays on the message, for the author to write again. */
+  cancelDelivery(agentId: string, ctx: DomainContext): Result<void, ReplyCancelNotAllowedError | ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SCHEDULED);
+    if (reply.isErr()) return reply;
+    if (this.state.author.id !== agentId) return Err(new ReplyCancelNotAllowedError());
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.CANCELLED });
+    this.recordReply(REPLY_CANCELLED, undefined, {}, ctx);
+    return Ok(undefined);
+  }
+
+  /** The scheduler claims the reply (`SCHEDULED → SENDING`), before it hands it to the channel; no fact yet, so no event. */
+  startSending(): Result<void, ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SCHEDULED);
+    if (reply.isErr()) return reply;
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENDING });
+    return Ok(undefined);
+  }
+
+  /** The channel took the reply: `SENT`, and `ReplyDelivered`, the one event every side effect of a reply follows (golden rule 4). */
+  markDelivered(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SENDING);
+    if (reply.isErr()) return reply;
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now });
+    this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.state.author.id }, ctx);
+    return Ok(undefined);
+  }
+
+  /** The reply could not be delivered for good (ADR-0048 §9): `FAILED`, with no side effect (there was no `ReplyDelivered`). */
+  markFailed(reason: ReplyFailureReason, ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.SENDING);
+    if (reply.isErr()) return reply;
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.FAILED, failureReason: reason });
+    this.recordReply(REPLY_FAILED, undefined, { reason }, ctx);
+    return Ok(undefined);
+  }
+
+  /** `FAILED → SCHEDULED` at once (ADR-0048 §9: no window, the text was already reviewed). Who may resend is the use case's. */
+  resend(ctx: DomainContext): Result<void, ReplyDeliveryStateError> {
+    const reply = this.replyIn(DeliveryStatus.FAILED);
+    if (reply.isErr()) return reply;
+    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null });
+    this.recordReply(REPLY_RESENT, undefined, {}, ctx);
+    return Ok(undefined);
+  }
+
   toSnapshot(): MessageSnapshot {
     return copy({ ...this.state, version: this.version });
+  }
+
+  private replyIn(expected: DeliveryStatus): Result<ReplyDetails, ReplyDeliveryStateError> {
+    const reply = this.state.reply;
+    if (reply === null || reply.status !== expected) return Err(new ReplyDeliveryStateError(reply?.status));
+    return Ok(reply);
+  }
+
+  private moveTo(reply: ReplyDetails): void {
+    this.state.reply = reply;
+  }
+
+  /** Called on a reply only: its details name the product. */
+  private recordReply(type: string, productId: string | undefined, extra: Record<string, string>, ctx: DomainContext): void {
+    const product = productId ?? (this.state.reply as ReplyDetails).productId;
+    this.record(eventOf(type, { type: 'Message', id: this.id, productId: product }, { ticketId: this.state.ticketId, productId: product, messageId: this.id, ...extra }, ctx));
   }
 
   private static create(
@@ -103,10 +242,16 @@ export class Message extends AggregateRoot<string> {
     if (input.productId !== undefined && !isCanonicalUuid(input.productId)) return invalid('productId');
     if (!isCanonicalUuid(input.authorId)) return invalid('authorId');
     if (!isAcceptableMessageBody(input.body)) return invalid('body');
-    return Ok(new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now }));
+    return Ok(new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null }));
   }
 }
 
 function copy(snapshot: MessageSnapshot): MessageSnapshot {
-  return { ...snapshot, author: { ...snapshot.author }, createdAt: new Date(snapshot.createdAt) };
+  const reply = snapshot.reply ?? null;
+  return {
+    ...snapshot,
+    author: { ...snapshot.author },
+    createdAt: new Date(snapshot.createdAt),
+    reply: reply === null ? null : { ...reply, sendAt: new Date(reply.sendAt), sentAt: reply.sentAt === null ? null : new Date(reply.sentAt) },
+  };
 }
