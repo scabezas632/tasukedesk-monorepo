@@ -1,7 +1,7 @@
 import type { Result } from '../../../shared/kernel/result.js';
 import type { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { ClientKey } from '../../domain/oidc-settings.js';
+import type { UnpublishedClientKey } from '../../domain/oidc-settings.js';
 
 /** Where the private key of a client key is bound: the provider (organization and slug) and the key itself. */
 export const clientKeyContextOf = (tenantId: TenantId, slug: string, kid: string): string => `identity-provider:${tenantId}:${slug}:client-key:${kid}`;
@@ -11,5 +11,5 @@ export const clientKeyContextOf = (tenantId: TenantId, slug: string, kid: string
  * once (it never leaves the adapter in the clear). Refused without a master key.
  */
 export interface ClientKeyFactory {
-  create(owner: { readonly tenantId: TenantId; readonly slug: string }, createdAt: Date): Promise<Result<ClientKey, SecretSealingNotConfiguredError>>;
+  create(owner: { readonly tenantId: TenantId; readonly slug: string }, createdAt: Date): Promise<Result<UnpublishedClientKey, SecretSealingNotConfiguredError>>;
 }

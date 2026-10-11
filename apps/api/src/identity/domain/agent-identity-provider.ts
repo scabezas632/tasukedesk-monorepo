@@ -15,7 +15,7 @@ import {
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
 import { ClientAuthMethod, clientIdOf, domainsOf, endpointRuleOf, endpointsOf, GOOGLE_ISSUER, rotatedKeySignsFrom, withSignsFrom, isGoogleIssuer, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, PUBLIC_EMAIL_DOMAINS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
-import type { ClientCredentials, ClientKey, ClientKeyCertificate, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
+import type { ClientCredentials, ClientCredentialsInput, ClientKey, ClientKeyCertificate, UnpublishedClientKey, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
 
 export { isSecureOrLoopbackUrl } from './oidc-settings.js';
 import type { IdentityProviderField } from './identity-provider.errors.js';
@@ -96,7 +96,7 @@ export type ProviderSettings = BridgeSettings | OidcSettings;
 export interface OidcProviderInput {
   readonly issuer: string;
   readonly clientId: string;
-  readonly credentials: ClientCredentials;
+  readonly credentials: ClientCredentialsInput;
   readonly redirectUris: readonly string[];
   readonly allowedDomains: readonly string[];
   readonly jit: JitSettings;
@@ -217,12 +217,12 @@ function environmentSettingsOf(input: EnvironmentProviderInput): Checked<BridgeS
 }
 
 /** An OIDC entry of the environment, every rule checked under the installation's URL rule (F38). */
-function environmentOidcOf(input: EnvironmentOidcInput, discoveredAt: Date | null): Checked<{ readonly displayName: string; readonly settings: OidcSettings }> {
+function environmentOidcOf(input: EnvironmentOidcInput, discoveredAt: Date | null, now: Date): Checked<{ readonly displayName: string; readonly settings: OidcSettings }> {
   if (!isOidcKind(input.kind)) return invalid('kind');
   if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
   const displayName = displayNameOf(input.displayName);
   if (displayName.isErr()) return displayName;
-  const settings = oidcSettingsOf(input.kind, input, discoveredAt, 'INSTALLATION');
+  const settings = oidcSettingsOf(input.kind, input, discoveredAt, now, 'INSTALLATION');
   if (settings.isErr()) return settings;
   return Ok({ displayName: displayName.unwrap(), settings: settings.unwrap() });
 }
@@ -232,8 +232,11 @@ const sameSettings = (a: BridgeSettings, b: ProviderSettings): boolean =>
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((value, index) => value === b[index]);
 
-/** The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13), its URLs under `rule` (§9: the organization's, or the installation's). */
-function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: Date | null, rule: UrlRule = 'STRICT'): Checked<OidcSettings> {
+/**
+ * The OIDC settings an input makes for `kind`, every rule checked (ADR-0046 §1-§3, §13), its URLs under `rule` (§9: the organization's, or the installation's). The client
+ * keys it publishes (a provider's first) sign from `now` (F71).
+ */
+function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: Date | null, now: Date, rule: UrlRule = 'STRICT'): Checked<OidcSettings> {
   const issuerOf = rule === 'STRICT' ? tenantIssuerOf : installationIssuerOf;
   // F52: Google's issuer belongs to the Google kinds only, so a generic OIDC provider cannot sign Google accounts in without the Workspace's `hd` (ADR-0047).
   if (kind === ProviderKind.OIDC && isGoogleIssuer(input.issuer)) return Err(new InvalidIdentityProviderDataError('issuer', GOOGLE_ISSUER_HINT));
@@ -268,7 +271,7 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
     kind,
     issuer: issuer.unwrap(),
     clientId: clientId.unwrap(),
-    credentials,
+    credentials: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? { method: credentials.method, keys: withSignsFrom(credentials.keys, now) } : credentials,
     redirectUris: redirectUris.unwrap(),
     allowedDomains: allowedDomains.unwrap(),
     jit: { enabled: input.jit.enabled, allowedDomains: jitDomains.unwrap() },
@@ -278,12 +281,6 @@ function oidcSettingsOf(kind: OidcKind, input: OidcProviderInput, discoveredAt: 
 }
 
 /** The names of the OIDC settings that differ (never their values): what an update event says. A new secret or key always counts. */
-/** F71: the client keys of settings being written, each with when it starts signing: a key published by this write (a provider's first) signs from `now`. */
-function publishedNow(settings: OidcSettings, now: Date): OidcSettings {
-  const { credentials } = settings;
-  return credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? { ...settings, credentials: { ...credentials, keys: withSignsFrom(credentials.keys, now) } } : settings;
-}
-
 function changedOidcFields(before: OidcSettings, after: OidcSettings): string[] {
   const secretOf = (credentials: ClientCredentials): string | undefined => (credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? undefined : credentials.secret);
   const secret = secretOf(after.credentials);
@@ -331,9 +328,9 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (typeof input.slug !== 'string' || !PROVIDER_SLUG.test(input.slug)) return invalid('slug');
     const displayName = displayNameOf(input.displayName);
     if (displayName.isErr()) return displayName;
-    const settings = oidcSettingsOf(input.kind, input, ctx.now);
+    const settings = oidcSettingsOf(input.kind, input, ctx.now, ctx.now);
     if (settings.isErr()) return settings;
-    return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, publishedNow(settings.unwrap(), ctx.now), ctx));
+    return Ok(AgentIdentityProvider.created(input.slug, displayName.unwrap(), ProviderManagement.TENANT, settings.unwrap(), ctx));
   }
 
   /** An entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (§10): enabled, named by its slug, with the installation's URL and token rules. */
@@ -345,7 +342,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   /** An OIDC or Google Workspace entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (F38, §10): enabled, with the installation's URL rule. */
   static fromEnvironmentOidc(input: EnvironmentOidcInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
-    const checked = environmentOidcOf(input, ctx.now);
+    const checked = environmentOidcOf(input, ctx.now, ctx.now);
     if (checked.isErr()) return checked;
     const { displayName, settings } = checked.unwrap();
     return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx));
@@ -473,11 +470,11 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (sameIssuer.isErr()) return sameIssuer;
     const displayName = displayNameOf(input.displayName);
     if (displayName.isErr()) return displayName;
-    const settings = oidcSettingsOf(current.kind, input, current.discoveredAt);
+    const settings = oidcSettingsOf(current.kind, input, current.discoveredAt, ctx.now);
     if (settings.isErr()) return settings;
     const fields = [...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']), ...changedOidcFields(current, settings.unwrap())];
     if (fields.length === 0) return Ok(undefined);
-    this.state = { ...this.state, displayName: displayName.unwrap(), settings: publishedNow(settings.unwrap(), ctx.now) };
+    this.state = { ...this.state, displayName: displayName.unwrap(), settings: settings.unwrap() };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(undefined);
   }
@@ -497,7 +494,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
    * ADR-0046 §3, `private_key_jwt`: a new key Tasuke generated is published at once and becomes the signing one after a grace (F50); the previous ones stay published, so the provider can still verify while it picks up the
    * new one, until the organization removes them. At most `MAX_CLIENT_KEYS` at once. Audited by its `kid` (public): never a key.
    */
-  addClientKey(key: ClientKey, ctx: DomainContext): Result<void, InvalidIdentityProviderDataError | ClientKeyLimitReachedError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
+  addClientKey(key: UnpublishedClientKey, ctx: DomainContext): Result<void, InvalidIdentityProviderDataError | ClientKeyLimitReachedError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
     const editable = this.editable();
     if (editable.isErr()) return editable;
     const { settings } = this.state;
@@ -618,7 +615,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   private followOidcEntry(input: EnvironmentOidcInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
     const current = this.state.settings;
     if (current.kind === ProviderKind.BRIDGE) return invalid('kind');
-    const checked = environmentOidcOf(input, current.discoveredAt);
+    const checked = environmentOidcOf(input, current.discoveredAt, ctx.now);
     if (checked.isErr()) return checked;
     const { displayName, settings } = checked.unwrap();
     const fields = [...(displayName === this.state.displayName ? [] : ['displayName']), ...(settings.issuer === current.issuer ? [] : ['issuer']), ...changedOidcFields(current, settings)];

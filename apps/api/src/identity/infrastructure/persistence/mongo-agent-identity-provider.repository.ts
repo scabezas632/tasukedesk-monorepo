@@ -16,27 +16,30 @@ import type { AgentIdentityProviderRepository } from '../../domain/agent-identit
 import { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../../domain/identity-provider.errors.js';
 import type { AgentIdentityProviderDoc, OidcProviderDoc } from './agent-identity-provider.schema.js';
 
-function credentialsOf(oidc: OidcProviderDoc): ClientCredentials {
-  if (oidc.clientAuthMethod === ClientAuthMethod.PRIVATE_KEY_JWT) {
-    return {
-      method: ClientAuthMethod.PRIVATE_KEY_JWT,
-      keys: oidc.clientKeys.map((key) => ({
-        kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey as SealedSecret, createdAt: key.createdAt,
-        ...(key.certificate === null || key.certificate === undefined ? {} : { certificate: { der: key.certificate.der, notBefore: key.certificate.notBefore, notAfter: key.certificate.notAfter } }),
-        ...(key.publishedAt === null || key.publishedAt === undefined ? {} : { publishedAt: key.publishedAt }),
-        ...(key.signsFrom === null || key.signsFrom === undefined ? {} : { signsFrom: key.signsFrom }),
-      })),
-    };
-  }
-  if (oidc.clientSecret === null) throw new Error('The stored identity provider is corrupt: a client secret method without a secret'); // a bug of the writer: never made up
-  return { method: oidc.clientAuthMethod as ClientSecretMethod, secret: oidc.clientSecret as SealedSecret };
-}
-
 /**
  * A stored document the writer could never have made (F44): a fault of the storage, never read with made-up values. Thrown like the neighbouring mappers do (the read
  * fails, the request is a 500); the message names the slug only (configuration), never a URL or a secret.
  */
 const corrupt = (doc: AgentIdentityProviderDoc, what: string): Error => new Error(`The stored identity provider ${doc.slug} is corrupt: ${what}`);
+
+function credentialsOf(doc: AgentIdentityProviderDoc, oidc: OidcProviderDoc): ClientCredentials {
+  if (oidc.clientAuthMethod === ClientAuthMethod.PRIVATE_KEY_JWT) {
+    return {
+      method: ClientAuthMethod.PRIVATE_KEY_JWT,
+      keys: oidc.clientKeys.map((key) => {
+        // F76: written on every key as it is published (F71). Never derived: another start could make another key sign.
+        if (!(key.signsFrom instanceof Date)) throw corrupt(doc, 'a client key without when it signs from');
+        return {
+          kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey as SealedSecret, createdAt: key.createdAt, signsFrom: key.signsFrom,
+          ...(key.certificate === null || key.certificate === undefined ? {} : { certificate: { der: key.certificate.der, notBefore: key.certificate.notBefore, notAfter: key.certificate.notAfter } }),
+          ...(key.publishedAt === null || key.publishedAt === undefined ? {} : { publishedAt: key.publishedAt }),
+        };
+      }),
+    };
+  }
+  if (oidc.clientSecret === null) throw new Error('The stored identity provider is corrupt: a client secret method without a secret'); // a bug of the writer: never made up
+  return { method: oidc.clientAuthMethod as ClientSecretMethod, secret: oidc.clientSecret as SealedSecret };
+}
 
 function settingsOf(doc: AgentIdentityProviderDoc): ProviderSettings {
   if (doc.kind === ProviderKind.BRIDGE) {
@@ -53,7 +56,7 @@ function settingsOf(doc: AgentIdentityProviderDoc): ProviderSettings {
     issuer: doc.issuer,
     jwksUri: doc.jwksUri,
     clientId: oidc.clientId,
-    credentials: credentialsOf(oidc),
+    credentials: credentialsOf(doc, oidc),
     redirectUris: [...oidc.redirectUris],
     allowedDomains: [...oidc.allowedDomains],
     jit: { enabled: oidc.jit.enabled, allowedDomains: [...oidc.jit.allowedDomains] },
@@ -80,7 +83,7 @@ function settingsDoc(settings: ProviderSettings): Pick<AgentIdentityProviderDoc,
       clientId: settings.clientId,
       clientAuthMethod: credentials.method,
       clientSecret: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? null : credentials.secret,
-      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt, certificate: key.certificate === undefined ? null : { ...key.certificate }, publishedAt: key.publishedAt ?? null, signsFrom: key.signsFrom ?? null })) : [],
+      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt, certificate: key.certificate === undefined ? null : { ...key.certificate }, publishedAt: key.publishedAt ?? null, signsFrom: key.signsFrom })) : [],
       redirectUris: [...settings.redirectUris],
       allowedDomains: [...settings.allowedDomains],
       jit: { enabled: settings.jit.enabled, allowedDomains: [...settings.jit.allowedDomains] },

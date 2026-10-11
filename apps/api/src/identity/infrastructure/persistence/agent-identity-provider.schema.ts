@@ -12,9 +12,9 @@ export interface ClientKeyDoc {
   createdAt: Date;
   /** The self-signed certificate (F39), public; `null` for a key made before certificates. */
   certificate: { der: string; notBefore: Date; notAfter: Date } | null;
-  /** When it was published (F50); `null` for a provider's first key and keys made before F50: its creation counts. */
+  /** When a rotated key was published (F50); `null` for a provider's first key. */
   publishedAt?: Date | null;
-  /** F71: when the key starts signing. Absent or null for a key stored before F71 (derived when read). */
+  /** F71: when the key starts signing. Written on every key; typed as read: absent or null is a corrupt document (F76), never derived. */
   signsFrom?: Date | null;
 }
 
@@ -81,7 +81,7 @@ export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
           clientAuthMethod: { type: String, required: true, enum: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'] },
           clientSecret: { type: String, default: null },
           clientKeys: {
-            type: [new Schema<ClientKeyDoc>({ kid: { type: String, required: true }, publicJwk: { type: Schema.Types.Mixed, required: true }, privateKey: { type: String, required: true }, createdAt: { type: Date, required: true }, certificate: { type: Schema.Types.Mixed, default: null }, publishedAt: { type: Date, default: null }, signsFrom: { type: Date, default: null } }, { _id: false })],
+            type: [new Schema<ClientKeyDoc>({ kid: { type: String, required: true }, publicJwk: { type: Schema.Types.Mixed, required: true }, privateKey: { type: String, required: true }, createdAt: { type: Date, required: true }, certificate: { type: Schema.Types.Mixed, default: null }, publishedAt: { type: Date, default: null }, signsFrom: { type: Date, required: true } }, { _id: false })],
             default: [],
           },
           redirectUris: { type: [String], default: [] },

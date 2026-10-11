@@ -1,5 +1,5 @@
 import type { ClientKeyFactory } from '../../src/identity/application/ports/client-keys.js';
-import type { ClientKey } from '../../src/identity/domain/oidc-settings.js';
+import type { UnpublishedClientKey } from '../../src/identity/domain/oidc-settings.js';
 import { SecretSealingNotConfiguredError } from '../../src/shared/domain/secret-sealing.errors.js';
 import { Err, Ok } from '../../src/shared/kernel/result.js';
 import type { Result } from '../../src/shared/kernel/result.js';
@@ -12,7 +12,7 @@ export class FakeClientKeyFactory implements ClientKeyFactory {
 
   constructor(private readonly available = true) {}
 
-  create(owner: { readonly tenantId: TenantId; readonly slug: string }, createdAt: Date): Promise<Result<ClientKey, SecretSealingNotConfiguredError>> {
+  create(owner: { readonly tenantId: TenantId; readonly slug: string }, createdAt: Date): Promise<Result<UnpublishedClientKey, SecretSealingNotConfiguredError>> {
     if (!this.available) return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
     this.count += 1;
     const kid = `key-${this.count}`;

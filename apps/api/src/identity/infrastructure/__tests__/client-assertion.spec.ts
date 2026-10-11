@@ -8,7 +8,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { EnvelopeSecretSealer } from '../../../shared/infrastructure/secrets/envelope-secret-sealer.js';
 import { LocalKeyring } from '../../../shared/infrastructure/secrets/local-keyring.js';
 import type { CodeRedemption } from '../../application/ports/oidc-sign-in.js';
-import { CLIENT_KEY_PUBLISH_GRACE_SECONDS, NO_JIT } from '../../domain/oidc-settings.js';
+import { CLIENT_KEY_PUBLISH_GRACE_SECONDS, NO_JIT, rotatedKeySignsFrom } from '../../domain/oidc-settings.js';
 import { joseClientAssertionSigner } from '../oidc/jose-client-assertion.js';
 import { RsaClientKeyFactory } from '../oidc/rsa-client-key-factory.js';
 
@@ -29,7 +29,7 @@ describe('the client keys and assertions of private_key_jwt (RFC 7523)', () => {
     const key = expectOk(await new RsaClientKeyFactory(sealer).create({ tenantId: TEST_TENANT_ID, slug: 'acme-okta' }, TTL_SAFE_EPOCH));
     const redemption: CodeRedemption = {
       provider: {
-        kind: 'OIDC', issuer: 'https://login.acme.example.com', clientId: 'tasuke', credentials: { method: 'private_key_jwt', keys: [key] }, redirectUris: [], allowedDomains: [], jit: NO_JIT,
+        kind: 'OIDC', issuer: 'https://login.acme.example.com', clientId: 'tasuke', credentials: { method: 'private_key_jwt', keys: [{ ...key, signsFrom: TTL_SAFE_EPOCH }] }, redirectUris: [], allowedDomains: [], jit: NO_JIT,
         authorizationEndpoint: 'https://login.acme.example.com/authorize', tokenEndpoint: 'https://login.acme.example.com/token', jwksUri: 'https://login.acme.example.com/keys', discoveredAt: null,
       },
       tenantId: TEST_TENANT_ID, slug: 'acme-okta', code: 'c', redirectUri: 'https://acme.desk.example.com/cb', codeVerifier: 'v',
@@ -45,8 +45,8 @@ describe('the client keys and assertions of private_key_jwt (RFC 7523)', () => {
   // F50: a rotated key signs only after its publish grace; until then the previous key does.
   it('signs with the previous key during a rotated key\'s grace, and with the new one after it', async () => {
     const factory = new RsaClientKeyFactory(sealer);
-    const old = expectOk(await factory.create({ tenantId: TEST_TENANT_ID, slug: 'acme-okta' }, TTL_SAFE_EPOCH));
-    const rotated = { ...expectOk(await factory.create({ tenantId: TEST_TENANT_ID, slug: 'acme-okta' }, TTL_SAFE_EPOCH)), publishedAt: TTL_SAFE_EPOCH };
+    const old = { ...expectOk(await factory.create({ tenantId: TEST_TENANT_ID, slug: 'acme-okta' }, TTL_SAFE_EPOCH)), signsFrom: TTL_SAFE_EPOCH };
+    const rotated = { ...expectOk(await factory.create({ tenantId: TEST_TENANT_ID, slug: 'acme-okta' }, TTL_SAFE_EPOCH)), publishedAt: TTL_SAFE_EPOCH, signsFrom: rotatedKeySignsFrom(TTL_SAFE_EPOCH) };
     const signingClock = new FakeClock(TTL_SAFE_EPOCH);
     const redemption: CodeRedemption = {
       provider: {

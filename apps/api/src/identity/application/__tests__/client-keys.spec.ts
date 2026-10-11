@@ -161,7 +161,7 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
       if (settings?.credentials.method !== 'private_key_jwt') throw new Error('expected private_key_jwt');
       const [key] = settings.credentials.keys;
       if (key === undefined) throw new Error('expected a key');
-      const legacy = { kid: key.kid, publicJwk: key.publicJwk, privateKey: key.privateKey, createdAt: key.createdAt }; // made before certificates
+      const legacy = { kid: key.kid, publicJwk: key.publicJwk, privateKey: key.privateKey, createdAt: key.createdAt, signsFrom: key.signsFrom }; // made before certificates
       expectOk(await providers.save(AgentIdentityProvider.fromSnapshot({ ...provider.toSnapshot(), settings: { ...settings, credentials: { method: 'private_key_jwt', keys: [legacy] } } })));
       expectErr(await certificate.execute({ actor: admin, providerId, kid: 'key-1' }), ClientKeyNotFoundError);
       expect(expectOk(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' })).keys[0]).not.toHaveProperty('x5c');

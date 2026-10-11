@@ -9,7 +9,7 @@ import type { IdentityProviderDiscoveryFailedError } from '../domain/identity-pr
 import { InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
 import type { IdentityProviderField } from '../domain/identity-provider.errors.js';
 import { ClientAuthMethod, GOOGLE_ISSUER, isClientAuthMethod, isGoogleIssuer, NO_JIT } from '../domain/oidc-settings.js';
-import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints, UrlRule } from '../domain/oidc-settings.js';
+import type { ClientCredentials, ClientCredentialsInput, JitSettings, UnpublishedClientKey, ProviderEndpoints, UrlRule } from '../domain/oidc-settings.js';
 import type { SealedSecret } from '../../shared/application/secret-sealer.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { ProviderDiscovery } from './ports/provider-discovery.js';
@@ -90,7 +90,7 @@ export async function oidcInputOf(
 /** What a request's credentials need before any transaction (F43): a new secret sealed, or a first client key generated. Nothing: what is stored is kept. */
 interface PreparedCredentials {
   readonly sealedSecret?: SealedSecret;
-  readonly firstKey?: ClientKey;
+  readonly firstKey?: UnpublishedClientKey;
 }
 
 /**
@@ -119,7 +119,7 @@ async function prepareCredentials(
 }
 
 /** The credentials of `method` from what was prepared and what is `stored` (absent for a new provider); `undefined` when they do not fit together (an edit's conflict). */
-function credentialsOf(method: ClientAuthMethod, prepared: PreparedCredentials, stored: ClientCredentials | undefined): ClientCredentials | undefined {
+function credentialsOf(method: ClientAuthMethod, prepared: PreparedCredentials, stored: ClientCredentials | undefined): ClientCredentialsInput | undefined {
   if (method === ClientAuthMethod.PRIVATE_KEY_JWT) {
     if (stored?.method === ClientAuthMethod.PRIVATE_KEY_JWT) return stored;
     return prepared.firstKey === undefined ? undefined : { method, keys: [prepared.firstKey] };
@@ -142,7 +142,7 @@ export interface PreparedOidcEdit {
   /** The method of the provider as first read: what the preparation was made for. */
   readonly preparedFrom: ClientAuthMethod;
   readonly sealedSecret?: SealedSecret;
-  readonly firstKey?: ClientKey;
+  readonly firstKey?: UnpublishedClientKey;
   /** Read again: the endpoints and when. Absent: the edit keeps the stored ones. */
   readonly discovered?: { readonly endpoints: ProviderEndpoints; readonly at: Date };
 }

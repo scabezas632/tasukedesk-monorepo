@@ -76,7 +76,7 @@ describe('GuardedOidcTokenClient (RFC 6749 §4.1.3, RFC 7636, ADR-0046 §3)', ()
 
   it('signs a client assertion for private_key_jwt with the signer it is given (RFC 7523)', async () => {
     const { fetch, calls } = endpoint(200, { id_token: 't' });
-    const pkj: ClientCredentials = { method: 'private_key_jwt', keys: [{ kid: 'k1', publicJwk: {}, privateKey: 'sealed' as SealedSecret, createdAt: new Date() }] };
+    const pkj: ClientCredentials = { method: 'private_key_jwt', keys: [{ kid: 'k1', publicJwk: {}, privateKey: 'sealed' as SealedSecret, createdAt: new Date(), signsFrom: new Date() }] };
     expectOk(await new GuardedOidcTokenClient(fetch, new FakeSecretSealer(), (r) => Promise.resolve(`assertion-for-${r.slug}`)).redeem(redemption(pkj)));
     const form = new URLSearchParams(calls[0]?.init.body);
     expect([form.get('client_id'), form.get('client_assertion_type'), form.get('client_assertion'), form.has('client_secret')]).toEqual([

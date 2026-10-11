@@ -8,10 +8,10 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { AgentIdentityProvider } from '../agent-identity-provider.js';
 import { ClientKeyInUseError } from '../identity-provider.errors.js';
 import { CLIENT_JWKS_MAX_AGE_SECONDS, CLIENT_KEY_PUBLISH_GRACE_SECONDS, clientKeySchedule, NO_JIT, signingClientKey } from '../oidc-settings.js';
-import type { ClientKey } from '../oidc-settings.js';
+import type { ClientKey, UnpublishedClientKey } from '../oidc-settings.js';
 
 const ISSUER = 'https://login.acme.example.com';
-const key = (kid: string, createdAt: Date): ClientKey => ({ kid, publicJwk: { kty: 'RSA', n: kid, e: 'AQAB', kid, alg: 'RS256', use: 'sig' }, privateKey: `sealed-${kid}` as SealedSecret, createdAt });
+const key = (kid: string, createdAt: Date): UnpublishedClientKey => ({ kid, publicJwk: { kty: 'RSA', n: kid, e: 'AQAB', kid, alg: 'RS256', use: 'sig' }, privateKey: `sealed-${kid}` as SealedSecret, createdAt });
 
 /**
  * F50: identity providers cache Tasuke's client key set (Tasuke says max-age=300; Okta and Keycloak cache too). A rotated key is published at once but signs only after a

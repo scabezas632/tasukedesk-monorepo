@@ -8,7 +8,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { clientKeyContextOf } from '../../application/ports/client-keys.js';
 import type { ClientKeyFactory } from '../../application/ports/client-keys.js';
 import { CLIENT_KEY_CERTIFICATE_DAYS } from '../../domain/oidc-settings.js';
-import type { ClientKey } from '../../domain/oidc-settings.js';
+import type { UnpublishedClientKey } from '../../domain/oidc-settings.js';
 import { selfSignedCertificate } from './self-signed-certificate.js';
 
 const generate = promisify(generateKeyPair);
@@ -31,7 +31,7 @@ const wholeSeconds = (ms: number): Date => new Date(Math.floor(ms / 1000) * 1000
 export class RsaClientKeyFactory implements ClientKeyFactory {
   constructor(private readonly sealer: SecretSealer) {}
 
-  async create(owner: { readonly tenantId: TenantId; readonly slug: string }, createdAt: Date): Promise<Result<ClientKey, SecretSealingNotConfiguredError>> {
+  async create(owner: { readonly tenantId: TenantId; readonly slug: string }, createdAt: Date): Promise<Result<UnpublishedClientKey, SecretSealingNotConfiguredError>> {
     const kid = randomBytes(16).toString('base64url');
     const { publicKey, privateKey } = await generate('rsa', { modulusLength: MODULUS_BITS, publicExponent: 0x10001 });
     const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
