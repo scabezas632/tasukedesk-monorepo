@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createGuardedFetch } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { createGuardedFetch, jwksFetchFailureKind } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
+import { isPublicAddress } from '../../../shared/infrastructure/jose/public-address.js';
 import type { GuardedFetch } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { IdentityProviderDiscoveryFailedError } from '../../domain/identity-provider.errors.js';
 import { GuardedProviderDiscovery } from '../oidc/guarded-provider-discovery.js';
@@ -85,9 +86,26 @@ describe('GuardedProviderDiscovery (OpenID Connect Discovery through the SSRF gu
     expect(await reasonOf(() => Promise.reject(new TypeError('fetch failed')))).toBe('UNREACHABLE');
   });
 
+  // F42: UNREACHABLE alone is what any failed fetch gives. The guard itself must be what refused: it judged the resolved address and the fetch failed with ITS refusal
+  // (no connection was attempted), so a fetch without the guard (or a guard that lets loopback through) turns this red.
   it('never connects to a private address, even for a name that looks public (the real guarded fetch)', async () => {
-    const toLoopback = createGuardedFetch({ resolve: (_, __, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]) });
-    expect(await reasonOf(toLoopback)).toBe('UNREACHABLE');
+    const judged: string[] = [];
+    const refusals: Array<string | undefined> = [];
+    const guarded = createGuardedFetch({
+      resolve: (_, __, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
+      checkAddress: (address) => {
+        judged.push(address);
+        return isPublicAddress(address);
+      },
+    });
+    const observed: GuardedFetch = (url, init) =>
+      guarded(url, init).catch((error: unknown) => {
+        refusals.push(jwksFetchFailureKind(error));
+        throw error;
+      });
+    expect(await reasonOf(observed)).toBe('UNREACHABLE');
+    expect(judged).toEqual(['127.0.0.1']);
+    expect(refusals).toEqual(['BLOCKED_ADDRESS']);
   });
 
   // F38: a provider of the installation (single mode) may live on this machine: its document may name loopback http endpoints, fetched with the installation's fetch.
