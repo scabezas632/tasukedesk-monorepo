@@ -221,9 +221,12 @@ método; Entra ID solo acepta RSA). La parte privada se sella con la clave maest
 `GET /v1/auth/oidc/{tenant}/{provider}/jwks` (pública, sin autenticación, `Cache-Control: public, max-age=300`), que es la URL que la organización registra en su proveedor.
 La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual al endpoint de token, un `jti` aleatorio y un minuto de vida.
 
-- **Rotación:** `POST /v1/identity-providers/{id}/client-keys` genera una clave nueva que firma desde ese momento y responde su `kid`; las anteriores siguen publicadas
-  para que el proveedor pueda verificar mientras toma la nueva. `DELETE /v1/identity-providers/{id}/client-keys/{kid}` deja de publicar una clave vieja; la clave que firma
-  no se puede quitar (409 `CLIENT_KEY_IN_USE`). Hasta 3 claves publicadas a la vez (409 `CLIENT_KEY_LIMIT_REACHED`). La lista de proveedores muestra el `kid` y la fecha de
+- **Rotación escalonada:** `POST /v1/identity-providers/{id}/client-keys` genera una clave nueva, la **publica de inmediato** y responde su `kid`, pero esa clave
+  empieza a firmar solo después de un período de gracia de 600 segundos desde que se publicó (el doble del `max-age` de 300 s con que se sirve la URL de claves,
+  derivado de la misma constante): los proveedores guardan en caché el conjunto de claves (Okta y Keycloak también), y así lo vuelven a leer antes de recibir una
+  aserción firmada con la clave nueva. Mientras dura la gracia firma la clave anterior. `DELETE /v1/identity-providers/{id}/client-keys/{kid}` deja de publicar una
+  clave; la que firma en ese momento no se puede quitar (409 `CLIENT_KEY_IN_USE`): durante la gracia es la anterior y después, la nueva. Una clave que todavía está en
+  su gracia se puede retirar (cancela la rotación). Hasta 3 claves publicadas a la vez (409 `CLIENT_KEY_LIMIT_REACHED`). La lista de proveedores muestra el `kid` y la fecha de
   cada clave, nunca una clave privada.
 - **Certificado de cada clave (para Entra ID):** algunos proveedores (Entra ID) no leen una URL de claves sino que piden **subir un certificado**. Por eso cada clave
   lleva un certificado X.509 autofirmado sobre su propio par de claves: sujeto y emisor `O=Tasuke Desk, OU=<kid>, CN=<slug del proveedor>` (nada de una persona), número

@@ -23,6 +23,7 @@ function credentialsOf(oidc: OidcProviderDoc): ClientCredentials {
       keys: oidc.clientKeys.map((key) => ({
         kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey as SealedSecret, createdAt: key.createdAt,
         ...(key.certificate === null || key.certificate === undefined ? {} : { certificate: { der: key.certificate.der, notBefore: key.certificate.notBefore, notAfter: key.certificate.notAfter } }),
+        ...(key.publishedAt === null || key.publishedAt === undefined ? {} : { publishedAt: key.publishedAt }),
       })),
     };
   }
@@ -78,7 +79,7 @@ function settingsDoc(settings: ProviderSettings): Pick<AgentIdentityProviderDoc,
       clientId: settings.clientId,
       clientAuthMethod: credentials.method,
       clientSecret: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? null : credentials.secret,
-      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt, certificate: key.certificate === undefined ? null : { ...key.certificate } })) : [],
+      clientKeys: credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? credentials.keys.map((key) => ({ kid: key.kid, publicJwk: { ...key.publicJwk }, privateKey: key.privateKey, createdAt: key.createdAt, certificate: key.certificate === undefined ? null : { ...key.certificate }, publishedAt: key.publishedAt ?? null })) : [],
       redirectUris: [...settings.redirectUris],
       allowedDomains: [...settings.allowedDomains],
       jit: { enabled: settings.jit.enabled, allowedDomains: [...settings.jit.allowedDomains] },

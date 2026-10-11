@@ -30,6 +30,7 @@ import { StartOidcSignIn } from '../../application/start-oidc-sign-in.js';
 import { GetIdentityProviderClientJwks } from '../../application/client-key-administration.js';
 import { IdentityProviderNotFoundError } from '../../domain/identity-provider.errors.js';
 import { PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
+import { CLIENT_JWKS_MAX_AGE_SECONDS } from '../../domain/oidc-settings.js';
 import { TENANT_SLUG_MAX_LENGTH } from '../../../shared/kernel/default-tenant.js';
 import { z } from 'zod';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
@@ -239,7 +240,7 @@ export class AuthController {
    * is 404.
    */
   @Get('oidc/:tenant/:provider/jwks')
-  @Header('Cache-Control', 'public, max-age=300')
+  @Header('Cache-Control', `public, max-age=${CLIENT_JWKS_MAX_AGE_SECONDS}`) // F50: the rotation grace is derived from it
   @ApiOk(clientJwksSchema, { description: 'The JSON Web Key Set of the client keys (RFC 7517)' })
   @ApiProblems(404, 422, 500)
   async clientKeys(@Param({ schema: clientJwksPath }) path: ClientJwksPath): Promise<ClientJwks> {

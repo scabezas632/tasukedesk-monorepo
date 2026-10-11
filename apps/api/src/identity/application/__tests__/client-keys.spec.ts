@@ -12,6 +12,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { CLIENT_KEY_PUBLISH_GRACE_SECONDS } from '../../domain/oidc-settings.js';
 import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
 import { ClientKeyInUseError, ClientKeyLimitReachedError, ClientKeyNotFoundError, IdentityProviderNotFoundError, InvalidIdentityProviderDataError } from '../../domain/identity-provider.errors.js';
 import { InsufficientRoleError } from '../../domain/identity.errors.js';
@@ -85,11 +86,13 @@ describe('the client keys of private_key_jwt (ADR-0046 §3, RFC 7523)', () => {
     expect(await keysOf(other)).toEqual(['key-2']);
   });
 
-  it('rotates: the new key signs, the old one stays published until removed; the signing key cannot be removed', async () => {
+  it('rotates: the new key is published at once and signs after its grace (F50), the old one stays published until removed; the signing key cannot be removed', async () => {
     const { providerId } = expectOk(await create.execute(pkj()));
     expect(expectOk(await rotate.execute({ actor: admin, providerId }))).toEqual({ kid: 'key-2' });
     expect(await keysOf(providerId)).toEqual(['key-2', 'key-1']);
     expect(expectOk(await jwks.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-okta' })).keys.map((key) => key['kid'])).toEqual(['key-2', 'key-1']);
+    expectErr(await remove.execute({ actor: admin, providerId, kid: 'key-1' }), ClientKeyInUseError); // still signing: the new key is in its grace
+    clock.advance({ seconds: CLIENT_KEY_PUBLISH_GRACE_SECONDS });
     expectErr(await remove.execute({ actor: admin, providerId, kid: 'key-2' }), ClientKeyInUseError);
     expectOk(await remove.execute({ actor: admin, providerId, kid: 'key-1' }));
     expect(await keysOf(providerId)).toEqual(['key-2']);

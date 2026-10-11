@@ -10,6 +10,7 @@ import { LinkAgentIdentity } from '../src/identity/application/link-agent-identi
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { CLIENT_KEY_PUBLISH_GRACE_SECONDS } from '../src/identity/domain/oidc-settings.js';
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
@@ -163,13 +164,17 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
       expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201);
     });
 
-    it('rotates: the new key signs at once, the old one stays published until removed', async () => {
+    it('rotates: the new key is published at once and signs after its grace (F50), the old one stays published until removed', async () => {
       const id = await configurePkj();
       await link('acme-okta', 'subject-of-ada');
       const [first] = (await published()).keys;
       const { kid } = clientKeyCreatedSchema.parse((await http.post(`/v1/identity-providers/${id}/client-keys`).set(admin).expect(201)).body);
       expect((await published()).keys.map((key) => key.kid)).toEqual([kid, first?.kid]);
-      expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201);
+      expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201); // the old key still signs
+      const oldInUse = await http.delete(`/v1/identity-providers/${id}/client-keys/${first?.kid ?? ''}`).set(admin);
+      expect([oldInUse.status, problemDetailsSchema.parse(oldInUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);
+      clock.advance({ seconds: CLIENT_KEY_PUBLISH_GRACE_SECONDS });
+      expect((await signIn({ subject: 'subject-of-ada' }, 'acme-okta')).status).toBe(201); // the new key signs now
       expect(identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items[0]?.clientKeys?.map((key) => key.kid)).toEqual([kid, first?.kid]);
       const inUse = await http.delete(`/v1/identity-providers/${id}/client-keys/${kid}`).set(admin);
       expect([inUse.status, problemDetailsSchema.parse(inUse.body).code]).toEqual([409, 'CLIENT_KEY_IN_USE']);

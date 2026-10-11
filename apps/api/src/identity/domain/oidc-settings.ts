@@ -45,6 +45,22 @@ export interface ClientKey {
   readonly createdAt: Date;
   /** Absent for a key made before certificates existed (F39). */
   readonly certificate?: ClientKeyCertificate;
+  /** When the key was first published (F50): its signing starts a grace later. Absent: its creation (the first key of a provider, keys made before F50). */
+  readonly publishedAt?: Date;
+}
+
+/** How long a provider may cache Tasuke's client key set: the `max-age` it is served with (F50). */
+export const CLIENT_JWKS_MAX_AGE_SECONDS = 300;
+/** F50: a rotated key signs only this long after it was published: twice the max-age, so a provider that cached the key set just before has fetched it again. */
+export const CLIENT_KEY_PUBLISH_GRACE_SECONDS = 2 * CLIENT_JWKS_MAX_AGE_SECONDS;
+
+/**
+ * The key that signs client assertions at `now` (F50), from the published keys newest first: the newest one published at least `CLIENT_KEY_PUBLISH_GRACE_SECONDS` ago,
+ * or, when none is, the oldest (a provider's first key signs at once: nobody cached anything of it yet). Until a rotated key's grace ends, the previous key keeps signing.
+ */
+export function signingClientKey(keys: readonly ClientKey[], now: Date): ClientKey | undefined {
+  const ready = keys.find((key) => (key.publishedAt ?? key.createdAt).getTime() + CLIENT_KEY_PUBLISH_GRACE_SECONDS * 1000 <= now.getTime());
+  return ready ?? keys.at(-1);
 }
 
 /**

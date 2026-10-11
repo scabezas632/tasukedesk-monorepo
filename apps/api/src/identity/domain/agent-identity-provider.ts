@@ -14,7 +14,7 @@ import {
   IdentityProviderSlugTakenError,
   InvalidIdentityProviderDataError,
 } from './identity-provider.errors.js';
-import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, redirectUrisOf } from './oidc-settings.js';
+import { ClientAuthMethod, clientIdOf, domainsOf, endpointsOf, GOOGLE_ISSUER, isSecureOrLoopbackUrl, MAX_CLIENT_KEYS, redirectUrisOf, signingClientKey } from './oidc-settings.js';
 import type { ClientCredentials, ClientKey, ClientKeyCertificate, JitSettings, ProviderEndpoints, UrlRule } from './oidc-settings.js';
 
 export { isSecureOrLoopbackUrl } from './oidc-settings.js';
@@ -450,7 +450,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0046 §3, `private_key_jwt`: a new key Tasuke generated becomes the signing one; the previous ones stay published, so the provider can still verify while it picks up the
+   * ADR-0046 §3, `private_key_jwt`: a new key Tasuke generated is published at once and becomes the signing one after a grace (F50); the previous ones stay published, so the provider can still verify while it picks up the
    * new one, until the organization removes them. At most `MAX_CLIENT_KEYS` at once. Audited by its `kid` (public): never a key.
    */
   addClientKey(key: ClientKey, ctx: DomainContext): Result<void, InvalidIdentityProviderDataError | ClientKeyLimitReachedError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
@@ -459,12 +459,14 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     const { settings } = this.state;
     if (settings.kind === ProviderKind.BRIDGE || settings.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT) return invalid('clientAuthMethod');
     if (settings.credentials.keys.length >= MAX_CLIENT_KEYS) return Err(new ClientKeyLimitReachedError(MAX_CLIENT_KEYS));
-    this.state = { ...this.state, settings: { ...settings, credentials: { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: [key, ...settings.credentials.keys] } } };
+    // Published now (F50): it signs a grace later, while the provider fetches the key set again; the previous key signs until then.
+    const published: ClientKey = { ...key, publishedAt: ctx.now };
+    this.state = { ...this.state, settings: { ...settings, credentials: { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: [published, ...settings.credentials.keys] } } };
     this.emit(IDENTITY_PROVIDER_CLIENT_KEY_ADDED, { kid: key.kid }, ctx);
     return Ok(undefined);
   }
 
-  /** Stops publishing a key that no longer signs. The signing key (the first) cannot be removed: rotate first. */
+  /** Stops publishing a key that does not sign now. The signing key cannot be removed: rotate first, and wait for the new key's grace (F50). */
   removeClientKey(kid: string, ctx: DomainContext): Result<void, ClientKeyNotFoundError | ClientKeyInUseError | IdentityProviderManagedByEnvironmentError | IdentityProviderNotFoundError> {
     const editable = this.editable();
     if (editable.isErr()) return editable;
@@ -472,7 +474,8 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     const keys = settings.kind !== ProviderKind.BRIDGE && settings.credentials.method === ClientAuthMethod.PRIVATE_KEY_JWT ? settings.credentials.keys : [];
     const index = keys.findIndex((key) => key.kid === kid);
     if (index < 0 || settings.kind === ProviderKind.BRIDGE) return Err(new ClientKeyNotFoundError());
-    if (index === 0) return Err(new ClientKeyInUseError());
+    // F50: the key that signs NOW (the previous one during a rotation's grace) cannot be removed; a key still in its grace can be withdrawn.
+    if (signingClientKey(keys, ctx.now)?.kid === kid) return Err(new ClientKeyInUseError());
     this.state = { ...this.state, settings: { ...settings, credentials: { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: keys.filter((key) => key.kid !== kid) } } };
     this.emit(IDENTITY_PROVIDER_CLIENT_KEY_REMOVED, { kid }, ctx);
     return Ok(undefined);
