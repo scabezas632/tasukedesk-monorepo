@@ -9,7 +9,9 @@ import type { IdentityProviderDiscoveryFailedError } from '../domain/identity-pr
 import { InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
 import type { IdentityProviderField } from '../domain/identity-provider.errors.js';
 import { ClientAuthMethod, GOOGLE_ISSUER, isClientAuthMethod, NO_JIT } from '../domain/oidc-settings.js';
-import type { ClientCredentials, JitSettings } from '../domain/oidc-settings.js';
+import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints } from '../domain/oidc-settings.js';
+import type { SealedSecret } from '../../shared/application/secret-sealer.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { ProviderDiscovery } from './ports/provider-discovery.js';
 import type { ClientKeyFactory } from './ports/client-keys.js';
 import type { Clock } from '../../shared/kernel/clock.js';
@@ -101,4 +103,90 @@ async function credentialsOf(method: ClientAuthMethod, secret: string | undefine
   const sealed = await parts.sealer.seal(secret, providerSecretContext(parts.tenantId, parts.slug, 'client-secret'));
   if (sealed.isErr()) return sealed;
   return Ok({ method, secret: sealed.unwrap() });
+}
+
+/**
+ * F43: what an edit of an OIDC provider settles BEFORE its transaction, from the request and the provider as first read: the new secret sealed, a first client key generated
+ * (a move to `private_key_jwt`), the discovery read. Nothing of the stored credentials: those are taken inside the transaction (`oidcEditInputOf`), from the provider it reads.
+ */
+export interface PreparedOidcEdit {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly redirectUris: readonly string[];
+  readonly allowedDomains: readonly string[];
+  readonly jit: JitSettings;
+  readonly method: ClientAuthMethod;
+  /** The method of the provider as first read: what the preparation was made for. */
+  readonly preparedFrom: ClientAuthMethod;
+  readonly sealedSecret?: SealedSecret;
+  readonly firstKey?: ClientKey;
+  /** Read again: the endpoints and when. Absent: the edit keeps the stored ones. */
+  readonly discovered?: { readonly endpoints: ProviderEndpoints; readonly at: Date };
+}
+
+export async function prepareOidcEdit(
+  kind: OidcKind,
+  request: OidcProviderRequest,
+  parts: OidcInputParts & { readonly current: OidcSettings },
+): Promise<Result<PreparedOidcEdit, OidcInputError>> {
+  if (!parts.sealer.available) return Err(new SecretSealingNotConfiguredError());
+  const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (request.issuer ?? GOOGLE_ISSUER) : request.issuer;
+  if (issuer === undefined) return invalid('issuer');
+  if (request.clientId === undefined) return invalid('clientId');
+  if (request.redirectUris === undefined) return invalid('redirectUris');
+  const preparedFrom = parts.current.credentials.method;
+  const method = request.clientAuthMethod ?? preparedFrom;
+  if (!isClientAuthMethod(method)) return invalid('clientAuthMethod');
+  const secret = request.clientSecret;
+  let sealedSecret: SealedSecret | undefined;
+  let firstKey: ClientKey | undefined;
+  if (method === ClientAuthMethod.PRIVATE_KEY_JWT) {
+    if (secret !== undefined) return invalid('clientSecret');
+    if (preparedFrom !== ClientAuthMethod.PRIVATE_KEY_JWT) {
+      const key = await parts.clientKeys.create({ tenantId: parts.tenantId, slug: parts.slug }, parts.clock.now());
+      if (key.isErr()) return key;
+      firstKey = key.unwrap();
+    }
+  } else if (secret !== undefined) {
+    if (typeof secret !== 'string' || secret === '' || secret.length > MAX_SECRET) return invalid('clientSecret');
+    const sealed = await parts.sealer.seal(secret, providerSecretContext(parts.tenantId, parts.slug, 'client-secret'));
+    if (sealed.isErr()) return sealed;
+    sealedSecret = sealed.unwrap();
+  } else if (preparedFrom === ClientAuthMethod.PRIVATE_KEY_JWT) {
+    return invalid('clientSecret'); // a move from private_key_jwt to a secret needs the secret
+  }
+  const endpoints = await parts.discovery.discover(issuer.trim(), method);
+  if (endpoints.isErr()) return endpoints;
+  return Ok({
+    issuer, clientId: request.clientId, redirectUris: request.redirectUris, allowedDomains: request.allowedDomains ?? [], jit: request.jit ?? NO_JIT, method, preparedFrom,
+    ...(sealedSecret === undefined ? {} : { sealedSecret }), ...(firstKey === undefined ? {} : { firstKey }),
+    discovered: { endpoints: endpoints.unwrap(), at: parts.clock.now() },
+  });
+}
+
+/**
+ * F43: the input of an edit, inside its transaction, from the provider the transaction read (`current`): a secret or keys kept are the ones stored NOW, so an edit never
+ * reverts a secret another edit rotated meanwhile (the version check of the save covers the rest). A provider whose method changed since the preparation is a conflict.
+ */
+export function oidcEditInputOf(prepared: PreparedOidcEdit, current: OidcSettings): Result<OidcProviderInput, ConcurrencyError> {
+  const stored = current.credentials;
+  const conflict = (): Result<never, ConcurrencyError> => Err(new ConcurrencyError('AgentIdentityProvider', current.clientId));
+  if (stored.method !== prepared.preparedFrom) return conflict();
+  let credentials: ClientCredentials;
+  if (prepared.method === ClientAuthMethod.PRIVATE_KEY_JWT) {
+    if (stored.method === ClientAuthMethod.PRIVATE_KEY_JWT) credentials = stored;
+    else if (prepared.firstKey !== undefined) credentials = { method: ClientAuthMethod.PRIVATE_KEY_JWT, keys: [prepared.firstKey] };
+    else return conflict();
+  } else if (prepared.sealedSecret !== undefined) {
+    credentials = { method: prepared.method, secret: prepared.sealedSecret };
+  } else if (stored.method !== ClientAuthMethod.PRIVATE_KEY_JWT) {
+    credentials = { method: prepared.method, secret: stored.secret };
+  } else {
+    return conflict();
+  }
+  const endpoints = prepared.discovered?.endpoints ?? { authorizationEndpoint: current.authorizationEndpoint, tokenEndpoint: current.tokenEndpoint, jwksUri: current.jwksUri };
+  return Ok({
+    issuer: prepared.issuer, clientId: prepared.clientId, credentials, redirectUris: prepared.redirectUris, allowedDomains: prepared.allowedDomains, jit: prepared.jit, endpoints,
+    ...(prepared.discovered === undefined ? {} : { discoveredAt: prepared.discovered.at }),
+  });
 }

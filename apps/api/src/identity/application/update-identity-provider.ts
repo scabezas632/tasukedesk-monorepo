@@ -6,7 +6,6 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { ProviderManagement } from '../domain/agent-identity-provider.js';
-import type { OidcProviderInput } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { IdentityProviderManagedByEnvironmentError, InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
 import type {
@@ -20,8 +19,8 @@ import type { InsufficientRoleError } from '../domain/identity.errors.js';
 import type { OidcProviderPorts } from './create-identity-provider.js';
 import type { IdentityProviderAdministrationPolicy } from './identity-provider-administration.policy.js';
 import { loadIdentityProvider } from './load-identity-provider.js';
-import { foreignField, oidcInputOf } from './oidc-provider-input.js';
-import type { OidcProviderRequest } from './oidc-provider-input.js';
+import { foreignField, oidcEditInputOf, prepareOidcEdit } from './oidc-provider-input.js';
+import type { OidcProviderRequest, PreparedOidcEdit } from './oidc-provider-input.js';
 
 export interface UpdateIdentityProviderCommand extends OidcProviderRequest {
   readonly actor: ActorRef;
@@ -72,15 +71,16 @@ export class UpdateIdentityProvider {
     if (before.managedBy === ProviderManagement.ENVIRONMENT) return Err(new IdentityProviderManagedByEnvironmentError());
     const foreign = foreignField(before.kind, command as unknown as Readonly<Record<string, unknown>>);
     if (foreign !== undefined) return Err(new InvalidIdentityProviderDataError(foreign));
-    const current = before.oidc();
-    let oidcInput: OidcProviderInput | undefined;
-    if (current !== undefined) {
+    const first = before.oidc();
+    let prepared: PreparedOidcEdit | undefined;
+    if (first !== undefined) {
       // The issuer never changes (§11): another one is refused before its discovery is asked for, so the answer is the 409, never a failure of a provider that is not this one's.
-      const sameIssuer = before.keepsIssuer(command.issuer ?? current.issuer);
+      const sameIssuer = before.keepsIssuer(command.issuer ?? first.issuer);
       if (sameIssuer.isErr()) return sameIssuer;
-      const input = await oidcInputOf(current.kind, command, { tenantId: command.actor.tenantId, slug: before.slug, current, ...this.oidc });
-      if (input.isErr()) return input;
-      oidcInput = input.unwrap();
+      // What needs the network or slow crypto runs here, outside the transaction; nothing of the stored credentials is taken from this first read (F43).
+      const edit = await prepareOidcEdit(first.kind, command, { tenantId: command.actor.tenantId, slug: before.slug, current: first, ...this.oidc });
+      if (edit.isErr()) return edit;
+      prepared = edit.unwrap();
     } else if (command.jwksUri === undefined || command.ssoUrl === undefined || command.issuer === undefined) {
       return Err(new InvalidIdentityProviderDataError(command.issuer === undefined ? 'issuer' : command.jwksUri === undefined ? 'jwksUri' : 'ssoUrl'));
     }
@@ -89,10 +89,16 @@ export class UpdateIdentityProvider {
       const loaded = await loadIdentityProvider(this.providers, command.providerId);
       if (loaded.isErr()) return loaded;
       const provider = loaded.unwrap();
-      const updated =
-        oidcInput === undefined
-          ? provider.update({ displayName: command.displayName, issuer: command.issuer, jwksUri: command.jwksUri, ssoUrl: command.ssoUrl }, ctx)
-          : provider.updateOidc({ displayName: command.displayName, ...oidcInput }, ctx);
+      const current = provider.oidc();
+      let updated: Result<void, UpdateIdentityProviderError>;
+      if (prepared === undefined || current === undefined) {
+        updated = provider.update({ displayName: command.displayName, issuer: command.issuer, jwksUri: command.jwksUri, ssoUrl: command.ssoUrl }, ctx);
+      } else {
+        // F43: the credentials kept are the ones this transaction read: a secret rotated meanwhile by another edit is never reverted.
+        const input = oidcEditInputOf(prepared, current);
+        if (input.isErr()) return input;
+        updated = provider.updateOidc({ displayName: command.displayName, ...input.unwrap() }, ctx);
+      }
       if (updated.isErr()) return updated;
       if (provider.peekEvents().length === 0) return Ok(undefined); // nothing changed: nothing to write
       return this.providers.save(provider);

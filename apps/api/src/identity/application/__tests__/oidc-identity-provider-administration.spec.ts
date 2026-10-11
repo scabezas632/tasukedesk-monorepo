@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeClientKeyFactory } from '../../../../test/fakes/fake-client-key-factory.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -134,6 +135,28 @@ describe('the administration of OIDC and Google Workspace providers (ADR-0046 §
       expect((await settingsOf(providerId))?.credentials).toEqual({ method: 'client_secret_post', secret: `sealed(${SECRET_CONTEXT})CANARY-SECRET` });
       expectOk(await update.execute(replace(providerId, { clientSecret: 'NEW-SECRET' })));
       expect((await settingsOf(providerId))?.credentials).toEqual({ method: 'client_secret_post', secret: `sealed(${SECRET_CONTEXT})NEW-SECRET` });
+    });
+
+    // F43: an edit is built from the provider as the transaction reads it. A secret rotated by another request between this edit's first read and its write survives
+    // (or this edit loses with a concurrency conflict): never silently reverted to the secret read before.
+    it('never reverts a secret rotated concurrently by another edit', async () => {
+      const { providerId } = expectOk(await create.execute(oidc()));
+      const findById = providers.findById.bind(providers);
+      let raced = false;
+      providers.findById = async (id) => {
+        const found = await findById(id);
+        if (!raced) {
+          raced = true;
+          expectOk(await update.execute(replace(providerId, { clientSecret: 'ROTATED-SECRET' }))); // commits between the first read and the write of the edit below
+        }
+        return found;
+      };
+      const outcome = await update.execute(replace(providerId, { displayName: 'Acme people' }));
+      providers.findById = findById;
+      const stored = (await providers.findById(providerId)).unwrap();
+      expect(stored.oidc()?.credentials).toEqual({ method: 'client_secret_basic', secret: `sealed(${SECRET_CONTEXT})ROTATED-SECRET` });
+      if (outcome.isOk()) expect(stored.toSnapshot().displayName).toBe('Acme people');
+      else expect(outcome.unwrapErr()).toBeInstanceOf(ConcurrencyError);
     });
 
     it('reads the discovery again: the endpoints follow the issuer', async () => {
