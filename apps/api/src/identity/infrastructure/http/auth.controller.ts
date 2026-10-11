@@ -245,14 +245,8 @@ export class AuthController {
   }
 
   /**
-   * ADR-0046 §3, `private_key_jwt`: the public keys of Tasuke's client assertions for one provider of an organization, for that provider to fetch (the URL its administrator
-   * registers there). Public, unauthenticated and cacheable; public keys only. An organization or a provider that does not exist, or one that does not use `private_key_jwt`,
-   * is 404.
-   */
-  /**
    * F63: the ways to sign in to an organization, for its login page: the enabled providers by slug, display name and kind, and a bridge's `ssoUrl` (F68), never
-   * the rest of their configuration. Public (nobody is
-   * signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one). One the directory
+   * the rest of their configuration. Public (nobody is signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one). One the directory
    * does not know answers 200 with the same empty list as one without providers, never 404, so nobody learns which organizations exist. F67: counted per address by a
    * lenient limit of its own, never by the sign-in brake, so login-page loads through the panel's server never shut sign-in.
    */
@@ -268,6 +262,11 @@ export class AuthController {
     return { items: [...(await this.signInOptions.execute({ tenantId: tenant.unwrap() }))] };
   }
 
+  /**
+   * ADR-0046 §3, `private_key_jwt`: the public keys of Tasuke's client assertions for one provider of an organization, for that provider to fetch (the URL its administrator
+   * registers there). Public, unauthenticated and cacheable; public keys only. An organization or a provider that does not exist, or one that does not use `private_key_jwt`,
+   * is 404.
+   */
   @Get('oidc/:tenant/:provider/jwks')
   @Header('Cache-Control', `public, max-age=${CLIENT_JWKS_MAX_AGE_SECONDS}`) // F50: the rotation grace is derived from it
   @ApiOk(clientJwksSchema, { description: 'The JSON Web Key Set of the client keys (RFC 7517)' })

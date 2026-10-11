@@ -256,6 +256,16 @@ describe.each<[string, WorldLocation]>([
     }
   });
 
+  // F72: the answer itself, not only its status: A's sign-in options list A's provider, never B's canary one. A slug is the organization's own name (a probe above
+  // makes A a provider called canary-b too, 'Alpha copy'), so B's provider is told by what only it has: its name and its id.
+  it('lists only A\'s own providers in the sign-in options of A\'s organization', async () => {
+    const { a, b } = world;
+    const body = (await a.http.get('/v1/auth/sign-in-options').expect(200)).body as { items: Array<{ slug: string; displayName: string }> };
+    expect(body.items.map((item) => item.slug)).toContain('canary-a');
+    expect(body.items.map((item) => item.displayName)).not.toContain('Staff of canary-b');
+    expect(JSON.stringify(body)).not.toContain(b.providerId);
+  });
+
   /**
    * A credential of B is valid everywhere (same signing key, same identity provider, same key sets) and the global directory resolves it to B whichever app serves it
    * (ADR-0030 §3): it is B acting as B. Through A's app, on A's ids, it reads nothing of A and writes nothing of A; what it writes is B's own.
