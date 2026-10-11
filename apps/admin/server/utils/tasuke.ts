@@ -3,6 +3,7 @@ import type { TasukeClient } from '@tasuke/sdk';
 import type { H3Event } from 'h3';
 import { clientAddressOf } from './admin-config';
 import { TENANT_SUSPENDED } from '../../shared/utils/login-error-codes';
+import { isTenantSuspended } from './problem';
 import { SessionEndedError, createTokenManager } from './token-manager';
 
 /** Every call the BFF makes for a user tells the API who that user is (docs/07, `TRUSTED_PROXIES` on the API): the API's brake counts the end user, not the panel. */
@@ -99,7 +100,7 @@ export async function callApi<T>(event: H3Event, call: (client: TasukeClient, op
     }
   } catch (error) {
     if (error instanceof TasukeApiError && error.status === 401) return sessionEnded(event);
-    if (error instanceof TasukeApiError && error.status === 403 && error.code === TENANT_SUSPENDED) return tenantSuspended(event);
+    if (isTenantSuspended(error)) return tenantSuspended(event);
     return throwProblem(event, error);
   }
 }

@@ -10,7 +10,7 @@ const { data: providers, status } = await useFetch('/api/auth/providers', { key:
 
 /** Set by the handler of the API's answers when a session ended behind the panel (a 401): the page says so, and Tasu rests instead of waving. Read once: the next visit greets again. */
 const endedState = useState('session-ended', () => false);
-const ended = endedState.value;
+const endedOnArrival = endedState.value;
 onMounted(() => (endedState.value = false));
 
 /** The reason a login failed, as a code the BFF put in the query; only codes with copy are shown, anything else reads as unknown. */
@@ -21,6 +21,8 @@ const failure = computed(() => {
   const retry = typeof route.query.retry === 'string' ? Number(route.query.retry) : undefined;
   return { key, retry: Number.isInteger(retry) ? retry : undefined };
 });
+/** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). */
+const ended = computed(() => endedOnArrival && failure.value === undefined);
 </script>
 
 <template>

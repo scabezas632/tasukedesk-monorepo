@@ -44,3 +44,42 @@ describe('going to the login page', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 });
+
+/** A fresh copy of the module for each test: what it records lasts as long as the page, and each test is a page. */
+const freshModule = async () => {
+  vi.resetModules();
+  return import('../login-redirect');
+};
+
+describe('going to the login page with the reason the session ended (F85)', () => {
+  it('replaces a plain navigation on its way when a later answer gives the suspension reason', async () => {
+    const { redirectToLogin } = await freshModule();
+    const wait = pending();
+    const navigate = vi.fn<(path: string) => Promise<void>>(() => wait.promise);
+    const plain = redirectToLogin(navigate);
+    const suspended = redirectToLogin(navigate, 'TENANT_SUSPENDED');
+    expect(navigate.mock.calls).toEqual([['/login'], ['/login?error=TENANT_SUSPENDED']]);
+    wait.finish();
+    await Promise.all([plain, suspended]);
+  });
+
+  it('keeps the suspension reason when a plain end of the session follows it, during the navigation and after it', async () => {
+    const { redirectToLogin } = await freshModule();
+    const wait = pending();
+    const navigate = vi.fn<(path: string) => Promise<void>>(() => wait.promise);
+    const suspended = redirectToLogin(navigate, 'TENANT_SUSPENDED');
+    const plain = redirectToLogin(navigate);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login?error=TENANT_SUSPENDED');
+    wait.finish();
+    await Promise.all([suspended, plain]);
+    await redirectToLogin(navigate);
+    expect(navigate).toHaveBeenLastCalledWith('/login?error=TENANT_SUSPENDED');
+  });
+
+  it('records the first reason given and returns it for every plain end after it', async () => {
+    const { sessionEndReason } = await freshModule();
+    expect(sessionEndReason()).toBeUndefined();
+    expect(sessionEndReason('TENANT_SUSPENDED')).toBe('TENANT_SUSPENDED');
+    expect(sessionEndReason()).toBe('TENANT_SUSPENDED');
+  });
+});
