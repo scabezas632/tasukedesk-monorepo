@@ -42,6 +42,35 @@ function hit(host: string, path: string, init: { method?: string; headers?: Reco
   });
 }
 const page = { accept: 'text/html', 'sec-fetch-mode': 'navigate' };
+
+/** The cookies a browser keeps for one host (cookies are per host: a subdomain never sees another's). */
+class Jar {
+  private readonly cookies = new Map<string, string>();
+  absorb(answer: Answer): void {
+    const lines = answer.headers['set-cookie'] ?? [];
+    for (const line of Array.isArray(lines) ? lines : [lines]) {
+      const [pair = ''] = line.split(';');
+      const eq = pair.indexOf('=');
+      const value = pair.slice(eq + 1);
+      if (value === '' || /;\s*max-age=0/i.test(line)) this.cookies.delete(pair.slice(0, eq));
+      else this.cookies.set(pair.slice(0, eq), value);
+    }
+  }
+  header(): Record<string, string> {
+    return this.cookies.size === 0 ? {} : { cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ') };
+  }
+}
+async function browse(jar: Jar, host: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Answer> {
+  const answer = await hit(host, path, { ...init, headers: { ...jar.header(), ...init.headers } });
+  jar.absorb(answer);
+  return answer;
+}
+const SSO_URL = 'https://sso.acme.example/tasuke/sso';
+const signInOptions = (slug: string): void =>
+  api.stub('GET', `/v1/auth/sign-in-options?tenant=${slug}`, {
+    status: 200,
+    body: { items: [{ slug: 'backoffice', displayName: 'Backoffice', kind: 'BRIDGE', ssoUrl: SSO_URL }, { slug: 'dev-oidc', displayName: 'Dev OIDC', kind: 'OIDC' }] },
+  });
 const json = (answer: Answer): unknown => JSON.parse(answer.body) as unknown;
 const lookups = (slug: string): number => api.count(`/v1/tenants/by-slug/${slug}`);
 
@@ -49,12 +78,12 @@ beforeEach(() => {
   api.reset();
   api.stub('GET', '/v1/tenants/by-slug/acme', { status: 200, body: { slug: 'acme', name: 'Acme Corp' } });
   api.stub('GET', '/v1/tenants/by-slug/down', { status: 503, code: 'UNKNOWN' });
-  api.stub('GET', '/v1/auth/sign-in-options?tenant=acme', { status: 200, body: { items: [] } });
+  signInOptions('acme');
 });
 
 describe('the organization of a subdomain (S9)', () => {
   it('serves an organization the API knows, and tells the SPA its slug and name', async () => {
-    expect(json(await hit('acme.desk.test', '/api/organization'))).toEqual({ mode: 'HOSTED', kind: 'ORGANIZATION', slug: 'acme', name: 'Acme Corp' });
+    expect(json(await hit('acme.desk.test', '/api/organization'))).toEqual({ mode: 'HOSTED', kind: 'ORGANIZATION', slug: 'acme', name: 'Acme Corp', oidcCallbackUrl: 'https://acme.desk.test/auth/oidc/callback' });
     const login = await hit('acme.desk.test', '/login', { headers: page });
     expect(login.status).toBe(200);
     expect(login.body).toContain('<div id="__nuxt"');
@@ -131,5 +160,48 @@ describe('the base domain (S9, Q16)', () => {
       expect(json(answer)).toMatchObject({ data: { code: 'ORGANIZATION_NOT_FOUND' } });
     }
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe('signing in on an organization\u2019s subdomain (S9)', () => {
+  it('asks the API for the sign-in options of this organization only', async () => {
+    expect(json(await hit('acme.desk.test', '/api/auth/providers'))).toEqual([
+      { name: 'backoffice', label: 'Backoffice' },
+      { name: 'dev-oidc', label: 'Dev OIDC' },
+    ]);
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/auth/sign-in-options')).map((call) => call.path)).toEqual(['/v1/auth/sign-in-options?tenant=acme']);
+  });
+
+  it('sends a bridge back to this organization\u2019s callback, and opens the session in this organization', async () => {
+    const jar = new Jar();
+    const start = await browse(jar, 'acme.desk.test', '/api/auth/login/backoffice');
+    expect(start.status).toBe(302);
+    const to = new URL(String(start.headers.location));
+    expect(`${to.origin}${to.pathname}`).toBe(SSO_URL);
+    expect(to.searchParams.get('redirect_uri')).toBe('https://acme.desk.test/api/auth/callback');
+    const state = to.searchParams.get('state') ?? '';
+    await browse(jar, 'acme.desk.test', '/api/auth/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://sso.acme.example' },
+      body: new URLSearchParams({ state, subject_token: 'good' }).toString(),
+    });
+    expect(api.calls.find((call) => call.path === '/v1/auth/sessions')?.body).toEqual({ subjectToken: 'good', tenant: 'acme' });
+  });
+
+  it('starts a code flow in this organization, with this organization\u2019s return address', async () => {
+    const start = await browse(new Jar(), 'acme.desk.test', '/api/auth/login/dev-oidc');
+    expect(start.status).toBe(302);
+    expect(api.calls.find((call) => call.path === '/v1/auth/oidc/authorizations')?.body).toEqual({ provider: 'dev-oidc', redirectUri: 'https://acme.desk.test/auth/oidc/callback', tenant: 'acme' });
+  });
+
+  it('tells the identity providers page the return address of this organization (from the server, not the browser)', async () => {
+    expect(json(await hit('acme.desk.test', '/api/organization'))).toMatchObject({ oidcCallbackUrl: 'https://acme.desk.test/auth/oidc/callback' });
+  });
+
+  it('accepts a change only from this organization\u2019s own origin', async () => {
+    const send = (origin: string): Promise<Answer> => hit('acme.desk.test', '/api/auth/logout', { method: 'POST', headers: { origin, 'x-tasuke-csrf': '1' } });
+    expect(json(await send('https://globex.desk.test'))).toMatchObject({ data: { code: 'CROSS_ORIGIN_REJECTED' } });
+    expect(json(await send('https://desk.test'))).toMatchObject({ data: { code: 'CROSS_ORIGIN_REJECTED' } });
+    expect((await send('https://acme.desk.test')).status).not.toBe(403);
   });
 });

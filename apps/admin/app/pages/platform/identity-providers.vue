@@ -31,10 +31,15 @@ const screen = computed(() =>
 const submit = useConfigSubmit(() => providers.refresh());
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? providers.refresh() : undefined]);
 /**
- * The return page of the code flow on this panel (docs/09): what the organization registers at its provider and in the provider's return addresses. `useRequestURL` and not
- * `window`: the panel is a SPA (ADR-0012) and this page never renders on the server, but the address must not depend on that.
+ * The return page of the code flow on this panel (docs/09): what the organization registers at its provider and in the provider's return addresses. The BFF says it (S9:
+ * `/api/organization`, from its configuration and the organization of the subdomain, never the browser's URL); the page's own origin only while that answer is not there.
  */
-const callbackUrl = `${useRequestURL().origin}/auth/oidc/callback`;
+const panel = useFetch('/api/organization', { key: 'panel-organization', $fetch: useApi() });
+const pageCallbackUrl = `${useRequestURL().origin}/auth/oidc/callback`;
+const callbackUrl = computed(() => {
+  const answer = panel.data.value as { oidcCallbackUrl?: unknown } | null | undefined;
+  return typeof answer?.oidcCallbackUrl === 'string' ? answer.oidcCallbackUrl : pageCallbackUrl;
+});
 const now = Date.now();
 </script>
 

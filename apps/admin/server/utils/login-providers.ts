@@ -7,11 +7,14 @@ const SIGN_IN_OPTIONS_TIMEOUT_MS = 3000;
 
 /**
  * The providers the login page offers and a login may start with, asked of the API each time (`GET /v1/auth/sign-in-options`, its own lenient limit; single mode: no organization
- * named), with a deadline. See `resolveSignInButtons` for the fallback to `NUXT_AGENT_PROVIDERS`, which is read only when needed.
+ * named; a hosted panel names the organization of its subdomain, S9), with a deadline. See `resolveSignInButtons` for the fallback to `NUXT_AGENT_PROVIDERS`, which is read only when needed.
  */
 export function signInProviders(event: H3Event): Promise<readonly AgentProvider[]> {
   return resolveSignInButtons({
-    ask: async (signal) => (await sessionClient().authSignInOptionsOf(undefined, { ...forwardedFor(clientAddressOf(event)), signal })).items,
+    ask: async (signal) => {
+      const tenant = signInTenant(event);
+      return (await sessionClient().authSignInOptionsOf('tenant' in tenant ? { tenant: tenant.tenant } : undefined, { ...forwardedFor(clientAddressOf(event)), signal })).items;
+    },
     fallback: () => loginProviders(event),
     timeoutMs: SIGN_IN_OPTIONS_TIMEOUT_MS,
   });

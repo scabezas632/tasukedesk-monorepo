@@ -19,5 +19,5 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, loginPage('LOGIN_STATE_INVALID'), 303);
   }
   const { subject_token: subjectToken } = parsed.data;
-  await finishSignIn(event, () => sessionClient().authOpenSession({ subjectToken }, forwardedFor(clientAddressOf(event))));
+  await finishSignIn(event, () => sessionClient().authOpenSession({ subjectToken, ...signInTenant(event) }, forwardedFor(clientAddressOf(event))));
 });
