@@ -348,7 +348,9 @@ administradores y la siembra (`BOOTSTRAP_ADMIN_*`) no puede reponer uno mientras
 borrarla. Desde el directorio global (ADR-0030 §3) hay además una segunda base, con el nombre de la principal más `_directory` (por ejemplo
 `tasuke_directory`): guarda las organizaciones, a qué organización pertenece cada producto, emisor, clave de API e identidad de agente, las sesiones del
 panel y los tokens de proveedor ya usados. Los datos creados antes de ella no tienen entrada en el directorio y los guards los rechazan (401), y los
-tokens de acceso emitidos antes no llevan `tid`: hay que borrar las dos bases (`docker compose down -v` borra ambas) y volver a sembrar. No hay entornos
+tokens de acceso emitidos antes no llevan `tid`: hay que borrar las dos bases (`docker compose down -v` borra ambas) y volver a sembrar. Lo mismo vale
+para una base local con proveedores `private_key_jwt` cuyas claves de cliente se crearon antes de que cada clave guardara `signsFrom` (desde cuándo firma): la
+API se niega a leer esos proveedores (F76), así que hay que borrar la base como en los demás casos. No hay entornos
 desplegados, así que no hace falta migrar datos. Una organización con base propia (ADR-0030 §2) guarda sus datos en otra base del mismo servidor, con el
 nombre que se le dio al crearla; la organización por defecto de la instalación propia siempre usa la base principal, así que la configuración local no
 cambia. `docker compose down -v` también borra las bases propias.

@@ -188,6 +188,19 @@ describe('AgentIdentityProvider (ADR-0046)', () => {
       ]);
     });
 
+    // F78: the sso url alone is a change of the entry: applied at the next boot and named in the update event.
+    it.each([
+      ['added', undefined, 'http://127.0.0.1:4010/tasuke/sso', 'http://127.0.0.1:4010/tasuke/sso'],
+      ['changed', 'http://127.0.0.1:4010/tasuke/sso', 'https://sso.acme.example.com/go', 'https://sso.acme.example.com/go'],
+      ['removed', 'http://127.0.0.1:4010/tasuke/sso', undefined, null],
+    ])('follows an sso url %s alone, naming only it', (_, before, after, stored) => {
+      const provider = expectOk(AgentIdentityProvider.fromEnvironment(env({ displayName: 'Desarrollo', ssoUrl: before }), ctx));
+      provider.pullEvents();
+      expect(expectOk(provider.syncFromEnvironment(env({ displayName: 'Desarrollo', ssoUrl: after }), ctx))).toBe(true);
+      expect(provider.toSnapshot()).toMatchObject({ displayName: 'Desarrollo', settings: { ssoUrl: stored } });
+      expect(provider.pullEvents().map((event) => [event.type, event.payload])).toEqual([['identity.identity-provider-updated', expect.objectContaining({ fields: ['ssoUrl'] })]]);
+    });
+
     it('refuses a display name or an sso url its entry could not have had', () => {
       expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ displayName: ' ' }), ctx), InvalidIdentityProviderDataError).field).toBe('displayName');
       expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ displayName: 'x'.repeat(101) }), ctx), InvalidIdentityProviderDataError).field).toBe('displayName');
