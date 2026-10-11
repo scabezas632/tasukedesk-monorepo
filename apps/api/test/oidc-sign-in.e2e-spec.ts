@@ -370,6 +370,14 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sign_in_attempts').countDocuments()).toBe(0);
   });
 
+  // F83a: single mode reaches the default organization only without a slug; its reserved slug `default` names none (S9).
+  it('refuses to start for the slug of the default organization with the same generic 401, and starts without a slug', async () => {
+    await configure('client_secret_basic');
+    generic401(await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK, tenant: 'default' }));
+    expect(await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sign_in_attempts').countDocuments()).toBe(0);
+    await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201);
+  });
+
   it('never takes an ID token of an OIDC provider at the token exchange or the session opening: it is bound to an attempt', async () => {
     await configure('client_secret_basic');
     await link('acme-entra', 'subject-of-ada');

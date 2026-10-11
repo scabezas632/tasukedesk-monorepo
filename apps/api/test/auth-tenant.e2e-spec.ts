@@ -225,6 +225,27 @@ describe('the tenant of the guardless auth routes: /v1/auth (ADR-0030)', () => {
     });
   });
 
+  // F83a: `default` is a reserved slug (S9). In single mode the default organization is reached only by naming none, never by its slug, so a sign-in that names
+  // it is the generic 401 of an unknown organization even though the agent lives there.
+  describe('the slug of the default organization (single mode)', () => {
+    const w = authWorld(undefined, DEFAULT_TENANT_ID);
+    const strip = (res: request.Response): unknown => ({ ...problemDetailsSchema.parse(res.body), traceId: undefined });
+
+    it.each([
+      ['/v1/auth/exchange', 'token_exchange', 200],
+      ['/v1/auth/sessions', 'session_open', 201],
+    ] as const)('POST %s that names `default` is the generic 401, says why only in the log, and leaves the token unspent', async (path, door, status) => {
+      const token = await w.externalToken();
+      const named = await w.http.post(path).send({ subjectToken: token, tenant: 'default' }).expect(401);
+      expect(named.headers['content-type']).toMatch(/^application\/problem\+json/);
+      const bad = await w.http.post(path).send({ subjectToken: 'not.a.token' }).expect(401);
+      expect(strip(named)).toEqual(strip(bad)); // nothing tells the reserved slug from a bad token
+      expect(w.lines).toContain(`${door}_failed reason=UNKNOWN_TENANT`);
+      expect(w.lines.some((line) => line.includes('default'))).toBe(false); // the slug is the caller's text: never logged
+      await w.http.post(path).send({ subjectToken: token }).expect(status); // without a slug, the same token signs in to the default organization
+    });
+  });
+
   /**
    * The stamp fails closed (`TenantContextError`: a bug, never input), here because the context it writes was never opened by a request. The route answers the
    * generic 500 of every unexpected fault as Problem Details (ADR-0014), says nothing about the tenancy or the credential, and runs no use case.
