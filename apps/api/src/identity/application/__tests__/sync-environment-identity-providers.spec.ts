@@ -129,6 +129,20 @@ describe('SyncEnvironmentIdentityProviders (ADR-0046 §10, single mode)', () => 
       expect(discovery.asked).toEqual([]);
     });
 
+    // F69: the master key is checked before anything else, whatever discovery would answer: an OIDC entry whose issuer cannot be discovered still fails the boot without
+    // one, and no provider is retired or written before the refusal.
+    it.each([['discoverable', false], ['undiscoverable', true]])('refuses an OIDC entry without a master key (issuer %s) before any discovery, retirement or write', async (_, down) => {
+      await run([DEV]);
+      const events = providers.outbox.length;
+      const withoutKey = new FakeProviderDiscovery();
+      if (down) withoutKey.failFor('http://localhost:4010/oidc', 'UNREACHABLE');
+      sync = new SyncEnvironmentIdentityProviders(providers, new InMemoryUnitOfWork(), contexts, new FakeSecretSealer(false), withoutKey);
+      expectErr(await run([DEV_OIDC]), SecretSealingNotConfiguredError); // DEV left the list: it would be retired
+      expect(withoutKey.asked).toEqual([]);
+      expect(await state()).toEqual([['dev-idp', 'ENVIRONMENT', true]]);
+      expect(providers.outbox).toHaveLength(events);
+    });
+
     it('serves bridges without a master key as before', async () => {
       sync = new SyncEnvironmentIdentityProviders(providers, new InMemoryUnitOfWork(), contexts, new FakeSecretSealer(false), discovery);
       expectOk(await run([DEV]));

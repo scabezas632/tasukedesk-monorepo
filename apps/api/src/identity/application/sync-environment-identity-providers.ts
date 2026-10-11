@@ -105,6 +105,7 @@ export class SyncEnvironmentIdentityProviders {
 
   async execute(command: SyncEnvironmentIdentityProvidersCommand): Promise<Result<EnvironmentSyncOutcome, SyncEnvironmentIdentityProvidersError>> {
     const oidcEntries = command.entries.filter((entry): entry is EnvironmentOidcEntry => 'kind' in entry);
+    // F69: first, whatever discovery would answer and before any round: no OIDC kind boots without a master key, and nothing is retired or written before the refusal.
     if (oidcEntries.length > 0 && !this.sealer.available) return Err(new SecretSealingNotConfiguredError());
     const prepared: PreparedEntry[] = command.entries.filter((entry): entry is EnvironmentProviderInput => !('kind' in entry));
     const undiscovered: UndiscoveredEntry[] = [];
