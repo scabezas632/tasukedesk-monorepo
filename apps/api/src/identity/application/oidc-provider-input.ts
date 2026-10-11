@@ -9,7 +9,7 @@ import type { IdentityProviderDiscoveryFailedError } from '../domain/identity-pr
 import { InvalidIdentityProviderDataError } from '../domain/identity-provider.errors.js';
 import type { IdentityProviderField } from '../domain/identity-provider.errors.js';
 import { ClientAuthMethod, GOOGLE_ISSUER, isClientAuthMethod, NO_JIT } from '../domain/oidc-settings.js';
-import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints } from '../domain/oidc-settings.js';
+import type { ClientCredentials, ClientKey, JitSettings, ProviderEndpoints, UrlRule } from '../domain/oidc-settings.js';
 import type { SealedSecret } from '../../shared/application/secret-sealer.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { ProviderDiscovery } from './ports/provider-discovery.js';
@@ -127,7 +127,7 @@ export interface PreparedOidcEdit {
 export async function prepareOidcEdit(
   kind: OidcKind,
   request: OidcProviderRequest,
-  parts: OidcInputParts & { readonly current: OidcSettings },
+  parts: OidcInputParts & { readonly current: OidcSettings; readonly urlRule?: UrlRule },
 ): Promise<Result<PreparedOidcEdit, OidcInputError>> {
   if (!parts.sealer.available) return Err(new SecretSealingNotConfiguredError());
   const issuer = kind === ProviderKind.GOOGLE_WORKSPACE ? (request.issuer ?? GOOGLE_ISSUER) : request.issuer;
@@ -155,12 +155,17 @@ export async function prepareOidcEdit(
   } else if (preparedFrom === ClientAuthMethod.PRIVATE_KEY_JWT) {
     return invalid('clientSecret'); // a move from private_key_jwt to a secret needs the secret
   }
-  const endpoints = await parts.discovery.discover(issuer.trim(), method);
-  if (endpoints.isErr()) return endpoints;
+  // F45: an edit never depends on the discovery. The issuer never changes (§11), so the document is read again only when what it must allow changes: the client
+  // authentication method. Staleness is refreshed at sign-in (F41); an outage of the issuer blocks no other edit.
+  let discovered: PreparedOidcEdit['discovered'];
+  if (method !== preparedFrom) {
+    const endpoints = await parts.discovery.discover(issuer.trim(), method, parts.urlRule);
+    if (endpoints.isErr()) return endpoints;
+    discovered = { endpoints: endpoints.unwrap(), at: parts.clock.now() };
+  }
   return Ok({
     issuer, clientId: request.clientId, redirectUris: request.redirectUris, allowedDomains: request.allowedDomains ?? [], jit: request.jit ?? NO_JIT, method, preparedFrom,
-    ...(sealedSecret === undefined ? {} : { sealedSecret }), ...(firstKey === undefined ? {} : { firstKey }),
-    discovered: { endpoints: endpoints.unwrap(), at: parts.clock.now() },
+    ...(sealedSecret === undefined ? {} : { sealedSecret }), ...(firstKey === undefined ? {} : { firstKey }), ...(discovered === undefined ? {} : { discovered }),
   });
 }
 

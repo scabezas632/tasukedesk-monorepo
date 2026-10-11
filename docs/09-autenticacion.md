@@ -163,10 +163,12 @@ es el único cliente OIDC (confidencial): el panel nunca ve un secreto ni canjea
   (con los métodos de secreto), `redirectUris` (de 1 a 10 páginas de retorno registradas en el proveedor: `https` con nombre DNS público; el ingreso debe nombrar una de ellas
   exactamente), `allowedDomains` (solo `GOOGLE_WORKSPACE`, obligatorio: los dominios de Workspace cuyo `hd` puede entrar) y `jit` (más abajo). Los campos de otro tipo se
   rechazan con 422 nombrando el campo (`jwksUri` y `ssoUrl` son solo de `BRIDGE`).
-- **Descubrimiento:** al crear y al editar, la API lee `<issuer>/.well-known/openid-configuration` con la protección contra SSRF (solo direcciones públicas, sin
+- **Descubrimiento:** al crear (y al editar solo si cambia `clientAuthMethod`, porque el documento debe admitirlo), la API lee `<issuer>/.well-known/openid-configuration` con la protección contra SSRF (solo direcciones públicas, sin
   redirecciones, 64 KiB, 5 s). El documento debe nombrar exactamente el mismo `issuer`, sus endpoints deben ser `https` con nombre DNS público y, si los declara, admitir
   `code`, PKCE `S256`, el método de autenticación elegido y una firma asimétrica del ID token. Si no, 422 `IDENTITY_PROVIDER_DISCOVERY_FAILED` con un motivo constante
   (`UNREACHABLE`, `INVALID_DOCUMENT`, `ISSUER_MISMATCH`, `UNSAFE_ENDPOINT`, `UNSUPPORTED`). Los endpoints descubiertos se guardan con el proveedor y se listan.
+  Las demás ediciones (nombre, secreto, URI de retorno, dominios, JIT) no dependen del descubrimiento: conservan los endpoints guardados y funcionan aunque el
+  emisor no responda.
 - **Descubrimiento al día:** la API guarda cuándo leyó el documento. Al iniciar un ingreso, si pasaron más de 24 horas (o no se sabe), lo vuelve a leer antes de
   armar la URL de autorización; y si al terminar un ingreso el endpoint de token o el conjunto de claves fallan (también una clave que el conjunto no conoce), lo
   vuelve a leer para el siguiente intento. Siempre con la misma protección contra SSRF y la regla de URL del proveedor, y acotado: una sola lectura a la vez por

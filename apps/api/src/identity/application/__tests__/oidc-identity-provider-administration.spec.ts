@@ -159,11 +159,28 @@ describe('the administration of OIDC and Google Workspace providers (ADR-0046 §
       else expect(outcome.unwrapErr()).toBeInstanceOf(ConcurrencyError);
     });
 
-    it('reads the discovery again: the endpoints follow the issuer', async () => {
+    // F45: an edit never depends on the discovery. The issuer never changes, so the document is read again only when what it must allow changes (the client
+    // authentication method); its staleness is the sign-in's business (F41). An outage of the issuer blocks no other edit.
+    it.each<[string, Partial<UpdateIdentityProviderCommand>]>([
+      ['a new display name', { displayName: 'Acme people' }],
+      ['a rotated secret', { clientSecret: 'NEW-SECRET' }],
+      ['JIT turned on', { jit: { enabled: true, allowedDomains: ['acme.example.com'] } }],
+    ])('edits %s without reading the discovery, even while the issuer is down, keeping the endpoints and when they were read', async (_, change) => {
       const { providerId } = expectOk(await create.execute(oidc()));
-      expectOk(await update.execute(replace(providerId, { jit: { enabled: true, allowedDomains: ['acme.example.com'] } })));
-      expect(discovery.asked).toHaveLength(2);
-      expect((await settingsOf(providerId))?.jit).toEqual({ enabled: true, allowedDomains: ['acme.example.com'] });
+      const before = await settingsOf(providerId);
+      discovery.failFor(ISSUER, 'UNREACHABLE');
+      expectOk(await update.execute(replace(providerId, change)));
+      expect(discovery.asked).toHaveLength(1); // the creation's
+      const after = await settingsOf(providerId);
+      expect([after?.tokenEndpoint, after?.discoveredAt]).toEqual([before?.tokenEndpoint, before?.discoveredAt]);
+    });
+
+    it('reads the discovery again when the client authentication method changes (the issuer must allow it), and refuses the change when it cannot be read', async () => {
+      const { providerId } = expectOk(await create.execute(oidc()));
+      expectOk(await update.execute(replace(providerId, { clientAuthMethod: 'client_secret_post' })));
+      expect(discovery.asked.map((asked) => asked.method)).toEqual(['client_secret_basic', 'client_secret_post']);
+      discovery.failFor(ISSUER, 'UNREACHABLE');
+      expect(expectErr(await update.execute(replace(providerId, { clientAuthMethod: 'client_secret_basic' })), IdentityProviderDiscoveryFailedError).reason).toBe('UNREACHABLE');
     });
 
     it('keeps the issuer for ever (409), and refuses bridge fields on an OIDC provider', async () => {
