@@ -107,6 +107,33 @@ export const agentParams = z.object({ id: uuid });
 export const agentRoleParams = z.object({ id: uuid, productId: uuid });
 export const apiKeyParams = z.object({ id: uuid });
 
+/**
+ * The identity providers of the organization (ADR-0046, ADR-0047), the administrator of the organization's. Shape and bounds of the wire only, as the API declares them: which fields a
+ * kind admits, the URL rules (https, a public name), discovery, the lockout guard and the master key are the API's to decide and to explain.
+ */
+export const PROVIDER_KINDS = ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE'] as const;
+export const CLIENT_AUTH_METHODS = ['client_secret_basic', 'client_secret_post', 'private_key_jwt'] as const;
+const providerUrl = z.string().min(1).max(2048);
+const providerDomains = z.array(z.string().min(1).max(253)).max(20);
+const providerFields = {
+  displayName: z.string().min(1).max(100),
+  issuer: providerUrl.optional(),
+  jwksUri: providerUrl.optional(),
+  ssoUrl: providerUrl.optional(),
+  clientId: z.string().min(1).max(255).optional(),
+  /** Write-only: it goes to the API and is never read back. */
+  clientSecret: z.string().min(1).max(1024).optional(),
+  clientAuthMethod: z.enum(CLIENT_AUTH_METHODS).optional(),
+  redirectUris: z.array(providerUrl).min(1).max(10).optional(),
+  allowedDomains: providerDomains.optional(),
+  jit: z.object({ enabled: z.boolean(), allowedDomains: providerDomains }).strict().optional(),
+};
+export const createIdentityProviderBody = z.object({ kind: z.enum(PROVIDER_KINDS), slug: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/), ...providerFields }).strict();
+export const updateIdentityProviderBody = z.object(providerFields).strict();
+export const identityProviderParams = z.object({ id: uuid });
+/** A client key by its `kid` (base64url, ADR-0046 §3): it is also the name of the certificate file the panel hands over. */
+export const clientKeyParams = z.object({ id: uuid, kid: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
+
 export const teamParams = z.object({ teamId: uuid });
 export const teamMemberParams = z.object({ teamId: uuid, agentId: uuid });
 export const statusParams = z.object({ productId: uuid, statusId: uuid });

@@ -26,8 +26,8 @@ export interface FakeApi {
   answerMeAsCustomer(): void;
   /** The revocation answers 503 from now on. */
   failRevocation(): void;
-  /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. */
-  stub(method: string, path: string, answer: { status: number; body?: unknown; code?: string }): void;
+  /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. With `contentType`, `body` is sent as text. */
+  stub(method: string, path: string, answer: { status: number; body?: unknown; code?: string; contentType?: string }): void;
   /** Makes `GET /v1/me` answer an agent with these fields over the default ones. */
   setMe(overrides: Record<string, unknown>): void;
   /** Forgets the recorded calls but keeps the sessions (what a test did before the part it asserts on). */
@@ -71,7 +71,7 @@ export async function startFakeApi(): Promise<FakeApi> {
   let meRejected = false;
   let meAsCustomer = false;
   let revocationFails = false;
-  const stubs = new Map<string, { status: number; body?: unknown; code?: string }>();
+  const stubs = new Map<string, { status: number; body?: unknown; code?: string; contentType?: string }>();
   let meOverrides: Record<string, unknown> = {};
   const session = (expiresIn: number) => {
     counter += 1;
@@ -141,6 +141,10 @@ export async function startFakeApi(): Promise<FakeApi> {
         if (stubbed.body === undefined) {
           response.writeHead(stubbed.status);
           return response.end();
+        }
+        if (stubbed.contentType !== undefined) {
+          response.writeHead(stubbed.status, { 'content-type': stubbed.contentType });
+          return response.end(typeof stubbed.body === 'string' ? stubbed.body : JSON.stringify(stubbed.body));
         }
         return json(response, stubbed.status, stubbed.body);
       }

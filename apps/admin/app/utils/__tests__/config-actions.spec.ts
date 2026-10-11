@@ -42,6 +42,17 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['deactivates an agent', { kind: 'agent.deactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/deactivation', successKey: 'platform.toast.agentDeactivated' }],
   ['revokes an API key', { kind: 'apiKey.revoke', keyId: 'k' }, { method: 'POST', url: '/api/api-keys/k/revocation', successKey: 'platform.toast.keyRevoked' }],
   [
+    'creates an identity provider',
+    { kind: 'provider.create', request: { kind: 'GOOGLE', slug: 'gmail', displayName: 'Gmail', clientId: 'c', clientSecret: 's', redirectUris: ['https://d.example.com/cb'] } },
+    { method: 'POST', url: '/api/identity-providers', body: { kind: 'GOOGLE', slug: 'gmail', displayName: 'Gmail', clientId: 'c', clientSecret: 's', redirectUris: ['https://d.example.com/cb'] }, successKey: 'platform.toast.providerCreated' },
+  ],
+  ['edits an identity provider', { kind: 'provider.update', providerId: 'p', request: { displayName: 'Gmail' } }, { method: 'PUT', url: '/api/identity-providers/p', body: { displayName: 'Gmail' }, successKey: 'platform.toast.providerUpdated' }],
+  ['enables an identity provider', { kind: 'provider.enabled', providerId: 'p', enabled: true }, { method: 'PUT', url: '/api/identity-providers/p/enabled', successKey: 'platform.toast.providerEnabled' }],
+  ['disables an identity provider', { kind: 'provider.enabled', providerId: 'p', enabled: false }, { method: 'DELETE', url: '/api/identity-providers/p/enabled', successKey: 'platform.toast.providerDisabled' }],
+  ['deletes an identity provider', { kind: 'provider.remove', providerId: 'p' }, { method: 'DELETE', url: '/api/identity-providers/p', successKey: 'platform.toast.providerRemoved' }],
+  ['rotates a client key', { kind: 'provider.rotateKey', providerId: 'p' }, { method: 'POST', url: '/api/identity-providers/p/client-keys', successKey: 'platform.toast.keyRotated' }],
+  ['removes a client key', { kind: 'provider.removeKey', providerId: 'p', kid: 'k-1' }, { method: 'DELETE', url: '/api/identity-providers/p/client-keys/k-1', successKey: 'platform.toast.clientKeyRemoved' }],
+  [
     'configures the identity',
     { kind: 'identity.configure', productId: P, issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] },
     { method: 'PUT', url: `/api/products/${P}/customer-identity`, body: { issuer: 'https://a.test', jwksUri: 'https://a.test/jwks', algorithms: ['ES256'] }, successKey: 'config.toast.identityConfigured' },

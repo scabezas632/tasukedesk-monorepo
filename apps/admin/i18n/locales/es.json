@@ -97,7 +97,21 @@
     "TOPIC_PARENT_ARCHIVED": "Su tema padre está archivado: restaura antes el padre.",
     "TOPIC_NOT_AVAILABLE": "Ese tema ya no está activo en este producto.",
     "TOPIC_CHANGE_NOT_ALLOWED": "Solo el equipo dueño del ticket cambia su tema.",
-    "SIGN_IN_RESTART_REQUIRED": "Tu proveedor de identidad no respondió a tiempo y este inicio de sesión ya no sirve. Vuelve a empezar."
+    "SIGN_IN_RESTART_REQUIRED": "Tu proveedor de identidad no respondió a tiempo y este inicio de sesión ya no sirve. Vuelve a empezar.",
+    "IDENTITY_PROVIDER_NOT_FOUND": "Ese proveedor de identidad ya no existe. Actualiza la lista.",
+    "IDENTITY_PROVIDER_SLUG_TAKEN": "Ese identificador ya está en uso en la organización (también cuenta uno de un proveedor borrado). Elige otro.",
+    "IDENTITY_PROVIDER_ISSUER_TAKEN": "Otro proveedor de la organización ya usa ese emisor.",
+    "IDENTITY_PROVIDER_ISSUER_IMMUTABLE": "El emisor de un proveedor no cambia. Para usar otro emisor, crea un proveedor nuevo.",
+    "IDENTITY_PROVIDER_LIMIT_REACHED": "La organización ya tiene el máximo de proveedores de identidad. Borra uno que no se use antes de crear otro.",
+    "IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT": "Este proveedor lo define la configuración de la instalación: no se cambia desde el panel.",
+    "IDENTITY_PROVIDER_DISCOVERY_FAILED": "No pudimos leer la configuración publicada del emisor (.well-known/openid-configuration). Revisa el emisor y que el proveedor sea accesible desde internet.",
+    "INVALID_IDENTITY_PROVIDER_DATA": "Algún dato del proveedor no es válido. Revisa que las direcciones usen https con un nombre público y que los campos correspondan al tipo.",
+    "LAST_ADMIN_SIGN_IN_PROVIDER": "Es la última vía por la que puede entrar un administrador de la organización. Habilita otro proveedor para un administrador antes de deshabilitar o borrar este.",
+    "LAST_SIGNING_IN_TENANT_ADMIN": "Debe quedar al menos un administrador activo de la organización que pueda entrar por un proveedor habilitado.",
+    "SECRET_SEALING_NOT_CONFIGURED": "La instalación no tiene una clave maestra para guardar secretos cifrados, así que no admite proveedores OIDC ni de Google. Pide a quien opera Tasuke Desk que la configure.",
+    "CLIENT_KEY_IN_USE": "Esa clave es la que firma ahora y no se puede quitar. Rota primero y quítala cuando la nueva empiece a firmar.",
+    "CLIENT_KEY_LIMIT_REACHED": "Ya hay tres claves publicadas. Quita una que ya no se use antes de rotar.",
+    "CLIENT_KEY_NOT_FOUND": "Esa clave ya no está publicada. Actualiza la lista."
   },
   "tickets": {
     "priority": {
@@ -783,7 +797,14 @@
       "platformAdminUnmarked": "Ya no es administrador de la organización.",
       "agentDeactivated": "Agente desactivado.",
       "keyRevoked": "Clave revocada.",
-      "roleChanged": "Rol cambiado."
+      "roleChanged": "Rol cambiado.",
+      "providerCreated": "Proveedor creado.",
+      "providerUpdated": "Proveedor guardado.",
+      "providerEnabled": "Proveedor habilitado.",
+      "providerDisabled": "Proveedor deshabilitado. Las sesiones abiertas por él se cerraron.",
+      "providerRemoved": "Proveedor borrado. Las sesiones abiertas por él se cerraron.",
+      "keyRotated": "Clave nueva publicada. Empezará a firmar en unos minutos.",
+      "clientKeyRemoved": "Clave retirada."
     },
     "roles": {
       "AGENT": "Agente",

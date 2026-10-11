@@ -97,7 +97,21 @@
     "TOPIC_PARENT_ARCHIVED": "Its parent topic is archived: restore the parent first.",
     "TOPIC_NOT_AVAILABLE": "That topic is no longer active in this product.",
     "TOPIC_CHANGE_NOT_ALLOWED": "Only the team that owns the ticket changes its topic.",
-    "SIGN_IN_RESTART_REQUIRED": "Your identity provider did not answer in time and this sign-in can no longer be used. Start again."
+    "SIGN_IN_RESTART_REQUIRED": "Your identity provider did not answer in time and this sign-in can no longer be used. Start again.",
+    "IDENTITY_PROVIDER_NOT_FOUND": "That identity provider no longer exists. Refresh the list.",
+    "IDENTITY_PROVIDER_SLUG_TAKEN": "That identifier is already in use in the organization (a deleted provider's counts too). Choose another one.",
+    "IDENTITY_PROVIDER_ISSUER_TAKEN": "Another provider of the organization already uses that issuer.",
+    "IDENTITY_PROVIDER_ISSUER_IMMUTABLE": "The issuer of a provider does not change. To use another issuer, create a new provider.",
+    "IDENTITY_PROVIDER_LIMIT_REACHED": "The organization already has the maximum number of identity providers. Delete one that is not used before creating another.",
+    "IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT": "This provider is defined by the configuration of the installation: it cannot be changed from the panel.",
+    "IDENTITY_PROVIDER_DISCOVERY_FAILED": "We could not read the configuration the issuer publishes (.well-known/openid-configuration). Check the issuer and that the provider is reachable from the internet.",
+    "INVALID_IDENTITY_PROVIDER_DATA": "Some data of the provider is not valid. Check that the addresses use https with a public name and that the fields belong to the kind.",
+    "LAST_ADMIN_SIGN_IN_PROVIDER": "It is the last way an administrator of the organization can sign in. Enable another provider for an administrator before disabling or deleting this one.",
+    "LAST_SIGNING_IN_TENANT_ADMIN": "At least one active administrator of the organization who can sign in through an enabled provider must remain.",
+    "SECRET_SEALING_NOT_CONFIGURED": "The installation has no master key to store encrypted secrets, so it does not accept OIDC or Google providers. Ask whoever runs Tasuke Desk to configure it.",
+    "CLIENT_KEY_IN_USE": "That key is the one signing now and cannot be removed. Rotate first and remove it once the new one signs.",
+    "CLIENT_KEY_LIMIT_REACHED": "There are already three published keys. Remove one that is no longer used before rotating.",
+    "CLIENT_KEY_NOT_FOUND": "That key is no longer published. Refresh the list."
   },
   "tickets": {
     "priority": {
@@ -783,7 +797,14 @@
       "platformAdminUnmarked": "They are no longer an organization administrator.",
       "agentDeactivated": "Agent deactivated.",
       "keyRevoked": "Key revoked.",
-      "roleChanged": "Role changed."
+      "roleChanged": "Role changed.",
+      "providerCreated": "Provider created.",
+      "providerUpdated": "Provider saved.",
+      "providerEnabled": "Provider enabled.",
+      "providerDisabled": "Provider disabled. The sessions opened through it were closed.",
+      "providerRemoved": "Provider deleted. The sessions opened through it were closed.",
+      "keyRotated": "New key published. It starts signing in a few minutes.",
+      "clientKeyRemoved": "Key removed."
     },
     "roles": {
       "AGENT": "Agent",

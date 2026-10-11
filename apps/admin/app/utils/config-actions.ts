@@ -1,4 +1,5 @@
 import type { IdentityRequest } from './product-config';
+import type { ProviderRequest } from './identity-providers';
 import type { StatusCategory } from '@tasuke/sdk';
 import { problemCode } from './problem';
 
@@ -29,6 +30,12 @@ export type ConfigAction =
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'apiKey.revoke'; readonly keyId: string }
+  | { readonly kind: 'provider.create'; readonly request: ProviderRequest }
+  | { readonly kind: 'provider.update'; readonly providerId: string; readonly request: ProviderRequest }
+  | { readonly kind: 'provider.enabled'; readonly providerId: string; readonly enabled: boolean }
+  | { readonly kind: 'provider.remove'; readonly providerId: string }
+  | { readonly kind: 'provider.rotateKey'; readonly providerId: string }
+  | { readonly kind: 'provider.removeKey'; readonly providerId: string; readonly kid: string }
   | ({ readonly kind: 'identity.configure'; readonly productId: string } & IdentityRequest);
 
 export interface ConfigRequest {
@@ -102,6 +109,22 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/agents/${id(action.agentId)}/deactivation`, successKey: 'platform.toast.agentDeactivated' };
     case 'apiKey.revoke':
       return { method: 'POST', url: `/api/api-keys/${id(action.keyId)}/revocation`, successKey: 'platform.toast.keyRevoked' };
+    case 'provider.create':
+      return { method: 'POST', url: '/api/identity-providers', body: action.request, successKey: 'platform.toast.providerCreated' };
+    case 'provider.update':
+      return { method: 'PUT', url: `/api/identity-providers/${id(action.providerId)}`, body: action.request, successKey: 'platform.toast.providerUpdated' };
+    case 'provider.enabled':
+      return {
+        method: action.enabled ? 'PUT' : 'DELETE',
+        url: `/api/identity-providers/${id(action.providerId)}/enabled`,
+        successKey: action.enabled ? 'platform.toast.providerEnabled' : 'platform.toast.providerDisabled',
+      };
+    case 'provider.remove':
+      return { method: 'DELETE', url: `/api/identity-providers/${id(action.providerId)}`, successKey: 'platform.toast.providerRemoved' };
+    case 'provider.rotateKey':
+      return { method: 'POST', url: `/api/identity-providers/${id(action.providerId)}/client-keys`, successKey: 'platform.toast.keyRotated' };
+    case 'provider.removeKey':
+      return { method: 'DELETE', url: `/api/identity-providers/${id(action.providerId)}/client-keys/${id(action.kid)}`, successKey: 'platform.toast.clientKeyRemoved' };
     case 'identity.configure':
       return {
         method: 'PUT',

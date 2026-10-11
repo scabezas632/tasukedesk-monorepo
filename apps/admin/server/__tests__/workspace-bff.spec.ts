@@ -20,6 +20,7 @@ await setup({
   setupTimeout: 240_000,
   env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
+    NUXT_TASUKE_API_PUBLIC_URL: 'https://api.example.com/',
     NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
   }),
 });
@@ -35,6 +36,8 @@ const TOPIC = '7b6f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a08';
 const COMPANY = '8c7f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
 const KEY = 'ae9f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a11';
 const CONTACT = '9d8f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10';
+const PROVIDER = 'bf0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a12';
+const KID = 'q3V0aGVudGljYXRlZC1rZXk';
 
 let jar: Jar;
 beforeEach(async () => {
@@ -699,6 +702,98 @@ describe('the platform: products, agents and API keys', () => {
   });
 });
 
+describe('the identity providers of the organization (ADR-0046)', () => {
+  const provider = {
+    id: PROVIDER,
+    slug: 'entra',
+    kind: 'OIDC',
+    displayName: 'Entra ID',
+    managedBy: 'TENANT',
+    enabled: true,
+    issuer: 'https://login.example.com/tenant/v2.0',
+    jwksUri: 'https://login.example.com/keys',
+    ssoUrl: null,
+    createdAt: '2026-10-10T10:00:00.000Z',
+    clientAuthMethod: 'private_key_jwt',
+    clientKeys: [{ kid: KID, createdAt: '2026-10-10T10:00:00.000Z', certificateExpiresAt: '2028-10-09T10:00:00.000Z', signing: true, signsFrom: '2026-10-10T10:00:00.000Z' }],
+  };
+
+  it('lists them as the API does, with where the API is reached from outside so the screen can name the public key set', async () => {
+    api.stub('GET', '/v1/identity-providers', { status: 200, body: { items: [provider] } });
+    const response = await send(jar, '/api/identity-providers');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [provider], apiPublicUrl: 'https://api.example.com' });
+    expect(callTo('GET', '/v1/identity-providers')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  const created = { kind: 'OIDC', slug: 'entra', displayName: 'Entra ID', issuer: 'https://login.example.com/tenant/v2.0', clientId: 'tasuke', clientAuthMethod: 'client_secret_post', clientSecret: 's3cret', redirectUris: ['https://desk.example.com/auth/oidc/callback'], allowedDomains: ['example.com'], jit: { enabled: true, allowedDomains: ['example.com'] } };
+  const cases = [
+    ['creates a provider with its write-only secret', 'POST', '/api/identity-providers', created, '/v1/identity-providers', 201, { id: PROVIDER }],
+    ['creates a bridge', 'POST', '/api/identity-providers', { kind: 'BRIDGE', slug: 'backoffice', displayName: 'Backoffice', issuer: 'https://app.example.com', jwksUri: 'https://app.example.com/jwks', ssoUrl: 'https://app.example.com/tasuke/sso' }, '/v1/identity-providers', 201, { id: PROVIDER }],
+    ['edits a provider and keeps the stored secret when none is sent', 'PUT', `/api/identity-providers/${PROVIDER}`, { displayName: 'Entra', redirectUris: ['https://desk.example.com/auth/oidc/callback'], jit: { enabled: false, allowedDomains: [] } }, `/v1/identity-providers/${PROVIDER}`, 204, undefined],
+    ['enables a provider', 'PUT', `/api/identity-providers/${PROVIDER}/enabled`, undefined, `/v1/identity-providers/${PROVIDER}/enabled`, 204, undefined],
+    ['disables a provider', 'DELETE', `/api/identity-providers/${PROVIDER}/enabled`, undefined, `/v1/identity-providers/${PROVIDER}/enabled`, 204, undefined],
+    ['deletes a provider', 'DELETE', `/api/identity-providers/${PROVIDER}`, undefined, `/v1/identity-providers/${PROVIDER}`, 204, undefined],
+    ['rotates the client key', 'POST', `/api/identity-providers/${PROVIDER}/client-keys`, undefined, `/v1/identity-providers/${PROVIDER}/client-keys`, 201, { kid: KID }],
+    ['removes a client key', 'DELETE', `/api/identity-providers/${PROVIDER}/client-keys/${KID}`, undefined, `/v1/identity-providers/${PROVIDER}/client-keys/${KID}`, 204, undefined],
+  ] as const;
+
+  it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
+    api.stub(method, apiPath, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status === 204 ? 204 : 200);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    const call = callTo(method, apiPath);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it('hands over the certificate of a client key as a PEM file named after its kid', async () => {
+    const pem = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n';
+    api.stub('GET', `/v1/identity-providers/${PROVIDER}/client-keys/${KID}/certificate`, { status: 200, body: pem, contentType: 'application/x-pem-file' });
+    const response = await send(jar, `/api/identity-providers/${PROVIDER}/client-keys/${KID}/certificate`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/x-pem-file');
+    expect(response.headers.get('content-disposition')).toBe(`attachment; filename="${KID}.pem"`);
+    expect(await response.text()).toBe(pem);
+  });
+
+  it.each([
+    ['a kind that does not exist', 'POST', '/api/identity-providers', { ...created, kind: 'SAML' }],
+    ['a slug that is not one', 'POST', '/api/identity-providers', { ...created, slug: 'Entra ID' }],
+    ['a name over 100 characters', 'POST', '/api/identity-providers', { ...created, displayName: 'x'.repeat(101) }],
+    ['an empty secret', 'POST', '/api/identity-providers', { ...created, clientSecret: '' }],
+    ['a client authentication that does not exist', 'POST', '/api/identity-providers', { ...created, clientAuthMethod: 'none' }],
+    ['no return address', 'POST', '/api/identity-providers', { ...created, redirectUris: [] }],
+    ['eleven return addresses', 'POST', '/api/identity-providers', { ...created, redirectUris: Array.from({ length: 11 }, (_, i) => `https://d${String(i)}.example.com/cb`) }],
+    ['a JIT without its domains', 'POST', '/api/identity-providers', { ...created, jit: { enabled: true } }],
+    ['a field it does not know', 'POST', '/api/identity-providers', { ...created, extra: true }],
+    ['a change of kind on an edit', 'PUT', `/api/identity-providers/${PROVIDER}`, { displayName: 'Entra', kind: 'GOOGLE' }],
+    ['an edit without a name', 'PUT', `/api/identity-providers/${PROVIDER}`, { clientId: 'x' }],
+    ['a provider that is not an id', 'DELETE', '/api/identity-providers/entra/enabled', undefined],
+    ['a kid that is not base64url', 'DELETE', `/api/identity-providers/${PROVIDER}/client-keys/a.b`, undefined],
+  ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['LAST_ADMIN_SIGN_IN_PROVIDER', 409, 'DELETE', `/api/identity-providers/${PROVIDER}/enabled`, undefined, `/v1/identity-providers/${PROVIDER}/enabled`],
+    ['IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT', 409, 'PUT', `/api/identity-providers/${PROVIDER}`, { displayName: 'x' }, `/v1/identity-providers/${PROVIDER}`],
+    ['SECRET_SEALING_NOT_CONFIGURED', 409, 'POST', '/api/identity-providers', created, '/v1/identity-providers'],
+    ['IDENTITY_PROVIDER_DISCOVERY_FAILED', 422, 'POST', '/api/identity-providers', created, '/v1/identity-providers'],
+    ['CLIENT_KEY_IN_USE', 409, 'DELETE', `/api/identity-providers/${PROVIDER}/client-keys/${KID}`, undefined, `/v1/identity-providers/${PROVIDER}/client-keys/${KID}`],
+    ['CLIENT_KEY_NOT_FOUND', 404, 'GET', `/api/identity-providers/${PROVIDER}/client-keys/${KID}/certificate`, undefined, `/v1/identity-providers/${PROVIDER}/client-keys/${KID}/certificate`],
+  ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
+    api.stub(method, apiPath, { status, code });
+    const response = method === 'GET' ? await send(jar, path) : await mutate(jar, method, path, body);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/products'],
@@ -735,6 +830,15 @@ describe('without a session', () => {
     ['POST', `/api/topics/${TOPIC}/restore`],
     ['DELETE', `/api/teams/${TEAM}/members/${AGENT}`],
     ['PUT', `/api/products/${PRODUCT}/customer-identity`],
+    ['GET', '/api/identity-providers'],
+    ['POST', '/api/identity-providers'],
+    ['PUT', `/api/identity-providers/${PROVIDER}`],
+    ['DELETE', `/api/identity-providers/${PROVIDER}`],
+    ['PUT', `/api/identity-providers/${PROVIDER}/enabled`],
+    ['DELETE', `/api/identity-providers/${PROVIDER}/enabled`],
+    ['POST', `/api/identity-providers/${PROVIDER}/client-keys`],
+    ['DELETE', `/api/identity-providers/${PROVIDER}/client-keys/${KID}`],
+    ['GET', `/api/identity-providers/${PROVIDER}/client-keys/${KID}/certificate`],
   ])('%s %s answers 401 and asks nothing of the API', async (method, path) => {
     const response = await fetch(path, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
     expect(response.status).toBe(401);
