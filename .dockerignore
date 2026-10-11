@@ -1,0 +1,34 @@
+# Build context of the application images (apps/api/Dockerfile, apps/admin/Dockerfile; the context is the repository
+# root). Only sources enter it: dependencies are installed and every artifact is built inside the image.
+
+# Dependencies, build output and caches
+**/node_modules
+**/dist
+**/.output
+**/.nuxt
+**/.turbo
+**/.openapi-build
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/*.log
+
+# Secrets never enter the build context or an image (templates are not needed either)
+**/.env
+**/.env.*
+**/*.env
+
+# Not needed to build the images
+.git
+.github
+.husky
+.claude
+.codegraph
+.atl
+.idea
+.vscode
+odd
+docs
+deploy
+apps/admin/.impeccable

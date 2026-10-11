@@ -1,0 +1,65 @@
+# syntax=docker/dockerfile:1.7
+# Tasuke Desk application image (ADR-0031): one image, the role is chosen at start.
+#   docker build -f apps/api/Dockerfile -t tasuke-api:local .      (context: the repository root)
+# Roles: `api` (HTTP API plus the in-process outbox dispatcher of the light profile) is the only one built today;
+# `worker` and `scheduler` are reserved names that refuse to start until they exist (docs/13-instalacion.md).
+
+# Node 24 is the version of .nvmrc and of "engines" (ADR-0022). Change the major only together with them.
+ARG NODE_IMAGE=node:24-trixie-slim
+
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    CI=true
+# pnpm comes from "packageManager" in package.json through corepack.
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS build
+# Dependencies first: this layer is reused while the lockfile does not change.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store pnpm fetch
+COPY . .
+RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
+    pnpm install --offline --frozen-lockfile --filter "api..."
+RUN pnpm --filter "api..." run build
+# A self-contained copy of the api package with production dependencies only (workspace packages included as built).
+RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
+    pnpm --filter api deploy --prod --offline /out
+
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production \
+    PORT=3000 \
+    TASUKE_ROLE=api
+WORKDIR /app
+COPY --from=build /out/package.json ./package.json
+COPY --from=build /out/node_modules ./node_modules
+COPY --from=build /repo/apps/api/dist ./dist
+COPY --chmod=755 <<'EOF' /usr/local/bin/tasuke-entrypoint
+#!/bin/sh
+# Starts the role named by the first argument or by TASUKE_ROLE (default `api`). Any other command runs as given.
+set -eu
+role="${TASUKE_ROLE:-api}"
+case "${1:-}" in
+  api|worker|scheduler) role="$1"; shift ;;
+  "") ;;
+  *) exec "$@" ;;
+esac
+case "$role" in
+  api) exec node dist/main.js "$@" ;;
+  worker|scheduler)
+    echo "tasuke: role '$role' is not available in this version; the api role runs the outbox dispatcher in process (light profile, ADR-0031)" >&2
+    exit 64 ;;
+  *)
+    echo "tasuke: unknown role '$role' (expected api, worker or scheduler)" >&2
+    exit 64 ;;
+esac
+EOF
+# Files stay owned by root and read-only for the process user.
+USER node
+EXPOSE 3000
+# Liveness only (no dependency); the Compose file probes readiness (/v1/health/ready) instead.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+ENTRYPOINT ["tasuke-entrypoint"]
