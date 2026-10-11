@@ -24,12 +24,12 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders']);
   });
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity']);
   });
 
@@ -51,7 +51,8 @@ describe('the navigation by role', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'identity']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
-    expect(nav.platform?.map((item) => item.id)).toEqual(['agents', 'apiKeys']);
+    expect(nav.platform?.map((item) => item.id)).toEqual(['agents', 'apiKeys', 'identityProviders']);
+    expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
   });
 
   it('shows no Product section to an agent who does not administer the product, whatever is built', () => {

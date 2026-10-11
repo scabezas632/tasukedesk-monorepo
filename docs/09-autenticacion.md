@@ -331,6 +331,7 @@ Variables (solo nombres; los valores van en el `.env` de cada app, que no se ver
 | `NUXT_SESSION_PASSWORD` | panel | Clave (32 caracteres o más) que sella la cookie de sesión. En desarrollo se genera sola si falta; en producción es obligatoria |
 | `NUXT_TASUKE_API_URL` | panel | Dirección de la API (por defecto `http://localhost:3000`) |
 | `NUXT_AGENT_PROVIDERS` | panel | JSON: los proveedores que ofrece la página de inicio de sesión (hasta 10), cada uno `{ "name", "label", "ssoUrl" }` para un puente o `{ "name", "label", "kind" }` con `kind` `OIDC`, `GOOGLE_WORKSPACE` o `GOOGLE` para el flujo de código (sin URL: dónde vive el proveedor solo lo sabe la API). `name` es el slug del proveedor en la API |
+| `NUXT_TASUKE_API_PUBLIC_URL` | panel | Opcional: la dirección pública de la API, la que alcanza el proveedor de una organización. La pantalla de proveedores la usa para mostrar la URL de claves públicas de `private_key_jwt`; sin ella muestra solo la ruta y nunca la dirección interna de `NUXT_TASUKE_API_URL` |
 | `NUXT_PANEL_ORIGIN` | panel | Origen público del panel (obligatorio tras un proxy inverso: valida `Origin` y fija el `redirect_uri`) |
 | `NUXT_TRUSTED_PROXY_HOPS` | panel | Cuántos proxies delante del panel pueden añadir `X-Forwarded-For` (0 por defecto: se usa la dirección del socket) |
 | `DEV_IDP_PORT`, `DEV_IDP_ISSUER`, `DEV_IDP_IDENTITIES` | `tools/dev-idp` | Ver la sección anterior |
@@ -465,6 +466,23 @@ todos, la página ofrece empezar de nuevo. El BFF nunca guarda en el log el `cod
 Hasta que existan los subdominios del panel (S9), la lista de botones sale de `NUXT_AGENT_PROVIDERS` y no de la API: no hay una ruta pública que liste los
 proveedores de una organización antes de iniciar sesión. Un proveedor que la organización crea por la API necesita además su entrada en esa variable para tener
 botón.
+
+**Administración de proveedores (Organización › Proveedores de identidad).** Solo para el administrador de la organización (la marca `platformAdmin` de
+`GET /v1/me`); la API decide cada llamada. La lista muestra de cada proveedor su nombre, su identificador (`slug`), el tipo en palabras, si está habilitado, si
+tiene alta automática (solo `OIDC` y `GOOGLE_WORKSPACE`) y si lo define la configuración de la instalación: esos se ven, pero no ofrecen ninguna acción (la API
+respondería 409 `IDENTITY_PROVIDER_MANAGED_BY_ENVIRONMENT`).
+
+- **Crear y editar:** el formulario pide solo los campos del tipo elegido: `BRIDGE` el emisor, la URL de claves y la `ssoUrl`; `OIDC` el emisor, el cliente, las
+  direcciones de retorno, los dominios (opcionales) y JIT; `GOOGLE_WORKSPACE` lo mismo sin emisor y con al menos un dominio; `GOOGLE` sin emisor, sin dominios y
+  sin JIT (ADR-0047). La dirección de retorno del panel (`<origen>/auth/oidc/callback`) viene escrita al crear. El emisor se escribe al crear y después solo se
+  muestra (no cambia). El secreto del cliente es de solo escritura: el campo empieza vacío, al editar se llama «Reemplazar el secreto» y vacío conserva el
+  guardado; con `private_key_jwt` no hay secreto.
+- **Habilitar, deshabilitar y borrar** piden confirmación y dicen qué pasa: deshabilitar o borrar cierra en el acto las sesiones abiertas con ese proveedor, y
+  el identificador de uno borrado queda reservado. Si es la última vía de entrada de un administrador, la API lo rechaza (409 `LAST_ADMIN_SIGN_IN_PROVIDER`) y el
+  diálogo lo explica sin cerrarse.
+- Todo error de la API se muestra por su código (`errors.<código>` en los dos idiomas), nunca por su texto: `SECRET_SEALING_NOT_CONFIGURED`,
+  `IDENTITY_PROVIDER_DISCOVERY_FAILED`, `IDENTITY_PROVIDER_ISSUER_IMMUTABLE`, `IDENTITY_PROVIDER_LIMIT_REACHED`, `CLIENT_KEY_IN_USE`, `CLIENT_KEY_LIMIT_REACHED`,
+  `CLIENT_KEY_NOT_FOUND` y los demás.
 
 ## Clientes
 

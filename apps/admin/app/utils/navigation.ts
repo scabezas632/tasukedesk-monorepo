@@ -12,7 +12,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'companies', 'agents', 'apiKeys']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'identity', 'companies', 'agents', 'apiKeys', 'identityProviders']);
 
 const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` }));
 
@@ -26,7 +26,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined): { r
   const readsCompanies = me.platformAdmin || me.memberships.length > 0;
   return {
     product: administersProduct(me, productId) ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'identity']) : [],
-    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys']) : [],
+    platform: me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders']) : [],
     directory: readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : [],
   };
 }

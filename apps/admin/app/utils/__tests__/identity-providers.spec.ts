@@ -73,9 +73,14 @@ describe('the request a form makes', () => {
     expect(providerRequest(bridge, 'create')).toEqual({ ok: true, value: { kind: 'BRIDGE', slug: 'backoffice', displayName: 'Backoffice', issuer: 'https://app.example.com', jwksUri: 'https://app.example.com/jwks', ssoUrl: 'https://app.example.com/sso' } });
   });
 
-  it('keeps the stored secret on an edit when the field is left empty, and never sends the issuer, which does not change', () => {
+  it('keeps the stored secret on an edit when the field is left empty, and sends the issuer as it is (it does not change; the API checks it)', () => {
     const result = providerRequest({ ...oidc, clientSecret: '' }, 'edit');
-    expect(result.ok && result.value).toEqual({ displayName: 'Entra ID', clientId: 'tasuke', clientAuthMethod: 'client_secret_basic', redirectUris: ['https://desk.example.com/auth/oidc/callback'], allowedDomains: [], jit: { enabled: false, allowedDomains: [] } });
+    expect(result.ok && result.value).toEqual({ displayName: 'Entra ID', issuer: 'https://login.example.com/v2.0', clientId: 'tasuke', clientAuthMethod: 'client_secret_basic', redirectUris: ['https://desk.example.com/auth/oidc/callback'], allowedDomains: [], jit: { enabled: false, allowedDomains: [] } });
+  });
+
+  it('edits a bridge with its issuer and its two addresses, as the API requires', () => {
+    const bridge = { ...draftOf(undefined, 'BRIDGE'), slug: 'backoffice', displayName: 'Backoffice 2', issuer: 'https://app.example.com', jwksUri: 'https://app.example.com/jwks', ssoUrl: 'https://app.example.com/sso' };
+    expect(providerRequest(bridge, 'edit')).toEqual({ ok: true, value: { displayName: 'Backoffice 2', issuer: 'https://app.example.com', jwksUri: 'https://app.example.com/jwks', ssoUrl: 'https://app.example.com/sso' } });
   });
 
   it('replaces the secret on an edit when a new one is typed', () => {

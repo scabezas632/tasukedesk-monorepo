@@ -298,7 +298,8 @@
       "title": "Organización",
       "products": "Productos",
       "agents": "Agentes",
-      "apiKeys": "Claves de API"
+      "apiKeys": "Claves de API",
+      "identityProviders": "Proveedores de identidad"
     },
     "directory": {
       "title": "Directorio",
@@ -960,6 +961,111 @@
         "copied": "Copiada",
         "copyFailed": "No se pudo copiar: selecciónala y cópiala a mano.",
         "done": "Ya la guardé"
+      }
+    },
+    "providers": {
+      "title": "Proveedores de identidad",
+      "description": "Por dónde inician sesión los agentes de la organización: el SSO de la organización (OIDC, Google Workspace), cuentas personales de Google o el puente de un producto.",
+      "help": "Cada proveedor necesita además su botón en la página de inicio de sesión, que se configura en el panel (NUXT_AGENT_PROVIDERS).",
+      "create": "Agregar proveedor",
+      "empty": {
+        "title": "Todavía no hay proveedores",
+        "text": "Agrega el proveedor con el que inician sesión los agentes de la organización."
+      },
+      "table": "Proveedores de identidad",
+      "columns": {
+        "provider": "Proveedor",
+        "kind": "Tipo",
+        "state": "Estado"
+      },
+      "environment": "Configuración de la instalación",
+      "slug": "Identificador {slug}",
+      "enabled": "Habilitado",
+      "disabled": "Deshabilitado",
+      "jitOn": "Alta automática",
+      "jitOff": "Sin alta automática",
+      "readOnly": "Se cambia en la configuración de la instalación.",
+      "edit": "Editar",
+      "editOf": "Editar {name}",
+      "enable": "Habilitar",
+      "enableOf": "Habilitar {name}",
+      "disable": "Deshabilitar",
+      "disableOf": "Deshabilitar {name}",
+      "remove": "Borrar",
+      "removeOf": "Borrar {name}",
+      "enableTitle": "¿Habilitar {name}?",
+      "enableSubmit": "Habilitar",
+      "enableText": "Los agentes vinculados a este proveedor podrán volver a iniciar sesión con él.",
+      "disableTitle": "¿Deshabilitar {name}?",
+      "disableSubmit": "Deshabilitar",
+      "disableText": "Nadie podrá iniciar sesión con este proveedor y las sesiones abiertas con él se cerrarán ahora. Puedes volver a habilitarlo después.",
+      "removeTitle": "¿Borrar {name}?",
+      "removeSubmit": "Borrar",
+      "removeText": "El proveedor se borra y las sesiones abiertas con él se cierran ahora. El identificador {slug} queda reservado: no se puede volver a usar en la organización.",
+      "kind": {
+        "OIDC": "OpenID Connect",
+        "GOOGLE_WORKSPACE": "Google Workspace",
+        "GOOGLE": "Cuentas personales de Google",
+        "BRIDGE": "Puente de un producto"
+      },
+      "kindHelp": {
+        "OIDC": "Cualquier proveedor OpenID Connect de la organización, como Entra ID, Okta o Keycloak.",
+        "GOOGLE_WORKSPACE": "Cuentas del Google Workspace de la organización, restringidas a sus dominios.",
+        "GOOGLE": "Cuentas personales de Google, por ejemplo de Gmail. Sin alta automática: un administrador vincula la identidad de cada agente.",
+        "BRIDGE": "El traspaso firmado de un producto propio: el producto identifica al agente y entrega un token a Tasuke Desk."
+      },
+      "form": {
+        "createTitle": "Agregar proveedor de identidad",
+        "editTitle": "Editar {name}",
+        "createSubmit": "Agregar",
+        "editSubmit": "Guardar",
+        "kind": "Tipo",
+        "displayName": "Nombre",
+        "displayNameHint": "El nombre que ven los administradores.",
+        "slug": "Identificador",
+        "slugHint": "Minúsculas, números y guiones; empieza con una letra. Con él se vinculan las identidades de los agentes y no cambia.",
+        "issuer": "Emisor",
+        "issuerHint": "La dirección https del emisor, tal como la publica el proveedor. No cambia después de crear el proveedor.",
+        "issuerFixed": "Emisor: {issuer}. No cambia; para usar otro, crea un proveedor nuevo.",
+        "jwksUri": "Dirección de las claves públicas (JWKS)",
+        "ssoUrl": "Dirección de inicio de sesión del producto",
+        "ssoUrlHint": "Adonde el panel lleva al navegador para que el producto identifique al agente.",
+        "clientId": "Id del cliente",
+        "clientIdHint": "El id del cliente que la organización registró para Tasuke Desk en su proveedor.",
+        "clientAuthMethod": "Autenticación del cliente",
+        "method": {
+          "client_secret_basic": "Secreto del cliente (básica)",
+          "client_secret_post": "Secreto del cliente (en el cuerpo)",
+          "private_key_jwt": "Clave privada de Tasuke Desk (private_key_jwt)"
+        },
+        "clientSecret": "Secreto del cliente",
+        "clientSecretHint": "Se guarda cifrado y nunca se vuelve a mostrar.",
+        "replaceSecret": "Reemplazar el secreto del cliente",
+        "replaceSecretHint": "Déjalo vacío para conservar el secreto guardado. Nunca se muestra.",
+        "privateKeyHelp": "Tasuke Desk firma con una clave propia de este proveedor. Después de guardar, registra en el proveedor la dirección de las claves públicas o sube el certificado (Claves de cliente).",
+        "redirectUris": "Direcciones de retorno",
+        "redirectUrisHint": "Una por línea, registradas igual en el proveedor. La de este panel es {url}.",
+        "workspaceDomains": "Dominios del Workspace",
+        "workspaceDomainsHint": "Uno por línea. Solo entran cuentas de estos dominios.",
+        "allowedDomains": "Dominios permitidos",
+        "allowedDomainsHint": "Opcional, uno por línea.",
+        "jitLegend": "Alta automática (JIT)",
+        "jitEnabled": "Crear el agente en su primer inicio de sesión",
+        "jitHelp": "Un agente creado así no tiene roles ni equipos: un administrador le da lo que necesite. Solo con un correo verificado de un dominio propio; nunca un dominio de correo público.",
+        "jitDomains": "Dominios de alta automática",
+        "jitDomainsHint": "Uno por línea, por ejemplo empresa.com.",
+        "invalid": {
+          "displayName": "Escribe un nombre de hasta 100 caracteres.",
+          "slug": "Usa de 2 a 32 minúsculas, números o guiones, empezando con una letra.",
+          "issuer": "Escribe el emisor.",
+          "jwksUri": "Escribe la dirección de las claves públicas.",
+          "ssoUrl": "Escribe la dirección de inicio de sesión.",
+          "clientId": "Escribe el id del cliente, de hasta 255 caracteres.",
+          "clientSecret": "Escribe el secreto del cliente, de hasta 1024 caracteres.",
+          "redirectUris": "Escribe de 1 a 10 direcciones de retorno, una por línea.",
+          "allowedDomains": "Escribe al menos un dominio y no más de 20.",
+          "jitDomains": "Escribe 20 dominios como máximo."
+        }
       }
     }
   },

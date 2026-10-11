@@ -85,7 +85,8 @@ const SLUG = /^[a-z][a-z0-9-]{1,31}$/;
 
 /**
  * The body of `POST` (create) or `PUT` (edit) for a draft, with only the fields of its kind, or the first field the API would refuse for its shape (empty, too long, too many lines).
- * An edit never sends the issuer (it does not change, ADR-0046 §11) and sends the secret only when one was typed: empty keeps the stored one.
+ * The issuer is typed at creation only; an edit sends it back as it is (it never changes, ADR-0046 §11, and the API requires it on a bridge and refuses another one). An edit sends the
+ * secret only when one was typed: empty keeps the stored one.
  */
 export function providerRequest(draft: ProviderDraft, mode: 'create' | 'edit'): { readonly ok: true; readonly value: ProviderRequest } | { readonly ok: false; readonly field: DraftField } {
   const fields = fieldsOf(draft.kind);
@@ -96,7 +97,7 @@ export function providerRequest(draft: ProviderDraft, mode: 'create' | 'edit'): 
   if (mode === 'create' && !SLUG.test(slug)) return fail('slug');
   const value: { -readonly [K in keyof ProviderRequest]: ProviderRequest[K] } = mode === 'create' ? { kind: draft.kind, slug, displayName } : { displayName };
 
-  if (fields.includes('issuer') && mode === 'create') {
+  if (fields.includes('issuer')) {
     if (draft.issuer.trim() === '') return fail('issuer');
     value.issuer = draft.issuer.trim();
   }

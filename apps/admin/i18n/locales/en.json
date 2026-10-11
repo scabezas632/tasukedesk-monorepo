@@ -298,7 +298,8 @@
       "title": "Organization",
       "products": "Products",
       "agents": "Agents",
-      "apiKeys": "API keys"
+      "apiKeys": "API keys",
+      "identityProviders": "Identity providers"
     },
     "directory": {
       "title": "Directory",
@@ -960,6 +961,111 @@
         "copied": "Copied",
         "copyFailed": "It could not be copied: select it and copy it by hand.",
         "done": "I have saved it"
+      }
+    },
+    "providers": {
+      "title": "Identity providers",
+      "description": "Where the agents of the organization sign in: the organization's SSO (OIDC, Google Workspace), personal Google accounts or a product's bridge.",
+      "help": "Each provider also needs its button on the sign-in page, configured in the panel (NUXT_AGENT_PROVIDERS).",
+      "create": "Add provider",
+      "empty": {
+        "title": "No providers yet",
+        "text": "Add the provider the agents of the organization sign in with."
+      },
+      "table": "Identity providers",
+      "columns": {
+        "provider": "Provider",
+        "kind": "Kind",
+        "state": "State"
+      },
+      "environment": "Installation configuration",
+      "slug": "Identifier {slug}",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "jitOn": "Automatic provisioning",
+      "jitOff": "No automatic provisioning",
+      "readOnly": "Changed in the configuration of the installation.",
+      "edit": "Edit",
+      "editOf": "Edit {name}",
+      "enable": "Enable",
+      "enableOf": "Enable {name}",
+      "disable": "Disable",
+      "disableOf": "Disable {name}",
+      "remove": "Delete",
+      "removeOf": "Delete {name}",
+      "enableTitle": "Enable {name}?",
+      "enableSubmit": "Enable",
+      "enableText": "The agents linked to this provider will be able to sign in with it again.",
+      "disableTitle": "Disable {name}?",
+      "disableSubmit": "Disable",
+      "disableText": "Nobody will be able to sign in with this provider and the sessions opened with it are closed now. You can enable it again later.",
+      "removeTitle": "Delete {name}?",
+      "removeSubmit": "Delete",
+      "removeText": "The provider is deleted and the sessions opened with it are closed now. The identifier {slug} stays reserved: it cannot be used again in the organization.",
+      "kind": {
+        "OIDC": "OpenID Connect",
+        "GOOGLE_WORKSPACE": "Google Workspace",
+        "GOOGLE": "Personal Google accounts",
+        "BRIDGE": "Product bridge"
+      },
+      "kindHelp": {
+        "OIDC": "Any OpenID Connect provider of the organization, such as Entra ID, Okta or Keycloak.",
+        "GOOGLE_WORKSPACE": "Accounts of the organization's Google Workspace, restricted to its domains.",
+        "GOOGLE": "Personal Google accounts, for example Gmail. No automatic provisioning: an administrator links the identity of each agent.",
+        "BRIDGE": "The signed handoff of an own product: the product identifies the agent and hands a token to Tasuke Desk."
+      },
+      "form": {
+        "createTitle": "Add identity provider",
+        "editTitle": "Edit {name}",
+        "createSubmit": "Add",
+        "editSubmit": "Save",
+        "kind": "Kind",
+        "displayName": "Name",
+        "displayNameHint": "The name administrators see.",
+        "slug": "Identifier",
+        "slugHint": "Lowercase letters, digits and hyphens; starts with a letter. Agent identities are linked with it and it does not change.",
+        "issuer": "Issuer",
+        "issuerHint": "The https address of the issuer, as the provider publishes it. It does not change once the provider exists.",
+        "issuerFixed": "Issuer: {issuer}. It does not change; to use another one, create a new provider.",
+        "jwksUri": "Address of the public keys (JWKS)",
+        "ssoUrl": "Sign-in address of the product",
+        "ssoUrlHint": "Where the panel takes the browser so the product identifies the agent.",
+        "clientId": "Client id",
+        "clientIdHint": "The client id the organization registered for Tasuke Desk at its provider.",
+        "clientAuthMethod": "Client authentication",
+        "method": {
+          "client_secret_basic": "Client secret (basic)",
+          "client_secret_post": "Client secret (in the body)",
+          "private_key_jwt": "Tasuke Desk private key (private_key_jwt)"
+        },
+        "clientSecret": "Client secret",
+        "clientSecretHint": "Stored encrypted and never shown again.",
+        "replaceSecret": "Replace the client secret",
+        "replaceSecretHint": "Leave it empty to keep the stored secret. It is never shown.",
+        "privateKeyHelp": "Tasuke Desk signs with a key of its own for this provider. After saving, register the address of the public keys at the provider or upload the certificate (Client keys).",
+        "redirectUris": "Return addresses",
+        "redirectUrisHint": "One per line, registered the same at the provider. This panel's is {url}.",
+        "workspaceDomains": "Workspace domains",
+        "workspaceDomainsHint": "One per line. Only accounts of these domains sign in.",
+        "allowedDomains": "Allowed domains",
+        "allowedDomainsHint": "Optional, one per line.",
+        "jitLegend": "Automatic provisioning (JIT)",
+        "jitEnabled": "Create the agent on their first sign-in",
+        "jitHelp": "An agent created this way has no roles and no teams: an administrator gives them what they need. Only with a verified address of an own domain; never a public e-mail domain.",
+        "jitDomains": "Automatic provisioning domains",
+        "jitDomainsHint": "One per line, for example company.com.",
+        "invalid": {
+          "displayName": "Type a name of up to 100 characters.",
+          "slug": "Use 2 to 32 lowercase letters, digits or hyphens, starting with a letter.",
+          "issuer": "Type the issuer.",
+          "jwksUri": "Type the address of the public keys.",
+          "ssoUrl": "Type the sign-in address.",
+          "clientId": "Type the client id, up to 255 characters.",
+          "clientSecret": "Type the client secret, up to 1024 characters.",
+          "redirectUris": "Type 1 to 10 return addresses, one per line.",
+          "allowedDomains": "Type at least one domain and no more than 20.",
+          "jitDomains": "Type 20 domains at most."
+        }
       }
     }
   },

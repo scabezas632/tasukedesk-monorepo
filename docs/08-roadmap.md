@@ -56,7 +56,9 @@ instalación) están Aceptadas; resuelven los conflictos C2 a C5 de [11 §5](11-
   datos, por lo que los cambios de esquema (por ejemplo, `statusCategory` en el ticket y el rol `REOPEN`
   del catálogo de estados) se hicieron sin migración.
 - Organizaciones ([ADR-0030](adr/0030-workspace-multi-tenant.md)): `tenantId` en todo el modelo, directorio
-  global, administrador de la organización, proveedores de identidad y subdominio por organización. Al crear
+  global, administrador de la organización, proveedores de identidad
+  ([ADR-0046](adr/0046-proveedores-de-identidad-por-organizacion.md); cuentas personales de Google,
+  [ADR-0047](adr/0047-cuentas-personales-de-google.md)) y subdominio por organización. Al crear
   un producto se siembra su equipo «Mesa de ayuda» (nivel 1) y quien lo crea queda como agente de ese equipo
   y `PRODUCT_ADMIN`, salvo que lo desmarque (decisión del dueño del producto, 2026-10-09).
 - Formulario para crear un producto en el panel (nombre y prefijo), con la casilla «Ser administrador del producto
