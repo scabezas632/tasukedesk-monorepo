@@ -204,9 +204,12 @@ botones mostrar: los proveedores habilitados de la organización, del más antig
 su `displayName` y su `kind`, y en un proveedor `BRIDGE` su `ssoUrl` (adonde se envía a sus usuarios para ingresar: pública por naturaleza; así el panel no
 necesita una lista propia para sus botones). Nunca el emisor, el client id, otra URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
 por defecto). Una organización que no existe responde 200 con la misma lista vacía que una sin proveedores, nunca 404, para no revelar qué organizaciones existen.
-Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`). Tiene un límite propio por dirección, holgado (1200 por minuto; 429 con `Retry-After`), y
-nunca gasta el freno por dirección del ingreso: la página de ingreso se lee a través del servidor del panel, la misma dirección de todos los ingresos, y cargarla
-muchas veces no puede cerrar el ingreso.
+Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`). Tiene un límite propio por dirección (429 con `Retry-After`) y nunca gasta el freno
+por dirección del ingreso: la página de ingreso se lee a través del servidor del panel, la misma dirección de todos los ingresos, y cargarla muchas veces no puede
+cerrar el ingreso. Se configura con `SIGN_IN_OPTIONS_RATE_LIMIT` (por defecto 1200) y `SIGN_IN_OPTIONS_RATE_LIMIT_WINDOW_SECONDS` (por defecto 60), opcionales; un
+valor inválido impide arrancar y el error nombra solo la variable. Detrás del panel todas las cargas llegan desde la dirección de su servidor, salvo que la API
+confíe en sus saltos (`TRUSTED_PROXIES`, docs/07) y cuente así la dirección de cada visitante: sin eso, conviene dimensionarlo para el tráfico total de la página
+de ingreso.
 
 1. El BFF pide `POST /v1/auth/oidc/authorizations` con `{ provider, redirectUri, tenant? }` (`tenant` como en el intercambio). La API responde 201
    `{ authorizationUrl, expiresAt }`: el endpoint de autorización del proveedor con `response_type=code`, `client_id`, `redirect_uri`, `scope=openid email profile`, un

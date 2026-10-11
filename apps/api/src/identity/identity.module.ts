@@ -81,7 +81,8 @@ import { apiPublicUrlConfig } from './infrastructure/config/api-public-url.confi
 import { ClientKeySetUrls } from './infrastructure/http/client-key-set-urls.js';
 import { agentSessionConfig } from './infrastructure/config/agent-session.config.js';
 import { CryptoSessionTokens } from './infrastructure/crypto-session-tokens.js';
-import { exchangeRateLimitConfig, SIGN_IN_OPTIONS_RATE_LIMIT } from './infrastructure/config/exchange-rate-limit.config.js';
+import { exchangeRateLimitConfig } from './infrastructure/config/exchange-rate-limit.config.js';
+import { signInOptionsRateLimitConfig } from './infrastructure/config/sign-in-options-rate-limit.config.js';
 import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
 import { ProductAgentsController } from './infrastructure/http/product-agents.controller.js';
@@ -127,7 +128,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -252,7 +253,11 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.identity),
       inject: [exchangeRateLimitConfig.KEY, CLOCK],
     },
-    { provide: SIGN_IN_OPTIONS_RATE_LIMITER, useFactory: (clock: Clock) => new InMemoryRateLimiter(clock, SIGN_IN_OPTIONS_RATE_LIMIT), inject: [CLOCK] },
+    {
+      provide: SIGN_IN_OPTIONS_RATE_LIMITER,
+      useFactory: (config: ConfigType<typeof signInOptionsRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config),
+      inject: [signInOptionsRateLimitConfig.KEY, CLOCK],
+    },
     {
       provide: EXCHANGE_ADDRESS_RATE_LIMITER,
       useFactory: (config: ConfigType<typeof exchangeRateLimitConfig>, clock: Clock) => new InMemoryRateLimiter(clock, config.address),
