@@ -229,8 +229,7 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     // F49: the URL's organization decides. Only Globex has a provider with this slug and published keys: a lookup that ignored the organization would serve them under
     // the default organization's URL, so that URL answering 404 while Globex's answers 200 is what tells the two apart.
     it('serves a provider\'s keys under its own organization\'s URL only, never under another organization\'s', async () => {
-      const tenants = testApp.get<TenantRepository>(TENANT_REPOSITORY);
-      if ((await tenants.findBySlug('globex')).isNone()) expectOk(await tenants.save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'globex', name: 'Globex' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
+      expectOk(await testApp.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: OTHER_TENANT_ID, slug: 'globex', name: 'Globex' }, testApp.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
       await testApp.get<TenantContext>(TENANT_CONTEXT).run(OTHER_TENANT_ID, async () => {
         const ctx = testApp.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } });
         const key = expectOk(await testApp.get<ClientKeyFactory>(CLIENT_KEY_FACTORY).create({ tenantId: OTHER_TENANT_ID, slug: 'acme-okta' }, ctx.now));
