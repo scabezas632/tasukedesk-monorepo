@@ -1,0 +1,29 @@
+# Two public hosts (docs/13-instalacion.md):
+#   PANEL_DOMAIN (desk.example.com)      -> admin panel. The browser only talks to the panel; its server (BFF)
+#                                           calls the API inside the Compose network.
+#   API_DOMAIN   (api.desk.example.com)  -> API. Reached directly by the customer widget embedded in the products
+#                                           (CORS) and by product backends with API keys.
+# Caddy obtains and renews the certificates itself (ACME); both names must resolve to this server and ports 80 and
+# 443 must be reachable. Caddy keeps Host and sets X-Forwarded-For with the visitor's address.
+
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+{$PANEL_DOMAIN} {
+	import common
+	reverse_proxy panel:3000
+}
+
+{$API_DOMAIN} {
+	import common
+	reverse_proxy api:3000
+}

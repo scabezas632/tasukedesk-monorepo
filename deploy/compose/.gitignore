@@ -1,0 +1,6 @@
+# The real configuration and the backups of an installation never enter git; the examples do.
+.env
+api.env
+panel.env
+backups/
+!.env.example

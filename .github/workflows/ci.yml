@@ -79,6 +79,34 @@ jobs:
       - name: End-to-end tests (API, panel and widget)
         run: pnpm turbo run test:e2e
 
+  # ADR-0031: the application image and the panel image of the production Compose (deploy/compose) must keep
+  # building. Nothing is pushed. The Compose file is validated with its example configuration.
+  docker-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build the API image
+        run: docker build -f apps/api/Dockerfile -t tasuke-api:ci .
+
+      - name: Build the panel image
+        run: docker build -f apps/admin/Dockerfile -t tasuke-panel:ci .
+
+      - name: The API image refuses roles that do not exist yet
+        run: |
+          status=0
+          docker run --rm tasuke-api:ci worker || status=$?
+          test "$status" -eq 64
+
+      - name: Validate the production Compose file
+        working-directory: deploy/compose
+        run: |
+          cp .env.example .env
+          cp api.env.example api.env
+          cp panel.env.example panel.env
+          docker compose config --quiet
+
   # ADR-0016: inside a major version (/v1) the API only grows. This compares the committed OpenAPI document
   # with the one of the base commit and fails on ERR-level breaking changes (removed paths or fields, new
   # required inputs, narrowed types...). The committed document is trustworthy because the `verify` job

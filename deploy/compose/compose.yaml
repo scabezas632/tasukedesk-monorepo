@@ -1,0 +1,187 @@
+# Tasuke Desk production Compose, light profile (ADR-0031): MongoDB replica set with authentication, the API
+# (role `api`), the admin panel and Caddy as the TLS reverse proxy. Installation guide: docs/13-instalacion.md;
+# operation (upgrades, backups, logs): docs/14-operacion.md. Separate from the development docker-compose.yml.
+#
+# Before the first start, next to this file: `.env` (from .env.example, read by Compose itself), `api.env` (from
+# api.env.example) and `panel.env` (from panel.env.example). None of them is ever committed.
+#
+# The standard profile (RabbitMQ, separate `worker` and `scheduler` roles) is not built yet.
+
+name: tasuke
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  mongo:
+    # Same series as development (docker-compose.yml). 8.0 refuses to start on Linux kernel >= 6.19 (SERVER-121912).
+    image: mongo:8.2
+    hostname: mongo
+    restart: unless-stopped
+    # Writes the replica set key file from MONGO_REPLICA_SET_KEY, then runs the image's own entrypoint, which creates
+    # the root user and runs docker-entrypoint-initdb.d once, on an empty volume.
+    entrypoint: ["sh", "/etc/tasuke/mongo/entrypoint.sh"]
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --keyFile
+      - /etc/mongo-keyfile
+      - --bind_ip_all
+      # The cache fits the memory limit below; raise both together.
+      - --wiredTigerCacheSizeGB
+      - "0.5"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?set MONGO_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
+      MONGO_REPLICA_SET_KEY: ${MONGO_REPLICA_SET_KEY:?set MONGO_REPLICA_SET_KEY in .env}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?set MONGO_APP_USERNAME in .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD in .env}
+      TASUKE_DATABASE: ${TASUKE_DATABASE:-tasuke}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./mongo:/etc/tasuke/mongo:ro
+      - ./mongo/init-app-user.js:/docker-entrypoint-initdb.d/10-app-user.js:ro
+    networks:
+      - backend
+    # Idempotent: initiates the replica set the first time and reports healthy only on the writable primary.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --norc --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin /etc/tasuke/mongo/init-replica-set.js
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    logging: *logging
+
+  api:
+    image: ${TASUKE_API_IMAGE:-tasuke-api:local}
+    # Exactly one replica: the rate limits (sign-in brake, public lookups) are counted per process.
+    command: ["api"]
+    restart: unless-stopped
+    <<: *hardening
+    init: true
+    env_file:
+      - api.env
+    environment:
+      PORT: "3000"
+      # Plain log lines (no terminal colour codes) for `docker compose logs` and log shippers.
+      NO_COLOR: "1"
+      MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${TASUKE_DATABASE:-tasuke}?replicaSet=rs0&authSource=admin
+      API_PUBLIC_URL: ${API_ORIGIN:-https://${API_DOMAIN:?set API_DOMAIN in .env}}
+      PROBLEM_TYPE_BASE_URI: ${API_ORIGIN:-https://${API_DOMAIN}}/problems
+      # Caddy and the panel's server are the only hops on the edge network: both may report the visitor's address.
+      TRUSTED_PROXIES: ${TASUKE_EDGE_SUBNET:-172.30.70.0/24}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - backend
+      - edge
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/v1/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    logging: *logging
+
+  panel:
+    image: ${TASUKE_PANEL_IMAGE:-tasuke-panel:local}
+    restart: unless-stopped
+    <<: *hardening
+    init: true
+    env_file:
+      - panel.env
+    environment:
+      PORT: "3000"
+      # The BFF calls the API inside the edge network, never through the public address.
+      NUXT_TASUKE_API_URL: http://api:3000
+      NUXT_PANEL_ORIGIN: ${PANEL_ORIGIN:-https://${PANEL_DOMAIN:?set PANEL_DOMAIN in .env}}
+      # Caddy is the one proxy in front of the panel.
+      NUXT_TRUSTED_PROXY_HOPS: "1"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      PANEL_DOMAIN: ${PANEL_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+      - panel
+    networks:
+      - edge
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+networks:
+  # Caddy, the panel and the API. Its subnet is what the API trusts as proxies (TRUSTED_PROXIES).
+  edge:
+    ipam:
+      config:
+        - subnet: ${TASUKE_EDGE_SUBNET:-172.30.70.0/24}
+  # MongoDB and the API only; no route outside the host.
+  backend:
+    internal: true
+
+volumes:
+  mongo-data:
+  mongo-config:
+  caddy-data:
+  caddy-config:
