@@ -172,6 +172,16 @@ export type SignInOptionsQuery = z.infer<typeof signInOptionsQuerySchema>;
  * answers the same empty list as one without providers.
  */
 export const signInOptionsSchema = z
-  .object({ items: z.array(z.object({ slug: z.string(), displayName: z.string(), kind: identityProviderKindOutSchema })) })
+  .object({
+    items: z.array(
+      z.object({
+        slug: z.string(),
+        displayName: z.string(),
+        kind: identityProviderKindOutSchema,
+        /** F68, BRIDGE only: where its users are sent to sign in (public by nature). Absent for the OIDC kinds and for a bridge of the environment. */
+        ssoUrl: z.string().optional(),
+      }),
+    ),
+  })
   .meta({ id: 'SignInOptions' });
 export type SignInOptions = z.infer<typeof signInOptionsSchema>;

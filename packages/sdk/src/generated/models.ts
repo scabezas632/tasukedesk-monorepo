@@ -1218,6 +1218,7 @@ export type SignInOptionsItemsItem = {
   displayName: string;
   kind: string;
   slug: string;
+  ssoUrl?: string;
 };
 
 export interface SignInOptions {

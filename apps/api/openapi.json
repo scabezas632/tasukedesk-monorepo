@@ -2288,6 +2288,9 @@
                 },
                 "slug": {
                   "type": "string"
+                },
+                "ssoUrl": {
+                  "type": "string"
                 }
               },
               "required": [

@@ -201,7 +201,8 @@ La API ya ofrece el flujo completo; el panel todavía no lo usa (sus pantallas d
 
 **Opciones de ingreso (F63):** `GET /v1/auth/sign-in-options?tenant=<slug>` es público (nadie inició sesión todavía) y le dice a la página de ingreso qué
 botones mostrar: los proveedores habilitados de la organización, del más antiguo al más nuevo, con su `slug` (el que recibe `POST /v1/auth/oidc/authorizations`),
-su `displayName` y su `kind`. Nunca el emisor, el client id, una URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
+su `displayName` y su `kind`, y en un proveedor `BRIDGE` su `ssoUrl` (adonde se envía a sus usuarios para ingresar: pública por naturaleza; así el panel no
+necesita una lista propia para sus botones). Nunca el emisor, el client id, otra URL, los dominios ni JIT. Sin `tenant`, la organización del modo configurado (en `single`, la
 por defecto). Una organización que no existe responde 200 con la misma lista vacía que una sin proveedores, nunca 404, para no revelar qué organizaciones existen.
 Se puede guardar en caché un minuto (`Cache-Control: public, max-age=60`). Tiene un límite propio por dirección, holgado (1200 por minuto; 429 con `Retry-After`), y
 nunca gasta el freno por dirección del ingreso: la página de ingreso se lee a través del servidor del panel, la misma dirección de todos los ingresos, y cargarla

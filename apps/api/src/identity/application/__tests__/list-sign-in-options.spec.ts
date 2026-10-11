@@ -30,7 +30,8 @@ describe('ListSignInOptions (F63)', () => {
     return (await providers.findById(provider.id)).unwrap();
   };
 
-  it('lists the enabled providers by slug, display name and kind only, oldest first', async () => {
+  // F68: a bridge's `ssoUrl` is where its users are sent to sign in, public by nature: the login page needs it for the button. An OIDC kind has none.
+  it('lists the enabled providers by slug, display name and kind only (and a bridge\'s ssoUrl), oldest first', async () => {
     await save(expectOk(AgentIdentityProvider.create({ slug: 'acme-sso', displayName: 'Acme SSO', issuer: ISSUER, jwksUri: `${ISSUER}/jwks`, ssoUrl: `${ISSUER}/sso` }, ctx)));
     await save(expectOk(AgentIdentityProvider.createOidc({
       kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme Entra', issuer: 'https://entra.acme.example.com', clientId: 'tasuke', credentials: { method: 'client_secret_basic', secret: 's' as SealedSecret },
@@ -41,7 +42,7 @@ describe('ListSignInOptions (F63)', () => {
     expectOk(disabled.disable(ctx));
     expectOk(await providers.save(disabled));
     expect(await options.execute({ tenantId: TEST_TENANT_ID })).toEqual([
-      { slug: 'acme-sso', displayName: 'Acme SSO', kind: 'BRIDGE' },
+      { slug: 'acme-sso', displayName: 'Acme SSO', kind: 'BRIDGE', ssoUrl: `${ISSUER}/sso` },
       { slug: 'acme-entra', displayName: 'Acme Entra', kind: 'OIDC' },
     ]);
   });

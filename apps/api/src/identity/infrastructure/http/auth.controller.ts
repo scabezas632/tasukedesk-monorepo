@@ -250,7 +250,8 @@ export class AuthController {
    * is 404.
    */
   /**
-   * F63: the ways to sign in to an organization, for its login page: the enabled providers by slug, display name and kind, never their configuration. Public (nobody is
+   * F63: the ways to sign in to an organization, for its login page: the enabled providers by slug, display name and kind, and a bridge's `ssoUrl` (F68), never
+   * the rest of their configuration. Public (nobody is
    * signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one). One the directory
    * does not know answers 200 with the same empty list as one without providers, never 404, so nobody learns which organizations exist. F67: counted per address by a
    * lenient limit of its own, never by the sign-in brake, so login-page loads through the panel's server never shut sign-in.

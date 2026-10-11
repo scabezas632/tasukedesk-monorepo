@@ -162,6 +162,12 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(JSON.stringify(offered.body)).not.toMatch(/login\.acme|tasuke-acme|callback|jit|Domains/);
     expect((await http.get('/v1/auth/sign-in-options?tenant=default').expect(200)).body).toEqual(offered.body);
     expect((await http.get('/v1/auth/sign-in-options?tenant=nobody').expect(200)).body).toEqual({ items: [] });
+    // F68: an enabled bridge comes with its ssoUrl, where its users are sent to sign in: public by nature, and all the panel needs for its button.
+    await http.put(`/v1/identity-providers/${disabledId}/enabled`).set(admin).expect(204);
+    expect(signInOptionsSchema.parse((await http.get('/v1/auth/sign-in-options').expect(200)).body).items).toEqual([
+      { slug: 'acme-entra', displayName: 'Acme staff', kind: 'OIDC' },
+      { slug: 'acme-old', displayName: 'Old SSO', kind: 'BRIDGE', ssoUrl: 'https://old.acme.example.com/sso' },
+    ]);
     // F65: a provider with a client secret publishes no key set: no URL to register.
     expect(identityProviderListSchema.parse((await http.get('/v1/identity-providers').set(admin).expect(200)).body).items.map((item) => item.keySetUrl)).toEqual([undefined, undefined]);
   });
