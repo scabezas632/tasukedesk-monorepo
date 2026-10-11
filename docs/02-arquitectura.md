@@ -142,7 +142,8 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   `BOOTSTRAP_ADMIN_*` impiden arrancar en modo `hosted` (el error nombra solo las variables). Un valor desconocido impide
   arrancar. El modo `hosted` exige además `PANEL_BASE_URL` (F82, la URL base del panel alojado): el inicio de un ingreso
   OIDC solo acepta una dirección de retorno en el subdominio de la organización que nombra, aunque el proveedor haya
-  registrado otras (ver [09](09-autenticacion.md)).
+  registrado otras (ver [09](09-autenticacion.md)); si ese origen no se puede armar, el ingreso se rechaza (F84), nunca
+  se omite la verificación.
 - **Resolución por `slug` (S9).** El `slug` que nombra un ingreso (canje, apertura de sesión, inicio de OIDC, opciones de
   ingreso) y el que consulta el panel para su subdominio solo encuentran una organización `ACTIVE` cuyo `slug` no está
   reservado (`default` incluido, en ambos modos). Un `slug` reservado, desconocido o de una organización suspendida

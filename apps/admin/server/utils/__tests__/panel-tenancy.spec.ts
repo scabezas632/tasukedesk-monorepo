@@ -103,5 +103,6 @@ describe('parsePanelHost (S9: the organization comes from the Host header only)'
     expect(organizationOrigin(base, 'acme')).toBe('https://acme.desk.example.com');
     expect(organizationOrigin(new URL('https://desk.example.com:8443'), 'acme')).toBe('https://acme.desk.example.com:8443');
     expect(organizationOrigin(local, 'acme')).toBe('http://acme.localhost:3001');
+    expect(organizationOrigin(base, 'Acme')).toBe('https://acme.desk.example.com'); // a host is case-insensitive: the rebuilt origin is always the lower-case one
   });
 });

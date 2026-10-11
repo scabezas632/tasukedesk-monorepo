@@ -101,8 +101,10 @@ const startMongo = () => new Promise((resolve, reject) => {
 const main = async () => {
   const unsupported = unsupportedPlatformMessage(process.platform);
   if (unsupported !== undefined) {
-    process.stderr.write(`${unsupported}\n`); // before anything is spawned
-    process.exit(1);
+    // Before anything is spawned. No process.exit(): it may cut the write to a pipe short; the exit code is set and nothing else keeps the process alive.
+    process.stderr.write(`${unsupported}\n`);
+    process.exitCode = 1;
+    return;
   }
   const children = new Map();
   const stopping = new AbortController();

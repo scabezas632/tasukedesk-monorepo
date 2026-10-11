@@ -99,10 +99,30 @@ export function parseTenancyEnv(env: NodeJS.ProcessEnv): TenancyConfig {
   return mode === TenancyMode.HOSTED ? { ...common, panelBaseUrl: parsePanelBaseUrl(env) } : common;
 }
 
-/** F82: the origin of an organization's hosted panel, `<scheme>://<slug>.<base host>[:port]`, built from the configured base and the slug, never from a request. */
+/**
+ * F82: the origin of an organization's hosted panel, `<scheme>://<slug>.<base host>[:port]`, built from the configured base and the slug, never from a request. Lower case,
+ * as a browser writes a host (F84), so it compares with the origin of a URL.
+ */
 export function panelOriginOf(panelBaseUrl: string, slug: string): string {
   const base = new URL(panelBaseUrl);
-  return `${base.protocol}//${slug}.${base.host}`;
+  return `${base.protocol}//${slug.toLowerCase()}.${base.host}`;
+}
+
+/** What a redirect URI of an OIDC sign-in must satisfy beyond the provider's list: nothing more (single mode), the organization's panel origin, or nothing at all when that origin cannot be built. */
+export type RedirectOriginRule = { readonly kind: 'ANY' } | { readonly kind: 'ORIGIN'; readonly origin: string } | { readonly kind: 'UNAVAILABLE' };
+
+/**
+ * F82, F84: in hosted mode the browser may come back only to the panel subdomain of the organization the sign-in named. When that origin cannot be built (no organization,
+ * no or a broken panel base: the boot and the sign-in refuse both before this, so it is a fault), the rule fails closed instead of skipping the check.
+ */
+export function redirectOriginRuleOf(config: TenancyConfig, slug: string | undefined): RedirectOriginRule {
+  if (config.mode !== TenancyMode.HOSTED) return { kind: 'ANY' };
+  if (config.panelBaseUrl === undefined || slug === undefined) return { kind: 'UNAVAILABLE' };
+  try {
+    return { kind: 'ORIGIN', origin: panelOriginOf(config.panelBaseUrl, slug) };
+  } catch {
+    return { kind: 'UNAVAILABLE' };
+  }
 }
 
 /** Typed `tenancy` namespace. The factory runs when the app is created, so a bad value fails the boot. */

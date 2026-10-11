@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidEnvironmentError } from '../../../../config/env.js';
-import { parseTenancyEnv, TenancyMode } from '../tenancy.config.js';
+import { panelOriginOf, parseTenancyEnv, redirectOriginRuleOf, TenancyMode } from '../tenancy.config.js';
+import type { TenancyConfig } from '../tenancy.config.js';
 
 describe('TENANCY_MODE (ADR-0030)', () => {
   it.each([
@@ -175,5 +176,30 @@ describe('PANEL_BASE_URL (F82)', () => {
 
   it('is not read in single mode', () => {
     expect(parseTenancyEnv({ PANEL_BASE_URL: 'not a url' })).toEqual({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: 'Default organization' });
+  });
+});
+
+describe('the redirect origin of a hosted OIDC sign-in (F82, F84)', () => {
+  const hosted = { mode: TenancyMode.HOSTED, reservedSlugs: [], defaultTenantName: 'Default organization', panelBaseUrl: 'https://desk.example.com' } as const;
+
+  it('rebuilds the origin of the organization\'s panel in lower case, whatever the case of the slug', () => {
+    expect(panelOriginOf('https://desk.example.com', 'acme')).toBe('https://acme.desk.example.com');
+    expect(panelOriginOf('https://desk.example.com:8443', 'Acme')).toBe('https://acme.desk.example.com:8443');
+  });
+
+  it('requires the origin of the organization\'s panel in hosted mode', () => {
+    expect(redirectOriginRuleOf(hosted, 'acme')).toEqual({ kind: 'ORIGIN', origin: 'https://acme.desk.example.com' });
+  });
+
+  it('puts no origin rule in single mode', () => {
+    expect(redirectOriginRuleOf({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: 'Default organization' }, undefined)).toEqual({ kind: 'ANY' });
+  });
+
+  it.each([
+    ['no organization was named', hosted, undefined],
+    ['the panel base is missing', { mode: TenancyMode.HOSTED, reservedSlugs: [], defaultTenantName: 'Default organization' }, 'acme'],
+    ['the panel base is not a URL', { ...hosted, panelBaseUrl: 'not a url' }, 'acme'],
+  ] as Array<[string, TenancyConfig, string | undefined]>)('fails closed in hosted mode when %s: no origin can be built, so nothing is allowed', (_, config, slug) => {
+    expect(redirectOriginRuleOf(config, slug)).toEqual({ kind: 'UNAVAILABLE' });
   });
 });

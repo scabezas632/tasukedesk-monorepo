@@ -19,10 +19,12 @@ describe('unsupportedPlatformMessage', () => {
 
   it('exits non-zero on Windows with that message before it starts anything', () => {
     const script = fileURLToPath(new URL('../dev.mjs', import.meta.url));
-    const asWindows = 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})';
+    // process.exit() may cut a write to a pipe short (F84): the refusal sets the exit code and returns, so the marker of a forced exit never shows.
+    const asWindows = `data:text/javascript,${encodeURIComponent('Object.defineProperty(process,"platform",{value:"win32"});const exit=process.exit.bind(process);process.exit=(code)=>{process.stderr.write("[forced exit]");exit(code)};')}`;
     const run = spawnSync(process.execPath, ['--import', asWindows, script], { encoding: 'utf8', env: { ...process.env, PATH: '' }, timeout: 20_000 });
     expect(run.status).toBe(1);
     expect(run.stderr).toContain(unsupportedPlatformMessage('win32'));
+    expect(run.stderr).not.toContain('[forced exit]');
     expect(run.stdout).not.toMatch(/starting MongoDB/);
   });
 });

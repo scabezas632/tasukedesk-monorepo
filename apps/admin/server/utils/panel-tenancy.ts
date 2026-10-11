@@ -64,4 +64,4 @@ export function parsePanelHost(host: string | undefined, base: URL): PanelHost {
 }
 
 /** The public origin of an organization's panel, rebuilt from the configuration and the slug: never the `Host` the request brought. */
-export const organizationOrigin = (base: URL, slug: string): string => `${base.protocol}//${slug}.${base.host}`;
+export const organizationOrigin = (base: URL, slug: string): string => `${base.protocol}//${slug.toLowerCase()}.${base.host}`;

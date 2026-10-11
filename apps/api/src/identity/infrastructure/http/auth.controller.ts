@@ -58,7 +58,7 @@ import { ExchangeAddressBrake } from './exchange-address-brake.js';
 import { ExchangeAddressGuard } from './exchange-address.guard.js';
 import { SignInOptionsAddressGuard } from './sign-in-options-address.guard.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
-import { panelOriginOf, tenancyConfig, TenancyMode } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
+import { redirectOriginRuleOf, tenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
@@ -231,9 +231,15 @@ export class AuthController {
   @ApiRateLimited()
   async startOidc(@Body({ schema: startOidcSignInRequestSchema }) body: StartOidcSignInRequest): Promise<OidcAuthorization> {
     const tenantId = await this.signInTenantOf(body.tenant, 'oidc_sign_in_start');
-    // F82, hosted mode: the organization was named by its slug (required there), and only its own panel subdomain may receive the browser back.
-    const panelBase = this.tenancy.mode === TenancyMode.HOSTED ? this.tenancy.panelBaseUrl : undefined;
-    const redirectOrigin = panelBase !== undefined && body.tenant !== undefined ? panelOriginOf(panelBase, body.tenant) : undefined;
+    // F82, hosted mode: the organization was named by its slug (required there), and only its own panel subdomain may receive the browser back. F84: an origin that cannot be
+    // built refuses the sign-in like any other redirect URI, never skips the check.
+    const rule = redirectOriginRuleOf(this.tenancy, body.tenant);
+    if (rule.kind === 'UNAVAILABLE') {
+      const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED'));
+      this.logOrThrowRefusal(refused, 'oidc_sign_in_start', 'identity');
+      return orProblem(refused);
+    }
+    const redirectOrigin = rule.kind === 'ORIGIN' ? rule.origin : undefined;
     const result = await this.startOidcSignIn.execute({ tenantId, provider: body.provider, redirectUri: body.redirectUri, ...(redirectOrigin !== undefined && { redirectOrigin }) });
     this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
     const started = orProblem(result);
