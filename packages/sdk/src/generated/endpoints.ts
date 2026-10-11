@@ -71,6 +71,9 @@ import type {
   RenameCompanyRequest,
   RenameStatusRequest,
   RenameTopicRequest,
+  ReplyCancelled,
+  ReplyRequest,
+  ReplyScheduled,
   RevokeSessionRequest,
   SetDefaultNewStatusRequest,
   SignInOptions,
@@ -2242,6 +2245,88 @@ return tasukeFetch<void>(getTicketsChangePriorityUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(changeTicketPriorityRequest)
+  }
+);}
+
+
+
+export const getRepliesReplyUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/replies`
+}
+
+export const repliesReply = async (id: string,
+    replyRequest: ReplyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReplyScheduled> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ReplyScheduled>(getRepliesReplyUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(replyRequest)
+  }
+);}
+
+
+
+export const getRepliesCancelUrl = (id: string,
+    messageId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/replies/${encodeURIComponent(String(messageId))}/cancel`
+}
+
+export const repliesCancel = async (id: string,
+    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReplyCancelled> => {
+
+  return tasukeFetch<ReplyCancelled>(getRepliesCancelUrl(id,messageId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getRepliesResendUrl = (id: string,
+    messageId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/replies/${encodeURIComponent(String(messageId))}/resend`
+}
+
+export const repliesResend = async (id: string,
+    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReplyScheduled> => {
+
+  return tasukeFetch<ReplyScheduled>(getRepliesResendUrl(id,messageId),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

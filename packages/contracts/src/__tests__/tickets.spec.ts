@@ -155,7 +155,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     originalSubject: 'Factura duplicada',
     excerpt: 'My invoice is wrong',
     discard: null,
-    messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN }],
+    messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN, reply: null }],
   };
 
   it('tells the two views apart by `viewer`, and parses each as itself', () => {
@@ -593,5 +593,23 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
   it('refuses a customer view that names an author that is neither the customer nor the support', () => {
     expect(customerTicketViewSchema.safeParse({ ...customerView, messages: [{ id: OTHER, author: 'AGENT', body: 'x', createdAt: WHEN }] }).success).toBe(false);
+  });
+});
+
+describe('replies to the customer (ADR-0008, ADR-0048)', () => {
+  it('takes only the text of a reply: never a visibility, an author or a signature', async () => {
+    const { replyRequestSchema } = await import('../index.js');
+    expect(replyRequestSchema.safeParse({ body: 'Refunded' }).success).toBe(true);
+    expect(replyRequestSchema.safeParse({ body: '' }).success).toBe(false);
+    expect(replyRequestSchema.safeParse({ body: 'x', visibility: 'INTERNAL' }).success).toBe(false);
+    expect(replyRequestSchema.safeParse({ body: 'x', signature: 'Ada' }).success).toBe(false);
+  });
+
+  it('describes the delivery of a reply with closed sets', async () => {
+    const { replyDeliverySchema } = await import('../index.js');
+    const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme' };
+    expect(replyDeliverySchema.safeParse(delivery).success).toBe(true);
+    expect(replyDeliverySchema.safeParse({ ...delivery, status: 'BOUNCED' }).success).toBe(false);
+    expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);
   });
 });

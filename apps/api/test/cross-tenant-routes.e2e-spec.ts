@@ -157,6 +157,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
   ],
   'POST /v1/tickets/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/notes`, NOT_FOUND, { body: 'Hijack' })],
+  'POST /v1/tickets/{id}/replies': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/replies`, NOT_FOUND, { body: 'Hijack' })],
+  'POST /v1/tickets/{id}/replies/{messageId}/cancel': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/replies/${b.messageId}/cancel`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/replies/${b.messageId}/cancel`, NOT_FOUND),
+  ],
+  'POST /v1/tickets/{id}/replies/{messageId}/resend': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/replies/${b.messageId}/resend`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/replies/${b.messageId}/resend`, NOT_FOUND),
+  ],
   'PUT /v1/tickets/{id}/priority': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/priority`, NOT_FOUND, { priority: 'URGENT' })],
   'POST /v1/tickets/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/restore`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/subject': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/subject`, NOT_FOUND, { subject: 'Hijack' })],

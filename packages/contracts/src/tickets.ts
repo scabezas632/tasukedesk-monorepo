@@ -67,6 +67,34 @@ export const ticketMessageRequestSchema = z.strictObject({ body }).meta({ id: 'T
 export type TicketMessageRequest = z.infer<typeof ticketMessageRequestSchema>;
 
 export const messageCreatedSchema = z.object({ id }).meta({ id: 'MessageCreated' });
+
+/** The delivery state of a reply (ADR-0008, ADR-0048 §9): `SCHEDULED → SENDING → SENT | FAILED`, `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
+export const deliveryStatusSchema = z.enum(['SCHEDULED', 'SENDING', 'SENT', 'FAILED', 'CANCELLED']).meta({ id: 'DeliveryStatus' });
+export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
+
+/** Why a reply failed for good (ADR-0048 §9): a closed set, never a provider's text. */
+export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED']).meta({ id: 'ReplyFailureReason' });
+
+/**
+ * A reply as the agents read it: its delivery state, when it is (or was) due, when it was delivered, why it failed, and the product signature resolved when
+ * it was written (ADR-0048 §8: what the panel shows is what leaves). The signature may name the agent: agents only, like the body.
+ */
+export const replyDeliverySchema = z
+  .object({ status: deliveryStatusSchema, sendAt: instant, sentAt: instant.nullable(), failureReason: replyFailureReasonSchema.nullable(), signature: z.string().nullable() })
+  .meta({ id: 'ReplyDelivery' });
+export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
+
+/** The body of `POST /v1/tickets/:id/replies`: the text of a reply to the customer. The signature is the product's, added by the API (ADR-0048 §8). */
+export const replyRequestSchema = z.strictObject({ body }).meta({ id: 'ReplyRequest' });
+export type ReplyRequest = z.infer<typeof replyRequestSchema>;
+
+/** What `POST /v1/tickets/:id/replies` and `…/resend` answer: the reply and when it leaves (the end of the undo window, or now). */
+export const replyScheduledSchema = z.object({ id, sendAt: instant }).meta({ id: 'ReplyScheduled' });
+export type ReplyScheduled = z.infer<typeof replyScheduledSchema>;
+
+/** What `POST /v1/tickets/:id/replies/:messageId/cancel` answers (the undo, ADR-0008): the text of the cancelled reply, for its author to edit. */
+export const replyCancelledSchema = z.object({ id, body: z.string() }).meta({ id: 'ReplyCancelled' });
+export type ReplyCancelled = z.infer<typeof replyCancelledSchema>;
 export type MessageCreated = z.infer<typeof messageCreatedSchema>;
 
 /**
@@ -139,6 +167,8 @@ export const agentTicketViewSchema = z
         author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }),
         body: z.string(),
         createdAt: instant,
+        /** The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9), with the signature it leaves with; `null` for any other message. */
+        reply: replyDeliverySchema.nullable(),
       }),
     ),
   })

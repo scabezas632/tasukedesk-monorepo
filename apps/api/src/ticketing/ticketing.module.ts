@@ -73,6 +73,7 @@ import type { MessageRepository } from './domain/message.repository.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard } from './infrastructure/http/intake-guards.js';
 import { MyTicketsController } from './infrastructure/http/my-tickets.controller.js';
+import { RepliesController } from './infrastructure/http/replies.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
 import { NoOpenEscalations } from './infrastructure/no-open-escalations.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
@@ -120,7 +121,7 @@ class TicketingHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule],
-  controllers: [TicketsController, MyTicketsController],
+  controllers: [TicketsController, MyTicketsController, RepliesController],
   providers: [
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
     {

@@ -52,7 +52,11 @@ function toWire(view: TicketView): WireTicketView {
     createdAt: iso(view.createdAt),
     lastMessageAt: iso(view.lastMessageAt),
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
-    messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt) })),
+    messages: view.messages.map((m) => ({
+      ...m,
+      createdAt: iso(m.createdAt),
+      reply: m.reply === null ? null : { ...m.reply, sendAt: iso(m.reply.sendAt), sentAt: m.reply.sentAt === null ? null : iso(m.reply.sentAt) },
+    })),
   };
 }
 

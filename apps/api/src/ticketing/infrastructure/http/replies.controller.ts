@@ -1,0 +1,63 @@
+import { Body, Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { replyCancelledSchema, replyRequestSchema, replyScheduledSchema } from '@tasuke/contracts';
+import type { ReplyCancelled, ReplyRequest, ReplyScheduled } from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { CancelReplyDelivery } from '../../application/cancel-reply-delivery.js';
+import { ReplyToCustomer } from '../../application/reply-to-customer.js';
+import { ResendReply } from '../../application/resend-reply.js';
+
+/** The id of a ticket in a path: any text up to a bound; what is not a ticket's id is "not found". */
+const ticketPath = z.object({ id: z.string().min(1).max(100) });
+type TicketPath = z.infer<typeof ticketPath>;
+/** The ids of a ticket and of one of its replies in a path, bounded the same way. */
+const replyPath = z.object({ id: z.string().min(1).max(100), messageId: z.string().min(1).max(100) });
+type ReplyPath = z.infer<typeof replyPath>;
+
+/**
+ * Replies to the customer over HTTP (ADR-0008, ADR-0037: the panel is a full workspace, ADR-0048 §8-9). Agents only; the use cases authorize (golden rule 1:
+ * the owner help desk team, whatever the role). The body is the text only: the visibility is the route's, the author is who calls and the signature is the
+ * product's, so a body that names any of them is a 422.
+ */
+@Controller({ path: 'tickets', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class RepliesController {
+  constructor(
+    private readonly replyToCustomer: ReplyToCustomer,
+    private readonly cancelReplyDelivery: CancelReplyDelivery,
+    private readonly resendReply: ResendReply,
+  ) {}
+
+  /** A member of the ticket's owner help desk team replies to the customer: 201 with the reply and when it leaves (the end of the undo window). */
+  @Post(':id/replies')
+  @ApiOk(replyScheduledSchema, { status: 201 })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async reply(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: replyRequestSchema }) body: ReplyRequest, @CurrentActor() actor: AgentActorRef): Promise<ReplyScheduled> {
+    const { messageId, sendAt } = orProblem(await this.replyToCustomer.execute({ actor, ticketId: path.id, body: body.body }));
+    return { id: messageId, sendAt: sendAt.toISOString() };
+  }
+
+  /** The undo: the author cancels a reply while it is SCHEDULED, and gets its text back to edit. */
+  @Post(':id/replies/:messageId/cancel')
+  @HttpCode(200)
+  @ApiOk(replyCancelledSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async cancel(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<ReplyCancelled> {
+    const { messageId, body } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    return { id: messageId, body };
+  }
+
+  /** «Reenviar» (ADR-0048 §9): a member of the owner team sends a FAILED reply again, at once. */
+  @Post(':id/replies/:messageId/resend')
+  @HttpCode(200)
+  @ApiOk(replyScheduledSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async resend(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<ReplyScheduled> {
+    const { messageId, sendAt } = orProblem(await this.resendReply.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    return { id: messageId, sendAt: sendAt.toISOString() };
+  }
+}

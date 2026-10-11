@@ -43,9 +43,11 @@ export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketVie
   workflowVersion: 2,
   viewer: 'AGENT',
   messages: [
-    { id: 'm1', author: { type: 'CONTACT', id: 'ct1' }, visibility: 'PUBLIC', body: 'Hola, desde ayer no puedo iniciar sesión', createdAt: '2026-10-08T08:00:00.000Z' },
-    { id: 'm2', author: { type: 'AGENT', id: 'a1' }, visibility: 'INTERNAL', body: 'Pedir logs antes de escalar', createdAt: '2026-10-08T09:00:00.000Z' },
-    { id: 'm3', author: { type: 'AGENT', id: 'a2' }, visibility: 'PUBLIC', body: 'Hola Jane, estamos revisándolo.', createdAt: '2026-10-08T10:00:00.000Z' },
+    { id: 'm1', author: { type: 'CONTACT', id: 'ct1' }, visibility: 'PUBLIC', body: 'Hola, desde ayer no puedo iniciar sesión', createdAt: '2026-10-08T08:00:00.000Z', reply: null },
+    { id: 'm2', author: { type: 'AGENT', id: 'a1' }, visibility: 'INTERNAL', body: 'Pedir logs antes de escalar', createdAt: '2026-10-08T09:00:00.000Z', reply: null },
+    { id: 'm3', author: { type: 'AGENT', id: 'a2' }, visibility: 'PUBLIC', body: 'Hola Jane, estamos revisándolo.', createdAt: '2026-10-08T10:00:00.000Z',
+      reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: '2026-10-08T10:00:10.000Z', failureReason: null, signature: null },
+    },
   ],
   ...overrides,
 });
