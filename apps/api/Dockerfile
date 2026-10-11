@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Tasuke Desk application image (ADR-0031): one image, the role is chosen at start.
 #   docker build -f apps/api/Dockerfile -t tasuke-api:local .      (context: the repository root)
-# Roles: `api` (HTTP API plus the in-process outbox dispatcher of the light profile) is the only one built today;
-# `worker` and `scheduler` are reserved names that refuse to start until they exist (docs/13-instalacion.md).
+#   Optional: --build-arg TASUKE_VERSION=<tag> (recorded with every data migration applied).
+# Roles: `api` (HTTP API plus the in-process outbox dispatcher of the light profile; runs the pending data
+# migrations first unless MIGRATIONS_AUTO_RUN=false) and `migrate` (only the data migrations, then exits:
+# docs/14-operacion.md). `worker` and `scheduler` are reserved names that refuse to start until they exist.
 
 # Node 24 is the version of .nvmrc and of "engines" (ADR-0022). Change the major only together with them.
 ARG NODE_IMAGE=node:24-trixie-slim
@@ -29,9 +31,11 @@ RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
     pnpm --filter api deploy --prod --offline /out
 
 FROM ${NODE_IMAGE} AS runtime
+ARG TASUKE_VERSION=""
 ENV NODE_ENV=production \
     PORT=3000 \
-    TASUKE_ROLE=api
+    TASUKE_ROLE=api \
+    TASUKE_VERSION=${TASUKE_VERSION}
 WORKDIR /app
 COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/node_modules ./node_modules
@@ -39,20 +43,22 @@ COPY --from=build /repo/apps/api/dist ./dist
 COPY --chmod=755 <<'EOF' /usr/local/bin/tasuke-entrypoint
 #!/bin/sh
 # Starts the role named by the first argument or by TASUKE_ROLE (default `api`). Any other command runs as given.
+# `migrate` runs the pending data migrations and exits non-zero if any fails (docs/14-operacion.md).
 set -eu
 role="${TASUKE_ROLE:-api}"
 case "${1:-}" in
-  api|worker|scheduler) role="$1"; shift ;;
+  api|migrate|worker|scheduler) role="$1"; shift ;;
   "") ;;
   *) exec "$@" ;;
 esac
 case "$role" in
   api) exec node dist/main.js "$@" ;;
+  migrate) exec node dist/main.js migrate "$@" ;;
   worker|scheduler)
     echo "tasuke: role '$role' is not available in this version; the api role runs the outbox dispatcher in process (light profile, ADR-0031)" >&2
     exit 64 ;;
   *)
-    echo "tasuke: unknown role '$role' (expected api, worker or scheduler)" >&2
+    echo "tasuke: unknown role '$role' (expected api, migrate, worker or scheduler)" >&2
     exit 64 ;;
 esac
 EOF
