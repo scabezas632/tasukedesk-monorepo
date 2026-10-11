@@ -31,11 +31,14 @@ export class EnvironmentIdentityProvidersSeeder implements OnApplicationBootstra
     private readonly providers: readonly AgentIdentityProviderConfig[],
     private readonly sync: EnvironmentSyncRunner,
     private readonly tenants: TenantContext,
-    private readonly tenantId: TenantId,
+    /** The default tenant; `undefined` in hosted mode (S9), which has none: the seeder does nothing (the boot refused the variables it would read). */
+    private readonly tenantId: TenantId | undefined,
     private readonly tenant: TenantSeeding,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    const tenantId = this.tenantId;
+    if (tenantId === undefined) return;
     await this.tenant.seed();
     const entries = this.providers.map((provider): EnvironmentEntry => {
       if (!isOidcProviderConfig(provider)) {
@@ -45,7 +48,7 @@ export class EnvironmentIdentityProvidersSeeder implements OnApplicationBootstra
       const { name, ...settings } = provider;
       return { slug: name, ...settings };
     });
-    const result = await this.tenants.run(this.tenantId, () => this.sync.execute({ tenantId: this.tenantId, entries }));
+    const result = await this.tenants.run(tenantId, () => this.sync.execute({ tenantId, entries }));
     if (result.isErr()) {
       const error = result.unwrapErr();
       this.logger.error(`environment_identity_providers_failed code=${error.code}`);

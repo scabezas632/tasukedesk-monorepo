@@ -12,7 +12,14 @@ describe('TENANCY_MODE (ADR-0030)', () => {
     expect(parseTenancyEnv(env)).toEqual({ mode: TenancyMode.SINGLE, reservedSlugs: [], defaultTenantName: 'Default organization' });
   });
 
-  it.each(['multi', 'SINGLE', 'hosted'])('refuses %s, naming the variable and never the value', (value) => {
+  it.each([
+    ['hosted', { TENANCY_MODE: 'hosted' }],
+    ['hosted with spaces', { TENANCY_MODE: ' hosted ' }],
+  ])('is hosted mode when %s: the organizations are named by the panel\u2019s subdomain (S9)', (_, env) => {
+    expect(parseTenancyEnv(env).mode).toBe(TenancyMode.HOSTED);
+  });
+
+  it.each(['multi', 'SINGLE', 'HOSTED'])('refuses %s, naming the variable and never the value', (value) => {
     let error: unknown;
     try {
       parseTenancyEnv({ TENANCY_MODE: value });
@@ -75,5 +82,53 @@ describe('TENANT_DEFAULT_NAME (decision 2026-10-10: the name of the default tena
     expect(error).toBeInstanceOf(InvalidEnvironmentError);
     expect((error as InvalidEnvironmentError).variables).toEqual(['TENANT_DEFAULT_NAME']);
     expect((error as Error).message).not.toMatch(/yyyy/);
+  });
+});
+
+/**
+ * S9: hosted mode has no default tenant, so what single mode seeds into it from the environment has nowhere to go. The boot fails, naming the variable only (an
+ * entry can hold a URL of an internal host, the bootstrap admin's subject and e-mail are personal data).
+ */
+describe('hosted mode refuses the environment of the default tenant (S9)', () => {
+  const refusal = (env: NodeJS.ProcessEnv): InvalidEnvironmentError => {
+    let error: unknown;
+    try {
+      parseTenancyEnv({ TENANCY_MODE: 'hosted', ...env });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(InvalidEnvironmentError);
+    return error as InvalidEnvironmentError;
+  };
+
+  it('fails the boot when AGENT_IDENTITY_PROVIDERS is set, naming the variable and never the value', () => {
+    const error = refusal({ AGENT_IDENTITY_PROVIDERS: '[{"name":"google","issuer":"https://idp.internal.example"}]' });
+    expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    expect(error.message).not.toMatch(/google|internal/);
+  });
+
+  it.each(['BOOTSTRAP_ADMIN_PROVIDER', 'BOOTSTRAP_ADMIN_SUBJECT', 'BOOTSTRAP_ADMIN_NAME', 'BOOTSTRAP_ADMIN_EMAIL'])('fails the boot when %s is set, naming the variable and never the value', (variable) => {
+    const error = refusal({ [variable]: 'ada@example.com' });
+    expect(error.variables).toEqual([variable]);
+    expect(error.message).not.toContain('ada');
+  });
+
+  it('names every variable of the default tenant that is set', () => {
+    expect(refusal({ AGENT_IDENTITY_PROVIDERS: '[]', BOOTSTRAP_ADMIN_PROVIDER: 'google', BOOTSTRAP_ADMIN_SUBJECT: 's' }).variables).toEqual([
+      'AGENT_IDENTITY_PROVIDERS',
+      'BOOTSTRAP_ADMIN_PROVIDER',
+      'BOOTSTRAP_ADMIN_SUBJECT',
+    ]);
+  });
+
+  it.each([
+    ['unset', {}],
+    ['empty or blank', { AGENT_IDENTITY_PROVIDERS: '', BOOTSTRAP_ADMIN_PROVIDER: '  ', BOOTSTRAP_ADMIN_SUBJECT: '' }],
+  ])('boots when they are %s', (_, env) => {
+    expect(parseTenancyEnv({ TENANCY_MODE: 'hosted', ...env }).mode).toBe(TenancyMode.HOSTED);
+  });
+
+  it('leaves single mode free to use them', () => {
+    expect(parseTenancyEnv({ AGENT_IDENTITY_PROVIDERS: '[]', BOOTSTRAP_ADMIN_PROVIDER: 'google' }).mode).toBe(TenancyMode.SINGLE);
   });
 });

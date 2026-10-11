@@ -4,7 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import type { ConfigType } from '@nestjs/config';
 import { ActorTenantInterceptor } from './actor-tenant.interceptor.js';
-import { SingleTenantRequestTenant } from './request-tenant.js';
+import { HostedRequestTenant, SingleTenantRequestTenant } from './request-tenant.js';
 import type { RequestTenant } from './request-tenant.js';
 import { tenancyConfig, TenancyMode } from './tenancy.config.js';
 import { REQUEST_TENANT, TENANT_CONTEXT } from './tenancy.tokens.js';
@@ -16,13 +16,15 @@ function requestTenantOf(config: ConfigType<typeof tenancyConfig>, tenants: Tena
   switch (config.mode) {
     case TenancyMode.SINGLE:
       return new SingleTenantRequestTenant(tenants);
+    case TenancyMode.HOSTED:
+      return new HostedRequestTenant();
   }
 }
 
 /**
  * The tenant of the work in progress (ADR-0030). Global: the guards of every context stamp it, and the dispatcher and the seeders run inside it.
  * Its middleware opens the empty holder of every request, before any guard runs, and its interceptor checks every actor the guards left against it.
- * `TENANCY_MODE` (default `single`) decides how a request finds its tenant.
+ * `TENANCY_MODE` (default `single`; `hosted`, S9) decides what a request that names no organization belongs to.
  */
 @Global()
 @Module({

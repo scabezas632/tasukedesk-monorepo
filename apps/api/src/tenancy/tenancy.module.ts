@@ -19,7 +19,7 @@ import { RESERVED_TENANT_SLUGS, TENANT_MODEL, TENANT_REPOSITORY } from './tenanc
 
 /**
  * The tenancy context (ADR-0030): the `Tenant` aggregate, the `tenants` collection of the directory database and the seeder of the default tenant of single mode. Seeders whose
- * data belongs to the default tenant inject `DefaultTenantSeeder` and await `seed()` first.
+ * data belongs to the default tenant inject `DefaultTenantSeeder` and await `seed()` first. Hosted mode (S9) has no default tenant.
  */
 @Module({
   imports: [MongoModule, EventingModule, ConfigModule.forFeature(tenancyConfig)],
@@ -38,7 +38,11 @@ import { RESERVED_TENANT_SLUGS, TENANT_MODEL, TENANT_REPOSITORY } from './tenanc
       useFactory: (tenants: TenantRepository, config: ConfigType<typeof tenancyConfig>) => new EnsureDefaultTenant(tenants, config.defaultTenantName),
       inject: [TENANT_REPOSITORY, tenancyConfig.KEY],
     },
-    { provide: DefaultTenantSeeder, useFactory: (ensure: EnsureDefaultTenant) => new DefaultTenantSeeder(ensure), inject: [EnsureDefaultTenant] },
+    {
+      provide: DefaultTenantSeeder,
+      useFactory: (ensure: EnsureDefaultTenant, config: ConfigType<typeof tenancyConfig>) => new DefaultTenantSeeder(ensure, config.mode),
+      inject: [EnsureDefaultTenant, tenancyConfig.KEY],
+    },
   ],
   exports: [TENANT_REPOSITORY, RESERVED_TENANT_SLUGS, DefaultTenantSeeder],
 })

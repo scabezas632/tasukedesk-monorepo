@@ -132,10 +132,21 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   corre dentro de un tenant conocido: el despachador ejecuta cada manejador en el tenant de la fila que entrega, y los
   seeders y las pruebas usan `run(tenantId, ...)`. Falla cerrado: leer sin tenant, completarlo fuera de una petición o con
   otro tenant lanza un error; nunca se usa un tenant por defecto de forma implícita.
-- **Modo y tenant por defecto.** `TENANCY_MODE` (opcional, hoy solo `single`, el valor por defecto) define cómo una
-  petición encuentra su tenant. En modo `single`, el de la instalación propia, toda petición pertenece al tenant por
-  defecto, de id fijo y oculto en la interfaz; la configuración actual sigue sirviendo sin cambios. Un valor desconocido
-  impide arrancar.
+- **Modo y tenant por defecto.** `TENANCY_MODE` (opcional: `single`, el valor por defecto, o `hosted`) define a qué
+  organización pertenece una petición que no nombra ninguna. En modo `single`, el de la instalación propia, pertenece al
+  tenant por defecto, de id fijo y oculto en la interfaz; la configuración actual sigue sirviendo sin cambios. En modo
+  `hosted` (S9), el servicio con varias organizaciones, no existe tenant por defecto: no se crea al arrancar, el ingreso
+  sin `tenant` (canje, apertura de sesión, inicio de OIDC) recibe el 401 genérico, las opciones de ingreso sin `tenant`
+  son una lista vacía, y un refresh token que ninguna sesión tiene recibe la misma respuesta que en `single` (401, o 204
+  al cerrar sesión). Como no hay organización por defecto, `AGENT_IDENTITY_PROVIDERS` y las variables
+  `BOOTSTRAP_ADMIN_*` impiden arrancar en modo `hosted` (el error nombra solo las variables). Un valor desconocido impide
+  arrancar.
+- **Resolución por `slug` (S9).** El `slug` que nombra un ingreso (canje, apertura de sesión, inicio de OIDC, opciones de
+  ingreso) y el que consulta el panel para su subdominio solo encuentran una organización `ACTIVE` cuyo `slug` no está
+  reservado (`default` incluido, en ambos modos). Un `slug` reservado, desconocido o de una organización suspendida
+  recibe la misma respuesta (401 genérico o lista vacía), así que nadie sabe qué organizaciones existen ni cuáles están
+  suspendidas. La regla vive en un solo lugar (`OrganizationsBySlug`). El conjunto de claves de un proveedor
+  (`/v1/auth/oidc/{tenant}/{provider}/jwks`) no es un ingreso y sigue resolviendo el `slug` tal cual.
 - **Contexto `tenancy`.** El agregado `Tenant` (id, `slug`, estado `ACTIVE`/`SUSPENDED` y ubicación, hoy siempre las
   colecciones compartidas) vive en la colección `tenants` de la base del directorio global, que no pertenece a ningún tenant. El `slug` es una etiqueta DNS
   en minúsculas, única (índice único) y fuera de la lista de subdominios reservados (ADR-0030 §7). Al arrancar, un seeder
@@ -226,10 +237,10 @@ agrega el tenant a todo lo que actúa y a todo lo que se registra, sin cambiar e
   organización de la sesión que tiene ese refresh token. Una clave que el directorio no conoce recibe la misma falla
   genérica de siempre (401), así que nadie distingue organizaciones preguntando. La verificación previa (preflight) del
   navegador no nombra producto ni organización: el directorio responde si algún producto activo permite el origen, solo
-  un sí o un no. `RequestTenant` (en modo `single`, el tenant por defecto) queda solo para las rutas de ingreso sin guard
-  (canje de token y apertura de sesión) que no nombran su organización y para un refresh token que ninguna sesión tiene.
-  Esas dos rutas aceptan un `tenant` opcional, el slug de la organización (ADR-0046 §8), que el directorio resuelve; un
-  slug desconocido recibe el 401 genérico.
+  un sí o un no. `RequestTenant` (en modo `single`, el tenant por defecto; en modo `hosted`, ninguno) queda solo para las
+  rutas de ingreso sin guard (canje de token y apertura de sesión) que no nombran su organización y para un refresh token
+  que ninguna sesión tiene. Esas dos rutas aceptan un `tenant` opcional, el slug de la organización (ADR-0046 §8), que el
+  directorio resuelve con la regla de arriba; un slug que no encuentra organización recibe el 401 genérico.
 - **Proveedores de identidad por organización (ADR-0046).** Los proveedores de agentes son datos de cada organización
   (`agent_identity_providers`, a través del punto de paso; índices únicos por organización: el slug para siempre, el emisor
   entre los no borrados). El verificador recibe los proveedores habilitados de la organización ya resuelta y compara el

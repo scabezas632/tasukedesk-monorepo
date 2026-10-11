@@ -52,6 +52,18 @@ export interface TenantDirectoryReader {
   tenantOfSlug(slug: string): Promise<Option<TenantId>>;
 }
 
+/** An organization as anyone may learn it by its slug (S9): the tenant, the slug and the name its panel shows. Nothing else of it. */
+export interface DirectoryOrganization {
+  readonly tenantId: TenantId;
+  readonly slug: string;
+  readonly name: string;
+}
+
+/** S9: the organization of a panel subdomain. Only an ACTIVE one: a suspended organization is never found by its slug, so nobody learns it is suspended. */
+export interface OrganizationDirectory {
+  activeOrganizationOfSlug(slug: string): Promise<Option<DirectoryOrganization>>;
+}
+
 /** ADR-0044: the preflight of a browser names no product and no tenant, so it can only ask whether ANY active product allows an origin: a yes or a no. */
 export interface OriginDirectory {
   /** `origin` is already normalized (`normalizeOrigin`). */
@@ -69,4 +81,4 @@ export interface DirectoryWriter {
 }
 
 /** `TenantLocationDirectory`: where each tenant's data lives (ADR-0030 §2), kept in its document of the `tenants` collection; `TenantModels` asks it. */
-export interface GlobalDirectory extends TenantDirectoryReader, OriginDirectory, DirectoryWriter, TenantLocationDirectory {}
+export interface GlobalDirectory extends TenantDirectoryReader, OrganizationDirectory, OriginDirectory, DirectoryWriter, TenantLocationDirectory {}

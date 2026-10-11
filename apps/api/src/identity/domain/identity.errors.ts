@@ -121,6 +121,8 @@ export type AuthenticationFailureReason =
   | 'AGENT_UNAVAILABLE'
   // ADR-0030 §3: an agent token naming a tenant the global directory does not hold.
   | 'UNKNOWN_TENANT'
+  // S9, hosted mode: a sign-in that names no organization (there is no default one to sign in to).
+  | 'TENANT_REQUIRED'
   | 'KEY_REVOKED'
   | 'BROWSER_ORIGIN'
   // The session refresh (ADR-0040): for the log only, the caller always gets the same 401.

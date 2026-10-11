@@ -43,6 +43,13 @@ describe('BootstrapAdminSeeder', () => {
     vi.restoreAllMocks();
   });
 
+  it('does nothing without a default tenant (hosted mode, S9): no seeding, no bootstrap', async () => {
+    const bootstrap = new FakeBootstrap(Ok({ kind: 'CREATED', agentId: 'agent-1' }));
+    await new BootstrapAdminSeeder(undefined, bootstrap, tenants, undefined, defaultTenant).onApplicationBootstrap();
+    expect(trace).toEqual([]);
+    expect(bootstrap.calls).toEqual([]);
+  });
+
   it('does nothing when the bootstrap is not configured', async () => {
     const bootstrap = new FakeBootstrap(Ok({ kind: 'ALREADY_PRESENT' }));
     await seeder(undefined, bootstrap).onApplicationBootstrap();

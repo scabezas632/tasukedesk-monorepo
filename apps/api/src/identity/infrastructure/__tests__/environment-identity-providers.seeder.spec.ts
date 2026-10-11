@@ -41,6 +41,13 @@ describe('EnvironmentIdentityProvidersSeeder (ADR-0046 §10)', () => {
   const seeder = (sync: FakeSync, providers: readonly AgentIdentityProviderConfig[] = PROVIDERS) =>
     new EnvironmentIdentityProvidersSeeder(providers, sync, tenants, TEST_TENANT_ID, { seed: () => Promise.resolve(void trace.push('default tenant')) });
 
+  it('does nothing without a default tenant (hosted mode, S9): no seeding, no sync', async () => {
+    const sync = new FakeSync(Ok({ created: 0, updated: 0, disabled: 0, undiscovered: [] }));
+    await new EnvironmentIdentityProvidersSeeder([], sync, tenants, undefined, { seed: () => Promise.resolve(void trace.push('default tenant')) }).onApplicationBootstrap();
+    expect(trace).toEqual([]);
+    expect(sync.calls).toEqual([]);
+  });
+
   it('seeds the default tenant first, then brings the providers of the environment in step inside it, with the defaults of a bridge applied', async () => {
     const sync = new FakeSync(Ok({ created: 2, updated: 0, disabled: 1, undiscovered: [] }));
     await seeder(sync).onApplicationBootstrap();

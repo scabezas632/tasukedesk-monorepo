@@ -4,10 +4,12 @@ import { DEFAULT_TENANT_NAME } from '../../kernel/default-tenant.js';
 
 /**
  * How requests are resolved to a tenant (ADR-0030). `single`, the default, is the self-hosted installation: one hidden default tenant, so today's
- * environment keeps working unchanged. The hosted mode arrives with the global directory that resolves a tenant per request.
+ * environment keeps working unchanged. `hosted` (S9) is the multi-organization service: there is no default tenant, and every sign-in names its organization
+ * (the panel sends the slug of its subdomain); a request that names none signs in nowhere.
  */
 export const TenancyMode = {
   SINGLE: 'single',
+  HOSTED: 'hosted',
 } as const;
 export type TenancyMode = (typeof TenancyMode)[keyof typeof TenancyMode];
 
@@ -24,6 +26,11 @@ export interface TenancyConfig {
 
 const VARIABLE = { mode: 'TENANCY_MODE', reservedSlugs: 'TENANT_RESERVED_SLUGS', defaultTenantName: 'TENANT_DEFAULT_NAME' } as const;
 const MAX_TENANT_NAME = 100;
+/**
+ * What single mode seeds into the default tenant from the environment (ADR-0046 §10, the first admin): hosted mode has no default tenant, so a deployment that sets
+ * any of them fails the boot instead of losing them silently.
+ */
+const DEFAULT_TENANT_VARIABLES = ['AGENT_IDENTITY_PROVIDERS', 'BOOTSTRAP_ADMIN_PROVIDER', 'BOOTSTRAP_ADMIN_SUBJECT', 'BOOTSTRAP_ADMIN_NAME', 'BOOTSTRAP_ADMIN_EMAIL'] as const;
 const MODES: ReadonlySet<string> = new Set(Object.values(TenancyMode));
 /** A lowercase DNS label (RFC 1123), the shape of a tenant slug. */
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -56,8 +63,16 @@ function parseDefaultTenantName(env: NodeJS.ProcessEnv): string {
   return name;
 }
 
+/** Hosted mode: every variable of the default tenant that is set (not blank) fails the boot, named, never its value. */
+function refuseDefaultTenantVariables(env: NodeJS.ProcessEnv): void {
+  const set = DEFAULT_TENANT_VARIABLES.filter((variable) => (env[variable]?.trim() ?? '') !== '');
+  if (set.length > 0) throw new InvalidEnvironmentError(set);
+}
+
 export function parseTenancyEnv(env: NodeJS.ProcessEnv): TenancyConfig {
-  return { mode: parseMode(env), reservedSlugs: parseReservedSlugs(env), defaultTenantName: parseDefaultTenantName(env) };
+  const mode = parseMode(env);
+  if (mode === TenancyMode.HOSTED) refuseDefaultTenantVariables(env);
+  return { mode, reservedSlugs: parseReservedSlugs(env), defaultTenantName: parseDefaultTenantName(env) };
 }
 
 /** Typed `tenancy` namespace. The factory runs when the app is created, so a bad value fails the boot. */

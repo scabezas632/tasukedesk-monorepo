@@ -289,6 +289,20 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       for (const unknown of ['globex', 'ACME', ' acme', '', 'x'.repeat(300)]) expect((await directory.tenantOfSlug(unknown)).isNone()).toBe(true);
     });
 
+    it('finds an ACTIVE organization by its slug with its name (S9: the panel\u2019s subdomain), and nothing for a suspended or unknown one', async () => {
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+      await collection.deleteMany({});
+      const SUSPENDED = '00000000-0000-7000-a000-0000000000c5';
+      await collection.insertMany([
+        { _id: toBinary(TEST_TENANT_ID) as never, slug: 'default', name: 'Default organization', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+        { _id: toBinary(OTHER_TENANT_ID) as never, slug: 'acme', name: 'Acme Corp', status: 'ACTIVE', version: 1, location: { kind: 'SHARED' } },
+        { _id: toBinary(SUSPENDED) as never, slug: 'gone', name: 'Gone Inc', status: 'SUSPENDED', version: 1, location: { kind: 'SHARED' } },
+      ]);
+      expect((await directory.activeOrganizationOfSlug('acme')).unwrap()).toEqual({ tenantId: OTHER_TENANT_ID, slug: 'acme', name: 'Acme Corp' });
+      for (const none of ['gone', 'globex', 'ACME', ' acme', '', 'x'.repeat(300)]) expect((await directory.activeOrganizationOfSlug(none)).isNone()).toBe(true);
+      expect((await directory.tenantOfSlug('gone')).unwrap()).toBe(SUSPENDED); // the key set of a provider (by slug) is not a sign-in: unchanged
+    });
+
     it('keeps where each tenant lives (ADR-0030 §2), and every database of its own one lives in', async () => {
       const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
       await collection.deleteMany({});

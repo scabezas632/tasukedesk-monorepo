@@ -67,6 +67,7 @@ import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
 import { createAgentTokens, createExternalTokenVerifier } from './infrastructure/agent-auth.factories.js';
 import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
+import { tenancyConfig, TenancyMode } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
@@ -128,7 +129,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -215,10 +216,10 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, SetTenantAdmin, Grant
     },
     {
       provide: BootstrapAdminSeeder,
-      // The first admin belongs to the default tenant (ADR-0030): the seeder awaits the tenant's seeding first.
-      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapTenantAdmin, tenants: TenantContext, defaultTenant: DefaultTenantSeeder) =>
-        new BootstrapAdminSeeder(config.admin, bootstrap, tenants, DEFAULT_TENANT_ID, defaultTenant),
-      inject: [bootstrapAdminConfig.KEY, BootstrapTenantAdmin, TENANT_CONTEXT, DefaultTenantSeeder],
+      // The first admin belongs to the default tenant (ADR-0030): the seeder awaits the tenant's seeding first. Hosted mode (S9) has none: the seeder does nothing.
+      useFactory: (config: ConfigType<typeof bootstrapAdminConfig>, bootstrap: BootstrapTenantAdmin, tenants: TenantContext, defaultTenant: DefaultTenantSeeder, tenancy: ConfigType<typeof tenancyConfig>) =>
+        new BootstrapAdminSeeder(config.admin, bootstrap, tenants, tenancy.mode === TenancyMode.HOSTED ? undefined : DEFAULT_TENANT_ID, defaultTenant),
+      inject: [bootstrapAdminConfig.KEY, BootstrapTenantAdmin, TENANT_CONTEXT, DefaultTenantSeeder, tenancyConfig.KEY],
     },
     {
       provide: AGENT_TOKENS,

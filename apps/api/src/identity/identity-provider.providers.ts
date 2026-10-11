@@ -9,6 +9,7 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import { tenancyConfig, TenancyMode } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { DefaultTenantSeeder } from '../tenancy/infrastructure/default-tenant.seeder.js';
@@ -56,12 +57,13 @@ export const IDENTITY_PROVIDER_PROVIDERS: readonly Provider[] = [
       new SyncEnvironmentIdentityProviders(providers, uow, contexts, sealer, discovery),
     inject: [AGENT_IDENTITY_PROVIDER_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SECRET_SEALER, PROVIDER_DISCOVERY],
   },
-  // Single mode (ADR-0046 §10): the providers of `AGENT_IDENTITY_PROVIDERS` are the default tenant's, kept in step at every boot, once the tenant exists.
+  // Single mode (ADR-0046 §10): the providers of `AGENT_IDENTITY_PROVIDERS` are the default tenant's, kept in step at every boot, once the tenant exists. Hosted mode (S9) has no
+  // default tenant (and refuses the variable at boot): the seeder does nothing.
   {
     provide: EnvironmentIdentityProvidersSeeder,
-    useFactory: (config: ConfigType<typeof agentAuthConfig>, sync: SyncEnvironmentIdentityProviders, tenants: TenantContext, defaultTenant: DefaultTenantSeeder) =>
-      new EnvironmentIdentityProvidersSeeder(config.providers, sync, tenants, DEFAULT_TENANT_ID, defaultTenant),
-    inject: [agentAuthConfig.KEY, SyncEnvironmentIdentityProviders, TENANT_CONTEXT, DefaultTenantSeeder],
+    useFactory: (config: ConfigType<typeof agentAuthConfig>, sync: SyncEnvironmentIdentityProviders, tenants: TenantContext, defaultTenant: DefaultTenantSeeder, tenancy: ConfigType<typeof tenancyConfig>) =>
+      new EnvironmentIdentityProvidersSeeder(config.providers, sync, tenants, tenancy.mode === TenancyMode.HOSTED ? undefined : DEFAULT_TENANT_ID, defaultTenant),
+    inject: [agentAuthConfig.KEY, SyncEnvironmentIdentityProviders, TENANT_CONTEXT, DefaultTenantSeeder, tenancyConfig.KEY],
   },
   // The administration by the TENANT_ADMIN (ADR-0046 §11). Creating, disabling and deleting take the per-tenant administration lock (agents); disabling and deleting also revoke the sessions opened through the provider.
   { provide: IdentityProviderAdministrationPolicy, useFactory: () => new IdentityProviderAdministrationPolicy() },

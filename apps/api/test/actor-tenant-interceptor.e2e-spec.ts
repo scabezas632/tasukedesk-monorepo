@@ -20,7 +20,7 @@ class ForgingGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Record<string, unknown> & { headers: Record<string, string | undefined> }>();
-    const stamped = this.tenant.stamp();
+    const stamped = this.tenant.stamp().unwrap();
     const tenantId = req.headers['x-forge'] === 'other' ? OTHER_TENANT_ID : stamped;
     const actor: ActorRef = { type: 'AGENT', tenantId, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: true, memberships: [], teamIds: [] };
     req[AGENT_ACTOR_KEY] = actor;

@@ -30,15 +30,18 @@ export class BootstrapAdminSeeder implements OnApplicationBootstrap {
     private readonly config: BootstrapAdminConfig | undefined,
     private readonly bootstrap: BootstrapRunner,
     private readonly tenants: TenantContext,
-    private readonly tenantId: TenantId,
+    /** The default tenant; `undefined` in hosted mode (S9), which has none: the seeder does nothing (the boot refused the variables it would read). */
+    private readonly tenantId: TenantId | undefined,
     private readonly tenant: TenantSeeding,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    const tenantId = this.tenantId;
+    if (tenantId === undefined) return;
     await this.tenant.seed();
     const config = this.config;
     if (config === undefined) return;
-    const result = await this.tenants.run(this.tenantId, () => this.bootstrap.execute({ ...config, tenantId: this.tenantId }));
+    const result = await this.tenants.run(tenantId, () => this.bootstrap.execute({ ...config, tenantId }));
     if (result.isErr()) {
       const error = result.unwrapErr();
       this.logger.error(`bootstrap_admin_failed code=${error.code}`);

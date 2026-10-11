@@ -39,8 +39,8 @@ import { CLIENT_JWKS_MAX_AGE_SECONDS } from '../../domain/oidc-settings.js';
 import { TENANT_SLUG_MAX_LENGTH } from '../../../shared/kernel/default-tenant.js';
 import { z } from 'zod';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
-import { Err, Some } from '../../../shared/kernel/result.js';
-import type { Result } from '../../../shared/kernel/result.js';
+import { Err } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
@@ -59,7 +59,8 @@ import { ExchangeAddressGuard } from './exchange-address.guard.js';
 import { SignInOptionsAddressGuard } from './sign-in-options-address.guard.js';
 import { REQUEST_TENANT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { RequestTenant } from '../../../shared/infrastructure/tenancy/request-tenant.js';
-import { TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
+import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
+import type { OrganizationsBySlug } from '../../../shared/infrastructure/tenancy/organizations-by-slug.js';
 import type { TenantResolver } from '../../../shared/infrastructure/tenancy/tenant-resolver.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { SessionTokens } from '../../application/ports/session-tokens.js';
@@ -93,6 +94,8 @@ export class AuthController {
     @Inject(REQUEST_TENANT) private readonly tenant: RequestTenant,
     /** A refresh token names its session, and the global directory knows the tenant of the session (ADR-0030 §3). */
     @Inject(TENANT_RESOLVER) private readonly tenants: Pick<TenantResolver, 'stampFromSessionToken' | 'stampFromTenantSlug'>,
+    /** S9: the organization a sign-in names by its slug; reserved slugs and organizations that are not ACTIVE are never found. */
+    @Inject(ORGANIZATIONS_BY_SLUG) private readonly organizations: Pick<OrganizationsBySlug, 'stamp'>,
     @Inject(SESSION_TOKENS) private readonly sessionTokens: Pick<SessionTokens, 'hashOf'>,
     private readonly startOidcSignIn: StartOidcSignIn,
     private readonly completeOidcSignIn: CompleteOidcSignIn,
@@ -102,25 +105,26 @@ export class AuthController {
 
   /**
    * The tenant of a refresh or a logout: that of the session holding the token, from the global directory, stamped before the session is read in it. A token no
-   * session holds (or that is not shaped like one) belongs to no tenant: the request gets the tenant of the configured mode, where the use case finds nothing and
-   * answers as it does for any unknown token (401, or 204 for a logout), so nothing tells a token of another tenant from garbage.
+   * session holds (or that is not shaped like one) belongs to no tenant: the request gets the tenant of the configured mode (single: the default one), where the use
+   * case finds nothing and answers as it does for any unknown token (401, or 204 for a logout), so nothing tells a token of another tenant from garbage. Hosted mode
+   * has no such tenant (`None`): the route answers the same itself.
    */
-  private async sessionTenantOf(refreshToken: string): Promise<TenantId> {
+  private async sessionTenantOf(refreshToken: string): Promise<Option<TenantId>> {
     const hash = this.sessionTokens.hashOf(refreshToken);
     const tenant = hash === undefined ? undefined : await this.tenants.stampFromSessionToken(hash);
-    return tenant !== undefined && tenant.isSome() ? tenant.unwrap() : this.tenant.stamp();
+    return tenant !== undefined && tenant.isSome() ? tenant : this.tenant.stamp();
   }
 
   /**
-   * The tenant of a sign-in (ADR-0046 §8): the organization the body names by its slug, from the global directory, or, without one, the tenant of the configured mode (single:
-   * the default one). A slug the directory does not know stamps nothing and THROWS the generic 401 of any failed sign-in (logged under the door's key with a constant reason), so
-   * nobody learns which organizations exist; the address brake keeps the unit it spent.
+   * The tenant of a sign-in (ADR-0046 §8): the organization the body names by its slug, or, without one, the tenant of the configured mode (single: the default one;
+   * hosted: none, S9). A slug that names no ACTIVE organization (unknown, reserved or suspended) stamps nothing and THROWS the generic 401 of any failed sign-in (logged
+   * under the door's key with a constant reason), and so does a missing slug in hosted mode, so nobody learns which organizations exist; the address brake keeps the unit
+   * it spent.
    */
   private async signInTenantOf(slug: string | undefined, door: string): Promise<TenantId> {
-    if (slug === undefined) return this.tenant.stamp();
-    const tenant = await this.tenants.stampFromTenantSlug(slug);
+    const tenant = slug === undefined ? this.tenant.stamp() : await this.organizations.stamp(slug);
     if (tenant.isSome()) return tenant.unwrap();
-    const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError('UNKNOWN_TENANT'));
+    const refused: Result<never, AuthenticationFailedError> = Err(new AuthenticationFailedError(slug === undefined ? 'TENANT_REQUIRED' : 'UNKNOWN_TENANT'));
     this.logOrThrowRefusal(refused, door, 'identity');
     return orProblem(refused);
   }
@@ -177,7 +181,10 @@ export class AuthController {
   @ApiProblems(401, 404, 409, 422, 500)
   @ApiRateLimited()
   async refreshSession(@Body({ schema: refreshSessionRequestSchema }) body: RefreshSessionRequest, @Req() request: { readonly ip?: string }): Promise<AgentSession> {
-    const result = await this.refreshAgentSession.execute({ tenantId: await this.sessionTenantOf(body.refreshToken), refreshToken: body.refreshToken });
+    const tenantId = await this.sessionTenantOf(body.refreshToken);
+    const result = tenantId.isSome()
+      ? await this.refreshAgentSession.execute({ tenantId: tenantId.unwrap(), refreshToken: body.refreshToken })
+      : Err(new AuthenticationFailedError('SESSION_INVALID')); // hosted mode: what the use case answers for a token no session holds
     this.logOrThrowRefusal(result, 'session_refresh', 'session');
     const refreshed = orProblem(result);
     await this.refundQuietly(request.ip);
@@ -195,7 +202,9 @@ export class AuthController {
   @ApiProblems(409, 422, 500)
   @ApiRateLimited()
   async revokeSession(@Body({ schema: revokeSessionRequestSchema }) body: RevokeSessionRequest): Promise<void> {
-    orProblem(await this.revokeAgentSession.execute({ tenantId: await this.sessionTenantOf(body.refreshToken), refreshToken: body.refreshToken }));
+    const tenantId = await this.sessionTenantOf(body.refreshToken);
+    if (tenantId.isNone()) return; // hosted mode: a token no session holds ends nothing, as the use case answers it
+    orProblem(await this.revokeAgentSession.execute({ tenantId: tenantId.unwrap(), refreshToken: body.refreshToken }));
   }
 
   /**
@@ -246,8 +255,9 @@ export class AuthController {
 
   /**
    * F63: the ways to sign in to an organization, for its login page: the enabled providers by slug, display name and kind, and a bridge's `ssoUrl` (F68), never
-   * the rest of their configuration. Public (nobody is signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one). One the directory
-   * does not know answers 200 with the same empty list as one without providers, never 404, so nobody learns which organizations exist. F67: counted per address by a
+   * the rest of their configuration. Public (nobody is signed in yet) and briefly cacheable. The organization is the `tenant` slug or, without one, that of the configured mode (single: the default one;
+   * hosted: none, S9). A slug that names no ACTIVE organization (unknown, reserved or suspended) answers 200 with the same empty list as one without providers, never 404, so
+   * nobody learns which organizations exist. F67: counted per address by a
    * lenient limit of its own, never by the sign-in brake, so login-page loads through the panel's server never shut sign-in.
    */
   @Get('sign-in-options')
@@ -257,7 +267,7 @@ export class AuthController {
   @ApiProblems(422, 500)
   @ApiRateLimited()
   async signInOptionsOf(@Query({ schema: signInOptionsQuerySchema }) query: SignInOptionsQuery): Promise<SignInOptions> {
-    const tenant = query.tenant === undefined ? Some(this.tenant.stamp()) : await this.tenants.stampFromTenantSlug(query.tenant);
+    const tenant = query.tenant === undefined ? this.tenant.stamp() : await this.organizations.stamp(query.tenant);
     if (tenant.isNone()) return { items: [] };
     return { items: [...(await this.signInOptions.execute({ tenantId: tenant.unwrap() }))] };
   }

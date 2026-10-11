@@ -12,7 +12,7 @@ import type { Binary } from '../persistence/uuid-binary.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 import { DIRECTORY_COLLECTIONS } from './directory.schema.js';
 import type { DirectoryModels } from './directory.schema.js';
-import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryProductEntry, GlobalDirectory, ProductRecording } from './global-directory.js';
+import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryOrganization, DirectoryProductEntry, GlobalDirectory, ProductRecording } from './global-directory.js';
 
 /** A tenant slug is a DNS label (ADR-0030 §7). */
 const MAX_SLUG = 63;
@@ -73,6 +73,14 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     if (typeof slug !== 'string' || slug === '' || slug.length > MAX_SLUG) return None; // no slug is longer than a DNS label: nothing to ask
     const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ slug }, { projection: { _id: 1 } });
     return doc === null ? None : Some(TenantId(fromBinary(doc._id as unknown as Binary)));
+  }
+
+  async activeOrganizationOfSlug(slug: string): Promise<Option<DirectoryOrganization>> {
+    if (typeof slug !== 'string' || slug === '' || slug.length > MAX_SLUG) return None;
+    // The status of the tenancy context's `Tenant` (ACTIVE / SUSPENDED), read as stored: the directory does not import the aggregate.
+    const doc = await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ slug, status: 'ACTIVE' }, { projection: { _id: 1, slug: 1, name: 1 } });
+    if (doc === null) return None;
+    return Some({ tenantId: TenantId(fromBinary(doc._id as unknown as Binary)), slug: String(doc['slug']), name: String(doc['name']) });
   }
 
   async anyActiveProductAllows(origin: string): Promise<boolean> {

@@ -160,7 +160,8 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(offered.headers['cache-control']).toBe('public, max-age=60');
     expect(signInOptionsSchema.parse(offered.body)).toEqual({ items: [{ slug: 'acme-entra', displayName: 'Acme staff', kind: 'OIDC' }] });
     expect(JSON.stringify(offered.body)).not.toMatch(/login\.acme|tasuke-acme|callback|jit|Domains/);
-    expect((await http.get('/v1/auth/sign-in-options?tenant=default').expect(200)).body).toEqual(offered.body);
+    // S9: a reserved slug never names an organization, the default one's own included: only the request without a slug reaches it.
+    expect((await http.get('/v1/auth/sign-in-options?tenant=default').expect(200)).body).toEqual({ items: [] });
     expect((await http.get('/v1/auth/sign-in-options?tenant=nobody').expect(200)).body).toEqual({ items: [] });
     // F68: an enabled bridge comes with its ssoUrl, where its users are sent to sign in: public by nature, and all the panel needs for its button.
     await http.put(`/v1/identity-providers/${disabledId}/enabled`).set(admin).expect(204);
