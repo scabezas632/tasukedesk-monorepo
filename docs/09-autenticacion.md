@@ -115,12 +115,16 @@ defecto, gestionados por el entorno y de solo lectura por la API. Forma de cada 
 - El secreto se sella al arrancar con la clave maestra (`SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`). Si hay una entrada `OIDC` o
   `GOOGLE_WORKSPACE` y no hay clave maestra, la API no arranca y el error nombra solo `AGENT_IDENTITY_PROVIDERS`, `SECRET_SEALING_KEYS` y
   `SECRET_SEALING_ACTIVE_KEY_ID`. Si el secreto no cambió, el arranque conserva el valor sellado guardado y no escribe nada; uno nuevo se sella y se
-  audita como un cambio de `clientSecret` (el valor nunca).
-- Estas entradas usan la misma regla de URL que las de puente: `https`, o `http` solo en `localhost` o `127.0.0.1`, para el emisor, las URI de retorno y los
-  endpoints que publica el descubrimiento, siempre con la petición protegida (sin redirecciones, respuesta acotada). Así el desarrollo local llega al flujo
-  OIDC del proveedor de desarrollo.
+  audita como un cambio de `clientSecret` (el valor nunca). La comparación se hace con el secreto guardado en el momento de escribir: dos réplicas que
+  arrancan a la vez no registran un cambio de secreto que no hubo.
+- Estas entradas usan la misma regla de URL que las de puente: `https`, o `http` solo en `localhost` o `127.0.0.1`, para el emisor y las URI de retorno,
+  siempre con la petición protegida (sin redirecciones, respuesta acotada). Los endpoints que publica el descubrimiento siguen esa regla solo si el emisor
+  está en `localhost` o `127.0.0.1`; los de un emisor público siguen la regla estricta. Así el desarrollo local llega al flujo OIDC del proveedor de
+  desarrollo.
 - Si el emisor no responde al arrancar, la API arranca igual: un proveedor ya guardado conserva los endpoints que tenía y uno nuevo espera al siguiente
-  arranque. El log dice `environment_identity_provider_discovery_failed slug=<name> reason=<motivo> kept=<true|false>` (nunca una URL ni un secreto).
+  arranque. Si la entrada de un proveedor guardado nombra ahora otro emisor y ese emisor no responde, el proveedor queda deshabilitado hasta que un
+  arranque lo descubra: nunca sigue dando acceso con el emisor anterior. El log dice
+  `environment_identity_provider_discovery_failed slug=<name> reason=<motivo> kept=<true|false> disabled=<true|false>` (nunca una URL ni un secreto).
 - El tipo de un proveedor no cambia: una entrada que cambia de `BRIDGE` a `OIDC` (o al revés) con el mismo `name` impide arrancar; se usa un `name` nuevo.
 - Dos entradas no pueden compartir emisor. El flujo OIDC del proveedor de desarrollo tiene por eso un emisor propio (`<emisor>/oidc`).
 

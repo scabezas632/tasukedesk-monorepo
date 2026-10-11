@@ -37,11 +37,15 @@ export interface EnvironmentOidcEntry {
 /** An entry of `AGENT_IDENTITY_PROVIDERS`: a bridge (no `kind`, as it always was) or an OIDC kind. */
 export type EnvironmentEntry = EnvironmentProviderInput | EnvironmentOidcEntry;
 
-/** An OIDC entry whose issuer could not be discovered at this boot: a new one waits for the next boot (`kept: false`), a known one keeps the endpoints it had. */
+/**
+ * An OIDC entry whose issuer could not be discovered at this boot: a new one waits for the next boot (`kept: false`), a known one keeps the endpoints it had. A stored
+ * provider whose entry now names another issuer is disabled until a boot discovers it (`disabled: true`, F55): it never keeps signing in through the old issuer.
+ */
 export interface UndiscoveredEntry {
   readonly slug: string;
   readonly reason: DiscoveryFailureReason;
   readonly kept: boolean;
+  readonly disabled: boolean;
 }
 
 export interface SyncEnvironmentIdentityProvidersCommand {
@@ -61,7 +65,19 @@ export interface EnvironmentSyncOutcome {
 export type SyncEnvironmentIdentityProvidersError =
   | InvalidIdentityProviderDataError | IdentityProviderSlugTakenError | IdentityProviderIssuerTakenError | ConcurrencyError | SecretSealingNotConfiguredError;
 
-type PreparedEntry = EnvironmentProviderInput | EnvironmentOidcInput;
+/**
+ * An OIDC entry ready for the round: its endpoints discovered (or the stored ones kept), its secret still in the clear. It is sealed inside the round (F55), against the
+ * provider the round reads, and goes no further than that sealing.
+ */
+interface PreparedOidcEntry {
+  readonly input: Omit<EnvironmentOidcInput, 'credentials'>;
+  readonly method: ClientSecretMethod;
+  readonly clientSecret: string;
+}
+
+type PreparedEntry = EnvironmentProviderInput | PreparedOidcEntry;
+
+const isPreparedOidc = (entry: PreparedEntry): entry is PreparedOidcEntry => 'clientSecret' in entry;
 
 /** Two replicas booting at once write the same entries: the loser reads again and finds the winner's. A real clash answers the same on every round. */
 const MAX_ROUNDS = 3;
@@ -72,9 +88,11 @@ const MAX_ROUNDS = 3;
  * back with its entry). One unit of work, audited by the system of the tenant. A provider the organization manages is never touched: an entry with its slug or
  * its issuer is refused, and the caller fails the boot.
  *
- * F38: an OIDC or Google Workspace entry needs a master key (refused before anything is written otherwise). Its secret is sealed (the sealed value already stored is kept when
- * it opens to the same secret, so a boot that changed nothing writes nothing) and its issuer discovered under the installation's URL rule, before the transaction. An issuer
- * that cannot be discovered does not keep the boot down: a provider already stored keeps the endpoints it had, a new one waits for the next boot (`undiscovered`).
+ * F38: an OIDC or Google Workspace entry needs a master key (refused before anything is written otherwise). Its issuer is discovered under the installation's URL rule,
+ * before the transaction. Its secret is sealed inside each round, against the provider that round reads (F55): the sealed value stored is kept when it opens to the same
+ * secret, so a boot that changed nothing writes nothing, and a replica that lost a race finds the winner's secret the same, not changed (sealing is not deterministic). An
+ * issuer that cannot be discovered does not keep the boot down: a provider already stored keeps the endpoints it had, a new one waits for the next boot (`undiscovered`),
+ * and a stored one whose entry now names another issuer is disabled until a boot discovers it (F55: fail closed, never the old issuer).
  */
 export class SyncEnvironmentIdentityProviders {
   constructor(
@@ -92,16 +110,15 @@ export class SyncEnvironmentIdentityProviders {
     const undiscovered: UndiscoveredEntry[] = [];
     const now = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'environment-identity-providers' } }).now;
     for (const entry of oidcEntries) {
-      const input = await this.prepare(command.tenantId, entry, now);
-      if (input.isErr()) return input;
-      const { ready, missing } = input.unwrap();
+      const { ready, missing } = await this.prepare(entry, now);
       if (missing !== undefined) undiscovered.push(missing);
       if (ready !== undefined) prepared.push(ready);
     }
-    const named = new Set(command.entries.map((entry) => entry.slug));
+    // A provider whose entry moved to an issuer that could not be discovered is retired like one the list no longer names (F55).
+    const followed = new Set(command.entries.map((entry) => entry.slug).filter((slug) => !undiscovered.some((missing) => missing.slug === slug && missing.disabled)));
     let outcome: Result<EnvironmentSyncOutcome, SyncEnvironmentIdentityProvidersError> = Ok({ created: 0, updated: 0, disabled: 0, undiscovered });
     for (let round = 1; round <= MAX_ROUNDS; round += 1) {
-      outcome = await this.unitOfWork.run(() => this.round(command.tenantId, named, prepared, undiscovered));
+      outcome = await this.unitOfWork.run(() => this.round(command.tenantId, followed, prepared, undiscovered));
       if (outcome.isOk()) return outcome;
       const error = outcome.unwrapErr();
       const racy = error instanceof ConcurrencyError || error instanceof IdentityProviderSlugTakenError || error instanceof IdentityProviderIssuerTakenError;
@@ -110,17 +127,10 @@ export class SyncEnvironmentIdentityProviders {
     return outcome;
   }
 
-  /** The input of an OIDC entry: its secret sealed (or the stored one kept) and its endpoints discovered (or the stored ones kept); `ready` absent when it must wait. */
-  private async prepare(tenantId: TenantId, entry: EnvironmentOidcEntry, now: Date): Promise<Result<{ readonly ready?: EnvironmentOidcInput; readonly missing?: UndiscoveredEntry }, SecretSealingNotConfiguredError>> {
+  /** An OIDC entry with its endpoints discovered (or the stored ones kept); `ready` absent when it must wait. */
+  private async prepare(entry: EnvironmentOidcEntry, now: Date): Promise<{ readonly ready?: PreparedOidcEntry; readonly missing?: UndiscoveredEntry }> {
     const stored = await this.providers.findBySlug(entry.slug);
     const current = stored.isSome() && stored.unwrap().managedBy === 'ENVIRONMENT' ? stored.unwrap().oidc() : undefined;
-    const context = providerSecretContext(tenantId, entry.slug, 'client-secret');
-    let secret = current !== undefined && current.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT ? await this.keptSecret(current.credentials.secret, entry.clientSecret, context) : undefined;
-    if (secret === undefined) {
-      const sealed = await this.sealer.seal(entry.clientSecret, context);
-      if (sealed.isErr()) return sealed;
-      secret = sealed.unwrap();
-    }
     let endpoints: ProviderEndpoints | undefined;
     let discoveredAt: Date | undefined; // kept endpoints keep the time they were discovered (F41)
     let missing: UndiscoveredEntry | undefined;
@@ -130,16 +140,33 @@ export class SyncEnvironmentIdentityProviders {
       discoveredAt = now;
     } else {
       const kept = current !== undefined && current.issuer === entry.issuer.trim();
-      missing = { slug: entry.slug, reason: discovered.unwrapErr().reason, kept };
+      missing = { slug: entry.slug, reason: discovered.unwrapErr().reason, kept, disabled: current !== undefined && !kept };
       if (current !== undefined && kept) endpoints = { authorizationEndpoint: current.authorizationEndpoint, tokenEndpoint: current.tokenEndpoint, jwksUri: current.jwksUri };
     }
-    if (endpoints === undefined) return Ok(missing === undefined ? {} : { missing });
-    // Everything but the secret in the clear, which goes no further than its sealing.
-    const ready: EnvironmentOidcInput = {
-      kind: entry.kind, slug: entry.slug, displayName: entry.displayName, issuer: entry.issuer, clientId: entry.clientId, credentials: { method: entry.clientAuthMethod, secret },
-      redirectUris: entry.redirectUris, allowedDomains: entry.allowedDomains, jit: entry.jit, endpoints, discoveredAt,
+    if (endpoints === undefined) return missing === undefined ? {} : { missing };
+    const ready: PreparedOidcEntry = {
+      input: { kind: entry.kind, slug: entry.slug, displayName: entry.displayName, issuer: entry.issuer, clientId: entry.clientId, redirectUris: entry.redirectUris, allowedDomains: entry.allowedDomains, jit: entry.jit, endpoints, discoveredAt },
+      method: entry.clientAuthMethod,
+      clientSecret: entry.clientSecret,
     };
-    return Ok(missing === undefined ? { ready } : { ready, missing });
+    return missing === undefined ? { ready } : { ready, missing };
+  }
+
+  /**
+   * The input of a prepared OIDC entry against `found`, the provider this round read: the sealed secret it stores when that opens to the entry's secret, a new sealing
+   * otherwise (the secret changed, the stored one no longer opens, or there is none). Decided here, not before the rounds: a sealing differs each time, so a replica that
+   * lost a race must compare the winner's stored secret with the plaintext, never with its own sealing.
+   */
+  private async sealedInput(tenantId: TenantId, entry: PreparedOidcEntry, found: AgentIdentityProvider | undefined): Promise<Result<EnvironmentOidcInput, SecretSealingNotConfiguredError>> {
+    const context = providerSecretContext(tenantId, entry.input.slug, 'client-secret');
+    const current = found?.managedBy === 'ENVIRONMENT' ? found.oidc() : undefined;
+    let secret = current !== undefined && current.credentials.method !== ClientAuthMethod.PRIVATE_KEY_JWT ? await this.keptSecret(current.credentials.secret, entry.clientSecret, context) : undefined;
+    if (secret === undefined) {
+      const sealed = await this.sealer.seal(entry.clientSecret, context);
+      if (sealed.isErr()) return sealed;
+      secret = sealed.unwrap();
+    }
+    return Ok({ ...entry.input, credentials: { method: entry.method, secret } });
   }
 
   /** The stored sealed secret when it opens to `plaintext`; `undefined` when the secret changed or the stored one no longer opens (a master key retired): it is sealed again. */
@@ -151,18 +178,23 @@ export class SyncEnvironmentIdentityProviders {
     }
   }
 
-  private async round(tenantId: TenantId, named: ReadonlySet<string>, entries: readonly PreparedEntry[], undiscovered: readonly UndiscoveredEntry[]): Promise<Result<EnvironmentSyncOutcome, SyncEnvironmentIdentityProvidersError>> {
+  private async round(tenantId: TenantId, followed: ReadonlySet<string>, entries: readonly PreparedEntry[], undiscovered: readonly UndiscoveredEntry[]): Promise<Result<EnvironmentSyncOutcome, SyncEnvironmentIdentityProvidersError>> {
     const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'environment-identity-providers' } });
     const counts = { created: 0, updated: 0, disabled: 0 };
-    // Retire first: a provider the environment no longer names frees its issuer, so an entry renamed with the same issuer can take it below (F26).
+    // Retire first: a provider the environment no longer names frees its issuer, so an entry renamed with the same issuer can take it below (F26). So is one whose entry
+    // moved to an issuer that could not be discovered (F55).
     for (const provider of await this.providers.list()) {
-      if (named.has(provider.slug) || !provider.retireFromEnvironment(ctx)) continue;
+      if (followed.has(provider.slug) || !provider.retireFromEnvironment(ctx)) continue;
       const saved = await this.providers.save(provider);
       if (saved.isErr()) return saved;
       counts.disabled += 1;
     }
-    for (const entry of entries) {
-      const found = await this.providers.findBySlug(entry.slug);
+    for (const prepared of entries) {
+      const slug = isPreparedOidc(prepared) ? prepared.input.slug : prepared.slug;
+      const found = await this.providers.findBySlug(slug);
+      const sealed = isPreparedOidc(prepared) ? await this.sealedInput(tenantId, prepared, found.isSome() ? found.unwrap() : undefined) : Ok(prepared);
+      if (sealed.isErr()) return sealed;
+      const entry = sealed.unwrap();
       let provider: AgentIdentityProvider;
       if (found.isNone()) {
         const created = 'kind' in entry ? AgentIdentityProvider.fromEnvironmentOidc(entry, ctx) : AgentIdentityProvider.fromEnvironment(entry, ctx);

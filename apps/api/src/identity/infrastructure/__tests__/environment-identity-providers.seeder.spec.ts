@@ -84,11 +84,17 @@ describe('EnvironmentIdentityProvidersSeeder (ADR-0046 §10)', () => {
   };
 
   it('hands an OIDC entry over with its secret, to be sealed by the use case, and logs an issuer it could not discover by slug and reason only', async () => {
-    const sync = new FakeSync(Ok({ created: 1, updated: 0, disabled: 0, undiscovered: [{ slug: 'dev-oidc', reason: 'UNREACHABLE', kept: false }] }));
+    const sync = new FakeSync(Ok({ created: 1, updated: 0, disabled: 0, undiscovered: [{ slug: 'dev-oidc', reason: 'UNREACHABLE', kept: false, disabled: false }] }));
     await seeder(sync, [OIDC]).onApplicationBootstrap();
     expect(sync.calls[0]?.entries).toEqual([{ kind: 'OIDC', slug: 'dev-oidc', displayName: 'Dev OIDC', issuer: 'http://localhost:4010/oidc', clientId: 'tasuke-dev', clientSecret: 'CANARY-ENV-SECRET', clientAuthMethod: 'client_secret_basic', redirectUris: ['http://localhost:3001/auth/oidc/callback'], allowedDomains: [], jit: { enabled: false, allowedDomains: [] } }]);
-    expect(lines).toEqual(['environment_identity_provider_discovery_failed slug=dev-oidc reason=UNREACHABLE kept=false', 'environment_identity_providers_synced created=1 updated=0 disabled=0']);
+    expect(lines).toEqual(['environment_identity_provider_discovery_failed slug=dev-oidc reason=UNREACHABLE kept=false disabled=false', 'environment_identity_providers_synced created=1 updated=0 disabled=0']);
     expect(lines.join(' ')).not.toContain('CANARY');
+  });
+
+  // F55: a provider whose entry moved to an issuer that could not be discovered is disabled; the log says so, by slug and reason only.
+  it('logs a provider disabled because its entry moved to an issuer it could not discover', async () => {
+    await seeder(new FakeSync(Ok({ created: 0, updated: 0, disabled: 1, undiscovered: [{ slug: 'dev-oidc', reason: 'UNREACHABLE', kept: false, disabled: true }] })), [OIDC]).onApplicationBootstrap();
+    expect(lines).toEqual(['environment_identity_provider_discovery_failed slug=dev-oidc reason=UNREACHABLE kept=false disabled=true', 'environment_identity_providers_synced created=0 updated=0 disabled=1']);
   });
 
   it('fails the boot naming the variables only when an OIDC entry is present without a master key', async () => {

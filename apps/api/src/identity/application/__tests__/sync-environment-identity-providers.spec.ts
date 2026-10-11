@@ -136,14 +136,49 @@ describe('SyncEnvironmentIdentityProviders (ADR-0046 §10, single mode)', () => 
 
     it('does not keep the boot down when the issuer cannot be discovered: a new entry waits for the next boot, a known one keeps the endpoints it had', async () => {
       discovery.failFor('http://localhost:4010/oidc', 'UNREACHABLE');
-      expect(expectOk(await run([DEV, DEV_OIDC]))).toEqual({ created: 1, updated: 0, disabled: 0, undiscovered: [{ slug: 'dev-oidc', reason: 'UNREACHABLE', kept: false }] });
+      expect(expectOk(await run([DEV, DEV_OIDC]))).toEqual({ created: 1, updated: 0, disabled: 0, undiscovered: [{ slug: 'dev-oidc', reason: 'UNREACHABLE', kept: false, disabled: false }] });
       expect((await providers.findBySlug('dev-oidc')).isNone()).toBe(true);
       discovery = new FakeProviderDiscovery();
       sync = new SyncEnvironmentIdentityProviders(providers, new InMemoryUnitOfWork(), contexts, sealer, discovery);
       expectOk(await run([DEV, DEV_OIDC]));
       discovery.failFor('http://localhost:4010/oidc', 'INVALID_DOCUMENT');
-      expect(expectOk(await run([DEV_OIDC, DEV]))).toEqual({ created: 0, updated: 0, disabled: 0, undiscovered: [{ slug: 'dev-oidc', reason: 'INVALID_DOCUMENT', kept: true }] });
+      expect(expectOk(await run([DEV_OIDC, DEV]))).toEqual({ created: 0, updated: 0, disabled: 0, undiscovered: [{ slug: 'dev-oidc', reason: 'INVALID_DOCUMENT', kept: true, disabled: false }] });
       expect((await providers.findBySlug('dev-oidc')).unwrap().oidc()?.tokenEndpoint).toBe('http://localhost:4010/oidc/token');
+    });
+
+    // F55: sealing is not deterministic (a random nonce). Two replicas booting at once each seal the secret; the loser reads the winner's provider again and must find
+    // the same secret in it, not a "changed" one: the decision compares the plaintext with what is stored, inside the round.
+    it('records no secret change when another replica booting at the same time stored the same secret sealed differently', async () => {
+      sealer = new FakeSecretSealer(true, true);
+      sync = new SyncEnvironmentIdentityProviders(providers, new InMemoryUnitOfWork(), contexts, sealer, discovery);
+      const other = new SyncEnvironmentIdentityProviders(providers, new InMemoryUnitOfWork(), contexts, sealer, discovery);
+      const save = providers.save.bind(providers);
+      let raced = false;
+      providers.save = async (provider) => {
+        if (!raced) {
+          raced = true;
+          expectOk(await other.execute({ tenantId: TEST_TENANT_ID, entries: [DEV_OIDC] }));
+          return Err(new ConcurrencyError('AgentIdentityProvider', provider.id));
+        }
+        return save(provider);
+      };
+      expect(expectOk(await run([DEV_OIDC]))).toEqual({ created: 0, updated: 0, disabled: 0, undiscovered: [] });
+      expect(providers.outbox.map((event) => event.type)).toEqual(['identity.identity-provider-created']);
+    });
+
+    // F55: an entry that now names another issuer, which cannot be discovered, must not leave the stored provider signing people in through the old issuer.
+    it('disables a stored provider whose entry names another issuer that cannot be discovered, and brings it back once it can', async () => {
+      await run([DEV_OIDC]);
+      const moved = { ...DEV_OIDC, issuer: 'http://localhost:4011/oidc' };
+      discovery.failFor('http://localhost:4011/oidc', 'UNREACHABLE');
+      expect(expectOk(await run([moved]))).toEqual({ created: 0, updated: 0, disabled: 1, undiscovered: [{ slug: 'dev-oidc', reason: 'UNREACHABLE', kept: false, disabled: true }] });
+      const stale = (await providers.findBySlug('dev-oidc')).unwrap();
+      expect([stale.isUsable(), stale.oidc()?.issuer]).toEqual([false, 'http://localhost:4010/oidc']);
+      discovery = new FakeProviderDiscovery();
+      sync = new SyncEnvironmentIdentityProviders(providers, new InMemoryUnitOfWork(), contexts, sealer, discovery);
+      expect(expectOk(await run([moved]))).toEqual({ created: 0, updated: 1, disabled: 0, undiscovered: [] });
+      const back = (await providers.findBySlug('dev-oidc')).unwrap();
+      expect([back.isUsable(), back.oidc()?.issuer]).toEqual([true, 'http://localhost:4011/oidc']);
     });
 
     it('refuses an entry that changes the kind of a provider of the environment', async () => {

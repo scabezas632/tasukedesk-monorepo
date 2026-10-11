@@ -53,7 +53,7 @@ export class EnvironmentIdentityProvidersSeeder implements OnApplicationBootstra
       throw error;
     }
     const { created, updated, disabled, undiscovered } = result.unwrap();
-    for (const entry of undiscovered) this.logger.warn(`environment_identity_provider_discovery_failed slug=${entry.slug} reason=${entry.reason} kept=${entry.kept}`);
+    for (const entry of undiscovered) this.logger.warn(`environment_identity_provider_discovery_failed slug=${entry.slug} reason=${entry.reason} kept=${entry.kept} disabled=${entry.disabled}`);
     this.logger.log(`environment_identity_providers_synced created=${created} updated=${updated} disabled=${disabled}`);
   }
 }
