@@ -59,8 +59,12 @@ const oidcFields = {
 const oidcEntrySchema = z.strictObject({ kind: z.literal('OIDC'), issuer: secureUrl.refine((issuer) => !isGoogleIssuer(issuer)), ...oidcFields, allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional() });
 /** Google's issuer is fixed (not configurable) and its `hd` restriction is required. */
 const googleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE_WORKSPACE'), ...oidcFields, allowedDomains: z.array(z.string().max(253)).min(1).max(MAX_DOMAINS) });
-/** F52, ADR-0047: personal Google accounts: Google's issuer, no Workspace restriction. */
-const personalGoogleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE'), ...oidcFields });
+/** F70: why a GOOGLE entry with JIT on is refused, said in the boot error with the entry's position (a constant: never a value of the entry). */
+const GOOGLE_JIT_REFUSAL = 'JIT is not available on GOOGLE; use GOOGLE_WORKSPACE or link identities by hand';
+/** F52, ADR-0047: personal Google accounts: Google's issuer, no Workspace restriction, and never JIT (F60, F70). */
+const personalGoogleEntrySchema = z
+  .strictObject({ kind: z.literal('GOOGLE'), ...oidcFields })
+  .refine((entry) => entry.jit?.enabled !== true, { message: GOOGLE_JIT_REFUSAL, path: ['jit'] });
 const entrySchema = z.union([providerSchema, oidcEntrySchema, googleEntrySchema, personalGoogleEntrySchema]);
 type RawEntry = z.infer<typeof entrySchema>;
 type RawOidcEntry = Exclude<RawEntry, z.infer<typeof providerSchema>>;
@@ -145,7 +149,11 @@ function parseProviders(raw: string | undefined, env: NodeJS.ProcessEnv): readon
     throw new InvalidEnvironmentError([VARIABLE.providers]); // never the JSON: it holds the provider URLs
   }
   const parsed = providersSchema.safeParse(json);
-  if (!parsed.success) throw new InvalidEnvironmentError([VARIABLE.providers]);
+  if (!parsed.success) {
+    // F70: the one refusal that says why, by the entry's position; any other stays the variable's name alone (an entry holds URLs).
+    const googleJit = Array.isArray(json) ? json.findIndex((entry) => personalGoogleEntrySchema.safeParse(entry).error?.issues.some((issue) => issue.message === GOOGLE_JIT_REFUSAL) === true) : -1;
+    throw new InvalidEnvironmentError([VARIABLE.providers], googleJit < 0 ? undefined : `entry ${googleJit + 1}: ${GOOGLE_JIT_REFUSAL}`);
+  }
   return parsed.data.map((entry) => configOf(entry, env));
 }
 

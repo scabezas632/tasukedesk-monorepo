@@ -193,4 +193,13 @@ describe('provider names: the configuration and the agent session agree', () => 
     expect(failure({ ...providers({ ...entry, issuer: 'https://accounts.google.com' }), GOOGLE_SECRET: 's', ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
     expect(failure({ ...providers({ ...entry, allowedDomains: ['acme.example.com'] }), GOOGLE_SECRET: 's', ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
   });
+
+  // F70, ADR-0047: JIT is not available on GOOGLE. The configuration refuses it as it is read, saying why and which entry, never a value of it.
+  it('refuses JIT on a GOOGLE entry as the configuration is read, naming the variable, the entry and the reason', () => {
+    const entry = { kind: 'GOOGLE', name: 'google', clientId: '1.apps.googleusercontent.com', clientSecretVariable: 'GOOGLE_SECRET', redirectUris: ['http://localhost:3001/auth/oidc/callback'] };
+    const error = failure({ ...providers(PROVIDER, { ...entry, name: 'personal', jit: { enabled: true, allowedDomains: ['acme.example.com'] } }), GOOGLE_SECRET: 's', ...KEY });
+    expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    expect(error.message).toBe('Invalid environment configuration: AGENT_IDENTITY_PROVIDERS (entry 2: JIT is not available on GOOGLE; use GOOGLE_WORKSPACE or link identities by hand)');
+    expect(parseAgentAuthEnv({ ...providers({ ...entry, jit: { enabled: false, allowedDomains: [] } }), GOOGLE_SECRET: 's', ...KEY }).providers).toHaveLength(1);
+  });
 });
