@@ -36,12 +36,27 @@ export type ProviderManagement = (typeof ProviderManagement)[keyof typeof Provid
  * The two OIDC kinds sign people in only through the authorization code flow the API runs (§3): their ID tokens are never accepted by the token exchange.
  */
 export const ProviderKind = { BRIDGE: 'BRIDGE', OIDC: 'OIDC', GOOGLE_WORKSPACE: 'GOOGLE_WORKSPACE', GOOGLE: 'GOOGLE' } as const;
-export type OidcKind = typeof ProviderKind.OIDC | typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE;
-/** The kinds on Google's issuer (F52): Workspace accounts (`hd` restricted) and personal accounts (ADR-0047). */
-export const isGoogleKind = (kind: ProviderKind): kind is typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE =>
-  kind === ProviderKind.GOOGLE_WORKSPACE || kind === ProviderKind.GOOGLE;
-const isOidcKind = (kind: unknown): kind is OidcKind => kind === ProviderKind.OIDC || kind === ProviderKind.GOOGLE_WORKSPACE || kind === ProviderKind.GOOGLE;
 export type ProviderKind = (typeof ProviderKind)[keyof typeof ProviderKind];
+
+/**
+ * F62: the family of every kind, the one place that says which kinds are OIDC (the domain, the store and the installation's configuration all ask `isOidcKind`). A kind
+ * added to `ProviderKind` does not compile until it is given a family here.
+ */
+const FAMILY_OF_KIND = { BRIDGE: 'BRIDGE', OIDC: 'OIDC', GOOGLE_WORKSPACE: 'OIDC', GOOGLE: 'OIDC' } as const satisfies Record<ProviderKind, 'BRIDGE' | 'OIDC'>;
+export type OidcKind = { [K in ProviderKind]: (typeof FAMILY_OF_KIND)[K] extends 'OIDC' ? K : never }[ProviderKind];
+export const isOidcKind = (kind: unknown): kind is OidcKind => typeof kind === 'string' && Object.hasOwn(FAMILY_OF_KIND, kind) && FAMILY_OF_KIND[kind as ProviderKind] === 'OIDC';
+
+/** The kinds on Google's issuer (F52): Workspace accounts (`hd` restricted) and personal accounts (ADR-0047). Exhaustive: a new kind must say whether it is one. */
+export function isGoogleKind(kind: ProviderKind): kind is typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE {
+  switch (kind) {
+    case ProviderKind.GOOGLE_WORKSPACE:
+    case ProviderKind.GOOGLE:
+      return true;
+    case ProviderKind.BRIDGE:
+    case ProviderKind.OIDC:
+      return false;
+  }
+}
 
 /** The signed handoff of the product users' bridge (docs/09): the panel sends the browser to `ssoUrl`, the product signs a token with `iss` = `issuer`, verified with `jwksUri`. */
 export interface BridgeSettings {

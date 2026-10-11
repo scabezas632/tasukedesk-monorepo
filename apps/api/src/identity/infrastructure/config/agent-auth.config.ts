@@ -1,7 +1,8 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
-import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
+import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isOidcKind, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
+import type { OidcKind } from '../../domain/agent-identity-provider.js';
 import { GOOGLE_ISSUER, isGoogleIssuer, MAX_DOMAINS, MAX_REDIRECT_URIS } from '../../domain/oidc-settings.js';
 import type { ClientSecretMethod } from '../../domain/oidc-settings.js';
 import { ed25519PrivateKeyOf } from '../jose-shared.js';
@@ -62,7 +63,11 @@ const googleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE_WORKSPACE'), 
 const personalGoogleEntrySchema = z.strictObject({ kind: z.literal('GOOGLE'), ...oidcFields });
 const entrySchema = z.union([providerSchema, oidcEntrySchema, googleEntrySchema, personalGoogleEntrySchema]);
 type RawEntry = z.infer<typeof entrySchema>;
-const issuerOfEntry = (entry: RawEntry): string => (entry.kind === 'GOOGLE_WORKSPACE' || entry.kind === 'GOOGLE' ? GOOGLE_ISSUER : entry.issuer);
+type RawOidcEntry = Exclude<RawEntry, z.infer<typeof providerSchema>>;
+/** F62: the OIDC kinds are the domain's (`isOidcKind`), never listed again here. */
+const isOidcEntry = (entry: RawEntry): entry is RawOidcEntry => isOidcKind(entry.kind);
+/** The Google kinds have no `issuer` field (their issuer is fixed): every other entry names its own. */
+const issuerOfEntry = (entry: RawEntry): string => ('issuer' in entry ? entry.issuer : GOOGLE_ISSUER);
 const providersSchema = z
   .array(entrySchema)
   .max(10)
@@ -76,7 +81,7 @@ export type BridgeProviderConfig = z.infer<typeof providerSchema>;
 
 /** An OIDC or Google Workspace entry (F38), with its defaults applied and its client secret read from the variable it names. The secret is never logged. */
 export interface OidcProviderConfig {
-  readonly kind: 'OIDC' | 'GOOGLE_WORKSPACE' | 'GOOGLE';
+  readonly kind: OidcKind;
   readonly name: string;
   readonly displayName: string;
   readonly issuer: string;
@@ -90,7 +95,7 @@ export interface OidcProviderConfig {
 
 export type AgentIdentityProviderConfig = BridgeProviderConfig | OidcProviderConfig;
 
-export const isOidcProviderConfig = (provider: AgentIdentityProviderConfig): provider is OidcProviderConfig => provider.kind === 'OIDC' || provider.kind === 'GOOGLE_WORKSPACE' || provider.kind === 'GOOGLE';
+export const isOidcProviderConfig = (provider: AgentIdentityProviderConfig): provider is OidcProviderConfig => isOidcKind(provider.kind);
 
 /** The token rules of a provider with the defaults applied. */
 export function providerSettings(provider: BridgeProviderConfig): { readonly requireJti: boolean; readonly maxTokenAgeSeconds: number } {
@@ -114,7 +119,7 @@ const named = (...flags: ReadonlyArray<readonly [boolean, string]>): string[] =>
 
 /** An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing or blank secret fails naming its variable only). */
 function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProviderConfig {
-  if (entry.kind !== 'OIDC' && entry.kind !== 'GOOGLE_WORKSPACE' && entry.kind !== 'GOOGLE') return entry;
+  if (!isOidcEntry(entry)) return entry;
   const clientSecret = read(env, entry.clientSecretVariable);
   if (clientSecret === undefined) throw new InvalidEnvironmentError([entry.clientSecretVariable]);
   return {
@@ -126,7 +131,7 @@ function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProvide
     clientSecret,
     clientAuthMethod: entry.clientAuthMethod ?? 'client_secret_basic',
     redirectUris: entry.redirectUris,
-    allowedDomains: entry.kind === 'GOOGLE' ? [] : (entry.allowedDomains ?? []),
+    allowedDomains: 'allowedDomains' in entry ? (entry.allowedDomains ?? []) : [], // GOOGLE takes none (ADR-0047)
     jit: entry.jit ?? { enabled: false, allowedDomains: [] },
   };
 }

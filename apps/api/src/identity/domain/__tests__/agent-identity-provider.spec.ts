@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { AgentIdentityProvider, BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS } from '../agent-identity-provider.js';
+import { AgentIdentityProvider, BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isGoogleKind, isOidcKind, ProviderKind } from '../agent-identity-provider.js';
 import type { CreateBridgeProviderInput, EnvironmentProviderInput } from '../agent-identity-provider.js';
 import { IdentityProviderIssuerImmutableError, IdentityProviderManagedByEnvironmentError, IdentityProviderNotFoundError, IdentityProviderSlugTakenError, InvalidIdentityProviderDataError } from '../identity-provider.errors.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -27,6 +27,18 @@ const env = (overrides: Partial<EnvironmentProviderInput> = {}): EnvironmentProv
   requireJti: true,
   maxTokenAgeSeconds: 60,
   ...overrides,
+});
+
+// F62: one source for the families of the kinds, asked by the domain, the store and the installation's configuration.
+describe('the kinds of a provider (ADR-0046 §1, ADR-0047)', () => {
+  it('says which kinds are OIDC, and refuses anything else', () => {
+    expect(Object.values(ProviderKind).filter(isOidcKind)).toEqual(['OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE']);
+    for (const other of [undefined, null, 'oidc', 'toString', 'constructor', 42]) expect(isOidcKind(other)).toBe(false);
+  });
+
+  it('says which kinds are on Google\'s issuer', () => {
+    expect(Object.values(ProviderKind).filter(isGoogleKind)).toEqual(['GOOGLE_WORKSPACE', 'GOOGLE']);
+  });
 });
 
 describe('AgentIdentityProvider (ADR-0046)', () => {
