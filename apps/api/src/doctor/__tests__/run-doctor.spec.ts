@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../test/fakes/fake-clock.js';
+import type { ProviderDiscovery } from '../../identity/application/ports/provider-discovery.js';
+import { Ok } from '../../shared/kernel/result.js';
+import { DOCTOR_CHECKS } from '../doctor-finding.js';
+import type { DoctorDatabase, MongoServerInfo, PublicUrlProbe } from '../doctor-ports.js';
+import { runDoctor } from '../run-doctor.js';
+import type { DoctorAdapters } from '../run-doctor.js';
+import { installationEnv } from './doctor-env.fixture.js';
+
+const NOW = new Date('2026-10-12T10:00:00.000Z');
+
+const reachable: DoctorDatabase = {
+  serverInfo: (): Promise<MongoServerInfo> => Promise.resolve({ version: '8.2.1', replicaSetName: 'rs0', roundTripMs: 3, serverTime: NOW, localTime: NOW, atlas: false }),
+  tryTransaction: () => Promise.resolve(),
+  databases: () => Promise.resolve(['tasuke_directory', 'tasuke']),
+  probeWrite: () => Promise.resolve(),
+  recordedMigrations: () => Promise.resolve([]),
+};
+const unreachable: DoctorDatabase = { ...reachable, serverInfo: () => Promise.reject(Object.assign(new Error('getaddrinfo ENOTFOUND mongo'), { name: 'MongoServerSelectionError' })) };
+const discovery: ProviderDiscovery = { discover: () => Promise.resolve(Ok({ authorizationEndpoint: 'https://a', tokenEndpoint: 'https://t', jwksUri: 'https://j' })) };
+const publicUrl: PublicUrlProbe = { resolve: () => Promise.resolve(['203.0.113.10']), handshake: () => Promise.resolve({ validTo: new Date('2027-01-01T00:00:00.000Z') }) };
+
+const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
+  database: () => reachable,
+  attachmentStore: () => ({ probe: () => Promise.resolve() }),
+  discovery,
+  publicUrl,
+  clock: new FakeClock(NOW),
+  migrations: [],
+  ...overrides,
+});
+
+describe('runDoctor', () => {
+  it('runs every check, in order', async () => {
+    const findings = await runDoctor(installationEnv(), adapters());
+
+    expect([...new Set(findings.map((item) => item.check))]).toEqual([...DOCTOR_CHECKS]);
+    expect(findings.every((item) => item.status === 'ok')).toBe(true);
+  });
+
+  it('skips what needs the database when MongoDB does not answer, the GridFS store included', async () => {
+    const findings = await runDoctor(installationEnv(), adapters({ database: () => unreachable }));
+
+    const byCheck = Object.fromEntries(findings.map((item) => [item.check, `${item.status} ${item.code}`]));
+    expect(byCheck).toMatchObject({
+      mongodb: 'fail MONGO_UNREACHABLE',
+      databases: 'skip SKIPPED_NO_DATABASE',
+      migrations: 'skip SKIPPED_NO_DATABASE',
+      clock: 'skip SKIPPED_NO_DATABASE',
+      attachments: 'skip SKIPPED_NO_DATABASE',
+      'sign-in': 'ok PROVIDER_DISCOVERED',
+    });
+  });
+
+  it('skips the checks whose configuration is invalid, and never opens a database without a valid URI', async () => {
+    let opened = false;
+    const findings = await runDoctor(installationEnv({ MONGODB_URI: 'nope', AGENT_IDENTITY_PROVIDERS: '[' }), adapters({ database: () => ((opened = true), reachable) }));
+
+    expect(opened).toBe(false);
+    expect(findings.filter((item) => item.code === 'SKIPPED_INVALID_CONFIGURATION').map((item) => item.check)).toEqual(['mongodb', 'databases', 'migrations', 'clock', 'attachments', 'sign-in']);
+  });
+
+  it('reports a check that crashed instead of stopping the others', async () => {
+    const findings = await runDoctor(installationEnv(), adapters({ database: () => ({ ...reachable, databases: () => Promise.reject(new TypeError('boom at mongodb://user:hunter2@db')) }) }));
+
+    expect(findings.find((item) => item.check === 'databases')).toEqual({ check: 'databases', status: 'fail', code: 'CHECK_CRASHED', facts: { error: 'TypeError' } });
+    expect(findings.find((item) => item.check === 'public-url')?.status).toBe('ok');
+    expect(JSON.stringify(findings)).not.toContain('hunter2');
+  });
+});
