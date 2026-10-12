@@ -100,11 +100,12 @@ jobs:
       - name: The API image diagnoses an installation
         run: |
           status=0
-          docker run --rm -e MONGODB_URI=mongodb://127.0.0.1:1/tasuke -e MONGODB_SERVER_SELECTION_TIMEOUT_MS=500 tasuke-api:ci doctor > doctor.txt || status=$?
+          # Bounded: a doctor that hangs fails the step (124) instead of the job's timeout.
+          timeout 120 docker run --rm -e MONGODB_URI=mongodb://127.0.0.1:1/tasuke -e MONGODB_SERVER_SELECTION_TIMEOUT_MS=500 tasuke-api:ci doctor > doctor.txt || status=$?
           cat doctor.txt
           test "$status" -eq 1
-          grep -q '(MONGO_UNREACHABLE)' doctor.txt
-          grep -q '^DOCTOR_SUMMARY {"status":"fail","exitCode":1' doctor.txt
+          # The summary is JSON: read it as such, and require the MongoDB failure itself, not just any failure.
+          tail -n 1 doctor.txt | sed 's/^DOCTOR_SUMMARY //' | python3 -c 'import json, sys; s = json.load(sys.stdin); assert s["status"] == "fail" and s["exitCode"] == 1, s; assert {"check": "mongodb", "status": "fail", "code": "MONGO_UNREACHABLE"} in s["problems"], s'
 
       - name: Build the panel image
         run: docker build -f apps/admin/Dockerfile -t tasuke-panel:ci .

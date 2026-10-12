@@ -78,5 +78,17 @@ case_ "no certificate ARN: says the controller must find one" single-address-val
 "no ingress.certificateArn" \
 "ends TLS with the ACM certificate" --set ingress.certificateArn=
 
+case_ "BOOTSTRAP_ADMIN_SUBJECT left empty in api.env: nobody is named, so the setup code is read" single-address-values \
+"grep installation_setup_code" \
+"-" --set-string api.env.BOOTSTRAP_ADMIN_SUBJECT=
+
+case_ "BOOTSTRAP_ADMIN_SUBJECT given through api.extraEnv: no setup code is offered" single-address-values \
+"Panel: https://desk.example.com" \
+"installation_setup_code" --set-json 'api.extraEnv=[{"name":"BOOTSTRAP_ADMIN_SUBJECT","value":"100000000000000000000"}]'
+
+case_ "hosted mode never offers a setup code" ci-values \
+"Panel: https://desk.example.com" \
+"installation_setup_code" --set api.env.BOOTSTRAP_ADMIN_SUBJECT= --set api.env.TENANCY_MODE=hosted
+
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

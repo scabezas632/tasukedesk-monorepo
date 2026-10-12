@@ -29,7 +29,7 @@ DNS and TLS:
 Diagnose the installation (configuration, MongoDB, attachments, sign-in providers, DNS and TLS; docs/14):
   helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
 {{- end }}
-{{- if not (hasKey .Values.api.env "BOOTSTRAP_ADMIN_SUBJECT") }}
+{{- if include "tasuke.offersSetupCode" . }}
 
 First administrator (ADR-0052), unless BOOTSTRAP_ADMIN_* is set in api.existingSecret: open {{ include "tasuke.panelUrl" . }}/setup and enter
 the setup code of the API log (valid 24 hours; restart the API for a new one):

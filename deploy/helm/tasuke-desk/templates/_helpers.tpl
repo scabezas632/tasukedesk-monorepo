@@ -29,6 +29,17 @@
 {{- printf "%s-migrate" (include "tasuke.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{/*
+ADR-0052 §4: whether the API offers a setup code as far as the values tell ("true" or ""): single mode (TENANCY_MODE unset or "single" in api.env) and no
+BOOTSTRAP_ADMIN_SUBJECT with a value in api.env or api.extraEnv. A BOOTSTRAP_ADMIN_* kept in api.existingSecret cannot be seen here: the notes say so.
+*/}}
+{{- define "tasuke.offersSetupCode" -}}
+{{- $named := ne (toString (index .Values.api.env "BOOTSTRAP_ADMIN_SUBJECT" | default "") | trim) "" }}
+{{- range .Values.api.extraEnv }}{{ if eq (toString .name) "BOOTSTRAP_ADMIN_SUBJECT" }}{{ $named = true }}{{ end }}{{ end }}
+{{- $hosted := eq (toString (index .Values.api.env "TENANCY_MODE" | default "single") | trim) "hosted" }}
+{{- if not (or $named $hosted) }}true{{ end }}
+{{- end }}
+
 {{- define "tasuke.doctorName" -}}
 {{- printf "%s-doctor" (include "tasuke.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
