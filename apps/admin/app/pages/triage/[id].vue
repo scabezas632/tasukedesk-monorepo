@@ -23,7 +23,18 @@ useHead({ title: () => ticket.data.value?.number ?? t('triageQueue.title') });
 const classifying = ref(false);
 const discarding = ref(false);
 const failure = ref<string>();
-const messageOf = (error: unknown): string => t(problemMessageKey(problemCode(error), (key) => te(key)));
+const messageOf = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
+
+/**
+ * Why an action was refused stays on screen, in the page and not in the panel, whatever the ticket became. A 409 says it: somebody else assigned it to another product
+ * (`TICKET_NOT_IN_TRIAGE`) or changed it since it was read (`CONCURRENT_MODIFICATION`). Only the second is read again, for its new version: a ticket that left triage
+ * would only read as "not found" and hide the reason.
+ */
+async function refused(error: unknown): Promise<void> {
+  const code = problemCode(error);
+  failure.value = messageOf(code);
+  if (code === 'CONCURRENT_MODIFICATION') await ticket.refresh();
+}
 
 async function leave(message: string): Promise<void> {
   pushToast({ kind: 'success', message });
@@ -41,8 +52,7 @@ async function classify(productId: string): Promise<void> {
     const product = products.data.value?.items.find((item) => item.id === triaged.productId)?.name ?? '';
     await leave(t('triageQueue.classify.done', { number: current.number, product }));
   } catch (error) {
-    failure.value = messageOf(error);
-    await ticket.refresh();
+    await refused(error);
   } finally {
     classifying.value = false;
   }
@@ -57,7 +67,7 @@ async function discard(reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'): Promise<vo
     await api(`/api/tickets/${current.id}/discard`, { method: 'POST', body: { reason } });
     await leave(t('triageQueue.discard.done', { number: current.number }));
   } catch (error) {
-    failure.value = messageOf(error);
+    await refused(error);
   } finally {
     discarding.value = false;
   }
@@ -75,6 +85,14 @@ const code = computed(() => (ticket.error.value ? problemCode(ticket.error.value
     >
       {{ t('triageQueue.back') }}
     </NuxtLink>
+    <p
+      v-if="failure"
+      class="triage-ticket__failure"
+      role="alert"
+      data-part="failure"
+    >
+      {{ failure }}
+    </p>
     <UiState
       v-if="code !== undefined"
       kind="error"
@@ -91,7 +109,6 @@ const code = computed(() => (ticket.error.value ? problemCode(ticket.error.value
       :products="products.data.value.items"
       :classifying="classifying"
       :discarding="discarding"
-      :error="failure"
       @classify="classify"
       @discard="discard"
     />
@@ -104,6 +121,14 @@ const code = computed(() => (ticket.error.value ? problemCode(ticket.error.value
   gap: var(--space-4);
   padding: var(--space-5);
   max-width: 60rem;
+}
+
+.triage-ticket__failure {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 .triage-ticket__back {

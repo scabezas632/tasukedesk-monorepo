@@ -40,4 +40,19 @@ test.describe('triage', () => {
       expect(read).toMatchObject({ viewer: 'AGENT', number: ticket.number, productId: world.productId, ownerTeamId: world.teamId, statusCategory: 'NEW' });
     });
   });
+
+  // Review R3-classify-409-message-hidden: when somebody else classified the ticket first, the agent reads why the assignment was refused.
+  test('says the ticket is no longer in triage when somebody else assigned it meanwhile', async ({ page }) => {
+    const world = await seedWorkspace();
+    const ticket = await seedTriageTicket({ subject: `Otra consulta ${world.prefix}` });
+    await signIn(page, world.agent);
+    await page.goto(`/triage/${ticket.id}`);
+    await page.getByLabel(message('triageQueue.classify.product')).selectOption({ value: world.productId });
+
+    const elsewhere = await seedWorkspace(); // another agent sends it to another product first
+    await elsewhere.asAgent.triageClassify(ticket.id, { productId: elsewhere.productId });
+    await page.getByRole('button', { name: message('triageQueue.classify.action') }).click();
+    await expect(page.getByRole('alert')).toHaveText(message('errors.TICKET_NOT_IN_TRIAGE'));
+    await expect(page).toHaveURL(new RegExp(`/triage/${ticket.id}$`));
+  });
 });
