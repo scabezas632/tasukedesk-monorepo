@@ -88,19 +88,26 @@ variable "image_tag" {
   default     = null
 }
 
-variable "panel_host" {
-  description = "Public name of the panel, e.g. desk.example.com."
+variable "public_host" {
+  description = "The one public name of the installation (ADR-0052), e.g. desk.tuempresa.com: the panel, with /v1 routed to the API."
   type        = string
 }
 
-variable "api_host" {
-  description = "Public name of the API, e.g. api.desk.example.com."
+variable "dns_zone_name" {
+  description = <<-EOT
+    The subdomain delegated to Route 53 once (ADR-0052, docs/15), e.g. desk.tuempresa.com itself or aws.tuempresa.com
+    that contains public_host. Set: the example creates the zone, the ACM certificate and external-dns, and the only
+    manual step is the NS record of `delegation_records` at the parent domain's provider. Null: bring
+    acm_certificate_arn and create the DNS record to the ALB yourself.
+  EOT
   type        = string
+  default     = null
 }
 
 variable "acm_certificate_arn" {
-  description = "ACM certificate covering both names, in the cluster's region."
+  description = "ACM certificate covering public_host, in the cluster's region. Only without dns_zone_name."
   type        = string
+  default     = null
 }
 
 variable "alb_scheme" {
@@ -110,15 +117,15 @@ variable "alb_scheme" {
 }
 
 variable "api_secret_name" {
-  description = "Existing Secret with the API's secrets (MONGODB_URI, signing keys...), e.g. synchronised by External Secrets."
+  description = "Existing Secret with MONGODB_URI and the identity providers' client secrets, e.g. synchronised by External Secrets. The chart generates the rest."
   type        = string
   default     = "tasuke-api"
 }
 
 variable "panel_secret_name" {
-  description = "Existing Secret with NUXT_SESSION_PASSWORD."
+  description = "Existing Secret with NUXT_SESSION_PASSWORD. Null: the chart generates it."
   type        = string
-  default     = "tasuke-panel"
+  default     = null
 }
 
 variable "api_env" {

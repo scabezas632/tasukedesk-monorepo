@@ -1,8 +1,14 @@
-# Example: Tasuke Desk on an existing EKS cluster with MongoDB Atlas (docs/15-despliegue-en-kubernetes.md).
-# Copy it into the company's Terraform and adapt it; it assumes, before the first apply:
-# - the AWS Load Balancer Controller in the cluster and an ACM certificate for both names;
-# - the namespace and two Secrets in it (the API's and the panel's), for example synchronised from AWS Secrets
-#   Manager by the External Secrets Operator. Terraform never sees a secret value here.
+# Example: Tasuke Desk on an existing EKS cluster with MongoDB Atlas (docs/15-despliegue-en-kubernetes.md), on ONE
+# public name (ADR-0052). A reference, not a module: the modules are ../attachments-bucket, ../dns-zone,
+# ../acm-certificate and ../external-dns, which a company's own Terraform sources pinned by release tag:
+#   source = "git::https://github.com/<org>/<repo>.git//deploy/terraform/<module>?ref=vX.Y.Z"
+# It assumes, before the first apply:
+# - the AWS Load Balancer Controller in the cluster;
+# - the namespace and the API's Secret in it (MONGODB_URI and the client secret of the identity provider), for
+#   example synchronised from AWS Secrets Manager by the External Secrets Operator. Terraform never sees a secret
+#   value here; the chart generates the installation's own keys.
+# With dns_zone_name: the zone, the certificate and external-dns are created too; then create the NS record of the
+# `delegation_records` output at the parent domain's DNS provider, once.
 
 provider "aws" {
   region = var.region
@@ -19,6 +25,39 @@ data "aws_iam_openid_connect_provider" "this" {
 locals {
   # Named explicitly (serviceAccount.name below) so the IAM trust policy and the chart cannot drift apart.
   api_service_account = "${var.release_name}-api"
+}
+
+locals {
+  manage_dns = var.dns_zone_name != null
+}
+
+module "dns_zone" {
+  source = "../dns-zone"
+  count  = local.manage_dns ? 1 : 0
+
+  domain_name = var.dns_zone_name
+  tags        = var.tags
+}
+
+module "certificate" {
+  source = "../acm-certificate"
+  count  = local.manage_dns ? 1 : 0
+
+  domain_name = var.public_host
+  zone_id     = module.dns_zone[0].zone_id
+  tags        = var.tags
+}
+
+module "external_dns" {
+  source = "../external-dns"
+  count  = local.manage_dns ? 1 : 0
+
+  zone_id           = module.dns_zone[0].zone_id
+  domain_name       = module.dns_zone[0].domain_name
+  oidc_provider_arn = data.aws_iam_openid_connect_provider.this.arn
+  oidc_provider_url = data.aws_eks_cluster.this.identity[0].oidc[0].issuer
+  txt_owner_id      = var.cluster_name
+  tags              = var.tags
 }
 
 module "attachments_bucket" {
@@ -62,16 +101,16 @@ resource "helm_release" "tasuke" {
   # The migrations Job runs as a pre-install/pre-upgrade hook and may wait up to 15 minutes (its
   # activeDeadlineSeconds): the release timeout must be longer.
   timeout = 1200
-  wait    = true
+  # external-dns must be running to create the record once the ALB exists.
+  depends_on = [module.external_dns]
+  wait       = true
   # No automatic rollback: after a failed migration the previous version keeps running, and rolling back the release
   # does not undo data migrations (docs/15, "Volver atrás").
   atomic = false
 
   values = [yamlencode({
-    hosts = {
-      panel = var.panel_host
-      api   = var.api_host
-    }
+    publicUrl        = "https://${var.public_host}"
+    generatedSecrets = { enabled = true }
     imagePullSecrets = [for name in var.image_pull_secrets : { name = name }]
     api = {
       # Null entries are dropped, so the chart's defaults (GHCR, tag = the chart's appVersion) apply.
@@ -82,7 +121,7 @@ resource "helm_release" "tasuke" {
     }
     panel = {
       image          = { for k, v in { repository = var.panel_image_repository, tag = var.image_tag } : k => v if v != null }
-      existingSecret = var.panel_secret_name
+      existingSecret = coalesce(var.panel_secret_name, "")
       env            = var.panel_env
     }
     serviceAccount = {
@@ -91,7 +130,8 @@ resource "helm_release" "tasuke" {
     }
     ingress = {
       scheme         = var.alb_scheme
-      certificateArn = var.acm_certificate_arn
+      certificateArn = local.manage_dns ? module.certificate[0].certificate_arn : var.acm_certificate_arn
+      externalDns    = { enabled = local.manage_dns }
     }
   })]
 }
