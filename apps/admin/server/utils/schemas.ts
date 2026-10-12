@@ -43,6 +43,14 @@ export const noteBody = z
 /** A reply to the customer (ADR-0008): the same shape as a note. */
 export const replyBody = noteBody;
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */
+/** ADR-0050: the acknowledgement of new e-mail tickets. Characters of the trimmed NFC text, as the API counts them; which fields it may hold is the API's to say. */
+export const acknowledgementBody = z
+  .object({
+    enabled: z.boolean(),
+    template: z.string().trim().normalize('NFC').max(2000).nullable(),
+  })
+  .strict();
+
 export const replySettingsBody = z
   .object({
     undoWindowSeconds: z.number().int().min(0).max(60),

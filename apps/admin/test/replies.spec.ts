@@ -27,7 +27,7 @@ test.describe('replying to the customer', () => {
       await expect(page.locator('[data-part="sender-PRODUCT_ONLY"]')).toContainText(message('config.replies.senderOption.PRODUCT_ONLY.tradeoff'));
       await page.getByRole('textbox', { name: message('config.replies.signature') }).fill('{{agent.displayName}} · {{product.name}}');
       await expect(page.locator('[data-part="signature-preview"]')).toContainText(`${message('config.replies.sample.agent')} · Producto ${world.prefix}`);
-      await page.getByRole('button', { name: message('config.replies.save') }).click();
+      await page.getByRole('button', { name: message('config.replies.save'), exact: true }).click();
       await expect(page.getByRole('status').filter({ hasText: message('config.toast.repliesConfigured') })).toBeVisible();
     });
 

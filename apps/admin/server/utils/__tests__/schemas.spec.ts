@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTopicBody, companyBody, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
+import { acknowledgementBody, addTopicBody, companyBody, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -120,6 +120,15 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     expect(replySettingsBody.parse({ ...settings, signature: `  ${'e\u0301'.repeat(1000)}  ` }).signature).toBe('\u00e9'.repeat(1000));
     for (const change of [{ undoWindowSeconds: 61 }, { undoWindowSeconds: 1.5 }, { senderName: 'AGENT' }, { customerLanguage: 'pt' }, { signature: 'x'.repeat(1001) }, { replyTo: 'x' }]) {
       expect(() => replySettingsBody.parse({ ...settings, ...change })).toThrow(ZodError);
+    }
+  });
+
+  it('takes the acknowledgement the API takes, and nothing else (ADR-0050)', () => {
+    expect(acknowledgementBody.parse({ enabled: true, template: '  Ticket {{ticket.number}} ' })).toEqual({ enabled: true, template: 'Ticket {{ticket.number}}' });
+    expect(acknowledgementBody.parse({ enabled: false, template: null })).toEqual({ enabled: false, template: null });
+    expect(acknowledgementBody.parse({ enabled: false, template: '\u{1F600}'.repeat(2000) }).template).toHaveLength(4000);
+    for (const body of [{ enabled: 'yes', template: null }, { enabled: true }, { enabled: false, template: 'x'.repeat(2001) }, { enabled: false, template: null, subject: 'x' }]) {
+      expect(() => acknowledgementBody.parse(body)).toThrow(ZodError);
     }
   });
 });
