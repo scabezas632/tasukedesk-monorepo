@@ -34,7 +34,7 @@ export interface SupportMailboxSnapshot {
   aliases: string[];
   /** The product whose mail this is; `null` for the organization's default mailbox, whose mail goes to triage (P8). */
   productId: string | null;
-  /** ADR-0048 §8: replies carry `Reply-To: soporte+IBU-1042@…`. On by default. */
+  /** ADR-0048 §8: replies carry `Reply-To: soporte+IBU-1042@…`. Off by default (decision of 2026-10-12). */
   plusAddressing: boolean;
   status: MailboxStatus;
   /** The OAuth refresh token of the mailbox, sealed (ADR-0048 §2). Never returned by the API, never logged; dropped on disconnection. */
@@ -97,7 +97,7 @@ export class SupportMailbox extends AggregateRoot<string> {
       address,
       aliases,
       productId: input.productId,
-      plusAddressing: input.plusAddressing ?? true,
+      plusAddressing: input.plusAddressing ?? false, // off by default: the customer only ever sees the real address (decision of 2026-10-12)
       status: MailboxStatus.NOT_CONNECTED,
       refreshToken: null,
       connectedAt: null,

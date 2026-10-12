@@ -2611,7 +2611,7 @@
             "type": "array"
           },
           "plusAddressing": {
-            "description": "Default true.",
+            "description": "Default false.",
             "type": "boolean"
           },
           "productId": {

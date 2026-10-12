@@ -1651,7 +1651,7 @@
       "aliases": "Alias",
       "aliasesHint": "Otras direcciones que entregan en esta misma casilla, una por línea.",
       "plusAddressing": "Responder con subdirección (soporte+NÚMERO{'@'}…)",
-      "plusAddressingHelp": "El Reply-To de cada respuesta lleva el número del ticket, así la respuesta del cliente vuelve a su ticket. Google Workspace la entrega en la misma casilla."
+      "plusAddressingHelp": "Apagado (recomendado): el cliente solo ve la dirección real de la casilla, y su respuesta vuelve al ticket por los encabezados del hilo. Encendido: el Reply-To lleva el número del ticket (soporte+NÚMERO{'@'}…), así la respuesta vuelve a su ticket aunque el programa de correo del cliente pierda esos encabezados; Google Workspace la entrega en la misma casilla."
     },
     "toast": {
       "registered": "Casilla registrada. Conéctala para empezar a recibir correo.",

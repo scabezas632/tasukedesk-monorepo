@@ -1651,7 +1651,7 @@
       "aliases": "Aliases",
       "aliasesHint": "Other addresses delivered to this same mailbox, one per line.",
       "plusAddressing": "Reply with a subaddress (support+NUMBER{'@'}…)",
-      "plusAddressingHelp": "The Reply-To of every reply carries the ticket number, so the customer's answer comes back to its ticket. Google Workspace delivers it to the same mailbox."
+      "plusAddressingHelp": "Off (recommended): the customer only ever sees the mailbox's real address, and the answer comes back to its ticket by the thread's headers. On: the Reply-To carries the ticket number (support+NUMBER{'@'}…), so the answer comes back to its ticket even when the customer's mail program drops those headers; Google Workspace delivers it to the same mailbox."
     },
     "toast": {
       "registered": "Mailbox registered. Connect it to start receiving mail.",

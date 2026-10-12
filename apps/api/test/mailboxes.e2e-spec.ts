@@ -44,7 +44,7 @@ describe('email through the app: /v1/mailboxes', () => {
 
   it('registers the mailbox of a product, connects it by its own consent and disconnects it, audited without the address or the token', async () => {
     const { id } = (await register(admin, { address: 'Soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
-    expect(await list(admin)).toEqual([expect.objectContaining({ id, address: 'soporte@acme.example.com', productId: w.productA, isDefault: false, plusAddressing: true, status: 'NOT_CONNECTED' })]);
+    expect(await list(admin)).toEqual([expect.objectContaining({ id, address: 'soporte@acme.example.com', productId: w.productA, isDefault: false, plusAddressing: false, status: 'NOT_CONNECTED' })]);
 
     const answer = await consent(admin, id);
     expect((await w.as(w.http.post('/v1/mailbox-connections'), admin).send(answer).expect(200)).body).toEqual({ mailboxId: id });
@@ -91,8 +91,8 @@ describe('email through the app: /v1/mailboxes', () => {
 
   it('changes the aliases and the subaddress option', async () => {
     const { id } = (await register(admin, { address: 'soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
-    await w.as(w.http.put(`/v1/mailboxes/${id}`), admin).send({ aliases: ['ayuda@acme.example.com'], plusAddressing: false }).expect(204);
-    expect((await list(admin))[0]).toMatchObject({ aliases: ['ayuda@acme.example.com'], plusAddressing: false });
+    await w.as(w.http.put(`/v1/mailboxes/${id}`), admin).send({ aliases: ['ayuda@acme.example.com'], plusAddressing: true }).expect(204);
+    expect((await list(admin))[0]).toMatchObject({ aliases: ['ayuda@acme.example.com'], plusAddressing: true });
     expect(w.problem(await w.as(w.http.put(`/v1/mailboxes/${id}`), admin).send({ aliases: ['x+y@acme.example.com'], plusAddressing: false }).expect(422)).code).toBe('INVALID_MAILBOX_DATA');
   });
 });

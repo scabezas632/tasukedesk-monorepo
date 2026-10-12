@@ -312,7 +312,8 @@ otra persona en **Organización › Agentes**.
 
 **Casilla de soporte.** Con el producto creado y el cliente OAuth configurado: en el panel, **Organización › Casillas de
 correo**, registrar la dirección de soporte (con su producto, o sin producto como casilla por defecto, que manda todo a
-triage), pulsar **Conectar** e iniciar sesión en Google **con la cuenta de la casilla**. Escribir un correo a esa
+triage; la opción «Responder con subdirección» viene apagada y conviene dejarla así salvo que los clientes usen programas
+de correo que pierden el hilo), pulsar **Conectar** e iniciar sesión en Google **con la cuenta de la casilla**. Escribir un correo a esa
 dirección desde otra cuenta: en menos de un minuto aparece como ticket; responderlo desde el panel y comprobar que llega
 en el mismo hilo.
 

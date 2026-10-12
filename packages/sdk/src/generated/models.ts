@@ -1438,7 +1438,7 @@ export interface RegisterMailboxRequest {
      * @items.maxLength 254
      */
   aliases?: string[];
-  /** Default true. */
+  /** Default false. */
   plusAddressing?: boolean;
   /**
      * The product whose mail this is; null for the default mailbox of the organization (its mail goes to triage).

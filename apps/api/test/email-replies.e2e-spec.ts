@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import PostalMime from 'postal-mime';
 import type { Connection } from 'mongoose';
+import type { Headers } from './support/ticketing-world.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
@@ -25,6 +26,7 @@ describe('email through the app: replies', () => {
   });
   const { w } = world;
   let support: string;
+  let admin: Headers;
   let ticketId: string;
 
   afterAll(async () => {
@@ -34,7 +36,8 @@ describe('email through the app: replies', () => {
     await Promise.all(['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'attachments', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
     google.reset();
-    support = await connectMailbox(w, await world.productAdminOf(w.productA), google, SUPPORT, w.productA);
+    admin = await world.productAdminOf(w.productA);
+    support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
     google.deliver(SUPPORT, ['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Cc: bo@example.org', 'Subject: Mi pedido', 'Message-ID: <first@example.org>', 'Authentication-Results: mx.google.com; dkim=pass header.d=example.org', '', 'No llega'].join('\r\n'));
     await poll();
     ticketId = fromBinary((await w.connection.collection('tickets').findOne({}))?._id as never);
@@ -48,7 +51,15 @@ describe('email through the app: replies', () => {
     return (sent.body as { id: string }).id;
   };
 
-  it('leaves in the customer\'s Gmail thread with the conversation\'s headers, the subaddressed Reply-To and the file, and the customer\'s answer threads back', async () => {
+  it('answers to the mailbox\'s own address by default: no subaddress reaches the customer', async () => {
+    expect(await deliver(await reply('Ya salió hoy.'))).toEqual({ kind: 'COMPLETED' });
+    const parsed = await PostalMime.parse(google.sent(SUPPORT)[0]?.raw ?? '');
+    expect(parsed.replyTo).toEqual([expect.objectContaining({ address: SUPPORT })]);
+    expect(google.sent(SUPPORT)[0]?.raw).not.toContain('+AAA-1@');
+  });
+
+  it('leaves in the customer\'s Gmail thread with the conversation\'s headers, the subaddressed Reply-To when it is on, and the file, and the customer\'s answer threads back', async () => {
+    await w.as(w.http.put(`/v1/mailboxes/${support}`), admin).send({ aliases: [], plusAddressing: true }).expect(204);
     const upload = await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.ada)).attach('file', PNG, { filename: 'captura.png', contentType: 'image/png' }).expect(201);
     const replyId = await reply('Ya salió hoy.', [(upload.body as { id: string }).id]);
     expect(await deliver(replyId)).toEqual({ kind: 'COMPLETED' });

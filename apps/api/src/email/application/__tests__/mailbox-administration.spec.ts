@@ -28,14 +28,14 @@ describe('mailbox administration (ADR-0048 §2-3)', () => {
   describe('RegisterMailbox', () => {
     it('registers the mailbox of a product, not connected yet, and records it', async () => {
       const { mailboxId } = expectOk(await register.execute({ actor: actors.productAdmin, address: 'Soporte@acme.example.com', aliases: ['ayuda@acme.example.com'], productId: PRODUCT }));
-      expect((await mailboxes.findById(mailboxId)).unwrap().toSnapshot()).toMatchObject({ address: 'soporte@acme.example.com', aliases: ['ayuda@acme.example.com'], productId: PRODUCT, status: 'NOT_CONNECTED', plusAddressing: true });
+      expect((await mailboxes.findById(mailboxId)).unwrap().toSnapshot()).toMatchObject({ address: 'soporte@acme.example.com', aliases: ['ayuda@acme.example.com'], productId: PRODUCT, status: 'NOT_CONNECTED', plusAddressing: false });
       expect(mailboxes.outbox.map((event) => event.type)).toEqual(['email.mailbox-registered']);
     });
 
     it('registers the default mailbox of the organization for its administrator only (P8)', async () => {
       expectErr(await register.execute({ actor: actors.productAdmin, address: 'contacto@acme.example.com', productId: null }), MailboxAdministrationNotAllowedError);
-      expectOk(await register.execute({ actor: actors.tenantAdmin, address: 'contacto@acme.example.com', productId: null, plusAddressing: false }));
-      expect((await mailboxes.findDefault()).unwrap().plusAddressing).toBe(false);
+      expectOk(await register.execute({ actor: actors.tenantAdmin, address: 'contacto@acme.example.com', productId: null, plusAddressing: true }));
+      expect((await mailboxes.findDefault()).unwrap().plusAddressing).toBe(true);
     });
 
     it.each<[string, ActorRef]>([
@@ -63,8 +63,8 @@ describe('mailbox administration (ADR-0048 §2-3)', () => {
   describe('UpdateMailbox', () => {
     it('changes the aliases and the subaddress option for whoever manages the mailbox', async () => {
       const { mailboxId } = expectOk(await register.execute({ actor: actors.tenantAdmin, address: 'soporte@acme.example.com', productId: PRODUCT }));
-      expectOk(await update.execute({ actor: actors.productAdmin, mailboxId, aliases: ['ayuda@acme.example.com'], plusAddressing: false }));
-      expect((await mailboxes.findById(mailboxId)).unwrap().toSnapshot()).toMatchObject({ aliases: ['ayuda@acme.example.com'], plusAddressing: false });
+      expectOk(await update.execute({ actor: actors.productAdmin, mailboxId, aliases: ['ayuda@acme.example.com'], plusAddressing: true }));
+      expect((await mailboxes.findById(mailboxId)).unwrap().toSnapshot()).toMatchObject({ aliases: ['ayuda@acme.example.com'], plusAddressing: true });
       expectErr(await update.execute({ actor: actors.otherAdmin, mailboxId, plusAddressing: true }), MailboxNotFoundError); // not theirs: not found, it tells nothing
     });
 
@@ -82,7 +82,7 @@ describe('mailbox administration (ADR-0048 §2-3)', () => {
       expect(expectOk(await list.execute({ actor: actors.tenantAdmin })).map((row) => row.address)).toEqual(['soporte@acme.example.com', 'otro@acme.example.com', 'contacto@acme.example.com']);
       const rows = expectOk(await list.execute({ actor: actors.productAdmin }));
       expect(rows).toEqual([
-        { id: own.mailboxId, address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: true, status: 'NOT_CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null, lastSyncAt: null },
+        { id: own.mailboxId, address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, isDefault: false, plusAddressing: false, status: 'NOT_CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null, lastSyncAt: null },
       ]);
       expect(JSON.stringify(rows)).not.toContain('refresh');
       expectErr(await list.execute({ actor: actors.supervisor }), MailboxAdministrationNotAllowedError);

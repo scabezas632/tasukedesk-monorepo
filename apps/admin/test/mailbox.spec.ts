@@ -54,14 +54,14 @@ test.describe('the support mailbox', () => {
       await expect(detail(page).locator('[data-part="unverified-sender"]')).toBeVisible(); // no Authentication-Results of Google: not verified
     });
 
-    await test.step('the reply leaves from the mailbox, in the customer\'s language, without the number in the subject', async () => {
+    await test.step('the reply leaves from the mailbox, in the customer\'s language, without the number in the subject nor a subaddress', async () => {
       await composer(page).fill('Sale mañana');
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
       await expect(detail(page).locator('[data-part="delivery"]').first()).toHaveAttribute('data-status', 'SENT', { timeout: 45_000 });
       const [sent] = await sentBy(mailbox);
       expect(sent?.raw).toMatch(/^Subject: Re: Pedido /m);
       expect(sent?.raw).toMatch(/^To: "Jane Customer" <jane@example\.org>/m);
-      expect(sent?.raw).toMatch(new RegExp(`^Reply-To: <${mailbox.replace('@', `\\+${world.prefix}-\\d+@`).replace(/\./g, '\\.')}>`, 'm'));
+      expect(sent?.raw).toMatch(new RegExp(`^Reply-To: <${mailbox.replace(/\./g, '\\.')}>`, 'm')); // no subaddress by default (decision of 2026-10-12)
     });
   });
 });

@@ -113,7 +113,7 @@ máximo de redirecciones, debe devolverse a la mesa de ayuda o escalar a un supe
    enviar de nuevo. Un ticket del widget o de la API no tiene canal de salida: el cliente lee la respuesta
    donde escribió, así que se marca `SENT` al reclamarla. Un ticket de correo sale por la casilla conectada de su
    producto, en el hilo de Gmail del cliente, con `In-Reply-To`/`References`, la cita del último mensaje del cliente,
-   `Reply-To` con subdirección y el número al pie; sin casilla conectada espera en `SENDING` sin gastar intentos. Antes
+   el número al pie y, si la casilla lo activa (apagado por defecto), `Reply-To` con subdirección; sin casilla conectada espera en `SENDING` sin gastar intentos. Antes
    de reenviar un intento dudoso busca el envío por su registro y en los enviados por `rfc822msgid:`.
 6. **Resultado:** `SENT` emite `ReplyDelivered`, el único disparador de los efectos (regla de oro 4): hoy,
    la primera respuesta del SLA, el conteo de mensajes y la última actividad del ticket. El cambio de estado

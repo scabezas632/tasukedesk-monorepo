@@ -34,7 +34,7 @@ export const registerMailboxRequestSchema = z
     address,
     aliases: z.array(address).max(10).optional(),
     productId: id.nullable().meta({ description: 'The product whose mail this is; null for the default mailbox of the organization (its mail goes to triage).' }),
-    plusAddressing: z.boolean().optional().meta({ description: 'Default true.' }),
+    plusAddressing: z.boolean().optional().meta({ description: 'Default false.' }),
   })
   .meta({ id: 'RegisterMailboxRequest' });
 export type RegisterMailboxRequest = z.infer<typeof registerMailboxRequestSchema>;

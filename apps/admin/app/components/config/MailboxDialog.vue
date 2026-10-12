@@ -32,7 +32,7 @@ const DEFAULT = '__default__';
 const address = ref('');
 const aliases = ref('');
 const owner = ref('');
-const plusAddressing = ref(true);
+const plusAddressing = ref(false);
 watch(
   () => [props.open, props.mailbox] as const,
   ([open, mailbox]) => {
@@ -41,7 +41,7 @@ watch(
     address.value = mailbox?.address ?? '';
     aliases.value = (mailbox?.aliases ?? []).join('\n');
     owner.value = mailbox === undefined ? (props.products[0]?.id ?? DEFAULT) : (mailbox.productId ?? DEFAULT);
-    plusAddressing.value = mailbox?.plusAddressing ?? true;
+    plusAddressing.value = mailbox?.plusAddressing ?? false;
   },
   { immediate: true },
 );

@@ -25,13 +25,13 @@ describe('SupportMailbox (ADR-0048 §2, §3)', () => {
   const registered = (overrides: Partial<Parameters<typeof SupportMailbox.register>[0]> = {}): SupportMailbox =>
     expectOk(SupportMailbox.register({ address: 'Soporte@Acme.example.com', aliases: [], productId: PRODUCT, ...overrides }, ctx()));
 
-  it('is registered not connected yet, with its address normalized and the subaddressed Reply-To on by default', () => {
+  it('is registered not connected yet, with its address normalized and the subaddressed Reply-To off by default (decision of 2026-10-12)', () => {
     const mailbox = registered({ aliases: ['Ayuda@acme.example.com'] });
     expect(mailbox.toSnapshot()).toMatchObject({
       address: 'soporte@acme.example.com',
       aliases: ['ayuda@acme.example.com'],
       productId: PRODUCT,
-      plusAddressing: true,
+      plusAddressing: false,
       status: MailboxStatus.NOT_CONNECTED,
       refreshToken: null,
       connectedAt: null,
@@ -64,10 +64,10 @@ describe('SupportMailbox (ADR-0048 §2, §3)', () => {
   it('changes its aliases and its subaddress option, naming which fields changed', () => {
     const mailbox = registered();
     mailbox.pullEvents();
-    expectOk(mailbox.update({ aliases: ['ayuda@acme.example.com'], plusAddressing: false }, ctx()));
-    expect(mailbox.toSnapshot()).toMatchObject({ aliases: ['ayuda@acme.example.com'], plusAddressing: false });
+    expectOk(mailbox.update({ aliases: ['ayuda@acme.example.com'], plusAddressing: true }, ctx()));
+    expect(mailbox.toSnapshot()).toMatchObject({ aliases: ['ayuda@acme.example.com'], plusAddressing: true });
     expect(mailbox.pullEvents().map((event) => [event.type, event.payload])).toEqual([['email.mailbox-updated', { mailboxId: mailbox.id, productId: PRODUCT, fields: ['aliases', 'plusAddressing'] }]]);
-    expectOk(mailbox.update({ aliases: ['ayuda@acme.example.com'], plusAddressing: false }, ctx()));
+    expectOk(mailbox.update({ aliases: ['ayuda@acme.example.com'], plusAddressing: true }, ctx()));
     expect(mailbox.pullEvents()).toEqual([]); // nothing changed: nothing recorded
   });
 
@@ -98,7 +98,7 @@ describe('SupportMailbox (ADR-0048 §2, §3)', () => {
   it('never carries the address or the token in an event', () => {
     const mailbox = registered({ aliases: ['ayuda@acme.example.com'] });
     mailbox.connect(TOKEN, ctx());
-    mailbox.update({ plusAddressing: false }, ctx());
+    mailbox.update({ plusAddressing: true }, ctx());
     mailbox.disconnect('REVOKED', ctx());
     const text = JSON.stringify(mailbox.pullEvents().map((event) => event.payload));
     expect(text).not.toContain('acme');

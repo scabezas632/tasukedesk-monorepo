@@ -46,8 +46,10 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   El adaptador evalúa todos los destinatarios del mensaje, no cada casilla por separado
   (ADR-0018).
 - El asunto de las respuestas es el del cliente con `Re:`, sin el número del ticket: cambiar el asunto parte la
-  conversación en Gmail y Outlook. El número (ej. `IBU-1042`) viaja en el `Message-ID`, en un `Reply-To` con
-  subdirección (`soporte+IBU-1042@…`) y al pie de la respuesta; el asunto nunca une un correo a un ticket (ADR-0048).
+  conversación en Gmail y Outlook. El número (ej. `IBU-1042`) viaja en el `Message-ID`, al pie de la respuesta y,
+  si la casilla lo activa, en un `Reply-To` con subdirección (`soporte+IBU-1042@…`); el asunto nunca une un correo a un
+  ticket (ADR-0048). La subdirección viene apagada por defecto (decisión del 2026-10-12): apagada, el cliente solo ve la
+  dirección real; encendida, el hilado sobrevive a programas de correo que pierden `In-Reply-To`/`References`.
 - Hilado por `Message-ID` / `In-Reply-To` / `References`.
 - `Reply-To` asociado al ticket, nunca la casilla personal de un agente.
 - Correo de un remitente interno que no es de la mesa de ayuda dentro de un hilo de

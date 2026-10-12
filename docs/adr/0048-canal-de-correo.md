@@ -193,6 +193,9 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
      Gmail (Google Workspace y Microsoft 365 entregan las subdirecciones a la casilla). Apagada, el `Reply-To` es la
      casilla y el hilado depende del `Message-ID`. En ningún caso es la casilla personal de un agente
      ([06](../06-integraciones.md)).
+     *Modificado por la decisión del usuario del 2026-10-12: el `Reply-To` con `+` viene apagado por defecto* en toda
+     casilla (de producto y por defecto); se enciende por casilla. Encendido, el hilado sobrevive a programas de correo
+     que pierden `In-Reply-To`/`References`; apagado, el cliente solo ve la dirección real de la casilla.
   3. Visible al pie de la respuesta: una línea con el número en el idioma del cliente, además de lo que la firma
      muestre con `{{ticket.number}}`.
 - **Idioma del cliente:** un ajuste del producto (`es` por defecto, `en`) fija los textos del sistema que ve el cliente:
@@ -265,6 +268,9 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
 - **Archivos derivados.** El HTML original y el texto completo de un correo largo se guardan como adjuntos derivados,
   solo para agentes; el cliente nunca los ve ni los descarga.
 - **Sin métricas todavía.** Los descartados por motivo, la resincronización y las desconexiones se ven en el log.
+- **Casilla con cuenta propia.** La conexión exige que la cuenta que da el consentimiento sea la dirección registrada
+  (`users.getProfile`): la casilla de soporte es una cuenta de Google Workspace con su propia bandeja. Conectar un alias
+  o grupo de otra cuenta queda como seguimiento.
 - **Pendiente:** el aviso del sistema de ADR-0035 a un correo a un ticket descartado como `NOT_SUPPORT`.
 
 **A comprobar con Gmail real durante el piloto** (las pruebas usan un falso de Google): que `messages.send` conserve

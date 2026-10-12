@@ -37,7 +37,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     sent = [];
     foundSent = undefined;
     sendAnswer = () => Promise.resolve(Ok({ providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: `IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com` }));
-    const mailbox = SupportMailbox.register({ address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT }, contexts().create({ actor: actors.tenantAdmin })).unwrap();
+    const mailbox = SupportMailbox.register({ address: 'soporte@acme.example.com', aliases: [], productId: PRODUCT, plusAddressing: true }, contexts().create({ actor: actors.tenantAdmin })).unwrap();
     mailbox.connect('sealed' as SealedSecret, contexts().create({ actor: actors.tenantAdmin }));
     expectOk(await mailboxes.save(mailbox));
     mailboxId = mailbox.id;
