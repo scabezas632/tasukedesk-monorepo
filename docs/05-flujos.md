@@ -23,22 +23,30 @@ El adaptador de correo ignora, sin almacenarlos, los mensajes con `Auto-Submitte
 como spam por el proveedor; también cuando serían respuesta a un hilo existente (un fuera de oficina
 no agrega mensaje ni reabre el ticket). Solo queda un log sin datos personales y una métrica.
 
-Lo que igualmente entra y no es soporte se descarta: un miembro del equipo de triage (ticket en
-`PENDING_TRIAGE`) o del `ownerTeamId` (ticket de producto en categoría `NEW` sin respuesta
+Lo que igualmente entra y no es soporte se descarta: cualquier agente con equipo (ticket en
+`PENDING_TRIAGE`, ADR-0051) o del `ownerTeamId` (ticket de producto en categoría `NEW` sin respuesta
 pública previa) ejecuta `DiscardTicket` con motivo `SPAM`, `AUTOMATED` o `NOT_SUPPORT`. El ticket pasa a
 `DISCARDED`, no se borra, no se avisa al cliente y no cuenta en el SLA ni en las métricas de soporte.
 `RestoreDiscardedTicket` lo devuelve a su estado anterior hasta 30 días después.
 
 ## Triage
 
-1. Un miembro del equipo de triage (`triageTeamId`) ve el ticket en la cola de triage. Puede
-   agregar notas internas; no puede responder al cliente.
-2. `TriageTicket` asigna el producto y, con él, el equipo mesa de ayuda dueño (`ownerTeamId`,
-   ADR-0025). El ticket pasa al estado `NEW` por
-   defecto del producto y a la versión vigente de su flujo, y se emite `TicketTriaged`.
+1. Cualquier agente activo de la organización que pertenece al menos a un equipo, de cualquier
+   producto (ADR-0051), ve el ticket en la cola de triage del panel (enlace «Triage» con la cantidad que espera), ordenada
+   por prioridad y luego por la espera más larga. Puede agregar notas internas; no puede
+   responder al cliente.
+2. `TriageTicket` («Asignar» en el panel) asigna cualquier producto de la organización que
+   recibe tickets y, con él, el equipo mesa de ayuda dueño (`ownerTeamId`, ADR-0025). El ticket
+   pasa al estado `NEW` por defecto del producto y a la versión vigente de su flujo, y se emite
+   `TicketTriaged`. Si otro agente lo clasificó o lo cambió mientras tanto, se rechaza (409) y
+   el panel lo informa. No se envía nada al cliente (ADR-0050).
 3. Rigen las reglas de notificación del producto. El SLA del producto cuenta desde la creación
    del ticket, incluido el tiempo en triage.
-4. El ticket conserva su número `TRI-` para siempre.
+4. El ticket conserva su número `TRI-` para siempre. Quien lo clasificó deja de verlo si no es
+   de la mesa de ayuda del producto.
+
+Si no es soporte, quien atiende la cola lo descarta (`DiscardTicket`). Restaurar un
+ticket descartado desde triage todavía no está disponible (SP-9).
 
 En la Fase 2, el ticket se anuncia en un canal de triage configurable y, al clasificarse, el
 hilo se mueve o enlaza al canal del producto; el cliente puede recibir un acuse de recibo con

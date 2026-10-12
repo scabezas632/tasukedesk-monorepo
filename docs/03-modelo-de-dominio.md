@@ -81,8 +81,8 @@ lo reemplazará sin tocar el caso de uso. Un validador que ticketing no sabe eva
 
 **Descartar y restaurar (ADR-0024).** Solo un ticket de producto en una categoría `NEW` y que ningún agente respondió en
 público (en cualquier estado de entrega: aún no hay respuestas de agente, y la consulta ya existe para cuando las haya), por los
-miembros del `ownerTeamId` con al menos `AGENT`. Un `SUPERVISOR` fuera del equipo ve el ticket y no lo descarta (403). La rama de
-triage del ADR espera a que exista el equipo de triage: un ticket en triage no es de nadie aquí. El ticket descartado no sale en
+miembros del `ownerTeamId` con al menos `AGENT`. Un `SUPERVISOR` fuera del equipo ve el ticket y no lo descarta (403). Un ticket en
+triage lo descarta cualquier agente con equipo (ADR-0051); para un agente sin equipo no existe (404). El ticket descartado no sale en
 los listados (se cuenta aparte) y el agente que lo ve lee el motivo y el instante en `discard`; el estado que muestra es el que
 tenía. Restaurar: dentro de los 30 días desde el descarte (30 días exactos es dentro); vuelve al estado `NEW` que tenía, con la
 versión de flujo en la que estaba, si ese estado sigue admitiendo tickets. Si se archivó, el ADR manda al `NEW` por defecto del
@@ -173,17 +173,25 @@ casillas de producto a la vez. Widget y API sin producto resoluble se rechazan.
 - `TriageTicket` asigna el producto y, con él, el equipo mesa de ayuda dueño (`ownerTeamId`); el ticket recibe el estado `NEW` por
   defecto del producto y la versión vigente de su flujo, y se emite `TicketTriaged`. El SLA del
   producto corre desde la creación del ticket (el tiempo en triage cuenta).
-- Lo atienden los miembros del equipo indicado por el ajuste de plataforma `triageTeamId`.
-  `PLATFORM_ADMIN` configura el ajuste pero no lee contenido sin ser miembro.
+- Lo atiende cualquier agente activo de la organización que pertenece al menos a un equipo, de
+  cualquier producto (ADR-0051, que reemplaza el equipo de triage y el ajuste `triageTeamId`). Un
+  agente sin equipo no ve tickets (ADR-0017); el administrador de la organización atiende triage
+  solo como agente.
 - Sin respuesta pública hasta clasificar; las notas internas están permitidas para el equipo
-  de triage.
+  de quien atiende triage (el evento `internal-note-added` lleva `productId` nulo).
+- `TriageTicket` admite cualquier producto de la organización que recibe tickets. Es idempotente
+  para el mismo producto; otro producto es `TICKET_NOT_IN_TRIAGE` (409), y una versión del ticket
+  distinta de la indicada, `CONCURRENT_MODIFICATION` (409).
+- Quien atiende triage descarta un ticket en triage: queda en `DISCARDED` sin lugar anterior en un
+  producto (`previous` nulo) y el evento lleva `productId` y `previousStatusId` nulos. Restaurarlo
+  a triage todavía no está construido.
 
 ### Descarte (ADR-0024)
 
 - `DISCARDED` es un estado de sistema terminal, fuera de cualquier flujo (como `PENDING_TRIAGE`),
   sin categoría de estado: el SLA, las estadísticas y las automatizaciones lo excluyen.
 - `DiscardTicket` exige un motivo (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`) y solo aplica a un ticket en
-  `PENDING_TRIAGE` (equipo de triage) o a un ticket de producto en categoría `NEW` sin respuesta
+  `PENDING_TRIAGE` (cualquier agente con equipo, ADR-0051) o a un ticket de producto en categoría `NEW` sin respuesta
   pública de agente alguna (equipo dueño `ownerTeamId`, rol `AGENT` o superior).
 - El ticket nunca se borra y el cliente no recibe aviso. Se emite `TicketDiscarded` (auditado, con el motivo y el estado anterior).
 - `RestoreDiscardedTicket`: mismos roles, hasta 30 días después; vuelve al estado anterior. El SLA
@@ -451,6 +459,6 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Quién llama | `GetMe` (`GET /v1/me`) |
 | Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
-| Equipo de triage | `triageTeamId` (ajuste de plataforma) |
+| Quién atiende triage | cualquier agente con equipo (`TicketAccessPolicy.canWorkTriage`, ADR-0051) |
 | Número de ticket | `TicketNumber` (`{PREFIJO}-{secuencia}`, prefijo reservado `TRI`) |
 | Meta interna por nivel (antes "SLA interno de equipo", OLA) | `LevelTarget` (ADR-0019) |

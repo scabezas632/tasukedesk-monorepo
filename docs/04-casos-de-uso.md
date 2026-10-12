@@ -8,9 +8,9 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 |---|---|---|
 | Abrir ticket (`OpenTicket`) | Cliente, sistema externo, agente, adaptador de correo | Idempotente por `{productId, source, externalId}` (ADR-0034); resuelve contacto; asigna número `{PREFIJO}-{secuencia}`; fija `ownerTeamId` con el equipo de nivel 1 del producto (ADR-0025); sin ese equipo se rechaza. Sin producto resoluble: el correo va a triage (número `TRI-`), widget y API se rechazan |
 | Agregar mensaje del cliente (`AddCustomerMessage`, `POST /v1/tickets/:id/messages`) | Cliente | Hilado por correo (Fase 2). Según ADR-0035: en un `SOLVED`, el mensaje se agrega y el sistema reabre el ticket, en la misma transacción, hacia el estado con rol `REOPEN` (transición del sistema, sin aristas ni validadores; evento `TicketReopened`); en un `CLOSED`, el mensaje va al último ticket de su cadena de seguimientos (si está abierto, se agrega ahí) o abre un ticket de seguimiento vinculado (`origin.kind = FOLLOW_UP`), y la respuesta (201) dice el ticket que lo recibió (`ticketId`); en un `DISCARDED`, 409 `CONVERSATION_CLOSED`, sin guardar nada y sin revelar el descarte. Por correo (Fase 2) un mensaje a un descartado se guardará sin reabrir, con un único aviso del sistema si el motivo fue `NOT_SUPPORT`: no implementado |
-| Clasificar ticket de triage (`TriageTicket`) | Miembros del equipo de triage (`triageTeamId`, al menos `AGENT`) | Recibe el producto y fija `ownerTeamId` con su equipo de nivel 1 (ADR-0025); el SLA corre desde la creación; conserva el número `TRI-`; emite `TicketTriaged` (ADR-0018) |
-| Descartar ticket (`DiscardTicket`, `POST /v1/tickets/:id/discard`) | Triage: miembros del equipo de triage. Producto: miembros del `ownerTeamId` del ticket (al menos `AGENT`) | Motivo obligatorio (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`); solo en `PENDING_TRIAGE` o categoría `NEW` sin respuesta pública previa; no se borra ni se avisa al cliente; se excluye del SLA, las métricas y los listados; emite `TicketDiscarded` (ADR-0024). Implementado para el ticket de producto; la rama de triage espera al equipo de triage |
-| Restaurar ticket descartado (`RestoreDiscardedTicket`, `POST /v1/tickets/:id/restore`) | Mismos roles | Hasta 30 días después (30 días exactos es dentro); vuelve al estado `NEW` que tenía y a su versión de flujo; si se archivó, al `NEW` por defecto del producto con la versión vigente del flujo; el SLA cuenta desde la creación (ADR-0024) |
+| Clasificar ticket de triage (`TriageTicket`, `POST /v1/triage/tickets/:id/classification`) | Cualquier agente activo de la organización con al menos un equipo (ADR-0051) | Recibe cualquier producto de la organización que recibe tickets (409 `PRODUCT_NOT_ACCEPTING_TICKETS` si no) y fija `ownerTeamId` con su equipo de nivel 1 (ADR-0025); estado `NEW` por defecto y versión vigente del flujo; el SLA corre desde la creación; conserva el número `TRI-`; no envía nada al cliente (ADR-0050); emite `TicketTriaged` con ids (ADR-0018). Cuerpo estricto `{ productId, expectedVersion? }`: una versión distinta de la del ticket es 409 `CONCURRENT_MODIFICATION`. El mismo producto otra vez responde lo mismo sin escribir; otro producto, 409 `TICKET_NOT_IN_TRIAGE`. Un agente sin equipo recibe 404. 200 `TriagedTicket` |
+| Descartar ticket (`DiscardTicket`, `POST /v1/tickets/:id/discard`) | Triage: cualquier agente con equipo (ADR-0051). Producto: miembros del `ownerTeamId` del ticket (al menos `AGENT`) | Motivo obligatorio (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`); solo en `PENDING_TRIAGE` o categoría `NEW` sin respuesta pública previa; no se borra ni se avisa al cliente; se excluye del SLA, las métricas y los listados; emite `TicketDiscarded` (ADR-0024). En triage, un agente sin equipo recibe 404 y el ticket descartado queda sin lugar anterior (`previous` nulo) |
+| Restaurar ticket descartado (`RestoreDiscardedTicket`, `POST /v1/tickets/:id/restore`) | Mismos roles | Hasta 30 días después (30 días exactos es dentro); vuelve al estado `NEW` que tenía y a su versión de flujo; si se archivó, al `NEW` por defecto del producto con la versión vigente del flujo; el SLA cuenta desde la creación (ADR-0024). Restaurar un ticket descartado desde triage todavía no está disponible (404 por esta ruta) |
 
 ## Mesa de ayuda
 
@@ -69,7 +69,7 @@ rápidas de equipo; reglas de automatización; límite de redirecciones.
 
 Administración de plataforma (`PLATFORM_ADMIN`): crear productos, crear y desactivar
 agentes y vincular sus identidades, otorgar y revocar roles de producto, gestionar
-proveedores de identidad y API keys, y configurar el equipo de triage (`triageTeamId`). No da
+proveedores de identidad y API keys. No da
 acceso a los tickets. También lleva el registro de empresas (`CreateCompany`, `AddCompanyDomain`), que
 es compartido por todos los productos (ADR-0032). Leer agentes y empresas no es administración: un `PRODUCT_ADMIN`
 lee los agentes de su producto y las empresas (ADR-0036).
@@ -201,6 +201,21 @@ elemento (`null` en los demás). El alcance de visibilidad se aplica en la propi
 consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); sin `discarded=true` los tickets
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
 distingue de uno inexistente. La búsqueda de texto y el historial siguen pendientes.
+
+**Cola de triage** (ADR-0018, ADR-0051): rutas propias bajo `/v1/triage`, para que la lista y la vista de un ticket de producto no
+cambien (un ticket en triage no tiene producto, equipo dueño ni estado). Solo agentes; quién trabaja la cola lo decide el caso de uso:
+cualquier agente activo de la organización que pertenece al menos a un equipo, de cualquier producto. Un agente sin equipo no la ve
+(ADR-0017); el administrador de la organización la trabaja solo como agente.
+- `GET /v1/triage` (`GetTriageSummary`): para cualquier agente, `{ member, pending }`; `pending` (cuántos tickets esperan) solo para
+  quien trabaja la cola, `null` para los demás.
+- `GET /v1/triage/tickets` (`ListTriageTickets`): los tickets en `PENDING_TRIAGE`, primero `URGENT` y luego la espera más larga
+  (el orden `triage`), con el cursor de la lista (25 por página, de 1 a 100) y sin filtros. Cada fila sin la dirección del
+  cliente. 403 `TRIAGE_NOT_ALLOWED` para un agente sin equipo. Un índice parcial propio sirve la cola.
+- `GET /v1/triage/tickets/:id` (`GetTriageTicket`): el ticket con sus mensajes y su `version` (la que se manda al clasificar);
+  404 para un agente sin equipo y para un ticket que ya tiene producto.
+- `GET /v1/triage/products` (`ListTriageProducts`): los productos de la organización que reciben tickets, por nombre.
+- Quienes trabajan la cola agregan notas internas con `POST /v1/tickets/:id/notes` y descartan con `POST /v1/tickets/:id/discard`; responder
+  al cliente es 404 hasta clasificar (regla de oro 1).
 
 **Mis tickets** (`ListMyTickets`, `GET /v1/me/tickets` con el token del cliente y su `product-key`, ADR-0035 §6): ruta propia del
 cliente, para no romper el contrato de `/v1/tickets` (ADR-0016), que sigue siendo solo de agentes. Solo

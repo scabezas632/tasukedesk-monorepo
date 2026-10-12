@@ -3,7 +3,8 @@
 - Estado: Aceptada
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización),
   [ADR-0048](0048-canal-de-correo.md) (el número no va en el asunto de las respuestas por correo),
-  [ADR-0050](0050-acuse-de-recibo-configurable.md) (no se envía acuse de recibo durante el triage)
+  [ADR-0050](0050-acuse-de-recibo-configurable.md) (no se envía acuse de recibo durante el triage),
+  [ADR-0051](0051-triage-para-todos-los-agentes.md) (quién atiende triage: cualquier agente con equipo)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -51,8 +52,14 @@ Cada ticket tiene dos identificadores:
   miembros (con al menos `AGENT` en el producto de ese equipo) ven y clasifican los tickets de
   triage. `PLATFORM_ADMIN` configura el ajuste pero no lee contenido sin ser miembro (ADR-0017). Los
   agentes de otros productos no ven la cola.
+  > Modificado por [ADR-0051](0051-triage-para-todos-los-agentes.md): no hay equipo de triage ni ajuste
+  > `triageTeamId`; atiende triage cualquier agente activo de la organización que pertenece al menos a un equipo.
 - Un ticket en triage no admite respuesta pública hasta clasificarse (exige la mesa de ayuda del
   producto dueño, regla de oro 1). El equipo de triage puede agregar notas internas.
+- Aclaración (SP-9, 2026-10-12): `TriageTicket` acepta cualquier producto que recibe tickets, es
+  idempotente para el mismo producto y rechaza una versión del ticket distinta de la leída. Quien
+  atiende triage también descarta (ADR-0024); volver a triage un ticket descartado desde ahí queda
+  pendiente.
 - **Fase 2, Slack:** los tickets de triage se anuncian en un canal de triage configurable (ajuste
   de plataforma); al clasificar, rigen las reglas de notificación del producto y el hilo se mueve
   o enlaza.
