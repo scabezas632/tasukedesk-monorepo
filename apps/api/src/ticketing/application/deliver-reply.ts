@@ -25,6 +25,12 @@ export const REPLY_DELIVERY_ATTEMPTS = 4;
  */
 export const DELIVER_REPLY_RETRY_POLICY: RetryPolicy = { maxAttempts: REPLY_DELIVERY_ATTEMPTS + 1, delaysMs: [60_000, 300_000, 900_000, 0] };
 
+/**
+ * How long a reply waits for the scanner to clear its files, counted from when it was due (ADR-0049 §5). A scan takes seconds; past this the reply fails with
+ * `ATTACHMENTS_NOT_CLEARED`, which the panel shows with its resend, instead of waiting unseen forever.
+ */
+export const SCAN_WAIT_LIMIT_MS = 60 * 60 * 1000;
+
 /** How long a reply waits when the channel says it is unavailable without saying until when. */
 export const UNAVAILABLE_CHANNEL_WAIT_MS = 60_000;
 
@@ -87,8 +93,13 @@ export class DeliverReply {
     if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx);
 
     const files = await this.filesOf(reply, run.tenantId);
-    if (files === 'INFECTED') return this.fail(reply, ReplyFailureReason.MESSAGE_REJECTED, ctx);
+    if (files === 'INFECTED') return this.fail(reply, ReplyFailureReason.ATTACHMENTS_NOT_CLEARED, ctx);
     if (files === 'HELD') {
+      const dueAt = reply.toSnapshot().reply?.sendAt ?? ctx.now;
+      if (ctx.now.getTime() - dueAt.getTime() >= SCAN_WAIT_LIMIT_MS) {
+        logger.warn('reply_delivery_scan_wait_exhausted', { messageId: reply.id });
+        return this.fail(reply, ReplyFailureReason.ATTACHMENTS_NOT_CLEARED, ctx);
+      }
       logger.info('reply_delivery_waits_for_scan', { messageId: reply.id });
       return TaskOutcome.deferred(new Date(ctx.now.getTime() + UNAVAILABLE_CHANNEL_WAIT_MS));
     }

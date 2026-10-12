@@ -611,6 +611,7 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
     expect(replyDeliverySchema.safeParse(delivery).success).toBe(true);
     expect(replyDeliverySchema.safeParse({ ...delivery, status: 'BOUNCED' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);
+    expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'ATTACHMENTS_NOT_CLEARED' }).success).toBe(true); // ADR-0049 §5
   });
 });
 

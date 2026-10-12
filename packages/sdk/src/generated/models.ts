@@ -251,6 +251,7 @@ export const ReplyFailureReason = {
   RECIPIENT_REJECTED: 'RECIPIENT_REJECTED',
   MESSAGE_REJECTED: 'MESSAGE_REJECTED',
   RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
+  ATTACHMENTS_NOT_CLEARED: 'ATTACHMENTS_NOT_CLEARED',
 } as const;
 
 export type DeliveryStatus = typeof DeliveryStatus[keyof typeof DeliveryStatus];

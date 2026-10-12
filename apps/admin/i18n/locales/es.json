@@ -300,7 +300,8 @@
       "failure": {
         "RECIPIENT_REJECTED": "el destinatario la rechazó",
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
-        "RETRIES_EXHAUSTED": "se agotaron los reintentos"
+        "RETRIES_EXHAUSTED": "se agotaron los reintentos",
+        "ATTACHMENTS_NOT_CLEARED": "el antivirus no aprobó un archivo adjunto a tiempo"
       },
       "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada."
     },

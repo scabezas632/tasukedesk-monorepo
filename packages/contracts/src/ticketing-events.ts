@@ -12,7 +12,7 @@ const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SO
 const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 const workflowVersion = z.number().int().min(1);
 /** Why a reply to the customer failed for good (ADR-0048 §9): a closed set, never an address or a provider message. */
-const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED']);
+const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED']);
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 

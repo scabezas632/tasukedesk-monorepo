@@ -2454,7 +2454,8 @@
         "enum": [
           "RECIPIENT_REJECTED",
           "MESSAGE_REJECTED",
-          "RETRIES_EXHAUSTED"
+          "RETRIES_EXHAUSTED",
+          "ATTACHMENTS_NOT_CLEARED"
         ],
         "type": "string"
       },

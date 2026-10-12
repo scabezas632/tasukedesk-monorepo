@@ -16,7 +16,7 @@ import type { AttachmentType } from '../../domain/attachment-type.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { DeliverReply, UNAVAILABLE_CHANNEL_WAIT_MS } from '../deliver-reply.js';
+import { DeliverReply, SCAN_WAIT_LIMIT_MS, UNAVAILABLE_CHANNEL_WAIT_MS } from '../deliver-reply.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -127,7 +127,23 @@ describe('DeliverReply with the files of the reply (ADR-0049)', () => {
     await attachments.remove(pending.id);
     await attachments.add(Attachment.fromSnapshot({ ...pending.toSnapshot(), scanStatus: ScanStatus.INFECTED }));
     expect(await deliver().execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 })).toEqual({ kind: 'COMPLETED' });
-    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'MESSAGE_REJECTED' });
+    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'ATTACHMENTS_NOT_CLEARED' });
     expect(channel.handed).toEqual([]);
+  });
+
+  it('does not wait for the scanner forever: past the limit after the reply was due it fails with ATTACHMENTS_NOT_CLEARED, which the panel shows with a resend', async () => {
+    const held = await file(FILES.pdf, 'a.pdf', 'pdf');
+    const messageId = await replyWith([held]);
+    await attachments.remove(held.id);
+    await attachments.add(Attachment.fromSnapshot({ ...held.toSnapshot(), scanStatus: ScanStatus.PENDING }));
+    const due = clock.now().getTime();
+
+    clock.advance({ milliseconds: SCAN_WAIT_LIMIT_MS - 1 });
+    expect((await deliver().execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 })).kind).toBe('DEFERRED');
+    clock.advance({ milliseconds: 1 });
+    expect(await deliver().execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 })).toEqual({ kind: 'COMPLETED' });
+    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'ATTACHMENTS_NOT_CLEARED' });
+    expect(SCAN_WAIT_LIMIT_MS).toBe(60 * 60 * 1000);
+    expect(clock.now().getTime() - due).toBe(SCAN_WAIT_LIMIT_MS);
   });
 });

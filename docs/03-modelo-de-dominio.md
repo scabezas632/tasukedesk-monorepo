@@ -296,7 +296,8 @@ ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen
   agente, bajo `pii`), el instante de envío previsto y, al entregarse, el instante real. El cliente solo lee los mensajes
   `PUBLIC` que escribió y las respuestas `SENT`; la consulta lo pide así al almacén.
 - Eventos: `ReplyScheduled`, `ReplyCancelled`, `ReplyDelivered`, `ReplyFailed` (con un motivo: `RECIPIENT_REJECTED`,
-  `MESSAGE_REJECTED` o `RETRIES_EXHAUSTED`) y `ReplyResent`; solo ids, nunca el texto, la firma ni la dirección.
+  `MESSAGE_REJECTED`, `RETRIES_EXHAUSTED` o `ATTACHMENTS_NOT_CLEARED`: un archivo infectado, o uno que el antivirus no
+  aprobó dentro de la hora siguiente al momento de envío, ADR-0049 §5) y `ReplyResent`; solo ids, nunca el texto, la firma ni la dirección.
 
 ### Adjuntos (ADR-0049)
 

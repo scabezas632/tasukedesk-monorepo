@@ -104,7 +104,7 @@ export const deliveryStatusSchema = z.enum(['SCHEDULED', 'SENDING', 'SENT', 'FAI
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
 
 /** Why a reply failed for good (ADR-0048 §9): a closed set, never a provider's text. */
-export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED']).meta({ id: 'ReplyFailureReason' });
+export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED']).meta({ id: 'ReplyFailureReason' });
 
 /**
  * A reply as the agents read it: its delivery state, when it is (or was) due, when it was delivered, why it failed, and the product signature resolved when
