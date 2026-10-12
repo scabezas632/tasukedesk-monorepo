@@ -223,7 +223,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect([...attempts.attempts.values()].map((attempt) => attempt.setupCodeHash)).toEqual(['digest(GOOD-CODE)']);
     });
 
-    it('refuses a setup code that is not valid with the generic 401, keeping no attempt', async () => {
+    it('refuses a setup code that is not valid with its own 401 SETUP_CODE_INVALID, keeping no attempt', async () => {
       await aProvider();
       // Its own error (401 SETUP_CODE_INVALID): the screen that typed the code must not read another refusal (a provider, a redirect URI) as a wrong code.
       expect(expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'WRONG' }), SetupCodeRefusedError).code).toBe('SETUP_CODE_INVALID');

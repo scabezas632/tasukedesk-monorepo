@@ -134,9 +134,10 @@ describe('two people who started with the same setup code come back at once (ADR
       const { authorizationUrl } = oidcAuthorizationSchema.parse((await http.post('/v1/auth/oidc/authorizations').send({ provider: 'acme-sso', redirectUri: CALLBACK, setupCode: CODES[0] }).expect(201)).body);
       returns.push(idp.authorize(authorizationUrl, { subject, claims: { email: `${subject}@acme.example.com`, email_verified: true, name: subject } }));
     }
-    // Both attempts hold the code; both returns run at once, in two transactions that each lock the administration of the organization.
+    // Both attempts hold the code; both returns are sent at once and handled concurrently, in two transactions that each lock the administration
+    // of the organization. Whatever the order the store serializes them in, exactly one claim may win.
     const outcomes = await Promise.all(returns.map(({ state, code }) => http.post('/v1/auth/oidc/sessions').send({ state, code })));
-    expect(outcomes.map((res) => res.status).sort()).toEqual([201, 401]);
+    expect(outcomes.map((res) => res.status).sort((a, b) => a - b)).toEqual([201, 401]);
     const refused = outcomes.find((res) => res.status === 401);
     expect(problemDetailsSchema.parse(refused?.body).code).toBe('AUTHENTICATION_FAILED');
     const admins = await app.get<Connection>(MONGO_CONNECTION).collection('agents').find({ tenantAdmin: true }).toArray();
