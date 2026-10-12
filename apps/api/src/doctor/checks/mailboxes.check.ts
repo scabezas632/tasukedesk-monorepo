@@ -9,7 +9,13 @@ import type { MailboxCounts } from '../doctor-ports.js';
  */
 export function checkMailboxes(
   gmail: GmailOAuthSettings | undefined,
-  options: { readonly sealing: boolean; readonly counts: MailboxCounts | undefined; readonly unavailable?: 'SKIPPED_NO_DATABASE' | 'SKIPPED_INVALID_CONFIGURATION' },
+  options: {
+    readonly sealing: boolean;
+    readonly counts: MailboxCounts | undefined;
+    readonly unavailable?: 'SKIPPED_NO_DATABASE' | 'SKIPPED_INVALID_CONFIGURATION';
+    /** The client was saved from the panel (ADR-0052 §5), not set by `GMAIL_OAUTH_*`. */
+    readonly saved?: boolean;
+  },
 ): DoctorFinding[] {
   const { counts } = options;
   const registered = counts === undefined ? 0 : counts.connected + counts.notConnected + counts.disconnected;
@@ -18,7 +24,7 @@ export function checkMailboxes(
   }
   const findings = [
     options.sealing
-      ? finding('mailboxes', DoctorStatus.OK, 'GMAIL_CLIENT_CONFIGURED', { clientId: gmail.clientId, redirectUri: gmail.redirectUri })
+      ? finding('mailboxes', DoctorStatus.OK, options.saved === true ? 'GMAIL_CLIENT_SAVED' : 'GMAIL_CLIENT_CONFIGURED', { clientId: gmail.clientId, redirectUri: gmail.redirectUri })
       : finding('mailboxes', DoctorStatus.FAIL, 'GMAIL_SEALING_MISSING'),
   ];
   if (counts === undefined) return [...findings, finding('mailboxes', DoctorStatus.SKIP, options.unavailable ?? 'SKIPPED_NO_DATABASE')];

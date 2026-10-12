@@ -13,6 +13,17 @@ import { exitCodeOf, formatReport } from './doctor-report.js';
 import { MongoDoctorDatabase } from './mongo-doctor-database.js';
 import { NodePublicUrlProbe } from './node-public-url.probe.js';
 import { runDoctor } from './run-doctor.js';
+import type { DoctorAdapters } from './run-doctor.js';
+import { parseGmailEnv } from '../email/infrastructure/gmail.config.js';
+
+/** Where Google returns after a consent, from the environment; `undefined` when it is invalid (the configuration check says so) or there is none. */
+function gmailRedirectUriOf(env: NodeJS.ProcessEnv): string | undefined {
+  try {
+    return parseGmailEnv(env).redirectUri;
+  } catch {
+    return undefined;
+  }
+}
 import type { DoctorFinding } from './doctor-finding.js';
 
 /** EX_USAGE: the entrypoint's own code for a role or an argument it does not know. */
@@ -42,7 +53,7 @@ function attachmentStoreOf(config: AttachmentsConfig, database: () => MongoDocto
  * Every check of `doctor` on `env`, with the real adapters (the installation's MongoDB, its attachment store, the providers' discovery, DNS and TLS), and the database
  * connection it opened closed again. What `doctor` prints, and what the panel's «Instalación» page shows (ADR-0052 §5), run in the API's own process.
  */
-export async function diagnoseInstallation(env: NodeJS.ProcessEnv): Promise<DoctorFinding[]> {
+export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick<DoctorAdapters, 'storedGmailClient'> = {}): Promise<DoctorFinding[]> {
   const clock = new SystemClock();
   let database: MongoDoctorDatabase | undefined;
   try {
@@ -53,6 +64,12 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv): Promise<Doct
       publicUrl: new NodePublicUrlProbe(),
       clock,
       migrations: MIGRATIONS,
+      // ADR-0052 §5: the API knows the client it saved; the doctor role reads its id from the directory, with the redirect URI of the configuration.
+      storedGmailClient: options.storedGmailClient ?? (async () => {
+        const clientId = await database?.storedGmailClientId();
+        const redirectUri = gmailRedirectUriOf(env);
+        return clientId === undefined || redirectUri === undefined ? undefined : { clientId, redirectUri };
+      }),
     });
   } finally {
     await database?.close();

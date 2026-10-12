@@ -62,6 +62,9 @@ export const NOTES = {
   GMAIL_CLIENT_CONFIGURED: {
     text: fixed('El cliente OAuth de Gmail está configurado (su secreto no se muestra). La dirección de retorno de abajo debe estar autorizada en ese cliente (Google Cloud).'),
   },
+  GMAIL_CLIENT_SAVED: {
+    text: fixed('El cliente OAuth de Gmail es el guardado desde el panel (Organización › Instalación; su secreto no se muestra). La dirección de retorno de abajo debe estar autorizada en ese cliente (Google Cloud).'),
+  },
   MAILBOXES_STATUS: {
     text: (f) =>
       `Casillas: ${show(f, 'connected')} conectadas, ${show(f, 'notConnected')} sin conectar, ${show(f, 'disconnected')} desconectadas (${show(f, 'readOnly')} en solo lectura). Se conectan en el panel: Organización › Casillas de correo.`,

@@ -8,3 +8,5 @@ export const INSTALLATION_ADDRESSES = Symbol('InstallationAddresses');
 export const FIRST_STEPS_FACTS = Symbol('FirstStepsFacts');
 /** `FirstStepsDismissal` (SP-13d): `installation_settings`, per organization. */
 export const FIRST_STEPS_DISMISSAL = Symbol('FirstStepsDismissal');
+/** `ConnectedMailboxes`: the organization's connected mailboxes, through the email context. */
+export const CONNECTED_MAILBOXES = Symbol('ConnectedMailboxes');

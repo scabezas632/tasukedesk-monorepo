@@ -1,3 +1,4 @@
+import { GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { InvalidTenantDataError, TenantNotFoundError, TenantSlugTakenError } from '../../../tenancy/domain/tenant.errors.js';
@@ -308,6 +309,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
   // The e-mail channel (ADR-0048).
   [InvalidMailboxDataError, 422, 'Invalid mailbox data'],
+  // The installation's Gmail OAuth client from the panel (ADR-0052 §5).
+  [GmailClientManagedByEnvironmentError, 409, 'Gmail client managed by environment'],
+  [GmailRedirectUriUnknownError, 409, 'Gmail redirect URI unknown'],
+  [InvalidGmailClientDataError, 422, 'Invalid Gmail client data'],
   [MailboxAddressTakenError, 409, 'Mailbox address taken'],
   [MailboxAlreadyExistsError, 409, 'Mailbox already exists'],
   [MailboxNotFoundError, 404, 'Mailbox not found'],

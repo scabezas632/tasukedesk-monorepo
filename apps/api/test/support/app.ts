@@ -54,6 +54,8 @@ import { DEFAULT_GMAIL_CONFIG, gmailConfig } from '../../src/email/infrastructur
 import type { GmailConfig } from '../../src/email/infrastructure/gmail.config.js';
 import type { InstallationDiagnosis } from '../../src/installation/application/ports/installation-diagnosis.js';
 import { installationAddressesOf } from '../../src/installation/infrastructure/installation-addresses.js';
+import { INSTALLATION_GMAIL_CLIENT } from '../../src/email/infrastructure/gmail/installation-gmail-client.js';
+import type { InstallationGmailClient } from '../../src/email/infrastructure/gmail/installation-gmail-client.js';
 import { INSTALLATION_ADDRESSES, INSTALLATION_DIAGNOSIS, INSTALLATION_RATE_LIMITER } from '../../src/installation/installation.tokens.js';
 
 export interface TestApp {
@@ -185,7 +187,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
-  builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useValue(installationAddressesOf(options.installation?.publicUrl, { ...DEFAULT_GMAIL_CONFIG, ...options.gmail }.oauth));
+  builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);
   const moduleRef = await builder.compile();

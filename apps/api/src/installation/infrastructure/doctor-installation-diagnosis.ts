@@ -1,5 +1,4 @@
 import { diagnoseInstallation } from '../../doctor/doctor.command.js';
-import type { DoctorFinding } from '../../doctor/doctor-finding.js';
 import { describeFinding } from '../../doctor/finding-view.js';
 import type { DiagnosisFinding, InstallationDiagnosis } from '../application/ports/installation-diagnosis.js';
 
@@ -10,10 +9,16 @@ import type { DiagnosisFinding, InstallationDiagnosis } from '../application/por
 export class DoctorInstallationDiagnosis implements InstallationDiagnosis {
   constructor(
     private readonly env: NodeJS.ProcessEnv,
-    private readonly diagnose: (env: NodeJS.ProcessEnv) => Promise<DoctorFinding[]> = diagnoseInstallation,
+    /** ADR-0052 §5: the Gmail client this API saved from the panel (`InstallationGmailClient`), reported when `GMAIL_OAUTH_*` are not set. */
+    private readonly savedGmailClient: () => { readonly clientId: string; readonly redirectUri: string; readonly source: string } | undefined = () => undefined,
+    private readonly diagnose: typeof diagnoseInstallation = diagnoseInstallation,
   ) {}
 
   async run(): Promise<readonly DiagnosisFinding[]> {
-    return (await this.diagnose(this.env)).map(describeFinding);
+    const storedGmailClient = (): Promise<{ readonly clientId: string; readonly redirectUri: string } | undefined> => {
+      const client = this.savedGmailClient();
+      return Promise.resolve(client?.source === 'INSTALLATION' ? { clientId: client.clientId, redirectUri: client.redirectUri } : undefined);
+    };
+    return (await this.diagnose(this.env, { storedGmailClient })).map(describeFinding);
   }
 }

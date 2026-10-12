@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { INSTALLATION_GMAIL_CLIENT_COLLECTION, INSTALLATION_GMAIL_CLIENT_ID } from '../email/infrastructure/persistence/installation-gmail-client.store.js';
 import mongoose from 'mongoose';
 import type { Connection } from 'mongoose';
 import type { Clock } from '../shared/kernel/clock.js';
@@ -136,6 +137,12 @@ export class MongoDoctorDatabase implements DoctorDatabase {
       counts.failingMessages += await db.collection(EMAIL_INTAKE_FAILURES_COLLECTION).countDocuments({ attempts: { $gte: MAX_INTAKE_ATTEMPTS } });
     }
     return counts;
+  }
+
+  async storedGmailClientId(): Promise<string | undefined> {
+    const directory = this.dbOf(this.directoryOf(await this.open()));
+    const saved = await directory.collection<{ _id: string; clientId?: unknown }>(INSTALLATION_GMAIL_CLIENT_COLLECTION).findOne({ _id: INSTALLATION_GMAIL_CLIENT_ID }, { projection: { clientId: 1 } });
+    return typeof saved?.clientId === 'string' ? saved.clientId : undefined;
   }
 
   /** The connection to the shared database, opened: what the GridFS attachment store probes in. */

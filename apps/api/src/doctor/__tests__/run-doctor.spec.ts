@@ -33,6 +33,15 @@ const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
 });
 
 describe('runDoctor', () => {
+  it('reports the Gmail client saved from the panel when the environment has none, and the environment\'s when it has one (ADR-0052 §5)', async () => {
+    const saved = adapters({ storedGmailClient: () => Promise.resolve({ clientId: 'saved.apps.googleusercontent.com', redirectUri: 'https://desk.example.com/mailboxes/callback' }) });
+    const fromPanel = await runDoctor(installationEnv(), saved);
+    const fromEnvironment = await runDoctor(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }), saved);
+
+    expect(fromPanel.find((item) => item.check === 'mailboxes')).toEqual({ check: 'mailboxes', status: 'ok', code: 'GMAIL_CLIENT_SAVED', facts: { clientId: 'saved.apps.googleusercontent.com', redirectUri: 'https://desk.example.com/mailboxes/callback' } });
+    expect(fromEnvironment.find((item) => item.check === 'mailboxes')?.code).toBe('GMAIL_CLIENT_CONFIGURED');
+  });
+
   it('runs every check, in order', async () => {
     const findings = await runDoctor(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }), adapters());
 

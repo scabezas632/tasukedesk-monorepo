@@ -7,7 +7,7 @@ describe('the install diagnosis in the API process (ADR-0052 §5)', () => {
   it('runs the checks of doctor on the environment it was given and answers them as the report says them', async () => {
     const seen: NodeJS.ProcessEnv[] = [];
     const env = { MONGODB_URI: 'mongodb://example.test/tasuke' };
-    const diagnosis = new DoctorInstallationDiagnosis(env, (given) => {
+    const diagnosis = new DoctorInstallationDiagnosis(env, () => undefined, (given) => {
       seen.push(given);
       return Promise.resolve([finding('migrations', DoctorStatus.WARN, 'MIGRATIONS_PENDING', { pending: 2 })]);
     });
@@ -22,7 +22,7 @@ describe('the install diagnosis in the API process (ADR-0052 §5)', () => {
 
 describe('the return addresses of the installation', () => {
   it('derives both callbacks from PUBLIC_URL and says the Gmail client of the environment by its id only', () => {
-    const addresses = installationAddressesOf('https://desk.example.com', { clientId: 'gmail-client.apps.googleusercontent.com', clientSecret: 'CANARY', redirectUri: 'https://desk.example.com/mailboxes/callback' });
+    const addresses = installationAddressesOf('https://desk.example.com', { clientId: 'gmail-client.apps.googleusercontent.com', clientSecret: 'CANARY', redirectUri: 'https://desk.example.com/mailboxes/callback', source: 'ENVIRONMENT' });
 
     expect(addresses).toEqual({
       publicUrl: 'https://desk.example.com',
@@ -33,10 +33,11 @@ describe('the return addresses of the installation', () => {
   });
 
   it('prefers the redirect URI the Gmail client was configured with, and has none to offer without PUBLIC_URL', () => {
-    expect(installationAddressesOf(undefined, { clientId: 'c', clientSecret: 's', redirectUri: 'https://panel.example.com/mailboxes/callback' }).redirectUris).toEqual({
+    expect(installationAddressesOf(undefined, { clientId: 'c', clientSecret: 's', redirectUri: 'https://panel.example.com/mailboxes/callback', source: 'ENVIRONMENT' }).redirectUris).toEqual({
       signIn: null,
       mailboxes: 'https://panel.example.com/mailboxes/callback',
     });
+    expect(installationAddressesOf('https://desk.example.com', { clientId: 'saved', clientSecret: 's', redirectUri: 'https://desk.example.com/mailboxes/callback', source: 'INSTALLATION' }).gmailClient).toEqual({ source: 'INSTALLATION', clientId: 'saved' });
     expect(installationAddressesOf(undefined, undefined)).toEqual({ publicUrl: null, redirectUris: { signIn: null, mailboxes: null }, gmailClient: { source: 'NONE', clientId: null } });
   });
 });

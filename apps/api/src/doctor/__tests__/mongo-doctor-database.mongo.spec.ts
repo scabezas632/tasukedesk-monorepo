@@ -66,6 +66,13 @@ describe('MongoDoctorDatabase', () => {
     expect(await database.mailboxCounts()).toEqual({ connected: 2, notConnected: 1, disconnected: 1, readOnly: 1, failingMessages: 1 });
   });
 
+  it('reads the id of the Gmail client saved from the panel, never its secret, and none before one is saved', async () => {
+    expect(await database.storedGmailClientId()).toBeUndefined();
+    await admin.useDb(`${dbName}_directory`).collection('installation_gmail_client').insertOne({ _id: 'gmail-oauth-client' as never, clientId: 'saved.apps.googleusercontent.com', clientSecret: 'sealed', updatedAt: new Date() });
+
+    expect(await database.storedGmailClientId()).toBe('saved.apps.googleusercontent.com');
+  });
+
   it('reads what every location recorded, by target', async () => {
     expect(await database.recordedMigrations()).toEqual([
       { location: 'DIRECTORY', target: 'directory', ids: ['2026-10-11-001-directory-baseline'] },

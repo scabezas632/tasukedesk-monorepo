@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import type { ConfigType } from '@nestjs/config';
 import { parsePublicUrlEnv } from '../config/public-url.config.js';
 import { gmailConfig } from '../email/infrastructure/gmail.config.js';
 import { EmailModule } from '../email/email.module.js';
@@ -37,7 +36,14 @@ import { DoctorInstallationDiagnosis } from './infrastructure/doctor-installatio
 import { InstallationSettingsController } from './infrastructure/http/installation-settings.controller.js';
 import { SingleModeGuard } from './infrastructure/http/single-mode.guard.js';
 import { installationAddressesOf } from './infrastructure/installation-addresses.js';
-import { FIRST_STEPS_DISMISSAL, FIRST_STEPS_FACTS, INSTALLATION_ADDRESSES, INSTALLATION_DIAGNOSIS, INSTALLATION_RATE_LIMITER } from './installation.tokens.js';
+import type { InstallationAddresses } from './infrastructure/installation-addresses.js';
+import { OrganizationConnectedMailboxes } from './infrastructure/organization-connected-mailboxes.js';
+import { ConfigureGmailClient, GetGmailClient } from './application/gmail-client.js';
+import type { ConnectedMailboxes } from './application/ports/gmail-client.js';
+import { DisconnectMailbox } from '../email/application/mailbox-connection.js';
+import { INSTALLATION_GMAIL_CLIENT } from '../email/infrastructure/gmail/installation-gmail-client.js';
+import type { InstallationGmailClient } from '../email/infrastructure/gmail/installation-gmail-client.js';
+import { CONNECTED_MAILBOXES, FIRST_STEPS_DISMISSAL, FIRST_STEPS_FACTS, INSTALLATION_ADDRESSES, INSTALLATION_DIAGNOSIS, INSTALLATION_RATE_LIMITER } from './installation.tokens.js';
 
 /** Reads of the «Instalación» page per administrator and minute: a reload or two per check, far beyond what a person does; the diagnosis itself is cached. */
 const STATUS_READS_PER_MINUTE = 20;
@@ -51,12 +57,16 @@ const STATUS_READS_PER_MINUTE = 20;
   controllers: [InstallationSettingsController],
   providers: [
     SingleModeGuard,
-    { provide: INSTALLATION_DIAGNOSIS, useFactory: (): InstallationDiagnosis => new DoctorInstallationDiagnosis(process.env) },
+    { provide: INSTALLATION_DIAGNOSIS, useFactory: (client: InstallationGmailClient): InstallationDiagnosis => new DoctorInstallationDiagnosis(process.env, () => client.current()), inject: [INSTALLATION_GMAIL_CLIENT] },
     { provide: INSTALLATION_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, { limit: STATUS_READS_PER_MINUTE, windowSeconds: 60, maxKeys: 1000 }), inject: [CLOCK] },
     {
       provide: INSTALLATION_ADDRESSES,
-      useFactory: (gmail: ConfigType<typeof gmailConfig>) => installationAddressesOf(parsePublicUrlEnv(process.env), gmail.oauth),
-      inject: [gmailConfig.KEY],
+      // Read on every request: the Gmail client may be saved from the panel meanwhile (ADR-0052 §5).
+      useFactory: (client: InstallationGmailClient) => {
+        const publicUrl = parsePublicUrlEnv(process.env);
+        return (): InstallationAddresses => installationAddressesOf(publicUrl, client.current());
+      },
+      inject: [INSTALLATION_GMAIL_CLIENT],
     },
     {
       provide: GetInstallationStatus,
@@ -77,6 +87,18 @@ const STATUS_READS_PER_MINUTE = 20;
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
     { provide: GetFirstSteps, useFactory: (facts: FirstStepsFacts, dismissal: FirstStepsDismissal) => new GetFirstSteps(facts, dismissal), inject: [FIRST_STEPS_FACTS, FIRST_STEPS_DISMISSAL] },
+    // ADR-0052 §5: the Gmail OAuth client from the panel, kept by the email context; the connected mailboxes cut through it when the client id changes.
+    {
+      provide: CONNECTED_MAILBOXES,
+      useFactory: (mailboxes: SupportMailboxRepository, disconnect: DisconnectMailbox): ConnectedMailboxes => new OrganizationConnectedMailboxes(mailboxes, disconnect),
+      inject: [SUPPORT_MAILBOX_REPOSITORY, DisconnectMailbox],
+    },
+    { provide: GetGmailClient, useFactory: (client: InstallationGmailClient, mailboxes: ConnectedMailboxes) => new GetGmailClient(client, mailboxes), inject: [INSTALLATION_GMAIL_CLIENT, CONNECTED_MAILBOXES] },
+    {
+      provide: ConfigureGmailClient,
+      useFactory: (client: InstallationGmailClient, mailboxes: ConnectedMailboxes, clock: Clock) => new ConfigureGmailClient(client, mailboxes, clock),
+      inject: [INSTALLATION_GMAIL_CLIENT, CONNECTED_MAILBOXES, CLOCK],
+    },
     { provide: DismissFirstSteps, useFactory: (dismissal: FirstStepsDismissal, clock: Clock) => new DismissFirstSteps(dismissal, clock), inject: [FIRST_STEPS_DISMISSAL, CLOCK] },
   ],
 })

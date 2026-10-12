@@ -33,7 +33,7 @@ export type InstallationFinding = z.infer<typeof installationFindingSchema>;
  * ADR-0052 §5: the state of a self-hosted installation for its «Instalación» page (TENANT_ADMIN, single mode only). `checkedAt` is when the diagnosis ran (it is cached for
  * a short while); `summary` its worst outcome. `publicUrl` is `PUBLIC_URL` (`null` when the installation uses two names) and `redirectUris` the return addresses derived from
  * it, to copy into the OAuth clients: the agents' sign-in (`<PUBLIC_URL>/auth/oidc/callback`) and the Gmail client (`<PUBLIC_URL>/mailboxes/callback`, or
- * `GMAIL_OAUTH_REDIRECT_URI`). `gmailClient` says where the Gmail OAuth client comes from and its id, never its secret.
+ * `GMAIL_OAUTH_REDIRECT_URI`). `gmailClient` says where the Gmail OAuth client comes from (`GMAIL_OAUTH_*`, or saved from the panel) and its id, never its secret.
  */
 export const installationStatusSchema = z
   .object({
@@ -42,7 +42,7 @@ export const installationStatusSchema = z
     findings: z.array(installationFindingSchema),
     publicUrl: z.string().nullable(),
     redirectUris: z.object({ signIn: z.string().nullable(), mailboxes: z.string().nullable() }),
-    gmailClient: z.object({ source: z.enum(['ENVIRONMENT', 'NONE']), clientId: z.string().nullable() }),
+    gmailClient: z.object({ source: z.enum(['ENVIRONMENT', 'INSTALLATION', 'NONE']), clientId: z.string().nullable() }),
   })
   .meta({ id: 'InstallationStatus' });
 export type InstallationStatus = z.infer<typeof installationStatusSchema>;
@@ -85,3 +85,27 @@ export type EnableJustInTimeRequest = z.infer<typeof enableJustInTimeRequestSche
 /** The domain just-in-time sign-in was turned on for. */
 export const justInTimeEnabledSchema = z.object({ domain: z.string() }).meta({ id: 'JustInTimeEnabled' });
 export type JustInTimeEnabled = z.infer<typeof justInTimeEnabledSchema>;
+
+/**
+ * ADR-0052 §5: the Gmail OAuth client of a self-hosted installation, for its administrator: where it comes from (`ENVIRONMENT`: `GMAIL_OAUTH_*`, which always win and make it
+ * read-only here; `INSTALLATION`: saved from the panel, its secret sealed; `NONE`), its id (never the secret), the redirect URI to authorize in it, and how many mailboxes
+ * are connected: a client with another id disconnects them (each is reconnected by consent).
+ */
+export const gmailClientSchema = z
+  .object({
+    source: z.enum(['ENVIRONMENT', 'INSTALLATION', 'NONE']),
+    clientId: z.string().nullable(),
+    redirectUri: z.string().nullable(),
+    editable: z.boolean(),
+    connectedMailboxes: z.number().int().min(0),
+  })
+  .meta({ id: 'GmailClient' });
+export type GmailClient = z.infer<typeof gmailClientSchema>;
+
+/** The client to save: its id and its secret (write-only: sealed at once, never answered back). */
+export const configureGmailClientRequestSchema = z.strictObject({ clientId: z.string().min(1).max(255), clientSecret: z.string().min(1).max(1024) }).meta({ id: 'ConfigureGmailClientRequest' });
+export type ConfigureGmailClientRequest = z.infer<typeof configureGmailClientRequestSchema>;
+
+/** How many connected mailboxes a new client id disconnected (0 for the same client with a new secret). */
+export const gmailClientConfiguredSchema = z.object({ disconnectedMailboxes: z.number().int().min(0) }).meta({ id: 'GmailClientConfigured' });
+export type GmailClientConfigured = z.infer<typeof gmailClientConfiguredSchema>;

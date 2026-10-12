@@ -1057,6 +1057,26 @@
         ],
         "type": "object"
       },
+      "ConfigureGmailClientRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "clientSecret": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "clientSecret"
+        ],
+        "type": "object"
+      },
       "ConfigureReplySettingsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1763,6 +1783,57 @@
         ],
         "type": "object"
       },
+      "GmailClient": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "connectedMailboxes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "redirectUri": {
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "ENVIRONMENT",
+              "INSTALLATION",
+              "NONE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "clientId",
+          "redirectUri",
+          "editable",
+          "connectedMailboxes"
+        ],
+        "type": "object"
+      },
+      "GmailClientConfigured": {
+        "additionalProperties": false,
+        "properties": {
+          "disconnectedMailboxes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "disconnectedMailboxes"
+        ],
+        "type": "object"
+      },
       "GrantProductRoleRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2099,6 +2170,7 @@
               "source": {
                 "enum": [
                   "ENVIRONMENT",
+                  "INSTALLATION",
                   "NONE"
                 ],
                 "type": "string"
@@ -7801,6 +7873,156 @@
               }
             },
             "description": "Just-in-time sign-in is on for this domain in that provider"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
+        ]
+      }
+    },
+    "/v1/installation/gmail-client": {
+      "get": {
+        "operationId": "installationSettingsGmailClient",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmailClient"
+                }
+              }
+            },
+            "description": "The Gmail OAuth client of the installation, never its secret"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "InstallationSettings"
+        ]
+      },
+      "put": {
+        "operationId": "installationSettingsConfigureGmail",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureGmailClientRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmailClientConfigured"
+                }
+              }
+            },
+            "description": "The client is saved and in use; how many mailboxes it disconnected"
           },
           "401": {
             "content": {

@@ -29,6 +29,8 @@ export interface DoctorAdapters {
   /** This build's data migrations (`MIGRATIONS`). */
   readonly migrations: readonly Migration[];
   readonly attachmentProbeTimeoutMs?: number;
+  /** ADR-0052 §5: the Gmail OAuth client saved from the panel (its id and where Google returns), asked only when `GMAIL_OAUTH_*` are not set. Never its secret. */
+  readonly storedGmailClient?: () => Promise<{ readonly clientId: string; readonly redirectUri: string } | undefined>;
   /** The most one check may take (`CHECK_TIMEOUT_MS` by default): past it the check is reported as timed out and the next one runs. */
   readonly checkTimeoutMs?: number;
 }
@@ -119,7 +121,9 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
   findings.push(
     ...(await guarded('mailboxes', async () => {
       const counts: MailboxCounts | undefined = reachable === undefined ? undefined : await reachable.mailboxCounts();
-      return checkMailboxes(config.gmail, { sealing: config.sealing ?? false, counts, unavailable: noDatabase });
+      const stored = config.gmail === undefined ? await adapters.storedGmailClient?.() : undefined;
+      const gmail = config.gmail ?? (stored === undefined ? undefined : { ...stored, clientSecret: '' });
+      return checkMailboxes(gmail, { sealing: config.sealing ?? false, counts, unavailable: noDatabase, ...(stored !== undefined && { saved: true }) });
     })),
   );
   findings.push(...(await guarded('public-url', () => checkPublicUrl(config.publicUrl, adapters.publicUrl, adapters.clock))));

@@ -654,6 +654,19 @@ export interface ConfigureCustomerIdentityRequest {
   publicKeys?: CustomerPublicKey[];
 }
 
+export interface ConfigureGmailClientRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  clientId: string;
+  /**
+     * @minLength 1
+     * @maxLength 1024
+     */
+  clientSecret: string;
+}
+
 export type CustomerLanguage = typeof CustomerLanguage[keyof typeof CustomerLanguage];
 
 
@@ -1062,6 +1075,37 @@ export interface FirstSteps {
   steps: FirstStepsStepsItem[];
 }
 
+export type GmailClientSource = typeof GmailClientSource[keyof typeof GmailClientSource];
+
+
+export const GmailClientSource = {
+  ENVIRONMENT: 'ENVIRONMENT',
+  INSTALLATION: 'INSTALLATION',
+  NONE: 'NONE',
+} as const;
+
+export interface GmailClient {
+  /** @nullable */
+  clientId: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  connectedMailboxes: number;
+  editable: boolean;
+  /** @nullable */
+  redirectUri: string | null;
+  source: GmailClientSource;
+}
+
+export interface GmailClientConfigured {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  disconnectedMailboxes: number;
+}
+
 export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[keyof typeof GrantProductRoleRequestRole];
 
 
@@ -1193,6 +1237,7 @@ export type InstallationStatusGmailClientSource = typeof InstallationStatusGmail
 
 export const InstallationStatusGmailClientSource = {
   ENVIRONMENT: 'ENVIRONMENT',
+  INSTALLATION: 'INSTALLATION',
   NONE: 'NONE',
 } as const;
 

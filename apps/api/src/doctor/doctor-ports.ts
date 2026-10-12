@@ -45,6 +45,8 @@ export interface DoctorDatabase {
   recordedMigrations(): Promise<RecordedMigrations[]>;
   /** Counts only: never an address. */
   mailboxCounts(): Promise<MailboxCounts>;
+  /** ADR-0052 §5: the id of the Gmail OAuth client saved from the panel (in the directory), never its secret; `undefined` when none was saved. */
+  storedGmailClientId?(): Promise<string | undefined>;
 }
 
 /** The public address from where the API runs: name resolution, then a verified TLS handshake (chain and host name), as a browser would make it. */

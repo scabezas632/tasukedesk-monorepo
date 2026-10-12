@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Post, UseGuards } from '@nestjs/common';
-import { enableJustInTimeRequestSchema, firstStepsSchema, installationStatusSchema, justInTimeEnabledSchema } from '@tasuke/contracts';
-import type { EnableJustInTimeRequest, FirstSteps, InstallationStatus, JustInTimeEnabled } from '@tasuke/contracts';
+import { Body, Controller, Get, Header, HttpCode, Inject, Post, Put, UseGuards } from '@nestjs/common';
+import { configureGmailClientRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, justInTimeEnabledSchema } from '@tasuke/contracts';
+import type { ConfigureGmailClientRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, JustInTimeEnabled } from '@tasuke/contracts';
+import { ConfigureGmailClient, GetGmailClient } from '../../application/gmail-client.js';
 import { EnableJustInTimeForOwnDomain } from '../../../identity/application/enable-just-in-time-for-own-domain.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { DismissFirstSteps, GetFirstSteps } from '../../application/first-steps.js';
@@ -29,7 +30,9 @@ export class InstallationSettingsController {
     private readonly getFirstSteps: GetFirstSteps,
     private readonly dismissFirstSteps: DismissFirstSteps,
     private readonly enableJustInTime: EnableJustInTimeForOwnDomain,
-    @Inject(INSTALLATION_ADDRESSES) private readonly addresses: InstallationAddresses,
+    @Inject(INSTALLATION_ADDRESSES) private readonly addresses: () => InstallationAddresses,
+    private readonly getGmailClient: GetGmailClient,
+    private readonly configureGmailClient: ConfigureGmailClient,
   ) {}
 
   /** The checks of `doctor` run in the API (cached for 30 s), with the return addresses to copy into the OAuth clients. Never a secret. */
@@ -47,7 +50,7 @@ export class InstallationSettingsController {
       checkedAt: view.checkedAt.toISOString(),
       summary: view.summary,
       findings: view.findings.map(({ cause, fix, ...item }) => ({ ...item, ...(cause === undefined ? {} : { cause }), ...(fix === undefined ? {} : { fix }), facts: { ...item.facts } as InstallationStatus['findings'][number]['facts'] })),
-      ...this.addresses,
+      ...this.addresses(),
     };
   }
 
@@ -81,5 +84,27 @@ export class InstallationSettingsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async justInTime(@Body({ schema: enableJustInTimeRequestSchema }) body: EnableJustInTimeRequest, @CurrentActor() actor: AgentActorRef): Promise<JustInTimeEnabled> {
     return orProblem(await this.enableJustInTime.execute({ actor, providerId: body.providerId }));
+  }
+
+  /** ADR-0052 §5: the Gmail OAuth client: where it comes from (the environment wins), its id (never its secret), the redirect URI to authorize and the connected mailboxes. */
+  @Get('gmail-client')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(gmailClientSchema, { description: 'The Gmail OAuth client of the installation, never its secret' })
+  @ApiProblems(401, 403, 404, 500)
+  async gmailClient(@CurrentActor() actor: AgentActorRef): Promise<GmailClient> {
+    return orProblem(await this.getGmailClient.execute({ actor }));
+  }
+
+  /**
+   * ADR-0052 §5: saves the Gmail OAuth client from the panel, its secret sealed in the directory, in use at once. A client with another id first disconnects every connected
+   * mailbox (each one is reconnected by consent). 409 `GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT` while `GMAIL_OAUTH_*` are set, `GMAIL_REDIRECT_URI_UNKNOWN` without `PUBLIC_URL`,
+   * `SECRET_SEALING_NOT_CONFIGURED` without a master key; 422 `INVALID_GMAIL_CLIENT_DATA`.
+   */
+  @Put('gmail-client')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(gmailClientConfiguredSchema, { description: 'The client is saved and in use; how many mailboxes it disconnected' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureGmail(@Body({ schema: configureGmailClientRequestSchema }) body: ConfigureGmailClientRequest, @CurrentActor() actor: AgentActorRef): Promise<GmailClientConfigured> {
+    return orProblem(await this.configureGmailClient.execute({ actor, clientId: body.clientId, clientSecret: body.clientSecret }));
   }
 }

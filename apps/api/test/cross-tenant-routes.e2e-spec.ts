@@ -107,6 +107,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/installation/setup': () => [probe('anonymous', 'GET', '/v1/installation/setup', 200)],
   // The installation's own pages (ADR-0052 §5, SP-13d): the tenant admin's, read and written in A only; B's provider is not found from A.
   'GET /v1/installation/status': () => [probe('attacker', 'GET', '/v1/installation/status', 200)],
+  // The installation's Gmail client is the installation's, never a tenant's: read by A's admin; this app has no redirect URI for it, so a save is refused before anything.
+  'GET /v1/installation/gmail-client': () => [probe('attacker', 'GET', '/v1/installation/gmail-client', 200)],
+  'PUT /v1/installation/gmail-client': () => [probe('attacker', 'PUT', '/v1/installation/gmail-client', 409, { clientId: 'hijack', clientSecret: 'hijack' })],
   'GET /v1/installation/first-steps': () => [probe('attacker', 'GET', '/v1/installation/first-steps', 200)],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
