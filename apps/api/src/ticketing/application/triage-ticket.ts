@@ -52,9 +52,9 @@ export type TriageTicketError =
  * workflow version, and keeps its `TRI-` number and creation instant (the SLA counts the time in triage). Nothing is sent to the customer (ADR-0050: no acknowledgement
  * at classification) and nobody is notified yet. Whoever does not work the queue, and a ticket that never was in it, get "not found".
  *
- * Idempotent: classifying a ticket that already went to the same product answers the same, writing nothing; to another product it is `TICKET_NOT_IN_TRIAGE`. Two
- * agents classifying at once: the optimistic version lets one win and the other gets `CONCURRENT_MODIFICATION`; a client that names the version it read
- * (`expectedVersion`) is refused too when the ticket changed since (a note, a discard).
+ * Idempotent: classifying a ticket that already went to the same product answers the same, writing nothing, even after its product team discarded it; to another
+ * product it is `TICKET_NOT_IN_TRIAGE`. Two requests at once (a double click): the optimistic version lets one write, and the other reads again and answers the
+ * same. A client that names the version it read (`expectedVersion`) is refused when the ticket changed since (a note, a discard), unless it went to that same product.
  */
 export class TriageTicket {
   constructor(
@@ -66,6 +66,13 @@ export class TriageTicket {
   ) {}
 
   async execute(command: TriageTicketCommand): Promise<Result<TriageTicketResult, TriageTicketError>> {
+    const first = await this.attempt(command);
+    // A double click: both requests read the ticket in triage and the second one loses the optimistic write. Read again once, in a new unit of work: now it
+    // answers the success of the first (the same product) or refuses for what is true now (another product). Never the race itself.
+    return first.isErr() && first.unwrapErr() instanceof ConcurrencyError && command.expectedVersion === undefined ? this.attempt(command) : first;
+  }
+
+  private async attempt(command: TriageTicketCommand): Promise<Result<TriageTicketResult, TriageTicketError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<TriageTicketResult, TriageTicketError>> => {
       const loaded = await loadTicket(this.tickets, command.ticketId);
@@ -90,9 +97,13 @@ export class TriageTicket {
   }
 }
 
-/** What the ticket is now: its product, owner team and the status it is in. */
+/**
+ * What the ticket is now: its product, owner team and the status it is in. A classified ticket its product team discarded since is in no status: it answers the
+ * place it had, as a discarded ticket is read (ADR-0024), so that a retry of the classification gets the same success.
+ */
 function resultOf(ticket: Ticket): TriageTicketResult {
   const s = ticket.toSnapshot();
-  if (s.productId === null || s.ownerTeamId === null || s.state.type !== 'PRODUCT') throw new Error(`The ticket ${s.id} was classified and has no product`); // the domain gives it one
-  return { ticketId: s.id, productId: s.productId, ownerTeamId: s.ownerTeamId, statusId: s.state.statusId, statusCategory: s.state.statusCategory };
+  const place = s.state.type === 'PRODUCT' ? s.state : s.state.type === 'DISCARDED' ? s.state.previous : null;
+  if (s.productId === null || s.ownerTeamId === null || place === null) throw new Error(`The ticket ${s.id} was classified and has no product`); // the domain gives it one
+  return { ticketId: s.id, productId: s.productId, ownerTeamId: s.ownerTeamId, statusId: place.statusId, statusCategory: place.statusCategory };
 }

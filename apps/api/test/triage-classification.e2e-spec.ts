@@ -52,4 +52,19 @@ describe('classifying a triage ticket through the app', () => {
     for (const agentId of [w.sam, w.root]) await w.as(w.http.post(`/v1/triage/tickets/${ticket.id}/classification`), w.agent(agentId)).send({ productId: w.productB }).expect(404);
     expect((await w.stored(ticket.id))?.['state']).toBe('PENDING_TRIAGE');
   });
+
+  // Review R3-idempotent-retry-500: a double click or a retry must get the same successful answer, never a 409 of the race nor a 500.
+  it('answers a double click, and a retry after the product team discarded it, with the same success', async () => {
+    const ticket = await seed();
+    const classify = () => w.as(w.http.post(`/v1/triage/tickets/${ticket.id}/classification`), w.agent(w.ada)).send({ productId: w.productB });
+    const [first, second] = await Promise.all([classify(), classify()]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(second.body).toEqual(first.body);
+    expect(await w.count('outbox', { type: 'ticketing.ticket-triaged' })).toBe(1);
+
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/discard`), w.agent(w.bob)).send({ reason: 'SPAM' }).expect(200);
+    const retried = await classify();
+    expect(retried.status).toBe(200);
+    expect(retried.body).toEqual(first.body); // the product, its help desk and the NEW status it went to
+  });
 });

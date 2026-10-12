@@ -100,4 +100,30 @@ describe('TriageTicket', () => {
     expectErr(await triage.execute({ actor: member, ticketId: product.id, productId: TARGET }), TicketNotFoundError);
     expectErr(await triage.execute({ actor: member, ticketId: '00000000-0000-7000-8000-0000000000ff', productId: TARGET }), TicketNotFoundError);
   });
+
+  // Review R3-idempotent-retry-500.
+  it('answers a retry with the same success after the product team discarded the classified ticket, with the place it had', async () => {
+    const first = expectOk(await triage.execute({ actor: member, ticketId: stored.id, productId: TARGET }));
+    const classified = (await tickets.findById(stored.id)).unwrap();
+    expectOk(classified.discard('SPAM', new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: member })));
+    expectOk(await tickets.save(classified));
+    expect(expectOk(await triage.execute({ actor: member, ticketId: stored.id, productId: TARGET }))).toEqual(first);
+  });
+
+  it('answers the same success to the loser of a race to classify into the same product (a double click), writing once', async () => {
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    let raced = false;
+    const racing = Object.create(tickets) as InMemoryTicketRepository;
+    racing.save = async (ticket) => {
+      if (raced) return tickets.save(ticket);
+      raced = true; // the other click lands first, between this one's read and its write
+      const rival = (await tickets.findById(ticket.id)).unwrap();
+      expectOk(rival.triage({ productId: TARGET, ownerTeamId: TARGET_DESK, statusId: TARGET_NEW, workflowVersion: 5 }, contexts.create({ actor: member })));
+      expectOk(await tickets.save(rival));
+      return tickets.save(ticket); // stale now: a ConcurrencyError
+    };
+    const racer = new TriageTicket(racing, intake, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
+    expect(expectOk(await racer.execute({ actor: member, ticketId: stored.id, productId: TARGET }))).toMatchObject({ productId: TARGET, ownerTeamId: TARGET_DESK, statusId: TARGET_NEW });
+    expect(tickets.outbox.map((e) => e.type)).toEqual(['ticketing.ticket-triaged']);
+  });
 });
