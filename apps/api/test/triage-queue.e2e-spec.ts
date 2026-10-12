@@ -102,4 +102,20 @@ describe('working a ticket in triage through the app', () => {
     expect(await w.count('messages')).toBe(1);
     expect((await w.stored(ticket.id))?.['state']).toBe('PENDING_TRIAGE');
   });
+
+  // Review R3-list-reader-triage-discard: the lists of the products and the discarded view stay consistent around a ticket discarded from triage.
+  it('keeps a ticket discarded from triage out of every product list, readable only in triage; one discarded after classification is a product\'s discarded ticket', async () => {
+    const fromTriage = await seed();
+    const classified = await seed();
+    await w.as(w.http.post(`/v1/tickets/${fromTriage.id}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
+    await w.as(w.http.post(`/v1/triage/tickets/${classified.id}/classification`), w.agent(w.ada)).send({ productId: w.productA }).expect(200);
+    await w.as(w.http.post(`/v1/tickets/${classified.id}/discard`), w.agent(w.ada)).send({ reason: 'AUTOMATED' }).expect(200);
+
+    const discardedList = (await w.as(w.http.get('/v1/tickets?discarded=true'), w.agent(w.sam)).expect(200)).body as { items: Array<{ id: string; statusCategory: string; discard: { reason: string } }> };
+    expect(discardedList.items.map((row) => [row.id, row.statusCategory, row.discard.reason])).toEqual([[classified.id, 'NEW', 'AUTOMATED']]);
+    expect(((await w.as(w.http.get('/v1/tickets'), w.agent(w.sam)).expect(200)).body as { items: unknown[] }).items).toEqual([]);
+    await w.as(w.http.get(`/v1/tickets/${fromTriage.id}`), w.agent(w.sam)).expect(404);
+    expect((await w.as(w.http.get(`/v1/triage/tickets/${fromTriage.id}`), w.agent(w.ada)).expect(200)).body).toMatchObject({ discard: { reason: 'SPAM' } });
+    await w.as(w.http.get(`/v1/triage/tickets/${classified.id}`), w.agent(w.ada)).expect(404); // it has a product: it is read as one of its tickets
+  });
 });

@@ -430,6 +430,20 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await ofIds(agent([], [TEAM_1]))).toEqual(new Set());
       });
 
+      // Review R3-list-reader-triage-discard: a ticket discarded from triage has no product and no place it had (ADR-0018, ADR-0051). No scope reaches it, so no
+      // list of a product shows it or breaks on it, whatever the filters, the sort or the page; it stays in the triage team's view only.
+      it('never lists a ticket discarded from triage, which has no product, and the rest of the page is unaffected', async () => {
+        const kept = await seed({ minutes: 1, ...gone('NEW') });
+        const open = await seed({ minutes: 3 });
+        await seed({ minutes: 2, productId: null, ownerTeamId: null, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0 + 3_600_000), previous: null } });
+        for (const sort of ['newest', 'oldest', 'priority', 'triage'] as const) {
+          expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, sort, limit: 50 })).map((r) => r.id)).toEqual([kept]);
+          expect((await world.reader.page({ scope: scopeOf(everyone), sort, limit: 50 })).map((r) => r.id)).toEqual([open]);
+        }
+        expect((await world.reader.page({ scope: scopeOf(everyone), discarded: true, statusCategory: 'NEW', limit: 1 })).map((r) => r.id)).toEqual([kept]);
+        expect(await world.reader.pageOfContact({ contactId: CONTACT, productId: PRODUCT_A, limit: 50 })).toHaveLength(1); // the customer's list: only the open one
+      });
+
       it('takes the sorts, the filters and the pages, reading the category the ticket had', async () => {
         const [low, urgent, other] = [
           await seed({ minutes: 1, priority: 'LOW', ...gone('NEW') }),
