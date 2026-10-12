@@ -1,3 +1,5 @@
+import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS } from '../../src/shared/kernel/acknowledgement-template.js';
+import type { AcknowledgementSettings } from '../../src/shared/kernel/acknowledgement-template.js';
 import type { AgentDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
@@ -123,8 +125,8 @@ export class FakeTeamDirectory implements TeamDirectory {
 export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
   private readonly settings = new Map<string, ProductReplySettings>();
 
-  set(productId: string, productName: string, overrides: Partial<ReplySettings> = {}): void {
-    this.settings.set(productId, { ...DEFAULT_REPLY_SETTINGS, ...overrides, productName });
+  set(productId: string, productName: string, overrides: Partial<ReplySettings> & { readonly acknowledgement?: AcknowledgementSettings } = {}): void {
+    this.settings.set(productId, { ...DEFAULT_REPLY_SETTINGS, acknowledgement: DEFAULT_ACKNOWLEDGEMENT_SETTINGS, ...overrides, productName });
   }
 
   replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {

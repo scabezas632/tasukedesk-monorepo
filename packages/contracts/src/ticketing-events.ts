@@ -101,4 +101,10 @@ export const ticketingEventSchemas = {
   'ticketing.reply-delivered': z.strictObject({ ticketId: id, productId: id, messageId: id, authorId: id }),
   'ticketing.reply-failed': z.strictObject({ ticketId: id, productId: id, messageId: id, reason: replyFailureReason }),
   'ticketing.reply-resent': z.strictObject({ ticketId: id, productId: id, messageId: id }),
+  /**
+   * The two automatic notices of golden rule 1 reached the customer channel: the acknowledgement of a new e-mail ticket (ADR-0050 §5, the line of the ticket's
+   * timeline) and the notice to an e-mail on a ticket discarded as NOT_SUPPORT (ADR-0035 §3-4). By ids: never the text, the subject or the address.
+   */
+  'ticketing.acknowledgement-sent': z.strictObject({ ticketId: id, productId: id }),
+  'ticketing.not-support-notice-sent': z.strictObject({ ticketId: id, productId: id }),
 } as const;

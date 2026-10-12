@@ -12,7 +12,10 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { TicketOriginKind, TicketStateType } from '../domain/ticket-vocabulary.js';
+import { DiscardReason, TicketOriginKind, TicketStateType } from '../domain/ticket-vocabulary.js';
+import type { Scheduler } from '../../shared/application/scheduler.js';
+import { systemNoticeTaskOf } from './system-notice-task.js';
+import { SystemNoticeKind } from './system-notice.policy.js';
 import {
   ConversationClosedError,
   InvalidMessageDataError,
@@ -99,6 +102,8 @@ export interface FollowUpDependencies {
   readonly intake: ProductIntakeDirectory;
   readonly numbers: TicketNumberSequence;
   readonly contacts: ContactDirectory;
+  /** Schedules the NOT_SUPPORT notice of an e-mail stored on a ticket discarded for that reason (ADR-0035 §3-4); without it, none is sent. */
+  readonly scheduler?: Scheduler;
 }
 
 /** The actor of the transition that reopens a SOLVED ticket (ADR-0035): the system, not the customer, whose own event is the message. */
@@ -189,7 +194,7 @@ export class AddCustomerMessage {
     return this.openFollowUp(last, { contactId: contact.contactId, productId }, command.body, ctx, extras);
   }
 
-  /** ADR-0035 §3 for e-mail: the message is kept on the discarded ticket, which does not move and counts nothing; nobody is told. */
+  /** ADR-0035 §3 for e-mail: the message is kept on the discarded ticket, which does not move and counts nothing; only a NOT_SUPPORT discard is told, by a notice. */
   private async storeOnDiscarded(ticket: Ticket, contactId: string, body: string, extras: EmailExtras, ctx: DomainContext): Promise<Result<AddCustomerMessageResult, InvalidMessageDataError | ConcurrencyError | EmailAlreadyReceivedError>> {
     const id = ctx.nextId();
     const message = Message.receivedOnDiscarded({ id, ticketId: ticket.id, contactId, body, email: extras.email, attachmentIds: extras.files.attachmentIds }, ctx);
@@ -197,6 +202,11 @@ export class AddCustomerMessage {
     const saved = await this.messages.saveReceived(message.unwrap());
     if (saved.isErr()) return saved;
     await extras.files.link({ messageId: id, ticketId: ticket.id });
+    // ADR-0035 §3-4: only a NOT_SUPPORT discard tells the customer, through the system notice, in this unit of work (SendSystemNotice decides the rest).
+    const state = ticket.ticketState;
+    if (state.type === TicketStateType.DISCARDED && state.reason === DiscardReason.NOT_SUPPORT && this.followUp.scheduler !== undefined) {
+      await this.followUp.scheduler.schedule(systemNoticeTaskOf({ ticketId: ticket.id, messageId: id, kind: SystemNoticeKind.NOT_SUPPORT }, ctx.now));
+    }
     return Ok({ messageId: id, ticketId: ticket.id });
   }
 

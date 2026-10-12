@@ -365,7 +365,15 @@ describe('what the products context offers ticketing', () => {
     it('answers the name of the product and the default settings of a product that never set them', async () => {
       const { productId } = await seedProduct();
       const settings = (await new ProductsReplySettingsDirectory(products).replySettingsFor(productId.toUpperCase())).unwrap();
-      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es' });
+      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', acknowledgement: { enabled: false, template: null } });
+    });
+
+    it('answers the acknowledgement of new e-mail tickets as the PRODUCT_ADMIN configured it (ADR-0050)', async () => {
+      const { productId } = await seedProduct();
+      const product = (await products.findById(productId)).unwrap();
+      expectOk(product.configureAcknowledgement({ enabled: true, template: 'Ticket {{ticket.number}}' }, ctx()));
+      expectOk(await products.save(product));
+      expect((await new ProductsReplySettingsDirectory(products).replySettingsFor(productId)).unwrap().acknowledgement).toEqual({ enabled: true, template: 'Ticket {{ticket.number}}' });
     });
 
     it('answers nothing for an unknown product or a value that is not an id', async () => {

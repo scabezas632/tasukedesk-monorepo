@@ -27,3 +27,10 @@ export const TRIAGE_QUEUE_READER = Symbol('TriageQueueReader');
 export const EMAIL_CONVERSATION_REPOSITORY = Symbol('EmailConversationRepository');
 /** `MailboxModeGate`: whether a mailbox is READ_ONLY (decision of 2026-10-12); the e-mail context plugs its own into the switchable default. */
 export const MAILBOX_MODE_GATE = Symbol('MailboxModeGate');
+/** `SystemNoticeChannel`: the system notice port (golden rule 1, ADR-0035 §4, ADR-0050 §5), injected into `SendSystemNotice` only; the e-mail context plugs its own in. */
+export const SYSTEM_NOTICE_CHANNEL = Symbol('SystemNoticeChannel');
+/** `SupportAddressDirectory`: the installation's mailbox addresses, which a notice never answers (ADR-0048 §5); the e-mail context plugs its own in. */
+export const SUPPORT_ADDRESS_DIRECTORY = Symbol('SupportAddressDirectory');
+/** `SystemNoticeLog` and `SystemNoticeQuota`: one notice per ticket and kind, and the per-address limit (ADR-0050 §4.4-4.5). */
+export const SYSTEM_NOTICE_LOG = Symbol('SystemNoticeLog');
+export const SYSTEM_NOTICE_QUOTA = Symbol('SystemNoticeQuota');

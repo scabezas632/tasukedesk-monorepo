@@ -1,0 +1,252 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { EventRecorder } from '../../shared/application/event-recorder.js';
+import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
+import type { RetryPolicy } from '../../shared/application/scheduled-task-handler.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { acknowledgementSubjectOf, renderAcknowledgement } from '../../shared/kernel/acknowledgement-template.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
+import { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
+import { Ok } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import type { Ticket } from '../domain/ticket.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import type { CustomerChannelCheck } from './customer-channel-check.js';
+import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
+import type { OutboundSystemNotice, SystemNoticeChannel, SystemNoticeOutcome } from './ports/system-notice.channel.js';
+import type { NoticeChange, NoticeFailureReason, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
+import type { TeamDirectory } from './ports/team.directory.js';
+import { NoticeSkipReason, systemNoticeRefusal, SystemNoticeKind } from './system-notice.policy.js';
+
+/** ADR-0050 §5, as a reply (ADR-0048 §9): the channel is tried four times in all, 1, 5 and 15 minutes apart. */
+export const NOTICE_ATTEMPTS = 4;
+
+/** The scheduler's policy: the four attempts, plus one run that never calls the channel and settles a notice a dead runner left pending (as `DeliverReply`). */
+export const SEND_SYSTEM_NOTICE_RETRY_POLICY: RetryPolicy = { maxAttempts: NOTICE_ATTEMPTS + 1, delaysMs: [60_000, 300_000, 900_000, 0] };
+
+/** An acknowledgement that cannot leave within an hour (no mailbox, a disconnected one) is abandoned: one that arrives later than that helps nobody. */
+export const NOTICE_UNAVAILABLE_LIMIT_MS = 3_600_000;
+const UNAVAILABLE_WAIT_MS = 60_000;
+
+/** ADR-0050 §4.5: at most three acknowledgements per address and product in 24 hours (the NOT_SUPPORT notice is counted apart, by the same rule). */
+export const NOTICE_LIMIT_PER_ADDRESS = 3;
+export const NOTICE_LIMIT_WINDOW_MS = 24 * 3_600_000;
+
+export const ACKNOWLEDGEMENT_SENT = 'ticketing.acknowledgement-sent';
+export const NOT_SUPPORT_NOTICE_SENT = 'ticketing.not-support-notice-sent';
+
+/**
+ * The fixed notice of ADR-0035 §3-4, in the language of the product's customer: the message does not reach support and a new one must be written. Nothing of the
+ * ticket nor of its messages: not its subject, not its number.
+ */
+export const NOT_SUPPORT_NOTICE_TEXTS: Readonly<Record<CustomerLanguage, { readonly subject: string; readonly text: string }>> = Object.freeze({
+  es: {
+    subject: 'Tu mensaje no llegó a soporte',
+    text: [
+      'Hola:',
+      '',
+      'Recibimos tu mensaje, pero la conversación a la que responde está cerrada y no llega a nuestro equipo de soporte.',
+      '',
+      'Si necesitas ayuda, escríbenos un mensaje nuevo, sin responder a este hilo.',
+      '',
+      'Este es un aviso automático.',
+    ].join('\n'),
+  },
+  en: {
+    subject: 'Your message did not reach support',
+    text: [
+      'Hello,',
+      '',
+      'We received your message, but the conversation it answers is closed and it does not reach our support team.',
+      '',
+      'If you need help, please write us a new message instead of replying in this thread.',
+      '',
+      'This is an automatic notice.',
+    ].join('\n'),
+  },
+});
+
+export interface SendSystemNoticeRun {
+  readonly tenantId: TenantId;
+  readonly ticketId: string;
+  /** The e-mail that caused it: the one that opened the ticket (acknowledgement), or the one that reached the discarded ticket (NOT_SUPPORT). */
+  readonly messageId: string;
+  readonly kind: SystemNoticeKind;
+  /** This run's number (1-based), as the scheduler counts it. */
+  readonly attempt: number;
+}
+
+export interface SendSystemNoticeDeps {
+  readonly tickets: TicketRepository;
+  readonly messages: MessageRepository;
+  readonly conversations: EmailConversationRepository;
+  readonly settings: ReplySettingsDirectory;
+  readonly teams: TeamDirectory;
+  readonly channel: SystemNoticeChannel;
+  readonly log: SystemNoticeLog;
+  readonly quota: SystemNoticeQuota;
+  readonly addresses: SupportAddressDirectory;
+  readonly channelCheck: CustomerChannelCheck;
+  readonly events: EventRecorder;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+  readonly logger: AppLogger;
+}
+
+const normalized = (address: string): string => address.trim().toLowerCase();
+/** `jane+tag@x` is `jane@x`: the directory keeps the mailboxes without their subaddresses. */
+const withoutSubaddress = (address: string): string => {
+  const [local = '', domain = ''] = normalized(address).split('@');
+  return `${local.split('+')[0] ?? ''}@${domain}`;
+};
+
+/**
+ * Sends one of the two automatic notices of golden rule 1 (ADR-0050, ADR-0035 §3-4), run by the scheduler task that `TicketOpened` (acknowledgement) or an
+ * e-mail on a discarded ticket (NOT_SUPPORT) scheduled. The only holder of the system notice port.
+ *
+ * 1. The record of the ticket and kind is opened first, with a conditional write: a notice leaves at most once per ticket, whatever runs again.
+ * 2. The rules of `systemNoticeRefusal` decide whether it may leave; then the per-address limit, counted once. A refusal is recorded with its reason and logged
+ *    with ids only (the counter of each reason is the log line until the installation has metrics).
+ * 3. The text is the product's template filled with the allowed fields (acknowledgement) or a fixed text (NOT_SUPPORT): never a message body.
+ * 4. It is handed over in the thread of the e-mail; SENT records the event the ticket's audit trail shows; failures retry as a reply's and then are given up
+ *    with a log line, without touching the ticket.
+ */
+export class SendSystemNotice {
+  constructor(private readonly deps: SendSystemNoticeDeps) {}
+
+  async execute(run: SendSystemNoticeRun): Promise<TaskOutcome> {
+    const { logger } = this.deps;
+    const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: run.tenantId, reason: 'system-notice' } });
+    const found = await this.deps.tickets.findById(run.ticketId);
+    if (found.isNone()) {
+      logger.warn('system_notice_ticket_missing', { ticketId: run.ticketId, kind: run.kind });
+      return TaskOutcome.completed();
+    }
+    const ticket = found.unwrap();
+    if (ticket.productId === null) {
+      // A ticket without a product (triage, or discarded from triage) has no template, language nor sender: nothing to record against a product.
+      logger.info('system_notice_skipped', { ticketId: ticket.id, kind: run.kind, reason: run.kind === SystemNoticeKind.ACKNOWLEDGEMENT ? NoticeSkipReason.IN_TRIAGE : NoticeSkipReason.NOT_APPLICABLE });
+      return TaskOutcome.completed();
+    }
+    const record = await this.deps.log.open({ id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now });
+    if (record.status !== 'PENDING') return TaskOutcome.completed();
+    if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, 'RETRIES_EXHAUSTED', ctx);
+
+    const settings = await this.deps.settings.replySettingsFor(ticket.productId);
+    if (settings.isNone()) return this.skip(record, NoticeSkipReason.NOT_APPLICABLE, ctx);
+    const product = settings.unwrap();
+    const message = await this.deps.messages.findById(run.messageId);
+    const email = message.isSome() && message.unwrap().ticketId === ticket.id ? message.unwrap().toSnapshot().email : undefined;
+    const snapshot = ticket.toSnapshot();
+    const state = ticket.ticketState;
+    const recipient = snapshot.contact.email;
+    const refusal = systemNoticeRefusal({
+      kind: run.kind,
+      source: snapshot.source,
+      ticketState: state.type,
+      discardReason: state.type === 'DISCARDED' ? state.reason : null,
+      acknowledgementEnabled: product.acknowledgement.enabled && product.acknowledgement.template !== null,
+      senderAuthenticated: email?.senderAuthenticated === true,
+      recipient,
+      recipientIsMailbox: await this.deps.addresses.isMailboxAddress(withoutSubaddress(recipient)),
+      mailboxReadOnly: await this.deps.channelCheck.isReadOnly({ id: ticket.id, source: snapshot.source, productId: ticket.productId }),
+    });
+    if (refusal !== undefined) return this.skip(record, refusal, ctx);
+
+    if (!record.admitted) {
+      const admitted = await this.deps.quota.admit({ productId: ticket.productId, kind: run.kind, recipient: normalized(recipient), at: ctx.now });
+      if (!admitted) {
+        logger.warn('system_notice_rate_limited', { ticketId: ticket.id, kind: run.kind });
+        return this.skip(record, NoticeSkipReason.RATE_LIMITED, ctx);
+      }
+      if (!(await this.deps.log.admit(record.id))) return TaskOutcome.completed(); // another run settled it meanwhile
+    }
+
+    const notice = await this.noticeOf(run, ticket, product, record, email?.messageId ?? null);
+    if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
+    const outcome = await this.handOver(notice);
+    return this.after(outcome, record, run, ctx);
+  }
+
+  private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, inReplyTo: string | null): Promise<OutboundSystemNotice> {
+    const snapshot = ticket.toSnapshot();
+    const team = snapshot.ownerTeamId === null ? undefined : await this.deps.teams.nameOf(snapshot.ownerTeamId);
+    const conversation = await this.deps.conversations.findByTicket(ticket.id);
+    const language = product.customerLanguage ?? CustomerLanguage.ES;
+    const acknowledgement = run.kind === SystemNoticeKind.ACKNOWLEDGEMENT;
+    const text = acknowledgement
+      ? renderAcknowledgement(product.acknowledgement.template as string, { ticketNumber: snapshot.number, ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject), productName: product.productName })
+      : NOT_SUPPORT_NOTICE_TEXTS[language].text;
+    return {
+      noticeId: record.id,
+      kind: run.kind,
+      ticketId: ticket.id,
+      productId: ticket.productId as string,
+      ticketNumber: acknowledgement ? snapshot.number : null,
+      subject: acknowledgement ? { kind: 'REPLY_TO', customerSubject: snapshot.originalSubject } : { kind: 'FIXED', text: NOT_SUPPORT_NOTICE_TEXTS[language].subject },
+      text,
+      senderName: team?.isSome() === true ? team.unwrap() : product.productName,
+      to: { displayName: snapshot.contact.displayName, email: snapshot.contact.email },
+      previousAttemptUncertain: record.handedOver > 0,
+      thread: {
+        threads: conversation.isSome() ? conversation.unwrap().toSnapshot().threads.map((thread) => ({ ...thread })) : [],
+        inReplyTo,
+        references: inReplyTo === null ? [] : [inReplyTo],
+      },
+    };
+  }
+
+  /** A channel that throws said nothing: as a transient failure (it may have left, which the next attempt checks). Never logs the error's text. */
+  private async handOver(notice: OutboundSystemNotice): Promise<SystemNoticeOutcome> {
+    try {
+      return await this.deps.channel.deliver(notice);
+    } catch {
+      return { kind: 'TRANSIENT_FAILURE' };
+    }
+  }
+
+  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, run: SendSystemNoticeRun, ctx: DomainContext): Promise<TaskOutcome> {
+    switch (outcome.kind) {
+      case 'SENT':
+        return this.sent(record, ctx);
+      case 'PERMANENT_FAILURE':
+        return this.fail(record, outcome.reason, ctx);
+      case 'UNAVAILABLE':
+        if (ctx.now.getTime() - record.createdAt.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, 'CHANNEL_UNAVAILABLE', ctx);
+        return TaskOutcome.deferred(outcome.until ?? new Date(ctx.now.getTime() + UNAVAILABLE_WAIT_MS));
+      case 'TRANSIENT_FAILURE':
+        this.deps.logger.warn('system_notice_transient_failure', { ticketId: record.ticketId, kind: record.kind, attempt: run.attempt });
+        return run.attempt >= NOTICE_ATTEMPTS ? this.fail(record, 'RETRIES_EXHAUSTED', ctx) : TaskOutcome.retry(outcome.retryAt);
+    }
+  }
+
+  /** SENT, and the event of the ticket's audit trail, in one unit of work: a notice another run settled first records nothing. */
+  private async sent(record: SystemNoticeRecord, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.deps.unitOfWork.run(async () => {
+      if (!(await this.deps.log.settle(record.id, { status: 'SENT', at: ctx.now }))) return Ok(undefined);
+      const type = record.kind === SystemNoticeKind.ACKNOWLEDGEMENT ? ACKNOWLEDGEMENT_SENT : NOT_SUPPORT_NOTICE_SENT;
+      await this.deps.events.record([eventOf(type, { type: 'Ticket', id: record.ticketId, productId: record.productId }, { ticketId: record.ticketId, productId: record.productId }, ctx)]);
+      return Ok(undefined);
+    });
+    this.deps.logger.info('system_notice_sent', { ticketId: record.ticketId, kind: record.kind });
+    return TaskOutcome.completed();
+  }
+
+  private async skip(record: SystemNoticeRecord, reason: NoticeSkipReason, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.settle(record, { status: 'SKIPPED', reason, at: ctx.now });
+    this.deps.logger.info('system_notice_skipped', { ticketId: record.ticketId, kind: record.kind, reason });
+    return TaskOutcome.completed();
+  }
+
+  private async fail(record: SystemNoticeRecord, reason: NoticeFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
+    await this.settle(record, { status: 'FAILED', reason, at: ctx.now });
+    this.deps.logger.warn('system_notice_failed', { ticketId: record.ticketId, kind: record.kind, reason });
+    return TaskOutcome.completed();
+  }
+
+  private async settle(record: SystemNoticeRecord, change: NoticeChange): Promise<void> {
+    await this.deps.log.settle(record.id, change);
+  }
+}

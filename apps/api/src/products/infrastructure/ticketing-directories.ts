@@ -198,7 +198,7 @@ export class ProductsTriageDirectory implements TriageDirectory {
 }
 
 /**
- * Implements the ticketing port `ReplySettingsDirectory` (ADR-0048 §8): the product's name and how its replies leave. A product that never configured them
+ * Implements the ticketing port `ReplySettingsDirectory` (ADR-0048 §8, ADR-0050): the product's name, how its replies leave and its acknowledgement. A product that never configured them
  * answers `DEFAULT_REPLY_SETTINGS`. `None` for a product that does not exist.
  */
 export class ProductsReplySettingsDirectory implements ReplySettingsDirectory {
@@ -207,6 +207,6 @@ export class ProductsReplySettingsDirectory implements ReplySettingsDirectory {
   async replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {
     const id = canonicalUuid(productId);
     if (id === undefined) return None; // BSON UUIDs would throw on it
-    return (await this.products.findById(id)).map((product) => ({ ...product.replySettings, productName: product.toSnapshot().name }));
+    return (await this.products.findById(id)).map((product) => ({ ...product.replySettings, productName: product.toSnapshot().name, acknowledgement: product.acknowledgement }));
   }
 }

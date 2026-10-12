@@ -55,6 +55,10 @@ import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
 import { TriageController } from './infrastructure/http/triage.controller.js';
 import { TRIAGE_PROVIDERS } from './triage.providers.js';
+import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
+import { SendSystemNotice } from './application/send-system-notice.js';
+import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
+import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
 import { TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -121,7 +125,7 @@ import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
-import { MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
@@ -138,6 +142,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(DeliverReply) private readonly deliver: DeliverReply,
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
+    @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
+    @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(READINESS_PROBE) private readonly readiness: ReadinessChecks,
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
     @Inject(CLOCK) clock: Clock,
@@ -149,6 +155,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new DeliverReplyTaskHandler(this.deliver));
     this.events.register(new ReplyDeliveredHandler(this.effects));
     this.tasks.register(new PurgePendingAttachmentsTaskHandler(this.purge));
+    // ADR-0050 §5, ADR-0035 §3-4: TicketOpened schedules the acknowledgement; the task sends either notice through the system notice port.
+    this.events.register(new TicketOpenedAcknowledgementHandler(this.scheduler));
+    this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -263,7 +272,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         intake: ProductIntakeDirectory,
         numbers: TicketNumberSequence,
         contacts: ContactDirectory,
-      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts }),
+        scheduler: Scheduler,
+      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -275,6 +285,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
         TICKET_INTAKE_DIRECTORY,
         TICKET_NUMBER_SEQUENCE,
         TICKET_CONTACT_DIRECTORY,
+        SCHEDULER,
       ],
     },
     {
@@ -469,7 +480,8 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     ServiceOrContactGuard,
     ContactOrAgentGuard,
     ...TRIAGE_PROVIDERS,
+    ...SYSTEM_NOTICE_PROVIDERS,
   ],
-  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
+  exports: [ReceiveEmail, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })
 export class TicketingModule {}

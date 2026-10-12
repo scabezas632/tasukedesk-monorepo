@@ -6,6 +6,7 @@ import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, 
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -66,6 +67,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let receive: ReceiveEmail;
   let ids: FakeIdGenerator;
   let clock: FakeClock;
+  let scheduler: InMemoryScheduler;
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-10-12T12:00:00.000Z'));
@@ -90,7 +92,8 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const contexts = new DefaultDomainContextFactory(clock, ids);
     const numbers = new InMemoryTicketNumberSequence();
     const access = new TicketAccessPolicy();
-    const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts });
+    scheduler = new InMemoryScheduler(ids);
+    const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts, scheduler });
     const addInternalNote = new AddInternalNote(tickets, messages, statuses, access, unitOfWork, contexts, { attachments, limits: AttachmentLimits.DEFAULTS });
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
@@ -243,6 +246,21 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
       expect(messages.outbox).toHaveLength(before);
       expect((await ticketOf(first.ticketId)).state.type).toBe('DISCARDED');
+    });
+
+    it('schedules the NOT_SUPPORT notice with the e-mail it stored on a ticket discarded for that reason, never for SPAM or AUTOMATED (ADR-0035 §3-4)', async () => {
+      const discard = async (reason: 'NOT_SUPPORT' | 'SPAM' | 'AUTOMATED') => {
+        const first = await opened();
+        const snapshot = (await tickets.findById(first.ticketId)).unwrap().toSnapshot();
+        await tickets.save(Ticket.fromSnapshot({ ...snapshot, state: { type: 'DISCARDED', reason, discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } } }));
+        return { ticketId: first.ticketId, outcome: expectOk(await receive.execute(email({ references: [first.command.messageId] }))) };
+      };
+      const notSupport = await discard('NOT_SUPPORT');
+      await discard('SPAM');
+      await discard('AUTOMATED');
+      expect(scheduler.tasks.map((task) => [task.type, task.payload])).toEqual([
+        ['ticketing.send-system-notice', { ticketId: notSupport.ticketId, messageId: idsOf(notSupport.outcome).messageId, kind: 'NOT_SUPPORT' }],
+      ]);
     });
 
     it('keeps the e-mail of an active agent of the organization as an internal note of that agent, never forwarded', async () => {
