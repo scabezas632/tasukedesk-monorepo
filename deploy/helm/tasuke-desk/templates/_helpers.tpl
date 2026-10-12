@@ -135,7 +135,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -157,8 +157,23 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 - name: TRUSTED_PROXIES
   value: {{ required "api.trustedProxies is required: the CIDRs of the ALB's subnets and of the subnets the panel pods get their addresses from, never the whole VPC (docs/15)" .Values.api.trustedProxies | quote }}
 {{ include "tasuke.attachmentsEnv" . }}
+{{ include "tasuke.gmailEnv" . }}
 {{- with .Values.api.extraEnv }}
 {{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{- /* ADR-0048: the installation's OAuth client for the support mailboxes. Its secret (GMAIL_OAUTH_CLIENT_SECRET) comes from api.existingSecret; Google
+     returns to the panel's /mailboxes/callback, which the OAuth client registers exactly. Without a client id, no mailbox can be connected. */ -}}
+{{- define "tasuke.gmailEnv" -}}
+{{- $g := .Values.api.gmail -}}
+- name: GMAIL_POLL_INTERVAL_SECONDS
+  value: {{ $g.pollIntervalSeconds | default 15 | toString | quote }}
+{{- with $g.clientId }}
+- name: GMAIL_OAUTH_CLIENT_ID
+  value: {{ . | quote }}
+- name: GMAIL_OAUTH_REDIRECT_URI
+  value: {{ printf "%s/mailboxes/callback" (include "tasuke.panelUrl" $) | quote }}
 {{- end }}
 {{- end }}
 

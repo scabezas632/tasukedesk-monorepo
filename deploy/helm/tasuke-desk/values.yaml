@@ -81,7 +81,8 @@ api:
   # Required: the Secret with the API's secrets. Expected keys (docs/15): MONGODB_URI and the client secret of each
   # identity provider (the variable its clientSecretVariable names, e.g. GOOGLE_CLIENT_SECRET); with
   # generatedSecrets.enabled=false also AGENT_TOKEN_SIGNING_KEY, AGENT_TOKEN_KEY_ID, AGENT_SESSION_TOKEN_SECRET,
-  # SECRET_SEALING_KEYS and SECRET_SEALING_ACTIVE_KEY_ID. A key here wins over the generated one.
+  # SECRET_SEALING_KEYS and SECRET_SEALING_ACTIVE_KEY_ID; GMAIL_OAUTH_CLIENT_SECRET when api.gmail.clientId is set
+  # (ADR-0048). A key here wins over the generated one.
   existingSecret: ""
 
   # Required: who may report the visitor's address through X-Forwarded-For (TRUSTED_PROXIES, docs/07). Two hops reach
@@ -114,13 +115,20 @@ api:
       kmsKeyId: ""       # optional: SSE-KMS with this key (the bucket's KMS key); empty, SSE-S3
       endpoint: ""       # optional: an S3-compatible store, addressed path-style; empty, AWS itself
 
+  # The support mailboxes (ADR-0048, docs/09 "Casillas de correo"): the installation's OAuth client of type Internal in the
+  # company's Google Cloud project, with the Gmail API enabled and <publicUrl>/mailboxes/callback (or
+  # https://<hosts.panel>/mailboxes/callback with two names) as its redirect URI. Its secret goes in api.existingSecret as GMAIL_OAUTH_CLIENT_SECRET. Empty clientId: no mailbox can be connected.
+  gmail:
+    clientId: ""
+    pollIntervalSeconds: 15
+
   # Non-secret settings, as plain strings (docs/09 and apps/api/.env.template list them), e.g.
   #   AGENT_IDENTITY_PROVIDERS: '[{"kind":"GOOGLE_WORKSPACE","name":"google",...}]'
   #   BOOTSTRAP_ADMIN_PROVIDER: google
   # An OIDC or Google entry may leave out redirectUris with publicUrl: the API uses <publicUrl>/auth/oidc/callback.
   # Set by the chart, not here: PORT, NO_COLOR, PUBLIC_URL, API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI, TRUSTED_PROXIES,
-  # MIGRATIONS_AUTO_RUN (see migrations) and ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments). The limits of the
-  # attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.
+  # MIGRATIONS_AUTO_RUN (see migrations), ATTACHMENT_STORE / ATTACHMENT_S3_* (see attachments) and GMAIL_* (see gmail).
+  # The limits of the attachments (ATTACHMENT_MAX_*, ATTACHMENT_EXTRA_TYPES) go here. A name set here wins over the same key in the Secret.
   env: {}
   # Extra EnvVar entries (valueFrom...) and envFrom sources, as Kubernetes lists.
   extraEnv: []
