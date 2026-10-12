@@ -24,7 +24,7 @@ export const EmailIntakeFailureSchema = new Schema<EmailIntakeFailureDoc>(
     mailboxId: { type: String, required: true },
     providerMessageId: { type: String, required: true },
     attempts: { type: Number, required: true },
-    since: { type: Date, required: true },
+    since: { type: Date },
     expiresAt: { type: Date, required: true },
   },
   { collection: EMAIL_INTAKE_FAILURES_COLLECTION, versionKey: false, timestamps: false },
@@ -44,7 +44,8 @@ export class MongoIntakeFailureStore implements IntakeFailureStore {
   async recordFailure(mailboxId: string, providerMessageId: string, now: Date): Promise<{ readonly attempts: number; readonly since: Date }> {
     const doc = await this.failures.findOneAndUpdate(
       { mailboxId, providerMessageId },
-      { $inc: { attempts: 1 }, $set: { expiresAt: new Date(now.getTime() + KEPT_MS) }, $setOnInsert: { since: now } },
+      // `$min`, not `$setOnInsert`: a record written without `since` gets it on its next failure, so its attempts can still span the window.
+      { $inc: { attempts: 1 }, $set: { expiresAt: new Date(now.getTime() + KEPT_MS) }, $min: { since: now } },
       { upsert: true, outsideTransaction: true },
     );
     return { attempts: doc?.attempts ?? 1, since: doc?.since ?? now };
