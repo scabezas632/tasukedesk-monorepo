@@ -251,13 +251,39 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect((await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA } });
     });
 
-    it('ignores the e-mail of an agent the note policy refuses, writing nothing', async () => {
+    it('refuses (never swallows) the e-mail of an agent the note policy refuses, writing nothing and keeping no file', async () => {
       const first = await opened();
       senders.agents.set('stranger@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e7', tenantAdmin: false, memberships: [], teamIds: [] });
-      const outcome = expectOk(await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'X' }, references: [first.command.messageId] })));
-      expect(outcome).toEqual({ kind: 'IGNORED', reason: 'NOTE_NOT_ALLOWED' });
+      const refused = await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'X' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false }] }));
+      expect(refused.isErr()).toBe(true);
       expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
+      expect(store.deleted).toHaveLength(1); // the bytes it had stored are removed
     });
+
+    it('keeps the files of an agent\'s e-mail on the internal note (ADR-0049)', async () => {
+      const first = await opened();
+      senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });
+      const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false }] })));
+      expect(outcome.kind).toBe('NOTE');
+      const files = await attachments.findByMessages([idsOf(outcome).messageId]);
+      expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().state, file.toSnapshot().uploadedBy])).toEqual([['captura.png', 'LINKED', ADA]]);
+      expect((await messages.findById(idsOf(outcome).messageId)).unwrap().attachmentIds).toEqual(files.map((file) => file.id));
+      expect(store.deleted).toEqual([]);
+    });
+
+    it('matches a participant whatever the case of the address (ADR-0032: addresses are compared normalized)', async () => {
+      const first = await opened({ participants: ['Bo@Example.org'] });
+      expect(expectOk(await receive.execute(email({ from: { address: 'Jane@EXAMPLE.org', displayName: 'Jane' }, references: [first.command.messageId] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      expect(expectOk(await receive.execute(email({ from: { address: 'bo@example.org', displayName: 'Bo' }, references: [first.command.messageId] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+    });
+  });
+
+  it('removes the bytes it stored when storing a later file of the e-mail fails, and fails', async () => {
+    const put = store.put.bind(store);
+    let calls = 0;
+    store.put = (...args: Parameters<typeof put>) => (++calls === 2 ? Promise.reject(new Error('the bucket is down')) : put(...args));
+    await expect(receive.execute(email({ files: [{ filename: 'a.png', content: PNG, derived: false }, { filename: 'b.png', content: PNG, derived: false }] }))).rejects.toThrow('the bucket is down');
+    expect(store.deleted).toHaveLength(1);
   });
 
   it('never puts the sender, the subject or the body in a log line', async () => {

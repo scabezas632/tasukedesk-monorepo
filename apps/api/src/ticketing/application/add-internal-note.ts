@@ -17,6 +17,7 @@ import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { ReceivedFiles } from './add-customer-message.js';
 
 export interface AddInternalNoteCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -28,6 +29,8 @@ export interface AddInternalNoteCommand {
   readonly attachmentIds?: readonly string[];
   /** ADR-0048 §4: the note is an e-mail of the agent in a customer thread; its `Message-ID` makes it idempotent like any received e-mail. */
   readonly email?: EmailDetails;
+  /** The files an agent's e-mail brought (ADR-0048 §6, ADR-0049), stored already: linked to the note in its unit of work, in place of `attachmentIds`. */
+  readonly received?: ReceivedFiles;
   readonly correlationId?: string;
 }
 
@@ -78,7 +81,7 @@ export class AddInternalNote {
       }
       if (command.actor.type !== 'AGENT') return Err(new NoteNotAllowedError());
 
-      const attachmentIds = attachmentIdsOf(command.attachmentIds);
+      const attachmentIds = command.received === undefined ? attachmentIdsOf(command.attachmentIds) : [...command.received.attachmentIds];
       if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
       const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, attachmentIds, ...(command.email === undefined ? {} : { email: command.email }) }, ctx);
       if (note.isErr()) return note;
@@ -88,7 +91,8 @@ export class AddInternalNote {
       if (savedTicket.isErr()) return savedTicket;
       const savedNote = command.email === undefined ? await this.messages.save(note.unwrap()) : await this.messages.saveReceived(note.unwrap());
       if (savedNote.isErr()) return savedNote;
-      if (attachmentIds.length > 0) {
+      if (command.received !== undefined) await command.received.link({ messageId: note.unwrap().id, ticketId: ticket.id });
+      else if (attachmentIds.length > 0) {
         if (this.files === undefined) throw new Error('AddInternalNote was wired without attachments');
         const linked = await linkAttachments(this.files, attachmentIds, { messageId: note.unwrap().id, ticketId: ticket.id, agentId: command.actor.agentId, direction: 'INBOUND' });
         if (linked.isErr()) return linked;

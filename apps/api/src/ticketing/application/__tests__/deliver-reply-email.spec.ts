@@ -100,4 +100,14 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
     expect(channel.handed).toEqual([]);
     expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'MAILBOX_READ_ONLY' });
   });
+
+  it('delivers a reply whose channel names a Message-ID the message cannot keep, and says so in the log instead of dropping it silently', async () => {
+    const logger = new FakeAppLogger();
+    const watched = new DeliverReply({ tickets, messages, channel, contexts, logger, conversations });
+    const messageId = await reply();
+    channel.answer({ kind: 'SENT', emailMessageId: 'not a message id' });
+    await watched.execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 });
+    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply?.status).toBe('SENT');
+    expect(logger.warnings).toEqual([{ event: 'reply_message_id_not_kept', fields: { messageId } }]);
+  });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ticketingEventSchemas } from '../index.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
@@ -59,6 +60,13 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     const schema = ticketingEventSchemas['ticketing.ticket-opened'];
     const opened = valid['ticketing.ticket-opened'];
     const FROM_TICKET = '00000000-0000-7000-8000-0000000000a2';
+
+    it('keeps its shape for consumers despite the triage rule (Zod 4: a refine stays on the object)', () => {
+      expect(Object.keys(schema.shape)).toEqual(expect.arrayContaining(['ticketId', 'productId', 'ownerTeamId', 'statusId', 'workflowVersion', 'messageId']));
+      const json = z.toJSONSchema(schema, { unrepresentable: 'any' }) as { type?: string; properties?: Record<string, unknown> };
+      expect(json.type).toBe('object');
+      expect(Object.keys(json.properties ?? {})).toEqual(expect.arrayContaining(['ticketId', 'productId', 'ownerTeamId']));
+    });
 
     it('accepts a follow-up (the ticket it continues), a split (that ticket and the message) and no origin at all', () => {
       expect(schema.safeParse({ ...opened, originKind: 'FOLLOW_UP', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);

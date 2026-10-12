@@ -1,5 +1,7 @@
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 
+const normalizedAddress = (address: string): string => address.trim().toLowerCase();
+
 /** At most this many addresses take part in the conversation of one ticket: an e-mail with more recipients keeps the first ones. */
 export const MAX_PARTICIPANTS = 50;
 
@@ -55,8 +57,9 @@ export class EmailConversation {
   }
 
   /** Whether `address` (normalized) takes part. The ticket's contact is the caller's to check: it is the ticket's. */
+  /** Addresses are compared normalized (trimmed, lower case), as contacts are (ADR-0032). */
   hasParticipant(address: string): boolean {
-    return this.state.participants.includes(address);
+    return this.state.participants.includes(normalizedAddress(address));
   }
 
   /** The provider's conversation of the ticket in `mailboxId`, if mail of the ticket came through it. */
@@ -67,7 +70,7 @@ export class EmailConversation {
   /** An accepted customer e-mail: its recipients take part from now on, and its thread is the latest of its mailbox. `true` when anything changed. */
   join(participants: readonly string[], thread: MailboxThread): boolean {
     const known = new Set(this.state.participants);
-    const added = participants.filter((address) => address !== '' && !known.has(address) && known.add(address) !== undefined);
+    const added = participants.map(normalizedAddress).filter((address) => address !== '' && !known.has(address) && known.add(address) !== undefined);
     const kept = [...this.state.participants, ...added].slice(0, MAX_PARTICIPANTS);
     const others = this.state.threads.filter((existing) => existing.mailboxId !== thread.mailboxId);
     const threads = [{ ...thread }, ...others];

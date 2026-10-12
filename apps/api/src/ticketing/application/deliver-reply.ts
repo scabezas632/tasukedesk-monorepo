@@ -209,7 +209,15 @@ export class DeliverReply {
   }
 
   private async delivered(reply: Message, ctx: DomainContext, emailMessageId?: string): Promise<TaskOutcome> {
-    await this.move(reply.id, (message) => message.markDelivered(ctx, emailMessageId === undefined ? {} : { emailMessageId }));
+    let kept: string | undefined;
+    await this.move(reply.id, (message) => {
+      const marked = message.markDelivered(ctx, emailMessageId === undefined ? {} : { emailMessageId });
+      kept = message.emailMessageId;
+      return marked;
+    });
+    // The reply left: it is SENT whatever the channel said, but a Message-ID it cannot keep loses the threading by In-Reply-To (the subaddress and the number
+    // still thread): said, with ids only, never dropped in silence.
+    if (emailMessageId !== undefined && kept !== emailMessageId) this.deps.logger.warn('reply_message_id_not_kept', { messageId: reply.id });
     return TaskOutcome.completed();
   }
 

@@ -148,7 +148,7 @@ export class ReceiveEmail {
       throw error;
     }
     const value = outcome.isOk() ? outcome.unwrap() : undefined;
-    if (value === undefined || value.kind === 'DUPLICATE' || value.kind === 'IGNORED' || value.kind === 'NOTE') await this.forget(command.tenantId, keptIds); // nothing linked them
+    if (value === undefined || value.kind === 'DUPLICATE' || value.kind === 'IGNORED') await this.forget(command.tenantId, keptIds); // nothing linked them
     if (value !== undefined && value.kind !== 'DUPLICATE') logger.info('email_received', { mailboxId: command.mailboxId, outcome: value.kind, ...('ticketId' in value ? { ticketId: value.ticketId } : {}), files: kept.length, refusedFiles: rejected.length });
     return outcome;
   }
@@ -156,9 +156,10 @@ export class ReceiveEmail {
   private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const target = await this.threadTarget(command);
     if (target !== undefined && command.senderAuthenticated) {
-      const agent = await this.deps.internalSenders.activeAgentByEmail(command.from.address);
-      if (agent.isSome()) return this.note(command, target, body, email, agent.unwrap());
-      if (await this.participates(target, command.from.address)) {
+      const from = command.from.address.trim().toLowerCase(); // addresses are compared normalized (ADR-0032)
+      const agent = await this.deps.internalSenders.activeAgentByEmail(from);
+      if (agent.isSome()) return this.note(command, ctx, target, body, email, agent.unwrap(), kept);
+      if (await this.participates(target, from)) {
         const contact = await this.contactOf(command);
         if (contact.isErr()) return contact;
         const added = await this.deps.addCustomerMessage.receiveEmail({ ctx, contactId: contact.unwrap(), ticketId: target.id, body, email, files: this.linker(command, ctx, kept) });
@@ -186,17 +187,31 @@ export class ReceiveEmail {
 
   /** The ticket's contact, or an address that was in To or Cc of an accepted customer e-mail of the ticket (ADR-0048 §4). */
   private async participates(ticket: Ticket, address: string): Promise<boolean> {
-    if (ticket.toSnapshot().contact.email.trim().toLowerCase() === address) return true;
+    if (ticket.toSnapshot().contact.email.trim().toLowerCase() === address.trim().toLowerCase()) return true;
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
     return conversation.isSome() && conversation.unwrap().hasParticipant(address);
   }
 
-  private async note(command: ReceiveEmailCommand, ticket: Ticket, body: string, email: EmailDetails, agent: Parameters<AddInternalNote['execute']>[0]['actor']): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
-    const noted = await this.deps.addInternalNote.execute({ actor: agent, ticketId: ticket.id, body, email: { ...email, rejectedAttachments: [] }, ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }) });
+  /**
+   * The e-mail of an active agent: an internal note of that agent, with its files (ADR-0049) and the files it could not keep named. A note the policy refuses
+   * (an agent who does not see the ticket, a CLOSED ticket) is answered as the error it is, never swallowed: the e-mail adapter quarantines the e-mail.
+   */
+  private async note(
+    command: ReceiveEmailCommand,
+    ctx: DomainContext,
+    ticket: Ticket,
+    body: string,
+    email: EmailDetails,
+    agent: Parameters<AddInternalNote['execute']>[0]['actor'],
+    kept: readonly KeptFile[],
+  ): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+    const noted = await this.deps.addInternalNote.execute({
+      actor: agent, ticketId: ticket.id, body, email, received: this.linker(command, ctx, kept, { joinConversation: false }), ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
+    });
     if (noted.isOk()) return Ok({ kind: 'NOTE', ticketId: ticket.id, messageId: noted.unwrap().messageId });
     if (noted.unwrapErr() instanceof EmailAlreadyReceivedError) return Ok({ kind: 'DUPLICATE' });
     this.deps.logger.warn('email_internal_note_refused', { mailboxId: command.mailboxId, ticketId: ticket.id, code: noted.unwrapErr().code });
-    return Ok({ kind: 'IGNORED', reason: 'NOTE_NOT_ALLOWED' });
+    return Err(noted.unwrapErr() as ReceiveEmailError);
   }
 
   /** The sender's contact (ADR-0032 steps 2 to 4): found by address, or created with the name of From, which never updates an existing one. */
@@ -249,7 +264,7 @@ export class ReceiveEmail {
   }
 
   /** What is written with the message, in its unit of work: the rows of its files and the conversation of the ticket that received it. */
-  private linker(command: ReceiveEmailCommand, ctx: DomainContext, kept: readonly KeptFile[]): ReceivedFiles {
+  private linker(command: ReceiveEmailCommand, ctx: DomainContext, kept: readonly KeptFile[], options: { readonly joinConversation: boolean } = { joinConversation: true }): ReceivedFiles {
     const { attachments, limits } = this.deps.files;
     return {
       attachmentIds: kept.map((file) => file.id),
@@ -262,6 +277,7 @@ export class ReceiveEmail {
           if (received.isErr()) throw received.unwrapErr(); // checked before storing: a bug of ours
           await attachments.add(received.unwrap());
         }
+        if (!options.joinConversation) return; // an agent's note: its recipients are not the ticket's participants
         const thread = { mailboxId: command.mailboxId, threadId: command.threadId };
         const found = await this.deps.conversations.findByTicket(ticketId);
         const conversation = found.isSome() ? found.unwrap() : EmailConversation.start({ ticketId, participants: [], senderAuthenticated: command.senderAuthenticated, thread });
@@ -277,9 +293,19 @@ export class ReceiveEmail {
    * file is ours and plain text) and its bytes stored, before the message is written. A refused file never stops the message.
    */
   private async storeFiles(command: ReceiveEmailCommand, ctx: DomainContext): Promise<{ kept: KeptFile[]; rejected: RejectedAttachment[] }> {
-    const { store, scanner, limits, allowedTypes } = this.deps.files;
     const kept: KeptFile[] = [];
     const rejected: RejectedAttachment[] = [];
+    try {
+      await this.checkAndStore(command, ctx, kept, rejected);
+    } catch (error) {
+      await this.forget(command.tenantId, kept.map((file) => file.id)); // the bytes stored before the fault: no message will take them
+      throw error;
+    }
+    return { kept, rejected };
+  }
+
+  private async checkAndStore(command: ReceiveEmailCommand, ctx: DomainContext, kept: KeptFile[], rejected: RejectedAttachment[]): Promise<void> {
+    const { store, scanner, limits, allowedTypes } = this.deps.files;
     let total = 0;
     for (const file of command.files) {
       const filename = attachmentNameOf(file.filename) ?? (file.derived ? 'mensaje.txt' : 'adjunto');
@@ -301,7 +327,6 @@ export class ReceiveEmail {
         }
       }
     }
-    return { kept, rejected };
   }
 
   /** The bytes of files no message took (a replay, a refusal, a fault): removed, best effort; the cleanup of the store is the backstop. */
