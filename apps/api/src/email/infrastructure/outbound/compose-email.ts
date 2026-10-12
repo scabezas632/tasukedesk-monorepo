@@ -20,11 +20,17 @@ const CRLF = '\r\n';
 const ASCII_PRINTABLE = /^[\x20-\x7e]*$/;
 const BREAK = /[\r\n]/;
 
-/** A value a header can carry: one line. A line break would let a value write another header, so it is a bug of the caller, never sent. */
+/** A value of ours a header carries (an address, a Message-ID): one line. A line break would let it write another header: a bug of ours, never sent. */
 function line(value: string): string {
   if (BREAK.test(value)) throw new Error('A header value cannot hold a line break');
   return value;
 }
+
+/**
+ * Free text a header carries (the customer's subject, a name, a file name): its line breaks and other control characters become one space, so it stays one
+ * line (no header injection) and the reply still goes out; what is not ASCII is then encoded (RFC 2047, RFC 2231).
+ */
+const freeText = (value: string): string => value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/ {2,}/g, ' ').trim();
 
 /** RFC 2047 encoded words (UTF-8, base64), each under 75 characters, a character never split between two. ASCII text stays as it is. */
 function encodedWords(text: string): string {
@@ -43,8 +49,8 @@ function encodedWords(text: string): string {
 }
 
 /** `Name <address>`: an ASCII name quoted (its quotes and backslashes escaped), any other one encoded. */
-function mailbox(name: string, address: string): string {
-  line(name);
+function mailbox(raw: string, address: string): string {
+  const name = freeText(raw);
   line(address);
   if (name.trim() === '') return `<${address}>`;
   const display = ASCII_PRINTABLE.test(name) ? `"${name.replace(/(["\\])/g, '\\$1')}"` : encodedWords(name);
@@ -53,7 +59,7 @@ function mailbox(name: string, address: string): string {
 
 const base64Lines = (content: Uint8Array): string => (Buffer.from(content).toString('base64').match(/.{1,76}/g) ?? []).join(CRLF);
 /** RFC 2231: a file name in UTF-8, percent-encoded. */
-const extendedName = (filename: string): string => `UTF-8''${encodeURIComponent(line(filename)).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+const extendedName = (filename: string): string => `UTF-8''${encodeURIComponent(freeText(filename)).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`;
 
 /**
  * The bytes of a reply (RFC 5322, MIME), 7-bit clean: the headers of ADR-0048 §8 (our `Message-ID`, `In-Reply-To` and `References`, `Reply-To`), the text
@@ -65,7 +71,7 @@ export function composeEmail(email: ComposedEmail): Uint8Array {
     `To: ${mailbox(email.to.name, email.to.address)}`,
     ...(email.cc.length === 0 ? [] : [`Cc: ${email.cc.map((address) => `<${line(address)}>`).join(`,${CRLF} `)}`]),
     `Reply-To: <${line(email.replyTo)}>`,
-    `Subject: ${encodedWords(line(email.subject))}`,
+    `Subject: ${encodedWords(freeText(email.subject))}`,
     `Date: ${email.date.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${line(email.messageId)}>`,
     ...(email.inReplyTo === null ? [] : [`In-Reply-To: <${line(email.inReplyTo)}>`]),
@@ -79,7 +85,7 @@ export function composeEmail(email: ComposedEmail): Uint8Array {
     textPart.join(CRLF),
     ...email.attachments.map((file) =>
       [
-        `Content-Type: ${line(file.contentType).replace(/;.*$/, '')}; name="${encodedWords(file.filename.replace(/["\\]/g, '_'))}"`,
+        `Content-Type: ${line(file.contentType).replace(/;.*$/, '')}; name="${encodedWords(freeText(file.filename).replace(/["\\]/g, '_'))}"`,
         `Content-Disposition: attachment; filename*=${extendedName(file.filename)}`,
         'Content-Transfer-Encoding: base64',
         '',

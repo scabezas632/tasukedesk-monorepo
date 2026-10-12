@@ -55,6 +55,15 @@ export class ProcessInboundEmail {
   constructor(private readonly deps: ProcessInboundEmailDeps) {}
 
   async execute(context: InboundContext, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
+    try {
+      return await this.handle(context, providerMessageId);
+    } catch {
+      // A fault anywhere in handling this message (the store, the directory, a bug): bounded like a fault of intake, so one message never stalls the poller.
+      return this.failed(context, { providerMessageId }, 'PROCESS_FAULT');
+    }
+  }
+
+  private async handle(context: InboundContext, providerMessageId: string): Promise<Result<void, MailboxFailure>> {
     const fetched = await this.deps.mailbox.fetch(context.access, providerMessageId);
     if (fetched.isErr()) return fetched.unwrapErr().kind === 'NOT_FOUND' ? Ok(undefined) : fetched;
     const mail = fetched.unwrap();
@@ -83,14 +92,14 @@ export class ProcessInboundEmail {
   }
 
   /** One more failed attempt of the message: read again on the next poll (the cursor stays), until the bound, then quarantined. */
-  private async failed(context: InboundContext, mail: FetchedMail, code: string): Promise<Result<void, MailboxFailure>> {
+  private async failed(context: InboundContext, mail: Pick<FetchedMail, 'providerMessageId'>, code: string): Promise<Result<void, MailboxFailure>> {
     const attempts = await this.deps.failures.recordFailure(context.mailboxId, mail.providerMessageId, this.deps.clock.now());
     if (attempts >= MAX_INTAKE_ATTEMPTS) return this.quarantine(context, mail, code);
     this.deps.logger.warn('email_intake_failed', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code, attempt: attempts });
     return Err({ kind: 'UNAVAILABLE' });
   }
 
-  private async quarantine(context: InboundContext, mail: FetchedMail, code: string): Promise<Result<void, MailboxFailure>> {
+  private async quarantine(context: InboundContext, mail: Pick<FetchedMail, 'providerMessageId'>, code: string): Promise<Result<void, MailboxFailure>> {
     this.deps.logger.warn('email_quarantined', { mailboxId: context.mailboxId, providerMessageId: mail.providerMessageId, code });
     return this.deps.mailbox.markQuarantined(context.access, mail.providerMessageId);
   }

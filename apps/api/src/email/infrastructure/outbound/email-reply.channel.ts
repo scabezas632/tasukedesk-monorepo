@@ -61,6 +61,7 @@ const NO_MAILBOX_WAIT_MS = 60_000;
  *   to check against real Gmail during the pilot.
  * - No connected mailbox (none configured, disconnected, revoked): UNAVAILABLE, the reply waits without spending attempts. A revoked grant found here
  *   disconnects the mailbox.
+ * - A reply of a ticket that did not come by e-mail is never sent here (PERMANENT_FAILURE, logged).
  * - Quota, 429, 5xx, network: TRANSIENT_FAILURE (retried 1, 5 and 15 minutes later). An invalid recipient or a refused message: PERMANENT_FAILURE.
  */
 export class EmailReplyChannel implements CustomerReplyChannel {
@@ -68,6 +69,11 @@ export class EmailReplyChannel implements CustomerReplyChannel {
 
   async deliver(reply: OutboundReply): Promise<ReplyDeliveryOutcome> {
     const { clock, ledger } = this.deps;
+    // Only e-mail tickets leave by e-mail: a reply of the widget or the API is read where it was written (DeliverReply never hands one over; never sent here).
+    if (reply.source !== 'EMAIL') {
+      this.deps.logger.warn('email_channel_not_email', { deliveryId: reply.deliveryId });
+      return { kind: 'PERMANENT_FAILURE', reason: 'MESSAGE_REJECTED' };
+    }
     const wait: ReplyDeliveryOutcome = { kind: 'UNAVAILABLE', until: new Date(clock.now().getTime() + NO_MAILBOX_WAIT_MS) };
     const found = await this.deps.mailboxes.findByProduct(reply.productId);
     const mailbox = found.isSome() ? found.unwrap() : undefined;

@@ -46,8 +46,25 @@ describe('composeEmail (ADR-0048 §8: the e-mail of a reply)', () => {
     expect(new TextDecoder().decode(raw)).not.toMatch(/^In-Reply-To:/m);
   });
 
-  it('refuses a header value with a line break: nothing is injected', () => {
-    expect(() => composeEmail({ ...base, subject: 'Hi\r\nBcc: evil@example.net' })).toThrow();
+  it('sends a subject, a name and a file name with line breaks or control characters on one line: the reply goes out and nothing is injected', async () => {
+    const raw = composeEmail({
+      ...base,
+      subject: 'Hi\r\nBcc: evil@example.net',
+      to: { name: 'Jane\nX-Evil: 1', address: 'jane@example.org' },
+      attachments: [{ filename: 'a\r\nContent-Type: text/html.pdf', contentType: 'application/pdf', content: new TextEncoder().encode('%PDF') }],
+    });
+    const text = new TextDecoder().decode(raw);
+    expect(text).not.toMatch(/^Bcc:/im);
+    expect(text).not.toMatch(/^X-Evil:/im);
+    const parsed = await PostalMime.parse(raw);
+    expect(parsed.subject).toBe('Hi Bcc: evil@example.net');
+    expect(parsed.to).toEqual([{ address: 'jane@example.org', name: 'Jane X-Evil: 1' }]);
+    expect(parsed.attachments.map((file) => file.filename)).toEqual(['a Content-Type: text/html.pdf']);
+  });
+
+  it('still refuses an address or a Message-ID with a line break: those are ours, a bug if broken', () => {
+    expect(() => composeEmail({ ...base, replyTo: 'a@b.c\r\nBcc: evil@example.net' })).toThrow();
+    expect(() => composeEmail({ ...base, messageId: 'x\n@y' })).toThrow();
   });
 });
 

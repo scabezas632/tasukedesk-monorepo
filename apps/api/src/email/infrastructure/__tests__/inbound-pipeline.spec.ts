@@ -165,6 +165,15 @@ describe('ProcessInboundEmail with the MIME parser (ADR-0048 §2-6, ADR-0024)', 
       expect(JSON.stringify(logger.warnings)).not.toMatch(/jane|pedido|database/i);
     });
 
+    it('bounds a fault anywhere in handling one message (not only in ticketing): retried, then quarantined, so a poll never stalls on it', async () => {
+      arrive('g12', HUMAN);
+      directory.isMailboxAddress = () => Promise.reject(new Error('the directory is down'));
+      for (let attempt = 1; attempt < MAX_INTAKE_ATTEMPTS; attempt += 1) expect((await process.execute(context, 'g12')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      expect((await process.execute(context, 'g12')).isOk()).toBe(true);
+      expect(quarantined).toEqual(['g12']);
+      expect(logger.warnings.at(-1)).toEqual({ event: 'email_quarantined', fields: { mailboxId: 'm-ibu', providerMessageId: 'g12', code: 'PROCESS_FAULT' } });
+    });
+
     it('quarantines at once an e-mail ticketing refuses for good, and retries a conflict', async () => {
       arrive('g10', HUMAN);
       answer = { kind: 'REFUSED', code: 'NOTE_NOT_ALLOWED' };

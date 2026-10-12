@@ -111,6 +111,11 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     expect(sent).toEqual([]);
   });
 
+  it.each(['WEB', 'API'] as const)('never sends an e-mail for a reply of a %s ticket: that one has its own delivery (DeliverReply never hands it over)', async (source) => {
+    expect(await channel.deliver(reply({ source }))).toEqual({ kind: 'PERMANENT_FAILURE', reason: 'MESSAGE_REJECTED' });
+    expect(sent).toEqual([]);
+  });
+
   it('waits without spending attempts while the product has no connected mailbox (ADR-0048 review warning 2)', async () => {
     expect(await channel.deliver(reply({ productId: '00000000-0000-7000-8000-0000000000ff' }))).toEqual({ kind: 'UNAVAILABLE', until: new Date(clock.now().getTime() + 60_000) });
     const mailbox = (await mailboxes.findById(mailboxId)).unwrap();
