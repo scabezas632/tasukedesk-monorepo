@@ -120,8 +120,9 @@ resource "helm_release" "tasuke" {
       env            = var.api_env
     }
     panel = {
-      image          = { for k, v in { repository = var.panel_image_repository, tag = var.image_tag } : k => v if v != null }
-      existingSecret = coalesce(var.panel_secret_name, "")
+      image = { for k, v in { repository = var.panel_image_repository, tag = var.image_tag } : k => v if v != null }
+      # Null: the chart's generated password (ADR-0052). Never coalesce(): it fails on null and "" alike.
+      existingSecret = var.panel_secret_name == null ? "" : var.panel_secret_name
       env            = var.panel_env
     }
     serviceAccount = {

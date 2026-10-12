@@ -156,6 +156,10 @@ jobs:
             kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "rendered-$values.yaml"
           done
 
+      # ADR-0052: installs and upgrades with and without the generated Secret, `lookup` stood in for (lookupStubs).
+      - name: Generated Secret on installs and upgrades
+        run: sh "$CHART/ci/generated-secrets-matrix.sh"
+
       # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one
       # Secret it may render is its own generated keys (ADR-0052): <release>-generated, from generated-secret.yaml, with
       # exactly the keys it generates.

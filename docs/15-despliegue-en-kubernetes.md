@@ -164,9 +164,17 @@ PKCS8, de la función `genPrivateKey` de Helm), `AGENT_TOKEN_KEY_ID`, `AGENT_SES
 
 - Cada actualización lee el Secret que existe (`lookup`) y conserva sus valores; `helm.sh/resource-policy: keep` lo deja
   en su lugar al desinstalar, y una reinstalación con el mismo nombre de release lo vuelve a encontrar.
-- Si falta en una actualización, el chart falla en lugar de generar claves nuevas: un llavero nuevo deja ilegibles los
-  secretos sellados y una clave de firma nueva termina todas las sesiones. Restaurarlo del respaldo
-  ([14](14-operacion.md#respaldo)) o, a sabiendas, `generatedSecrets.createOnUpgrade=true`.
+- Si `api.existingSecret` y `panel.existingSecret` ya tienen todas esas claves (una release instalada antes de
+  ADR-0052), el chart no genera ni exige nada: la actualización sigue igual que antes.
+- Si falta en una actualización y alguna clave no la tiene nadie, el chart falla nombrando esas claves en lugar de
+  generarlas nuevas: un llavero nuevo deja ilegibles los secretos sellados y una clave de firma nueva termina todas las
+  sesiones. Restaurarlo del respaldo ([14](14-operacion.md#respaldo)), poner las claves en el Secret del operador o, a
+  sabiendas, `generatedSecrets.createOnUpgrade=true`.
+- La contraseña de la cookie del panel nunca queda vacía: sale de `panel.existingSecret` o del Secret generado, y el
+  chart falla si ninguno puede darla (`generatedSecrets.enabled: false` sin `panel.existingSecret`, o un
+  `panel.existingSecret` sin `NUXT_SESSION_PASSWORD`).
+- `ci/generated-secrets-matrix.sh` prueba estos casos sin cluster (con `lookupStubs`, solo para pruebas, en lugar de
+  `lookup`) y corre en CI.
 - `helm template` y `--dry-run=client` no leen el cluster: muestran valores nuevos de prueba. Para revisar una
   actualización, `--dry-run=server`.
 - Una clave de `tasuke-api` gana sobre la generada (el Secret del operador va después en `envFrom`); con

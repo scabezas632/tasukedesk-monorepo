@@ -193,7 +193,7 @@ Secret exists.
 */}}
 {{- define "tasuke.apiEnvFrom" -}}
 {{- $ctx := .ctx | default . }}
-{{- if and $ctx.Values.generatedSecrets.enabled (not .job) }}
+{{- if and (include "tasuke.generatedActive" $ctx) (not .job) }}
 - secretRef:
     name: {{ include "tasuke.generatedSecretName" $ctx }}
 {{- end }}
@@ -213,4 +213,74 @@ Secret exists.
 {{- define "tasuke.tmpMount" -}}
 - name: tmp
   mountPath: /tmp
+{{- end }}
+
+{{/*
+ADR-0052: the data of a Secret of the release's namespace, as JSON ({} when it does not exist or cannot be read). `lookup` answers {} in `helm template`
+and `--dry-run=client`; `lookupStubs` (values, never in production) stands in for it so ci/generated-secrets-matrix.sh can test upgrades without a cluster.
+Pass (dict "ctx" $ "name" <secret>).
+*/}}
+{{- define "tasuke.secretData" -}}
+{{- $stubs := .ctx.Values.lookupStubs | default dict }}
+{{- if hasKey $stubs .name }}
+{{- index $stubs .name | default dict | toJson }}
+{{- else }}
+{{- (lookup "v1" "Secret" .ctx.Release.Namespace .name).data | default dict | toJson }}
+{{- end }}
+{{- end }}
+
+{{/* The keys the chart can generate, per component: what api.existingSecret / panel.existingSecret must hold when no generated Secret does. */}}
+{{- define "tasuke.generatedApiKeys" -}}
+AGENT_TOKEN_SIGNING_KEY,AGENT_TOKEN_KEY_ID,AGENT_SESSION_TOKEN_SECRET,SECRET_SEALING_KEYS,SECRET_SEALING_ACTIVE_KEY_ID
+{{- end }}
+
+{{/*
+ADR-0052: whether the chart renders and uses its generated Secret ("true") or not (""). With generatedSecrets.enabled:
+- the generated Secret exists: used, its values kept;
+- it does not, and the operator's Secrets already hold every key (a release installed with existing Secrets only): not needed, nothing generated;
+- it does not, some key is held by nobody, on an install (or an upgrade with createOnUpgrade): generated;
+- the same on an upgrade: the render fails naming the keys, because new keys there would replace ones that were lost (sealed secrets unreadable, sessions
+  ended). Restore the Secret or provide the keys in api.existingSecret / panel.existingSecret.
+*/}}
+{{- define "tasuke.generatedActive" -}}
+{{- if .Values.generatedSecrets.enabled }}
+{{- $existing := include "tasuke.secretData" (dict "ctx" . "name" (include "tasuke.generatedSecretName" .)) | fromJson }}
+{{- if $existing }}true{{- else }}
+{{- $api := dict }}
+{{- if .Values.api.existingSecret }}{{ $api = include "tasuke.secretData" (dict "ctx" . "name" .Values.api.existingSecret) | fromJson }}{{ end }}
+{{- $panel := dict }}
+{{- if .Values.panel.existingSecret }}{{ $panel = include "tasuke.secretData" (dict "ctx" . "name" .Values.panel.existingSecret) | fromJson }}{{ end }}
+{{- $missing := list }}
+{{- range (include "tasuke.generatedApiKeys" . | splitList ",") }}{{ if not (hasKey $api .) }}{{ $missing = append $missing . }}{{ end }}{{ end }}
+{{- if not (hasKey $panel "NUXT_SESSION_PASSWORD") }}{{ $missing = append $missing "NUXT_SESSION_PASSWORD" }}{{ end }}
+{{- if $missing }}
+{{- if and .Release.IsUpgrade (not .Values.generatedSecrets.createOnUpgrade) }}
+{{- fail (printf "the Secret %s with the generated keys is missing on an upgrade and no Secret of the operator holds %s: restore it from the backup (docs/14), put those keys in api.existingSecret / panel.existingSecret, or set generatedSecrets.createOnUpgrade=true to generate new keys knowingly (sealed secrets become unreadable, sessions end)" (include "tasuke.generatedSecretName" .) (join ", " $missing)) }}
+{{- end -}}
+true
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Where the panel's NUXT_SESSION_PASSWORD comes from: "existing" (panel.existingSecret, through envFrom) or "generated". Never nothing: the render fails when
+no source can give it (generatedSecrets off without panel.existingSecret, or a panel.existingSecret that is known to lack the key and nothing generated).
+*/}}
+{{- define "tasuke.panelPasswordSource" -}}
+{{- $generated := include "tasuke.generatedActive" . }}
+{{- if .Values.panel.existingSecret }}
+{{- $panel := include "tasuke.secretData" (dict "ctx" . "name" .Values.panel.existingSecret) | fromJson }}
+{{- if or (not $panel) (hasKey $panel "NUXT_SESSION_PASSWORD") -}}
+existing
+{{- else if $generated -}}
+generated
+{{- else }}
+{{- fail (printf "panel.existingSecret %s has no NUXT_SESSION_PASSWORD and the chart generates none (generatedSecrets): add the key to that Secret" .Values.panel.existingSecret) }}
+{{- end }}
+{{- else if $generated -}}
+generated
+{{- else }}
+{{- fail "panel.existingSecret is required (the Secret with NUXT_SESSION_PASSWORD) when generatedSecrets.enabled is false" }}
+{{- end }}
 {{- end }}

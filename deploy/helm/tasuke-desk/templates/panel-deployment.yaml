@@ -44,9 +44,7 @@ spec:
             - name: http
               containerPort: 3000
               protocol: TCP
-          {{- if not (or .Values.panel.existingSecret .Values.generatedSecrets.enabled) }}
-          {{- fail "panel.existingSecret is required (the Secret with NUXT_SESSION_PASSWORD) when generatedSecrets.enabled is false" }}
-          {{- end }}
+          {{- $passwordSource := include "tasuke.panelPasswordSource" . }}
           {{- if or .Values.panel.existingSecret .Values.panel.extraEnvFrom }}
           envFrom:
             {{- with .Values.panel.existingSecret }}
@@ -77,8 +75,8 @@ spec:
             - name: NUXT_PANEL_ORIGIN
               value: {{ printf "https://%s" (include "tasuke.panelHost" .) | quote }}
             {{- end }}
-            {{- if and .Values.generatedSecrets.enabled (not .Values.panel.existingSecret) }}
-            # The generated session password (ADR-0052); a panel.existingSecret replaces it.
+            {{- if eq $passwordSource "generated" }}
+            # The generated session password (ADR-0052); a panel.existingSecret that holds one replaces it.
             - name: NUXT_SESSION_PASSWORD
               valueFrom:
                 secretKeyRef:

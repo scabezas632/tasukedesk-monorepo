@@ -20,7 +20,7 @@ First administrator (ADR-0052), unless BOOTSTRAP_ADMIN_* is set: open {{ include
 the API log (valid 24 hours; restart the API for a new one):
   kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "tasuke.apiName" . }} | grep installation_setup_code
 {{- end }}
-{{- if .Values.generatedSecrets.enabled }}
+{{- if include "tasuke.generatedActive" . }}
 
 The generated keys live in the Secret {{ include "tasuke.generatedSecretName" . }}: back it up apart from the database (docs/14).
 {{- end }}

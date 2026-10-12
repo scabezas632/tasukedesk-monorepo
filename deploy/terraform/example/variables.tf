@@ -126,6 +126,11 @@ variable "panel_secret_name" {
   description = "Existing Secret with NUXT_SESSION_PASSWORD. Null: the chart generates it."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.panel_secret_name == null || try(length(trimspace(var.panel_secret_name)) > 0, false)
+    error_message = "panel_secret_name must be null (the chart generates the password) or the name of a Secret, never empty."
+  }
 }
 
 variable "api_env" {

@@ -26,11 +26,17 @@ hosts:
 # (helm.sh/resource-policy: keep; every upgrade reads them back). Keys: AGENT_TOKEN_SIGNING_KEY (Ed25519, PKCS8),
 # AGENT_TOKEN_KEY_ID, AGENT_SESSION_TOKEN_SECRET, SECRET_SEALING_KEYS, SECRET_SEALING_ACTIVE_KEY_ID and
 # NUXT_SESSION_PASSWORD. Back the Secret up (docs/14). false: every key comes from api.existingSecret and
-# panel.existingSecret. An upgrade that cannot find the Secret fails, unless createOnUpgrade (new keys: the sealed
-# secrets become unreadable and every session ends).
+# panel.existingSecret. When api.existingSecret and panel.existingSecret already hold every key (a release installed
+# before ADR-0052), nothing is generated nor required. An upgrade where neither the generated Secret nor the operator's
+# hold a key fails naming it, unless createOnUpgrade (new keys: sealed secrets unreadable, every session ended).
+# Matrix: ci/generated-secrets-matrix.sh.
 generatedSecrets:
   enabled: true
   createOnUpgrade: false
+
+# Test only (ci/generated-secrets-matrix.sh): stands in for `lookup`, which reads nothing under `helm template`, as
+# { <Secret name>: { <key>: <base64 value> } }. Leave it empty in every real release.
+lookupStubs: {}
 
 # Registry credentials, a list of Secrets of type kubernetes.io/dockerconfigjson: [{ name: <secret> }]. Needed for
 # the default GHCR images while they are private (docs/16, "Acceso a los paquetes privados"); not needed with an ECR
