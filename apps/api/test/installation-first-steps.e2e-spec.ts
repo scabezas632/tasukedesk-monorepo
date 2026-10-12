@@ -105,7 +105,13 @@ describe('the first steps of the installation: /v1/installation/first-steps', ()
     const withoutEmail = await anAgent('No mail');
     await connection().collection('agents').updateOne({ displayName: 'No mail' }, { $set: { tenantAdmin: true } });
 
-    const unknownDomain = await http.post('/v1/installation/first-steps/just-in-time').set(await tokenOf(withoutEmail)).send({ providerId: '00000000-0000-7000-8000-000000000999' });
+    const created = await http
+      .post('/v1/identity-providers')
+      .set(admin)
+      .send({ kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme staff', issuer: ISSUER, clientId: 'tasuke', clientSecret: 'CANARY', redirectUris: ['https://desk.example.com/auth/oidc/callback'] })
+      .expect(201);
+    const providerId = identityProviderCreatedSchema.parse(created.body).id;
+    const unknownDomain = await http.post('/v1/installation/first-steps/just-in-time').set(await tokenOf(withoutEmail)).send({ providerId });
     const unknownProvider = await http.post('/v1/installation/first-steps/just-in-time').set(admin).send({ providerId: '00000000-0000-7000-8000-000000000999' });
 
     expect([unknownDomain.status, problemDetailsSchema.parse(unknownDomain.body).code]).toEqual([409, 'OWN_EMAIL_DOMAIN_UNKNOWN']);

@@ -51,13 +51,14 @@ export class EnableJustInTimeForOwnDomain {
   async execute(command: EnableJustInTimeForOwnDomainCommand): Promise<Result<{ readonly domain: string }, EnableJustInTimeForOwnDomainError>> {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
-    const domain = await ownEmailDomainOf(this.agents, command.actor);
-    if (domain === undefined) return Err(new OwnEmailDomainUnknownError());
     const found = await loadIdentityProvider(this.providers, command.providerId);
     if (found.isErr()) return found;
     const provider = found.unwrap();
     // The environment's providers are the environment's (§10): their JIT is set in AGENT_IDENTITY_PROVIDERS, whatever their kind.
     if (provider.managedBy === ProviderManagement.ENVIRONMENT) return Err(new IdentityProviderManagedByEnvironmentError());
+    // The provider first: an id that is not the organization's is "not found" whoever asks, whatever their account holds.
+    const domain = await ownEmailDomainOf(this.agents, command.actor);
+    if (domain === undefined) return Err(new OwnEmailDomainUnknownError());
     const current = provider.oidc();
     if (current === undefined) return Err(new InvalidIdentityProviderDataError('jit')); // a bridge has no JIT
     const domains = current.jit.allowedDomains.includes(domain) ? current.jit.allowedDomains : [...current.jit.allowedDomains, domain];

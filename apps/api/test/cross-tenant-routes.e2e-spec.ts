@@ -105,6 +105,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tenants/by-slug/{slug}': () => [probe('anonymous', 'GET', '/v1/tenants/by-slug/default', NOT_FOUND)],
   // ADR-0052: whether the default organization (single mode) still waits for its first administrator; it reads only a count of A's own admins.
   'GET /v1/installation/setup': () => [probe('anonymous', 'GET', '/v1/installation/setup', 200)],
+  // The installation's own pages (ADR-0052 §5, SP-13d): the tenant admin's, read and written in A only; B's provider is not found from A.
+  'GET /v1/installation/status': () => [probe('attacker', 'GET', '/v1/installation/status', 200)],
+  'GET /v1/installation/first-steps': () => [probe('attacker', 'GET', '/v1/installation/first-steps', 200)],
+  'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
+  'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
   // Health: no tenant data at all.
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],
