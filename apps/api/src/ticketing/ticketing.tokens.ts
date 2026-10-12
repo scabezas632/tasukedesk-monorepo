@@ -22,3 +22,5 @@ export const ATTACHMENT_MODEL = Symbol('AttachmentModel');
 export const ATTACHMENT_REPOSITORY = Symbol('AttachmentRepository');
 /** `MalwareScanner`: the optional antivirus (ADR-0049 §5); `NoOpMalwareScanner` until an installation adds one. */
 export const MALWARE_SCANNER = Symbol('MalwareScanner');
+/** `TriageQueueReader`: the read side of the triage queue of the organization (ADR-0018). */
+export const TRIAGE_QUEUE_READER = Symbol('TriageQueueReader');

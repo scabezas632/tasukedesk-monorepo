@@ -3,6 +3,8 @@ import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/appl
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
+import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
+import type { ProductReader } from '../application/ports/product.reader.js';
 import type { TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../ticketing/application/ports/workflow.directory.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
@@ -166,6 +168,32 @@ export class ProductsTeamDirectory implements TeamDirectory {
     const team = canonicalUuid(teamId);
     if (team === undefined) return None; // BSON UUIDs would throw on it
     return (await this.teams.findById(team)).map((found) => found.toSnapshot().name);
+  }
+}
+
+const PAGE = 100;
+
+/**
+ * Implements the ticketing port `TriageDirectory` (ADR-0018): the products of the organization a ticket in triage can go to, the ones that take tickets by the rule of
+ * `ProductReadiness` (active, with their help desk). Every product of the request's tenant is read, a page at a time: an organization has a handful.
+ */
+export class ProductsTriageDirectory implements TriageDirectory {
+  constructor(
+    private readonly products: ProductReader,
+    private readonly readiness: ProductReadiness,
+  ) {}
+
+  async productsForTriage(): Promise<readonly TriageProduct[]> {
+    const found: TriageProduct[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.products.page({ limit: PAGE, ...(after === undefined ? {} : { after }) });
+      for (const product of rows) {
+        if (await this.readiness.canOpenTickets(product.id)) found.push({ productId: product.id, name: product.name, prefix: product.prefix });
+      }
+      if (rows.length < PAGE) return found;
+      after = rows[rows.length - 1]?.id;
+    }
   }
 }
 

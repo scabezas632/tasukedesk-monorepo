@@ -89,6 +89,7 @@ import {
   TeamNotFoundError,
   TeamOwnsTicketsError,
 } from '../../../products/domain/team.errors.js';
+import { TriageNotAllowedError } from '../../../ticketing/domain/triage.errors.js';
 
 import {
   AssigneeNotInTeamError,
@@ -202,6 +203,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TenantSlugTakenError, 409, 'Tenant slug taken'],
   [TenantNotFoundError, 404, 'Tenant not found'],
   [TeamNotFoundError, 404, 'Team not found'],
+  [TriageNotAllowedError, 403, 'Triage not allowed'],
   [InvalidTeamDataError, 422, 'Invalid team data'],
   [HelpDeskAlreadyExistsError, 409, 'Help desk already exists'],
   [TeamOwnsTicketsError, 409, 'Team owns tickets'],

@@ -75,6 +75,9 @@ import {
   WORKFLOW_REPOSITORY,
 } from './products.tokens.js';
 import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
+import type { ProductReader } from './application/ports/product.reader.js';
+import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
+import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
 
 /** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -207,6 +210,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (workflows: WorkflowRepository, catalogs: StatusCatalogRepository) => new ProductsWorkflowDirectory(workflows, catalogs),
       inject: [WORKFLOW_REPOSITORY, STATUS_CATALOG_REPOSITORY],
     },
+    // ADR-0018: the products a ticket in triage can be classified into, asked by ticketing.
+    {
+      provide: TICKET_TRIAGE_DIRECTORY,
+      useFactory: (products: ProductReader, readiness: ProductReadiness) => new ProductsTriageDirectory(products, readiness),
+      inject: [PRODUCT_READER, ProductReadiness],
+    },
     ProductsEventRegistration,
     ProductsHandlerRegistration,
   ],
@@ -216,6 +225,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
+    TICKET_TRIAGE_DIRECTORY,
   ],
 })
 export class ProductsModule {}

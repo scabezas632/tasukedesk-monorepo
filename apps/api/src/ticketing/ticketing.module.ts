@@ -51,6 +51,7 @@ import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard } from '../identity/infrastructure/http/api-key.guard.js';
 import { ProductsModule } from '../products/products.module.js';
+import { TRIAGE_PROVIDERS } from './triage.providers.js';
 import { TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -413,6 +414,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     AgentAuthGuard,
     ServiceOrContactGuard,
     ContactOrAgentGuard,
+    ...TRIAGE_PROVIDERS,
   ],
   exports: [OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, GetTicket],
 })

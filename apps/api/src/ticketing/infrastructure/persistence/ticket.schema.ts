@@ -185,6 +185,9 @@ TicketSchema.index({ tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: 
 TicketSchema.index({ tenantId: 1, productId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
 TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+// The triage queue (ADR-0018): a ticket in triage has no product, owner team or assignee, so no index above serves it. A PARTIAL index of its own holds only
+// the tickets in PENDING_TRIAGE (a handful at any time), in the `triage` order of the inbox (URGENT first, then the oldest last activity), so a page reads in order.
+TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, { partialFilterExpression: { state: 'PENDING_TRIAGE' } });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 });

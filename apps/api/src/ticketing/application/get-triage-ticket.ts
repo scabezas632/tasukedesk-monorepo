@@ -1,0 +1,78 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { DiscardReason, MessageVisibility, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import { loadTicket } from './load-ticket.js';
+import { isTriageTicket } from './ticket-access.policy.js';
+import type { TicketAccessPolicy } from './ticket-access.policy.js';
+
+/**
+ * What the triage team reads of a ticket that has no product (ADR-0018): enough to decide where it goes. Its facts, the requester WITHOUT an address (golden rule 7)
+ * and every message with its visibility and author. There is no status, owner team or assignee to show: it has none yet.
+ */
+export interface TriageTicketView {
+  readonly id: string;
+  readonly number: string;
+  readonly version: number;
+  readonly priority: TicketPriority;
+  readonly source: TicketSource;
+  readonly contact: { readonly contactId: string; readonly displayName: string; readonly companyId: string | null };
+  readonly createdAt: Date;
+  readonly lastMessageAt: Date;
+  readonly messageCount: number;
+  readonly subject: string | null;
+  readonly originalSubject: string | null;
+  readonly excerpt: string;
+  /** Why and when it was discarded from triage (ADR-0024), `null` while it waits in the queue. */
+  readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  readonly messages: ReadonlyArray<{
+    readonly id: string;
+    readonly visibility: MessageVisibility;
+    readonly author: { readonly type: 'CONTACT' | 'AGENT'; readonly id: string };
+    readonly body: string;
+    readonly createdAt: Date;
+  }>;
+}
+
+/**
+ * Reads a ticket of the triage queue (or one discarded from it) for whoever works triage (an agent with a team, ADR-0051). Anybody else, a ticket of a product (it left triage: it is read
+ * as any product ticket, by whoever sees it there) and one that does not exist get the same "not found". It writes nothing.
+ */
+export class GetTriageTicket {
+  constructor(
+    private readonly tickets: TicketRepository,
+    private readonly messages: MessageRepository,
+    private readonly access: TicketAccessPolicy,
+  ) {}
+
+  async execute(query: { readonly actor: ActorRef; readonly ticketId: string }): Promise<Result<TriageTicketView, TicketNotFoundError>> {
+    const loaded = await loadTicket(this.tickets, query.ticketId);
+    if (loaded.isErr()) return loaded;
+    const ticket = loaded.unwrap();
+    if (!isTriageTicket(ticket) || !this.access.canWorkTriage(query.actor)) return Err(new TicketNotFoundError());
+    const s = ticket.toSnapshot();
+    const thread = await this.messages.findByTicket(ticket.id);
+    return Ok({
+      id: s.id,
+      number: s.number,
+      version: s.version,
+      priority: s.priority,
+      source: s.source,
+      contact: { contactId: s.contactId, displayName: s.contact.displayName, companyId: s.contact.companyId },
+      createdAt: s.createdAt,
+      lastMessageAt: s.lastMessageAt,
+      messageCount: s.messageCount,
+      subject: s.subject,
+      originalSubject: s.originalSubject,
+      excerpt: s.excerpt,
+      discard: s.state.type === 'DISCARDED' ? { reason: s.state.reason, discardedAt: s.state.discardedAt } : null,
+      messages: thread.map((message) => {
+        const { id, visibility, author, body, createdAt } = message.toSnapshot();
+        return { id, visibility, author, body, createdAt };
+      }),
+    });
+  }
+}

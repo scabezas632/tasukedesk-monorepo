@@ -21,6 +21,9 @@ export type TicketViewer = 'CONTACT' | 'AGENT';
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
  */
+/** A ticket of the triage queue, or one discarded from it: a ticket without a product (ADR-0018). Classifying gives it one for good. */
+export const isTriageTicket = (ticket: Ticket): boolean => ticket.productId === null;
+
 export class TicketAccessPolicy {
   viewerOf(actor: ActorRef, ticket: Ticket): Option<TicketViewer> {
     const { productId, ownerTeamId } = ticket;
@@ -43,6 +46,15 @@ export class TicketAccessPolicy {
       memberProductIds: actor.memberships.map((m) => m.productId),
       teamIds: [...actor.teamIds],
     };
+  }
+
+  /**
+   * Who works the triage queue of the organization (ADR-0018 as modified by ADR-0051): every agent who belongs to at least one team, of any product. The tickets in
+   * triage have no product, so no role in one is asked: the team memberships come from Tasuke (golden rule 9) and an agent in none sees no ticket at all (ADR-0017).
+   * The administrator of the organization works triage only as such an agent: its mark grants nothing here. The actor is built for an active agent only.
+   */
+  canWorkTriage(actor: ActorRef): boolean {
+    return actor.type === 'AGENT' && actor.teamIds.length > 0;
   }
 
   /**

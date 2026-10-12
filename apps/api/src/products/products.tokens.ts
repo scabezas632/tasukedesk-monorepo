@@ -35,3 +35,5 @@ export const TICKET_TEAM_DIRECTORY = Symbol('TicketTeamDirectory');
 export const TICKET_REPLY_SETTINGS_DIRECTORY = Symbol('TicketReplySettingsDirectory');
 /** What products offers ticketing: an implementation of ticketing's `WorkflowDirectory` (the edges of the version a ticket runs on). */
 export const TICKET_WORKFLOW_DIRECTORY = Symbol('TicketWorkflowDirectory');
+/** What products offers ticketing: an implementation of ticketing's `TriageDirectory` (the products a triage ticket can go to). */
+export const TICKET_TRIAGE_DIRECTORY = Symbol('TicketTriageDirectory');
