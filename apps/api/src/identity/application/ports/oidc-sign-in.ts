@@ -23,6 +23,8 @@ export interface SignInAttempt {
   readonly codeVerifier: SealedSecret;
   readonly createdAt: Date;
   readonly expiresAt: Date;
+  /** ADR-0052 §4: the digest of the valid setup code the sign-in started with; the return claims the installation with it. */
+  readonly setupCodeHash?: string;
 }
 
 /**

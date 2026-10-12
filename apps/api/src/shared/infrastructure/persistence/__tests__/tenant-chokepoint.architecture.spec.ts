@@ -61,6 +61,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['MongoSignInAttemptStore'],
     reason: 'The OIDC sign-ins in progress live in the directory database (ADR-0046 §3): the return of the browser names no organization, the attempt does.',
   },
+  {
+    file: 'identity/infrastructure/persistence/mongo-setup-code.store.ts',
+    classes: ['MongoSetupCodeStore'],
+    reason: 'The setup codes of unclaimed installations live in the directory database (ADR-0052 §4): asked for before anybody of the organization signed in; each row names its tenant.',
+  },
   // The data migrations (docs/14) run before any tenant is in context, on whole databases (the directory and every organization location), by design. A
   // migration script under `migrations/scripts/` that touches its database is listed here too, with what it changes.
   { file: 'shared/infrastructure/migrations/migration-runner.ts', classes: ['MigrationRunner'], reason: 'Runs and records the data migrations on the directory and on every organization location.' },

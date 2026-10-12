@@ -34,7 +34,14 @@ const refused = (reason: ConstructorParameters<typeof AuthenticationFailedError>
  * The identity of the person, once verified, and the agent that holds it, if any: what JIT provisioning (ADR-0046 §13) decides on when no agent does. `null` means no agent
  * holds the identity and none was created; the sign-in is refused like any unknown identity.
  */
-export type AgentOfIdentity = (identity: { readonly provider: AgentIdentityProvider; readonly settings: OidcSettings; readonly claims: IdTokenClaims; readonly tenantId: TenantId }) => Promise<AdmittedAgent | null>;
+export type AgentOfIdentity = (identity: {
+  readonly provider: AgentIdentityProvider;
+  readonly settings: OidcSettings;
+  readonly claims: IdTokenClaims;
+  readonly tenantId: TenantId;
+  /** ADR-0052 §4: the digest of the setup code the sign-in started with (it claims the installation), when it did. */
+  readonly setupCodeHash?: string;
+}) => Promise<AdmittedAgent | null>;
 
 /** No JIT: the ACTIVE agent of the organization that holds the identity, or nobody. A deactivated agent is nobody: it is never revived by a sign-in. */
 export function linkedAgentOf(agents: AgentByIdentityQuery): AgentOfIdentity {
@@ -96,7 +103,7 @@ export class CompleteOidcSignIn {
     const claims = verified.unwrap();
     const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
-    const admitted = await this.agentOf({ provider, settings, claims, tenantId: attempt.tenantId });
+    const admitted = await this.agentOf({ provider, settings, claims, tenantId: attempt.tenantId, ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }) });
     if (admitted === null) return refused('AGENT_UNAVAILABLE', provider.slug);
     return this.opener.open(admitted, attempt.tenantId);
   }

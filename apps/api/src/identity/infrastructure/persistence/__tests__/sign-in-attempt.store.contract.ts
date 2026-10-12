@@ -37,6 +37,12 @@ export function signInAttemptStoreContract(make: () => Promise<SignInAttemptStor
       expect((await world.store.consume('a'.repeat(64), at(2))).isNone()).toBe(true);
     });
 
+    it('gives back the digest of the setup code an attempt started with (ADR-0052)', async () => {
+      const claim = { ...attempt('e'.repeat(64)), setupCodeHash: 's'.repeat(64) };
+      await world.store.save(claim);
+      expect((await world.store.consume('e'.repeat(64), at(1))).unwrap()).toEqual(claim);
+    });
+
     it('gives nothing for an unknown state, or an attempt that expired', async () => {
       await world.store.save(attempt('b'.repeat(64)));
       expect((await world.store.consume('c'.repeat(64), at(1))).isNone()).toBe(true);

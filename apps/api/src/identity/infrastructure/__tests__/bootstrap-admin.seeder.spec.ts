@@ -57,6 +57,22 @@ describe('BootstrapAdminSeeder', () => {
     expect(lines).toEqual([]);
   });
 
+  // ADR-0052 §4: without BOOTSTRAP_ADMIN_*, the first administrator is claimed with a setup code the boot offers (inside the default tenant, after seeding it).
+  it('offers a setup code inside the default tenant when the bootstrap is not configured', async () => {
+    const offered: string[] = [];
+    const setup = { execute: (tenantId: string) => Promise.resolve(void offered.push(`${tenantId} in ${tenants.current()}`, ...trace)) };
+    await new BootstrapAdminSeeder(undefined, new FakeBootstrap(Ok({ kind: 'ALREADY_PRESENT' })), tenants, TEST_TENANT_ID, defaultTenant, setup).onApplicationBootstrap();
+    expect(offered).toEqual([`${TEST_TENANT_ID} in ${TEST_TENANT_ID}`, 'default tenant']);
+  });
+
+  it('offers no setup code when the bootstrap is configured, nor without a default tenant (hosted mode)', async () => {
+    const offered: string[] = [];
+    const setup = { execute: (tenantId: string) => Promise.resolve(void offered.push(tenantId)) };
+    await new BootstrapAdminSeeder(CONFIG, new FakeBootstrap(Ok({ kind: 'ALREADY_PRESENT' })), tenants, TEST_TENANT_ID, defaultTenant, setup).onApplicationBootstrap();
+    await new BootstrapAdminSeeder(undefined, new FakeBootstrap(Ok({ kind: 'ALREADY_PRESENT' })), tenants, undefined, defaultTenant, setup).onApplicationBootstrap();
+    expect(offered).toEqual([]);
+  });
+
   it('runs the bootstrap with the configured values', async () => {
     const bootstrap = new FakeBootstrap(Ok({ kind: 'CREATED', agentId: 'agent-1' }));
     await seeder(CONFIG, bootstrap).onApplicationBootstrap();

@@ -13,6 +13,11 @@ export interface TenantSeeding {
   seed(): Promise<void>;
 }
 
+/** ADR-0052 §4: offers the setup code of an organization without an administrator (`OfferInstallationSetupCode`). */
+export interface SetupCodeOffer {
+  execute(tenantId: TenantId): Promise<unknown>;
+}
+
 export interface BootstrapRunner {
   execute(command: BootstrapTenantAdminCommand): Promise<Result<BootstrapOutcome, BootstrapTenantAdminError>>;
 }
@@ -33,6 +38,8 @@ export class BootstrapAdminSeeder implements OnApplicationBootstrap {
     /** The default tenant; `undefined` in hosted mode (S9), which has none: the seeder does nothing (the boot refused the variables it would read). */
     private readonly tenantId: TenantId | undefined,
     private readonly tenant: TenantSeeding,
+    /** ADR-0052 §4: without `BOOTSTRAP_ADMIN_*`, the first administrator is claimed with a setup code offered here. Left out: none is offered. */
+    private readonly setupCode?: SetupCodeOffer,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -40,7 +47,11 @@ export class BootstrapAdminSeeder implements OnApplicationBootstrap {
     if (tenantId === undefined) return;
     await this.tenant.seed();
     const config = this.config;
-    if (config === undefined) return;
+    if (config === undefined) {
+      const offer = this.setupCode;
+      if (offer !== undefined) await this.tenants.run(tenantId, () => offer.execute(tenantId));
+      return;
+    }
     const result = await this.tenants.run(tenantId, () => this.bootstrap.execute({ ...config, tenantId }));
     if (result.isErr()) {
       const error = result.unwrapErr();

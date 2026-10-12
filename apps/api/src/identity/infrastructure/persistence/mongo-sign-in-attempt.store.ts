@@ -25,6 +25,7 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
         codeVerifier: attempt.codeVerifier,
         createdAt: attempt.createdAt,
         expiresAt: attempt.expiresAt,
+        ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }),
         },
       ]);
     } catch (error) {
@@ -46,6 +47,7 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
       codeVerifier: doc.codeVerifier as SealedSecret,
       createdAt: doc.createdAt,
       expiresAt: doc.expiresAt,
+      ...(doc.setupCodeHash === undefined || doc.setupCodeHash === null ? {} : { setupCodeHash: doc.setupCodeHash }),
     });
   }
 }

@@ -29,6 +29,8 @@ export interface StartOidcSignInCommand {
    * registered another organization's callback cannot send this one's sign-in there. Left out (single mode): the provider's registration alone decides.
    */
   readonly redirectOrigin?: string;
+  /** ADR-0052 §4: the setup code a person typed to claim an unclaimed installation. Never logged; only its digest is kept with the attempt. */
+  readonly setupCode?: string;
 }
 
 export interface StartedOidcSignIn {
@@ -59,6 +61,8 @@ export class StartOidcSignIn {
     private readonly sessionsEnabled: boolean,
     /** F41: the provider's discovery metadata is read again first when it is a day old. */
     private readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshIfStale'>,
+    /** ADR-0052 §4: the setup codes of unclaimed installations. Left out (hosted mode), a sign-in that brings a code is refused. */
+    private readonly setupCodes?: { validHashOf(typed: string, tenantId: TenantId): Promise<string | undefined> },
   ) {}
 
   async execute(command: StartOidcSignInCommand): Promise<Result<StartedOidcSignIn, StartOidcSignInError>> {
@@ -73,6 +77,8 @@ export class StartOidcSignIn {
     const redirectUri = urlUnder(command.redirectUri, provider.urlRule());
     if (redirectUri === undefined || !settings.redirectUris.includes(redirectUri)) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
     if (command.redirectOrigin !== undefined && new URL(redirectUri).origin !== command.redirectOrigin) return Err(new AuthenticationFailedError('REDIRECT_URI_NOT_ALLOWED', provider.slug));
+    const setupCodeHash = command.setupCode === undefined ? undefined : await this.setupCodes?.validHashOf(command.setupCode, command.tenantId);
+    if (command.setupCode !== undefined && setupCodeHash === undefined) return Err(new AuthenticationFailedError('SETUP_CODE_INVALID', provider.slug));
     const [state, nonce, verifier] = [this.secrets.random(), this.secrets.random(), this.secrets.random()];
     const stateHash = this.secrets.digestOf(state);
     const sealed = await this.sealer.seal(verifier, verifierContextOf(stateHash));
@@ -80,7 +86,7 @@ export class StartOidcSignIn {
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + SIGN_IN_ATTEMPT_TTL_SECONDS * 1000);
     // F47: an attempt that was not kept could never be completed: no authorization URL then.
-    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt });
+    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }) });
     if (saved.isErr()) return saved;
     const url = new URL(settings.authorizationEndpoint);
     const params: Record<string, string> = {

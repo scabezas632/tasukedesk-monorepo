@@ -17,6 +17,8 @@ export interface SignInAttemptDoc {
   codeVerifier: string;
   createdAt: Date;
   expiresAt: Date;
+  /** ADR-0052 §4: the digest of the setup code the sign-in started with, when it did. */
+  setupCodeHash?: string | null;
 }
 
 export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
@@ -29,6 +31,7 @@ export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
     codeVerifier: { type: String, required: true },
     createdAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
+    setupCodeHash: { type: String, required: false },
   },
   { collection: SIGN_IN_ATTEMPTS_COLLECTION, versionKey: false, timestamps: false },
 );

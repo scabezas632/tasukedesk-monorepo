@@ -141,7 +141,9 @@ export type AuthenticationFailureReason =
   | 'UNKNOWN_SIGN_IN_ATTEMPT'
   | 'CODE_REJECTED'
   | 'NONCE_MISMATCH'
-  | 'DOMAIN_NOT_ALLOWED';
+  | 'DOMAIN_NOT_ALLOWED'
+  // ADR-0052 §4: a setup code that is not one of the organization's valid codes (wrong, expired, burned, or hosted mode, which has none).
+  | 'SETUP_CODE_INVALID';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the

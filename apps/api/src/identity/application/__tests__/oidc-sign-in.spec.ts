@@ -91,6 +91,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
   /** The nonce the last authorization URL asked for: what an honest provider signs. */
   let lastNonce: string | undefined;
   let discovery: FakeProviderDiscovery;
+  /** ADR-0052 §4: the setup codes the start accepts, typed form to digest. */
+  const setupCodes = { validHashOf: (typed: string, tenantId: TenantId) => Promise.resolve(typed === 'GOOD-CODE' && tenantId === TEST_TENANT_ID ? 'digest(GOOD-CODE)' : undefined) };
 
   const build = (sessionsEnabled = true): void => {
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -98,7 +100,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
     const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
     const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
-    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher);
+    start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, setupCodes);
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, linkedAgentOf(agents), opener, clock, refresher);
   };
 
@@ -212,6 +214,34 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
         expect([refused.reason, refused.provider]).toEqual(['REDIRECT_URI_NOT_ALLOWED', 'acme-entra']);
         expect(attempts.attempts.size).toBe(0);
       });
+    });
+
+    // ADR-0052 §4: a sign-in that starts with the setup code of an unclaimed installation; its return claims the installation.
+    it('keeps the digest of a valid setup code with the attempt', async () => {
+      await aProvider();
+      expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' }));
+      expect([...attempts.attempts.values()].map((attempt) => attempt.setupCodeHash)).toEqual(['digest(GOOD-CODE)']);
+    });
+
+    it('refuses a setup code that is not valid with the generic 401, keeping no attempt', async () => {
+      await aProvider();
+      const refused = expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'WRONG' }), AuthenticationFailedError);
+      expect(refused.reason).toBe('SETUP_CODE_INVALID');
+      expect(attempts.attempts.size).toBe(0);
+    });
+
+    it('refuses any setup code where no code is accepted (hosted mode wires none)', async () => {
+      await aProvider();
+      const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+      const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
+      const hosted = new StartOidcSignIn(providers, attempts, new CountingSecrets(), sealer, clock, true, refresher);
+      expect(expectErr(await hosted.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, setupCode: 'GOOD-CODE' }), AuthenticationFailedError).reason).toBe('SETUP_CODE_INVALID');
+    });
+
+    it('keeps no setup code with an attempt that started without one', async () => {
+      await aProvider();
+      await started();
+      expect([...attempts.attempts.values()][0]?.setupCodeHash).toBeUndefined();
     });
 
     it('does not exist without a signing key (404, as the exchange)', async () => {
