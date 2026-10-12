@@ -109,10 +109,19 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
   ticket y tipo de aviso con índice único `{tenantId, ticketId, kind}`, abierto con un upsert: la escritura condicional
   que pide la decisión, sin tocar el agregado `Ticket` ni su versión. Solo un registro `PENDING` cambia; queda `SENT`,
   `SKIPPED` (con el motivo) o `FAILED`.
-- **Límite por dirección (§4.5).** `system_notice_quotas` guarda, por dirección, producto y tipo de aviso, los instantes de
-  las últimas 24 horas; una sola actualización atómica agrega el nuevo solo si hay menos de 3 (vale con varias réplicas).
-  La dirección se guarda solo como SHA-256 de su forma normalizada. Pasado el límite se registra `RATE_LIMITED` y una
-  línea de log `system_notice_rate_limited`, que hace de métrica hasta que la instalación tenga métricas.
+- **Límite por dirección (§4.5).** `system_notice_quotas` guarda, por dirección, producto y tipo de aviso, los lugares
+  tomados en las últimas 24 horas, cada uno con el id del aviso que lo ocupa. Una sola actualización atómica reserva el
+  lugar solo si el aviso no tiene uno y hay menos de 3 (vale con varias réplicas, y una ejecución repetida del mismo aviso
+  no toma un segundo lugar); un aviso que no sale (rechazado, sin intentos, sin casilla) devuelve su lugar, así que un
+  fallo no consume acuses. La dirección se guarda solo como HMAC-SHA-256 con una clave derivada (HKDF) de la clave activa
+  de sellado de la instalación: sin la clave, una lista de direcciones no la revierte. Sin clave de sellado no se puede
+  contar, y el aviso espera como sin casilla (en la práctica no hay casilla sin esa clave). Rotar la clave activa reinicia
+  la cuenta. Un índice TTL olvida una dirección 24 horas después de su último aviso. Pasado el límite se registra
+  `RATE_LIMITED` y una línea de log `system_notice_rate_limited`, que hace de métrica hasta que la instalación tenga
+  métricas.
+- **Unidad de los límites (§2).** Los 2.000 caracteres de la plantilla y los 120 del asunto se cuentan como en la firma:
+  puntos de código del texto recortado y en NFC, igual en el contrato, el dominio, el BFF y el panel (sin `maxlength`
+  de HTML, que cuenta unidades UTF-16).
 - **Correo automático (§4.3).** El filtro de ADR-0024 corre antes de abrir el ticket: un correo automático nunca abre uno,
   así que no llega a pedir acuse. El acuse revisa además las direcciones de sistema (`noreply` y sus variantes,
   `mailer-daemon`, `postmaster`, `bounce`) y las casillas de la instalación (el directorio global de direcciones).
@@ -122,8 +131,9 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
 - **Envío (§5).** `SendSystemNotice` es el único que tiene el puerto `SystemNoticeChannel` (una prueba de arquitectura
   revisa las importaciones). El correo va solo al contacto del ticket, sin copias, con `In-Reply-To` y `References` al
   correo que abrió el ticket y con el `Message-ID` `<NÚMERO.<id del aviso>@dominio>`, que una respuesta del cliente usa para
-  hilarse. Se reintenta 4 veces (1, 5 y 15 minutos); sin casilla conectada espera hasta una hora sin gastar intentos y
-  después se abandona con el motivo `CHANNEL_UNAVAILABLE`.
+  hilarse. Se reintenta 4 veces (1, 5 y 15 minutos); sin casilla conectada espera sin gastar intentos hasta una hora desde la
+  primera espera (nunca se reprograma más allá) y después se abandona con el motivo `CHANNEL_UNAVAILABLE`, sin volver a
+  llamar al canal.
 - **Línea de tiempo (§5).** El acuse enviado emite `ticketing.acknowledgement-sent` (ids), que queda en la auditoría del
   ticket. La vista del ticket en el panel todavía no muestra esa línea.
 - **Pendiente.** El `Message-ID` del acuse no se suma a los `References` de las respuestas siguientes (sí el del correo

@@ -95,7 +95,8 @@ Aceptadas el 2026-10-11). Lo que sigue es el resumen.
   `Reply-To` con subdirección si la casilla lo tiene encendido, `Auto-Submitted: auto-replied` y
   `X-Auto-Response-Suppress: All`. Solo a remitentes autenticados que no sean `noreply`, `mailer-daemon`, `postmaster`,
   `bounce` ni otra casilla de la instalación; nunca en triage ni por una casilla en solo lectura; a lo sumo uno por
-  ticket y 3 por dirección y producto en 24 horas (contados en Mongo, guardando solo un hash de la dirección). Los fallos se
+  ticket y 3 por dirección y producto en 24 horas (contados en Mongo, guardando solo un HMAC de la dirección con una clave
+  derivada de la clave de sellado; un aviso que no sale devuelve su lugar). Los fallos se
   reintentan como una respuesta y luego se abandonan con un log; el ticket no cambia.
 - **Aviso de `NOT_SUPPORT` (ADR-0035 §3-4):** un correo que llega a un ticket descartado como `NOT_SUPPORT` se guarda sin
   reabrirlo y recibe, una sola vez por ticket, un aviso de texto fijo (en el idioma del cliente, con asunto fijo, sin el
