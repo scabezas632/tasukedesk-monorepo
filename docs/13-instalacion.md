@@ -375,7 +375,7 @@ Para probar Tasuke junto al sistema actual (por ejemplo Zendesk) sin escribir nu
 |---|---|---|
 | Google muestra «admin_policy_enforced» o vuelve al panel con el consentimiento rechazado (`access_denied`) | La organización bloquea apps de terceros, o se canceló el consentimiento | Marcar el cliente como De confianza (punto 2) y volver a **Conectar** |
 | «No se pudo conectar» después de iniciar sesión | Se aceptó con otra cuenta que no es la casilla | **Conectar** otra vez e iniciar sesión con la cuenta de la casilla (Tasuke revoca el acceso de la cuenta equivocada) |
-| «No se pudo conectar» con la cuenta correcta | La Gmail API no está habilitada en el proyecto, o falta el alcance `gmail.modify` | Habilitarla y agregar el alcance (punto 1); volver a **Conectar** |
+| «No se pudo conectar» con la cuenta correcta | La Gmail API no está habilitada en el proyecto, o falta el alcance `gmail.modify` (en el log de la API: `mailbox_connection_failed` con `reason` `MAILBOX_ACCESS_REFUSED` o `SCOPE_MISSING`) | Habilitarla y agregar el alcance (punto 1); volver a **Conectar** |
 | Google responde `redirect_uri_mismatch` | El URI del cliente no coincide con `GMAIL_OAUTH_REDIRECT_URI` | El mismo URI, exacto, en ambos |
 | El botón **Conectar** responde que no está configurado | Faltan las variables `GMAIL_OAUTH_*` o la clave maestra (`SECRET_SEALING_KEYS`) | Completar `api.env` y reiniciar la API |
 

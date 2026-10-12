@@ -218,6 +218,12 @@ docker compose logs caddy mongo
 - **Casilla en solo lectura:** sus tickets no envían nada al cliente (piloto en paralelo, decisión del 2026-10-12). Una
   respuesta que esperaba al cambiar el modo queda «Fallida» con el motivo `MAILBOX_READ_ONLY` y no se envía al volver a
   Activa; el agente puede reenviarla a mano después.
+- **Conexión fallida:** `mailbox_connection_failed` con el `reason` (`ADDRESS_MISMATCH`: se aceptó con otra cuenta;
+  `MAILBOX_ACCESS_REFUSED`: Gmail rechazó el acceso recién dado, por la Gmail API sin habilitar o un alcance bloqueado;
+  `SCOPE_MISSING`, `CODE_REJECTED`, `NO_REFRESH_TOKEN`). Todo acceso que Google dio en un intento fallido se revoca.
+- **`mailbox_grant_not_revoked`:** al desconectar una casilla, Google no confirmó la revocación (o el token no se pudo
+  abrir): la casilla queda desconectada en Tasuke, pero el acceso sigue en la cuenta de Google; retirarlo a mano en
+  **Cuenta de Google › Seguridad › Apps de terceros** de la casilla.
 - **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
   subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
 
