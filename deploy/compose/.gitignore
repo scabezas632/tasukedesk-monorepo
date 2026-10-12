@@ -4,5 +4,6 @@ api.env
 panel.env
 api.secrets.env
 panel.secrets.env
+sites/*.caddy
 backups/
 !.env.example

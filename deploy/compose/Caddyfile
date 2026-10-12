@@ -16,12 +16,15 @@
 
 {$PUBLIC_URL} {
 	encode zstd gzip
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		-Server
-	}
+	header -Server
+	# HSTS only over https: on an http://localhost trial it would mean nothing, and browsers ignore it there anyway.
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000"
 
-	handle /v1/* {
+	# Every route of the API starts with /v1 (ADR-0016); the API authenticates and authorizes each one itself, as on the
+	# separate API name before ADR-0052. Nothing else of the API (no /v2, no unversioned route) is reachable from outside.
+	@api path /v1 /v1/*
+	handle @api {
 		reverse_proxy api:3000
 	}
 
@@ -29,3 +32,7 @@
 		reverse_proxy panel:3000
 	}
 }
+
+# Extra sites, e.g. the API's old name kept during a move from two names (sites/legacy-api-domain.caddy.example,
+# docs/13-instalacion.md). No file: nothing imported.
+import /etc/caddy/sites/*.caddy

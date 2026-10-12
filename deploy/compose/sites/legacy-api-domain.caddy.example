@@ -1,0 +1,12 @@
+# Keeps the API's old public name (before ADR-0052 the kit served the panel and the API on two names) while the products
+# and their widget move to <PUBLIC_URL>/v1. Copy this file to sites/legacy-api-domain.caddy, write the old name below,
+# `docker compose restart caddy`, and delete the copy once nothing calls the old name. Caddy keeps its certificate.
+
+api.desk.example.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy api:3000
+}

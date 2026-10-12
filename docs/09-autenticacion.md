@@ -254,8 +254,8 @@ Con `clientAuthMethod: private_key_jwt`, Tasuke genera un par de claves RSA de 2
 método; Entra ID solo acepta RSA). La parte privada se sella con la clave maestra; la pública se publica en
 `GET /v1/auth/oidc/{tenant}/{provider}/jwks` (pública, sin autenticación, `Cache-Control: public, max-age=300`), que es la URL que la organización registra en su proveedor.
 La API dice esa URL completa en la lista de proveedores (`keySetUrl`, solo con `private_key_jwt`) cuando conoce su propia URL pública: la variable opcional
-`API_PUBLIC_URL` de la API (por ejemplo `https://api.desk.example.com`; con `PUBLIC_URL` se deriva de ella, ADR-0052; o con el prefijo de ruta del proxy; `https`, o `http` solo en `localhost` o `127.0.0.1`, sin
-consulta ni fragmento; un valor inválido impide arrancar). Sin la variable, el campo no aparece.
+`API_PUBLIC_URL` de la API (por ejemplo `https://api.desk.example.com`, o con el prefijo de ruta del proxy; `https`, o `http` solo en `localhost` o `127.0.0.1`, sin
+consulta ni fragmento; un valor inválido impide arrancar). Sin ella vale `PUBLIC_URL` (ADR-0052), y sin ninguna de las dos el campo no aparece.
 La aserción del cliente lleva `iss` y `sub` iguales al `clientId`, `aud` igual al endpoint de token, un `jti` aleatorio y un minuto de vida.
 
 - **Rotación escalonada:** `POST /v1/identity-providers/{id}/client-keys` genera una clave nueva, la **publica de inmediato** y responde su `kid`, pero esa clave

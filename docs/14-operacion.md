@@ -205,11 +205,14 @@ docker compose logs caddy mongo
 
 ## Salud y monitoreo
 
+Todas en la única dirección pública (`PUBLIC_URL`, aquí `https://desk.tuempresa.com`): `/v1` va a la API y el resto al
+panel.
+
 | Comprobación | Cómo |
 |---|---|
 | La API vive | `GET https://desk.tuempresa.com/v1/health` → 200 `{"status":"ok"}` (no depende de MongoDB) |
 | La API puede atender | `GET https://desk.tuempresa.com/v1/health/ready` → 200 `{"status":"ready"}`; 503 si MongoDB no responde (el motivo, en el log: `readiness_check_failed`) |
-| El panel responde | `GET https://desk.example.com/login` → 200 |
+| El panel responde | `GET https://desk.tuempresa.com/login` → 200 |
 | Estado de los contenedores | `docker compose ps` (columna de estado: `healthy`, `unhealthy`, `starting`) |
 | Espacio en disco | `docker system df -v` (volumen `mongo-data`) y `df -h` |
 | Certificados | Caddy los renueva solo antes de que venzan; los errores aparecen en `docker compose logs caddy` |

@@ -196,9 +196,12 @@ rol necesita `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `<bucket>/
 `kms:Decrypt` con una clave KMS); no necesita listar el bucket. Si falta un permiso, `GET /v1/health/ready` responde 503 y
 el log de la API dice cuál (`attachment_store_probe_failed code=S3_PUT_OBJECT_DENIED permission=s3:PutObject`).
 
-## 5. Secretos
+## 5. Revisar los secretos generados
 
-`scripts/init.sh` ya los generó. Qué hay en cada archivo y qué pasa si se pierde:
+Este paso no genera nada: `scripts/init.sh` (paso 4) ya escribió los secretos, en archivos temporales que renombra
+recién cuando están completos, así que una ejecución interrumpida no deja archivos a medias. Si un archivo de secretos
+existe pero le falta un valor, el script se detiene y lo dice: restaurarlo del respaldo; borrarlo solo si nada arrancó
+nunca con él. Qué hay en cada archivo y qué pasa si se pierde:
 
 | Variable | Archivo | Cómo la genera `init.sh` | Si se pierde o cambia |
 |---|---|---|---|
@@ -271,6 +274,16 @@ de un minuto.
 - [ ] El administrador inicial crea el primer producto desde el panel (ver [Primeros pasos](#primeros-pasos)).
 - [ ] Un primer respaldo y su copia fuera del servidor ([14](14-operacion.md#respaldo)).
 
+## Pasar de dos nombres a uno
+
+Una instalación anterior a [ADR-0052](adr/0052-instalacion-sin-friccion.md) servía el panel y la API en dos nombres
+(`PANEL_DOMAIN` y `API_DOMAIN`). Con el kit nuevo: en `.env`, `PUBLIC_URL=https://<nombre del panel>` en lugar de las
+dos variables; en `api.env`, quitar `redirectUris` (o dejarlos si coinciden). Para no cortar el widget ni los backends
+que todavía llaman al nombre viejo de la API, copiar `sites/legacy-api-domain.caddy.example` como
+`sites/legacy-api-domain.caddy`, escribir en él ese nombre y reiniciar Caddy: sigue sirviendo la API ahí mientras los
+productos pasan a `<PUBLIC_URL>/v1`. Después, borrar la copia y el registro DNS viejo. Las claves de `api.env` siguen
+valiendo (ganan sobre las generadas).
+
 ## Prueba sin dominio
 
 Para probar en la propia máquina, sin DNS ni certificado: en `.env`, `PUBLIC_URL=http://localhost:8080` y
@@ -298,6 +311,7 @@ otra persona en **Organización › Agentes**.
 | Caddy no obtiene el certificado | El DNS no apunta al servidor, el puerto 80 está cerrado o se alcanzó el límite de Let's Encrypt | `docker compose logs caddy`; corregir el DNS o el firewall y `docker compose restart caddy` |
 | `api` no arranca: `Invalid environment configuration: PUBLIC_URL` | `PUBLIC_URL` no es un origen `https` (o `http` en `localhost`), tiene un camino, o la API corre con `TENANCY_MODE=hosted` | Dejar solo el origen, por ejemplo `https://desk.tuempresa.com` |
 | `api` no arranca: `AGENT_IDENTITY_PROVIDERS (entry N: redirectUris is required when PUBLIC_URL is not set)` | Una entrada OIDC o Google sin `redirectUris` y sin `PUBLIC_URL` | Definir `PUBLIC_URL`, o escribir `redirectUris` en la entrada |
+| `api` no arranca: `Invalid environment configuration: AGENT_TOKEN_SIGNING_KEY, AGENT_TOKEN_KEY_ID` | No se corrió `scripts/init.sh` (falta `api.secrets.env`) | Correr `./scripts/init.sh` y `docker compose up -d --wait` |
 | No aparece `installation_setup_code` en el log | Ya hay un administrador activo, o `BOOTSTRAP_ADMIN_*` está definido | `curl <PUBLIC_URL>/v1/installation/setup`: `CLAIMED` significa que ya se reclamó |
 | «Configurar Tasuke» dice que el código no es válido | Vencido (24 horas), ya usado, mal copiado o de otro arranque cuyo código se quemó | Reiniciar la API y usar el código nuevo del log |
 | «Configurar Tasuke» no ofrece ningún botón | No hay un proveedor del flujo de código (Google Workspace, Google u OIDC) | Configurar `AGENT_IDENTITY_PROVIDERS`; un proveedor puente usa `BOOTSTRAP_ADMIN_*` |

@@ -95,7 +95,9 @@ services:
       # Plain log lines (no terminal colour codes) for `docker compose logs` and log shippers.
       NO_COLOR: "1"
       MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${TASUKE_DATABASE:-tasuke}?replicaSet=rs0&authSource=admin
-      # ADR-0052: the one public address; the API derives API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI and the OIDC callbacks.
+      # ADR-0052: the one public address, the same the panel and Caddy get; the API derives API_PUBLIC_URL,
+      # PROBLEM_TYPE_BASE_URI and the OIDC callbacks from it. Its keys come from api.secrets.env (scripts/init.sh): without
+      # that file an API with identity providers refuses to start, naming AGENT_TOKEN_SIGNING_KEY (docs/13).
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       # Caddy and the panel's server are the only hops on the edge network: both may report the visitor's address.
       TRUSTED_PROXIES: ${TASUKE_EDGE_SUBNET:-172.30.70.0/24}
@@ -163,12 +165,14 @@ services:
       - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
       - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp"
     environment:
-      PUBLIC_URL: ${PUBLIC_URL}
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       HTTP_PORT: ${HTTP_PORT:-80}
       HTTPS_PORT: ${HTTPS_PORT:-443}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Optional extra sites (*.caddy), e.g. the API's old name during a move from two names.
+      - ./sites:/etc/caddy/sites:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
