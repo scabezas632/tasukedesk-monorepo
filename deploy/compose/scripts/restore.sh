@@ -1,7 +1,7 @@
 #!/bin/sh
 # Restores a backup folder made by scripts/backup.sh, replacing both Tasuke Desk databases (docs/14-operacion.md).
 # Run it from deploy/compose: sh scripts/restore.sh <folder>
-# The installation must use the same TASUKE_DATABASE and the same secrets (api.env) as the one backed up: the
+# The installation must use the same TASUKE_DATABASE and the same secrets (api.env, api.secrets.env) as the one backed up: the
 # sealed client secrets only open with the same SECRET_SEALING_KEYS.
 #
 # It refuses a folder without a complete MANIFEST or whose archives do not match it (an unfinished or damaged

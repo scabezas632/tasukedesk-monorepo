@@ -2,8 +2,10 @@
 # (role `api`), the admin panel and Caddy as the TLS reverse proxy. Installation guide: docs/13-instalacion.md;
 # operation (upgrades, backups, logs): docs/14-operacion.md. Separate from the development docker-compose.yml.
 #
-# Before the first start, next to this file: `.env` (from .env.example, read by Compose itself), `api.env` (from
-# api.env.example) and `panel.env` (from panel.env.example). None of them is ever committed.
+# Before the first start, run `./scripts/init.sh` next to this file (ADR-0052): it creates `.env`, `api.env` and
+# `panel.env` from their examples, generates the MongoDB passwords and the installation's keys (`api.secrets.env`,
+# `panel.secrets.env`) once, and never overwrites them. Then fill PUBLIC_URL, ACME_EMAIL and TASUKE_VERSION in `.env`
+# and the Google values in `api.env`. None of these files is ever committed; back the secrets up (docs/14).
 #
 # The API and panel images are the published ones (docs/16): ${TASUKE_REGISTRY}/tasuke-api:${TASUKE_VERSION}, from
 # GHCR by default, which needs `docker login ghcr.io` while the packages are private. To build them from the source
@@ -84,14 +86,17 @@ services:
     <<: *hardening
     init: true
     env_file:
+      # The generated keys first, so a key written in api.env wins (ADR-0052).
+      - path: api.secrets.env
+        required: false
       - api.env
     environment:
       PORT: "3000"
       # Plain log lines (no terminal colour codes) for `docker compose logs` and log shippers.
       NO_COLOR: "1"
       MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${TASUKE_DATABASE:-tasuke}?replicaSet=rs0&authSource=admin
-      API_PUBLIC_URL: ${API_ORIGIN:-https://${API_DOMAIN:?set API_DOMAIN in .env}}
-      PROBLEM_TYPE_BASE_URI: ${API_ORIGIN:-https://${API_DOMAIN}}/problems
+      # ADR-0052: the one public address; the API derives API_PUBLIC_URL, PROBLEM_TYPE_BASE_URI and the OIDC callbacks.
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       # Caddy and the panel's server are the only hops on the edge network: both may report the visitor's address.
       TRUSTED_PROXIES: ${TASUKE_EDGE_SUBNET:-172.30.70.0/24}
     depends_on:
@@ -119,12 +124,15 @@ services:
     <<: *hardening
     init: true
     env_file:
+      - path: panel.secrets.env
+        required: false
       - panel.env
     environment:
       PORT: "3000"
       # The BFF calls the API inside the edge network, never through the public address.
       NUXT_TASUKE_API_URL: http://api:3000
-      NUXT_PANEL_ORIGIN: ${PANEL_ORIGIN:-https://${PANEL_DOMAIN:?set PANEL_DOMAIN in .env}}
+      # The same address as the API's: the panel's origin, Origin check and sign-in return addresses derive from it.
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       # Caddy is the one proxy in front of the panel.
       NUXT_TRUSTED_PROXY_HOPS: "1"
     depends_on:
@@ -148,13 +156,16 @@ services:
   caddy:
     image: caddy:2.11-alpine
     restart: unless-stopped
+    # The same port inside and outside (the Caddyfile listens on HTTP_PORT and HTTPS_PORT), so the address the browser
+    # uses is the one Caddy serves.
     ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-      - "${HTTPS_PORT:-443}:443/udp"
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp"
     environment:
-      PANEL_DOMAIN: ${PANEL_DOMAIN}
-      API_DOMAIN: ${API_DOMAIN}
+      PUBLIC_URL: ${PUBLIC_URL}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

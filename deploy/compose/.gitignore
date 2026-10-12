@@ -2,5 +2,7 @@
 .env
 api.env
 panel.env
+api.secrets.env
+panel.secrets.env
 backups/
 !.env.example
