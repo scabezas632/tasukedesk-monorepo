@@ -636,6 +636,8 @@ describe('the platform: products, agents and API keys', () => {
     ['deactivates an agent', 'POST', `/api/agents/${AGENT}/deactivation`, undefined, `/v1/agents/${AGENT}/deactivation`, 204, undefined],
     ['revokes an API key', 'POST', `/api/api-keys/${KEY}/revocation`, undefined, `/v1/api-keys/${KEY}/revocation`, 204, undefined],
     ['creates an API key', 'POST', '/api/api-keys', { label: 'Backoffice', productId: PRODUCT, scopes: ['tickets:create', 'tickets:read'] }, '/v1/api-keys', 201, { id: KEY, key: 'tsk_abc_secret' }],
+    ['creates a product whose creator becomes its owner', 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', ownerMembership: true }, '/v1/products', 201, { id: PRODUCT }],
+    ['creates a product without its creator in it', 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', ownerMembership: false }, '/v1/products', 201, { id: PRODUCT }],
   ] as const;
 
   it.each(cases)('%s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, method, path, body, apiPath, status, answer) => {
@@ -679,6 +681,13 @@ describe('the platform: products, agents and API keys', () => {
     ['a key with a scope that does not exist', 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: ['tickets:delete'] }],
     ['a key with a product that is not an id', 'POST', '/api/api-keys', { label: 'k', productId: 'iBuilder', scopes: ['tickets:create'] }],
     ['a key id that is not an id', 'POST', '/api/api-keys/key/revocation', undefined],
+    ['a product with no name', 'POST', '/api/products', { name: '  ', prefix: 'BIL', ownerMembership: true }],
+    ['a product name over 100 characters', 'POST', '/api/products', { name: 'x'.repeat(101), prefix: 'BIL', ownerMembership: true }],
+    ['a prefix in lowercase', 'POST', '/api/products', { name: 'Billing', prefix: 'bil', ownerMembership: true }],
+    ['a prefix of one letter', 'POST', '/api/products', { name: 'Billing', prefix: 'B', ownerMembership: true }],
+    ['a prefix of six letters', 'POST', '/api/products', { name: 'Billing', prefix: 'BILLIN', ownerMembership: true }],
+    ['a product without the owner choice', 'POST', '/api/products', { name: 'Billing', prefix: 'BIL' }],
+    ['an owner choice that is not a yes or a no', 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', ownerMembership: 'yes' }],
   ] as const)('refuses %s before it reaches the API', async (_label, method, path, body) => {
     const response = await mutate(jar, method, path, body);
     expect(response.status).toBe(422);
@@ -693,6 +702,9 @@ describe('the platform: products, agents and API keys', () => {
     ['LAST_PLATFORM_ADMIN', 409, 'DELETE', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`],
     ['INSUFFICIENT_ROLE', 403, 'POST', '/api/api-keys', { label: 'k', productId: PRODUCT, scopes: ['tickets:create'] }, '/v1/api-keys'],
     ['API_KEY_NOT_FOUND', 404, 'POST', `/api/api-keys/${KEY}/revocation`, undefined, `/v1/api-keys/${KEY}/revocation`],
+    ['PRODUCT_PREFIX_TAKEN', 409, 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', ownerMembership: true }, '/v1/products'],
+    ['PRODUCT_ADMINISTRATION_NOT_ALLOWED', 403, 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', ownerMembership: true }, '/v1/products'],
+    ['PRODUCT_OWNER_UNAVAILABLE', 409, 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', ownerMembership: true }, '/v1/products'],
   ] as const)('forwards %s with its status, so the panel can say why in words', async (code, status, method, path, body, apiPath) => {
     api.stub(method, apiPath, { status, code });
     const response = await mutate(jar, method, path, body);
@@ -820,6 +832,7 @@ describe('without a session', () => {
     ['POST', `/api/api-keys/${KEY}/revocation`],
     ['GET', '/api/api-keys'],
     ['POST', '/api/api-keys'],
+    ['POST', '/api/products'],
     ['POST', '/api/companies'],
     ['PUT', `/api/companies/${COMPANY}/name`],
     ['DELETE', `/api/companies/${COMPANY}/domains/acme.test`],
