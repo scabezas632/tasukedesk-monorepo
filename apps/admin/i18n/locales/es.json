@@ -118,7 +118,8 @@
     "REPLY_CANCEL_NOT_ALLOWED": "Solo quien escribió la respuesta puede deshacerla.",
     "REPLY_DELIVERY_STATE_CONFLICT": "La respuesta ya no está en ese estado: puede que ya se haya enviado.",
     "REPLY_SETTINGS_UNAVAILABLE": "El producto del ticket no puede recibir respuestas ahora.",
-    "INVALID_REPLY_SETTINGS": "Revisa la configuración de respuestas: la firma solo admite los campos de la lista."
+    "INVALID_REPLY_SETTINGS": "Revisa la configuración de respuestas: la firma solo admite los campos de la lista.",
+    "REPLY_DELIVERY_IN_PROGRESS": "Todavía hay un envío de esta respuesta en curso. Espera a que termine e inténtalo de nuevo."
   },
   "tickets": {
     "priority": {

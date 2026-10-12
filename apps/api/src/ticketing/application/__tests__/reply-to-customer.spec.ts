@@ -19,6 +19,7 @@ import {
   InvalidMessageDataError,
   MessageNotFoundError,
   ReplyCancelNotAllowedError,
+  ReplyDeliveryInProgressError,
   ReplyDeliveryStateError,
   ReplyNotAllowedError,
   ReplySettingsUnavailableError,
@@ -270,6 +271,27 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expectErr(await resend.execute({ actor: agent(LINUS, 'SUPERVISOR', []), ticketId, messageId }), ReplyNotAllowedError);
       const { messageId: scheduled } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'again' }));
       expect(expectErr(await resend.execute({ actor: ada, ticketId, messageId: scheduled }), ReplyDeliveryStateError).status).toBe('SCHEDULED');
+    });
+
+    it('never schedules a second delivery while the task of the failed one still holds the reply: it refuses, and the reply stays FAILED', async () => {
+      const messageId = await failedReply();
+      await scheduler.schedule({ type: DELIVER_REPLY_TASK, payload: { messageId }, runAt: clock.now(), dedupeKey: deliveryKeyOf(messageId) }); // still running
+
+      expectErr(await resend.execute({ actor: ada, ticketId, messageId }), ReplyDeliveryInProgressError);
+
+      expect((await stored(messageId)).deliveryStatus).toBe('FAILED');
+      expect(scheduler.pending()).toHaveLength(1);
+    });
+
+    it('lets one of two resends at once win (a double click): one delivery task, one SCHEDULED reply', async () => {
+      const messageId = await failedReply();
+
+      const results = await Promise.all([resend.execute({ actor: ada, ticketId, messageId }), resend.execute({ actor: grace, ticketId, messageId })]);
+
+      expect(results.filter((result) => result.isOk())).toHaveLength(1);
+      expect(scheduler.pending().filter((task) => task.dedupeKey === deliveryKeyOf(messageId))).toHaveLength(1);
+      expect((await stored(messageId)).deliveryStatus).toBe('SCHEDULED');
+      expect(messages.outbox.filter((event) => event.type === 'ticketing.reply-resent')).toHaveLength(1);
     });
 
     it('refuses on a CLOSED ticket', async () => {

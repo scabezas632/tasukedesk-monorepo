@@ -335,3 +335,14 @@ export class ReplySettingsUnavailableError extends DomainError {
     super('The product of the ticket cannot take replies');
   }
 }
+
+/**
+ * A delivery of the reply is still pending or running (its scheduler task holds the reply), so another one is not scheduled: a reply is never sent twice
+ * (ADR-0048 §9). Try again once it is over.
+ */
+export class ReplyDeliveryInProgressError extends DomainError {
+  readonly code = 'REPLY_DELIVERY_IN_PROGRESS';
+  constructor() {
+    super('A delivery of the reply is still in progress');
+  }
+}

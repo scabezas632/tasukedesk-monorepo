@@ -118,7 +118,8 @@
     "REPLY_CANCEL_NOT_ALLOWED": "Only the author of a reply can undo it.",
     "REPLY_DELIVERY_STATE_CONFLICT": "The reply is no longer in that state: it may have been sent already.",
     "REPLY_SETTINGS_UNAVAILABLE": "The product of the ticket cannot take replies now.",
-    "INVALID_REPLY_SETTINGS": "Check the reply settings: the signature only takes the listed fields."
+    "INVALID_REPLY_SETTINGS": "Check the reply settings: the signature only takes the listed fields.",
+    "REPLY_DELIVERY_IN_PROGRESS": "A delivery of this reply is still in progress. Wait for it to end and try again."
   },
   "tickets": {
     "priority": {

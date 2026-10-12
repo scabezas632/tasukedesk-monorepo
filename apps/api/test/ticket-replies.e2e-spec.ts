@@ -96,6 +96,28 @@ describe('tickets through the app: replies to the customer', () => {
       expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/replies/${id}/cancel`), w.agent(w.ada)).expect(409)).code).toBe('REPLY_DELIVERY_STATE_CONFLICT');
     });
 
+    /** A reply of the ticket that failed for good: delivered by the scheduler on a widget ticket, then stored as FAILED as the channel would have left it. */
+    const failedReply = async (ticketId: string): Promise<string> => {
+      const { id } = replyScheduledSchema.parse((await replyAs(w.ada, ticketId).expect(201)).body);
+      w.clock.advance({ seconds: 10 });
+      await runner.runDue(); // its task is over: the key is free
+      await w.connection.collection('messages').updateOne({ _id: toBinary(id) }, { $set: { 'reply.status': 'FAILED', 'reply.failureReason': 'RETRIES_EXHAUSTED', 'reply.sentAt': null }, $inc: { version: 1 } });
+      return id;
+    };
+
+    it('lets one of two resends at once win (a double click, two agents): one delivery task, never two sends', async () => {
+      const ticketId = await openAsCustomer();
+      const id = await failedReply(ticketId);
+      const resend = (who: string) => w.as(w.http.post(`/v1/tickets/${ticketId}/replies/${id}/resend`), w.agent(who));
+
+      const answers = await Promise.all([resend(w.ada), resend(w.ada), resend(w.ada)]);
+
+      expect(answers.map((res) => res.status).sort()).toEqual([200, 409, 409]);
+      for (const res of answers.filter((r) => r.status === 409)) expect(['REPLY_DELIVERY_IN_PROGRESS', 'REPLY_DELIVERY_STATE_CONFLICT']).toContain(w.problem(res).code);
+      expect(await w.count('scheduled_tasks', { 'payload.messageId': id, status: 'PENDING' })).toBe(1);
+      expect(await w.count('outbox', { type: 'ticketing.reply-resent', aggregateId: toBinary(id) })).toBe(1);
+    });
+
     it('resends only a FAILED reply (409 otherwise), and answers 404 for a message that is not a reply of the ticket', async () => {
       const ticketId = await openAsCustomer();
       const { id } = replyScheduledSchema.parse((await replyAs(w.ada, ticketId).expect(201)).body);
