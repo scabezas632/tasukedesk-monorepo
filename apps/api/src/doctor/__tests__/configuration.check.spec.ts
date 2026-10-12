@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { checkConfiguration } from '../checks/configuration.check.js';
+import { installationEnv } from './doctor-env.fixture.js';
+
+describe('the configuration check', () => {
+  it('accepts the environment the API would boot with and says which features are on', () => {
+    const { findings, config } = checkConfiguration(installationEnv());
+
+    expect(findings).toEqual([
+      {
+        check: 'configuration',
+        status: 'ok',
+        code: 'CONFIG_VALID',
+        facts: {
+          tenancyMode: 'single',
+          publicUrl: 'https://desk.example.com',
+          signInProviders: ['google (GOOGLE_WORKSPACE)'],
+          firstAdministrator: 'setup code',
+          attachmentStore: 'gridfs',
+          secretSealing: true,
+          scheduler: true,
+          migrationsAutoRun: true,
+          trustedProxies: 1,
+        },
+      },
+    ]);
+    expect(config.mongoUri).toBeDefined();
+    expect(config.publicUrl).toBe('https://desk.example.com');
+    expect(config.providers?.map((provider) => provider.name)).toEqual(['google']);
+    expect(config.attachments?.store).toBe('gridfs');
+  });
+
+  it('names every invalid variable, never its value, and keeps the parts that parsed', () => {
+    const { findings, config } = checkConfiguration(installationEnv({ MONGODB_URI: 'postgres://user:hunter2@db', ATTACHMENT_STORE: 'ftp', PUBLIC_URL: 'http://desk.example.com' }));
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ check: 'configuration', status: 'fail', code: 'CONFIG_INVALID' });
+    expect(findings[0]?.facts?.['variables']).toEqual(expect.arrayContaining(['MONGODB_URI', 'ATTACHMENT_STORE', 'PUBLIC_URL']));
+    expect(JSON.stringify(findings)).not.toContain('hunter2');
+    expect(config.mongoUri).toBeUndefined();
+    expect(config.migrations).toBeDefined();
+  });
+
+  it('reports the first administrator named in the environment and an S3 store with its bucket', () => {
+    const { findings } = checkConfiguration(
+      installationEnv({
+        BOOTSTRAP_ADMIN_PROVIDER: 'google',
+        BOOTSTRAP_ADMIN_SUBJECT: '100000000000000000000',
+        BOOTSTRAP_ADMIN_NAME: 'Example Admin',
+        ATTACHMENT_STORE: 's3',
+        ATTACHMENT_S3_BUCKET: 'example-bucket',
+        ATTACHMENT_S3_REGION: 'us-east-1',
+      }),
+    );
+
+    expect(findings[0]?.facts).toMatchObject({ firstAdministrator: 'BOOTSTRAP_ADMIN_*', attachmentStore: 's3 (example-bucket, us-east-1)' });
+    expect(JSON.stringify(findings)).not.toContain('100000000000000000000');
+  });
+
+  it('says the position of a bad entry of a list variable', () => {
+    const { findings } = checkConfiguration(installationEnv({ TRUSTED_PROXIES: '10.0.0.0/24,not-an-address' }));
+
+    expect(findings[0]?.facts).toMatchObject({ variables: ['TRUSTED_PROXIES'], where: ['TRUSTED_PROXIES: entry 2'] });
+  });
+});
