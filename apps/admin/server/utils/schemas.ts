@@ -32,8 +32,15 @@ export const ticketListQuery = z
   })
   .strict();
 
-export const noteBody = z.object({ body: z.string().min(1).max(20_000) }).strict();
-/** A reply to the customer (ADR-0008): its text only. The visibility, the author and the signature are the API's. */
+/**
+ * A note or a reply: its text and the files uploaded for it (ADR-0049); with a file the text may be empty, without one it may not. The API judges the files (how
+ * many, how big, whose); the visibility, the author and the signature are the API's too.
+ */
+export const noteBody = z
+  .object({ body: z.string().max(20_000), attachmentIds: z.array(uuid).max(100).optional() })
+  .strict()
+  .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
+/** A reply to the customer (ADR-0008): the same shape as a note. */
 export const replyBody = noteBody;
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */
 export const replySettingsBody = z
@@ -152,6 +159,12 @@ export const statusParams = z.object({ productId: uuid, statusId: uuid });
 export const topicParams = z.object({ topicId: uuid });
 
 export const ticketParams = z.object({ id: uuid });
+/** A file of a message (ADR-0049): the ticket and the attachment. */
+export const attachmentParams = z.object({ id: uuid, attachmentId: uuid });
+/** `inline` asks for the preview of a raster image; the API decides whether the file is one. */
+export const attachmentQuery = z.object({ disposition: z.enum(['attachment', 'inline']).optional() }).strict();
+/** The BFF refuses an upload far over the per-file limit (10 MiB, plus room for the multipart envelope) before reading it; the API enforces the real limit. */
+export const MAX_UPLOAD_REQUEST_BYTES = 11 * 1024 * 1024;
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });

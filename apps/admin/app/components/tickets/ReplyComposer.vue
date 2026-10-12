@@ -1,31 +1,36 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
+import AttachmentPicker from './AttachmentPicker.vue';
 
 /**
  * Where a reply to the customer is written (ADR-0008). It is drawn like a public message, never like the amber internal note, and says next to the field that the customer
  * will read it and that it can be undone for a few seconds. The parent empties it with `clear()` once the reply was scheduled, and puts an undone reply back with `restore()`.
  */
-const props = defineProps<{ busy: boolean }>();
-const emit = defineEmits<{ submit: [body: string] }>();
+const props = defineProps<{ busy: boolean; ticketId: string }>();
+/** The text and the files that go with it (ADR-0049: with a file, the text may be empty). */
+const emit = defineEmits<{ submit: [body: string, attachmentIds: string[]] }>();
 const { t } = useI18n();
 
 const id = useId();
 const body = ref('');
 const field = useTemplateRef<HTMLTextAreaElement>('field');
-const blank = computed(() => body.value.trim() === '');
+const picker = useTemplateRef<{ clear: () => void }>('picker');
+const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
+/** Nothing to send: no text and no file, or a file still on its way. */
+const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
 
 /** As in the note composer: set from the moment a reply is sent until the attempt is over or the text changes, so two Ctrl+Enter never send it twice. */
 const sent = ref(false);
 watch(() => props.busy, (busy) => {
   if (!busy) sent.value = false;
 });
-watch(body, () => (sent.value = false));
+watch([body, files], () => (sent.value = false));
 
 function send(): void {
   if (blank.value || props.busy || sent.value) return;
   sent.value = true;
-  emit('submit', body.value.trim());
+  emit('submit', body.value.trim(), [...files.value.ids]);
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -36,7 +41,11 @@ function onKey(event: KeyboardEvent): void {
 }
 
 defineExpose({
-  clear: (): void => void ((body.value = ''), (sent.value = false)),
+  clear: (): void => {
+    body.value = '';
+    sent.value = false;
+    picker.value?.clear();
+  },
   /** An undone reply comes back here, to be edited and sent again. */
   restore: (text: string): void => {
     body.value = text;
@@ -65,6 +74,12 @@ defineExpose({
       maxlength="20000"
       :aria-describedby="`${id}-hint`"
       @keydown="onKey"
+    />
+    <AttachmentPicker
+      ref="picker"
+      :ticket-id="ticketId"
+      :disabled="busy"
+      @change="files = $event"
     />
     <div class="reply__foot">
       <p

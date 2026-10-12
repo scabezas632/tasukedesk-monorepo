@@ -119,7 +119,14 @@
     "REPLY_DELIVERY_STATE_CONFLICT": "The reply is no longer in that state: it may have been sent already.",
     "REPLY_SETTINGS_UNAVAILABLE": "The product of the ticket cannot take replies now.",
     "INVALID_REPLY_SETTINGS": "Check the reply settings: the signature only takes the listed fields.",
-    "REPLY_DELIVERY_IN_PROGRESS": "A delivery of this reply is still in progress. Wait for it to end and try again."
+    "REPLY_DELIVERY_IN_PROGRESS": "A delivery of this reply is still in progress. Wait for it to end and try again.",
+    "ATTACHMENT_TOO_LARGE": "The file is too large: up to 10 MB each and 18 MB in all for a reply.",
+    "ATTACHMENT_TYPE_NOT_ALLOWED": "That type of file is not accepted: only images, PDF, text, Office or OpenDocument files without macros, and e-mails.",
+    "TOO_MANY_ATTACHMENTS": "A message carries at most 10 files.",
+    "INVALID_ATTACHMENT": "The file could not be read: it is empty or has no name.",
+    "ATTACHMENT_NOT_FOUND": "The file no longer exists. Attach it again.",
+    "ATTACHMENT_NOT_AVAILABLE": "That file cannot be used now: it was sent with another message or the antivirus blocked it.",
+    "ATTACHMENT_UPLOAD_NOT_ALLOWED": "You cannot attach files on this ticket."
   },
   "tickets": {
     "priority": {
@@ -296,6 +303,24 @@
         "RETRIES_EXHAUSTED": "every retry failed"
       },
       "waitingForChannel": "Waiting for the mail channel since {since}: it leaves once the mailbox is configured or connected."
+    },
+    "attachments": {
+      "add": "Attach files",
+      "choose": "Choose files to attach",
+      "dropHint": "or drop them here · up to 10 files of 10 MB",
+      "listLabel": "Attached files",
+      "uploading": "Uploading…",
+      "notScanned": "Not scanned",
+      "remove": "Remove {name}",
+      "removeShort": "Remove",
+      "ofMessage": "Files of the message",
+      "preview": "Preview of {name}",
+      "scan": {
+        "NOT_SCANNED": "Not scanned",
+        "PENDING": "Being scanned, blocked",
+        "CLEAN": "Scanned",
+        "INFECTED": "Blocked: the antivirus found a problem"
+      }
     }
   },
   "common": {

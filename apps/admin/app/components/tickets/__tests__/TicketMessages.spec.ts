@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import TicketMessages from '../TicketMessages.vue';
 import { lookup, ticket } from './fixtures';
 
-const make = (props: Record<string, unknown> = {}) => mount(TicketMessages, { props: { messages: ticket().messages, contactName: 'Jane Customer', lookup, canSplit: true, ...props } });
+const make = (props: Record<string, unknown> = {}) => mount(TicketMessages, { props: { ticketId: 't1', messages: ticket().messages, contactName: 'Jane Customer', lookup, canSplit: true, ...props } });
 
 describe('the conversation', () => {
   it('keeps the order of the messages and names their authors, by name', () => {
@@ -117,5 +117,23 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     const [customer, note] = withReply({ status: 'SENT' }).findAll('article');
     expect(customer!.find('[data-part="delivery"]').exists()).toBe(false);
     expect(note!.find('[data-part="delivery"]').exists()).toBe(false);
+  });
+
+  it('lists the files of a message, downloads them through the BFF and previews only raster images (ADR-0049)', () => {
+    const files = [
+      { id: 'f1', filename: 'captura.png', contentType: 'image/png', size: 2048, scanStatus: 'NOT_SCANNED' as const },
+      { id: 'f2', filename: 'Cotización.pdf', contentType: 'application/pdf', size: 1536, scanStatus: 'CLEAN' as const },
+      { id: 'f3', filename: 'virus.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'INFECTED' as const },
+    ];
+    const [first, ...rest] = ticket().messages;
+    const wrapper = make({ messages: [{ ...first, attachments: files }, ...rest] });
+    const links = wrapper.findAll('[data-part="attachment-download"]');
+    expect(links.map((link) => [link.text(), link.attributes('href'), link.attributes('download')])).toEqual([
+      ['captura.png', '/api/tickets/t1/attachments/f1', 'captura.png'],
+      ['Cotización.pdf', '/api/tickets/t1/attachments/f2', 'Cotización.pdf'],
+    ]);
+    expect(wrapper.findAll('[data-part="attachment-thumbnail"]').map((img) => img.attributes('src'))).toEqual(['/api/tickets/t1/attachments/f1?disposition=inline']);
+    expect(wrapper.get('[data-part="attachment-blocked"]').text()).toContain('Bloqueado');
+    expect(wrapper.text()).toContain('Sin analizar');
   });
 });

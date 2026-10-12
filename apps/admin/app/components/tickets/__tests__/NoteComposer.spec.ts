@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 import NoteComposer from '../NoteComposer.vue';
 
-const make = (props: Record<string, unknown> = {}) => mount(NoteComposer, { props: { busy: false, ...props }, attachTo: document.body });
+const make = (props: Record<string, unknown> = {}) => mount(NoteComposer, { props: { busy: false, ticketId: 't1', ...props }, attachTo: document.body });
 
 describe('the internal note composer', () => {
   it('is named as an internal note and says it does not reach the customer', () => {
@@ -27,7 +27,7 @@ describe('the internal note composer', () => {
     await wrapper.get('textarea').setValue('  Pedir logs antes de escalar \n');
     expect(wrapper.get('[data-part="submit"]').attributes('disabled')).toBeUndefined();
     await wrapper.get('form').trigger('submit');
-    expect(wrapper.emitted('submit')).toEqual([['Pedir logs antes de escalar']]);
+    expect(wrapper.emitted('submit')).toEqual([['Pedir logs antes de escalar', []]]);
     wrapper.unmount();
   });
 
@@ -39,7 +39,7 @@ describe('the internal note composer', () => {
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true });
     await wrapper.get('textarea').setValue('otra nota'); // a different note: not the one already on its way
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter', metaKey: true });
-    expect(wrapper.emitted('submit')).toEqual([['nota'], ['otra nota']]);
+    expect(wrapper.emitted('submit')).toEqual([['nota', []], ['otra nota', []]]);
     wrapper.unmount();
   });
 

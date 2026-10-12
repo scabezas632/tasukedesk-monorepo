@@ -134,7 +134,7 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
     await wrapper.get('input').setValue('Un asunto a medio escribir');
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
-    expect(wrapper.find('input').exists()).toBe(false);
+    expect(wrapper.find('input:not([type="file"])').exists()).toBe(false); // the file pickers of the composers stay
     wrapper.unmount();
   });
 });
@@ -160,7 +160,7 @@ describe('the subject being edited', () => {
     await wrapper.get('input').setValue('Un asunto nuevo');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    expect(wrapper.find('input').exists()).toBe(false);
+    expect(wrapper.find('input:not([type="file"])').exists()).toBe(false); // the file pickers of the composers stay
     wrapper.unmount();
   });
 });

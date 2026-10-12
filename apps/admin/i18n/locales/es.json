@@ -119,7 +119,14 @@
     "REPLY_DELIVERY_STATE_CONFLICT": "La respuesta ya no está en ese estado: puede que ya se haya enviado.",
     "REPLY_SETTINGS_UNAVAILABLE": "El producto del ticket no puede recibir respuestas ahora.",
     "INVALID_REPLY_SETTINGS": "Revisa la configuración de respuestas: la firma solo admite los campos de la lista.",
-    "REPLY_DELIVERY_IN_PROGRESS": "Todavía hay un envío de esta respuesta en curso. Espera a que termine e inténtalo de nuevo."
+    "REPLY_DELIVERY_IN_PROGRESS": "Todavía hay un envío de esta respuesta en curso. Espera a que termine e inténtalo de nuevo.",
+    "ATTACHMENT_TOO_LARGE": "El archivo es demasiado grande: hasta 10 MB cada uno y 18 MB en total para una respuesta.",
+    "ATTACHMENT_TYPE_NOT_ALLOWED": "Ese tipo de archivo no se acepta: solo imágenes, PDF, texto, documentos de Office u OpenDocument sin macros y correos.",
+    "TOO_MANY_ATTACHMENTS": "Un mensaje lleva como máximo 10 archivos.",
+    "INVALID_ATTACHMENT": "No se pudo leer el archivo: está vacío o no tiene nombre.",
+    "ATTACHMENT_NOT_FOUND": "El archivo ya no existe. Vuelve a adjuntarlo.",
+    "ATTACHMENT_NOT_AVAILABLE": "Ese archivo no se puede usar ahora: ya se envió con otro mensaje o está bloqueado por el antivirus.",
+    "ATTACHMENT_UPLOAD_NOT_ALLOWED": "No puedes adjuntar archivos en este ticket."
   },
   "tickets": {
     "priority": {
@@ -296,6 +303,24 @@
         "RETRIES_EXHAUSTED": "se agotaron los reintentos"
       },
       "waitingForChannel": "Esperando el canal de correo desde {since}: saldrá cuando la casilla esté configurada o conectada."
+    },
+    "attachments": {
+      "add": "Adjuntar archivos",
+      "choose": "Elegir archivos para adjuntar",
+      "dropHint": "o arrástralos aquí · hasta 10 archivos de 10 MB",
+      "listLabel": "Archivos adjuntos",
+      "uploading": "Subiendo…",
+      "notScanned": "Sin analizar",
+      "remove": "Quitar {name}",
+      "removeShort": "Quitar",
+      "ofMessage": "Archivos del mensaje",
+      "preview": "Vista previa de {name}",
+      "scan": {
+        "NOT_SCANNED": "Sin analizar",
+        "PENDING": "En análisis, bloqueado",
+        "CLEAN": "Analizado",
+        "INFECTED": "Bloqueado: el antivirus encontró un problema"
+      }
     }
   },
   "common": {

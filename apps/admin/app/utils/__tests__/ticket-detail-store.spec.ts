@@ -161,6 +161,15 @@ describe('an internal note', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('sends the files of a note and of a reply with their text (ADR-0049)', async () => {
+    const { store, api } = setup();
+    await store.open('t1');
+    expect(await store.addNote('', ['a1', 'a2'])).toBe(true);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/notes', { method: 'POST', body: { body: '', attachmentIds: ['a1', 'a2'] } });
+    await store.reply('Adjunto la factura', ['a3']);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Adjunto la factura', attachmentIds: ['a3'] } });
+  });
+
   it('reports a failure with the code of the API, and says the note did not go through', async () => {
     const { store, api, notify, changed } = setup();
     await store.open('t1');

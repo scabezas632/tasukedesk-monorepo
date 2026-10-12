@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
+import AttachmentPicker from './AttachmentPicker.vue';
 
 /** Where an internal note is written. It says, next to the field, that the note does not reach the customer. The parent empties it with `clear()` once the note was added. */
-const props = defineProps<{ busy: boolean }>();
-const emit = defineEmits<{ submit: [body: string] }>();
+const props = defineProps<{ busy: boolean; ticketId: string }>();
+/** The text and the files that go with it (ADR-0049: as internal as the note; with a file, the text may be empty). */
+const emit = defineEmits<{ submit: [body: string, attachmentIds: string[]] }>();
 const { t } = useI18n();
 
 const id = useId();
 const body = ref('');
-const blank = computed(() => body.value.trim() === '');
+const picker = useTemplateRef<{ clear: () => void }>('picker');
+const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
+/** Nothing to send: no text and no file, or a file still on its way. */
+const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
 
 /**
  * Set from the moment a note is sent until the attempt is over or the text changes: the text stays on screen while the note is on its way, and the parent only says it is busy a render
@@ -19,12 +24,12 @@ const sent = ref(false);
 watch(() => props.busy, (busy) => {
   if (!busy) sent.value = false; // the attempt is over; if it worked the parent has emptied the field, if it failed the text is still there to send again
 });
-watch(body, () => (sent.value = false));
+watch([body, files], () => (sent.value = false));
 
 function send(): void {
   if (blank.value || props.busy || sent.value) return;
   sent.value = true;
-  emit('submit', body.value.trim());
+  emit('submit', body.value.trim(), [...files.value.ids]);
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -34,7 +39,13 @@ function onKey(event: KeyboardEvent): void {
   }
 }
 
-defineExpose({ clear: (): void => void ((body.value = ''), (sent.value = false)) });
+defineExpose({
+  clear: (): void => {
+    body.value = '';
+    sent.value = false;
+    picker.value?.clear();
+  },
+});
 </script>
 
 <template>
@@ -60,6 +71,12 @@ defineExpose({ clear: (): void => void ((body.value = ''), (sent.value = false))
       maxlength="20000"
       :aria-describedby="`${id}-hint`"
       @keydown="onKey"
+    />
+    <AttachmentPicker
+      ref="picker"
+      :ticket-id="ticketId"
+      :disabled="busy"
+      @change="files = $event"
     />
     <div class="composer__foot">
       <p

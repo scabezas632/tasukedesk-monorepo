@@ -133,8 +133,8 @@ async function changeSubject(subject: string | null): Promise<void> {
   const done = await store.changeSubject(subject);
   if (forTicket === props.ticketId) header.value?.settle(done ? undefined : (store.state.failure ?? 'UNKNOWN'));
 }
-async function addNote(body: string): Promise<void> {
-  if (await store.addNote(body)) composer.value?.clear();
+async function addNote(body: string, attachmentIds: string[]): Promise<void> {
+  if (await store.addNote(body, attachmentIds)) composer.value?.clear();
 }
 
 /**
@@ -143,8 +143,8 @@ async function addNote(body: string): Promise<void> {
  */
 const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string) => void }>('replyComposer');
 const replyBusy = ref<string>();
-async function reply(body: string): Promise<void> {
-  if ((await store.reply(body)) !== undefined) replyComposer.value?.clear();
+async function reply(body: string, attachmentIds: string[]): Promise<void> {
+  if ((await store.reply(body, attachmentIds)) !== undefined) replyComposer.value?.clear();
 }
 async function undoReply(messageId: string): Promise<void> {
   replyBusy.value = messageId;
@@ -292,6 +292,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       />
       <div class="detail__body">
         <TicketMessages
+          :ticket-id="ticket.id"
           :messages="ticket.messages"
           :contact-name="ticket.contact.displayName"
           :lookup="lookup"
@@ -309,6 +310,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           v-if="capabilities.reply"
           :key="`reply-${ticketId}`"
           ref="replyComposer"
+          :ticket-id="ticket.id"
           :busy="store.state.busy"
           @submit="reply"
         />
@@ -316,6 +318,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           v-if="capabilities.note"
           :key="`composer-${ticketId}`"
           ref="composer"
+          :ticket-id="ticket.id"
           :busy="store.state.busy"
           @submit="addNote"
         />

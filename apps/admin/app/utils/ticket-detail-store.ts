@@ -37,6 +37,9 @@ export interface TicketDetailState {
  * happened (with the words of the API's code when it refused), reads the ticket again and tells the list. Only the priority repaints before the API answers, because it is the one
  * change that can be taken back without a trace; the others wait for the server.
  */
+/** The body of a note or a reply: its text, and its files when it has some (ADR-0049). */
+const withFiles = (body: string, attachmentIds: readonly string[]): { body: string; attachmentIds?: string[] } => (attachmentIds.length === 0 ? { body } : { body, attachmentIds: [...attachmentIds] });
+
 export function createTicketDetailStore({ api, cache, notify, onChanged }: TicketDetailDeps) {
   const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false });
   const workflows = new Map<string, Promise<WorkflowVersion>>();
@@ -176,10 +179,10 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
   }
 
   /** A reply to the customer (ADR-0008): scheduled until the end of the undo window. Answers when it leaves, or `undefined` when the API refused (and said why). */
-  async function reply(body: string): Promise<ReplyScheduled | undefined> {
+  async function reply(body: string, attachmentIds: readonly string[] = []): Promise<ReplyScheduled | undefined> {
     let scheduled: ReplyScheduled | undefined;
     const done = await change(
-      async (id) => (scheduled = (await send(id, 'replies', 'POST', { body })) as ReplyScheduled),
+      async (id) => (scheduled = (await send(id, 'replies', 'POST', withFiles(body, attachmentIds))) as ReplyScheduled),
       () => ok('tickets.toast.replyScheduled'),
     );
     return done ? scheduled : undefined;
@@ -208,7 +211,8 @@ export function createTicketDetailStore({ api, cache, notify, onChanged }: Ticke
     },
     linkCompany,
     countOtherOpenTickets,
-    addNote: (body: string) => change((id) => send(id, 'notes', 'POST', { body }) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
+    /** An internal note, with the files the agent uploaded for it (ADR-0049). */
+    addNote: (body: string, attachmentIds: readonly string[] = []) => change((id) => send(id, 'notes', 'POST', withFiles(body, attachmentIds)) as Promise<MessageCreated>, () => ok('tickets.toast.noteAdded')),
     changePriority,
     /** ADR-0042: any topic of the tree; a change never takes it out. The refusal stays in `state.failure` for the dialog that asked, next to the choice it keeps. */
     changeTopic: (topicId: string) =>

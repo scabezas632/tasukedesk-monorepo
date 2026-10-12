@@ -7,6 +7,7 @@ import { formatDateTime } from '../../utils/format';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import InternalNote from './InternalNote.vue';
+import MessageAttachments from './MessageAttachments.vue';
 
 /**
  * The conversation. What the customer can read (a public message) and what only the team reads (an internal note) are drawn so that they cannot be mistaken for each other: a note
@@ -14,6 +15,8 @@ import InternalNote from './InternalNote.vue';
  */
 withDefaults(
   defineProps<{
+    /** For the download routes of the files of each message (ADR-0049). */
+    ticketId: string;
     messages: AgentTicketView['messages'];
     contactName: string;
     lookup: Lookup;
@@ -59,6 +62,11 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
         :created-at="message.createdAt"
         :body="message.body"
       />
+      <MessageAttachments
+        v-if="message.visibility === 'INTERNAL'"
+        :ticket-id="ticketId"
+        :attachments="message.attachments"
+      />
       <article
         v-else
         class="message"
@@ -79,6 +87,10 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
           class="message__body"
           data-part="body"
         >{{ message.body }}</p>
+        <MessageAttachments
+          :ticket-id="ticketId"
+          :attachments="message.attachments"
+        />
         <p
           v-if="message.reply?.signature"
           class="message__signature"
