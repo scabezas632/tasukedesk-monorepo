@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { mailboxListSchema } from '@tasuke/contracts';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StartMailboxPolling } from '../src/email/application/start-mailbox-polling.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Connection } from 'mongoose';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
@@ -71,6 +73,24 @@ describe('email through the app: /v1/mailboxes', () => {
     await w.as(w.http.post('/v1/mailbox-connections'), admin).send(second).expect(200);
     expect((await list(admin))[0]?.status).toBe('CONNECTED');
     expect(await w.connection.collection('scheduled_tasks').countDocuments({ dedupeKey: `email.poll-mailbox:${id}` })).toBe(1); // polling started with the connection
+  });
+
+  it('rolls the connection back with its poller when starting the poller fails: never a connected mailbox without one, and the grant is revoked', async () => {
+    const { id } = (await register(admin, { address: 'soporte@acme.example.com', productId: w.productA }).expect(201)).body as { id: string };
+    const polling = w.app.get(StartMailboxPolling);
+    const original = polling.execute.bind(polling);
+    const spy = vi.spyOn(polling, 'execute').mockImplementationOnce(async (connected) => {
+      await original(connected); // its writes happen, and must be rolled back with the connection
+      throw new Error('the scheduler is down');
+    });
+    const answer = await consent(admin, id);
+    const revokedBefore = google.requests.filter((request) => request.path === '/revoke').length;
+    await w.as(w.http.post('/v1/mailbox-connections'), admin).send(answer).expect(500);
+    spy.mockRestore();
+    expect((await list(admin))[0]?.status).toBe('NOT_CONNECTED');
+    expect(await w.connection.collection('scheduled_tasks').countDocuments({ dedupeKey: `email.poll-mailbox:${id}` })).toBe(0);
+    expect(await w.connection.collection('mailbox_sync').countDocuments({ _id: toBinary(id) as never })).toBe(0);
+    expect(google.requests.filter((request) => request.path === '/revoke').length).toBe(revokedBefore + 1);
   });
 
   it('refuses the consent of another account than the mailbox, and a state used twice', async () => {

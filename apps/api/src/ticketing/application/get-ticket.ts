@@ -15,7 +15,8 @@ import type { DiscardReason, TicketPriority, TicketSource } from '../domain/tick
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
-import type { CustomerChannelCheck } from './customer-channel-check.js';
+import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 
 /** A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only. */
 export interface AttachmentView {
@@ -124,6 +125,7 @@ export class GetTicket {
     private readonly attachments?: AttachmentRepository,
     /** Whether the ticket's mailbox is READ_ONLY (decision of 2026-10-12); without it, no mailbox is. */
     private readonly channelCheck?: CustomerChannelCheck,
+    private readonly logger?: AppLogger,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -169,7 +171,7 @@ export class GetTicket {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     const files = await this.filesOf(thread, 'AGENT');
-    const readOnly = (await this.channelCheck?.isReadOnly(snapshot)) === true;
+    const readOnly = await this.readOnly(snapshot);
     return {
       viewer: 'AGENT',
       id: snapshot.id,
@@ -206,6 +208,20 @@ export class GetTicket {
         };
       }),
     };
+  }
+
+  /**
+   * Whether the ticket's mailbox is READ_ONLY, for the view only: the e-mail context failing to answer never takes the ticket down. The flag is then left
+   * out (logged with the ticket id); the refusal itself stays in `ReplyToCustomer`, which asks again and fails closed.
+   */
+  private async readOnly(ticket: ChannelTicket): Promise<boolean> {
+    if (this.channelCheck === undefined) return false;
+    try {
+      return await this.channelCheck.isReadOnly(ticket);
+    } catch {
+      this.logger?.warn('ticket_mailbox_mode_unavailable', { ticketId: ticket.id });
+      return false;
+    }
   }
 
   /**

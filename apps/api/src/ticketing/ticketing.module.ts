@@ -359,7 +359,7 @@ function attachmentStoreOf(config: AttachmentsConfig, models: TenantModels): Att
     {
       provide: GetTicket,
       useFactory: (tickets: TicketRepository, messages: MessageRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, attachments: AttachmentRepository, channelCheck: CustomerChannelCheck) =>
-        new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck),
+        new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name)),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).

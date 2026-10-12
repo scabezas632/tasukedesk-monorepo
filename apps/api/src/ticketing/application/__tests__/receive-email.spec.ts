@@ -26,6 +26,7 @@ import { AddInternalNote } from '../add-internal-note.js';
 import type { InternalSenderDirectory } from '../ports/internal-sender.directory.js';
 import { ReceiveEmail } from '../receive-email.js';
 import type { ReceiveEmailCommand, ReceiveEmailOutcome } from '../receive-email.js';
+import { CustomerChannelCheck } from '../customer-channel-check.js';
 import { GetTicket } from '../get-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 
@@ -296,6 +297,16 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     expect(customer.messages.flatMap((message) => message.attachments.map((file) => file.filename))).toEqual(['captura.png']);
     expect(JSON.stringify(customer)).not.toMatch(/correo-original|derived/);
     expect(agent.messages.flatMap((message) => message.attachments.map((file) => [file.filename, 'derived' in file]))).toEqual([['captura.png', false], ['correo-original.html.txt', true]]);
+  });
+
+  it('still shows the ticket when the mode of its mailbox cannot be read, without the read-only flag, and says so (review round 4)', async () => {
+    const { ticketId } = await opened();
+    const broken = new CustomerChannelCheck({ anyReadOnly: () => Promise.reject(new Error('the mailboxes are down')) }, conversations);
+    const read = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments, broken, logger);
+    const view = expectOk(await read.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] }, ticketId }));
+    expect(view.id).toBe(ticketId);
+    expect('mailboxReadOnly' in view).toBe(false); // ReplyToCustomer still asks, and refuses, on its own
+    expect(logger.warnings.at(-1)).toEqual({ event: 'ticket_mailbox_mode_unavailable', fields: { ticketId } });
   });
 
   it('never puts the sender, the subject or the body in a log line', async () => {
