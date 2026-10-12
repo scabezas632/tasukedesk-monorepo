@@ -1,0 +1,134 @@
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { AttachmentTypeNotAllowedError } from './ticketing.errors.js';
+
+/** The types a file of a message may have (ADR-0049 §3), detected by their content. `zip` only when the installation adds it (`ATTACHMENT_EXTRA_TYPES`). */
+export const AttachmentType = {
+  PNG: 'png',
+  JPEG: 'jpeg',
+  GIF: 'gif',
+  WEBP: 'webp',
+  HEIC: 'heic',
+  PDF: 'pdf',
+  TXT: 'txt',
+  CSV: 'csv',
+  LOG: 'log',
+  DOCX: 'docx',
+  XLSX: 'xlsx',
+  PPTX: 'pptx',
+  ODT: 'odt',
+  ODS: 'ods',
+  ODP: 'odp',
+  EML: 'eml',
+  ZIP: 'zip',
+} as const;
+export type AttachmentType = (typeof AttachmentType)[keyof typeof AttachmentType];
+export const ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(Object.values(AttachmentType));
+
+/** The allowlist of every installation (ADR-0049 §3): images, PDF, text, Office and OpenDocument without macros, and attached e-mail. */
+export const DEFAULT_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(ATTACHMENT_TYPES.filter((type) => type !== AttachmentType.ZIP));
+
+/** What an installation may add to the allowlist, under its own responsibility. */
+export const EXTRA_ATTACHMENT_TYPES = [AttachmentType.ZIP] as const;
+export type ExtraAttachmentType = (typeof EXTRA_ATTACHMENT_TYPES)[number];
+
+/** The media type each one is served as. Text types are served as text: never HTML, whatever a browser would guess (`nosniff`). */
+export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.freeze({
+  png: 'image/png',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  pdf: 'application/pdf',
+  txt: 'text/plain; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  log: 'text/plain; charset=utf-8',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  eml: 'message/rfc822',
+  zip: 'application/zip',
+});
+
+/** The raster images a browser shows: the only ones the panel previews inline (ADR-0049 §4). HEIC is kept as a file (few browsers draw it). */
+export const INLINE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
+
+/** The extensions a file of each type may carry: a name that says another type is refused (ADR-0049 §3). */
+const EXTENSIONS: Readonly<Record<AttachmentType, readonly string[]>> = {
+  png: ['png'],
+  jpeg: ['jpg', 'jpeg', 'jpe', 'jfif'],
+  gif: ['gif'],
+  webp: ['webp'],
+  heic: ['heic', 'heif'],
+  pdf: ['pdf'],
+  txt: ['txt', 'text'],
+  csv: ['csv'],
+  log: ['log'],
+  docx: ['docx'],
+  xlsx: ['xlsx'],
+  pptx: ['pptx'],
+  odt: ['odt'],
+  ods: ['ods'],
+  odp: ['odp'],
+  eml: ['eml'],
+  zip: ['zip'],
+};
+
+/**
+ * Always refused, even if the installation adds them (ADR-0049 §3): executables and scripts, documents with macros, HTML and SVG (they run code in a
+ * browser), plus the names that are the same thing under another extension (`htm`, `mjs`, `hta`, `dll`...).
+ */
+export const ALWAYS_DENIED_EXTENSIONS: ReadonlySet<string> = new Set([
+  'exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'ps1', 'vbs', 'js', 'jar', 'apk', 'dmg', 'sh', 'docm', 'xlsm', 'pptm', 'html', 'svg',
+  'htm', 'xhtml', 'shtml', 'svgz', 'mjs', 'cjs', 'jse', 'vbe', 'wsf', 'wsh', 'hta', 'pif', 'cpl', 'msc', 'msp', 'dll', 'psm1', 'ps1xml', 'lnk', 'reg', 'dotm', 'xltm', 'potm', 'ppsm', 'xlam', 'ppam',
+]);
+
+/**
+ * What the bytes of a file are, as the content sniffer read them (no extension, no declared type):
+ * - `TYPE`: one of the types above, recognized by its signature or its structure (an Office document by its parts);
+ * - `TEXT`: UTF-8 text with no sign of markup or of a script; which text type it is, the extension says (`txt`, `csv`, `log`, `eml`);
+ * - `DENIED`: something that runs (an executable, a script, an installer, a document with macros, HTML or SVG), refused whatever its name;
+ * - `UNKNOWN`: nothing on the allowlist.
+ */
+export type SniffedContent =
+  | { readonly kind: 'TYPE'; readonly type: AttachmentType }
+  | { readonly kind: 'TEXT'; readonly looksLikeEmail: boolean }
+  | { readonly kind: 'DENIED' }
+  | { readonly kind: 'UNKNOWN' };
+
+const extensionOf = (filename: string): string | undefined => {
+  const dot = filename.lastIndexOf('.');
+  return dot <= 0 || dot === filename.length - 1 ? undefined : filename.slice(dot + 1).toLowerCase();
+};
+
+const TEXT_TYPES: Readonly<Record<string, AttachmentType>> = { txt: 'txt', text: 'txt', csv: 'csv', log: 'log', eml: 'eml' };
+
+/**
+ * The type of a file (ADR-0049 §3): by its content, checked against its name, on the allowlist of the installation. Refused (`ATTACHMENT_TYPE_NOT_ALLOWED`)
+ * when the content is denied, when the name has an always-denied extension, when the name says another type than the content (`MISMATCH`), and when the type is
+ * not allowed. A text file takes its type from its extension (the bytes of a CSV and of a log are the same kind); without one it is plain text.
+ */
+export function classifyAttachment(sniffed: SniffedContent, filename: string, allowed: readonly AttachmentType[]): Result<AttachmentType, AttachmentTypeNotAllowedError> {
+  const extension = extensionOf(filename);
+  if (sniffed.kind === 'DENIED' || (extension !== undefined && ALWAYS_DENIED_EXTENSIONS.has(extension))) return Err(new AttachmentTypeNotAllowedError('DENIED'));
+  let type: AttachmentType;
+  switch (sniffed.kind) {
+    case 'UNKNOWN':
+      return Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
+    case 'TYPE':
+      if (extension !== undefined && !EXTENSIONS[sniffed.type].includes(extension)) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
+      type = sniffed.type;
+      break;
+    case 'TEXT': {
+      const named = extension === undefined ? AttachmentType.TXT : TEXT_TYPES[extension];
+      if (named === undefined) return Err(new AttachmentTypeNotAllowedError(ATTACHMENT_TYPES.some((t) => EXTENSIONS[t].includes(extension as string)) ? 'MISMATCH' : 'NOT_ALLOWED'));
+      if (named === AttachmentType.EML && !sniffed.looksLikeEmail) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
+      type = named;
+      break;
+    }
+  }
+  return allowed.includes(type) ? Ok(type) : Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
+}

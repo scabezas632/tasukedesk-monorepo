@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { Attachment, AttachmentLimits, AttachmentState, attachmentNameOf, checkMessageAttachments, ScanStatus } from '../attachment.js';
+import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from '../ticketing.errors.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000a1';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a2';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const MESSAGE = '00000000-0000-7000-8000-0000000000f1';
+const SHA = 'a'.repeat(64);
+const MIB = 1024 * 1024;
+const limits = AttachmentLimits.DEFAULTS;
+let next = 0;
+
+const upload = (overrides: Partial<Parameters<typeof Attachment.upload>[0]> = {}) =>
+  Attachment.upload(
+    {
+      id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`,
+      ticketId: TICKET,
+      agentId: ADA,
+      filename: 'factura.pdf',
+      type: 'pdf',
+      size: 2048,
+      sha256: SHA,
+      scanStatus: ScanStatus.NOT_SCANNED,
+      uploadedAt: new Date('2026-10-11T12:00:00.000Z'),
+      ...overrides,
+    },
+    limits,
+  );
+
+describe('an attachment (ADR-0049)', () => {
+  it('is uploaded pending, tied to its agent and its ticket, with no message yet', () => {
+    const snapshot = expectOk(upload()).toSnapshot();
+    expect(snapshot).toMatchObject({ ticketId: TICKET, uploadedBy: ADA, state: AttachmentState.PENDING, messageId: null, filename: 'factura.pdf', size: 2048 });
+  });
+
+  it('defaults to the limits of ADR-0049 §2: 10 MB a file, 25 MB in, 18 MB out, 10 files', () => {
+    expect(limits).toEqual({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10 });
+  });
+
+  it.each<[string, Partial<Parameters<typeof Attachment.upload>[0]>, string]>([
+    ['no name once cleaned', { filename: ' \u0000 ' }, 'FILENAME'],
+    ['a name of only a path', { filename: 'C:\\Users\\jane\\' }, 'FILENAME'],
+    ['a name over 255 characters', { filename: `${'a'.repeat(252)}.pdf` }, 'FILENAME'],
+    ['no bytes', { size: 0 }, 'EMPTY'],
+  ])('refuses %s', (_, overrides, reason) => {
+    expect(expectErr(upload(overrides), InvalidAttachmentError).reason).toBe(reason);
+  });
+
+  it('refuses a file over the per-file limit', () => {
+    expect(expectErr(upload({ size: 10 * MIB + 1 }), AttachmentTooLargeError).scope).toBe('FILE');
+    expectOk(upload({ size: 10 * MIB }));
+  });
+
+  it('keeps the last segment of a path, trimmed, in NFC and without control characters', () => {
+    expect(attachmentNameOf('C:\\fakepath\\  Cotizacio\u0301n\u0007.pdf ')).toBe('Cotización.pdf');
+    expect(attachmentNameOf('../../etc/passwd')).toBe('passwd');
+  });
+
+  it('is linked once, by the agent who uploaded it, to a message of its own ticket', () => {
+    const attachment = expectOk(upload());
+    expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: GRACE }), AttachmentNotAvailableError);
+    expectErr(attachment.linkTo(MESSAGE, { ticketId: OTHER_TICKET, agentId: ADA }), AttachmentNotAvailableError);
+    expectOk(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }));
+    expect(attachment.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, messageId: MESSAGE });
+    expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
+  });
+
+  it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('is neither linked nor served while the scanner says %s (ADR-0049 §5)', (scanStatus) => {
+    const attachment = expectOk(upload({ scanStatus }));
+    expect(attachment.isAvailable).toBe(false);
+    expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
+  });
+
+  it.each([ScanStatus.NOT_SCANNED, ScanStatus.CLEAN])('is served when the scanner says %s', (scanStatus) => {
+    expect(expectOk(upload({ scanStatus })).isAvailable).toBe(true);
+  });
+
+  it('serves each type as its media type, and text as text', () => {
+    expect(expectOk(upload({ type: 'png' })).contentType).toBe('image/png');
+    expect(expectOk(upload({ type: 'csv', filename: 'a.csv' })).contentType).toBe('text/csv; charset=utf-8');
+  });
+});
+
+describe('the files of one message together (ADR-0049 §2)', () => {
+  const ofSize = (size: number): Attachment => expectOk(upload({ size }));
+
+  it('allows ten files and refuses an eleventh', () => {
+    expectOk(checkMessageAttachments(Array.from({ length: 10 }, () => ofSize(1)), 'OUTBOUND', limits));
+    expectErr(checkMessageAttachments(Array.from({ length: 11 }, () => ofSize(1)), 'OUTBOUND', limits), TooManyAttachmentsError);
+  });
+
+  it('keeps a reply that goes out under 18 MB, and anything else under 25 MB', () => {
+    const twenty = [ofSize(10 * MIB), ofSize(10 * MIB)];
+    expect(expectErr(checkMessageAttachments(twenty, 'OUTBOUND', limits), AttachmentTooLargeError).scope).toBe('MESSAGE');
+    expectOk(checkMessageAttachments(twenty, 'INBOUND', limits));
+    expectOk(checkMessageAttachments([ofSize(9 * MIB), ofSize(9 * MIB)], 'OUTBOUND', limits));
+  });
+});

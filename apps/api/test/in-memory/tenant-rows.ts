@@ -21,6 +21,11 @@ export class TenantRows<T> {
     this.rows.set(id, { tenantId, row });
   }
 
+  /** Removes a row of the current tenant; a row of another tenant stays. */
+  delete(id: string): void {
+    if (this.rows.get(id)?.tenantId === testTenants.current()) this.rows.delete(id);
+  }
+
   values(): T[] {
     const tenantId = testTenants.current();
     return [...this.rows.values()].filter((entry) => entry.tenantId === tenantId).map((entry) => entry.row);

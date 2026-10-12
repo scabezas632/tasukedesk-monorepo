@@ -1,0 +1,155 @@
+import { inflateRawSync } from 'node:zlib';
+import { AttachmentType } from '../domain/attachment-type.js';
+import type { SniffedContent } from '../domain/attachment-type.js';
+
+const TYPE = (type: AttachmentType): SniffedContent => ({ kind: 'TYPE', type });
+const DENIED: SniffedContent = { kind: 'DENIED' };
+const UNKNOWN: SniffedContent = { kind: 'UNKNOWN' };
+
+const startsWith = (bytes: Uint8Array, signature: readonly number[], at = 0): boolean => bytes.length >= at + signature.length && signature.every((byte, i) => bytes[at + i] === byte);
+const ascii = (bytes: Uint8Array, from: number, to: number): string => String.fromCharCode(...bytes.subarray(from, Math.min(to, bytes.length)));
+
+/** The brands of an ISO-BMFF `ftyp` box that are HEIF/HEIC images. */
+const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']);
+
+/**
+ * What a file is, by its bytes only (ADR-0049 §3): the signature of an image or a PDF, the parts of an Office or OpenDocument file, or UTF-8 text. Anything
+ * that runs is `DENIED` (executables of Windows, Linux and macOS, installers, Java and Android archives, Office documents with macros, scripts with a `#!`,
+ * HTML and SVG); anything else not recognized is `UNKNOWN`. Never the name and never the type the browser declared: `classifyAttachment` checks the name
+ * against this.
+ */
+export function sniffAttachment(bytes: Uint8Array): SniffedContent {
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return TYPE(AttachmentType.PNG);
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return TYPE(AttachmentType.JPEG);
+  if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return TYPE(AttachmentType.GIF);
+  if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return TYPE(AttachmentType.WEBP);
+  if (ascii(bytes, 4, 8) === 'ftyp') return HEIF_BRANDS.has(ascii(bytes, 8, 12)) ? TYPE(AttachmentType.HEIC) : UNKNOWN;
+  if (ascii(bytes, 0, 5) === '%PDF-') return TYPE(AttachmentType.PDF);
+  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return sniffZip(bytes);
+  if (isExecutable(bytes)) return DENIED;
+  return sniffText(bytes);
+}
+
+function isExecutable(bytes: Uint8Array): boolean {
+  return (
+    ascii(bytes, 0, 2) === 'MZ' || // Windows: exe, dll, scr, com of today
+    startsWith(bytes, [0x7f, 0x45, 0x4c, 0x46]) || // ELF
+    startsWith(bytes, [0xfe, 0xed, 0xfa, 0xce]) || startsWith(bytes, [0xfe, 0xed, 0xfa, 0xcf]) || startsWith(bytes, [0xce, 0xfa, 0xed, 0xfe]) || startsWith(bytes, [0xcf, 0xfa, 0xed, 0xfe]) || // Mach-O
+    startsWith(bytes, [0xca, 0xfe, 0xba, 0xbe]) || // Mach-O universal, Java class
+    startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) || // compound file: msi, and the Office formats of before 2007 (which carry macros)
+    (bytes.length >= 512 && ascii(bytes, bytes.length - 512, bytes.length - 508) === 'koly') // dmg
+  );
+}
+
+interface ZipEntry {
+  readonly name: string;
+  readonly method: number;
+  readonly compressedSize: number;
+  readonly localOffset: number;
+}
+
+/** The entries of a zip, from its central directory; `undefined` for a zip this cannot read (it is then UNKNOWN, never trusted). */
+function zipEntries(bytes: Uint8Array): ZipEntry[] | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = -1;
+  for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 22 - 0xffff); at -= 1) {
+    if (view.getUint32(at, true) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) return undefined;
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  const entries: ZipEntry[] = [];
+  for (let i = 0; i < count; i += 1) {
+    if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) return undefined;
+    const nameLength = view.getUint16(at + 28, true);
+    const extraLength = view.getUint16(at + 30, true);
+    const commentLength = view.getUint16(at + 32, true);
+    if (at + 46 + nameLength > bytes.length) return undefined;
+    entries.push({
+      name: Buffer.from(bytes.subarray(at + 46, at + 46 + nameLength)).toString('utf8'),
+      method: view.getUint16(at + 10, true),
+      compressedSize: view.getUint32(at + 20, true),
+      localOffset: view.getUint32(at + 42, true),
+    });
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+/** The content of one small entry (at most 1 MiB once inflated), or `undefined` when it cannot be read. */
+function readEntry(bytes: Uint8Array, entry: ZipEntry): string | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const at = entry.localOffset;
+  if (at + 30 > bytes.length || view.getUint32(at, true) !== 0x04034b50) return undefined;
+  const start = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
+  const data = bytes.subarray(start, start + entry.compressedSize);
+  if (data.length !== entry.compressedSize) return undefined;
+  try {
+    if (entry.method === 0) return Buffer.from(data).toString('utf8');
+    if (entry.method === 8) return inflateRawSync(data, { maxOutputLength: 1024 * 1024 }).toString('utf8');
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+const OPEN_DOCUMENT: Readonly<Record<string, AttachmentType>> = {
+  'application/vnd.oasis.opendocument.text': AttachmentType.ODT,
+  'application/vnd.oasis.opendocument.spreadsheet': AttachmentType.ODS,
+  'application/vnd.oasis.opendocument.presentation': AttachmentType.ODP,
+};
+
+/** A zip: a Java or Android archive (denied), an OpenDocument or Office file (without macros), or any other zip. */
+function sniffZip(bytes: Uint8Array): SniffedContent {
+  const entries = zipEntries(bytes);
+  if (entries === undefined) return UNKNOWN;
+  const names = new Set(entries.map((entry) => entry.name));
+  if (names.has('META-INF/MANIFEST.MF') || names.has('AndroidManifest.xml') || names.has('classes.dex') || entries.some((entry) => entry.name.endsWith('.class'))) return DENIED;
+  if (entries.some((entry) => /(^|\/)vbaProject\.bin$/i.test(entry.name) || /(^|\/)vbaData\.xml$/i.test(entry.name))) return DENIED;
+
+  const mimetype = entries.find((entry) => entry.name === 'mimetype');
+  if (mimetype !== undefined) {
+    const declared = readEntry(bytes, mimetype)?.trim();
+    const type = declared === undefined ? undefined : OPEN_DOCUMENT[declared];
+    if (type === undefined) return UNKNOWN;
+    return entries.some((entry) => entry.name.startsWith('Basic/') || entry.name.startsWith('Scripts/')) ? DENIED : TYPE(type); // OpenDocument macros
+  }
+
+  const contentTypes = entries.find((entry) => entry.name === '[Content_Types].xml');
+  if (contentTypes !== undefined) {
+    const xml = readEntry(bytes, contentTypes);
+    if (xml === undefined) return UNKNOWN;
+    if (/macroEnabled|vbaProject/i.test(xml)) return DENIED;
+    if (names.has('word/document.xml')) return TYPE(AttachmentType.DOCX);
+    if (names.has('xl/workbook.xml')) return TYPE(AttachmentType.XLSX);
+    if (names.has('ppt/presentation.xml')) return TYPE(AttachmentType.PPTX);
+    return UNKNOWN;
+  }
+  return TYPE(AttachmentType.ZIP);
+}
+
+const MARKUP = /<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]|<script[\s>]|<iframe[\s>]|<object[\s>]|<embed[\s>]|<svg[\s>:]/i;
+const HEADER_LINE = /^[!-9;-~]+:[ \t]/; // RFC 5322: a field name of printable characters but the colon, then the colon
+const EMAIL_FIELDS = /^(from|to|date|subject|message-id|received|return-path|mime-version|delivered-to|reply-to|cc):/i;
+
+/** UTF-8 text with no NUL and few control characters; `#!` scripts and HTML or SVG markup are denied whatever the name. */
+function sniffText(bytes: Uint8Array): SniffedContent {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return UNKNOWN;
+  }
+  // eslint-disable-next-line no-control-regex -- the control characters are what is looked for
+  if (/[\u0000-\u0008\u000e-\u001a\u001c-\u001f\u007f]/.test(text)) return UNKNOWN; // binary, or text with controls no person typed
+  const start = text.trimStart();
+  if (start.startsWith('#!')) return DENIED;
+  if (MARKUP.test(text.slice(0, 64 * 1024))) return DENIED;
+  const lines = start.split(/\r?\n/, 20);
+  const head = lines.slice(0, lines.findIndex((line) => line === '') < 0 ? lines.length : lines.findIndex((line) => line === ''));
+  const looksLikeEmail = head.length > 0 && head.every((line) => HEADER_LINE.test(line) || /^[ \t]/.test(line)) && head.some((line) => EMAIL_FIELDS.test(line));
+  return { kind: 'TEXT', looksLikeEmail };
+}

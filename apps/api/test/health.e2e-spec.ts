@@ -9,6 +9,7 @@ import { MongoConnectionLifecycle } from '../src/shared/infrastructure/persisten
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { createTestApp } from './support/app.js';
 import { FakeS3Server } from './support/fake-s3-server.js';
+import { DEFAULT_ATTACHMENTS_CONFIG } from '../src/ticketing/infrastructure/attachments/attachments.config.js';
 import type { TestApp } from './support/app.js';
 
 describe('health endpoints', () => {
@@ -84,7 +85,7 @@ describe('readiness with an attachment store the role cannot write to (P10)', ()
 
   it('answers 503 while s3:PutObject is denied, and 200 once the role may write, read and delete', async () => {
     server.deny.add('PUT');
-    const testApp = await createTestApp({ attachments: { store: 's3', s3: { bucket: 'tasuke-attachments', region: 'eu-west-1', prefix: 'org-files', endpoint } } });
+    const testApp = await createTestApp({ attachments: { ...DEFAULT_ATTACHMENTS_CONFIG, store: 's3', s3: { bucket: 'tasuke-attachments', region: 'eu-west-1', prefix: 'org-files', endpoint } } });
     try {
       const http = request(testApp.app.getHttpServer());
       const ready = await http.get('/v1/health/ready').expect(503);

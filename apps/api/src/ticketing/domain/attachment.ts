@@ -1,0 +1,150 @@
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { MEDIA_TYPE_OF } from './attachment-type.js';
+import type { AttachmentType } from './attachment-type.js';
+import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from './ticketing.errors.js';
+
+/** ADR-0049 §5: what the scanner said. Without a scanner every file is `NOT_SCANNED` (the panel says so); `PENDING` and `INFECTED` are never served nor sent. */
+export const ScanStatus = { NOT_SCANNED: 'NOT_SCANNED', PENDING: 'PENDING', CLEAN: 'CLEAN', INFECTED: 'INFECTED' } as const;
+export type ScanStatus = (typeof ScanStatus)[keyof typeof ScanStatus];
+export const SCAN_STATUSES: readonly ScanStatus[] = Object.freeze(Object.values(ScanStatus));
+
+/** An upload is `PENDING` until the message that carries it is written (ADR-0049 §1), then `LINKED` for good. `DELETING`: the cleanup claimed it. */
+export const AttachmentState = { PENDING: 'PENDING', LINKED: 'LINKED', DELETING: 'DELETING' } as const;
+export type AttachmentState = (typeof AttachmentState)[keyof typeof AttachmentState];
+
+const MIB = 1024 * 1024;
+
+/** ADR-0049 §2: the installation's limits (environment), which a product cannot raise. */
+export interface AttachmentLimitsConfig {
+  /** One file. */
+  readonly maxFileBytes: number;
+  /** The files of a message that comes in (a customer's), together. */
+  readonly maxInboundMessageBytes: number;
+  /** The files of a reply that goes out, together: an e-mail of at most 25 MB once encoded in base64. */
+  readonly maxOutboundMessageBytes: number;
+  readonly maxFilesPerMessage: number;
+}
+
+export const AttachmentLimits = {
+  DEFAULTS: Object.freeze({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10 }) as AttachmentLimitsConfig,
+} as const;
+
+/** How long an upload waits for its message before the cleanup deletes it (ADR-0049 §1). */
+export const PENDING_ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** The longest file name kept, in characters. */
+export const MAX_ATTACHMENT_NAME = 255;
+
+export interface AttachmentSnapshot {
+  readonly id: string;
+  readonly ticketId: string;
+  /** The agent who uploaded it: the only one who may link it to a message. */
+  readonly uploadedBy: string;
+  readonly uploadedAt: Date;
+  readonly type: AttachmentType;
+  readonly size: number;
+  readonly sha256: string;
+  readonly scanStatus: ScanStatus;
+  /** PERSONAL DATA (a name may say who or what): stored under `pii`, never in an event, a log line, a span or an integration (golden rule 7). */
+  readonly filename: string;
+  readonly state: AttachmentState;
+  /** The message it belongs to once `LINKED`; `null` while pending. Its visibility is the message's (golden rule 2). */
+  readonly messageId: string | null;
+}
+
+/**
+ * The name a person gave the file, as it is kept: the last segment of a path (a browser may send a whole one), trimmed, in NFC, without control characters.
+ * `undefined` when nothing is left or it is too long.
+ */
+export function attachmentNameOf(raw: string): string | undefined {
+  const base = raw.split(/[\\/]/).pop() ?? '';
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
+  const name = base.replace(/[\u0000-\u001f\u007f]/g, '').normalize('NFC').trim();
+  if (name === '' || name === '.' || name === '..' || [...name].length > MAX_ATTACHMENT_NAME) return undefined;
+  return name;
+}
+
+/**
+ * A file of a message (ADR-0049): its facts and its name; the bytes are the `AttachmentStore`'s. It is uploaded first, pending, by an agent on a ticket,
+ * and the use case that writes the message links it in the message's own transaction. It never changes message, and a pending one nobody linked is deleted
+ * after a day. Not an event source: the message it joins announces itself, and its size, type and id are what an event may carry, never its name.
+ */
+export class Attachment {
+  private constructor(private state: AttachmentSnapshot) {}
+
+  static upload(
+    input: { id: string; ticketId: string; agentId: string; filename: string; type: AttachmentType; size: number; sha256: string; scanStatus: ScanStatus; uploadedAt: Date },
+    limits: AttachmentLimitsConfig,
+  ): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
+    if (!isCanonicalUuid(input.id) || !isCanonicalUuid(input.ticketId) || !isCanonicalUuid(input.agentId)) return Err(new InvalidAttachmentError('ID'));
+    const filename = attachmentNameOf(input.filename);
+    if (filename === undefined) return Err(new InvalidAttachmentError('FILENAME'));
+    if (!Number.isSafeInteger(input.size) || input.size <= 0) return Err(new InvalidAttachmentError('EMPTY'));
+    if (input.size > limits.maxFileBytes) return Err(new AttachmentTooLargeError('FILE'));
+    if (!/^[0-9a-f]{64}$/.test(input.sha256)) return Err(new InvalidAttachmentError('ID'));
+    return Ok(
+      new Attachment({
+        id: input.id,
+        ticketId: input.ticketId,
+        uploadedBy: input.agentId,
+        uploadedAt: new Date(input.uploadedAt),
+        type: input.type,
+        size: input.size,
+        sha256: input.sha256,
+        scanStatus: input.scanStatus,
+        filename,
+        state: AttachmentState.PENDING,
+        messageId: null,
+      }),
+    );
+  }
+
+  static fromSnapshot(snapshot: AttachmentSnapshot): Attachment {
+    return new Attachment({ ...snapshot, uploadedAt: new Date(snapshot.uploadedAt) });
+  }
+
+  get id(): string {
+    return this.state.id;
+  }
+
+  get size(): number {
+    return this.state.size;
+  }
+
+  get contentType(): string {
+    return MEDIA_TYPE_OF[this.state.type];
+  }
+
+  /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something. */
+  get isAvailable(): boolean {
+    return this.state.scanStatus !== ScanStatus.PENDING && this.state.scanStatus !== ScanStatus.INFECTED;
+  }
+
+  /**
+   * Joins the message `messageId` that `agentId` writes on `ticketId`: only a pending upload of that agent, on that ticket, whose bytes may be sent. Anything
+   * else is "not available", one answer for all, so that nobody learns what another agent uploaded.
+   */
+  linkTo(messageId: string, by: { readonly ticketId: string; readonly agentId: string }): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.PENDING || s.ticketId !== by.ticketId || s.uploadedBy !== by.agentId || !this.isAvailable) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.LINKED, messageId };
+    return Ok(undefined);
+  }
+
+  toSnapshot(): AttachmentSnapshot {
+    return { ...this.state, uploadedAt: new Date(this.state.uploadedAt) };
+  }
+}
+
+/**
+ * What a message may carry together (ADR-0049 §2): at most `maxFilesPerMessage` files, each once, and at most the total of its direction (a reply that goes
+ * out: 18 MB; anything else: the inbound total).
+ */
+export function checkMessageAttachments(attachments: readonly Attachment[], direction: 'OUTBOUND' | 'INBOUND', limits: AttachmentLimitsConfig): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
+  if (attachments.length > limits.maxFilesPerMessage) return Err(new TooManyAttachmentsError());
+  const total = attachments.reduce((sum, attachment) => sum + attachment.size, 0);
+  const max = direction === 'OUTBOUND' ? limits.maxOutboundMessageBytes : limits.maxInboundMessageBytes;
+  return total > max ? Err(new AttachmentTooLargeError('MESSAGE')) : Ok(undefined);
+}
