@@ -43,11 +43,15 @@ Procedimiento:
 
 1. Leer las notas de versión de la versión nueva (pasos manuales, si los hay; no se saltean versiones que los tengan).
 2. Respaldar la base (`sh scripts/backup.sh`) y copiar la configuración actual.
-3. Construir las imágenes de la versión nueva ([13](13-instalacion.md#1-construir-las-imágenes)) con una etiqueta nueva.
+3. Elegir la versión nueva ([16](16-versiones-y-publicacion.md)) y, si se quiere, verificar su firma
+   ([16 §Verificar](16-versiones-y-publicacion.md#verificar)). Si las imágenes se construyen desde el código, construirlas
+   ahora ([13](13-instalacion.md#construir-las-imágenes-desde-el-código)).
 4. Actualizar los archivos del kit (`compose.yaml`, `Caddyfile`, `mongo/`, `scripts/`) con los de la misma versión, y
    comparar los ejemplos (`diff` entre los `*.example` viejos y nuevos) para agregar variables nuevas a `.env`,
    `api.env` y `panel.env`.
-5. Cambiar `TASUKE_API_IMAGE` y `TASUKE_PANEL_IMAGE` en `.env`.
+5. Cambiar `TASUKE_VERSION` en `.env` y descargar las imágenes nuevas con el servicio todavía en marcha:
+   `docker compose pull api panel` (con el token de [13 §1](13-instalacion.md#1-imágenes); si venció, `docker login`
+   otra vez).
 6. Migrar como paso propio, con la API vieja detenida para que nada escriba mientras tanto:
 
    ```bash
@@ -63,9 +67,9 @@ Procedimiento:
 **Si una migración falla** (paso 6 o 7): la API no arranca y el log nombra la migración y la base. Las migraciones
 anteriores a la que falló quedan registradas; la que falló no. No volver a la versión anterior sobre esos datos: o se
 corrige la causa (espacio en disco, la base caída) y se repite el paso 6, que retoma desde la que falló, o se restaura
-el respaldo del paso 2 (`sh scripts/restore.sh <carpeta>`) y se vuelve a las etiquetas anteriores.
+el respaldo del paso 2 (`sh scripts/restore.sh <carpeta>`) y se vuelve a la versión anterior (`TASUKE_VERSION`).
 
-**Volver atrás:** poner las etiquetas anteriores en `.env`, restaurar el respaldo del paso 2 y
+**Volver atrás:** poner la versión anterior en `TASUKE_VERSION` de `.env`, restaurar el respaldo del paso 2 y
 `docker compose up -d --wait`. Sin restaurar, la versión anterior se niega a arrancar si la nueva aplicó migraciones
 que ella no conoce (ver arriba).
 

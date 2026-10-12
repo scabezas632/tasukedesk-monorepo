@@ -18,7 +18,8 @@ La documentación está en español; el código, comentarios, commits y PRs van 
 | [10 Análisis competitivo](10-analisis-competitivo.md) | Qué gusta y qué duele de las principales mesas de ayuda y de los helpdesks open source |
 | [11 Oportunidades y paridad](11-oportunidades-y-paridad.md) | Qué igualar, qué resolver mejor, anti-patrones, conflictos pendientes y propuesta para el roadmap |
 | [12 Modelo de producto](12-modelo-de-producto.md) | Producto open source autohospedable y servicio gestionado, licencia, requisitos de instalación, contrato de API |
-| [13 Instalación](13-instalacion.md) | Instalación autohospedada del piloto con Docker Compose: requisitos, DNS, Google Workspace, secretos, primer administrador, verificación |
+| [13 Instalación](13-instalacion.md) | Instalación autohospedada del piloto con Docker Compose e imágenes publicadas: requisitos, DNS, Google Workspace, secretos, primer administrador, verificación |
 | [14 Operación](14-operacion.md) | Actualizaciones, respaldo y restauración, logs y monitoreo de una instalación autohospedada |
 | [15 Despliegue en Kubernetes](15-despliegue-en-kubernetes.md) | Instalación en EKS con MongoDB Atlas, ALB y ACM: chart de Helm, secretos en AWS Secrets Manager, bucket de adjuntos con Terraform, actualización, vuelta atrás y respaldo |
+| [16 Versiones y publicación](16-versiones-y-publicacion.md) | Política de versiones, qué publica cada versión (imágenes y chart en GHCR), acceso a los paquetes privados, caché de ECR y verificación de firmas y atestaciones |
 | [ADRs](adr/) | Decisiones de arquitectura |

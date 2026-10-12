@@ -1,8 +1,9 @@
 # 15 — Despliegue en Kubernetes (EKS, MongoDB Atlas y ALB)
 
 Guía para instalar Tasuke Desk en Amazon EKS con MongoDB Atlas, un Application Load Balancer (ALB) con certificado de
-ACM y los secretos en AWS Secrets Manager. Usa el chart de Helm `deploy/helm/tasuke-desk` y los ejemplos de Terraform
-de `deploy/terraform`. Es la alternativa al kit de Docker Compose de [13](13-instalacion.md) para una organización que
+ACM y los secretos en AWS Secrets Manager. Usa el chart de Helm publicado (`oci://ghcr.io/scabezas632/charts/tasuke-desk`,
+el mismo que `deploy/helm/tasuke-desk`), las imágenes publicadas ([16](16-versiones-y-publicacion.md)) y los ejemplos de
+Terraform de `deploy/terraform`. Es la alternativa al kit de Docker Compose de [13](13-instalacion.md) para una organización que
 ya opera su propia infraestructura en AWS: mismas imágenes, mismo perfil liviano
 ([ADR-0031](adr/0031-perfiles-de-instalacion.md)) y una sola organización (modo `single`,
 [ADR-0030](adr/0030-workspace-multi-tenant.md)). Lo que no cambia respecto de [13](13-instalacion.md) y
@@ -51,17 +52,40 @@ el token de la API de Kubernetes.
   admiten VPC peering y PrivateLink, y tienen respaldos continuos con restauración a un punto en el tiempo; los
   compartidos no sirven para producción.
 - **AWS Secrets Manager** y el **External Secrets Operator** (o, si no se usa, crear los Secrets a mano: ver paso 3).
-- Un **registro de imágenes** al que lleguen los nodos: ECR en la misma cuenta, o GHCR privado con un
-  `imagePullSecret`. Todavía no hay imágenes publicadas: se construyen desde el repositorio (paso 1).
+- **Acceso a las imágenes y al chart publicados** en GHCR, por ahora privados: una cuenta de servicio de GitHub y su
+  token con `read:packages` ([16](16-versiones-y-publicacion.md#acceso-a-los-paquetes-privados)). Recomendado en EKS:
+  una caché de extracción de ECR para GHCR (paso 1).
 - **DNS**: dos registros que apunten al ALB (paso 6).
 - Herramientas: `kubectl`, Helm 3.14 o posterior (o Helm 4), AWS CLI y, para los ejemplos, Terraform 1.6 o posterior.
 - Una cuenta de administración de Google Workspace para el cliente OAuth
   ([13 §3](13-instalacion.md#3-cliente-oauth-de-google-workspace)), con el nombre del panel en la dirección de retorno.
 
-## 1. Imágenes en ECR
+## 1. Imágenes
 
-Desde la raíz del repositorio, en la versión a instalar. La arquitectura de la imagen debe ser la de los nodos
-(`linux/amd64`, o `linux/arm64` para nodos Graviton):
+Cada versión publica en GHCR las imágenes `tasuke-api` y `tasuke-panel` para `linux/amd64` y `linux/arm64` (nodos
+Graviton incluidos) y el chart `tasuke-desk` con la misma versión: el chart `X.Y.Z` usa por defecto las imágenes
+`X.Y.Z` ([16](16-versiones-y-publicacion.md#qué-publica-una-versión)). Hay dos formas de que los nodos las descarguen:
+
+- **Caché de extracción de ECR (recomendada):** una regla de ECR trae las imágenes de GHCR la primera vez y los nodos
+  las leen de ECR con su rol de IAM; la credencial de GHCR queda en Secrets Manager y no hay token en el cluster.
+  Configuración en [16 §EKS](16-versiones-y-publicacion.md#eks-caché-de-extracción-de-ecr-para-ghcr); en los valores,
+  `api.image.repository` y `panel.image.repository` pasan a
+  `<cuenta>.dkr.ecr.<región>.amazonaws.com/ghcr/scabezas632/tasuke-api` (y `…/tasuke-panel`).
+- **GHCR directo:** un Secret `ghcr-pull` de tipo `kubernetes.io/dockerconfigjson` en el namespace (paso 3) e
+  `imagePullSecrets: [{ name: ghcr-pull }]` en los valores.
+
+El chart lo descarga quien instala, con el mismo token:
+
+```bash
+printf '%s' "$TOKEN" | helm registry login ghcr.io --username <cuenta de servicio> --password-stdin
+helm show values oci://ghcr.io/scabezas632/charts/tasuke-desk --version <versión>   # referencia de valores
+```
+
+Opcional: verificar la firma o la atestación de la versión
+([16 §Verificar](16-versiones-y-publicacion.md#verificar)).
+
+**Construir las imágenes en lugar de descargarlas** (una versión sin publicar, o sin acceso a GHCR): desde la raíz del
+repositorio, en la versión a instalar, con la arquitectura de los nodos, a un ECR propio:
 
 ```bash
 version="$(git rev-parse --short HEAD)"
@@ -74,9 +98,10 @@ docker buildx build --platform linux/amd64 -f apps/api/Dockerfile --build-arg TA
 docker buildx build --platform linux/amd64 -f apps/admin/Dockerfile -t "$registry/tasuke-panel:$version" --push .
 ```
 
-`TASUKE_VERSION` queda registrada con cada migración de datos aplicada ([14](14-operacion.md#actualizar)). Con ECR en la
-misma cuenta, los nodos descargan con su propio rol (política `AmazonEC2ContainerRegistryReadOnly`) y no hace falta
-`imagePullSecrets`.
+En ese caso se instala el chart de la copia (`deploy/helm/tasuke-desk`), con `image.repository` e `image.tag` de las dos
+imágenes en los valores. `TASUKE_VERSION` queda registrada con cada migración de datos aplicada
+([14](14-operacion.md#actualizar)). Con ECR en la misma cuenta, los nodos descargan con su propio rol (política
+`AmazonEC2ContainerRegistryReadOnly`) y no hace falta `imagePullSecrets`.
 
 ## 2. MongoDB Atlas
 
@@ -171,6 +196,10 @@ Sin el operador, los mismos Secrets se crean con `kubectl create secret generic 
 --from-env-file=<archivo>` a partir de un archivo local que nunca se versiona, y el gestor de secretos sigue siendo la
 copia de respaldo.
 
+**Solo si los nodos descargan de GHCR directamente** (sin la caché de ECR del paso 1): un tercer Secret, `ghcr-pull`, de
+tipo `kubernetes.io/dockerconfigjson` con el token de solo lectura
+([16](16-versiones-y-publicacion.md#acceso-a-los-paquetes-privados)), referenciado en `imagePullSecrets`.
+
 ## 4. Bucket de adjuntos (Terraform)
 
 `deploy/terraform/attachments-bucket` crea el bucket S3 de los adjuntos y el rol de IAM que asume la API por IRSA. Es
@@ -200,7 +229,8 @@ deja configurado.
 ## 5. Valores del chart
 
 Un archivo de valores propio (sin secretos: los valores quedan guardados en el registro de la release). Referencia
-completa y comentada: `deploy/helm/tasuke-desk/values.yaml`; ejemplo mínimo:
+completa y comentada: `helm show values` del chart (o `deploy/helm/tasuke-desk/values.yaml`); ejemplo mínimo, con
+las imágenes por la caché de extracción de ECR (paso 1) y la etiqueta por defecto, la versión del chart:
 
 ```yaml
 hosts:
@@ -209,8 +239,7 @@ hosts:
 
 api:
   image:
-    repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/tasuke-api
-    tag: <versión>
+    repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/ghcr/scabezas632/tasuke-api
   existingSecret: tasuke-api
   # Subredes del ALB y subredes de las que toman dirección los pods del panel; nunca la VPC entera.
   trustedProxies: 10.20.0.0/24,10.20.1.0/24,10.20.16.0/20,10.20.32.0/20
@@ -222,8 +251,7 @@ api:
 
 panel:
   image:
-    repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/tasuke-panel
-    tag: <versión>
+    repository: <cuenta>.dkr.ecr.<región>.amazonaws.com/ghcr/scabezas632/tasuke-panel
   existingSecret: tasuke-panel
   env:
     NUXT_AGENT_PROVIDERS: '[{"name":"google","label":"Google Workspace","kind":"GOOGLE_WORKSPACE"}]'
@@ -285,11 +313,13 @@ kubectl label namespace tasuke elbv2.k8s.aws/pod-readiness-gate-inject=enabled
 # Los Secrets del paso 3 (ExternalSecret aplicados y sincronizados):
 kubectl get secret tasuke-api tasuke-panel -n tasuke
 
-helm upgrade --install tasuke-desk deploy/helm/tasuke-desk -n tasuke -f valores.yaml --timeout 20m --wait
+helm upgrade --install tasuke-desk oci://ghcr.io/scabezas632/charts/tasuke-desk --version <versión> \
+  -n tasuke -f valores.yaml --timeout 20m --wait
 ```
 
-O con Terraform: `deploy/terraform/example` crea el bucket y su rol (paso 4) e instala el chart con `helm_release` y
-los mismos valores.
+O con Terraform: `deploy/terraform/example` crea el bucket y su rol (paso 4) e instala el chart publicado con
+`helm_release` (`chart_version`, y el token en `chart_registry_password`, leído de Secrets Manager) y los mismos
+valores.
 
 Orden: el Job de migraciones corre primero (en una base vacía aplica las migraciones iniciales), después se crean los
 Deployments y el controlador crea el ALB (uno o dos minutos). Luego:
@@ -306,10 +336,11 @@ migre una instancia a la vez, rechazo de una versión anterior). En Kubernetes l
 
 1. Leer las notas de versión.
 2. Respaldar: una instantánea a demanda en Atlas (además de la restauración continua) y anotar la hora.
-3. Construir y subir las imágenes de la versión nueva (paso 1).
+3. Elegir la versión nueva ([16](16-versiones-y-publicacion.md)) y, si se quiere, verificarla. Si las imágenes se construyen, construirlas y subirlas (paso 1).
 4. Comparar `values.yaml` del chart nuevo con el anterior (variables nuevas) y actualizar el archivo de valores.
-5. `helm upgrade tasuke-desk deploy/helm/tasuke-desk -n tasuke -f valores.yaml --set api.image.tag=<nueva> --set panel.image.tag=<nueva> --timeout 20m --wait`
-   (o el mismo cambio en Terraform).
+5. `helm upgrade tasuke-desk oci://ghcr.io/scabezas632/charts/tasuke-desk --version <nueva> -n tasuke -f valores.yaml --timeout 20m --wait`
+   (o `chart_version` en Terraform). Las imágenes cambian con el chart; con imágenes construidas, el chart de la copia
+   y `--set api.image.tag=<nueva> --set panel.image.tag=<nueva>`.
 
 El Job `…-migrate` aplica las migraciones pendientes **antes** de tocar los Deployments; si termina bien, se despliegan
 los pods nuevos uno a uno. Mientras el Job corre, la versión anterior sigue atendiendo: si las notas de versión piden

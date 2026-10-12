@@ -11,8 +11,8 @@ con ACM), con las mismas imágenes, ver [15](15-despliegue-en-kubernetes.md).
 | Servicio | Imagen | Para qué |
 |---|---|---|
 | `mongo` | `mongo:8.2` | MongoDB como replica set (`rs0`) de un miembro, con autenticación y archivo de clave entre miembros. Red interna, sin puertos publicados |
-| `api` | `tasuke-api` (se construye desde el repositorio) | La API con el rol `api`. Una sola réplica: los límites de uso se cuentan por proceso |
-| `panel` | `tasuke-panel` (se construye desde el repositorio) | El panel de administración (Nuxt y su BFF) |
+| `api` | `ghcr.io/scabezas632/tasuke-api` (publicada, [16](16-versiones-y-publicacion.md)) | La API con el rol `api`. Una sola réplica: los límites de uso se cuentan por proceso |
+| `panel` | `ghcr.io/scabezas632/tasuke-panel` (publicada) | El panel de administración (Nuxt y su BFF) |
 | `caddy` | `caddy:2.11-alpine` | Proxy inverso con TLS automático (Let's Encrypt). Es lo único que publica puertos (80 y 443) |
 
 **Dos nombres públicos.** `desk.example.com` sirve el panel y `api.desk.example.com` sirve la API:
@@ -51,24 +51,44 @@ El perfil estándar (RabbitMQ y los roles `worker` y `scheduler` por separado) t
   claves de Google.
 - Dos registros DNS (A o AAAA) que apunten al servidor: el del panel y el de la API.
 - Una cuenta de administración de Google Workspace para crear el cliente OAuth.
-- Git y el repositorio, para construir las imágenes (todavía no hay imágenes publicadas en un registro).
+- Acceso de lectura a las imágenes publicadas en GHCR, que por ahora son privadas: una cuenta de servicio de GitHub y
+  su token con `read:packages` ([16](16-versiones-y-publicacion.md#acceso-a-los-paquetes-privados)). O, para construir
+  las imágenes en lugar de descargarlas, Git y el repositorio.
 
-## 1. Construir las imágenes
+## 1. Imágenes
 
-En una máquina con Docker (puede ser el mismo servidor), desde la raíz del repositorio y en la versión a instalar:
+Las imágenes de la API y del panel se publican con cada versión en GHCR, para `linux/amd64` y `linux/arm64`
+([16](16-versiones-y-publicacion.md)). Usan Node 24 (`node:24-trixie-slim`), corren con el usuario sin privilegios
+`node` y solo llevan las dependencias de producción.
+
+1. Elegir la versión en las notas de versión (por ejemplo `1.4.2`): la misma para las dos imágenes y para el kit de
+   `deploy/compose` (paso 4).
+2. Con el token de solo lectura, en el servidor:
+
+   ```bash
+   printf '%s' "$TOKEN" | docker login ghcr.io --username <cuenta de servicio> --password-stdin
+   ```
+
+   Compose descarga las imágenes en el primer arranque (o antes, con `docker compose pull`).
+3. Opcional: verificar la firma o la atestación de la versión ([16 §Verificar](16-versiones-y-publicacion.md#verificar)).
+
+### Construir las imágenes desde el código
+
+Para no depender del registro, o para una versión sin publicar, las imágenes se construyen desde el repositorio con el
+archivo adicional `compose.build.yaml` del kit. Desde una copia del repositorio en la versión a instalar, con el kit en
+`deploy/compose` (o con `TASUKE_SOURCE` apuntando a la copia):
 
 ```bash
 git clone <url del repositorio> tasukedesk && cd tasukedesk
 git checkout <etiqueta o commit de la versión>
-version="$(git rev-parse --short HEAD)"
-docker build -f apps/api/Dockerfile --build-arg TASUKE_VERSION="$version" -t "tasuke-api:$version" .
-docker build -f apps/admin/Dockerfile -t "tasuke-panel:$version" .
+cd deploy/compose
+# En .env (paso 4): TASUKE_REGISTRY=localhost/tasuke y TASUKE_VERSION=<etiqueta sin la v, o el commit>
+docker compose -f compose.yaml -f compose.build.yaml build
 ```
 
-Las imágenes usan Node 24 (`node:24-trixie-slim`), corren con el usuario sin privilegios `node` y solo llevan las
-dependencias de producción. Si se construyen en otra máquina, se llevan al servidor con
-`docker save tasuke-api:$version tasuke-panel:$version | gzip > tasuke-images.tar.gz` y, en el servidor,
-`docker load < tasuke-images.tar.gz`.
+Desde ahí, **todos** los comandos de Compose de esta guía y de [14](14-operacion.md) llevan
+`-f compose.yaml -f compose.build.yaml` (o `COMPOSE_FILE=compose.yaml:compose.build.yaml` en `.env`). Con
+`TASUKE_REGISTRY=localhost/tasuke` nada se descarga de un registro en lugar de las imágenes locales.
 
 ## 2. DNS
 
@@ -97,7 +117,8 @@ respuesta y abrir `https://oauth2.googleapis.com/tokeninfo?id_token=<id_token>`:
 
 ## 4. Copiar el kit y crear la configuración
 
-Copiar la carpeta `deploy/compose` del repositorio (de la misma versión que las imágenes) al servidor, por ejemplo a
+Copiar la carpeta `deploy/compose` del repositorio en la misma versión que las imágenes (la etiqueta `vX.Y.Z`) al
+servidor, por ejemplo a
 `/opt/tasuke`, y crear los tres archivos de configuración a partir de sus ejemplos:
 
 ```bash
@@ -112,7 +133,7 @@ Los tres tienen solo valores de ejemplo entre `<` y `>`: hay que reemplazarlos *
 si un secreto conserva el valor de ejemplo, y el error nombra la variable (nunca el valor). Ninguno de los tres se
 guarda en git (el `.gitignore` del kit los excluye).
 
-- `.env`: `TASUKE_API_IMAGE` y `TASUKE_PANEL_IMAGE` con las etiquetas del paso 1, `PANEL_DOMAIN`, `API_DOMAIN`,
+- `.env`: `TASUKE_VERSION` con la versión del paso 1 (sin la `v`), `PANEL_DOMAIN`, `API_DOMAIN`,
   `ACME_EMAIL` y los valores de MongoDB.
 - `api.env`: en `AGENT_IDENTITY_PROVIDERS`, el `clientId` del paso 3, la dirección de retorno con el nombre del panel
   y el dominio del Workspace en `allowedDomains`; en `GOOGLE_CLIENT_SECRET`, el secreto del cliente; los secretos de la
