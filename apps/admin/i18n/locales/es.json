@@ -158,7 +158,8 @@
     "MAILBOX_CONSENT_DENIED": "Se canceló la autorización en Google. La casilla sigue sin conectar.",
     "MAILBOX_CONSENT_BLOCKED": "Google bloqueó la autorización: la organización no permite esta aplicación. En la consola de administración de Google Workspace, marca el cliente de Tasuke como «De confianza» (Seguridad › Acceso y control de datos › Controles de API) y vuelve a conectar.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos.",
-    "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Revisa el acuse de recibo: solo admite los campos de la lista y, para encenderlo, un texto."
+    "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Revisa el acuse de recibo: solo admite los campos de la lista y, para encenderlo, un texto.",
+    "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda."
   },
   "tickets": {
     "priority": {
@@ -1762,6 +1763,67 @@
       "of": "Copiar {label}",
       "done": "Copiado.",
       "failed": "No se pudo copiar: selecciona el texto y cópialo a mano."
+    },
+    "firstStepsLink": "Ver los primeros pasos"
+  },
+  "firstSteps": {
+    "title": "Primeros pasos",
+    "description": "Lo que falta para que la mesa de ayuda empiece a trabajar. Cada paso se marca solo cuando está hecho.",
+    "progress": "{done} de {total} hechos",
+    "done": "Hecho",
+    "pending": "Pendiente",
+    "dismiss": "Ocultar los primeros pasos",
+    "dismissed": "Los primeros pasos están ocultos para la organización. Lo que falta sigue en cada pantalla.",
+    "steps": {
+      "CREATE_PRODUCT": {
+        "title": "Crea el primer producto",
+        "text": "Cada producto tiene su mesa de ayuda, sus estados y su flujo.",
+        "action": "Ir a Productos"
+      },
+      "CONNECT_MAILBOX": {
+        "title": "Conecta la casilla de soporte",
+        "text": "Si otra mesa de ayuda sigue leyendo la misma casilla, conéctala en modo solo lectura: Tasuke Desk recibe el correo y no responde a nadie.",
+        "action": "Ir a Casillas de correo"
+      },
+      "ENABLE_JIT": {
+        "title": "Deja entrar a tus compañeros por el dominio de la empresa",
+        "text": "Con el alta automática, quien entra con un correo verificado de tu dominio obtiene un agente sin roles ni equipos; tú le das los roles después.",
+        "action": "Ir a Proveedores de identidad"
+      },
+      "REVIEW_TRIAGE": {
+        "title": "Revisa el triage",
+        "text": "El correo que no es de ningún producto llega a triage. Lo trabaja quien pertenece a algún equipo.",
+        "action": "Ir a Triage"
+      },
+      "INVITE_AGENTS": {
+        "title": "Suma a los agentes",
+        "text": "Dales un rol en cada producto y agrégalos a sus equipos.",
+        "action": "Ir a Agentes"
+      }
+    },
+    "jit": {
+      "domain": "Dominio de tu correo: {domain}",
+      "noDomain": "Tu cuenta no tiene un correo verificado: activa el alta automática desde Proveedores de identidad.",
+      "publicDomain": "Tu correo es de un proveedor público ({domain}): cualquiera abre una cuenta ahí, así que no sirve para el alta automática.",
+      "noProviders": "No hay proveedores de ingreso en la organización.",
+      "on": "Activa",
+      "enable": "Activar el alta automática en {name}",
+      "environment": "{name} viene de la configuración de la instalación. Agrega a su entrada de AGENT_IDENTITY_PROVIDERS: {snippet}",
+      "notEligible": "{name} no admite el alta automática para {domain}.",
+      "confirm": {
+        "title": "Activar el alta automática",
+        "text": "Quien entre por {name} con un correo verificado de {domain} tendrá un agente en la organización, sin roles ni equipos. Nada cambia para los demás dominios.",
+        "submit": "Activar para {domain}"
+      },
+      "enabled": "Alta automática activada para {domain}."
+    },
+    "card": {
+      "title": "Primeros pasos de la instalación",
+      "text": "Te faltan {count} pasos para que la mesa de ayuda empiece a trabajar.",
+      "open": "Ver los pasos"
+    },
+    "toast": {
+      "dismissed": "Primeros pasos ocultos."
     }
   }
 }

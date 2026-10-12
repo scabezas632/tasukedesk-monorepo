@@ -158,7 +158,8 @@
     "MAILBOX_CONSENT_DENIED": "The authorization was cancelled at Google. The mailbox is still not connected.",
     "MAILBOX_CONSENT_BLOCKED": "Google blocked the authorization: the organization does not allow this app. In the Google Workspace Admin console, mark the Tasuke client as trusted (Security › Access and data control › API controls) and connect again.",
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes.",
-    "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Check the acknowledgement: it only takes the listed fields and, to turn it on, a text."
+    "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Check the acknowledgement: it only takes the listed fields and, to turn it on, a text.",
+    "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain."
   },
   "tickets": {
     "priority": {
@@ -1762,6 +1763,67 @@
       "of": "Copy {label}",
       "done": "Copied.",
       "failed": "Could not copy: select the text and copy it by hand."
+    },
+    "firstStepsLink": "See the first steps"
+  },
+  "firstSteps": {
+    "title": "First steps",
+    "description": "What is left for the help desk to start working. Each step is checked by itself once done.",
+    "progress": "{done} of {total} done",
+    "done": "Done",
+    "pending": "Pending",
+    "dismiss": "Hide the first steps",
+    "dismissed": "The first steps are hidden for the organization. What is left is still on each screen.",
+    "steps": {
+      "CREATE_PRODUCT": {
+        "title": "Create the first product",
+        "text": "Each product has its help desk, its statuses and its workflow.",
+        "action": "Go to Products"
+      },
+      "CONNECT_MAILBOX": {
+        "title": "Connect the support mailbox",
+        "text": "If another help desk still reads the same mailbox, connect it read-only: Tasuke Desk receives the mail and replies to nobody.",
+        "action": "Go to Mailboxes"
+      },
+      "ENABLE_JIT": {
+        "title": "Let your colleagues in by the company domain",
+        "text": "With automatic sign-up, whoever signs in with a verified email of your domain gets an agent with no roles or teams; you give the roles afterwards.",
+        "action": "Go to Identity providers"
+      },
+      "REVIEW_TRIAGE": {
+        "title": "Review triage",
+        "text": "Mail that belongs to no product arrives in triage. Whoever belongs to a team works it.",
+        "action": "Go to Triage"
+      },
+      "INVITE_AGENTS": {
+        "title": "Bring the agents in",
+        "text": "Give them a role in each product and add them to their teams.",
+        "action": "Go to Agents"
+      }
+    },
+    "jit": {
+      "domain": "Your email domain: {domain}",
+      "noDomain": "Your account has no verified email: turn on automatic sign-up from Identity providers.",
+      "publicDomain": "Your email is from a public provider ({domain}): anybody opens an account there, so it cannot be used for automatic sign-up.",
+      "noProviders": "The organization has no sign-in providers.",
+      "on": "On",
+      "enable": "Turn on automatic sign-up in {name}",
+      "environment": "{name} comes from the installation's configuration. Add to its entry of AGENT_IDENTITY_PROVIDERS: {snippet}",
+      "notEligible": "{name} does not admit automatic sign-up for {domain}.",
+      "confirm": {
+        "title": "Turn on automatic sign-up",
+        "text": "Whoever signs in through {name} with a verified email of {domain} gets an agent in the organization, with no roles or teams. Nothing changes for other domains.",
+        "submit": "Turn on for {domain}"
+      },
+      "enabled": "Automatic sign-up is on for {domain}."
+    },
+    "card": {
+      "title": "First steps of the installation",
+      "text": "{count} steps are left for the help desk to start working.",
+      "open": "See the steps"
+    },
+    "toast": {
+      "dismissed": "First steps hidden."
     }
   }
 }

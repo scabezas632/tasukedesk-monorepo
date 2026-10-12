@@ -200,3 +200,6 @@ export function validationProblem(error: ZodError): { readonly statusCode: 422; 
   );
   return { statusCode: 422, data: { code: 'VALIDATION_FAILED', errors } };
 }
+
+/** `POST /api/installation/first-steps/just-in-time`: the provider in which to turn JIT on for the administrator's own e-mail domain (SP-13d). */
+export const enableJustInTimeBody = z.object({ providerId: uuid }).strict();

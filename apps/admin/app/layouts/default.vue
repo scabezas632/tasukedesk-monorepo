@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
+import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
 import { trackAgent } from '../utils/agent-data';
 import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
@@ -13,6 +14,8 @@ const api = useApi();
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 const triage = useTriageSummary();
+// SP-13d: the first steps of a claimed self-hosted installation, for its administrator, everywhere but on their own page.
+const { steps: firstSteps } = useFirstSteps();
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());
@@ -99,6 +102,10 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         :workspace-error="workspaceError"
         :logout-failed="logoutFailed"
         @retry="retryWorkspace"
+      />
+      <FirstStepsCard
+        v-if="firstSteps.data.value && route.path !== '/platform/first-steps'"
+        :steps="firstSteps.data.value"
       />
       <slot />
     </main>

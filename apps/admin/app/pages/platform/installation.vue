@@ -48,6 +48,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
         >
           {{ t('installation.refresh') }}
         </UiButton>
+        <NuxtLink
+          class="installation__link"
+          to="/platform/first-steps"
+        >
+          {{ t('installation.firstStepsLink') }}
+        </NuxtLink>
       </div>
       <InstallationStatusPanel
         v-if="status.data.value"
@@ -68,5 +74,10 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+}
+
+.installation__link {
+  font-weight: 700;
+  color: var(--color-ink);
 }
 </style>
