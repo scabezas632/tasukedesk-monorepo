@@ -65,6 +65,13 @@ describe('the doctor report', () => {
     expect(report).toContain('TRUSTED_PROXIES: entry 2');
   });
 
+  it('prints every fact the sentences do not render, even one whose value happens to appear in them', () => {
+    const report = formatReport([finding('clock', DoctorStatus.OK, 'CLOCK_IN_SYNC', { skewMs: 1, attempts: 1 })], { allowWarnings: false });
+
+    expect(report).toContain('attempts: 1');
+    expect(report).not.toContain('skewMs: 1');
+  });
+
   it('has a cause and a fix for every problem code, and a text for every note', () => {
     for (const [code, message] of Object.entries(PROBLEMS)) {
       expect(message.text({}).length, code).toBeGreaterThan(0);

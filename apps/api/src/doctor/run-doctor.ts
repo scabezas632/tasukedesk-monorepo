@@ -29,14 +29,39 @@ export interface DoctorAdapters {
   /** This build's data migrations (`MIGRATIONS`). */
   readonly migrations: readonly Migration[];
   readonly attachmentProbeTimeoutMs?: number;
+  /** The most one check may take (`CHECK_TIMEOUT_MS` by default): past it the check is reported as timed out and the next one runs. */
+  readonly checkTimeoutMs?: number;
 }
 
-/** A check that threw (a fault, not an outcome) is reported as such, by the error's class and code only, and the next check still runs. */
-async function guarded(check: DoctorCheck, run: () => Promise<DoctorFinding[]> | DoctorFinding[]): Promise<DoctorFinding[]> {
+/** Longer than any bound inside a check (server selection, the store probe, a TLS handshake), short enough for `helm test`'s own deadline. */
+export const CHECK_TIMEOUT_MS = 30_000;
+
+class CheckTimeoutError extends Error {
+  constructor(readonly timeoutMs: number) {
+    super('The check did not finish in time');
+    this.name = 'CheckTimeoutError';
+  }
+}
+
+/**
+ * A check that threw (a fault, not an outcome) is reported as such, by the error's class and code only; one that does not finish within `timeoutMs` is reported
+ * as timed out (its work is abandoned, the timer never keeps the process alive). Either way the next check still runs.
+ */
+async function guardedCheck(check: DoctorCheck, run: () => Promise<DoctorFinding[]> | DoctorFinding[], timeoutMs = CHECK_TIMEOUT_MS): Promise<DoctorFinding[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CheckTimeoutError(timeoutMs)), timeoutMs);
+    timer.unref();
+  });
   try {
-    return await run();
+    const work = Promise.resolve().then(run);
+    work.catch(() => undefined); // abandoned after a timeout: nobody waits for it
+    return await Promise.race([work, deadline]);
   } catch (error) {
+    if (error instanceof CheckTimeoutError) return [finding(check, DoctorStatus.FAIL, 'CHECK_TIMED_OUT', { timeoutMs: error.timeoutMs })];
     return [finding(check, DoctorStatus.FAIL, 'CHECK_CRASHED', { error: errorLabel(error) })];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -52,21 +77,25 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
   const configuration = checkConfiguration(env);
   const { config } = configuration;
   const findings: DoctorFinding[] = [...configuration.findings];
+  const guarded = (check: DoctorCheck, run: () => Promise<DoctorFinding[]> | DoctorFinding[]): Promise<DoctorFinding[]> => guardedCheck(check, run, adapters.checkTimeoutMs);
   findings.push(...(await guarded('secrets', () => checkGeneratedSecrets(env))));
 
-  const database = config.mongoUri === undefined ? undefined : adapters.database(config.mongoUri, config.serverSelectionTimeoutMs ?? 5000);
+  const uri = config.mongoUri;
+  let database: DoctorDatabase | undefined;
   let info: MongoServerInfo | undefined;
-  if (database === undefined) {
+  if (uri === undefined) {
     findings.push(...skipped('mongodb', 'SKIPPED_INVALID_CONFIGURATION'));
   } else {
     const mongo = await guarded('mongodb', async () => {
+      // Built inside the guard: a connection string the driver refuses is a reported failure, never a crash of the whole run.
+      database = adapters.database(uri, config.serverSelectionTimeoutMs ?? 5000);
       const result = await checkMongo(database);
       info = result.info;
       return result.findings;
     });
     findings.push(...mongo);
   }
-  const noDatabase = database === undefined ? 'SKIPPED_INVALID_CONFIGURATION' : 'SKIPPED_NO_DATABASE';
+  const noDatabase = uri === undefined ? 'SKIPPED_INVALID_CONFIGURATION' : 'SKIPPED_NO_DATABASE';
   const reachable = database !== undefined && info !== undefined ? database : undefined;
   const migrations = config.migrations;
 
@@ -74,7 +103,8 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
   if (reachable === undefined) findings.push(...skipped('migrations', noDatabase));
   else if (migrations === undefined) findings.push(...skipped('migrations', 'SKIPPED_INVALID_CONFIGURATION'));
   else findings.push(...(await guarded('migrations', async () => checkMigrations(await reachable.recordedMigrations(), { migrations: adapters.migrations, allowDowngrade: migrations.allowDowngrade }))));
-  findings.push(...(info === undefined ? skipped('clock', noDatabase) : checkClock(info)));
+  const answered = info;
+  findings.push(...(answered === undefined ? skipped('clock', noDatabase) : await guarded('clock', () => checkClock(answered))));
 
   const attachments = config.attachments;
   if (attachments === undefined) findings.push(...skipped('attachments', 'SKIPPED_INVALID_CONFIGURATION'));

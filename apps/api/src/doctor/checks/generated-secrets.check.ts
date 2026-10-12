@@ -17,7 +17,12 @@ const STAND_IN: Partial<Record<Key, (env: Readonly<Partial<Record<Key, string>>>
 };
 
 /** The boot's own parsers, each given only its keys: whatever they refuse is malformed. They name variables, never values. */
-const VALIDATORS: ReadonlyArray<{ readonly keys: readonly Key[]; readonly parse: (env: NodeJS.ProcessEnv) => unknown }> = [
+export interface KeyValidator {
+  readonly keys: readonly Key[];
+  readonly parse: (env: NodeJS.ProcessEnv) => unknown;
+}
+
+const VALIDATORS: readonly KeyValidator[] = [
   { keys: ['AGENT_TOKEN_SIGNING_KEY', 'AGENT_TOKEN_KEY_ID'], parse: parseAgentAuthEnv },
   { keys: ['AGENT_SESSION_TOKEN_SECRET'], parse: parseAgentSessionEnv },
   { keys: ['SECRET_SEALING_KEYS', 'SECRET_SEALING_ACTIVE_KEY_ID'], parse: parseSecretSealingEnv },
@@ -29,7 +34,7 @@ const valueOf = (env: NodeJS.ProcessEnv, key: Key): string | undefined => {
 };
 
 /** The generated keys are present and well formed (formats only: a value is never printed nor compared with anything). */
-export function checkGeneratedSecrets(env: NodeJS.ProcessEnv): DoctorFinding[] {
+export function checkGeneratedSecrets(env: NodeJS.ProcessEnv, validators: readonly KeyValidator[] = VALIDATORS): DoctorFinding[] {
   const present: Partial<Record<Key, string>> = {};
   for (const key of GENERATED_API_KEYS) {
     const value = valueOf(env, key);
@@ -37,14 +42,15 @@ export function checkGeneratedSecrets(env: NodeJS.ProcessEnv): DoctorFinding[] {
   }
   const missing = GENERATED_API_KEYS.filter((key) => present[key] === undefined);
   const malformed = new Set<string>();
-  for (const { keys, parse } of VALIDATORS) {
+  for (const { keys, parse } of validators) {
     if (keys.every((key) => present[key] === undefined)) continue;
     const subset = Object.fromEntries(keys.map((key) => [key, present[key] ?? STAND_IN[key]?.(present) ?? '']));
     try {
       parse(subset);
     } catch (error) {
-      if (!(error instanceof InvalidEnvironmentError)) throw error;
-      for (const variable of error.variables) if (present[variable as Key] !== undefined) malformed.add(variable);
+      // A parser that fails otherwise than by naming variables refused the keys it was given all the same: they are malformed, never a crash.
+      const refused = error instanceof InvalidEnvironmentError ? error.variables : keys;
+      for (const variable of refused) if (present[variable as Key] !== undefined) malformed.add(variable);
     }
   }
   const findings: DoctorFinding[] = [];

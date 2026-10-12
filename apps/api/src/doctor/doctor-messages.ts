@@ -201,6 +201,11 @@ export const PROBLEMS = {
     cause: fixed('Cada uno falló 5 veces o más: queda (o quedará, pasados 15 minutos desde el primer intento) con la etiqueta Tasuke/Error en su casilla, sin crear ticket.'),
     fix: fixed('Búsquelos en Gmail con label:Tasuke/Error y el motivo en el log de la API (email_quarantined).'),
   },
+  CHECK_TIMED_OUT: {
+    text: fixed('La comprobación no terminó a tiempo y se abandonó.'),
+    cause: (f) => `No respondió en ${show(f, 'timeoutMs')} ms: un servicio que no contesta o una red que descarta los paquetes en silencio.`,
+    fix: fixed('Revise la conectividad hacia ese servicio (reglas de red, DNS, salida a internet) y vuelva a ejecutar el diagnóstico.'),
+  },
   CHECK_CRASHED: {
     text: fixed('El diagnóstico no pudo completar esta comprobación.'),
     cause: (f) => `Error inesperado (${show(f, 'error')}).`,

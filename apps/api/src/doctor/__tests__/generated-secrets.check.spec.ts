@@ -31,6 +31,12 @@ describe('the generated secrets check', () => {
     expect(JSON.stringify(findings)).not.toContain(Object.values(override)[0]);
   });
 
+  it('counts a validator that fails unexpectedly as malformed keys, never as a crash', () => {
+    const throwing = [{ keys: ['AGENT_SESSION_TOKEN_SECRET'] as const, parse: (): never => { throw new TypeError('unexpected'); } }];
+
+    expect(checkGeneratedSecrets(generatedKeys(), throwing)).toEqual([{ check: 'secrets', status: 'fail', code: 'SECRET_MALFORMED', facts: { variables: ['AGENT_SESSION_TOKEN_SECRET'] } }]);
+  });
+
   it('reports missing and malformed keys together', () => {
     const findings = checkGeneratedSecrets({ ...generatedKeys(), AGENT_TOKEN_KEY_ID: '', AGENT_SESSION_TOKEN_SECRET: 'abcd' });
 

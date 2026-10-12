@@ -63,6 +63,37 @@ describe('runDoctor', () => {
     expect(findings.filter((item) => item.code === 'SKIPPED_INVALID_CONFIGURATION').map((item) => item.check)).toEqual(['mongodb', 'databases', 'migrations', 'clock', 'attachments', 'sign-in']);
   });
 
+  it('reports a database that cannot even be built (a connection string the driver refuses) as a failure, and skips what needs it', async () => {
+    const findings = await runDoctor(
+      installationEnv(),
+      adapters({
+        database: () => {
+          throw new TypeError('bad uri mongodb://user:hunter2@db');
+        },
+      }),
+    );
+
+    const byCheck = Object.fromEntries(findings.map((item) => [item.check, `${item.status} ${item.code}`]));
+    expect(byCheck).toMatchObject({ mongodb: 'fail CHECK_CRASHED', databases: 'skip SKIPPED_NO_DATABASE', clock: 'skip SKIPPED_NO_DATABASE' });
+    expect(JSON.stringify(findings)).not.toContain('hunter2');
+  });
+
+  it('reports a clock check that throws on a strange server answer', async () => {
+    const strange: DoctorDatabase = { ...reachable, serverInfo: () => Promise.resolve({ version: '8.2.1', replicaSetName: 'rs0', roundTripMs: 3, serverTime: {} as Date, localTime: NOW, atlas: false }) };
+
+    const findings = await runDoctor(installationEnv(), adapters({ database: () => strange }));
+
+    expect(findings.find((item) => item.check === 'clock')).toMatchObject({ status: 'fail', code: 'CHECK_CRASHED' });
+  });
+
+  it('bounds every check: one that never answers is reported as timed out and the next still runs', async () => {
+    const silent: PublicUrlProbe = { resolve: () => new Promise<string[]>(() => undefined), handshake: () => new Promise(() => undefined) };
+
+    const findings = await runDoctor(installationEnv(), adapters({ publicUrl: silent, checkTimeoutMs: 20 }));
+
+    expect(findings.find((item) => item.check === 'public-url')).toEqual({ check: 'public-url', status: 'fail', code: 'CHECK_TIMED_OUT', facts: { timeoutMs: 20 } });
+  });
+
   it('reports a check that crashed instead of stopping the others', async () => {
     const findings = await runDoctor(installationEnv(), adapters({ database: () => ({ ...reachable, databases: () => Promise.reject(new TypeError('boom at mongodb://user:hunter2@db')) }) }));
 

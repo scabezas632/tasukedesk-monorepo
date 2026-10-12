@@ -49,14 +49,20 @@ function factLines(facts: Readonly<Record<string, FactValue>>): string[] {
 function findingLines(item: DoctorFinding): string[] {
   const facts = item.facts ?? {};
   const message = messageOf(item.code);
-  const text = message === undefined ? item.code : message.text(facts);
+  // The facts the sentences read are the ones they say: recorded exactly, by key, so a fact is never hidden because its value happens to appear in a sentence.
+  const read = new Set<string>();
+  const tracked = new Proxy(facts, {
+    get(target, key) {
+      if (typeof key === 'string') read.add(key);
+      return Reflect.get(target, key) as unknown;
+    },
+  });
+  const text = message === undefined ? item.code : message.text(tracked);
   const lines = [`${LABELS[item.status]} ${CHECK_TITLES[item.check]}: ${text} (${item.code})`];
   if (message !== undefined && 'cause' in message && (item.status === DoctorStatus.WARN || item.status === DoctorStatus.FAIL)) {
-    lines.push(`${INDENT}Causa: ${message.cause(facts)}`, `${INDENT}Solución: ${message.fix(facts)}`);
+    lines.push(`${INDENT}Causa: ${message.cause(tracked)}`, `${INDENT}Solución: ${message.fix(tracked)}`);
   }
-  // A fact the sentences already say is not repeated below them.
-  const said = lines.join('\n');
-  const unsaid = Object.fromEntries(Object.entries(facts).filter(([, value]) => !said.includes(Array.isArray(value) ? value.join(', ') : String(value))));
+  const unsaid = Object.fromEntries(Object.entries(facts).filter(([key]) => !read.has(key)));
   return [...lines, ...factLines(unsaid)];
 }
 
