@@ -464,7 +464,9 @@ external-dns (paso 4), e instala el chart publicado con `helm_release` (`chart_v
 `chart_registry_password`, leído de Secrets Manager) y los mismos valores.
 
 Orden: el Job de migraciones corre primero (en una base vacía aplica las migraciones iniciales), después se crean los
-Deployments y el controlador crea el ALB (uno o dos minutos). Luego:
+Deployments y el controlador crea el ALB (uno o dos minutos). Al terminar, `helm` imprime las notas del chart: la
+dirección, cómo leer el código de configuración, si el DNS y el certificado quedan a cargo de external-dns y ACM, cómo
+correr el diagnóstico y qué falta (la dirección de retorno en Google y conectar el buzón en el panel). Luego:
 
 1. **DNS:** con external-dns, nada (el registro aparece solo en uno o dos minutos: `dig +short desk.tuempresa.com`).
    Sin él, leer el nombre del ALB, `kubectl get ingress -n tasuke -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'`,

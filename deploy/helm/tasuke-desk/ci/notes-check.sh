@@ -1,0 +1,75 @@
+#!/bin/sh
+# SP-13b: what NOTES.txt tells the operator after `helm install`, for each example values file. `helm template` does not render
+# NOTES; `helm install --dry-run=client` does, without a cluster. Each case checks lines that must and must not appear.
+# Run from the repository root: sh deploy/helm/tasuke-desk/ci/notes-check.sh
+set -eu
+
+CHART=${CHART:-deploy/helm/tasuke-desk}
+OUT=$(mktemp)
+NOTES=$(mktemp)
+trap 'rm -f "$OUT" "$NOTES"' EXIT
+failures=0
+
+# case <name> <values file> <newline-separated fixed strings that must appear> <...that must not appear, or -> [helm args...]
+case_() {
+  name=$1 values=$2 must=$3 mustnot=$4
+  shift 4
+  if ! helm install tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/$values.yaml" --dry-run=client "$@" > "$OUT" 2>&1; then
+    echo "FAIL  $name (render failed)"
+    grep -E 'Error' "$OUT" | head -3 | sed 's/^/      /'
+    failures=$((failures + 1))
+    return
+  fi
+  awk 'found { print } /^NOTES:$/ { found = 1 }' "$OUT" > "$NOTES"
+  missing=$(printf '%s\n' "$must" | while IFS= read -r line; do [ -z "$line" ] || grep -qF -- "$line" "$NOTES" || echo "missing: $line"; done)
+  present=$( [ "$mustnot" = "-" ] || printf '%s\n' "$mustnot" | while IFS= read -r line; do [ -z "$line" ] || ! grep -qF -- "$line" "$NOTES" || echo "unexpected: $line"; done)
+  if [ -n "$missing$present" ]; then
+    echo "FAIL  $name"
+    printf '%s\n%s\n' "$missing" "$present" | grep -v '^$' | sed 's/^/      /'
+    failures=$((failures + 1))
+  else
+    echo "ok    $name"
+  fi
+}
+
+case_ "two names, existing Secrets, BOOTSTRAP_ADMIN_*: no setup code, the ALB address to point the DNS at" ci-values \
+"Panel: https://desk.example.com
+API:   https://api.desk.example.com/v1
+kubectl get ingress tasuke-desk -n tasuke
+TLS: the ALB ends TLS with the ACM certificate arn:aws:acm:
+helm test tasuke-desk -n tasuke --logs
+https://desk.example.com/auth/oidc/callback
+connect the support mailbox" \
+"installation_setup_code
+Back up the Secret"
+
+case_ "one public address with external-dns and generated keys" single-address-values \
+"Panel: https://desk.example.com
+external-dns creates and keeps the record of the host
+helm test tasuke-desk -n tasuke --logs
+open https://desk.example.com/setup
+kubectl logs -n tasuke deploy/tasuke-desk-api | grep installation_setup_code
+https://desk.example.com/auth/oidc/callback
+Back up the Secret tasuke-desk-generated" \
+"kubectl get ingress
+kubectl port-forward"
+
+case_ "port-forward without an Ingress" port-forward-values \
+"Panel: http://localhost:3001
+kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
+open http://localhost:3001/setup
+http://localhost:3001/auth/oidc/callback
+helm test tasuke-desk -n tasuke --logs" \
+"DNS and TLS:
+API:   "
+
+case_ "no test pod: no helm test line" single-address-values \
+"Panel: https://desk.example.com" \
+"helm test" --set doctor.helmTest=false
+
+case_ "no certificate ARN: says the controller must find one" single-address-values \
+"no ingress.certificateArn" \
+"ends TLS with the ACM certificate" --set ingress.certificateArn=
+
+[ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
+echo "all cases passed"

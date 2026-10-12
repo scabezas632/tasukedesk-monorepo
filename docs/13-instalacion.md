@@ -14,7 +14,8 @@ La instalación propia pide lo mínimo ([ADR-0052](adr/0052-instalacion-sin-fric
 2. **El cliente OAuth de Google** (ID y secreto), con la dirección de retorno `https://desk.tuempresa.com/auth/oidc/callback`.
 3. **`./scripts/init.sh`** en el kit: crea los archivos de configuración y genera las contraseñas de MongoDB y las
    claves de la instalación. Después se completan `PUBLIC_URL`, `ACME_EMAIL` y la versión en `.env`, y el ID, el
-   secreto y el dominio de Google en `api.env`.
+   secreto y el dominio de Google en `api.env`. Al terminar, `init.sh` imprime los pasos que faltan con los valores de
+   la instalación (`./scripts/next-steps.sh` los repite cuando haga falta).
 4. **`docker compose up -d --wait`**, y `docker compose run --rm api doctor` para revisar la instalación
    ([14](14-operacion.md#diagnóstico)).
 5. **Abrir `https://desk.tuempresa.com`**, seguir «¿Primera vez? Configurar Tasuke», escribir el código de

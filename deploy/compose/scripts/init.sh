@@ -114,8 +114,5 @@ panel_secrets() {
 write_secrets api.secrets.env "$API_KEYS" api_secrets
 write_secrets panel.secrets.env "$PANEL_KEYS" panel_secrets
 
-echo
-echo "Next: fill PUBLIC_URL, ACME_EMAIL and TASUKE_VERSION in .env and the Google values in api.env, then"
-echo "  docker compose up -d --wait"
-echo "  docker compose logs api | grep installation_setup_code"
-echo "and open <PUBLIC_URL>/setup with that code (docs/13-instalacion.md)."
+# What is left, with this installation's values (the Google redirect URI, the diagnosis, the setup code).
+sh ./scripts/next-steps.sh

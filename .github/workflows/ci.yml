@@ -170,6 +170,10 @@ jobs:
       - name: Generated Secret on installs and upgrades
         run: sh "$CHART/ci/generated-secrets-matrix.sh"
 
+      # SP-13b: what NOTES.txt tells the operator after an install, per mode (`helm template` does not render NOTES).
+      - name: Next steps printed after an install
+        run: sh "$CHART/ci/notes-check.sh"
+
       # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one
       # Secret it may render is its own generated keys (ADR-0052): <release>-generated, from generated-secret.yaml, with
       # exactly the keys it generates.
