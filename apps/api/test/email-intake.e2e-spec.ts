@@ -88,6 +88,26 @@ describe('email through the app: inbound mail', () => {
     expect((await messagesOf(all[1]?._id))[0]).toMatchObject({ email: { messageId: 'forged@evil.example.net', senderAuthenticated: false } });
   });
 
+  it('puts an e-mail to the default mailbox, or to the mailboxes of two products, in the triage queue that every agent with a team works (ADR-0051)', async () => {
+    const contact = await connectMailbox(w, world.owner, google, 'contacto@acme.example.com', null);
+    await connectMailbox(w, await world.productAdminOf(w.productB), google, BILLING, w.productB);
+    google.deliver('contacto@acme.example.com', mail(['From: "Jane Doe" <jane@example.org>', 'To: contacto@acme.example.com', 'Subject: Consulta general', 'Message-ID: <default@example.org>'], 'No sé a quién escribir'));
+    google.deliver(SUPPORT, mail(['From: john@example.org', `To: ${SUPPORT}, ${BILLING}`, 'Subject: Factura y pedido', 'Message-ID: <both@example.org>']));
+    await poll(contact);
+    await poll(support);
+    const queue = (await w.as(w.http.get('/v1/triage/tickets'), w.agent(w.ada)).expect(200)).body as { items: Array<{ id: string; number: string; source: string; subject: string | null }> };
+    expect(queue.items.map(({ number, source, subject }) => ({ number, source, subject }))).toEqual(
+      expect.arrayContaining([
+        { number: expect.stringMatching(/^TRI-/) as unknown, source: 'EMAIL', subject: 'Consulta general' },
+        { number: expect.stringMatching(/^TRI-/) as unknown, source: 'EMAIL', subject: 'Factura y pedido' },
+      ]),
+    );
+    expect(queue.items).toHaveLength(2);
+    const general = queue.items.find((item) => item.subject === 'Consulta general');
+    const view = (await w.as(w.http.get(`/v1/triage/tickets/${String(general?.id)}`), w.agent(w.ada)).expect(200)).body as { messages: Array<{ body: string }> };
+    expect(view.messages.map((message) => message.body)).toEqual(['No sé a quién escribir']);
+  });
+
   it('opens one ticket for one e-mail that reached two mailboxes (Bcc), whichever is read first', async () => {
     const billing = await connectMailbox(w, await world.productAdminOf(w.productB), google, BILLING, w.productB);
     const raw = mail(['From: jane@example.org', 'To: list@example.org', 'Subject: Hola', 'Message-ID: <bcc@example.org>']);
