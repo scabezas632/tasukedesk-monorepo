@@ -39,7 +39,15 @@ the setup code of the API log (valid 24 hours; restart the API for a new one):
 What is left:
   - In Google Cloud, the OAuth client's authorized redirect URI (the same for an OIDC provider without redirectUris):
       {{ include "tasuke.panelUrl" . }}/auth/oidc/callback
-  - In the panel: create the first product, then connect the support mailbox (docs/13, "Primeros pasos").
+{{- if .Values.api.gmail.clientId }}
+  - In Google Cloud, the Gmail OAuth client ({{ .Values.api.gmail.clientId }}) authorizes this redirect URI:
+      {{ include "tasuke.panelUrl" . }}/mailboxes/callback
+{{- else }}
+  - Email channel (optional): set api.gmail.clientId and GMAIL_OAUTH_CLIENT_SECRET in api.existingSecret (docs/15); that OAuth
+    client authorizes the redirect URI {{ include "tasuke.panelUrl" . }}/mailboxes/callback
+{{- end }}
+  - In the panel: create the first product (Organización › Productos), then connect the support mailbox in
+    Organización › Casillas de correo, signing in with the mailbox's own Google account.
 {{- if include "tasuke.generatedActive" . }}
   - Back up the Secret {{ include "tasuke.generatedSecretName" . }} (the generated keys) apart from the database (docs/14).
 {{- end }}

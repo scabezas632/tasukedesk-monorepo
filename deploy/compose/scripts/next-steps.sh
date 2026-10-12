@@ -43,5 +43,12 @@ say "Start the stack:" "docker compose up -d --wait"
 say "Diagnose the installation (exit 0 all good, 1 a failure, 2 warnings only; docs/14-operacion.md):" "docker compose run --rm api doctor"
 say "Claim the installation as its first administrator with the setup code of the API log (valid 24 hours):" \
   "docker compose logs api | grep installation_setup_code" "then open $public_url/setup, enter the code and sign in with Google."
-say "In the panel: create the first product, then connect the support mailbox (docs/13-instalacion.md, \"Primeros pasos\")."
+if [ -n "$(value_of GMAIL_OAUTH_CLIENT_ID api.env)" ]; then
+  say "In Google Cloud, give the Gmail OAuth client (GMAIL_OAUTH_CLIENT_ID) this authorized redirect URI:" "$public_url/mailboxes/callback"
+else
+  say "Email channel (optional): set GMAIL_OAUTH_CLIENT_ID and GMAIL_OAUTH_CLIENT_SECRET in api.env; that OAuth client's redirect URI is:" \
+    "$public_url/mailboxes/callback"
+fi
+say "In the panel: create the first product (Organización › Productos), then connect the support mailbox in" \
+  "Organización › Casillas de correo, signing in with the mailbox's own Google account."
 say "Back up api.secrets.env and panel.secrets.env apart from the database backups (docs/14-operacion.md)."

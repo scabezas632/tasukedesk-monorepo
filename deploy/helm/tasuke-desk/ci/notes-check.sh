@@ -39,8 +39,11 @@ kubectl get ingress tasuke-desk -n tasuke
 TLS: the ALB ends TLS with the ACM certificate arn:aws:acm:
 helm test tasuke-desk -n tasuke --logs
 https://desk.example.com/auth/oidc/callback
-connect the support mailbox" \
+Gmail OAuth client (example-mailboxes.apps.googleusercontent.com) authorizes this redirect URI:
+https://desk.example.com/mailboxes/callback
+Organización › Casillas de correo" \
 "installation_setup_code
+Email channel (optional)
 Back up the Secret"
 
 case_ "one public address with external-dns and generated keys" single-address-values \
@@ -50,6 +53,9 @@ helm test tasuke-desk -n tasuke --logs
 open https://desk.example.com/setup
 kubectl logs -n tasuke deploy/tasuke-desk-api | grep installation_setup_code
 https://desk.example.com/auth/oidc/callback
+Email channel (optional): set api.gmail.clientId
+https://desk.example.com/mailboxes/callback
+Organización › Casillas de correo
 Back up the Secret tasuke-desk-generated" \
 "kubectl get ingress
 kubectl port-forward"
@@ -59,6 +65,7 @@ case_ "port-forward without an Ingress" port-forward-values \
 kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
 open http://localhost:3001/setup
 http://localhost:3001/auth/oidc/callback
+http://localhost:3001/mailboxes/callback
 helm test tasuke-desk -n tasuke --logs" \
 "DNS and TLS:
 API:   "
