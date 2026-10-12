@@ -299,6 +299,22 @@ migrations:
   tolerations: []
   affinity: {}
 
+# Install diagnosis (docs/14, "Diagnóstico"). `helm test <release> -n <namespace> --logs` runs the image's `doctor` role
+# in a pod with the API's environment, Secrets and ServiceAccount, and prints its report. It changes nothing but probe
+# documents it deletes.
+doctor:
+  # false: no test pod (helm test then has nothing to run).
+  helmTest: true
+  # true: warnings (a pending migration, a slow database, a certificate close to expiring) are reported but do not fail
+  # `helm test`; failures always do. false: warnings fail it too (exit code 2).
+  allowWarnings: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
 # One Ingress for the AWS Load Balancer Controller: one ALB that ends TLS with an ACM certificate. With publicUrl it
 # has one host (/v1 to the API, / to the panel); with hosts.*, the two names. false: no Ingress (publicUrl on
 # http://localhost for kubectl port-forward, or an Ingress of your own).

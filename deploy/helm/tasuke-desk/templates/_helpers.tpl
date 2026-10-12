@@ -29,6 +29,10 @@
 {{- printf "%s-migrate" (include "tasuke.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{- define "tasuke.doctorName" -}}
+{{- printf "%s-doctor" (include "tasuke.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
 {{- define "tasuke.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
 {{- default (include "tasuke.apiName" .) .Values.serviceAccount.name }}

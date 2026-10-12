@@ -474,7 +474,12 @@ Deployments y el controlador crea el ALB (uno o dos minutos). Luego:
    escribe su código y cualquiera sirve.
 3. **Verificar** como en [13 §8](13-instalacion.md#8-verificación), cambiando `docker compose ps` por
    `kubectl get pods -n tasuke` (todos `Running` y listos) y los logs por `kubectl logs deploy/tasuke-desk-api -n tasuke`.
-4. **Respaldar** el Secret `tasuke-desk-generated` (paso 3).
+4. **Diagnosticar:** `helm test tasuke-desk -n tasuke --logs` corre el rol `doctor` de la imagen en un pod con el entorno,
+   los Secrets y la ServiceAccount de la API (su rol de IAM, para probar el bucket) e imprime el informe
+   ([14, «Diagnóstico»](14-operacion.md#diagnóstico)). Falla si alguna comprobación falla; los avisos no la hacen fallar
+   (`doctor.allowWarnings`). El pod queda hasta el próximo `helm test`: `kubectl logs tasuke-desk-doctor -n tasuke`.
+   `doctor.helmTest: false` lo quita.
+5. **Respaldar** el Secret `tasuke-desk-generated` (paso 3).
 
 ### Sin dominio: port-forward
 
@@ -642,6 +647,7 @@ de vida falla.
 
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
+| Cualquier síntoma, para empezar | — | `helm test tasuke-desk -n tasuke --logs`: cada problema trae su código, su causa y qué hacer ([14](14-operacion.md#diagnóstico)) |
 | La Ingress no tiene dirección | El controlador no encuentra subredes o no tiene permisos | `kubectl describe ingress -n tasuke` y los logs del AWS Load Balancer Controller; revisar las etiquetas de las subredes |
 | El ALB responde 502 o 503 | Ningún destino sano: pods sin listos o un grupo de seguridad que no deja llegar al puerto 3000 de los pods | `kubectl get pods -n tasuke`; grupos de destino en la consola de EC2 |
 | `helm` falla con `pre-install` o `pre-upgrade` | Falló el Job de migraciones | `kubectl logs job/tasuke-desk-migrate -n tasuke`; ver «Si el Job falla» |

@@ -251,6 +251,40 @@ Un monitor externo de disponibilidad debería consultar `/v1/health/ready` y `/l
 también prueba DNS, TLS y Caddy. Docker reinicia un contenedor que termina (`restart: unless-stopped`), pero **no**
 uno que solo queda `unhealthy`: eso lo detecta el monitor.
 
+## Diagnóstico
+
+La imagen de la API trae el rol `doctor`: revisa la instalación con la misma configuración que la API y escribe un
+informe. No cambia nada: lo único que escribe son documentos de prueba que borra enseguida (colección `doctor_probes`).
+Nunca muestra el valor de un secreto.
+
+```bash
+# Compose (en la carpeta del kit; arranca MongoDB si no está arriba)
+docker compose run --rm api doctor
+# Kubernetes (docs/15): un pod de prueba con el entorno, los Secrets y la ServiceAccount de la API
+helm test tasuke-desk -n tasuke --logs
+```
+
+| Comprobación | Qué revisa |
+|---|---|
+| Configuración | Las mismas reglas del arranque sobre las variables de entorno (nombra las variables inválidas, nunca sus valores) y qué funciones opcionales están activas |
+| Claves generadas | Que las cinco claves de [ADR-0052](adr/0052-instalacion-sin-friccion.md) existan y tengan el formato correcto |
+| MongoDB | Que responda, sea un replica set y acepte una transacción de prueba (que se aborta); versión, latencia y si es Atlas |
+| Bases de datos | Escribir, leer y borrar una prueba en el directorio, en la base compartida y en cada base propia de una organización |
+| Migraciones | Pendientes o de una versión más nueva (no aplica ninguna) |
+| Reloj | Diferencia con el reloj de MongoDB: aviso desde 2 segundos, falla desde 30 |
+| Adjuntos | La prueba del almacén (GridFS o S3) con su límite de tiempo; nombra el permiso que falta |
+| Ingreso de agentes | El documento de descubrimiento de cada proveedor OIDC o Google, y las direcciones de retorno que hay que autorizar en su cliente OAuth |
+| Dirección pública | Que el nombre de `PUBLIC_URL` resuelva y que su certificado sea válido para ese nombre y no venza en menos de 14 días (se omite con `http://localhost`) |
+
+Cada problema trae un código estable (por ejemplo `MONGO_NOT_REPLICA_SET` o `PUBLIC_URL_CERT_INVALID`), su causa en una
+línea y qué hacer en otra. Una comprobación que depende de otra que falló se omite. La última línea es un resumen para
+scripts: `DOCTOR_SUMMARY {"status":…,"exitCode":…,"counts":…,"problems":[…]}`.
+
+Código de salida: `0` todo bien, `1` alguna falla, `2` solo avisos. Con `--allow-warnings` los avisos terminan en `0`
+(`helm test` lo usa por defecto, `doctor.allowWarnings`). Desde adentro de una red que no deja volver a su propia
+dirección pública, la conexión TLS a `PUBLIC_URL` solo da un aviso (`PUBLIC_URL_UNREACHABLE`): conviene probarla desde
+afuera con `curl -I <PUBLIC_URL>/v1/health`.
+
 ## Escala y límites del piloto
 
 - **Una sola réplica de la API.** Los límites de uso (el freno del ingreso, las rutas públicas) se cuentan por proceso:

@@ -15,7 +15,8 @@ La instalación propia pide lo mínimo ([ADR-0052](adr/0052-instalacion-sin-fric
 3. **`./scripts/init.sh`** en el kit: crea los archivos de configuración y genera las contraseñas de MongoDB y las
    claves de la instalación. Después se completan `PUBLIC_URL`, `ACME_EMAIL` y la versión en `.env`, y el ID, el
    secreto y el dominio de Google en `api.env`.
-4. **`docker compose up -d --wait`**.
+4. **`docker compose up -d --wait`**, y `docker compose run --rm api doctor` para revisar la instalación
+   ([14](14-operacion.md#diagnóstico)).
 5. **Abrir `https://desk.tuempresa.com`**, seguir «¿Primera vez? Configurar Tasuke», escribir el código de
    configuración que la API dejó en su log (`docker compose logs api | grep installation_setup_code`) y entrar con
    Google: esa persona queda como administradora de la organización.
@@ -270,6 +271,8 @@ de un minuto.
 ## 8. Verificación
 
 - [ ] `docker compose ps`: `mongo`, `api` y `panel` en `healthy`; `caddy` en `Up` (no tiene healthcheck).
+- [ ] `docker compose run --rm api doctor` termina con código 0 y `Resultado: 0 con falla`
+      ([14, «Diagnóstico»](14-operacion.md#diagnóstico)).
 - [ ] `curl -fsS https://desk.tuempresa.com/v1/health/ready` responde `{"status":"ready"}`.
 - [ ] `curl -fsS https://desk.tuempresa.com/v1/auth/sign-in-options` lista el proveedor `google`.
 - [ ] `https://desk.tuempresa.com` abre la página de ingreso con un certificado válido, el botón de Google Workspace y
@@ -384,6 +387,7 @@ Para probar Tasuke junto al sistema actual (por ejemplo Zendesk) sin escribir nu
 
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
+| Cualquier síntoma, para empezar | — | `docker compose run --rm api doctor`: cada problema trae su código, su causa y qué hacer ([14](14-operacion.md#diagnóstico)) |
 | `api` no llega a `healthy` | Configuración inválida o un valor de ejemplo sin reemplazar | `docker compose logs api`: el error de arranque nombra la variable (`Invalid environment configuration: …`), nunca el valor |
 | `mongo` queda `unhealthy` después de cambiar contraseñas en `.env` | Los usuarios se crean solo con el volumen vacío: el cambio en `.env` no cambia la base | Volver al valor anterior, o cambiar la contraseña en la base con `docker compose exec mongo mongosh -u root -p` (`db.getSiblingDB("admin").changeUserPassword(…)`) y después en `.env` |
 | `mongo` no arranca: `MONGO_REPLICA_SET_KEY is not set` | Falta la clave del replica set en `.env` | Generarla (paso 5) |

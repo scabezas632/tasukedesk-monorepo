@@ -1,0 +1,54 @@
+{{- if .Values.doctor.helmTest }}
+# SP-13a: `helm test <release> -n <namespace> --logs` runs the image's `doctor` role (docs/14, "Diagnóstico") with the
+# API's environment, Secrets and ServiceAccount (its IRSA role, for the attachment store's probe): configuration,
+# generated keys, MongoDB (replica set, transactions, every database, migrations, clock), attachments, sign-in
+# providers and the public address. Read-only but for probe documents it deletes. The pod stays until the next
+# `helm test` replaces it, so its report can be read again (kubectl logs <release>-doctor).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "tasuke.doctorName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: doctor
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "tasuke.serviceAccountName" . }}
+  # The doctor never calls the Kubernetes API. The IRSA webhook mounts its own AWS token regardless.
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: doctor
+      image: {{ include "tasuke.image" (dict "ctx" . "image" .Values.api.image "key" "api") | quote }}
+      imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+      # --allow-warnings: a warning (a pending migration, a slow database) is in the report but does not fail the test.
+      args: {{ ternary (list "doctor" "--allow-warnings") (list "doctor") .Values.doctor.allowWarnings | toJson }}
+      envFrom:
+        {{- include "tasuke.apiEnvFrom" . | nindent 8 }}
+      env:
+        {{- include "tasuke.apiEnv" . | trim | nindent 8 }}
+      resources:
+        {{- toYaml .Values.doctor.resources | nindent 8 }}
+      securityContext:
+        {{- toYaml .Values.containerSecurityContext | nindent 8 }}
+      volumeMounts:
+        {{- include "tasuke.tmpMount" . | nindent 8 }}
+  volumes:
+    {{- include "tasuke.tmpVolume" . | nindent 4 }}
+  {{- with .Values.api.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.api.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
