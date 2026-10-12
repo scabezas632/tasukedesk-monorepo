@@ -1,6 +1,7 @@
 import { registerAs } from '@nestjs/config';
 import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
+import { parsePublicUrlEnv } from '../../../config/public-url.config.js';
 import { isTemplatePlaceholder } from '../../../config/template-placeholder.js';
 import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isOidcKind, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
 import type { OidcKind } from '../../domain/agent-identity-provider.js';
@@ -57,7 +58,8 @@ const oidcFields = {
   clientSecretVariable: z.string().regex(VARIABLE_NAME),
   /** Client secrets only: the environment cannot hold a key Tasuke generated (nobody could rotate it). */
   clientAuthMethod: z.enum(['client_secret_basic', 'client_secret_post']).optional(),
-  redirectUris: z.array(secureUrl).min(1).max(MAX_REDIRECT_URIS),
+  /** ADR-0052 §2: optional when `PUBLIC_URL` is set, which then gives the panel's callback (`oidcCallbackOf`). */
+  redirectUris: z.array(secureUrl).min(1).max(MAX_REDIRECT_URIS).optional(),
   jit: jitSchema.optional(),
 };
 /** F52: never Google's issuer: that is the kind GOOGLE or GOOGLE_WORKSPACE (ADR-0047). */
@@ -126,9 +128,21 @@ const read = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
 /** The variable names whose flag is set, in order. */
 const named = (...flags: ReadonlyArray<readonly [boolean, string]>): string[] => flags.filter(([flag]) => flag).map(([, name]) => name);
 
-/** An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing, blank or placeholder secret fails naming its variable only). */
-function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProviderConfig {
+/** ADR-0052 §2: why an OIDC entry without `redirectUris` is refused, said in the boot error with the entry's position (a constant: never a value of the entry). */
+const REDIRECT_URIS_REFUSAL = 'redirectUris is required when PUBLIC_URL is not set';
+
+/** ADR-0052 §2: the panel's return address of the code flow on the installation's one public address (the panel's `oidcCallbackUrl`). */
+export const oidcCallbackOf = (publicUrl: string): string => `${publicUrl}/auth/oidc/callback`;
+
+/**
+ * An entry as the API uses it: a bridge as written, an OIDC entry with its defaults and its secret (a missing, blank or placeholder secret fails naming its variable only).
+ * An OIDC entry without `redirectUris` takes the panel's callback on `PUBLIC_URL` (ADR-0052 §2) and is refused, by its position, without it.
+ */
+function configOf(entry: RawEntry, env: NodeJS.ProcessEnv, position: number): AgentIdentityProviderConfig {
   if (!isOidcEntry(entry)) return entry;
+  const publicUrl = entry.redirectUris === undefined ? parsePublicUrlEnv(env) : undefined;
+  const redirectUris = entry.redirectUris ?? (publicUrl === undefined ? undefined : [oidcCallbackOf(publicUrl)]);
+  if (redirectUris === undefined) throw new InvalidEnvironmentError([VARIABLE.providers], `entry ${position}: ${REDIRECT_URIS_REFUSAL}`);
   const clientSecret = read(env, entry.clientSecretVariable);
   if (clientSecret === undefined || isTemplatePlaceholder(clientSecret)) throw new InvalidEnvironmentError([entry.clientSecretVariable]);
   return {
@@ -139,7 +153,7 @@ function configOf(entry: RawEntry, env: NodeJS.ProcessEnv): AgentIdentityProvide
     clientId: entry.clientId,
     clientSecret,
     clientAuthMethod: entry.clientAuthMethod ?? 'client_secret_basic',
-    redirectUris: entry.redirectUris,
+    redirectUris,
     allowedDomains: 'allowedDomains' in entry ? (entry.allowedDomains ?? []) : [], // GOOGLE takes none (ADR-0047)
     jit: entry.jit ?? { enabled: false, allowedDomains: [] },
   };
@@ -159,7 +173,7 @@ function parseProviders(raw: string | undefined, env: NodeJS.ProcessEnv): readon
     const googleJit = Array.isArray(json) ? json.findIndex((entry) => personalGoogleEntrySchema.safeParse(entry).error?.issues.some((issue) => issue.message === GOOGLE_JIT_REFUSAL) === true) : -1;
     throw new InvalidEnvironmentError([VARIABLE.providers], googleJit < 0 ? undefined : `entry ${googleJit + 1}: ${GOOGLE_JIT_REFUSAL}`);
   }
-  return parsed.data.map((entry) => configOf(entry, env));
+  return parsed.data.map((entry, index) => configOf(entry, env, index + 1));
 }
 
 /**

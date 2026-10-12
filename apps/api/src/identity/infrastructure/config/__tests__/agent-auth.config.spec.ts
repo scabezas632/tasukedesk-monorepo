@@ -214,6 +214,20 @@ describe('provider names: the configuration and the agent session agree', () => 
       expect(failure({ ...providers({ ...PROVIDER, issuer: 'http://localhost:4010/oidc', jwksUri: 'http://localhost:4010/jwks' }, OIDC_ENTRY), ...SECRETS, ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
     });
 
+    // ADR-0052 §2: an entry of a self-hosted installation without its own return address uses the panel's, on PUBLIC_URL.
+    it('gives an entry without redirectUris the panel callback on PUBLIC_URL, and keeps the ones an entry declares', () => {
+      const withoutUris = Object.fromEntries(Object.entries(GOOGLE_ENTRY).filter(([key]) => key !== 'redirectUris'));
+      const read = parseAgentAuthEnv({ ...providers(withoutUris, OIDC_ENTRY), ...SECRETS, ...KEY, PUBLIC_URL: 'https://desk.example.com/' }).providers;
+      expect(read.map((provider) => ('redirectUris' in provider ? provider.redirectUris : []))).toEqual([['https://desk.example.com/auth/oidc/callback'], ['http://localhost:3001/auth/oidc/callback']]);
+    });
+
+    it('refuses an entry without redirectUris when PUBLIC_URL is not set, saying which entry and why', () => {
+      const withoutUris = Object.fromEntries(Object.entries(OIDC_ENTRY).filter(([key]) => key !== 'redirectUris'));
+      const error = failure({ ...providers(PROVIDER, withoutUris), ...SECRETS, ...KEY });
+      expect(error.variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+      expect(error.message).toBe('Invalid environment configuration: AGENT_IDENTITY_PROVIDERS (entry 2: redirectUris is required when PUBLIC_URL is not set)');
+    });
+
     it('requires the signing key like any provider', () => {
       expect(failure({ ...providers(OIDC_ENTRY), ...SECRETS }).variables).toEqual(['AGENT_TOKEN_SIGNING_KEY', 'AGENT_TOKEN_KEY_ID']);
     });

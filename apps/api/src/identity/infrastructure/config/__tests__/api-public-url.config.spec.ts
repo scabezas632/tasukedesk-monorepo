@@ -24,4 +24,9 @@ describe('parseApiPublicUrlEnv (F65)', () => {
       expect(() => parseApiPublicUrlEnv({ API_PUBLIC_URL: raw })).toThrow(new InvalidEnvironmentError(['API_PUBLIC_URL']));
     },
   );
+
+  it('is PUBLIC_URL when it is not set itself (ADR-0052: /v1 is routed to the API on the one public address)', () => {
+    expect(parseApiPublicUrlEnv({ PUBLIC_URL: 'https://desk.example.com/' })).toEqual({ publicUrl: 'https://desk.example.com' });
+    expect(parseApiPublicUrlEnv({ PUBLIC_URL: 'https://desk.example.com', API_PUBLIC_URL: 'https://api.desk.example.com' })).toEqual({ publicUrl: 'https://api.desk.example.com' });
+  });
 });

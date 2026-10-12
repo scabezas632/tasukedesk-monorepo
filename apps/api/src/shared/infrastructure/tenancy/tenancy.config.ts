@@ -32,10 +32,11 @@ export interface TenancyConfig {
 const VARIABLE = { mode: 'TENANCY_MODE', reservedSlugs: 'TENANT_RESERVED_SLUGS', defaultTenantName: 'TENANT_DEFAULT_NAME', panelBaseUrl: 'PANEL_BASE_URL' } as const;
 const MAX_TENANT_NAME = 100;
 /**
- * What single mode seeds into the default tenant from the environment (ADR-0046 §10, the first admin): hosted mode has no default tenant, so a deployment that sets
- * any of them fails the boot instead of losing them silently.
+ * What single mode seeds into the default tenant from the environment (ADR-0046 §10, the first admin) and the one public address of a self-hosted installation
+ * (`PUBLIC_URL`, ADR-0052): hosted mode has no default tenant and serves each organization on its own subdomain, so a deployment that sets any of them fails the boot
+ * instead of losing them silently.
  */
-const DEFAULT_TENANT_VARIABLES = ['AGENT_IDENTITY_PROVIDERS', 'BOOTSTRAP_ADMIN_PROVIDER', 'BOOTSTRAP_ADMIN_SUBJECT', 'BOOTSTRAP_ADMIN_NAME', 'BOOTSTRAP_ADMIN_EMAIL'] as const;
+const DEFAULT_TENANT_VARIABLES = ['AGENT_IDENTITY_PROVIDERS', 'BOOTSTRAP_ADMIN_PROVIDER', 'BOOTSTRAP_ADMIN_SUBJECT', 'BOOTSTRAP_ADMIN_NAME', 'BOOTSTRAP_ADMIN_EMAIL', 'PUBLIC_URL'] as const;
 const MODES: ReadonlySet<string> = new Set(Object.values(TenancyMode));
 /** A lowercase DNS label (RFC 1123), the shape of a tenant slug. */
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
