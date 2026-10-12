@@ -26,6 +26,7 @@ import { AddInternalNote } from '../add-internal-note.js';
 import type { InternalSenderDirectory } from '../ports/internal-sender.directory.js';
 import { ReceiveEmail } from '../receive-email.js';
 import type { ReceiveEmailCommand, ReceiveEmailOutcome } from '../receive-email.js';
+import { GetTicket } from '../get-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -284,6 +285,17 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     store.put = (...args: Parameters<typeof put>) => (++calls === 2 ? Promise.reject(new Error('the bucket is down')) : put(...args));
     await expect(receive.execute(email({ files: [{ filename: 'a.png', content: PNG, derived: false }, { filename: 'b.png', content: PNG, derived: false }] }))).rejects.toThrow('the bucket is down');
     expect(store.deleted).toHaveLength(1);
+  });
+
+  it('never shows the customer the files Tasuke derived from the e-mail, only the agents (golden rule 2 spirit, ADR-0048 §6)', async () => {
+    const { ticketId } = await opened({ files: [{ filename: 'captura.png', content: PNG, derived: false }, { filename: 'correo-original.html.txt', content: new TextEncoder().encode('<p>Hi</p>'), derived: true }] });
+    const ticket = await ticketOf(ticketId);
+    const read = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments);
+    const customer = expectOk(await read.execute({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ticket.contactId, productId: PRODUCT, companyScope: false }, ticketId }));
+    const agent = expectOk(await read.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] }, ticketId }));
+    expect(customer.messages.flatMap((message) => message.attachments.map((file) => file.filename))).toEqual(['captura.png']);
+    expect(JSON.stringify(customer)).not.toMatch(/correo-original|derived/);
+    expect(agent.messages.flatMap((message) => message.attachments.map((file) => [file.filename, 'derived' in file]))).toEqual([['captura.png', false], ['correo-original.html.txt', true]]);
   });
 
   it('never puts the sender, the subject or the body in a log line', async () => {
