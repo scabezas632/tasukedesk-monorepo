@@ -23,6 +23,9 @@
     "API_UNREACHABLE": "No se pudo contactar con Tasuke Desk. Inténtalo de nuevo en unos minutos.",
     "UNKNOWN": "Algo salió mal. Inténtalo de nuevo.",
     "TICKET_NOT_FOUND": "El ticket no existe o no tienes acceso a él.",
+    "TRIAGE_NOT_ALLOWED": "Solo los agentes que pertenecen a un equipo trabajan esta cola.",
+    "TICKET_NOT_IN_TRIAGE": "Este ticket ya no está en triage: otra persona lo asignó a otro producto.",
+    "PRODUCT_NOT_ACCEPTING_TICKETS": "Ese producto no recibe tickets todavía: le falta su mesa de ayuda.",
     "SESSION_ENDED": "Tu sesión terminó. Inicia sesión de nuevo.",
     "VALIDATION_FAILED": "Revisa los datos: alguno no es válido.",
     "TRANSITION_NOT_ALLOWED": "No puedes hacer este cambio: el flujo lo reserva a otro rol, a otro equipo o a quien tiene el ticket asignado.",
@@ -365,6 +368,10 @@
       "title": "Directorio",
       "companies": "Empresas"
     },
+    "triage": {
+      "link": "Triage",
+      "pending": "{count} por clasificar"
+    },
     "language": "Idioma",
     "switcher": {
       "label": "Producto: {product}. Cambiar de producto",
@@ -458,6 +465,45 @@
         "title": "No hay tickets descartados",
         "text": "Los tickets que descartes aparecerán aquí durante 30 días."
       }
+    }
+  },
+  "triageQueue": {
+    "title": "Triage",
+    "description": "Tickets que llegaron sin producto. Asigna cada uno al producto que corresponde o descártalo.",
+    "count": "{count} por clasificar",
+    "loadMore": "Cargar más",
+    "received": "Recibido el {date}",
+    "back": "Volver a triage",
+    "empty": {
+      "title": "No hay tickets en triage",
+      "text": "Cuando llegue un correo sin producto, aparecerá aquí."
+    },
+    "forbidden": {
+      "title": "No trabajas la cola de triage",
+      "text": "Solo los agentes que pertenecen a un equipo ven estos tickets. Pide que te sumen a uno."
+    },
+    "requester": "Cliente",
+    "messages": {
+      "title": "Conversación",
+      "customer": "Cliente",
+      "agent": "Agente",
+      "note": "Nota interna"
+    },
+    "classify": {
+      "title": "Asignar a un producto",
+      "product": "Producto",
+      "placeholder": "Elige un producto",
+      "action": "Asignar",
+      "hint": "El ticket conserva el número {number} y queda a cargo de la mesa de ayuda del producto.",
+      "done": "{number} quedó en {product}"
+    },
+    "discard": {
+      "title": "Descartar",
+      "reason": "Motivo",
+      "placeholder": "Elige un motivo",
+      "action": "Descartar",
+      "done": "{number} descartado",
+      "stamp": "Descartado: {reason}"
     }
   },
   "companies": {

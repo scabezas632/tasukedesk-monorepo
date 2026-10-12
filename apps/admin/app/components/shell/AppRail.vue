@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { TriageSummary } from '@tasuke/sdk';
 import { VIEWS } from '../../utils/navigation';
 import type { Navigation, ProductRef, View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
@@ -9,9 +10,13 @@ import ProductSwitcher from './ProductSwitcher.vue';
 
 /**
  * The indigo rail: the torii mark, the product in use, the views of the queue, then the sections that depend on role. A section appears only with entries whose screens exist.
- * It carries no counts: the API has no count to give, and the rail does not invent one.
+ * The queue views carry no counts: the API has no count to give, and the rail does not invent one. The triage queue (ADR-0018, ADR-0051) is the exception: its link shows to the agents
+ * who work it (any agent with a team), with the number of tickets waiting that the API gives them.
  */
-const props = defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation }>();
+const props = withDefaults(defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: Navigation; triage?: TriageSummary | null; triageActive?: boolean }>(), {
+  triage: null,
+  triageActive: false,
+});
 defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string] }>();
 const { t, locale, locales } = useI18n();
 
@@ -60,6 +65,23 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           >
             <UiIcon :name="ICONS[entry]" />
             <span>{{ t(`shell.queue.${entry}`) }}</span>
+          </NuxtLink>
+        </li>
+        <li v-if="triage?.member">
+          <NuxtLink
+            class="rail__link"
+            to="/triage"
+            data-part="triage-link"
+            :aria-current="triageActive ? 'page' : undefined"
+          >
+            <UiIcon name="inbox" />
+            <span>{{ t('shell.triage.link') }}</span>
+            <span
+              v-if="triage.pending !== null && triage.pending > 0"
+              class="rail__badge"
+              data-part="triage-badge"
+              :aria-label="t('shell.triage.pending', { count: triage.pending })"
+            >{{ triage.pending }}</span>
           </NuxtLink>
         </li>
       </ul>
@@ -215,6 +237,18 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 
 .rail__locale option {
   color: var(--color-ink);
+}
+
+.rail__badge {
+  margin-inline-start: auto;
+  min-width: 1.5rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-rail-current);
+  color: var(--color-rail-ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-align: center;
 }
 
 </style>

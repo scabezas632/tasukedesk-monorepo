@@ -12,6 +12,7 @@ const route = useRoute();
 const api = useApi();
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
+const triage = useTriageSummary();
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());
@@ -76,6 +77,8 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         :view="view"
         :agent-name="agent?.displayName ?? ''"
         :navigation="navigation"
+        :triage="triage.data.value ?? null"
+        :triage-active="route.path.startsWith('/triage')"
         @select-product="selectProduct"
         @locale="(code: string) => setLocale(code as 'es' | 'en')"
         @logout="logout"

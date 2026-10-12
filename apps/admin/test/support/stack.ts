@@ -56,6 +56,8 @@ export async function startStack(): Promise<Stack> {
   }
   const database = `tasuke_e2e_${randomBytes(4).toString('hex')}`;
   const mongoDatabaseUri = mongoUri.replace(/\/?(\?|$)/, `/${database}$1`);
+  // The address of this run's database, for the workers (Playwright hands them the environment of the global setup): a triage ticket has no route to be created by (SP-9), so it is written there.
+  process.env['E2E_STACK_MONGODB_URI'] = mongoDatabaseUri;
 
   const { privateKey } = generateKeyPairSync('ed25519');
   const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();

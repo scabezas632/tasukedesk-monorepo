@@ -23,6 +23,9 @@
     "API_UNREACHABLE": "Tasuke Desk could not be reached. Try again in a few minutes.",
     "UNKNOWN": "Something went wrong. Try again.",
     "TICKET_NOT_FOUND": "The ticket does not exist or you do not have access to it.",
+    "TRIAGE_NOT_ALLOWED": "Only agents who belong to a team work this queue.",
+    "TICKET_NOT_IN_TRIAGE": "This ticket is no longer in triage: someone else sent it to another product.",
+    "PRODUCT_NOT_ACCEPTING_TICKETS": "That product does not take tickets yet: it has no help desk.",
     "SESSION_ENDED": "Your session ended. Sign in again.",
     "VALIDATION_FAILED": "Check the data: something is not valid.",
     "TRANSITION_NOT_ALLOWED": "You cannot make this move: the workflow reserves it for another role, another team or whoever is assigned the ticket.",
@@ -365,6 +368,10 @@
       "title": "Directory",
       "companies": "Companies"
     },
+    "triage": {
+      "link": "Triage",
+      "pending": "{count} to classify"
+    },
     "language": "Language",
     "switcher": {
       "label": "Product: {product}. Change product",
@@ -458,6 +465,45 @@
         "title": "No discarded tickets",
         "text": "Tickets you discard will show up here for 30 days."
       }
+    }
+  },
+  "triageQueue": {
+    "title": "Triage",
+    "description": "Tickets that arrived without a product. Send each one to the product it belongs to, or discard it.",
+    "count": "{count} to classify",
+    "loadMore": "Load more",
+    "received": "Received {date}",
+    "back": "Back to triage",
+    "empty": {
+      "title": "No tickets in triage",
+      "text": "An email that arrives without a product will show up here."
+    },
+    "forbidden": {
+      "title": "You do not work the triage queue",
+      "text": "Only agents who belong to a team see these tickets. Ask to be added to one."
+    },
+    "requester": "Customer",
+    "messages": {
+      "title": "Conversation",
+      "customer": "Customer",
+      "agent": "Agent",
+      "note": "Internal note"
+    },
+    "classify": {
+      "title": "Send to a product",
+      "product": "Product",
+      "placeholder": "Choose a product",
+      "action": "Assign",
+      "hint": "The ticket keeps its number {number} and the product's help desk takes it over.",
+      "done": "{number} now belongs to {product}"
+    },
+    "discard": {
+      "title": "Discard",
+      "reason": "Reason",
+      "placeholder": "Choose a reason",
+      "action": "Discard",
+      "done": "{number} discarded",
+      "stamp": "Discarded: {reason}"
     }
   },
   "companies": {

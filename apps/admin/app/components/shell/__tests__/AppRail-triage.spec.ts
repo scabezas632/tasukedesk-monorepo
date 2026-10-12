@@ -1,0 +1,26 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import AppRail from '../AppRail.vue';
+
+const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+const base = { products: [{ id: 'p1', name: 'iBuilder', prefix: 'IBU' }], productId: 'p1', view: undefined, agentName: 'Ada Agent', navigation: { product: null, platform: null, directory: null } };
+const mountRail = (props: Record<string, unknown>) => mount(AppRail, { props: { ...base, ...props } as never, global: { stubs: { NuxtLink } } });
+
+/** ADR-0018, ADR-0051: the triage queue in the rail, for the agents who work it (any agent with a team), with the count the API gives them. */
+describe('the triage queue in the rail', () => {
+  it('links the queue for an agent who works it, with the tickets waiting', () => {
+    const wrapper = mountRail({ triage: { member: true, pending: 3 }, triageActive: true });
+    const link = wrapper.get('[data-part="triage-link"]');
+    expect(link.attributes('href')).toBe('/triage');
+    expect(link.attributes('aria-current')).toBe('page');
+    expect(wrapper.get('[data-part="triage-badge"]').text()).toBe('3');
+    expect(wrapper.get('[data-part="triage-badge"]').attributes('aria-label')).toBe('3 por clasificar');
+  });
+
+  it('shows no badge when nothing waits, and no link at all for who does not work the queue', () => {
+    expect(mountRail({ triage: { member: true, pending: 0 } }).find('[data-part="triage-badge"]').exists()).toBe(false);
+    expect(mountRail({ triage: { member: false, pending: null } }).find('[data-part="triage-link"]').exists()).toBe(false);
+    expect(mountRail({}).find('[data-part="triage-link"]').exists()).toBe(false);
+  });
+});
