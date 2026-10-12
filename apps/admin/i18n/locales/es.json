@@ -855,7 +855,8 @@
         "es": "Español",
         "en": "Inglés"
       },
-      "save": "Guardar"
+      "save": "Guardar",
+      "signatureTooLong": "La firma admite hasta {max} caracteres."
     }
   },
   "platform": {

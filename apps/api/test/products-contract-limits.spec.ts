@@ -1,5 +1,5 @@
 import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, MAX_SIGNATURE_LENGTH } from '@tasuke/contracts';
-import { MAX_SIGNATURE_LENGTH as DOMAIN_MAX_SIGNATURE_LENGTH } from '../src/shared/kernel/reply-signature.js';
+import { MAX_SIGNATURE_LENGTH as DOMAIN_MAX_SIGNATURE_LENGTH, parseSignatureTemplate } from '../src/shared/kernel/reply-signature.js';
 import { MAX_UNDO_WINDOW_SECONDS } from '../src/shared/kernel/reply-settings.js';
 import { describe, expect, it } from 'vitest';
 import { CUSTOMER_TOKEN_ALGORITHMS, parseCustomerIdentity } from '../src/products/domain/customer-identity.js';
@@ -88,5 +88,16 @@ describe('the limits of the reply settings contract are the limits of the domain
     expect(configureReplySettingsRequestSchema.safeParse({ ...valid, signature: 'x'.repeat(MAX_SIGNATURE_LENGTH + 1) }).success).toBe(false);
     expect(configureReplySettingsRequestSchema.safeParse({ ...valid, undoWindowSeconds: MAX_UNDO_WINDOW_SECONDS }).success).toBe(true);
     expect(configureReplySettingsRequestSchema.safeParse({ ...valid, undoWindowSeconds: MAX_UNDO_WINDOW_SECONDS + 1 }).success).toBe(false);
+  });
+
+  // The unit is the one of the domain (`characterCount` of the trimmed NFC text, the code points): the wire never refuses what the domain keeps.
+  it.each([
+    ['characters outside the BMP (two UTF-16 units each)', '\u{1F600}'.repeat(MAX_SIGNATURE_LENGTH), true],
+    ['accents typed as two code points that compose', 'e\u0301'.repeat(MAX_SIGNATURE_LENGTH), true],
+    ['spaces around a signature at the limit', `  ${'x'.repeat(MAX_SIGNATURE_LENGTH)}  `, true],
+    ['one character more, however it is typed', 'e\u0301'.repeat(MAX_SIGNATURE_LENGTH + 1), false],
+  ])('measures %s as the domain does', (_, signature, accepted) => {
+    expect(configureReplySettingsRequestSchema.safeParse({ ...valid, signature }).success, 'contract').toBe(accepted);
+    expect(parseSignatureTemplate(signature).isOk(), 'domain').toBe(accepted);
   });
 });

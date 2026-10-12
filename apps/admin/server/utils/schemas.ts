@@ -40,7 +40,8 @@ export const replySettingsBody = z
   .object({
     undoWindowSeconds: z.number().int().min(0).max(60),
     senderName: z.enum(['AGENT_AND_PRODUCT', 'PRODUCT_ONLY']),
-    signature: z.string().max(1000).nullable(),
+    /** Characters of the trimmed NFC text (code points), as the API counts them. */
+    signature: z.string().trim().normalize('NFC').max(1000).nullable(),
     customerLanguage: z.enum(['es', 'en']),
   })
   .strict();

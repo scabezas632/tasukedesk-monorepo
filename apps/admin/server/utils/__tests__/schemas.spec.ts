@@ -115,6 +115,9 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     const settings = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: '{{agent.displayName}}', customerLanguage: 'es' };
     expect(replySettingsBody.parse(settings)).toEqual(settings);
     expect(replySettingsBody.parse({ ...settings, signature: null })).toEqual({ ...settings, signature: null });
+    // Characters of the trimmed NFC text, as the API counts them: never what a UTF-16 length would say.
+    expect(replySettingsBody.parse({ ...settings, signature: '\u{1F600}'.repeat(1000) }).signature).toHaveLength(2000);
+    expect(replySettingsBody.parse({ ...settings, signature: `  ${'e\u0301'.repeat(1000)}  ` }).signature).toBe('\u00e9'.repeat(1000));
     for (const change of [{ undoWindowSeconds: 61 }, { undoWindowSeconds: 1.5 }, { senderName: 'AGENT' }, { customerLanguage: 'pt' }, { signature: 'x'.repeat(1001) }, { replyTo: 'x' }]) {
       expect(() => replySettingsBody.parse({ ...settings, ...change })).toThrow(ZodError);
     }

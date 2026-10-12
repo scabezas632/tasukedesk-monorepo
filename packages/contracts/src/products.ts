@@ -105,8 +105,13 @@ const senderNameOption = z.enum(['AGENT_AND_PRODUCT', 'PRODUCT_ONLY']).meta({ id
 const customerLanguage = z.enum(['es', 'en']).meta({ id: 'CustomerLanguage' });
 /** The undo window (ADR-0008) in whole seconds: 0 disables it, a minute at most. */
 const undoWindowSeconds = z.number().int().min(0).max(60);
-/** The signature is plain text with smart fields (`{{agent.displayName}}`, `{{product.name}}`, `{{team.name}}`, `{{ticket.number}}`); the domain refuses any other field. */
+/**
+ * The signature is plain text with smart fields (`{{agent.displayName}}`, `{{product.name}}`, `{{team.name}}`, `{{ticket.number}}`); the domain refuses any other field.
+ * Its limit is in CHARACTERS, the code points of the trimmed NFC text (the unit of `characterCount` in the domain and of Zod's `.max()`): never UTF-16 units, so an emoji
+ * counts once and an accent typed in two parts counts once.
+ */
 export const MAX_SIGNATURE_LENGTH = 1000;
+const signature = z.string().trim().normalize('NFC').max(MAX_SIGNATURE_LENGTH);
 
 /**
  * `GET /v1/products/:productId/reply-settings` (ADR-0008, ADR-0048 §8): how the replies of a product leave, read by every agent with a role in it: the undo window, the sender
@@ -122,6 +127,6 @@ export type ReplySettings = z.infer<typeof replySettingsSchema>;
  * domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature`, never the text). An empty signature is none.
  */
 export const configureReplySettingsRequestSchema = z
-  .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: z.string().max(MAX_SIGNATURE_LENGTH).nullable(), customerLanguage })
+  .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: signature.nullable(), customerLanguage })
   .meta({ id: 'ConfigureReplySettingsRequest' });
 export type ConfigureReplySettingsRequest = z.infer<typeof configureReplySettingsRequestSchema>;

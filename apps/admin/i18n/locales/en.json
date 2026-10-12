@@ -855,7 +855,8 @@
         "es": "Spanish",
         "en": "English"
       },
-      "save": "Save"
+      "save": "Save",
+      "signatureTooLong": "The signature takes up to {max} characters."
     }
   },
   "platform": {

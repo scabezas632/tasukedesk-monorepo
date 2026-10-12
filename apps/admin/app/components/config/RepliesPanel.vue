@@ -4,7 +4,7 @@ import type { ReplySettings } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { problemMessageKey } from '../../utils/problem';
-import { previewSignature, SIGNATURE_FIELDS, unknownSignatureFields } from '../../utils/reply-settings';
+import { MAX_SIGNATURE_CHARACTERS, previewSignature, SIGNATURE_FIELDS, signatureTooLong, unknownSignatureFields } from '../../utils/reply-settings';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -33,6 +33,10 @@ watch(() => props.settings, load, { immediate: true });
 const windowSeconds = computed(() => (/^\d{1,2}$/.test(undoWindow.value.trim()) ? Number(undoWindow.value.trim()) : Number.NaN));
 const windowError = computed(() => (Number.isInteger(windowSeconds.value) && windowSeconds.value <= 60 ? undefined : t('config.replies.windowInvalid')));
 const unknown = computed(() => unknownSignatureFields(signature.value));
+const tooLong = computed(() => signatureTooLong(signature.value));
+const signatureError = computed(() =>
+  unknown.value.length > 0 ? t('config.replies.signatureUnknown', { fields: unknown.value.join(', ') }) : tooLong.value ? t('config.replies.signatureTooLong', { max: MAX_SIGNATURE_CHARACTERS }) : undefined,
+);
 const sample = computed(() => ({ 'agent.displayName': t('config.replies.sample.agent'), 'product.name': props.productName, 'team.name': t('config.replies.sample.team'), 'ticket.number': t('config.replies.sample.ticket') }));
 const preview = computed(() => previewSignature(signature.value.trim(), sample.value));
 const senderPreview = computed(() => (senderName.value === 'PRODUCT_ONLY' ? sample.value['team.name'] : `${sample.value['agent.displayName']} · ${props.productName}`));
@@ -43,7 +47,7 @@ const languages = computed(() => [
 const options = ['AGENT_AND_PRODUCT', 'PRODUCT_ONLY'] as const;
 
 async function save(): Promise<void> {
-  if (windowError.value !== undefined || unknown.value.length > 0) return;
+  if (windowError.value !== undefined || signatureError.value !== undefined) return;
   const text = signature.value.trim();
   await action.run({
     kind: 'replies.configure',
@@ -101,8 +105,7 @@ async function save(): Promise<void> {
       v-model="signature"
       :label="t('config.replies.signature')"
       :hint="t('config.replies.signatureHint', { fields: SIGNATURE_FIELDS.map((field) => `{{${field}}}`).join(', ') })"
-      :error="unknown.length > 0 ? t('config.replies.signatureUnknown', { fields: unknown.join(', ') }) : undefined"
-      :maxlength="1000"
+      :error="signatureError"
       :rows="4"
       multiline
       data-part="signature"
@@ -135,7 +138,7 @@ async function save(): Promise<void> {
         type="submit"
         data-part="save"
         :busy="action.busy.value"
-        :disabled="windowError !== undefined || unknown.length > 0"
+        :disabled="windowError !== undefined || signatureError !== undefined"
       >
         {{ t('config.replies.save') }}
       </UiButton>
